@@ -6,21 +6,22 @@ import type { Brief, Term } from '@openoptimize/scorer'
  * Google did not find the word.
  */
 export type Entity = {
+  /** The builder's own name for it, which stays the same while the brief does. */
+  id: string
   name: string
   type: string
   salience: number[]
   /** Averaged over every page read, as TF is: a page without the word counts as nought. */
   average: number
   wikipedia?: string
-  mid?: string
   /** The term it became or matched. Absent when it was left out of the terms. */
   term?: string
-  /** Why it is not a term. */
+  /** Why it is not a term: the builder's reason, or `off` when the person left the term out. */
   out?: string
 }
 
 /** An entity as the builder saves it (decision 0078): only the pages it was found on, by their place among the pages read. */
-export type SavedEntity = Omit<Entity, 'salience' | 'average'> & { id?: string; salience: number; pages: { page: number; salience: number; mentions?: number }[] }
+export type SavedEntity = Omit<Entity, 'id' | 'salience' | 'average'> & { id?: string; mid?: string; salience: number; pages: { page: number; salience: number; mentions?: number }[] }
 export type SavedGoogle = { error?: string; entities?: SavedEntity[]; unlisted?: number }
 
 const savedOf = (brief: Brief): SavedGoogle | undefined => (brief as Brief & { google?: SavedGoogle }).google
@@ -28,10 +29,13 @@ const savedOf = (brief: Brief): SavedGoogle | undefined => (brief as Brief & { g
 /** The brief's entities. Empty for a brief built with no Google key, one where Google failed, and every older brief. */
 export function entitiesOf(brief: Brief): Entity[] {
   const read = brief.terms[0]?.uses.length ?? 0
-  return (savedOf(brief)?.entities ?? []).map(({ pages, salience, id: _id, ...rest }) => {
+  // A term left out keeps its place in Google's list, which was saved when the brief was built.
+  const off = new Set((brief.off ?? []).map((t) => t.id))
+  return (savedOf(brief)?.entities ?? []).map(({ pages, salience, id, mid: _mid, ...rest }, index) => {
     const each = Array.from({ length: Math.max(read, ...pages.map((p) => p.page + 1)) }, () => 0)
     for (const p of pages) each[p.page] = p.salience
-    return { ...rest, salience: each, average: salience }
+    const leftOut = rest.term !== undefined && off.has(rest.term)
+    return { ...rest, ...(leftOut ? { term: undefined, out: 'off' } : {}), id: id ?? String(index), salience: each, average: salience }
   })
 }
 

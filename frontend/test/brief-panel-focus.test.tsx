@@ -167,6 +167,8 @@ it('goes back a step at a time from a word in the entity list', async () => {
   expect(document.activeElement).toBe(back(host))
   await press(back(host))
   expect(host.textContent).toContain('2 entities')
+  // Back lands on the row it came from, not at the top of the list.
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="entity:1"]'))
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
   expect(back(host)).toBeNull()
   expect(document.activeElement).toBe(host.querySelector('[data-opens="entities"]'))
@@ -181,6 +183,33 @@ it('opens the term from the entity list when the word is one', async () => {
   expect(host.querySelector('.badge')?.textContent).toBe('NLP')
   expect(host.textContent).toContain('Google NLP')
   expect(host.textContent).not.toContain('Not in terms')
+})
+
+it('says a term the person left out was left out by them, with nothing to add', async () => {
+  const { host, show } = await mount({ added: [], set: async () => {} })
+  const b = google()
+  await act(async () => show({ ...b, terms: b.terms.filter((t) => t.id !== 'ladder'), off: b.terms.filter((t) => t.id === 'ladder') }))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  const row = host.querySelector('[data-opens="entity:0"]')!.closest('tr')!
+  expect(row.textContent).toContain('Left out by you')
+  expect(row.lastElementChild?.textContent).toBe('No')
+  await press(host.querySelector('[data-opens="entity:0"]'))
+  expect(host.textContent).toContain('Left out by you')
+  expect([...host.querySelectorAll('button')].some((x) => x.textContent === 'Add term')).toBe(false)
+})
+
+it('steps back when a rebuild takes the open word away', async () => {
+  const { host, show } = await mount()
+  await act(async () => show(google()))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  await press(host.querySelector('[data-opens="entity:1"]'))
+  expect(host.textContent).toContain('Not in terms')
+  const b = google() as Brief & { google: { entities: unknown[] } }
+  await act(async () => show({ ...b, google: { entities: b.google.entities.slice(0, 1) } } as Brief))
+  expect(host.textContent).toContain('1 entity')
+  expect(host.textContent).not.toContain('How the score adds up')
 })
 
 it('adds a left-out word as a term from its own view', async () => {

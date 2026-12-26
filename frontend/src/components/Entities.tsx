@@ -1,14 +1,13 @@
 // Everything Google's Natural Language service recognised on the ranking pages, in the terms or not.
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { outReason, pagesWith, unlistedOf, saliencePct, typeName, type Entity } from '@/lib/entities'
 import { Explained, GoogleNlp, NlpBadge, RankingPages } from './Evidence'
 
-type Sort = 'pages' | 'salience' | 'name'
+export type Sort = 'pages' | 'salience' | 'name'
 
 /** Every entity in a table that sorts. A row opens the term it became, or says why it is not one. */
-export function EntityList({ brief, entities, open }: { brief: Brief; entities: Entity[]; open: (index: number) => void }) {
-  const [sort, setSort] = useState<Sort>('pages')
+export function EntityList({ brief, entities, open, sort, setSort }: { brief: Brief; entities: Entity[]; open: (entity: Entity) => void; sort: Sort; setSort: (sort: Sort) => void }) {
   const read = brief.competitors.filter((c) => !c.excluded).length
   const unlisted = unlistedOf(brief)
   const rows = useMemo(() => {
@@ -27,7 +26,7 @@ export function EntityList({ brief, entities, open }: { brief: Brief; entities: 
   return (
     <div className="ev">
       <h2 className="ev-title">
-        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google recognised on 2 or more of the {read} ranking pages.</Explained>
+        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google recognised on 2 or more of the {read} ranking pages, and any of your terms it recognised on one.</Explained>
       </h2>
       <table className="ev-table mt-3!">
         <thead>
@@ -37,7 +36,7 @@ export function EntityList({ brief, entities, open }: { brief: Brief; entities: 
           {rows.map(({ e, index }) => (
             <tr key={index} data-zero={!e.term}>
               <td>
-                <button type="button" data-opens={`entity:${index}`} className="text-left font-medium text-foreground underline-offset-2 [overflow-wrap:anywhere] hover:underline" onClick={() => open(index)}>{e.name}</button>
+                <button type="button" data-opens={`entity:${e.id}`} className="text-left font-medium text-foreground underline-offset-2 [overflow-wrap:anywhere] hover:underline" onClick={() => open(e)}>{e.name}</button>
                 {!e.term && <span className="block text-[12px]">{outReason(e.out)[0]}</span>}
               </td>
               <td className="pl-2!">{typeName(e.type)}</td>

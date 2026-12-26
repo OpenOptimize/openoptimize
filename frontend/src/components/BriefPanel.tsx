@@ -15,15 +15,17 @@ import { FactsEvidence, type FactsControl } from './Facts'
 import { factsOf, tickedSummary } from '@/lib/facts'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
-import { EntityEvidence, EntityList } from './Entities'
+import { EntityEvidence, EntityList, type Sort } from './Entities'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
 
 // A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
 const TERM = 'term:'
-// A target keyword and an entity are opened by their place in their list.
+// A target keyword is opened by its place in the list, an entity by the builder's name for it.
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
+// The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
+const VIEWS = ['score', 'entities', 'pages', 'outline', 'readiness', 'readability', 'facts']
 const PILL = 'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
 const TABS = [
   ['all', 'All', 'Every term. All of them count in the score.'],
@@ -51,20 +53,34 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   // what opened the view, found again by its `data-opens` key because the list is drawn anew.
   const panel = useRef<HTMLDivElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
-  const opener = useRef<string | null>(null)
+  // What opened each view in the stack, and the one to return to once a view has closed.
+  const openers = useRef<(string | null)[]>([])
+  const returnTo = useRef<string | null | undefined>(undefined)
   // Safari does not focus a button on click, so the click itself says what opened a view.
   const pressed = useRef<HTMLElement | null>(null)
+  const openerNow = () => {
+    const from = pressed.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    pressed.current = null
+    return from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
+  }
   const setOpen = (view: string | null) => {
-    if (view !== null) {
-      const from = pressed.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-      opener.current = from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
-      pressed.current = null
-    }
+    if (view === null) {
+      // Closing every view returns to the row in the list that opened the first.
+      if (openers.current.length) returnTo.current = openers.current[0] ?? null
+      openers.current = []
+    } else openers.current = [openerNow()]
     setStack(view === null ? [] : [view])
   }
   /** Opens a view from inside another, so Back returns to the one it came from. */
-  const push = (view: string) => setStack((views) => [...views, view])
-  const back = () => setStack((views) => views.slice(0, -1))
+  const push = (view: string) => {
+    openers.current.push(openerNow())
+    setStack((views) => [...views, view])
+  }
+  const back = () => {
+    if (!openers.current.length) return
+    returnTo.current = openers.current.pop() ?? null
+    setStack((views) => views.slice(0, -1))
+  }
   // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
   // again, or a term whose removal is answered after its view has closed.
   const onRow = useRef<HTMLElement | null>(null)
@@ -91,18 +107,18 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     if (!active || active === document.body) listSwitch()?.focus()
   })
   useEffect(() => {
-    if (open !== null) {
-      if (opener.current !== null) backButton.current?.focus()
+    const key = returnTo.current
+    returnTo.current = undefined
+    if (key === undefined) {
+      if (open !== null && openers.current.at(-1) != null) backButton.current?.focus()
       return
     }
-    const key = opener.current
-    opener.current = null
     const active = document.activeElement
     if (key === null || (active && active !== document.body && !panel.current?.contains(active))) return
-    // The opener can be gone (a term just left out), so fall back to the list's switch.
+    // The opener can be gone (a term just left out), so fall back to Back, or in the list to its tabs.
     const row = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)
-    ;(row ?? listSwitch())?.focus()
-  }, [open])
+    ;(row ?? (open === null ? listSwitch() : backButton.current))?.focus()
+  }, [stack])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
   const keywords = useMemo(() => targetKeywords(brief), [brief])
@@ -120,6 +136,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   // The tabs share one scroller, so each starts at its top.
   useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [tab])
   const entities = useMemo(() => entitiesOf(brief), [brief])
+  // Kept here so the list comes back in the order it was left in.
+  const [entitySort, setEntitySort] = useState<Sort>('pages')
   const shown = useTicker(result?.score ?? 0)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
@@ -157,15 +175,18 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   useEffect(() => {
     // The panel answers an Escape pressed inside it, a step at a time; this one is for a key pressed anywhere else.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) back() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-explains]')) back() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
-
   const term = keyword ? terms.find((t) => t.id === keyword.term?.id) : terms.find((t) => TERM + t.id === open)
-  const entity = open?.startsWith(ENTITY) ? entities[Number(open.slice(ENTITY.length))] : undefined
+  const entity = open?.startsWith(ENTITY) ? entities.find((e) => ENTITY + e.id === open) : undefined
+  // A brief rebuilt under an open view can take its term or entity away: step back rather than show another view under its name.
+  const gone = Boolean(result) && open !== null && !VIEWS.includes(open) && !entity && !keyword && !brief.terms.some((t) => TERM + t.id === open)
+  useEffect(() => { if (gone) back() })
+
+  if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
   // The target keywords are listed above the terms, so the terms list is the coverage terms alone.
   const keywordIds = keywordTermIds(keywords)
   const coverage = terms.filter((t) => !keywordIds.has(t.id))
@@ -177,6 +198,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const tabCount = { all: coverage.length, nlp: nlp.length, other: coverage.length - nlp.length }
   const met = result.score >= target
   const read = brief.competitors.filter((c) => !c.excluded).length
+  // A word in Google's list opens as what it is here: a target keyword, a term, or a word that is neither.
+  const openEntity = (e: { id: string; term?: string }) => {
+    const at = keywords.findIndex((k) => e.term !== undefined && k.term?.id === e.term)
+    push(at >= 0 ? KEYWORD + at : e.term && terms.some((t) => t.id === e.term) ? TERM + e.term : ENTITY + e.id)
+  }
   const todoSwitch = (
     <button type="button" role="switch" aria-checked={todo} onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
       To do only<span className="toggle" />
@@ -202,7 +228,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             <span className="font-semibold">{title}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {/* Each view starts at its top: the scroller is not shared between them. */}
+          <div key={open} className="min-h-0 flex-1 overflow-y-auto p-5">
             {term && showTerm && (
               <div className="mb-4 flex h-9 items-center gap-1 rounded-[10px] bg-muted pr-1 pl-3.5">
                 <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count} in your draft`}</span>
@@ -211,9 +238,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               </div>
             )}
             {entity ? <EntityEvidence brief={brief} entity={entity} busy={busy} failed={failed} add={edit ? () => void change(off, [...edit.added, entity.name]) : undefined} />
-              : keyword ? <KeywordEvidence brief={brief} result={result} keyword={keyword} terms={terms} canEdit={Boolean(edit)} openTerm={(id) => push(TERM + id)} />
+              : keyword ? <KeywordEvidence brief={brief} result={result} keyword={keyword} terms={terms} entity={keyword.term ? entityOf(entities, keyword.term) : undefined} canEdit={Boolean(edit)} openTerm={(id) => push(TERM + id)} />
               : term ? <TermEvidence brief={brief} term={term} entity={entityOf(entities, term)} />
-              : open === 'entities' ? <EntityList brief={brief} entities={entities} open={(i) => push(entities[i]?.term && terms.some((t) => t.id === entities[i]!.term) ? TERM + entities[i]!.term : ENTITY + i)} />
+              : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
               : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
@@ -222,7 +249,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button className="btn" disabled={busy} title="Stops scoring this term. Rebuilds the brief from the same pages." onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
+                <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
                 {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
                 {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
               </div>
@@ -326,7 +353,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </section>
               )
             })}
-            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab === 'nlp' ? 'Google recognised none of the terms.' : 'No terms here.'}</p>}
+            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab !== 'nlp' ? 'No terms here.' : entities.some((e) => e.term && keywordIds.has(e.term)) ? 'Google recognised your target keywords and none of the other terms.' : 'Google recognised none of the terms.'}</p>}
             {edit && (
               <>
                 {brief.off && brief.off.length > 0 && (

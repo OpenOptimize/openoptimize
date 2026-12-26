@@ -39,13 +39,15 @@ show only what is left to do.
   are any, then the ranking pages with uses and salience per page, then what
   makes up the weight. **Leave out** sits at the bottom.
 - **"View all entities"**, on the NLP tab, lists every word Google recognised
-  on two or more pages, in the terms or not, sortable by name, pages or
+  on two or more pages, and any term it recognised on one, sortable by name, pages or
   salience. A word that is not a term says why in a few words (everyday word,
   place name, a ranking site's name, repeats a term you have, on too few
   pages). It can be added as a term from its own view, which rebuilds the
   brief as adding any term does. Google's own ID for a word is not shown.
 - **Views stack.** Back and Esc go one step: from a word to the entity list,
-  then to the brief.
+  then to the brief. Keyboard focus returns to the row each view was opened
+  from, and each view opens at its top. A term you left out is listed as
+  "Left out by you", and a target keyword opens as a target keyword.
 - **Salience is a share of a page**, shown as a whole percent, "<1%" under one
   per cent and "–" where Google did not find the word. The figure for a term
   is the average over the pages read, as the builder saves it.

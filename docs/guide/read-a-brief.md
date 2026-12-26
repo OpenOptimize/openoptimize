@@ -1,6 +1,6 @@
 ---
 title: Read a brief
-description: The score, the terms and their ranges, structure checks, what AI answers say, the pages panel and the outline.
+description: The score, the target keywords, the terms and their ranges, structure checks, what AI answers say, the pages panel and the outline.
 ---
 
 Open a brief and the editor shows your draft on the left and the brief on the
@@ -35,6 +35,17 @@ first 100 words, in the SEO title and in the meta description.
 The keywords count towards the score like any term. They are listed apart, so
 **Terms** holds only the coverage terms.
 
+A keyword with no count says why. A brief built before keywords were kept as
+terms needs a rebuild: change its pages or add a term. A keyword you left out
+can be used again from **Left out**. Either way, the main keyword's checks
+still apply.
+
+Each page is listed once, under the first keyword that found it. So an "also
+cover" keyword shows how many pages its search added, not every page it
+returned. With "also cover" keywords, the main keyword says how many pages are
+listed under it: a page kept through a rebuild is listed there whichever search
+found it.
+
 ## Do next
 
 **Do next** lists the three actions that would add the most points. Each shows
@@ -66,19 +77,8 @@ terms Google's Natural Language service also recognises on the ranking pages.
 salience for it: how central Google reads the word as being to a page.
 
 **View all entities**, on the **NLP** tab, lists every word Google recognised
-on two or more pages, with a reason beside any that is not a term. Open one
-to add it as a term.
-
-A keyword with no count says why. A brief built before keywords were kept as
-terms needs a rebuild: change its pages or add a term. A keyword you left out
-can be used again from **Left out**. Either way, the main keyword's checks
-still apply.
-
-Each page is listed once, under the first keyword that found it. So an "also
-cover" keyword shows how many pages its search added, not every page it
-returned. With "also cover" keywords, the main keyword says how many pages are
-listed under it: a page kept through a rebuild is listed there whichever search
-found it.
+on two or more pages, and any of your terms it recognised on one. A word that
+is not a term has the reason beside it. Open one to add it as a term.
 
 ### Words from Google
 
