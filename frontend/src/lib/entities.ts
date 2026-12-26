@@ -68,7 +68,7 @@ const OUT: Record<string, [string, string]> = {
   common: ['Everyday word', 'Too common in everyday English to be a useful target.'],
   place: ['Place name', 'Place names are left out unless they are part of your keyword.'],
   brand: ["A ranking site's name", 'It matches the name of a site that ranks, so it says little about the topic.'],
-  repeat: ['Repeats a term you have', 'A shorter or longer version is already in your terms.'],
+  repeat: ['Part of another term', 'A shorter or longer version is already in your terms, or the phrase is not usable as a term.'],
   off: ['Left out by you', 'You left this term out. Use it again from Left out, under Terms.'],
 }
 /** Why a word is not in the terms: a short label and one sentence behind it. */

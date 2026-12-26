@@ -4,7 +4,7 @@ import { Info } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { pct, shortDate } from '@/lib/format'
+import { pct, pts, shortDate } from '@/lib/format'
 import { useSignedIn } from '@/lib/session'
 import { isCustomWeights, splitFromWeights } from '@/lib/weights'
 import { pagesWith, saliencePct, typeName, type Entity } from '@/lib/entities'
@@ -72,7 +72,9 @@ function WeightParts({ term, pages }: { term: ScoredTerm; pages: number }) {
 /** What to do about a term, in a few words, and what it is worth. */
 export function nextStep(term: Pick<ScoredTerm, 'count' | 'min' | 'max' | 'gain'>): string {
   const need = term.count < term.min ? `Add ${term.min - term.count}${term.count ? ' more' : ''}` : term.count > term.max ? `Remove ${term.count - term.max}` : 'In range'
-  return term.gain > 0 ? `${need}, worth up to ${term.gain.toFixed(1)} points` : need
+  // Points read as they do under Do next.
+  const gain = pts(term.gain)
+  return term.gain > 0 ? `${need} for ${gain} ${gain === '+1' ? 'point' : 'points'}` : need
 }
 
 /** What Google's Natural Language service says about a word. `pages` is shown for a word that is not a term, which has no Pages figure of its own. */

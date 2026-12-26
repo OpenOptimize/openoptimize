@@ -232,7 +232,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           <div key={open} className="min-h-0 flex-1 overflow-y-auto p-5">
             {term && showTerm && (
               <div className="mb-4 flex h-9 items-center gap-1 rounded-[10px] bg-muted pr-1 pl-3.5">
-                <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count} in your draft`}</span>
+                <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Showing use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count}`}</span>
                 <button className="tool ml-auto" aria-label="Previous use" title="Previous use" disabled={term.count < 2} onClick={() => setPlace(showTerm(term.id, -1))}><ChevronUp className="size-4" /></button>
                 <button className="tool" aria-label="Next use" title="Next use" disabled={term.count < 2} onClick={() => setPlace(showTerm(term.id, 1))}><ChevronDown className="size-4" /></button>
               </div>
@@ -252,6 +252,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
                 {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
                 {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
+                {google && addedIn(term, edit.added).length > 0 && <p className="w-full text-[12.5px] text-muted-foreground">{google.text}</p>}
               </div>
             )}
           </div>

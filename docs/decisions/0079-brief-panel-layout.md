@@ -41,7 +41,7 @@ show only what is left to do.
 - **"View all entities"**, on the NLP tab, lists every word Google recognised
   on two or more pages, and any term it recognised on one, sortable by name, pages or
   salience. A word that is not a term says why in a few words (everyday word,
-  place name, a ranking site's name, repeats a term you have, on too few
+  place name, a ranking site's name, part of another term, on too few
   pages). It can be added as a term from its own view, which rebuilds the
   brief as adding any term does. Google's own ID for a word is not shown.
 - **Views stack.** Back and Esc go one step: from a word to the entity list,
