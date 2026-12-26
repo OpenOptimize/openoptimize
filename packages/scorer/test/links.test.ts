@@ -99,7 +99,9 @@ describe('the words a page can be linked by', () => {
     expect(core('In-ground pools')).toBe('In-ground pools')
     expect(core('In ground - pools')).toBe('ground')
     expect(core('24/7 emergency plumber')).toBe('emergency plumber')
-    expect(core('10,000 litre tanks')).toBeNull()
+    for (const cutNumber of ['10,000 litre tanks', '2.5 kW split system', '1/2 inch copper pipe', 'WCAG 2.2 checklist']) expect(core(cutNumber), cutNumber).toBeNull()
+    expect(core('it support melbourne')).toBe('it support melbourne')
+    expect(core('IT SUPPORT SYDNEY')).toBe('IT SUPPORT SYDNEY')
     expect(partsOf('Shop | Case study: a bakery (2026)').map((x) => x.core?.text)).toEqual(['Shop', 'Case study', 'bakery', '2026'])
     expect(core('“Crème brûlée” for beginners')).toBe('Crème brûlée')
     expect(core('What is it?')).toBeNull()
@@ -114,6 +116,7 @@ describe('the words a page can be linked by', () => {
     expect(core('Vitamin A')).toBe('Vitamin A')
     expect(core('Gutter cleaning WA')).toBe('Gutter cleaning WA')
     expect(core('HOW TO FEED IT')).toBe('FEED')
+    expect(core('About us')).toBeNull()
     expect(core('How to hire a "good" baker')).toBe('hire')
   })
 
@@ -205,6 +208,9 @@ describe('which words to link', () => {
   it('does not take "it supports" for "IT support"', () => {
     expect(sameWords('IT support', 'it supports')).toBe(false)
     expect(sameWords('IT support', 'IT supports')).toBe(true)
+    expect(sameWords('it support', 'it supports')).toBe(false)
+    expect(sameWords('it support', 'IT support')).toBe(true)
+    expect(sameWords('IT SUPPORT', 'it supports')).toBe(false)
     expect(sameWords('Gutter cleaning WA', 'gutter cleaning was')).toBe(false)
     expect(sameWords('gutter cleaning wa', 'gutter cleaning was')).toBe(false)
     expect(sameWords('Vitamin A', 'vitamin a')).toBe(false)
@@ -260,6 +266,18 @@ describe('which words to link', () => {
     expect(suggest([mill], p('Our at-home flour mills and home flour mills-to-go.'))).toMatchObject([['/x/', 'suggested', 'flour']])
     expect(suggest([mill], p('Our at-home flour mills. Buy home flour mills - today.'))).toEqual([['/x/', 'suggested', 'home flour mills']])
     expect(suggest([flour], p('Buy rye-flour.'))).toEqual([['/flour/', 'suggested', 'rye-flour']])
+  })
+
+  it('never links part of a number, an address typed as text, or both sides of a dash', () => {
+    const bag = page('/x/', [title('500 gram rye flour'), h1('Rye flour size 10')])
+    const state = (text: string) => suggest([bag], p(text))[0]!.slice(1)
+    expect(state('Buy 2,500 gram rye flour.')).toEqual(['no_anchor', '500 gram rye flour'])
+    expect(state('Buy 500 gram rye flour.')).toEqual(['suggested', '500 gram rye flour'])
+    expect(state('Buy rye flour size 10.5 today')).toEqual(['no_anchor', '500 gram rye flour'])
+    expect(state('Buy rye flour size 10.')).toEqual(['suggested', 'rye flour size 10'])
+    const only = (text: string) => suggest([flour], p(text))[0]!.slice(1)
+    for (const typed of ['See shop.example/rye-flour today', 'See https://shop.example/a/rye-flour', 'www.shop.example/rye-flour', 'Buy rye - flour is extra']) expect(only(typed), typed).toEqual(['no_anchor', 'Rye flour'])
+    expect(only('Buy rye flour/spelt flour.')).toEqual(['suggested', 'rye flour'])
   })
 
   it('never links words across a sentence or a block', () => {

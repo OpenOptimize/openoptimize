@@ -33,6 +33,7 @@ export function sameWords(phrase: string, used: string): boolean {
   return a.every((word, i) => {
     const have = b[i] ?? ''
     if (have.toLowerCase() === 'was') return word.toLowerCase() === 'was'
+    if (i === 0 && NAMES.has(word.toLowerCase())) return /^[A-Z]{2,}$/.test(have)
     if (shouted) return true
     const capitals = /^[A-Z]{2,}$/.test(word) || (word === 'A' && i === a.length - 1)
     if (!capitals || have.startsWith(word)) return true
@@ -49,14 +50,30 @@ function wordsOf(text: string): string[] {
 /** The separators titles use that the tokeniser does not already end a phrase at. */
 const SEPARATOR = /\s(?:-|·|•|»|::)\s/
 
+const NAMES = new Set(['it', 'us'])
 const ASKING = new Set(tokenize('who which what when where why how'))
 /** "How to feed it" is about feeding, and "what is rye" about rye. "How much does it cost" says nothing with its start gone. */
 const leadsIn = (word: string, next: string): boolean => next === 'to' || ((word === 'what' || word === 'who') && (next === 'is' || next === 'are'))
 
-/** Whether a place in a text cuts a hyphenated word in two, as before "ground" in "in-ground". */
-const splits = (text: string, at: number): boolean => /^\S-\S/.test(text.slice(at - 2, at + 1)) || /^\S-\S/.test(text.slice(at - 1, at + 2))
-/** Whether words found in a draft start or end inside a hyphenated word. */
-export const halfWord = (text: string, from: number, to: number): boolean => splits(text, from) || splits(text, to)
+/** Whether a pattern of three characters stands around a place in a text, with the place on either side of the middle one. */
+const around = (text: string, at: number, pattern: RegExp): boolean => pattern.test(text.slice(Math.max(0, at - 2), at + 1)) || pattern.test(text.slice(Math.max(0, at - 1), at + 2))
+/** Whether a place cuts a hyphenated word in two, as before "ground" in "in-ground". */
+const cutsWord = (text: string, at: number): boolean => around(text, at, /^\S-\S$/)
+/** Whether a place cuts a number in two, as before "500" in "2,500" or after "2" in "2.1". */
+const cutsNumber = (text: string, at: number): boolean => around(text, at, /^\d[.,/]\d$/)
+
+/** The furthest an address is looked for around some words. */
+const ADDRESS_REACH = 200
+/** Whether a place is inside a web or email address typed as plain text. */
+function inAddress(text: string, at: number): boolean {
+  const before = /\S*$/.exec(text.slice(Math.max(0, at - ADDRESS_REACH), at))![0]
+  const after = /^\S*/.exec(text.slice(at, at + ADDRESS_REACH))![0]
+  return /:\/\/|^\W*www\.|@|[a-z0-9]\.[a-z]{2,}\//i.test(before + after)
+}
+
+/** Whether words the matcher found in a draft can carry a link: not part of a word, number or address, nor two sides of a dash. */
+export const linkable = (text: string, from: number, to: number): boolean =>
+  ![from, to].some((at) => cutsWord(text, at) || cutsNumber(text, at)) && !SEPARATOR.test(text.slice(from, to)) && !inAddress(text, from)
 
 export type Core = { text: string; key: string; words: number }
 /** One part of a title: its core, or null when it has none fit for a link, and its words as the matcher reads them. */
@@ -89,15 +106,18 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   let end = to
   const wordAt = (i: number) => (at ? piece.slice(at[2 * i]!, at[2 * i + 1]!) : '')
   // "Sign-on" and "in-ground" are one word each.
-  const joined = (i: number) => at !== null && ((i > from && splits(piece, at[2 * i]!)) || (i + 1 < to && splits(piece, at[2 * i + 1]!)))
+  const joined = (i: number) => at !== null && ((i > from && cutsWord(piece, at[2 * i]!)) || (i + 1 < to && cutsWord(piece, at[2 * i + 1]!)))
   const edge = (i: number) => EDGE.has(tokens[i]!) && !joined(i) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
-  // The rest of a number the tokeniser breaks: "7" in "24/7 plumber" goes, and "000 litre tank" is no name at all.
-  const before = at && /^\d/.test(tokens[from]!) ? /\d([/.,])$/.exec(piece.slice(Math.max(0, at[2 * from]! - 2), at[2 * from]!))?.[1] : undefined
-  if (before === '/') start++
-  else if (before) return null
+  // Half a number the tokeniser breaks is no name: "500 litre tank" from "2,500 litre tank", "WCAG 2" from "WCAG 2.2".
+  if (at && cutsNumber(piece, at[2 * to - 1]!)) return null
+  if (at && cutsNumber(piece, at[2 * from]!)) {
+    if (!/(^|\D)24\/$/.test(piece.slice(Math.max(0, at[2 * from]! - 4), at[2 * from]!)) || tokens[from] !== '7') return null
+    start++
+  }
   const question = to - from > 1 && ASKING.has(tokens[from]!) && !leadsIn(tokens[from]!, tokens[from + 1]!)
   if (!question) {
-    while (start < end && edge(start)) start++
+    // No title or search starts with the pronouns "it" and "us": those are "IT support" and "US visa" in lower case.
+    while (start < end && edge(start) && !NAMES.has(tokens[start]!)) start++
     // So is a closing "A" ("vitamin A").
     while (end > start && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
   }

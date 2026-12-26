@@ -704,8 +704,9 @@ the score uses.
 - a question that needs its first word is kept whole ("How much do gutter guards cost?");
 - a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
   in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays;
-- a title or H1 that is the same on several pages only when the page has no other;
-- a word in capitals stays, such as "IT" in "IT support", and the draft has to have it in capitals too;
+- a title or H1 that is the same on several pages only when the page has no other, or it is a term of the brief;
+- a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
+  has to have it in capitals;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address;
@@ -719,7 +720,8 @@ the score uses.
 
 Its link goes at the first free place the phrase is used.
 
-Words are never half of a hyphenated word ("ground pools" in "in-ground pools"), and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
+Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
+"2,500 litre tank") or an address typed as text, never either side of a dash, and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
 to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for
 two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
 a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
