@@ -760,7 +760,9 @@ class ConflictOut(Schema):
     why: Literal["changed", "unsure", "trashed", "deleted", "live"]
     detail: str
     link: str
-    keeps_versions: bool = Field(description="Whether WordPress keeps what an overwrite replaces.")
+    keeps_versions: bool = Field(
+        description="Whether WordPress has an old version of the post to go back to."
+    )
     choices: list[dict] = Field(
         description="What can be done: send again with one of these as the body. Empty if a token "
         "may do none."
