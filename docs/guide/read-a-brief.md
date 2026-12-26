@@ -22,7 +22,7 @@ coverage, usage and structure. See [How the score works](score.md).
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, AI search advice, Readability, What AI answers say, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel showing a score of 22 of 100 against a target of 80, Coverage, Usage and Structure percentages, an AI search score of 73, Readability, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
 
 ## Do next
 
