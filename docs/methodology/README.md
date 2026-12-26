@@ -560,7 +560,7 @@ stand in. **It carries no weight.** See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.7.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.8.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -732,6 +732,80 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 78, mostly
 wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 
+## Internal link suggestions
+
+Which pages of the writer's own site a draft could link to, and which of its words to link. In
+`packages/scorer/src/links`, and never part of the content score, AI search advice or "Do next". The app does not
+show it yet. Why it is built this way: [decision 0083](../decisions/0083-internal-link-suggestions.md).
+
+**Which pages** (`linkTargets`). Each page's [profile](#site-index) is searched for the brief's terms, with the matcher
+the score uses.
+
+- A page's relevance is the weights of the terms it shares, added up. A term in the title or H1 counts twice.
+  It puts pages in order and is not a score out of anything.
+- Left out: a page that shares no term, one with no profile, and the draft's own page.
+- A tie goes to the shorter address, then the alphabet.
+
+**The words a page can be linked by.** Its titles, headings, searches and terms, each cut to the part that names it:
+
+- up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
+  gives "clean your gutters"), and a longer phrase than six words is not used;
+- "in", "on" or "at" at the start stays ("in ground pools"), as does "in" or "on" at the end ("online check in"), and so does the end of a question ("Are gutter guards worth it?" gives
+  "gutter guards worth it");
+- nothing when that part ends at a full stop inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
+  comma or slash: what comes before is half a name. The page's address usually has the rest;
+- a question that needs its first word is kept whole ("How much do gutter guards cost?"). One with more after it, such as "Which is better:
+  veneers or crowns?", needs a word of the brief's terms.
+  So does any first part when a later one has such a word ("Save money: buy cast iron once");
+- a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
+  in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays.
+  When it isn't one and the page's address has it too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
+- a title or H1 that is the same on several pages only when the page has no other, or it is the home page, or it is a term of the brief;
+- a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
+  has to have it in capitals;
+- never a name made only of everyday words or a number in a series, such as "get started", "what's on", "what we do", "before and after" or "step 2", unless it is a term of the brief;
+- never one that starts with a unit, such as "cm cast iron skillet", which fits every size;
+- a lone word only when it is all that is left of the title or H1, and a term of the brief;
+- an H2 or a distinctive term only when it shares a main word (not "best", "cost" or "guide") with the first part of the page's title or H1, or its address, and no other page
+  has it as a title, heading, search or address;
+- never words that are the whole title, H1 or address of another page and not of this one: "emergency plumber" goes to the page called
+  that, not to "Emergency plumber - Bondi";
+- on the home page, no H2, term or search that has every main word of another page's whole name ("blocked drains in Brisbane", when a page is
+  called "Blocked drains"), unless the home page's own name has them;
+- an H2, term or search never when another page's title, H1 or address has it, however long, and the first part of this page's
+  doesn't have it: "hot water systems"
+  belongs to "Hot Water Systems Sydney", not to a home page that lists it;
+- nor the first part of a longer title or H1, when another page's whole title, H1 or address starts with it: "Gutter cleaning, gutter guards and
+  roof repairs" on a home page leaves "gutter cleaning" to the page about it;
+- a search only when it has a word of this page's title, H1 or address or of the brief's
+  terms, any label aside. A search with the site's own name in it, as its web address has it, is not used, unless that name is a term of the brief.
+
+**Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
+
+1. its longest phrase the draft uses, counted in words;
+2. of the same length, by source: title, H1, search, H2, address, distinctive term;
+3. then in the profile's order: headings as the page has them, searches and terms best first.
+
+Its link goes at the first free place the phrase is used, leaving a place that would split another listed page's name ("plumber in Newcastle" in
+"emergency plumber in Newcastle") until no other is free.
+
+Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
+"2,500 litre tank") or an address typed as text, never either side of a dash, never part of a longer phrase that is another
+listed page's name ("cast iron" in "cast iron skillet"), and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
+to another page. The same words never lead to two pages, wherever they appear (a contents list in the draft doesn't count), and are never offered as wording for
+two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
+a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
+Nor does "&" match "and": "Heating & Cooling" is not found in "heating and cooling".
+
+Each page is then one of:
+
+| State | Meaning |
+|---|---|
+| Suggested | The words, where they are, and where they came from |
+| Linked | The draft links to it already |
+| No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
+| Dismissed | The writer turned it down, which frees its words |
+
 ## Where OpenOptimize follows the field, and where it differs
 
 | | The field | OpenOptimize |
@@ -787,8 +861,8 @@ research or the first real briefs disagreed with it, the method changed:
 ## Site index
 
 A site's pages are read and each is given a **profile** (issue #259, decision
-[0059](../decisions/0059-site-index.md)). Internal link suggestions will match
-a draft against these profiles. Like a brief, a profile is deterministic: the
+[0059](../decisions/0059-site-index.md)). [Internal link suggestions](#internal-link-suggestions)
+match a draft against these profiles. Like a brief, a profile is deterministic: the
 same pages and the same Search Console figures give the same profiles every run.
 The rules are in
 `backend/engine/profile.py`.
@@ -863,8 +937,8 @@ from the page's own text is unchanged.
   [Site index](#site-index)).
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
-  added AI search advice, 0.6.0 the readability guide and 0.7.0 the AI search
-  score, each leaving the content score as it was).
+  added AI search advice, 0.6.0 the readability guide, 0.7.0 the AI search
+  score and 0.8.0 internal link suggestions, each leaving the content score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

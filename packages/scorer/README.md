@@ -41,6 +41,17 @@ const ai = aiScore({ keyword, facts, answers, ticks }, blocks)
 ai.score // 0 to 100, or null with the reason in ai.why
 ```
 
+Internal link suggestions are separate again: which of a site's own pages a draft could link to, and from which words.
+
+```ts
+import { linkTargets, suggestLinksFromDoc } from '@openoptimize/scorer'
+
+const { targets } = linkTargets(brief, pages) // pages with the profiles the site index stores
+suggestLinksFromDoc(targets, editor.getJSON()).suggestions
+```
+
+Keep the `targets` list and pass the same one each time: its phrases are prepared once.
+
 The brief JSON shape matches what the OpenOptimize brief builder produces. For
 a Tiptap document, turn it into blocks with `blocksFromDoc` before scoring.
 
@@ -50,7 +61,7 @@ The method is written down in the
 ### Command line
 
 The package also ships a small CLI for servers (`openoptimize-scorer`): JSON on
-stdin, JSON on stdout. Operations include `score`, `readiness`, `ai_score`, `count`, `shape`,
+stdin, JSON on stdout. Operations include `score`, `readiness`, `ai_score`, `link_targets`, `suggest_links`, `count`, `shape`,
 `reading`, `chars`, `keys` and `version`.
 
 ## Development in this repository
