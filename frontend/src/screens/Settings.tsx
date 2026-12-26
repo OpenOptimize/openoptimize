@@ -174,7 +174,7 @@ function AiSplit({ data, draft, setDraft, onSaved }: { data: WorkspaceSettings; 
             </div>
             <div className="max-sm:ml-[22px]">
               {manage
-                ? <WeightControl label={p.id === 'coverage' ? 'AI coverage' : p.name} value={split[p.id]} disabled={busy} onChange={(v) => choose({ ...split, [p.id]: v })} />
+                ? <WeightControl label={p.name} value={split[p.id]} disabled={busy} onChange={(v) => choose({ ...split, [p.id]: v })} />
                 : <span className="font-semibold tabular-nums">{split[p.id]}%</span>}
             </div>
           </div>

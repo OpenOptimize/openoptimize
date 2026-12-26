@@ -26,7 +26,7 @@ export const SCORE_PARTS = [
 
 /** The AI search score's parts (decision 0074). It has its own split and never changes the content score. */
 export const AI_PARTS = [
-  { id: 'coverage', name: 'Coverage', shade: 1, text: 'How much of what AI answers say the draft covers. A fact that answers the question counts three times.' },
+  { id: 'coverage', name: 'Facts covered', shade: 1, text: 'How much of what AI answers say the draft covers. A fact that answers the question counts three times.' },
   { id: 'opening', name: 'Answer up front', shade: 0.6, text: 'Whether the first 100 words answer the question, give something specific and skip the warm-up.' },
   { id: 'quotable', name: 'Clear and quotable', shade: 0.32, text: 'Whether the draft is easier to read and quote: headings that say what the section covers, sections of 300 words or fewer, and sentences that make sense on their own.' },
 ] as const

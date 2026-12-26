@@ -709,11 +709,11 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 
 | Part | Points | From |
 |---|---|---|
-| Coverage | 70 | The labels a small model gave each fact, and the writer's own choices |
+| Facts covered | 70 | The labels a small model gave each fact, and the writer's own choices |
 | Answer up front | 20 | Fixed rules on the first 100 words |
 | Clear and quotable | 10 | Fixed rules on headings, section length and sentences |
 
-- **Coverage** is the weight of the points covered over the weight of all points. Two facts are one
+- **Facts covered** is the weight of the points covered over the weight of all points. Two facts are one
   point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
   give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that

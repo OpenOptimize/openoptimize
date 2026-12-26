@@ -96,7 +96,7 @@ say is in your draft, and how easy the draft is to read and quote.
 
 | Part | Points | What it asks |
 | --- | ---: | --- |
-| **Coverage** | 70 | How many of the facts AI answers agree on does the draft cover? Facts that answer the question count three times. |
+| **Facts covered** | 70 | How many of the facts AI answers agree on does the draft cover? Facts that answer the question count three times. |
 | **Answer up front** | 20 | Do the first 100 words answer the question, give something specific and skip the warm-up? |
 | **Clear and quotable** | 10 | Do headings say what each section covers, are sections 300 words or fewer, and do sentences make sense on their own? |
 
