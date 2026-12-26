@@ -33,6 +33,8 @@ someone would otherwise have to guess at:
   6 of 19 suggestions on the example site were poor: "working at heights" went to the FAQ rather than the page of that
   name, and "storey home" to that page instead. So one is used only when it shares a word with the page's title,
   H1 or address and no other page goes by it. This also drops a few fair ones, such as "free quote" to the contact page.
+- **A search that is another page's own title, H1 or address is not used.** Google shows a home page for many
+  searches that name the pages under it, and a home page often ranks high here too.
 - **A lone word must be all that is left of the page's title or H1, and a brief term.** Otherwise "Contact us" links the
   verb "contact".
 - **The same words never lead to two pages,** counting the links the writer has already made. When two pages

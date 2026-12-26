@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { addressKey, blocksFromDoc, linkTargets, readiness, score, suggestLinks, suggestLinksFromDoc, type Block, type Brief, type LinkSuggestion, type PageProfile, type PMNode, type SitePage } from '../src/index.ts'
-import { coreOf } from '../src/links/phrases.ts'
+import { coreOf, sameWords } from '../src/links/phrases.ts'
 import { brief } from './fixture.ts'
 
 const SITE = 'https://www.bakery.example'
@@ -101,6 +101,7 @@ describe('the words a page can be linked by', () => {
     expect(core('Vitamin A')).toBe('Vitamin A')
     expect(core('Gutter cleaning WA')).toBe('Gutter cleaning WA')
     expect(core('HOW TO FEED IT')).toBe('FEED')
+    expect(core('How to hire a "good" baker')).toBe('hire')
   })
 
   it('tries the longest first, then title, H1, search, H2, address and term', () => {
@@ -147,6 +148,18 @@ describe('the words a page can be linked by', () => {
     expect(t!.phrases.map((x) => x.text)).toContain('Rye flour')
   })
 
+  it('uses no search that is another page’s own name, but shares other searches', () => {
+    const pages = [page('/', [title('Flour and feed'), search('rye flour'), search('flour prices')]), page('/rye', [title('Rye flour'), search('flour prices')])]
+    expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Flour and feed', 'flour prices'], ['Rye flour', 'flour prices']])
+  })
+
+  it('takes the site’s name off the front of titles, but not a start only a few share', () => {
+    const named = ['Rye flour', 'Feeding', 'About'].map((x, i) => page(`/${i}`, [title(`Flour Shed | ${x}`)]))
+    expect(targetsOf(named).map((t) => [t.relevance, ...t.phrases.map((x) => x.text)])).toEqual([[4, 'Feeding'], [2, 'Rye flour']])
+    const few = [...named.slice(0, 1), ...Array.from({ length: 6 }, (_, i) => page(`/x${i}`, [title(`Flour ${i} | Shop`)]))]
+    expect(targetsOf(few).find((x) => x.address.endsWith('/0'))!.phrases.map((x) => x.text)).toEqual(['Flour Shed'])
+  })
+
   it('uses no subheading or term that another page goes by', () => {
     const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Flour mill tours'), h2('Flour storage')])]
     expect(targetsOf(pages).find((t) => t.address.endsWith('/a'))!.phrases.map((x) => x.text)).toEqual(['Flour guide', 'flour mill'])
@@ -165,6 +178,25 @@ describe('which words to link', () => {
 
   it('takes the longest phrase even when a shorter one comes first', () => {
     expect(suggest([flour], p('Rye flour is dark. Try rye flour bread.'))).toEqual([['/flour/', 'suggested', 'rye flour bread']])
+  })
+
+  it('does not take "it supports" for "IT support"', () => {
+    expect(sameWords('IT support', 'it supports')).toBe(false)
+    expect(sameWords('IT support', 'IT supports')).toBe(true)
+    expect(sameWords('Gutter cleaning WA', 'gutter cleaning was')).toBe(false)
+    expect(sameWords('gutter cleaning wa', 'gutter cleaning was')).toBe(false)
+    expect(sameWords('Vitamin A', 'vitamin a')).toBe(false)
+    expect(sameWords('Buy A Car', 'buy a car')).toBe(true)
+    expect(sameWords('DIY kit', 'diy kits')).toBe(true)
+    expect(sameWords('ATM hire', 'ATMs hire')).toBe(true)
+    expect(sameWords('RYE FLOUR', 'rye flours')).toBe(true)
+    const it_ = page('/it/', [title('IT flour')])
+    expect(suggestLinks(targetsOf([it_]), [p('Mix it. Is it flour?'), p('Our IT flour.')]).suggestions).toMatchObject([{ state: 'suggested', anchor: { block: 1, text: 'IT flour' } }])
+  })
+
+  it('counts words the writer linked with a word before them as used', () => {
+    const link = { block: 0, from: 0, to: 13, address: 'https://other.example/' }
+    expect(rows(suggestLinks(targetsOf([flour]), [p('Our rye flour.'), p('Rye flour.')], [link]).suggestions)).toEqual([['/flour/', 'no_anchor', null]])
   })
 
   it('takes the first place a phrase is used', () => {

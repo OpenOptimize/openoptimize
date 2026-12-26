@@ -7,6 +7,7 @@ import { BREAK, tokenize } from '../tokenize.ts'
 import type { Block } from '../types.ts'
 import { piecesOf, type Piece } from '../locate.ts'
 import { addressKey, keysOf, pathOf } from './address.ts'
+import { coreOf, sameWords } from './phrases.ts'
 import { LINK_SOURCES, type LinkPhrase, type LinkSource, type LinkTarget, type SharedTerm } from './targets.ts'
 
 /** A stretch of one block's text. */
@@ -112,7 +113,8 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
 
   const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
   // The same words never lead to two pages, whether the writer linked them or we do.
-  const taken = new Set(links.map((l) => keyOf(textAt(l).text)))
+  // "Our gutter guards" uses up "gutter guards".
+  const taken = new Set(links.flatMap((l) => [keyOf(textAt(l).text), coreOf(textAt(l).text)?.key ?? '']))
   const offered = new Set<string>()
   const busy: Place[] = [...links, ...closed]
 
@@ -133,9 +135,9 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     }
     for (const [n, { index, key }] of phrases[i]!.entries()) {
       if (taken.has(key)) continue
-      const use = uses.get(index)?.find((u) => !busy.some((b) => overlaps(u, b)))
-      if (!use) continue
       const phrase = target.phrases[n]!
+      const use = uses.get(index)?.find((u) => !busy.some((b) => overlaps(u, b)) && sameWords(phrase.text, textAt(u).text))
+      if (!use) continue
       taken.add(key)
       busy.push(use)
       suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })

@@ -700,10 +700,13 @@ the score uses.
 **The words a page can be linked by.** Its titles, headings, searches and terms, each cut to the part that names it:
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
-  gives "clean your gutters"), and at most six words. A word in capitals stays, such as "IT" in "IT support";
+  gives "clean your gutters"), and a longer phrase than six words is not used;
+- the site's name off the front of titles, when at least two titles and 30% of them start with it ("Acme Roofing | Gutter guards");
+- a word in capitals stays, such as "IT" in "IT support", and the draft has to have it in capitals too;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
-  has it as a title, heading, search or address.
+  has it as a title, heading, search or address;
+- a search only when no other page has it as a title, H1 or address.
 
 **Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
 
@@ -712,8 +715,9 @@ the score uses.
 3. the earliest place in the draft.
 
 Words are never taken from the title, a subheading (unless asked for), code, an existing link or words already given
-to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for two. The matcher decides what counts as the
-same: capitals and plurals don't matter, and a phrase can't cross a sentence.
+to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for
+two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
+a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
 
 Each page is then one of:
 
@@ -721,7 +725,7 @@ Each page is then one of:
 |---|---|
 | Suggested | The words, where they are, and where they came from |
 | Linked | The draft links to it already |
-| No words | Worth a link, but the draft has none of its words. Its title or another phrase is offered as wording |
+| No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
 | Dismissed | The writer turned it down, which frees its words |
 
 ## Where OpenOptimize follows the field, and where it differs
