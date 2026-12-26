@@ -39,8 +39,9 @@ one fails, and what is kept of the draft that was sent.
 - Access is checked again before each handful of requests. Labels never replace those of a newer revision,
   and a check stops, saving nothing, when the brief was rebuilt with other facts or pages meanwhile.
 - The draft's labels are saved before the ranking pages are read, and trouble with a page never fails the check.
-  If the worker stops in between, the next attempt goes straight to the pages. When too few pages could be read or checked
-  for an average, the next check tries them again.
+  If the worker stops in between, the next attempt goes straight to the pages. When failed checks left too few pages for an
+  average, the next check tries again. When pages could not be read, a check a day later does. A brief with fewer than three
+  usable ranking pages can have no average, so none are paid for.
 - Checks have worker threads of their own (`WORKER_CHECK_THREADS`, 2), so a slow one never holds up an import or a build.
 - **A lost reply may be paid for twice.** If DataForSEO charged for a request whose reply never came, pressing the button
   again asks again. A build waits a day in that case; here someone is waiting, and a request costs about a tenth of a cent.
@@ -49,7 +50,8 @@ one fails, and what is kept of the draft that was sent.
 
 **What leaves the install.** The sentences of the draft closest to each fact go to Google's Gemini through the install's
 DataForSEO account, only when someone presses the button. The reply is cached for 30 days so the same text is not paid
-for twice. The cache holds a hash of what was sent, never the text. The reply is cut
+for twice. An empty reply is not kept, as it would stand as "missing" for a month: a fact the model never answers for costs
+up to two more requests at each press. The cache holds a hash of what was sent, never the text. The reply is cut
 down to letters and line numbers before it is kept.
 
 **The public API and MCP read the score** (`GET /api/v1/briefs/{id}/ai-score`, `get_ai_score`). They cannot start a check
