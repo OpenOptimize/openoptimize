@@ -14,6 +14,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **A new layout for the brief panel.** Target keywords are always listed, above the terms.
+  With Google's language data the terms have **All**, **NLP** and **Other** tabs, and **To do
+  only** is its own switch. A term's view shows Google's salience and type beside the counts
+  from each ranking page, and **View all entities** lists every word Google recognised with
+  the reason any was left out. Outline, Pages, AI answers, Readability and AI search advice
+  are small buttons under the score. The score is unchanged. See decision 0079.
 - **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is

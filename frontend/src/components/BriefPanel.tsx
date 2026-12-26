@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Readiness, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
-import { addedIn, pct, pts, termHint, withoutAdded } from '@/lib/format'
+import { addedIn, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
 import { useGoogleNote } from '@/lib/google'
@@ -10,15 +10,27 @@ import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { adviceSummary, ReadinessEvidence } from './Readiness'
-import { ReadabilityEvidence, readabilitySummary, withinRange } from './Readability'
+import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { FactsEvidence, type FactsControl } from './Facts'
 import { factsOf, tickedSummary } from '@/lib/facts'
-import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
-import { KeywordsList } from './Keywords'
+import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
+import { KeywordEvidence, KeywordRows } from './Keywords'
+import { EntityEvidence, EntityList } from './Entities'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
+import { entitiesOf, entityOf } from '@/lib/entities'
 
 // A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
 const TERM = 'term:'
+// A target keyword and an entity are opened by their place in their list.
+const KEYWORD = 'keyword:'
+const ENTITY = 'entity:'
+const PILL = 'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
+const TABS = [
+  ['all', 'All', 'Every term. All of them count in the score.'],
+  ['nlp', 'NLP', 'Terms Google NLP also recognises on the ranking pages.'],
+  ['other', 'Other', 'Phrases the ranking pages share that are uncommon in everyday English.'],
+] as const
+type Tab = (typeof TABS)[number][0]
 
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
@@ -31,7 +43,9 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
 export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, facts }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; facts?: FactsControl }) {
-  const [open, setView] = useState<string | null>(null)
+  // The views opened one from another, the last one showing: the entity list, then a word in it.
+  const [stack, setStack] = useState<string[]>([])
+  const open = stack.at(-1) ?? null
   const google = useGoogleNote(brief)
   // Keyboard focus follows the panel: opening a view moves it to Back, and going back returns it to
   // what opened the view, found again by its `data-opens` key because the list is drawn anew.
@@ -46,12 +60,15 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       opener.current = from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
       pressed.current = null
     }
-    setView(view)
+    setStack(view === null ? [] : [view])
   }
+  /** Opens a view from inside another, so Back returns to the one it came from. */
+  const push = (view: string) => setStack((views) => [...views, view])
+  const back = () => setStack((views) => views.slice(0, -1))
   // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
   // again, or a term whose removal is answered after its view has closed.
   const onRow = useRef<HTMLElement | null>(null)
-  const listSwitch = () => panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"]')
+  const listSwitch = () => panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"], .brief-filter [role="switch"]')
   useEffect(() => {
     // Once focus is anywhere else, or a click lands outside the panel, a later removal is none of its business.
     const focused = (e: FocusEvent) => {
@@ -88,18 +105,21 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   }, [open])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
-  const openTerm = open?.startsWith(TERM) && brief.terms.some((t) => TERM + t.id === open) ? open.slice(TERM.length) : null
+  const keywords = useMemo(() => targetKeywords(brief), [brief])
+  const keyword = open?.startsWith(KEYWORD) ? keywords[Number(open.slice(KEYWORD.length))] : undefined
+  const openTerm = keyword ? (keyword.term?.id ?? null) : open?.startsWith(TERM) && brief.terms.some((t) => TERM + t.id === open) ? open.slice(TERM.length) : null
   useEffect(() => {
     if (!showTerm || !openTerm) return
     setPlace(showTerm(openTerm, 0))
     return () => { showTerm(null, 0) }
   }, [showTerm, openTerm])
-  // One switch for the list: the target keywords, every coverage term, or the terms still to do.
-  const [filter, setFilter] = useState<'keywords' | 'all' | 'todo'>('all')
+  // Which terms to list, and whether to list only those still to do: two choices, kept apart (decision 0079).
+  const [tab, setTab] = useState<Tab>('all')
+  const [todo, setTodo] = useState(false)
   const list = useRef<HTMLDivElement>(null)
-  // The three views share one scroller, so each starts at its top.
-  useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [filter])
-  const keywords = useMemo(() => targetKeywords(brief), [brief])
+  // The tabs share one scroller, so each starts at its top.
+  useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [tab])
+  const entities = useMemo(() => entitiesOf(brief), [brief])
   const shown = useTicker(result?.score ?? 0)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
@@ -136,18 +156,33 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   }, [brief, result])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    // The panel answers an Escape pressed inside it, a step at a time; this one is for a key pressed anywhere else.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) back() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
 
-  const term = terms.find((t) => TERM + t.id === open)
-  // The target keywords have their own tab, so the terms list is the coverage terms alone.
+  const term = keyword ? terms.find((t) => t.id === keyword.term?.id) : terms.find((t) => TERM + t.id === open)
+  const entity = open?.startsWith(ENTITY) ? entities[Number(open.slice(ENTITY.length))] : undefined
+  // The target keywords are listed above the terms, so the terms list is the coverage terms alone.
   const keywordIds = keywordTermIds(keywords)
   const coverage = terms.filter((t) => !keywordIds.has(t.id))
+  // Tabs only when Google recognised some of the terms: a brief built without a Google key has one list.
+  const nlpIds = new Set(entities.flatMap((e) => (e.term ? [e.term] : [])))
+  const nlp = coverage.filter((t) => nlpIds.has(t.id))
+  const tabbed = entities.length > 0
+  const inTab = !tabbed || tab === 'all' ? coverage : tab === 'nlp' ? nlp : coverage.filter((t) => !nlpIds.has(t.id))
+  const tabCount = { all: coverage.length, nlp: nlp.length, other: coverage.length - nlp.length }
   const met = result.score >= target
+  const read = brief.competitors.filter((c) => !c.excluded).length
+  const todoSwitch = (
+    <button type="button" role="switch" aria-checked={todo} onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+      To do only<span className="toggle" />
+    </button>
+  )
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : open === 'facts' ? 'AI answers' : 'How the score adds up'
 
   return (
     <div
@@ -156,15 +191,15 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       data-view-open={open ? '' : undefined}
       // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
       // An explanation opened by hovering is closed first, wherever the focus is.
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector('[data-explains]')) setOpen(null) } }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector('[data-explains]')) back() } }}
       onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
       onClick={() => { pressed.current = null }}
     >
       {open ? (
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
-            <button ref={backButton} onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : open === 'facts' ? 'What AI answers say' : 'How the score adds up'}</span>
+            <button ref={backButton} onClick={back} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
+            <span className="font-semibold">{title}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -175,102 +210,64 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 <button className="tool" aria-label="Next use" title="Next use" disabled={term.count < 2} onClick={() => setPlace(showTerm(term.id, 1))}><ChevronDown className="size-4" /></button>
               </div>
             )}
-            {term && edit && (
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <button className="btn" disabled={busy} onClick={() => void change([...off, term.term], edit.added)}>Leave this term out</button>
-                {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
-                {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
-              </div>
-            )}
-            {term ? <TermEvidence brief={brief} term={term} />
+            {entity ? <EntityEvidence brief={brief} entity={entity} busy={busy} failed={failed} add={edit ? () => void change(off, [...edit.added, entity.name]) : undefined} />
+              : keyword ? <KeywordEvidence brief={brief} result={result} keyword={keyword} terms={terms} canEdit={Boolean(edit)} openTerm={(id) => push(TERM + id)} />
+              : term ? <TermEvidence brief={brief} term={term} entity={entityOf(entities, term)} />
+              : open === 'entities' ? <EntityList brief={brief} entities={entities} open={(i) => push(entities[i]?.term && terms.some((t) => t.id === entities[i]!.term) ? TERM + entities[i]!.term : ENTITY + i)} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
               : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
               : open === 'facts' && facts ? <FactsEvidence brief={brief} control={facts} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
+            {term && edit && (
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <button className="btn" disabled={busy} title="Stops scoring this term. Rebuilds the brief from the same pages." onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
+                {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
+                {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
+              </div>
+            )}
           </div>
         </>
       ) : (
         <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
-          <button data-opens="score" onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
+          <button data-opens="score" onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted px-4 py-3.5 text-left hover:bg-accent">
             <div className="flex items-end gap-3">
-              <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
+              <span className="text-[40px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
               <span className="pb-0.5 leading-tight text-muted-foreground">of 100<br />{met ? 'Target reached' : `${target - result.score} to reach ${target}`}</span>
               <span className="mb-0.5 ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
             </div>
-            <div className="relative mt-4 h-2.5 rounded-full bg-track">
+            <div className="relative mt-3.5 h-2 rounded-full bg-track">
               <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${result.score}%`, background: met ? 'var(--good)' : 'var(--foreground)' }} />
-              <div className="absolute -top-1 h-[18px] w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${target}% - 1.5px)` }} />
+              <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${target}% - 1.5px)` }} />
             </div>
-            <div className="mt-3.5 grid grid-cols-3 gap-2 text-[12.5px]">
-              {([['Coverage', result.coverage], ['Usage', result.usage], ['Structure', result.structure]] as const).map(([k, v]) => (
-                <div key={k}><span className="text-muted-foreground">{k}</span> <span className="font-semibold tabular-nums">{pct(v)}</span></div>
+          </button>
+
+          <TooltipProvider delay={300}>
+            <nav className="flex flex-none flex-wrap gap-1.5 px-4 pb-1" aria-label="More in this brief">
+              {[
+                { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
+                ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
+                ...(facts ? [{ key: 'facts', label: 'AI answers', summary: tickedSummary(factList, facts.ticked) }] : []),
+                ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
+                ...(readiness ? [{ key: 'readiness', label: 'AI search advice', summary: adviceSummary(readiness) }] : []),
+              ].map((link: { key: string; label: string; summary: string; alert?: boolean }) => (
+                <Tooltip key={link.key}>
+                  <TooltipTrigger className={PILL} data-opens={link.key} aria-label={`${link.label}: ${link.summary}`} onClick={() => setOpen(link.key)}>
+                    {link.alert && <span className="ev-dot" data-pass="false" />}{link.label}
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{link.summary}</TooltipContent>
+                </Tooltip>
               ))}
-            </div>
-          </button>
+            </nav>
+          </TooltipProvider>
 
-          {readiness && (
-            <button data-opens="readiness" onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search advice: ${adviceSummary(readiness)}. Advice only, separate from the content score. Explain`}>
-              <span className="ev-dot" data-pass={readiness.checks.every((c) => c.pass)} />
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate font-medium">AI search advice</span>
-                <span className="truncate text-[12.5px] text-muted-foreground">{adviceSummary(readiness)}</span>
-              </span>
-              <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
-            </button>
-          )}
-
-          {result.reading && (() => {
-            const inside = withinRange(result.reading, brief)
-            const summary = readabilitySummary(result.reading, brief)
-            return (
-              <button data-opens="readability" onClick={() => setOpen('readability')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`Readability: ${summary}. A guide only, never scored. Explain`}>
-                {inside === null ? <span className="w-[7px] flex-none" /> : <span className="ev-dot" data-pass={inside} />}
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate font-medium">Readability</span>
-                  <span className="truncate text-[12.5px] text-muted-foreground">{summary}</span>
-                </span>
-                <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
-              </button>
-            )
-          })()}
-
-          {facts && (() => {
-            const summary = tickedSummary(factList, facts.ticked)
-            return (
-              <button data-opens="facts" onClick={() => setOpen('facts')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`What AI answers say: ${summary}. Your own checklist, never scored. Open`}>
-                <span className="w-[7px] flex-none" />
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate font-medium">What AI answers say</span>
-                  <span className="truncate text-[12.5px] text-muted-foreground">{summary}</span>
-                </span>
-                <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Open</span>
-              </button>
-            )
-          })()}
-
-
-          {pages && (
-            <button data-opens="pages" onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
-              <span className="font-medium">Pages</span>
-              <span className={pages.error ? 'text-over' : 'text-muted-foreground'}>{pages.error ? 'Last rebuild did not work' : `${brief.competitors.filter((c) => !c.excluded).length} of ${brief.competitors.length} read`}</span>
-              <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Change</span>
-            </button>
-          )}
-
-          <button data-opens="outline" onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
-            <span className="font-medium">Outline</span>
-            <span className="min-w-0 truncate text-muted-foreground">
-              {outlineQuestions} {outlineQuestions === 1 ? 'question' : 'questions'} · {outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}
-            </span>
-            <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">View</span>
-          </button>
+          <KeywordRows keywords={keywords} terms={terms} open={(i) => setOpen(KEYWORD + i)} />
 
           {result.actions.length > 0 && (
-            <div className="flex-none px-4 pb-3 pt-2">
+            <div className="flex-none px-4 pb-2.5 pt-2">
               <h2 className="text-[12.5px] font-medium text-muted-foreground">Do next</h2>
-              <ul className="mt-1.5">
+              <ul className="mt-1">
                 {result.actions.slice(0, 3).map((a) => (
                   <li key={a.id}>
                     <button data-opens={`do:${a.id}`} onClick={() => setOpen(a.termId ? TERM + a.termId : 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
@@ -283,23 +280,36 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             </div>
           )}
 
-          <div className="brief-filter flex flex-none flex-wrap items-center gap-2 border-t px-4 py-2.5">
-            <div className="seg">
-              <button aria-pressed={filter === 'keywords'} aria-label="Target keywords" onClick={() => setFilter('keywords')}>Keywords</button>
-              <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Terms</button>
-              <button aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>To do</button>
+          <TooltipProvider delay={300}>
+          <div className="brief-filter flex-none border-t px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold">
+                {tabbed ? <Explained label="Terms">{TABS.map(([key, name, about]) => <span key={key} className="block"><b className="font-semibold">{name}.</b> {about}</span>)}</Explained> : 'Terms'}
+              </h2>
+              <span className="text-[12.5px] tabular-nums text-muted-foreground">{covered(coverage)} of {coverage.length} covered</span>
+              {!tabbed && todoSwitch}
             </div>
-            <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{filter === 'keywords' ? `${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'}` : `${covered(coverage)} of ${coverage.length} covered`}</span>
+            {tabbed && (
+              <div className="mt-2 flex items-center gap-2">
+                <div className="seg" role="group" aria-label="Which terms">
+                  {TABS.map(([key, name, about]) => (
+                    <Tooltip key={key}>
+                      <TooltipTrigger aria-pressed={tab === key} aria-label={`${name}, ${tabCount[key]} ${tabCount[key] === 1 ? 'term' : 'terms'}`} onClick={() => setTab(key)}>{name} <span className="font-normal tabular-nums opacity-70">{tabCount[key]}</span></TooltipTrigger>
+                      <TooltipContent>{about}</TooltipContent>
+                    </Tooltip>
+                  ))}
+                </div>
+                {todoSwitch}
+              </div>
+            )}
           </div>
           <div ref={list} className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-            {filter === 'keywords' ? <>
-              {failed && !open && <p className="mt-3 text-[12.5px] text-over" role="alert">{failed}</p>}
-              <KeywordsList brief={brief} result={result} keywords={keywords} canEdit={Boolean(edit)} open={(id) => setOpen(TERM + id)} />
-            </> : <>
-            <TooltipProvider delay={300}>
+            {tabbed && tab === 'nlp' && (
+              <p className="mt-2.5"><button data-opens="entities" className="text-[12.5px] font-medium underline underline-offset-2 hover:text-foreground" onClick={() => setOpen('entities')}>View all {entities.length} {entities.length === 1 ? 'entity' : 'entities'}</button></p>
+            )}
             {tiers.map((tier) => {
-              const all = coverage.filter((t) => t.tier === tier)
-              const list = filter === 'todo' ? all.filter((t) => t.status !== 'ok') : all
+              const all = inTab.filter((t) => t.tier === tier)
+              const list = todo ? all.filter((t) => t.status !== 'ok') : all
               if (all.length === 0) return null
               return (
                 <section key={tier} className="mt-3">
@@ -316,7 +326,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </section>
               )
             })}
-            </TooltipProvider>
+            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab === 'nlp' ? 'Google recognised none of the terms.' : 'No terms here.'}</p>}
             {edit && (
               <>
                 {brief.off && brief.off.length > 0 && (
@@ -338,9 +348,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </form>
               </>
             )}
-            </>}
             {footer}
           </div>
+          </TooltipProvider>
         </div>
       )}
     </div>

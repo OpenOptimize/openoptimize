@@ -56,9 +56,7 @@ describe('the readability guide', () => {
     const result: Result = score(guided, draft)
     expect(result).toEqual({ ...score(older, draft) })
     const html = renderToStaticMarkup(<BriefPanel brief={guided} result={result} target={80} />)
-    expect(html).toContain('Readability')
-    expect(html).toContain('24 words a sentence · pages 14 to 19')
-    expect(html).toContain('A guide only, never scored')
+    expect(html).toContain('aria-label="Readability: 24 words a sentence · pages 14 to 19"')
   })
 
   it('lists only the pages that set the range', () => {

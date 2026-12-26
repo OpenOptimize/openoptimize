@@ -16,9 +16,7 @@ const ready = readiness(brief, blocks)
 describe('AI search advice', () => {
   it('sits under the score in the panel, with no number of its own', () => {
     const html = renderToStaticMarkup(<BriefPanel brief={brief} result={result} readiness={ready} target={80} />)
-    expect(html).toContain('AI search advice')
-    expect(html).toContain('aria-label="AI search advice: 2 suggestions. Advice only, separate from the content score. Explain"')
-    expect(html).toContain('2 suggestions')
+    expect(html).toContain('aria-label="AI search advice: 2 suggestions"')
     expect(html).not.toMatch(/of 100,|checks passed/)
     // The content score is shown as it was.
     expect(html).toContain('aria-label="Score 55 of 100"')

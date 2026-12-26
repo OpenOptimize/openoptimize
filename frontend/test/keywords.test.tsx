@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Brief, Result, Term } from '@openoptimize/scorer'
 import { BriefPanel } from '../src/components/BriefPanel'
-import { KeywordsList } from '../src/components/Keywords'
+import { KeywordEvidence, KeywordRows } from '../src/components/Keywords'
+import type { ScoredTerm } from '../src/components/Evidence'
 import { builtBefore, countryName, keywordTermIds, targetKeywords } from '../src/lib/keywords'
 
 const term = (id: string, text: string, extra: Partial<Term> = {}): Term => ({
@@ -103,29 +104,30 @@ describe('targetKeywords', () => {
   })
 })
 
-describe('a keyword with no count', () => {
-  const list = (b: Brief, canEdit = true) => renderToStaticMarkup(<KeywordsList brief={b} result={result} keywords={targetKeywords(b)} canEdit={canEdit} open={() => {}} />)
+const scored = (b: Brief, r: Result): ScoredTerm[] => b.terms.flatMap((t) => { const x = r.terms.find((y) => y.id === t.id); return x ? [{ ...t, ...x }] : [] })
+const rows = (b: Brief, r: Result = result) => renderToStaticMarkup(<KeywordRows keywords={targetKeywords(b)} terms={scored(b, r)} open={() => {}} />)
+const view = (b: Brief, at: number, canEdit = true, r: Result = result) => renderToStaticMarkup(<KeywordEvidence brief={b} result={r} keyword={targetKeywords(b)[at]!} terms={scored(b, r)} canEdit={canEdit} openTerm={() => {}} />)
 
-  it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and which words the checks look for', () => {
+describe('a keyword with no count', () => {
+  it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and that the checks still apply', () => {
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), also: undefined } as Brief
     expect(targetKeywords(old)[0]).toMatchObject({ term: null, old: true })
-    const html = list(old)
-    expect(html).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The keyword checks below still apply.')
-    expect(html).toContain('how to clean gutters</span></span>')
+    expect(view(old, 0)).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The checks below still apply.')
+    expect(rows(old)).toContain('No count</span>')
   })
 
   it('does not blame the build when the keyword was left out', () => {
     const off = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
     expect(targetKeywords(off)[0]).toMatchObject({ off: true, old: false })
-    expect(list(off)).toContain('No count: it was left out of the terms, so its uses are not scored. Use it again from Left out under Terms. The keyword checks below still apply.')
+    expect(view(off, 0)).toContain('No count: it was left out of the terms, so its uses are not scored. Use it again from Left out, under Terms. The checks below still apply.')
   })
 
   it('offers no control a reader without edit rights cannot use', () => {
     const off = { ...brief, terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
-    expect(list(off, false)).toContain('No count: it was left out of the terms, so its uses are not scored. The keyword checks below')
+    expect(view(off, 0, false)).toContain('No count: it was left out of the terms, so its uses are not scored. The checks below')
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1) } as Brief
-    expect(list(old, false)).toContain('No count: this brief was built before keywords were kept as terms. A rebuild adds the count.')
-    expect(list(old, false)).not.toContain('adding a term')
+    expect(view(old, 0, false)).toContain('No count: this brief was built before keywords were kept as terms. A rebuild adds the count.')
+    expect(view(old, 0, false)).not.toContain('adding a term')
   })
 
   it('counts with the term still in the brief when another the scorer counts the same was left out', () => {
@@ -146,16 +148,14 @@ describe('twin terms', () => {
     expect([...keywordTermIds(keywords)]).toEqual(['how-to-clean-gutters', 'gutter-guard', 'gutter-guards-2'])
     const r = { ...result, terms: [...result.terms, { id: 'gutter-guards-2', count: 0, status: 'missing', credit: 0, inRange: 0, gain: 3 }] } as Result
     const html = renderToStaticMarkup(<BriefPanel brief={b} result={r} target={80} />)
-    expect(html).not.toContain('gutter guards</span><b')
     expect(html).not.toContain('gutter guards<b>')
     expect(html).toContain('1 of 1 covered')
-    // Both still score, so both stay reachable under Keywords.
-    const list = renderToStaticMarkup(<KeywordsList brief={b} result={r} keywords={keywords} canEdit open={() => {}} />)
-    expect(list).toContain('data-opens="keyword:gutter guard:gutter-guard"')
-    expect(list).toContain('data-opens="keyword:gutter guard:gutter-guards-2"')
-    // Each twin is named by its own words, so two chips never read the same.
-    expect(list).toContain('aria-label="gutter guard. ')
-    expect(list).toContain('aria-label="gutter guards. ')
+    // Both still score: the keyword's row counts with the first, and its view offers the second by its own words.
+    expect(rows(b, r)).toContain('data-opens="keyword:1"')
+    const open = view(b, 1, true, r)
+    expect(open).toContain('Counted as &quot;gutter guards&quot;.')
+    expect(open).toContain('Also counted as')
+    expect(open).toContain('aria-label="gutter guard. ')
   })
 })
 
@@ -168,26 +168,18 @@ describe('edge cases', () => {
     expect(plus!.terms.map((t) => t.id)).toEqual(['plus'])
   })
 
-  it('names a surviving twin by its own words, not the keyword', () => {
-    const b = { ...brief, terms: [brief.terms[0]!, brief.terms[2]!, term('gg', 'gutter guards', { variants: ['gutter guards'] })] } as unknown as Brief
-    const r = { ...result, terms: [...result.terms, { id: 'gg', count: 1, status: 'ok', credit: 1, inRange: 1, gain: 0 }] } as Result
-    const html = renderToStaticMarkup(<KeywordsList brief={b} result={r} keywords={targetKeywords(b)} canEdit open={() => {}} />)
-    expect(html).toContain('aria-label="gutter guards. ')
-    expect(html).not.toContain('aria-label="gutter guard. ')
-  })
-
   it('says how many pages were read, without saying a search found them', () => {
     const alone = { ...brief, also: [], competitors: [page(1), page(2)] } as unknown as Brief
-    const html = renderToStaticMarkup(<KeywordsList brief={alone} result={result} keywords={targetKeywords(alone)} canEdit open={() => {}} />)
+    const html = view(alone, 0)
     expect(html).toContain('2 pages read.')
-    expect(html).not.toContain('search')
+    expect(html).not.toContain('Its search')
   })
 
-  it('heads a row with the keyword when its term has other words', () => {
-    const html = renderToStaticMarkup(<KeywordsList brief={brief} result={result} keywords={targetKeywords(brief)} canEdit open={() => {}} />)
-    // "gutter guard" is counted by the term "gutter guards", so the keyword as typed stays on screen.
-    expect(html).toContain('<p class="mb-1 text-[12.5px] font-medium [overflow-wrap:anywhere]">gutter guard</p>')
-    expect(html).not.toContain('[overflow-wrap:anywhere]">how to clean gutters</p>')
+  it('keeps the keyword as typed on its row when its term has other words', () => {
+    // "gutter guard" is counted by the term "gutter guards".
+    expect(rows(brief)).toContain('>gutter guard</span>')
+    expect(view(brief, 1)).toContain('Counted as &quot;gutter guards&quot;.')
+    expect(view(brief, 0)).not.toContain('Counted as')
   })
 })
 
@@ -211,40 +203,49 @@ describe('countryName', () => {
   })
 })
 
-describe('KeywordsList', () => {
-  const html = renderToStaticMarkup(<KeywordsList brief={brief} result={result} keywords={targetKeywords(brief)} canEdit open={() => {}} />)
-
-  it('shows each keyword with its uses against its range, from the scorer', () => {
-    expect(html).toContain('Main keyword')
-    expect(html).toContain('how to clean gutters</span><b class="flex-none">2/1–3</b>')
-    expect(html).toContain('Also cover')
-    expect(html).toContain('gutter guards</span><b class="flex-none">0/1–3</b>')
-    expect(html).toContain('data-status="missing"')
+describe('the target keywords above the terms', () => {
+  it('shows each keyword with its uses against its range, from the scorer, main one first', () => {
+    const html = rows(brief)
+    expect(html).toContain('>Target keywords</h2>')
+    expect(html.indexOf('how to clean gutters')).toBeLessThan(html.indexOf('gutter guard'))
+    expect(html).toContain('data-status="ok"><b>2/1–3</b>')
+    expect(html).toContain('data-status="missing"><b>0/1–3</b>')
   })
 
-  it('shows the main keyword checks only, as the scorer judged them', () => {
+  it('says "Target keyword" for one', () => {
+    expect(rows({ ...brief, also: [] } as unknown as Brief)).toContain('>Target keyword</h2>')
+  })
+
+  it('shows the main keyword its checks only, as the scorer judged them', () => {
+    const html = view(brief, 0)
     // The dot is colour only, so a screen reader hears the outcome in words.
     expect(html).toContain('data-pass="true"><span class="ev-dot"></span><span class="sr-only">Met: </span>Keyword in the title')
     expect(html).toContain('data-pass="false"><span class="ev-dot"></span><span class="sr-only">Not met: </span>Keyword in the first 100 words')
     expect(html).not.toContain('At least 3 subheadings')
+    expect(view(brief, 1)).not.toContain('Keyword in the title')
   })
 
-  it('says where the keywords were searched and how many pages each search gave', () => {
-    expect(html).toContain('set when the brief was made, for Australia.')
-    expect(html).toContain('2 pages listed under it.')
+  it('says where the keyword was searched and how many pages each search gave', () => {
+    expect(view(brief, 0)).toContain('Main keyword, searched in Australia. 2 pages listed under it.')
     // A page is listed under the first keyword that found it, so an extra keyword shows what its search added.
-    expect(html).toContain('Its search added 1 page.')
-    expect(html).toContain('No count: it is not a term in this brief. Its search added 0 pages.')
+    expect(view(brief, 1)).toContain('Also cover. Its search added 1 page.')
+    expect(view(brief, 2)).toContain('Its search added 0 pages.')
+    expect(view(brief, 2)).toContain('No count: it is not a term in this brief.')
   })
 })
 
-describe('BriefPanel terms tab', () => {
+describe('BriefPanel terms list', () => {
   const html = renderToStaticMarkup(<BriefPanel brief={brief} result={result} target={80} />)
 
-  it('offers the target keywords on their own tab', () => {
-    expect(html).toContain('aria-label="Target keywords"')
-    expect(html).toContain('>Keywords</button>')
-    expect(html).toContain('aria-pressed="true">Terms</button>')
+  it('lists the target keywords above the terms, with no tab of their own', () => {
+    expect(html.indexOf('Target keywords')).toBeLessThan(html.indexOf('>Terms</h2>'))
+    expect(html).not.toContain('>Keywords</button>')
+  })
+
+  it('shows no tabs for a brief with no Google data, and keeps the To do only switch', () => {
+    expect(html).not.toContain('aria-label="Which terms"')
+    expect(html).toContain('role="switch" aria-checked="false"')
+    expect(html).toContain('To do only')
   })
 
   it('lists the coverage terms alone, and counts only those', () => {
@@ -252,5 +253,22 @@ describe('BriefPanel terms tab', () => {
     expect(html).not.toContain('how to clean gutters<b>')
     expect(html).not.toContain('gutter guards<b>')
     expect(html).toContain('1 of 1 covered')
+  })
+})
+
+describe('BriefPanel with Google data', () => {
+  const google = { ...brief, terms: [...brief.terms, term('ladder', 'ladder')], google: { entities: [{ name: 'downpipe', type: 'OTHER', salience: 0.015, pages: [{ page: 0, salience: 0.02 }, { page: 1, salience: 0.01 }, { page: 3, salience: 0.03 }], term: 'downpipe' }, { name: 'roof', type: 'OTHER', salience: 0.0075, pages: [{ page: 0, salience: 0.01 }, { page: 1, salience: 0.01 }, { page: 3, salience: 0.01 }], out: 'common' }] } } as unknown as Brief
+  const r = { ...result, terms: [...result.terms, { id: 'ladder', count: 0, status: 'missing', credit: 0, inRange: 0, gain: 1 }] } as Result
+  const html = renderToStaticMarkup(<BriefPanel brief={google} result={r} target={80} />)
+
+  it('offers All, NLP and Other with their counts', () => {
+    expect(html).toContain('aria-label="Which terms"')
+    expect(html).toContain('aria-label="All, 2 terms"')
+    expect(html).toContain('aria-label="NLP, 1 term"')
+    expect(html).toContain('aria-label="Other, 1 term"')
+  })
+
+  it('counts every coverage term as covered or not, whichever tab is open', () => {
+    expect(html).toContain('1 of 2 covered')
   })
 })

@@ -11,7 +11,7 @@ for (const size of SIZES) {
     if (narrow) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     const brief = page.getByRole('complementary', { name: 'Brief' })
 
-    const row = brief.getByRole('button', { name: /^What AI answers say: 0 of 4 ticked/ })
+    const row = brief.getByRole('button', { name: /^AI answers: 0 of 4 ticked/ })
     await wheelUntilVisible(page, brief.locator('.brief-panel'), row)
     await row.click()
     const list = brief.getByRole('list', { name: 'Facts from AI answers' })
@@ -29,7 +29,7 @@ for (const size of SIZES) {
 
     await page.reload()
     if (narrow) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
-    const again = brief.getByRole('button', { name: /^What AI answers say: 1 of 4 ticked/ })
+    const again = brief.getByRole('button', { name: /^AI answers: 1 of 4 ticked/ })
     await wheelUntilVisible(page, brief.locator('.brief-panel'), again)
     await again.click()
     await expect(brief.getByRole('checkbox', { name: FACTS[1]!.text })).toBeChecked()
@@ -43,7 +43,7 @@ test('a view-only link shows the ticks but cannot change them, on a phone', asyn
   await page.goto(`/s/${VIEW_TOKEN}`)
   await page.getByRole('button', { name: /Open the brief\.$/ }).click()
   const brief = page.getByRole('complementary', { name: 'Brief' })
-  const row = brief.getByRole('button', { name: /^What AI answers say: 1 of 4 ticked/ })
+  const row = brief.getByRole('button', { name: /^AI answers: 1 of 4 ticked/ })
   await wheelUntilVisible(page, brief.locator('.brief-panel'), row)
   await row.click()
   const boxes = brief.getByRole('checkbox')
