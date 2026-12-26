@@ -155,6 +155,8 @@ describe('the writer’s own ticks', () => {
     // Ticking back what was unticked leaves it to the check again.
     const unticked = choicesOf([], [FACTS[5]!.text])
     expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked)).toBeNull()
+    // Unless facts are pasted in: the check's label may not count then, so the tick is recorded.
+    expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked, true)).toBe('covered')
     expect(point(FACTS[5]!.text, choicesOf([], [FACTS[5]!.text]))).toMatchObject({ state: 'missing', by: 'writer' })
   })
 })
@@ -205,6 +207,20 @@ describe('saving ticks', () => {
     seen.now.saver.discard()
     await act(async () => { waiting.shift()!() })
     expect(send).toHaveBeenCalledTimes(1)
+    expect(seen.now.saver.pending()).toBe(false)
+  })
+
+  it('still asks before leaving after a tick failed to save, until the next tick', async () => {
+    let fail = true
+    const send: ChooseFacts = async () => { if (fail) throw new Error('offline'); return { facts_ticked: ['A'], facts_missing: [] } }
+    const seen = await hook(() => useFactChoices(none, send, choicesOf))
+    await act(async () => { seen.now.choose!(['A'], 'covered') })
+    await act(async () => { await seen.now.saver.settle() })
+    expect(seen.now.error).not.toBe('')
+    expect(seen.now.saver.pending()).toBe(true)
+    fail = false
+    await act(async () => { seen.now.choose!(['A'], 'covered') })
+    await act(async () => { await seen.now.saver.settle() })
     expect(seen.now.saver.pending()).toBe(false)
   })
 
