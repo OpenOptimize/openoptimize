@@ -201,3 +201,19 @@ export function aiScore(input: AiInput, blocks: Block[]): AiScore {
 /** The fact in a point that a sentence disagrees with. */
 const contradictedIn = (p: AiPoint, input: AiInput, quote: string): string =>
   p.facts.find((f) => input.ticks?.[f]?.label === 'contradicted' && input.ticks[f]!.quotes.includes(quote)) ?? p.lead
+
+/** Fewer ranking pages than this say nothing about what is normal for a keyword. */
+export const MIN_PAGES = 3
+
+/** A ranking page's share of each part, 0 to 1, kept so a changed split needs no new check. */
+export type AiPageParts = { coverage: number; opening: number; quotable: number }
+export type AiAverage = AiPageParts & { score: number; pages: number }
+
+/** The ranking pages' average, or null when too few could be checked. */
+export function aiAverage(pages: AiPageParts[], weights: AiWeights = AI_WEIGHTS): AiAverage | null {
+  if (pages.length < MIN_PAGES) return null
+  const mean = (part: keyof AiPageParts) => pages.reduce((n, p) => n + p[part], 0) / pages.length
+  const parts = { coverage: mean('coverage'), opening: mean('opening'), quotable: mean('quotable') }
+  const score = Math.round(weights.coverage * parts.coverage + weights.opening * parts.opening + weights.quotable * parts.quotable)
+  return { ...parts, score, pages: pages.length }
+}

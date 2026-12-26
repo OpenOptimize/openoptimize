@@ -111,12 +111,12 @@ def _passing(code: object) -> bool:
     return isinstance(code, int) and code >= 50000
 
 
-def _post(source: str, body: dict, what: str) -> dict:
+def _post(source: str, body: dict, what: str, timeout: float = TIMEOUT) -> dict:
     provider = providers.get("answers")
     if not provider.ready():
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
-        reply = provider.ask(source, body, timeout=TIMEOUT)
+        reply = provider.ask(source, body, timeout=timeout)
         data = reply.json()
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", passing=True) from e
