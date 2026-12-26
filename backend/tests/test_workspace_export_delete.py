@@ -45,6 +45,8 @@ from googledata.models import (
     Property,
     PropertyDay,
     PropertyTotal,
+    ProvisionalDay,
+    ProvisionalPage,
     QueryDay,
     QueryDeviceDay,
     SearchAddress,
@@ -357,6 +359,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     PageDeviceDay.objects.create(**split, address=address, country="aus", device="mobile")
     SourceQueryDay.objects.create(**split, address=address, query=query, country="aus")
     QueryDeviceDay.objects.create(**split, address=address, query=query, device="mobile")
+    early = {**split, "source": "web", "read": when}
+    ProvisionalDay.objects.create(**early, changing=True)
+    ProvisionalPage.objects.create(**early, address=address)
     AppearanceDay.objects.create(**split, address=address, appearance="VIDEO")
     return {
         "brief": brief,

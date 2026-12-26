@@ -10,7 +10,7 @@ from __future__ import annotations
 import calendar
 import uuid
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -34,6 +34,10 @@ IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
 JOIN_JOB = "join_search_console"
 CHECK_JOB = "check_search_console"
+# How long a copy of days Google may still change is good for. They are looked for every six
+# hours, so a few times can fail.
+STALE = timedelta(days=2)
+PROVISIONAL_JOB = "refresh_provisional_search_days"
 # Google keeps about this many months.
 MONTHS_MAX = 16
 # Google's days are Pacific time.
@@ -146,6 +150,14 @@ def queue_join(workspace: Workspace, site_ids: Iterable) -> None:
 def joining(workspace) -> bool:
     """Whether figures are still to be joined to pages."""
     waiting = Job.objects.in_workspace(workspace).filter(kind=JOIN_JOB)
+    return waiting.filter(status__in=(Job.Status.QUEUED, Job.Status.RUNNING)).exists()
+
+
+def refreshing(workspace, ids) -> bool:
+    """Whether provisional figures of any of these are about to be read."""
+    waiting = Job.objects.in_workspace(workspace).filter(
+        kind=PROVISIONAL_JOB, payload__property_id__in=[str(i) for i in ids]
+    )
     return waiting.filter(status__in=(Job.Status.QUEUED, Job.Status.RUNNING)).exists()
 
 

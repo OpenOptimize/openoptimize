@@ -13,7 +13,7 @@ const site: Site = {
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
   id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
-  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, ...over,
+  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, provisional: null, ...over,
 })
 const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
 
@@ -350,11 +350,20 @@ test('an import that isn’t working is said on the site’s own row', async ({ 
   await expect(page.getByText(/no longer accepts the connection/)).toHaveCount(0)
 })
 
+test('it says which days are provisional', async ({ page, api }) => {
+  api.searchConsole.au = [property({ provisional: { first: '2026-12-21', last: '2026-12-22' } })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('21 Dec 2026 to 22 Dec 2026 are provisional: Google can still change those figures')).toBeVisible()
+  await expect(dialog.getByText(/480 days of figures, .* to 20 Dec 2026/)).toBeVisible()
+})
+
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
       api.searchConsole.au = [
-        property({ status: 'waiting', waiting_until: '2026-12-22T04:15:00Z', days_done: 200, days: 200, first: '2026-06-04' }),
+        property({ status: 'waiting', waiting_until: '2026-12-22T04:15:00Z', days_done: 200, days: 200, first: '2026-06-04', provisional: { first: '2026-12-21', last: '2026-12-22' } }),
         property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3, shared: 1 }),
       ]
       await page.emulateMedia({ colorScheme })

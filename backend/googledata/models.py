@@ -458,7 +458,40 @@ class AppearanceDay(SourceFigures):
         ]
 
 
-# Every table of figures by source.
+class Provisional(SourceFigures):
+    """Figures Google may still change (docs/decisions/0085). Never days held: they are only for
+    a reader that asks for them by name, and gone once the day is final or the copy is old."""
+
+    read = models.DateTimeField()
+
+    class Meta:
+        abstract = True
+
+
+class ProvisionalDay(Provisional):
+    """`PropertyTotal` for a day that isn't final."""
+
+    # Whether Google says it is still counting. If not, it has yet to make the day final.
+    changing = models.BooleanField()
+    # Whether Google had more pages than it would give.
+    capped = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["property", "day", "source"], name="google_provisionalday_unique")
+        ]
+
+
+class ProvisionalPage(Provisional):
+    """A page's figures for a day that isn't final."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_provisionalpage_day")]
+
+
+# Every table of final figures by source.
 SOURCE_FIGURES = (
     PropertyTotal,
     PropertyDay,

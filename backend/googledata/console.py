@@ -18,6 +18,8 @@ from .google import GoogleError, Unreachable
 
 BASE = "https://www.googleapis.com/webmasters/v3/sites"
 TIMEOUT = 60
+# For the days that aren't final, which hold up the thread for other work and can do without.
+FRESH_TIMEOUT = 20
 # The most rows Google returns at once, and the most it has for one day of one property.
 PAGE_ROWS = 25_000
 DAY_ROWS = 50_000
@@ -75,11 +77,16 @@ WEB = Feed()
 
 
 def _ask(
-    token: str, method: str, url: str, body: dict | None = None, alive: Callable[[], None] | None = None
+    token: str,
+    method: str,
+    url: str,
+    body: dict | None = None,
+    alive: Callable[[], None] | None = None,
+    timeout: int = TIMEOUT,
 ) -> dict:
     for wait in (*RETRIES, None):
         try:
-            with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client:
+            with httpx.Client(timeout=timeout, follow_redirects=False) as client:
                 response = client.request(
                     method, url, json=body, headers={"Authorization": f"Bearer {token}"}
                 )
@@ -143,7 +150,9 @@ def _query(
     alive: Callable[[], None],
     feed: Feed = WEB,
     appearance: str = "",
-) -> list[Row]:
+    fresh: bool = False,
+) -> tuple[list[Row], object]:
+    """The rows, and the first date Google says is still changing, if it named one."""
     more: dict = {}
     if feed.ai:
         more["scope"] = "generativeAi"
@@ -161,13 +170,14 @@ def _query(
             "endDate": end.isoformat(),
             "dimensions": dimensions,
             "type": feed.type,
-            # Figures Google may still change are never asked for.
-            "dataState": "final",
+            # Figures Google may still change are only asked for by name (docs/decisions/0085).
+            "dataState": "all" if fresh else "final",
             "rowLimit": PAGE_ROWS,
             "startRow": row,
             **more,
         },
         alive,
+        FRESH_TIMEOUT if fresh else TIMEOUT,
     )
     try:
         rows = [
@@ -183,7 +193,8 @@ def _query(
         raise Unreachable from None
     if any(len(r.keys) != len(dimensions) for r in rows):
         raise Unreachable
-    return rows
+    about = found.get("metadata")
+    return rows, about.get("first_incomplete_date") if isinstance(about, dict) else None
 
 
 def days(
@@ -192,8 +203,23 @@ def days(
     """The days in the range Google has final figures for, oldest first, each with the property's
     own total. It leaves out a day with none."""
     try:
-        rows = _query(token, site_url, start, end, ["date"], 0, alive, feed)
-        return dict(sorted(((date.fromisoformat(r.keys[0]), r) for r in rows), key=lambda found: found[0]))
+        rows, _changing = _query(token, site_url, start, end, ["date"], 0, alive, feed)
+        return _by_day(rows)
+    except ValueError:
+        raise Unreachable from None
+
+
+def _by_day(rows: list[Row]) -> dict[date, Row]:
+    return dict(sorted(((date.fromisoformat(r.keys[0]), r) for r in rows), key=lambda found: found[0]))
+
+
+def fresh_days(
+    token: str, site_url: str, start: date, end: date, alive: Callable[[], None], feed: Feed = WEB
+) -> tuple[dict[date, Row], date | None]:
+    """The same for days that may not be final, and the first one Google is still counting."""
+    try:
+        rows, changing = _query(token, site_url, start, end, ["date"], 0, alive, feed, fresh=True)
+        return _by_day(rows), date.fromisoformat(changing) if isinstance(changing, str) else None
     except ValueError:
         raise Unreachable from None
 
@@ -206,6 +232,7 @@ def day_rows(
     alive: Callable[[], None],
     feed: Feed = WEB,
     appearance: str = "",
+    fresh: bool = False,
 ) -> tuple[list[Row], bool]:
     """Every row Google gives for the day, and whether some are missing: it had more than it
     gives, or its pages never added up. With an `appearance`, only what was shown that way.
@@ -215,7 +242,7 @@ def day_rows(
     found: dict[tuple[str, ...], Row] = {}
     total = 0
     for _attempt in range(DAY_READS):
-        for start, rows in _pages(token, site_url, day, dimensions, alive, feed, appearance):
+        for start, rows in _pages(token, site_url, day, dimensions, alive, feed, appearance, fresh):
             for row in rows:
                 found.setdefault(row.keys, row)
             total = start + len(rows)
@@ -232,10 +259,11 @@ def _pages(
     alive: Callable[[], None],
     feed: Feed,
     appearance: str,
+    fresh: bool,
 ) -> Iterator[tuple[int, list[Row]]]:
     start = 0
     while True:
-        rows = _query(token, site_url, day, day, dimensions, start, alive, feed, appearance)
+        rows, _changing = _query(token, site_url, day, day, dimensions, start, alive, feed, appearance, fresh)
         alive()
         yield start, rows
         start += len(rows)

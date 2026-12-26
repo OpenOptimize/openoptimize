@@ -53,6 +53,7 @@ LONG_KINDS = (
     "index_site",
     "import_search_console",
     "check_search_console",
+    "refresh_provisional_search_days",
     "remove_search_console",
     "join_search_console",
 )

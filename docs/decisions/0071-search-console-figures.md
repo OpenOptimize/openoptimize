@@ -4,7 +4,8 @@
 [0053](0053-sites-scopes-and-markets.md), [0059](0059-site-index.md) and
 [0070](0070-google-connection.md). Devices, the other kinds of
 search and the property's own totals are in
-[0081](0081-everything-search-console-has.md).
+[0081](0081-everything-search-console-has.md). Days that aren't final yet are kept apart by
+[0085](0085-provisional-search-console-days.md).
 
 ## Context
 

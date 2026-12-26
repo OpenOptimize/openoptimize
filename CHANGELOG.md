@@ -91,6 +91,9 @@ A brief keeps the builder version it was built with until you rebuild it.
   disconnected, access is lost or nothing has finished for three days. Upgrading turns it
   on for properties already imported, and the first run can take hours in the background.
   See decision 0082.
+- **Search Console's newest days are fetched before they are final**, and kept apart. The window
+  says which dates are provisional and can still change. Nothing counts them yet. See decision
+  0085.
 - **See what Search Console says about a site**: its last 28 days, and every
   address Google shows that matches none of its pages, with why. A page that gets
   clicks but is missing from the sitemap joins the site's pages. Page profiles gain

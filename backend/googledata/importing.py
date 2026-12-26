@@ -33,7 +33,7 @@ from briefs import jobs, schedules
 from briefs.models import Job
 from sites import addresses
 
-from . import connections, console, google, kinds
+from . import connections, console, google, kinds, provisional
 from .models import (
     SOURCE_FIGURES,
     Kind,
@@ -55,6 +55,7 @@ from .properties import (
     IMPORT_JOB,
     JOIN_JOB,
     MONTHS_MAX,
+    PROVISIONAL_JOB,
     REMOVE_JOB,
     Stage,
     Status,
@@ -146,7 +147,7 @@ def _someone_waits() -> bool:
     workspace's. Joining figures to pages is quick, and follows an automatic import too."""
     ready = Job.objects.filter(
         kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
-    ).exclude(kind__in=(CHECK_JOB, JOIN_JOB))
+    ).exclude(kind__in=(CHECK_JOB, JOIN_JOB, PROVISIONAL_JOB))
     return ready.filter(~Q(kind=IMPORT_JOB) | Q(payload__requested_by__isnull=False)).exists()
 
 
@@ -373,6 +374,8 @@ def _import(job: Job) -> None:
     # Held as for a write: one connected anew by now may give what the last account was refused.
     with _holding(job):
         _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
+        # Last, and as a job of its own, so it can neither fail nor hold up what is final.
+        provisional.queue(job.workspace, found.id)
         jobs.finish(job)
 
 
@@ -645,6 +648,7 @@ def _write_totals(job: Job, source: Source, days: dict[date, console.Row]) -> bo
         SearchPart.objects.bulk_create(
             SearchPart(**own, kind=Kind.TOTAL, day=day, imported=now, capped=False) for day, _row in fresh
         )
+        provisional.became_final(job.workspace_id, found.id, source, [d for d, _row in fresh])
         return bool(fresh)
 
 
@@ -866,6 +870,7 @@ def remove(job: Job) -> None:
                 Property.objects.in_workspace(workspace_id).filter(id=row.id).update(
                     run=None, status=Status.STOPPED
                 )
+            provisional.clear(workspace_id, row.id)
             # A day can hold other figures and none of web search, and the reverse.
             held = [
                 model.objects.in_workspace(workspace_id)
