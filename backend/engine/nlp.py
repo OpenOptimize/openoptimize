@@ -25,6 +25,9 @@ from . import cache, meter, providers, scorer
 from .extract import Page
 
 KIND = "google-entities"
+# A reply that was paid for but could not be used is not asked for again for a day.
+FAILED = "google-entities-failed"
+FAILURE_KEPT_FOR = 24 * 60 * 60.0
 # What is sent for one page at most. Google takes up to a million bytes.
 MAX_CHARS = 100_000
 # Google charges by the thousand characters or part of one, for each request.
@@ -40,6 +43,7 @@ BUSY = "Google's limit for this key was reached"
 UNREACHABLE = "Google could not be reached"
 UNUSABLE = "Google's reply could not be used"
 SPOILED = "A reply saved from Google could not be read"
+UNREADABLE = "The saved replies could not be reached"
 UNSAVED = "The reply could not be saved, so nothing was asked"
 
 
@@ -202,15 +206,27 @@ def _reply(text: str, before_paying: Callable[[], None]) -> dict:
 def _saved(key: str) -> dict | None:
     try:
         found = cache.get(KIND, key)
-    except (OSError, ValueError, KeyError, TypeError):
-        # It was paid for: asking again on every build would pay each time.
-        raise LanguageError(SPOILED) from None
+        spent = cache.get(FAILED, key, max_age=FAILURE_KEPT_FOR) if found is None else None
+    except OSError:
+        raise LanguageError(UNREADABLE) from None
+    except (ValueError, KeyError, TypeError):
+        raise _spoiled(key) from None
+    if spent is not None:
+        raise LanguageError(UNUSABLE)
     if found is None:
         return None
     if not usable(found):
-        raise LanguageError(SPOILED)
-    meter.hit(meter.PAGES, providers.choice("language"), "language: a page")
+        raise _spoiled(key)
+    meter.hit(meter.PAGES, providers.get("language").name, "language: a page")
     return found
+
+
+def _spoiled(key: str) -> LanguageError:
+    """Drop a saved reply that cannot be read, and wait a day before paying for it again."""
+    with contextlib.suppress(OSError):
+        cache.put(FAILED, key, True, max_age=FAILURE_KEPT_FOR)
+        cache.remove(KIND, key)
+    return LanguageError(SPOILED)
 
 
 def _buy(text: str, key: str, before_paying: Callable[[], None]) -> dict:
@@ -236,6 +252,8 @@ def _buy(text: str, key: str, before_paying: Callable[[], None]) -> dict:
         except OSError:
             raise LanguageError(UNSAVED) from None  # the shared lock was lost: nothing was sent
         except Exception:  # noqa: BLE001 - what the library says can hold the key, so it goes no further
+            # It was sent, so Google may have charged for it.
+            _record(provider.name, text, None, "language: a page (no reply, may be charged)")
             raise LanguageError(UNREACHABLE) from None
         else:
             status = reply.response.status_code
@@ -244,17 +262,21 @@ def _buy(text: str, key: str, before_paying: Callable[[], None]) -> dict:
             if status < 500 or not tries_left:
                 raise LanguageError(_refusal(status, reply))
         time.sleep(RETRY_AFTER)
-    # Google does not say what it charged, so only the units are known.
-    units = max(1, math.ceil(len(text) / UNIT_CHARS))
-    with contextlib.suppress(OSError):
-        cache.record_spend(
-            provider.name, reply.cost or 0.0, "language: a page (cost not reported)", units, kind=meter.PAGES
-        )
+    _record(provider.name, text, reply.cost, "language: a page (cost not reported)")
     if reply.unreadable is not None or not usable(reply.data):
+        with contextlib.suppress(OSError):
+            cache.put(FAILED, key, True, max_age=FAILURE_KEPT_FOR)
         raise LanguageError(UNUSABLE)
     with contextlib.suppress(OSError):
         cache.put(KIND, key, reply.data)
     return reply.data
+
+
+def _record(provider: str, text: str, cost: float | None, what: str) -> None:
+    """Google does not say what it charged, so only the units are known."""
+    units = max(1, math.ceil(len(text) / UNIT_CHARS))
+    with contextlib.suppress(OSError):
+        cache.record_spend(provider, cost or 0.0, what, units, kind=meter.PAGES)
 
 
 def _refusal(status: int, reply: providers.Reply) -> str:

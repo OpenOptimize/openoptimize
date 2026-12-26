@@ -534,6 +534,7 @@ def build(
     off: list[str] | None = None,
     still_wanted: Callable[[], None] = lambda: None,
     given_answers: answers.Asked | None = None,
+    use_google: bool = True,
 ) -> dict:
     """Build a brief.
 
@@ -549,7 +550,8 @@ def build(
 
     AI engines are asked the main keyword while the pages are read, and stop
     being asked as soon as the build fails. `given_answers` stands in for them,
-    so nothing is asked (the sample brief uses it).
+    so nothing is asked (the sample brief uses it). `use_google` off leaves Google's
+    language data out even with a key set, for the same reason.
     """
     main = _keywords(keyword, also)[0]
     if urls is None and country not in serp.LOCATIONS:
@@ -596,6 +598,7 @@ def build(
             still_wanted,
             asking=asking,
             on_failure=failed.set,
+            use_google=use_google,
         )
     except BaseException:
         failed.set()
@@ -619,6 +622,7 @@ def _build(
     *,
     asking: Future[answers.Asked],
     on_failure: Callable[[], None] = lambda: None,
+    use_google: bool = True,
 ) -> dict:
     """The build itself. `asking` gives the AI answers, asked for by `build`."""
     keywords = _keywords(keyword, also)
@@ -688,7 +692,7 @@ def _build(
 
     pages = [s.page for s in used]
     google = None
-    if nlp.ready(language):
+    if use_google and nlp.ready(language):
         progress("Reading Google's language data")
         google = nlp.ask(pages, still_wanted)
     progress("Choosing terms")

@@ -29,6 +29,10 @@ describe('googleNote', () => {
     expect(note?.text).toMatch(/Google refused the key\. Rebuild to try again/)
   })
 
+  it('says to wait a day when the server will not ask again before then', () => {
+    expect(googleNote(brief({ error: "Google's reply could not be used" }), true)?.text).toMatch(/Rebuild after a day/)
+  })
+
   it('says nothing when a rebuild would read the same words, or when it is not known', () => {
     expect(googleNote(brief({ entities: [] }), true)).toBeNull()
     expect(googleNote(brief(), false)).toBeNull()
