@@ -4,7 +4,7 @@
 // apart and a reader would call the same page: "www.", a closing slash and campaign tags.
 // Only for comparing: the address shown and linked to is always the one the page is stored under.
 
-const CAMPAIGN = /^(utm_[^=]*|gclid|fbclid|msclkid)(=|$)/i
+const CAMPAIGN = /^(utm_[^=]*|gclid|gbraid|wbraid|gad_source|srsltid|fbclid|msclkid|mc_cid|mc_eid)(=|$)/i
 /** The longest address the site index keeps. A longer one is no page of the site's. */
 const MAX_ADDRESS = 2000
 /** A host nobody has. An address with this host came with none of its own. */

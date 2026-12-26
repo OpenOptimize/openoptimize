@@ -68,7 +68,7 @@ const ADDRESS_REACH = 200
 function inAddress(text: string, at: number): boolean {
   const before = /\S*$/.exec(text.slice(Math.max(0, at - ADDRESS_REACH), at))![0]
   const after = /^\S*/.exec(text.slice(at, at + ADDRESS_REACH))![0]
-  return /:\/\/|^\W*www\.|@|[a-z0-9]\.[a-z]{2,}\//i.test(before + after)
+  return /:\/\/|@|[A-Za-z0-9]\.[a-z]{2,}/.test(before + after)
 }
 
 /** Whether words the matcher found in a draft can carry a link: not part of a word, number or address, nor two sides of a dash. */
@@ -94,7 +94,13 @@ export function partsOf(text: string): Part[] {
       if (tokens[from] === BREAK) continue
       let to = tokens.indexOf(BREAK, from)
       if (to < 0) to = tokens.length
-      parts.push({ core: coreIn(piece, tokens, at, from, to, shouted), tokens: tokens.slice(from, to) })
+      const core = coreIn(piece, tokens, at, from, to, shouted)
+      // A stop inside a title is mostly an abbreviation ("Veneers vs. Crowns", "St. Kilda"), and one word before a
+      // comma or a slash starts a list. What comes before is then half a name, which would fit another page better.
+      const goesOn = tokens.slice(to).some((t) => t !== BREAK)
+      const stop = at && goesOn ? piece.charAt(at[2 * to]!) : ''
+      const half = stop === '.' || (core?.words === 1 && (stop === ',' || stop === '/'))
+      parts.push({ core: half ? null : core, tokens: tokens.slice(from, to) })
       from = to
     }
   }
@@ -116,8 +122,8 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   }
   const question = to - from > 1 && ASKING.has(tokens[from]!) && !leadsIn(tokens[from]!, tokens[from + 1]!)
   if (!question) {
-    // No title or search starts with the pronouns "it" and "us": those are "IT support" and "US visa" in lower case.
-    while (start < end && edge(start) && !NAMES.has(tokens[start]!)) start++
+    // Few titles or searches start with the pronouns "it" and "us": those are "IT support" and "US visa" in lower case.
+    while (start < end && edge(start) && !(start === from && NAMES.has(tokens[start]!))) start++
     // So is a closing "A" ("vitamin A").
     while (end > start && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
   }

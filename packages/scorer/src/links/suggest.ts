@@ -123,8 +123,12 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
   // The same words never lead to two pages, whether the writer linked them or we do.
   // "Our gutter guards" uses up "gutter guards".
-  const taken = new Set(links.flatMap((l) => [keyOf(textAt(l).text), coreOf(textAt(l).text)?.key ?? '']))
+  // A link to a place in the draft itself, as a contents list has, leads to no page.
+  const away = links.filter((l) => !l.address.trim().startsWith('#') && !own.has(addressKey(l.address) ?? ''))
+  const taken = new Set(away.flatMap((l) => [keyOf(textAt(l).text), coreOf(textAt(l).text)?.key ?? '']))
   const offered = new Set<string>()
+  // Phrases with no free place left. Places only ever fill up, so none comes free again.
+  const full = new Set<string>()
   const busy: Place[] = [...links, ...closed]
 
   const suggestions: LinkSuggestion[] = []
@@ -143,10 +147,13 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       return
     }
     for (const [n, { index, key }] of phrases[i]!.entries()) {
-      if (taken.has(key)) continue
+      if (taken.has(key) || full.has(target.phrases[n]!.text)) continue
       const phrase = target.phrases[n]!
       const use = usesOf(index, phrase.text).find((u) => !busy.some((b) => overlaps(u, b)))
-      if (!use) continue
+      if (!use) {
+        full.add(phrase.text)
+        continue
+      }
       taken.add(key)
       busy.push(use)
       suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })

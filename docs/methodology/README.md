@@ -701,6 +701,8 @@ the score uses.
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
+- nothing from a title with a full stop inside, such as "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a comma or
+  slash: what comes before is half a name. The page's address usually has the rest;
 - a question that needs its first word is kept whole ("How much do gutter guards cost?");
 - a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
   in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays;
@@ -722,7 +724,7 @@ Its link goes at the first free place the phrase is used.
 
 Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
 "2,500 litre tank") or an address typed as text, never either side of a dash, and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
-to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for
+to another page. The same words never lead to two pages, wherever they appear (a contents list in the draft doesn't count), and are never offered as wording for
 two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
 a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
 

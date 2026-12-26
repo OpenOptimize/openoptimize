@@ -100,6 +100,9 @@ describe('the words a page can be linked by', () => {
     expect(core('In ground - pools')).toBe('ground')
     expect(core('24/7 emergency plumber')).toBe('emergency plumber')
     for (const cutNumber of ['10,000 litre tanks', '2.5 kW split system', '1/2 inch copper pipe', 'WCAG 2.2 checklist']) expect(core(cutNumber), cutNumber).toBeNull()
+    for (const half of ['Veneers vs. Crowns: which?', 'Emergency plumber St. Albans', 'Meet Dr. Smith', 'Veneers, crowns and bridges', 'Veneers/crowns']) expect(core(half), half).toBeNull()
+    expect(core('Gutter guards, fitted.')).toBe('Gutter guards')
+    expect(core('Is it worth getting braces?')).toBe('worth getting braces')
     expect(core('it support melbourne')).toBe('it support melbourne')
     expect(core('IT SUPPORT SYDNEY')).toBe('IT SUPPORT SYDNEY')
     expect(partsOf('Shop | Case study: a bakery (2026)').map((x) => x.core?.text)).toEqual(['Shop', 'Case study', 'bakery', '2026'])
@@ -276,7 +279,7 @@ describe('which words to link', () => {
     expect(state('Buy rye flour size 10.5 today')).toEqual(['no_anchor', '500 gram rye flour'])
     expect(state('Buy rye flour size 10.')).toEqual(['suggested', 'rye flour size 10'])
     const only = (text: string) => suggest([flour], p(text))[0]!.slice(1)
-    for (const typed of ['See shop.example/rye-flour today', 'See https://shop.example/a/rye-flour', 'www.shop.example/rye-flour', 'Buy rye - flour is extra']) expect(only(typed), typed).toEqual(['no_anchor', 'Rye flour'])
+    for (const typed of ['See shop.example/rye-flour today', 'See https://shop.example/a/rye-flour', 'www.shop.example/rye-flour', 'rye-flour.example has it', 'Buy rye - flour is extra']) expect(only(typed), typed).toEqual(['no_anchor', 'Rye flour'])
     expect(only('Buy rye flour/spelt flour.')).toEqual(['suggested', 'rye flour'])
   })
 
@@ -347,6 +350,13 @@ describe('a document', () => {
     const cell = (...content: object[]) => doc({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] })
     expect(run(cell(para(text('rye')), para(text('flour'))))).toMatchObject([{ state: 'no_anchor' }])
     expect(run(cell(para(text('rye')), para(text('rye flour'))))).toMatchObject([{ state: 'suggested', anchor: { from: 4, to: 13 } }])
+  })
+
+  it('still links words the draft’s contents list has', () => {
+    for (const href of ['#rye', 'https://bakery.example/my-draft/#rye']) {
+      const listed = doc(para(text('Rye flour', link(href))), para(text('We love rye flour.')))
+      expect(run(listed, { own: ['https://bakery.example/my-draft'] }), href).toMatchObject([{ state: 'suggested', anchor: { block: 1 } }])
+    }
   })
 
   it('never suggests words in code, which takes no link', () => {
