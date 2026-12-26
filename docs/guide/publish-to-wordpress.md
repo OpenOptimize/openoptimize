@@ -26,8 +26,14 @@ An owner or admin does this once.
 
 ![The Connect a WordPress site dialog, with fields for the WordPress address, the site and an optional name.](./images/publish-connect.webp)
 
+**Approve in WordPress** only shows when OpenOptimize is open over https or at
+`127.0.0.1`, as WordPress won't send a password to any other `http://` address,
+even `localhost`. If you use `http://localhost:8000`, open
+`http://127.0.0.1:8000` instead and sign in again there. If you open it at
+another `http://` address, paste a password.
+
 You can also choose **Paste a password instead**, and you are taken straight to
-that if WordPress has no approval screen. In your WordPress profile, find
+that if **Approve in WordPress** can't be used. In your WordPress profile, find
 **Application Passwords** and add one named OpenOptimize. Then enter your
 WordPress user name and paste the password in. It is not the password you log
 in with.
