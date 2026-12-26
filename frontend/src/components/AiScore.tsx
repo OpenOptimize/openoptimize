@@ -1,10 +1,10 @@
 // The AI search score in the brief panel (decision 0074): what AI answers say and the draft does not,
 // whether it answers up front, and how easy it is to read and quote. The scorer gives every number and
 // every line of advice; this shows them, and carries the writer's own ticks.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { aiAverage, type AiChoice, type AiPointResult, type AiScore, type AiWeights, type Brief, type Readiness } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
-import { runCheck, type Checked, type Choices } from '@/lib/ai-score'
+import { factTexts, runCheck, type Checked, type Choices } from '@/lib/ai-score'
 import { factsOf, missingNote } from '@/lib/facts'
 import { pct, pts, shortDate } from '@/lib/format'
 import type { AiCheck, AiPage } from '@/lib/types'
@@ -24,6 +24,8 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
   const queue = useRef<Promise<void>>(Promise.resolve())
   const latest = useRef(0)
   const confirmed = useRef(initial)
+  const waiting = useRef(0)
+  const dropped = useRef(false)
   const choose = useCallback((facts: string[], choice: AiChoice | null) => {
     if (!send) return
     setError('')
@@ -32,7 +34,9 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
       return choice ? { ...rest, ...Object.fromEntries(facts.map((f) => [f, choice])) } : rest
     })
     const n = ++latest.current
+    waiting.current++
     queue.current = queue.current.then(async () => {
+      if (dropped.current) return
       try {
         const saved = await send(facts, choice)
         confirmed.current = read(saved.facts_ticked, saved.facts_missing)
@@ -40,20 +44,40 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
       } catch (err) {
         if (n === latest.current) setChoices(confirmed.current)
         setError(err instanceof ApiError ? err.message : 'That tick was not saved. Try again.')
+      } finally {
+        waiting.current--
       }
     })
   }, [send, read])
-  return { choices, choose: send ? choose : undefined, error }
+  // Ticks still being sent hold up leaving, as an unsaved draft does: sent later, they could land on
+  // top of a newer one made once the brief is open again.
+  const [saver] = useState(() => ({
+    settle: async () => { await queue.current },
+    pending: () => !dropped.current && waiting.current > 0,
+    discard: () => { dropped.current = true },
+  }))
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (saver.pending()) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [saver])
+  return { choices, choose: send ? choose : undefined, error, saver }
 }
 
 /** The draft's last check, and how to run another. `settle` saves the draft first and gives its revision, or null when it could not. */
-export function useAiCheck(initial: AiCheck | null, pages: AiPage[] | null, briefId: string | undefined, settle: () => Promise<number | null>) {
-  const [saved, setSaved] = useState<Checked>({ check: initial, pages })
+export function useAiCheck(brief: Brief, given: { check: AiCheck | null; pages: AiPage[] | null; weights: AiWeights }, briefId: string | undefined, settle: () => Promise<number | null>) {
+  const { check, pages, weights } = given
+  const [saved, setSaved] = useState({ check, pages, weights })
   const [progress, setProgress] = useState<string | null>(null)
   const [error, setError] = useState('')
   const running = useRef<AbortController | null>(null)
-  // A rebuild brings the brief back with what still holds of either.
-  useEffect(() => setSaved({ check: initial, pages }), [initial, pages])
+  const facts = useRef<string[]>([])
+  facts.current = factTexts(brief)
+  // A rebuild brings the brief back with what still holds of either. An answer to something asked
+  // before the last check finished knows nothing of it, so it does not replace it.
+  useEffect(() => {
+    setSaved((now) => (now.check && (!check || Date.parse(check.at) < Date.parse(now.check.at)) ? now : { check, pages, weights }))
+  }, [check, pages, weights])
   // Leaving stops the waiting, not the check: its result is there when the draft is next opened.
   useEffect(() => () => running.current?.abort(), [])
   const run = async () => {
@@ -62,11 +86,18 @@ export function useAiCheck(initial: AiCheck | null, pages: AiPage[] | null, brie
     running.current = control
     setError('')
     setProgress('Saving the draft…')
+    const show = (found: Checked) => {
+      // Labels for another list of facts would give this one a wrong score.
+      if (found.facts.join('\n') !== facts.current.join('\n')) throw new Error('This brief was rebuilt somewhere else. Reload the page to see it with its new facts.')
+      setSaved({ check: found.check, pages: found.pages, weights: found.weights })
+    }
     try {
       const revision = await settle()
       if (revision === null) throw new Error('The draft is not saved yet, so it was not checked. Try again once it is.')
-      const done = await runCheck(briefId, revision, setProgress, setSaved, control.signal)
-      if (!control.signal.aborted) setSaved(done)
+      // The screen may have closed while the draft was saving. A check costs money, so none starts then.
+      if (control.signal.aborted) return
+      const done = await runCheck(briefId, revision, setProgress, show, control.signal)
+      if (done && !control.signal.aborted) show(done)
     } catch (err) {
       if (!control.signal.aborted) setError(err instanceof Error ? err.message : 'We couldn’t check the draft. Try again in a minute.')
     } finally {
@@ -93,6 +124,8 @@ export type AiControl = {
   /** Absent where the ticks can only be seen. */
   choose?: (facts: string[], choice: AiChoice | null) => void
   choiceError: string
+  /** The writer's choices as they stand now. The score follows a moment later. */
+  choices: Choices
   /** Set where this person can rebuild the brief, so the empty state can say how. */
   canRebuild: boolean
 }
@@ -103,17 +136,27 @@ const PARTS = [
   { key: 'quotable', name: 'Clear and quotable', note: 'Whether the draft is easier to read and quote.' },
 ] as const
 
+/**
+ * What a tick or an untick means for a point: the writer's word only where it differs from the check's.
+ * Ticking back what the writer had unticked returns it to the check, so the next one can change it.
+ */
+export function choiceFor(p: AiPointResult, on: boolean, check: AiCheck | null, choices: Choices = {}): AiChoice | null {
+  const found = p.facts.some((f) => check?.ticks[f]?.label === 'covered')
+  if (!on) return found ? 'missing' : null
+  return found && p.facts.some((f) => choices[f] === 'missing') ? null : 'covered'
+}
 
-/** What a tick or an untick means for a point: the writer's word only where it differs from the check's. */
-export function choiceFor(p: AiPointResult, on: boolean, check: AiCheck | null): AiChoice | null {
-  if (on) return 'covered'
-  return p.facts.some((f) => check?.ticks[f]?.label === 'covered') ? 'missing' : null
+/** Whether a point shows as ticked: what was just pressed, before the score has caught up. */
+function ticked(p: AiPointResult, choices: Choices): boolean {
+  if (p.facts.some((f) => choices[f] === 'covered')) return true
+  if (p.facts.some((f) => choices[f] === 'missing')) return false
+  return p.state === 'covered'
 }
 
 const STATE: Record<AiPointResult['state'], string> = { covered: 'Covered', contradicted: 'Check this', copied: 'Pasted, so it does not count', missing: 'Not covered' }
 
-function Point({ p, control }: { p: AiPointResult; control: AiControl }) {
-  const { choose, check } = control
+function Point({ p, control, onPress }: { p: AiPointResult; control: AiControl; onPress: (lead: string) => void }) {
+  const { choose, check, choices } = control
   const said = p.by === null ? 'Not checked' : `${STATE[p.state]}${p.by === 'writer' ? ' (your tick)' : ''}`
   return (
     <li>
@@ -121,9 +164,10 @@ function Point({ p, control }: { p: AiPointResult; control: AiControl }) {
         <input
           type="checkbox"
           className="mt-0.5 size-4 flex-none accent-(--brand)"
-          checked={p.state === 'covered'}
+          data-point={p.lead}
+          checked={ticked(p, choices)}
           disabled={!choose}
-          onChange={(e) => choose?.(p.facts, choiceFor(p, e.target.checked, check))}
+          onChange={(e) => { onPress(p.lead); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices)) }}
         />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px]">{p.lead}</span>
@@ -147,11 +191,22 @@ function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
     if (!collected) return `This brief was built before AI answers were collected, so it has no facts. ${NOTHING(control)}`
     return answered ? 'No two AI answers said the same thing for this keyword, so there is nothing to score.' : 'No AI answers came back for this keyword, so there is nothing to score.'
   }
-  return control.run ? 'Check the draft to see how much of what AI answers say it covers.' : 'This draft has not been checked. Someone who can change this brief can check it.'
+  if (control.run) return 'Check the draft to see how much of what AI answers say it covers.'
+  return control.canRebuild ? 'This draft has not been checked. Checks need a DataForSEO login on this install.' : 'This draft has not been checked. Someone who can change this brief can check it.'
 }
 
 export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; control: AiControl; tips: Readiness | null }) {
   const ai = control.score
+  // A tick moves its fact to the other list, which would leave the keyboard at the top of the page.
+  const box = useRef<HTMLDivElement>(null)
+  const pressed = useRef<string | null>(null)
+  const onPress = (lead: string) => { pressed.current = lead }
+  useLayoutEffect(() => {
+    if (pressed.current === null || document.activeElement !== document.body) return
+    const lead = pressed.current
+    ;[...(box.current?.querySelectorAll<HTMLInputElement>('input[data-point]') ?? [])].find((i) => i.dataset.point === lead)?.focus({ preventScroll: true })
+    pressed.current = null
+  }, [ai])
   if (!ai) return <p className="ev-sub">Scoring…</p>
   const average = control.pages ? aiAverage(control.pages, control.weights) : null
   const scored = ai.score !== null
@@ -163,7 +218,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
   const open_tips = tips?.checks.filter((c) => !c.pass) ?? []
 
   return (
-    <div className="ev">
+    <div className="ev" ref={box}>
       <div className="ev-title">{scored ? `AI search score ${ai.score} of 100` : 'AI search score'}</div>
       <div className="ev-sub">
         {scored
@@ -175,7 +230,12 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           {control.run && <button className="btn" disabled={control.progress !== null} onClick={control.run}>{control.check ? 'Check again' : 'Check the draft'}</button>}
           <span className="min-w-0 flex-1 text-[12.5px] text-muted-foreground" role="status">
-            {control.progress ?? (control.stale ? 'The ticks are from an earlier version of this draft.' : control.check ? `Checked ${shortDate(control.check.at)}.` : 'The first check costs about 4 US cents, later ones about 1.')}
+            {[
+              control.progress ?? (control.stale || !control.check ? '' : `Checked ${shortDate(control.check.at)}.`),
+              control.stale && 'The ticks are from an earlier version of this draft.',
+              // Also after a rebuild, which can leave the ranking pages to be checked again.
+              control.run && control.progress === null && (control.pages ? !control.check && 'A check costs about 1 US cent.' : 'The next check also reads the ranking pages, so it costs about 4 US cents. Later ones cost about 1.'),
+            ].filter(Boolean).join(' ')}
           </span>
         </div>
       )}
@@ -217,11 +277,11 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
           <p className="ev-part-note">
             {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept.' : 'You can see the ticks but not change them here.'}
           </p>
-          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} />)}</ul>}
+          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} />)}</ul>}
           {covered.length > 0 && (
             <>
               <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Covered</h4>
-              <ul className="ev-parts mt-2!" aria-label="Facts covered">{covered.map((p) => <Point key={p.lead} p={p} control={control} />)}</ul>
+              <ul className="ev-parts mt-2!" aria-label="Facts covered">{covered.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} />)}</ul>
             </>
           )}
         </>

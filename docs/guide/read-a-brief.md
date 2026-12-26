@@ -100,7 +100,7 @@ A check passes or fails. Word count is shown but never scored.
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
 their own websites, and reads Google's AI Overview and AI Mode. Open **AI search
 score**: **What AI answers say** lists the sentences that at least two of those answers said.
-Each shows which engines said it and how many answers.
+Each shows how many answers said it.
 Answers that give nearly the same amount count too: "$4,500 to $9,000" can be
 backed by an answer that said "$4,500 to $8,500". The one shown is always an
 amount an answer gave.

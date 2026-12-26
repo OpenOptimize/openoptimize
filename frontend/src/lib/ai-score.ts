@@ -13,6 +13,13 @@ export function choicesOf(ticked: string[] = [], missing: string[] = []): Choice
   return { ...Object.fromEntries(missing.map((f) => [f, 'missing' as const])), ...Object.fromEntries(ticked.map((f) => [f, 'covered' as const])) }
 }
 
+/** The texts of the facts a brief keeps from AI answers. */
+export function factTexts(brief: Brief | undefined): string[] {
+  const ai = (brief as (Brief & { ai?: unknown }) | undefined)?.ai
+  const facts = isRecord(ai) && Array.isArray(ai.facts) ? ai.facts : []
+  return facts.flatMap((f: unknown) => (isRecord(f) && typeof f.text === 'string' ? [f.text] : []))
+}
+
 /** The scorer's input for a brief, as the server gives it. The brief keeps the AI answers beside what the content score reads. */
 export function aiInputOf(brief: Brief, check: AiCheck | null, choices: Choices, weights?: AiWeights): AiInput {
   const kept = (brief as Brief & { ai?: unknown }).ai
@@ -47,8 +54,9 @@ export const START_LIMIT_MS = 60_000
 /** Long enough for a lost attempt to be put back and tried again. */
 export const TIME_LIMIT_MS = 300_000
 
-/** What a check has saved so far: the draft's labels first, then the ranking pages'. */
-export type Checked = { check: AiCheck | null; pages: AiPage[] | null }
+/** What a check has saved so far: the draft's labels first, then the ranking pages'. With it come the
+ *  split and the facts the server has now, as both can change while a draft is open. */
+export type Checked = { check: AiCheck | null; pages: AiPage[] | null; weights: AiWeights; facts: string[] }
 
 /**
  * Checks the saved draft and gives back what was saved, calling `onDraft` as soon as the draft's own
@@ -63,16 +71,16 @@ export async function runCheck(
   signal: AbortSignal,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now: () => number = Date.now,
-): Promise<Checked> {
+): Promise<Checked | null> {
   const read = async (): Promise<Checked> => {
     const brief = await api.get<BriefFull>(`/briefs/${briefId}`)
-    return { check: brief.draft.ai_check ?? null, pages: brief.ai_pages }
+    return { check: brief.draft.ai_check ?? null, pages: brief.ai_pages, weights: brief.ai_weights, facts: factTexts(brief.data ?? undefined) }
   }
   let job = await api.post<CheckJob>(`/briefs/${briefId}/draft/check`, { revision })
   const started = now()
   let shown = false
   while (job.status === 'queued' || job.status === 'running') {
-    if (signal.aborted) return { check: null, pages: null }
+    if (signal.aborted) return null
     const waited = now() - started
     if (job.status === 'queued' && waited >= START_LIMIT_MS) throw new Error('The check hasn’t started. Check that the background worker is running, then try again.')
     if (waited >= TIME_LIMIT_MS) throw new Error('The check is taking too long. Try again in a few minutes.')

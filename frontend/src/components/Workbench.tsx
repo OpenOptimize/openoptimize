@@ -324,8 +324,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factChoices = useFactChoices(choicesOf(draft.facts_ticked, draft.facts_missing), canEdit ? chooseFacts : undefined, choicesOf)
-  const aiCheck = useAiCheck(draft.ai_check ?? null, ai.pages, canEdit ? ai.checks : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
-  const aiInput = useMemo(() => aiInputOf(brief, aiCheck.check, factChoices.choices, ai.weights), [brief, aiCheck.check, factChoices.choices, ai.weights])
+  const aiCheck = useAiCheck(brief, { check: draft.ai_check ?? null, pages: ai.pages, weights: ai.weights }, canEdit ? ai.checks : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
+  const aiInput = useMemo(() => aiInputOf(brief, aiCheck.check, factChoices.choices, aiCheck.weights), [brief, aiCheck.check, factChoices.choices, aiCheck.weights])
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
   // The writer's brief as last typed, to keep in the browser if this tab has to stop.
   const writerLatest = useRef<JSONContent | null>(null)
@@ -458,7 +458,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   useEffect(() => {
     if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
-  useSaveBeforeLeaving([autosave, writerSave])
+  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver])
 
   // Another tab moved the session to a different workspace: this tab stops writing until it is
   // reloaded. What it had not saved is kept in the browser, with the revision it was written
@@ -723,10 +723,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             : <>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
           <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
-            score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: ai.weights,
+            score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,
-            choose: factChoices.choose, choiceError: factChoices.error, canRebuild: Boolean(pages),
+            choose: factChoices.choose, choiceError: factChoices.error, choices: factChoices.choices, canRebuild: Boolean(pages),
           }} />
             </>}
         </aside>

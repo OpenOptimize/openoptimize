@@ -209,7 +209,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             const { score, warnings } = ai.score
             const summary = ai.progress ?? aiSummary(ai.score, readiness ?? null)
             return (
-              <button data-opens="ai" onClick={() => setOpen('ai')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search score: ${score === null ? '' : `${score} of 100. `}${summary}. Separate from the content score. Explain`}>
+              <button data-opens="ai" onClick={() => setOpen('ai')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search score: ${score === null ? '' : `${score} of 100. `}${summary}. ${ai.stale ? 'Needs a new check. ' : ''}Separate from the content score. Explain`}>
                 <span className="ev-dot" data-pass={score !== null && !warnings.length && summary === 'Nothing to change'} />
                 <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate font-medium">AI search score</span>

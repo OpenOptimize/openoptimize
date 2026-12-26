@@ -13,17 +13,19 @@ uses both, so showing three things side by side would leave a writer to work out
 **One row, "AI search score", replaces both.** It opens one view: the score, any "check this" warnings, the three parts,
 the facts, the two rule-based parts in full, then the tips.
 
-- **Nothing is sent or spent by opening it.** Only the button starts a check. The button says what a check costs until
-  there has been one, and the view says what leaves the install.
-- **The draft is saved before it is checked.** If it cannot be saved, no check starts.
+- **Nothing is sent or spent by opening it.** Only the button starts a check. The view says what the next check costs
+  whenever it is the first or also reads the ranking pages, and the view says what leaves the install.
+- **The draft is saved before it is checked.** If it cannot be saved, no check starts. What is
+  checked is the draft as saved, with anything typed while it was saving.
 - **A check shows the draft's result as soon as it is in**, while the ranking pages are still being read.
 - **After an edit the old ticks stay and the view says so.** The other two parts follow the draft as it is typed. The same
   notice shows when a rebuild adds a fact nobody has looked for.
-- **A tick is the writer's word only where it differs from the check's.** Unticking what the writer ticked goes back to
-  what the check said. Unticking what the check ticked records "missing".
+- **A tick is the writer's word only where it differs from the check's.** Unticking what the check ticked records
+  "missing", and ticking it again goes back to the check. Unticking what only the writer ticked does too.
 - **No score says why**: not checked, too few facts, no facts, or not in English. With too few facts the list still shows,
   and no check is offered, because it could not give a score.
 - **The split has its own form in Settings, Scoring.** It applies to every draft at once, unlike the content score's.
+  A draft already open follows on its next check or reload.
 
 **The tips.** They have no points and only open ones are listed.
 

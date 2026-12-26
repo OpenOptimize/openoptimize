@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, useEffect } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AI_WEIGHTS, aiScore, readiness, score, type AiTick, type Block, type Brief } from '@openoptimize/scorer'
 import { AiScoreEvidence, choiceFor, useAiCheck, useFactChoices, type AiControl, type ChooseFacts } from '../src/components/AiScore'
 import { BriefPanel } from '../src/components/BriefPanel'
-import { aiInputOf, aiSummary, choicesOf, outOfDate, runCheck, START_LIMIT_MS } from '../src/lib/ai-score'
+import { aiInputOf, aiSummary, choicesOf, outOfDate, runCheck, START_LIMIT_MS, type Choices } from '../src/lib/ai-score'
 import { api, ApiError } from '../src/lib/api'
 import type { AiCheck } from '../src/lib/types'
 import { FACTS, TICKS } from '../e2e/mock-api'
@@ -25,10 +25,10 @@ const brief = withAi({ facts: FACTS })
 const blocks: Block[] = [{ type: 'h1', text: 'How to clean gutters' }, { type: 'p', text: 'Start at the downpipe and work along the gutter.' }]
 const checked: AiCheck = { ticks: TICKS, model: 'test', revision: 3, at: '2026-12-26T00:00:00Z' }
 
-function control(b: Brief, check: AiCheck | null, extra: Partial<AiControl> = {}, choices = {}): AiControl {
+function control(b: Brief, check: AiCheck | null, extra: Partial<AiControl> = {}, choices: Choices = {}): AiControl {
   return {
     score: aiScore(aiInputOf(b, check, choices), blocks), check, pages: null, weights: AI_WEIGHTS, stale: false,
-    progress: null, error: '', choiceError: '', canRebuild: true, run: () => {}, choose: () => {}, ...extra,
+    progress: null, error: '', choiceError: '', choices, canRebuild: true, run: () => {}, choose: () => {}, ...extra,
   }
 }
 const show = (b: Brief, c: AiControl) => renderToStaticMarkup(<AiScoreEvidence brief={b} control={c} tips={readiness(b, blocks)} />)
@@ -133,6 +133,9 @@ describe('the writer’s own ticks', () => {
     expect(choiceFor(covered, false, checked)).toBe('missing')
     expect(choiceFor(missing, true, checked)).toBe('covered')
     expect(choiceFor(point(FACTS[4]!.text, choicesOf([FACTS[4]!.text])), false, checked)).toBeNull()
+    // Ticking back what was unticked leaves it to the check again.
+    const unticked = choicesOf([], [FACTS[5]!.text])
+    expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked)).toBeNull()
     expect(point(FACTS[5]!.text, choicesOf([], [FACTS[5]!.text]))).toMatchObject({ state: 'missing', by: 'writer' })
   })
 })
@@ -173,6 +176,19 @@ describe('saving ticks', () => {
     expect(seen.now.choices).toEqual({ B: 'covered' })
   })
 
+  it('holds up leaving until they are sent, and sends no more once the person agrees to lose them', async () => {
+    const waiting: (() => void)[] = []
+    const send = vi.fn(() => new Promise<{ facts_ticked: string[]; facts_missing: string[] }>((resolve) => waiting.push(() => resolve({ facts_ticked: [], facts_missing: [] }))))
+    const seen = await hook(() => useFactChoices(none, send, choicesOf))
+    expect(seen.now.saver.pending()).toBe(false)
+    await act(async () => { seen.now.choose!(['A'], 'covered'); seen.now.choose!(['B'], 'covered') })
+    expect(seen.now.saver.pending()).toBe(true)
+    seen.now.saver.discard()
+    await act(async () => { waiting.shift()!() })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(seen.now.saver.pending()).toBe(false)
+  })
+
   it('puts back what the server last said when one fails', async () => {
     const send: ChooseFacts = async (facts) => {
       if (facts[0] === 'B') throw new ApiError(403, 'This link is view only')
@@ -191,6 +207,7 @@ describe('saving ticks', () => {
 })
 
 describe('running a check', () => {
+  const GIVEN = { check: null, pages: null, weights: { coverage: 70, opening: 20, quotable: 10 } }
   const job = (status: string, more = {}) => ({ id: 'j', status, progress: '', checked: false, error: '', ...more })
   const at = { t: 0 }
   const wait = async (ms: number) => { at.t += ms }
@@ -198,9 +215,9 @@ describe('running a check', () => {
   it('shows the draft’s result as soon as it is in, before the ranking pages are done', async () => {
     const states = [job('running', { checked: true }), job('done', { checked: true })]
     vi.spyOn(api, 'post').mockResolvedValue(job('running'))
-    vi.spyOn(api, 'get').mockImplementation((async (path: string) => (path.includes('/check/') ? states.shift() : { draft: { ai_check: checked }, ai_pages: null })) as never)
+    vi.spyOn(api, 'get').mockImplementation((async (path: string) => (path.includes('/check/') ? states.shift() : { data: brief, draft: { ai_check: checked }, ai_pages: null, ai_weights: GIVEN.weights })) as never)
     const onDraft = vi.fn()
-    expect(await runCheck('b', 3, () => {}, onDraft, new AbortController().signal, wait)).toEqual({ check: checked, pages: null })
+    expect(await runCheck('b', 3, () => {}, onDraft, new AbortController().signal, wait)).toMatchObject({ check: checked, pages: null })
     expect(onDraft).toHaveBeenCalledTimes(1)
   })
 
@@ -216,7 +233,7 @@ describe('running a check', () => {
 
   it('does not check, or spend, when the draft could not be saved', async () => {
     const post = vi.spyOn(api, 'post')
-    const seen = await hook(() => useAiCheck(null, null, 'b', async () => null))
+    const seen = await hook(() => useAiCheck(brief, GIVEN, 'b', async () => null))
     await act(async () => { seen.now.run!() })
     expect(post).not.toHaveBeenCalled()
     expect(seen.now.error).toContain('not saved yet')
@@ -225,8 +242,46 @@ describe('running a check', () => {
 
   it('starts one check however often the button is pressed', async () => {
     const post = vi.spyOn(api, 'post').mockReturnValue(new Promise(() => {}))
-    const seen = await hook(() => useAiCheck(null, null, 'b', async () => 3))
+    const seen = await hook(() => useAiCheck(brief, GIVEN, 'b', async () => 3))
     await act(async () => { seen.now.run!(); seen.now.run!() })
     expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts none once the screen has closed, even if the draft was still saving', async () => {
+    const post = vi.spyOn(api, 'post')
+    let saved = (_: number) => {}
+    const seen = await hook(() => useAiCheck(brief, GIVEN, 'b', () => new Promise<number>((resolve) => { saved = resolve })))
+    await act(async () => { seen.now.run!() })
+    act(() => root!.unmount())
+    root = null
+    await act(async () => saved(3))
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing for a brief that was rebuilt with other facts meanwhile', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(job('done', { checked: true }))
+    vi.spyOn(api, 'get').mockResolvedValue({ data: withAi({ facts: FACTS.slice(1) }), draft: { ai_check: checked }, ai_pages: null, ai_weights: GIVEN.weights } as never)
+    const seen = await hook(() => useAiCheck(brief, GIVEN, 'b', async () => 3))
+    await act(async () => { seen.now.run!() })
+    expect(seen.now.error).toContain('rebuilt somewhere else')
+    expect(seen.now.check).toBeNull()
+  })
+
+  it('takes the split of now, and keeps its result when an older answer about the brief arrives', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(job('done', { checked: true }))
+    const weights = { coverage: 60, opening: 20, quotable: 20 }
+    vi.spyOn(api, 'get').mockResolvedValue({ data: brief, draft: { ai_check: checked }, ai_pages: null, ai_weights: weights } as never)
+    let given = GIVEN
+    let again = () => {}
+    const seen = await hook(() => {
+      const [, set] = useState(0)
+      again = () => set((n) => n + 1)
+      return useAiCheck(brief, given, 'b', async () => 3)
+    })
+    await act(async () => { seen.now.run!() })
+    expect(seen.now).toMatchObject({ check: checked, weights })
+    given = { ...GIVEN, pages: [] as never }
+    await act(async () => again())
+    expect(seen.now.check).toEqual(checked)
   })
 })

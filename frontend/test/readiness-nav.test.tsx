@@ -26,7 +26,7 @@ const blocks: Block[] = [{ type: 'p', text: 'Readiness is how ready a page is to
 
 const control: AiControl = {
   score: aiScore({ keyword: brief.keyword, language: 'en', facts: [], answers: 0, ticks: null }, blocks),
-  check: null, pages: null, weights: AI_WEIGHTS, stale: false, progress: null, error: '', choiceError: '', canRebuild: true,
+  check: null, pages: null, weights: AI_WEIGHTS, stale: false, progress: null, error: '', choiceError: '', choices: {}, canRebuild: true,
 }
 
 let root: ReturnType<typeof createRoot> | null = null

@@ -123,7 +123,8 @@ quote. What each check rests on is in
 - **Say it in your own words.** Facts pasted from the list word for word do not
   count.
 - **Ranking pages average** shows what the pages already ranking score, so you
-  know what is normal for the keyword. It comes with a brief's first check.
+  know what is normal for the keyword. It comes with a brief's first check, when
+  at least three of those pages could be read.
 
 The first check on a brief costs about 4 US cents and later ones about 1. It
 needs a DataForSEO login. Owners, admins and members can start a check. Guests
@@ -136,8 +137,8 @@ on too few facts for a fair one.
 ### What leaves your install
 
 When someone presses the button, and only then, lines from the draft go to
-Google's Gemini through your DataForSEO account. OpenOptimize keeps the ticks,
-not a copy of what was sent.
+Google's Gemini through your DataForSEO account. OpenOptimize keeps the ticks
+and, with the draft, the lines each tick rests on. The next check replaces them.
 
 ### Tips
 
