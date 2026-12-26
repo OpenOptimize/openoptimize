@@ -248,7 +248,7 @@ class _Google:
 
 
 def _check_connected(workspace: Workspace, level: str) -> connections.Connection:
-    row = connections.find(level, workspace)
+    row = connections.reader(level, workspace)
     if row is None:
         raise jobs.JobFailed(NOT_CONNECTED)
     return row
@@ -537,16 +537,17 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
         raise jobs.JobFailed(UNREACHABLE)
 
 
-def _connected(found: Property) -> datetime:
+def _connection(found: Property) -> connections.Connection:
     """When the connection the property is read through now was made."""
     now = Property.objects.in_workspace(found.workspace_id).select_related("workspace").get(id=found.id)
-    return _check_connected(now.workspace, now.level).connected
+    return _check_connected(now.workspace, now.level)
 
 
 def _resting(found: Property) -> set[tuple[str, str]]:
     """The kinds left alone for now, and the sources, as a kind of nothing."""
     rows = SearchGap.objects.in_workspace(found.workspace_id).filter(property=found, until__gt=timezone.now())
-    rows = rows.filter(asked__gte=_connected(found))
+    row = _connection(found)
+    rows = rows.filter(asked__gte=row.connected, grant=connections.revision(row))
     return set(rows.values_list("source", "kind"))
 
 
@@ -616,9 +617,12 @@ def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None =
         if gap.until is not None and gap.until <= timezone.now():
             # Its rest is over, so it has as many tries as at first.
             gap.times, gap.until = 0, None
-        if gap.asked < _connected(found):
+        # The one that was asked, though another may have taken its place by now.
+        grant = job.payload["grant"]
+        if gap.asked < _connection(found).connected or gap.grant != grant:
             gap.times, gap.until = 0, None
         gap.why, gap.times, gap.asked = why, gap.times + 1, asked or timezone.now()
+        gap.grant = grant
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
             given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
             given = given.filter(kind=kind) if kind else given
@@ -854,8 +858,8 @@ def remove_failed(job: Job) -> None:
 
 
 def remove(job: Job) -> None:
-    """Delete a property no site uses, a day at a time so no transaction runs for minutes. If a
-    site takes it up again part way, what is left stays and an import fills in the rest."""
+    """Delete a property someone asked to have deleted, a day at a time so no transaction runs for
+    minutes. Nothing else is a reason to: not that no site uses it, nor that it can't be read."""
     workspace_id, property_id = job.workspace_id, job.payload.get("property_id")
     while True:
         with jobs.leased(job):
@@ -863,7 +867,7 @@ def remove(job: Job) -> None:
                 Property.objects.in_workspace(workspace_id).select_for_update().filter(id=property_id).first()
             )
             used = SiteProperty.objects.in_workspace(workspace_id).filter(property_id=property_id)
-            if row is None or used.exists():
+            if row is None or row.deleting is None or used.exists():
                 jobs.finish(job)
                 return
             if row.run is not None:

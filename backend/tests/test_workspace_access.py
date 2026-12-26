@@ -37,6 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
+from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -228,6 +229,9 @@ def _ids(place) -> dict:
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
+        "property_id": Property.objects.create(
+            workspace=a, site_url="https://a.example/", level="workspace"
+        ).id,
     }
 
 
@@ -346,6 +350,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
+    ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet

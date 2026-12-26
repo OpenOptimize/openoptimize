@@ -104,12 +104,18 @@ export type SearchProperty = {
   capped: number
   /** The newest days of web search, which Google can still change (decision 0085). In none of the counts above. */
   provisional: { first: string; last: string } | null
+  /** Every day with figures of any kind, which is what deleting would lose. */
+  history: SearchHistory | null
 }
+/** `parts` counts each kind of each day, so a deletion can tell that nothing came in since. */
+export type SearchHistory = { days: number; first: string; last: string; parts: number }
+/** What is held for a property no site uses (decision 0086). `name` is what to type to delete it. */
+export type KeptHistory = SearchHistory & { id: string; site_url: string; name: string; deleting: boolean }
 /** What is keeping figures from coming in for one of a site's properties. */
 export type SearchWarning = { site_id: string; site_url: string; message: string; imported_at: string | null; under_way: boolean
   next_due: string | null }
 /** `joining`: new figures are still to be matched to pages. `refreshing`: provisional ones are about to come. */
-export type SiteSearchConsole = { connected: boolean; joining: boolean; refreshing: boolean; properties: SearchProperty[] }
+export type SiteSearchConsole = { connected: boolean; joining: boolean; refreshing: boolean; kept: boolean; properties: SearchProperty[] }
 /** A site's clicks and impressions over the last 28 days held, nothing before a first import (decision 0072). */
 export type SearchFigures = { first: string | null; last: string | null; clicks: number; impressions: number }
 export type UnmatchedAddresses = {
@@ -119,7 +125,7 @@ export type UnmatchedAddresses = {
   rows: { address: string; clicks: number; impressions: number; position: number; why: 'not-a-page' | 'left-out' | 'leads-elsewhere' | 'not-yet' | 'no-clicks' }[]
 }
 export type SearchProperties = {
-  properties: { level: GoogleLevel; site_url: string; covers: boolean }[]
+  properties: { level: GoogleLevel; site_url: string; covers: boolean; history: SearchHistory | null }[]
   problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>
 }
 export type WorkspaceExport = {

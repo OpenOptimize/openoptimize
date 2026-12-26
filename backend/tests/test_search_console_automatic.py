@@ -23,6 +23,7 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D2,
     D3,
     WWW,
+    erase,
     error,
     fake,
     fetch,
@@ -305,6 +306,7 @@ def test_only_a_property_of_the_site_can_be_switched_and_only_by_someone_who_man
 def test_it_goes_with_the_property(owner, fake, site):  # noqa: F811
     fetch(owner, site)
     use(owner, site)
+    erase(owner)
     work()
     assert not Property.objects.exists() and not Schedule.objects.exists()
 

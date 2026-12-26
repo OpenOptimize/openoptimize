@@ -1,4 +1,4 @@
-import type { SearchPart, SearchProperty, Site } from '../src/lib/types.ts'
+import type { KeptHistory, SearchPart, SearchProperty, Site } from '../src/lib/types.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
 // Choosing a site's Search Console properties and importing them (decision 0071).
@@ -13,7 +13,7 @@ const site: Site = {
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
   id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
-  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, provisional: null, ...over,
+  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, provisional: null, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }, ...over,
 })
 const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
 
@@ -35,8 +35,8 @@ test('without Google keys a site offers no Search Console', async ({ page, api }
 
 test('choosing a property, importing it and stopping', async ({ page, api }) => {
   api.searchAvailable.properties = [
-    { level: 'workspace', site_url: 'sc-domain:example.com', covers: true },
-    { level: 'workspace', site_url: 'https://other.example/', covers: false },
+    { level: 'workspace', site_url: 'sc-domain:example.com', covers: true, history: null },
+    { level: 'workspace', site_url: 'https://other.example/', covers: false, history: null },
   ]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
@@ -169,7 +169,7 @@ test('what is wrong is said, and a chosen property stays listed while Google can
   await expect(dialog.getByText(/Reconnect it under Google Search Console/)).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: 'example.com (whole domain)' })).toBeChecked()
   await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
-  await expect(dialog.getByText('Figures are deleted for a property that no site uses any more.')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
 })
 
 test('after a disconnect the figures stay and nothing can be imported', async ({ page, api }) => {
@@ -359,6 +359,117 @@ test('it says which days are provisional', async ({ page, api }) => {
   await expect(dialog.getByText(/480 days of figures, .* to 20 Dec 2026/)).toBeVisible()
 })
 
+const keptRow: KeptHistory = { id: 'k1', site_url: 'https://www.example.com/a-long-section-name/', name: 'https://www.example.com/a-long-section-name/', deleting: false, days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }
+
+test('taking a property off its last site keeps the history unless someone says otherwise', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  api.searchAvailable.properties = [{ level: 'workspace', site_url: 'sc-domain:example.com', covers: true, history: null }]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
+  await expect(dialog.getByText('480 days, from 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
+  await dialog.getByRole('button', { name: 'Save properties' }).click()
+  await expect(dialog.getByText('No properties chosen yet.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const kept = page.getByRole('region', { name: 'Kept Search Console history' })
+  await expect(kept.getByText('480 days, from 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
+  expect(api.searchKept.map((k) => k.deleting)).toEqual([false])
+})
+
+test('one another site still uses is taken off without a question', async ({ page, api }) => {
+  api.searchConsole.au = [property({ shared: 1 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
+  await expect(dialog.getByRole('button', { name: 'Save properties' })).toBeEnabled()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+})
+
+test('deleting the history names what is lost and needs the property’s name', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Choose properties' }).click()
+  await page.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
+  await page.getByRole('radio', { name: /Delete the history/ }).check()
+  await page.getByRole('button', { name: 'Save properties' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete this history for good?' })
+  await expect(confirm.getByText('example.com: 480 days, from 23 Aug 2025 to 20 Dec 2026.')).toBeVisible()
+  await expect(confirm.getByText(/Google only keeps the last 16 months, so days older than that can never be recovered/)).toBeVisible()
+  const go = confirm.getByRole('button', { name: 'Delete for good' })
+  await expect(go).toBeDisabled()
+  await confirm.getByLabel(/to confirm/).fill('example')
+  await expect(go).toBeDisabled()
+  await confirm.getByLabel(/to confirm/).fill('example.com')
+  const sent = page.waitForRequest('**/search-console/kept/p1/delete')
+  await go.click()
+  expect((await sent).postDataJSON()).toEqual({ name: 'example.com', days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 })
+  await expect(confirm).toHaveCount(0)
+})
+
+test('kept history can be deleted later, and says so when it has changed since', async ({ page, api }) => {
+  api.searchKept = [keptRow]
+  api.searchKeptRefusal = { status: 409, detail: 'This has changed since you looked. Reload and check it again.' }
+  await page.goto('/settings/sites')
+  const kept = page.getByRole('region', { name: 'Kept Search Console history' })
+  await kept.getByRole('button', { name: /Delete the history of/ }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete this history for good?' })
+  await confirm.getByLabel(/to confirm/).fill(keptRow.name)
+  await confirm.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(confirm.getByText(/This has changed since you looked/)).toBeVisible()
+  api.searchKeptRefusal = null
+  await confirm.getByRole('button', { name: 'Delete for good' }).click()
+  await expect(kept.getByText('Being deleted…')).toBeVisible()
+  api.searchKept = []
+  await expect(kept).toHaveCount(0, { timeout: 10_000 })
+})
+
+test('kept history can be used again without Google', async ({ page, api }) => {
+  api.google.configured = false
+  api.google.workspace = null
+  api.searchKept = [keptRow]
+  api.searchAvailable.properties = [{ level: 'workspace', site_url: keptRow.site_url, covers: true, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 } }]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await expect(dialog.getByText('History kept: 480 days, from 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
+  await dialog.getByRole('checkbox', { name: keptRow.site_url }).check()
+  const saved = page.waitForRequest((r) => r.method() === 'PUT')
+  await dialog.getByRole('button', { name: 'Save properties' }).click()
+  expect((await saved).postDataJSON()).toEqual({ properties: [{ level: 'workspace', site_url: keptRow.site_url }], seen: [] })
+})
+
+test('figures a site took over can be opened with Google’s keys gone and nothing to warn of', async ({ page, api }) => {
+  api.google.configured = false
+  api.google.workspace = null
+  api.searchConsole.au = [property({ automatic: false, next_due: null })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog').getByText(/480 days of figures/)).toBeVisible()
+})
+
+test('deleting the last site that uses a property asks the same', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Delete Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
+  await dialog.getByRole('radio', { name: /Delete the history/ }).check()
+  await dialog.getByRole('button', { name: 'Delete site' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete this history for good?' })
+  await expect(confirm.getByText('example.com: 480 days, from 23 Aug 2025 to 20 Dec 2026.')).toBeVisible()
+  // Thought better of: it is still there.
+  await confirm.getByRole('button', { name: 'Keep it' }).click()
+  await expect(page.getByRole('region', { name: 'Kept Search Console history' }).getByText('example.com', { exact: true })).toBeVisible()
+})
+
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
@@ -376,6 +487,30 @@ for (const width of [390, 1440]) {
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-${width}-${colorScheme}.png` })
+    })
+
+    test(`keeping and deleting history fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      api.searchKept = [keptRow]
+      api.searchConsole.au = [property()]
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}-${colorScheme}.png` }) }
+      await page.goto('/settings/sites')
+      await expect(page.getByRole('region', { name: 'Kept Search Console history' })).toBeVisible()
+      await expectNoPageOverflow(page)
+      await shot('kept')
+      await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('button', { name: 'Choose properties' }).click()
+      await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
+      await expect(dialog.getByRole('radio')).toHaveCount(2)
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+      await shot('keep-or-delete')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: /Delete the history of/ }).click()
+      await dialog.getByLabel(/to confirm/).fill(keptRow.name)
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+      await shot('delete')
     })
 
     test(`warnings fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {

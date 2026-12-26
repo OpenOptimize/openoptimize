@@ -46,6 +46,7 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D3,
     DOMAIN,
     WWW,
+    erase,
     error,
     fake,
     fetch,
@@ -687,6 +688,7 @@ def test_a_property_goes_with_days_that_only_other_sources_had(owner, fake, site
     fetch(owner, site)
     assert SearchPart.objects.filter(day=D3).exists() and not SearchDay.objects.filter(day=D3).exists()
     use(owner, site)
+    erase(owner)
     work()
     assert not Job.objects.filter(kind=properties.REMOVE_JOB, status="queued").exists()
     for model in (*SOURCE_FIGURES, SearchPart, SearchGap, SearchAddress, Property):

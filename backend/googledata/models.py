@@ -146,6 +146,9 @@ class Property(WorkspaceOwned):
     # The newest day Google had final figures for, when last asked.
     final_until = models.DateField(null=True, blank=True)
     imported_at = models.DateTimeField(null=True, blank=True)
+    # When someone asked for all of it to be deleted, by name. The job that deletes obeys only
+    # this: a property no site uses is kept (docs/decisions/0086).
+    deleting = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -328,6 +331,9 @@ class SearchGap(WorkspaceOwned):
     until = models.DateTimeField(null=True, blank=True)
     # When it was asked for: what Google said before the connection was made anew no longer counts.
     asked = models.DateTimeField(default=timezone.now)
+    # The very connection it was said to, as `connections.revision` names it. A property can go
+    # on through another that is older than this.
+    grant = models.CharField(max_length=32, blank=True, default="")
 
     class Meta:
         constraints = [

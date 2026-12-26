@@ -68,6 +68,13 @@ def find(level: str, workspace: Workspace) -> Connection | None:
     return _rows(level, workspace).select_related("connected_by").first()
 
 
+def reader(level: str, workspace: Workspace) -> Connection | None:
+    """What a property is read through: the connection it was chosen with or, once that is gone,
+    the other level's. So another account carries on with the same history."""
+    other = ORGANISATION if level == WORKSPACE else WORKSPACE
+    return find(level, workspace) or find(other, workspace)
+
+
 def _seal(row_id: uuid.UUID, token: str) -> str:
     return linktokens.seal(f"{row_id}:{token}", purpose=linktokens.GOOGLE_PURPOSE)
 

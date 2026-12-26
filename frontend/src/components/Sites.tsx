@@ -6,11 +6,12 @@ import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, 
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, Market, SearchWarning, Site, SiteScope, Sites as SitesList } from '@/lib/types'
+import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
@@ -256,7 +257,11 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
   )
 }
 
-function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => void; onDeleted: () => void }) {
+function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => void; onDeleted: (erase: string[]) => void }) {
+  // What only this site uses. Until it is known the site can't be deleted, so nobody learns of it too late.
+  const search = useLoad(() => api.get<SearchState>(`/sites/${site.id}/search-console`), [site.id])
+  const left = (search.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, name: p.site_url.replace(/^sc-domain:/, ''), history: p.history }] : []))
+  const [erase, setErase] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const remove = async () => {
@@ -264,7 +269,7 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
     setError('')
     try {
       await api.delete(`/sites/${site.id}`)
-      onDeleted()
+      onDeleted(erase ? left.map((p) => p.id) : [])
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)
@@ -282,10 +287,11 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
             {' Any WordPress connected to it is disconnected.'}
           </DialogDescription>
         </DialogHeader>
+        {left.length > 0 && <KeepOrDelete histories={left} erase={erase} onChange={setErase} disabled={busy} />}
         {error && <Notice tone="over">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className={danger} disabled={busy} onClick={() => void remove()}>
+          <button type="button" className={danger} disabled={busy || (!search.data && !search.error)} onClick={() => void remove()}>
             <Trash2 className="size-3.5" /> {busy ? 'Deleting…' : 'Delete site'}
           </button>
         </div>
@@ -444,6 +450,16 @@ export function Sites() {
   // Looked at again each time a Search Console window closes, and every minute while this is open.
   const trouble = useLoad(() => (manage ? api.get<SearchWarning[]>('/search-console/warnings') : Promise.resolve([])), [manage], 60_000)
   const { reload: lookAgain } = trouble
+  const [erasing, setErasing] = useState<string[]>([])
+  const [removing, setRemoving] = useState(false)
+  const history = useLoad(() => (manage ? api.get<Kept[]>('/search-console/kept') : Promise.resolve([])), [manage], removing ? 3000 : null)
+  const { reload: lookAtHistory } = history
+  // What a site has can be read, and let go of, with this install's keys gone.
+  const searched = useLoad(() => (manage ? api.get<string[]>('/search-console/sites') : Promise.resolve([])), [manage])
+  const { reload: lookWhich } = searched
+  const kept = history.data ?? []
+  // Looked at again until what is on its way out is gone.
+  if (kept.some((k) => k.deleting) !== removing) setRemoving(!removing)
   const { meta } = useSession()
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
@@ -460,7 +476,7 @@ export function Sites() {
     return () => window.clearInterval(timer)
   }, [working, reload])
 
-  const reloadRow = useCallback(() => { void reload(); void lookAgain() }, [reload, lookAgain])
+  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich() }, [reload, lookAgain, lookAtHistory, lookWhich])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -514,11 +530,12 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || (trouble.data ?? []).some((w) => w.site_id === site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )
       )}
+      <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
       {editing && (
         <SiteDialog
           site={editing === 'new' ? null : editing}
@@ -528,7 +545,8 @@ export function Sites() {
           onSaved={() => { setEditing(null); void reload() }}
         />
       )}
-      {deleting && <DeleteSite site={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); void reload() }} />}
+      {deleting && <DeleteSite site={deleting} onClose={() => setDeleting(null)} onDeleted={(ids) => { setDeleting(null); setErasing(ids); reloadRow() }} />}
+      {erasing.length > 0 && <EraseHistory key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void lookAtHistory() }} />}
     </section>
   )
 }

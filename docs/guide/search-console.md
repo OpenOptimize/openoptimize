@@ -154,8 +154,29 @@ property. A small site needs far less.
 Pages are matched once the web search figures are in and any other imports and page reading
 have had their turn.
 
-Taking a property off the last site that uses it, or deleting that site, deletes
-its figures. Disconnecting Google keeps them.
+## Stop importing, or delete the history
+
+What you have imported stays until you delete it. Google only keeps 16 months, so older
+days may be nowhere else.
+
+| You | New days | What was imported |
+|---|---|---|
+| Turn off **Import new days automatically** | Stop | Kept |
+| Disconnect Google, or lose access | Stop, with a warning on the site | Kept |
+| Take a property off its last site, or delete that site | Stop | Kept, unless you choose **Delete the history** |
+
+If the connection was lost, connect again with any Google account that can read the
+property. It carries on from what you have and fills in the days it missed, if Google
+still has them. If the site then says the account can't read the property, open
+**Choose properties**, tick it and save.
+
+History that no site uses is listed in **Settings → Sites** under **Kept Search Console
+history**. To use it again, open **Search Console** on any site in the workspace, press
+**Choose properties** and tick it. It works even while Google is disconnected.
+
+To delete it, press **Delete** in that list. You have to type the property's name. It is
+deleted at once and can't be brought back: Google can only give you the last 16 months
+again.
 
 ## When it says Reconnect
 

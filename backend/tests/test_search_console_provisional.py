@@ -32,6 +32,7 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     AU,
     DOMAIN,
     WWW,
+    erase,
     error,
     fake,
     path,
@@ -427,5 +428,6 @@ def test_overlapping_properties_count_an_address_once_and_final_wins(owner, fake
 def test_it_goes_with_the_property(owner, fake, site):  # noqa: F811
     fetch(owner, site)
     use(owner, site)
+    erase(owner)
     work()
     assert not Property.objects.exists() and not ProvisionalPage.objects.exists()

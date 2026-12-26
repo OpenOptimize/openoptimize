@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
+import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
@@ -164,7 +165,8 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   onCancel: () => void
   /** Sends a change and shows what it answers. */
   change: (ask: () => Promise<State>) => Promise<void>
-  onSaved: () => void
+  /** With the properties whose history the person then wants deleted. */
+  onSaved: (erase: string[]) => void
 }) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
   const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
@@ -175,8 +177,10 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   const offered = data?.properties ?? []
   // One chosen earlier stays on the list when Google can't be asked, so saving never drops it unseen.
   const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ level: p.level, site_url: p.site_url, covers: true }))
-  const rows = [...kept, ...offered]
-  const drops = chosen.some((p) => !picked.has(p.site_url))
+  const rows = [...kept.map((p) => ({ ...p, history: null })), ...offered]
+  // What only this site uses, and would be left with no site.
+  const left = chosen.flatMap((p) => (!picked.has(p.site_url) && p.shared === 0 && p.history ? [{ id: p.id, name: named(p.site_url), history: p.history }] : []))
+  const [erase, setErase] = useState(false)
 
   const flip = (siteUrl: string, level: GoogleLevel) => setPicked((prev) => {
     const next = new Map(prev)
@@ -188,10 +192,11 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
     setProblem('')
     try {
       await change(() => api.put<State>(`/sites/${siteId}/search-console`, {
-        properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
+        // Through the account that can read it now, which may not be the one it was first chosen with.
+        properties: [...picked].map(([site_url, level]) => ({ site_url, level: offered.find((o) => o.site_url === site_url)?.level ?? level })),
         seen: seen.map((p) => ({ id: p.id, level: p.level })),
       }))
-      onSaved()
+      onSaved(erase ? left.map((p) => p.id) : [])
     } catch (e) {
       setProblem(failed(e))
       setBusy(false)
@@ -218,6 +223,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
                 <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url, picked.get(p.site_url) ?? p.level)} />
                 <span className="min-w-0 wrap-anywhere">
                   {named(p.site_url)}
+                  {p.history && <span className="block text-[12.5px] text-muted-foreground">History kept: {span(p.history)}</span>}
                   {!p.covers && <span className="block text-[12.5px] text-muted-foreground">Doesn’t look like part of this site</span>}
                 </span>
               </label>
@@ -225,7 +231,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
           </div>
         </fieldset>
       )}
-      {drops && <p className="text-[12.5px] text-muted-foreground">Figures are deleted for a property that no site uses any more.</p>}
+      {left.length > 0 && <KeepOrDelete histories={left} erase={erase} onChange={setErase} disabled={busy} />}
       {problem && <Notice tone="over">{problem}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -275,6 +281,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
     }
   }
   const [choosing, setChoosing] = useState(false)
+  const [erasing, setErasing] = useState<string[]>([])
   const [months, setMonths] = useState(16)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -303,10 +310,11 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s figures run two or three days behind.
           </DialogDescription>
         </DialogHeader>
+        {erasing.length > 0 && <EraseHistory key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
         {data && choosing && (
-          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} change={change} onSaved={() => setChoosing(false)} />
+          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} change={change} onSaved={(ids) => { setErasing(ids); setChoosing(false) }} />
         )}
         {data && !choosing && (
           <>
@@ -325,7 +333,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             )}
             {problem && <Notice tone="over">{problem}</Notice>}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {(data.connected || properties.length > 0) && (
+              {(data.connected || data.kept || properties.length > 0) && (
                 <button type="button" className={properties.length > 0 ? 'btn mr-auto flex items-center gap-1.5' : primary} disabled={busy} onClick={() => setChoosing(true)}>
                   <ListChecks className="size-3.5" /> Choose properties
                 </button>

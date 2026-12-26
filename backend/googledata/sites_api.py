@@ -19,12 +19,23 @@ from accounts.models import Workspace
 from sites.models import Site
 
 from . import connections, figures, joining, pages, properties, upkeep
+from .models import SiteProperty
 
 router = Router(auth=django_auth)
 
 CHANGED = (
     "Someone changed this site's properties or the Google connection since you opened this. "
     "Close this and look again."
+)
+HISTORY_CHANGED = (
+    "This history isn't what you were shown: it has changed, or a site uses it again. "
+    "Nothing was deleted. Close this and look again."
+)
+HISTORY_GONE = "There is nothing kept for that property any more. Close this and look again."
+NOT_CONFIRMED = "Type the property's name exactly as it is shown. Nothing was deleted."
+BEING_DELETED = (
+    "What was imported for that property is still being deleted. "
+    "Choose it again once it is gone from Kept Search Console history."
 )
 GONE = "That site no longer exists. Reload and try again."
 
@@ -68,6 +79,35 @@ class ProvisionalOut(Schema):
     last: date
 
 
+class HistoryOut(Schema):
+    """Every day there are figures of any kind for."""
+
+    days: int
+    first: date
+    last: date
+    # Each kind of each day, to tell whether anything came in since this was read.
+    parts: int
+
+
+class KeptOut(HistoryOut):
+    """What is held for a property no site uses."""
+
+    id: UUID
+    site_url: str
+    # What to type to delete it.
+    name: str
+    deleting: bool
+
+
+class EraseIn(Schema):
+    name: str
+    # What the person was shown, so nothing more than that is ever deleted.
+    days: int
+    first: date
+    last: date
+    parts: int
+
+
 class PropertyOut(Schema):
     id: UUID
     level: str
@@ -97,6 +137,8 @@ class PropertyOut(Schema):
     capped: int
     # The newest days, with figures Google can still change. In none of the counts above.
     provisional: ProvisionalOut | None
+    # Everything held for it, web search or not.
+    history: HistoryOut | None
 
 
 class AutomaticIn(Schema):
@@ -122,6 +164,8 @@ class SearchConsoleOut(Schema):
     joining: bool
     # Whether provisional figures are about to be read.
     refreshing: bool
+    # Whether there is history no site uses, which can be chosen without asking Google.
+    kept: bool
     properties: list[PropertyOut]
 
 
@@ -129,6 +173,8 @@ class AvailableProperty(Schema):
     level: str
     site_url: str
     covers: bool
+    # What is already held for it, when no site uses it.
+    history: HistoryOut | None
 
 
 class AvailableOut(Schema):
@@ -173,6 +219,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     held = properties.stored(workspace, [p.id for p in rows])
     parts = properties.parts(workspace, [p.id for p in rows])
     switches = upkeep.switches(workspace, [p.id for p in rows])
+    history = properties.history(workspace, [p.id for p in rows])
     early = figures.provisional_span(workspace, [p.id for p in rows])
     users = properties.user_counts(workspace, [p.id for p in rows])
     empty = {"n": 0, "first": None, "last": None, "capped": 0}
@@ -180,6 +227,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
         "joining": properties.joining(workspace),
         "refreshing": properties.refreshing(workspace, [p.id for p in rows]),
+        "kept": any(not p["deleting"] for p in properties.kept(workspace)),
         "properties": [
             {
                 "id": p.id,
@@ -203,6 +251,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
                 "last": h["last"],
                 "capped": h["capped"],
                 "provisional": early.get(p.id),
+                "history": history.get(p.id),
             }
             for p in rows
         ],
@@ -219,6 +268,8 @@ def _change(request: HttpRequest, site_id: UUID, change, *args) -> dict:
         raise HttpError(403, refusal(Action.MANAGE)) from None
     except properties.Changed:
         raise HttpError(409, CHANGED) from None
+    except properties.BeingDeleted:
+        raise HttpError(409, BEING_DELETED) from None
     except properties.NotReadable:
         raise HttpError(400, "The connected Google account can't read that property.") from None
     return _out(workspace, site_id)
@@ -261,6 +312,37 @@ def stop_import(request: HttpRequest, site_id: UUID):
 def set_automatic(request: HttpRequest, site_id: UUID, payload: AutomaticIn):
     """Have new days of one of the site's properties come in by themselves, or no more."""
     return _change(request, site_id, properties.set_automatic, payload.property_id, payload.on)
+
+
+@router.get("/search-console/kept", response=list[KeptOut])
+def kept(request: HttpRequest):
+    """What was imported for properties no site uses any more."""
+    return properties.kept(_manage(request))
+
+
+@router.post("/search-console/kept/{property_id}/delete", response=list[KeptOut])
+def erase(request: HttpRequest, property_id: UUID, payload: EraseIn):
+    """Delete the history of a property no site uses, for good."""
+    workspace = _manage(request)
+    seen = payload.dict(exclude={"name"})
+    try:
+        properties.erase(workspace, request.user.pk, property_id, payload.name, seen)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except properties.Gone:
+        raise HttpError(404, HISTORY_GONE) from None
+    except properties.Changed:
+        raise HttpError(409, HISTORY_CHANGED) from None
+    except properties.NotConfirmed:
+        raise HttpError(400, NOT_CONFIRMED) from None
+    return properties.kept(workspace)
+
+
+@router.get("/search-console/sites", response=list[UUID])
+def searched(request: HttpRequest):
+    """The sites with a property, whose figures can be read whether or not Google can."""
+    links = SiteProperty.objects.in_workspace(_manage(request))
+    return links.values_list("site_id", flat=True).distinct().order_by("site_id")
 
 
 @router.get("/search-console/warnings", response=list[WarningOut])

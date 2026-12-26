@@ -29,6 +29,7 @@ from briefs.models import Brief, Draft, Folder, ShareLink, Tag, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
+from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from sites.models import Site
@@ -158,6 +159,13 @@ BODIES = {
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
+    ("POST", "/api/search-console/kept/{property_id}/delete"): {
+        "name": "https://example.com/",
+        "days": 1,
+        "first": "2026-01-01",
+        "last": "2026-01-01",
+        "parts": 1,
+    },
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",
@@ -273,8 +281,10 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         password="abcdEFGH1234ijklMNOP5678",
         connected_by=stranger,
     )
+    kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     address = fill(
         path,
+        property_id=kept.id,
         connection_id=connected.id,
         brief_id=theirs.id,
         link_id=link.id,

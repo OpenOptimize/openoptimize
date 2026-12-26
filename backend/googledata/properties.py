@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import calendar
 import uuid
+from collections import Counter
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
@@ -28,7 +29,7 @@ from sites.models import Site, SiteScope
 
 from . import connections, console, google, kinds
 from .connections import NotAllowed
-from .models import Kind, Property, SearchDay, SearchGap, SearchPart, SiteProperty
+from .models import Kind, Property, SearchAddress, SearchDay, SearchGap, SearchPart, SiteProperty
 
 IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
@@ -56,7 +57,15 @@ class NotReadable(Exception):
 
 
 class Changed(Exception):
-    """The site's properties are not the ones the person was looking at."""
+    """What there is now is not what the person was looking at."""
+
+
+class NotConfirmed(Exception):
+    """The property's name wasn't typed as shown."""
+
+
+class BeingDeleted(Exception):
+    """All that is held for a property is on its way out, so no site can take it up yet."""
 
 
 def google_today() -> date:
@@ -75,6 +84,11 @@ def first_day(today: date, months: int) -> date:
 def domain_of(site_url: str) -> str | None:
     """The domain of a domain property; None for one that is an address."""
     return site_url.removeprefix("sc-domain:").lower() if site_url.startswith("sc-domain:") else None
+
+
+def name_of(site_url: str) -> str:
+    """What people know a property by, and type to delete it."""
+    return domain_of(site_url) or site_url
 
 
 def narrowness(site_url: str) -> tuple[int, int, str]:
@@ -173,6 +187,42 @@ def stored(workspace, ids) -> dict:
     return {row["property_id"]: row for row in rows}
 
 
+def history(workspace, ids) -> dict:
+    """Per property with anything held: how many days have figures of any kind, the first and the
+    last. This is what would be lost, so it is more than `stored`, which is web search. `parts`
+    counts each kind of each day. It only ever grows, so it tells whether anything came in since."""
+    days: dict = {}
+    parts: Counter = Counter()
+    for model in (SearchDay, SearchPart):
+        rows = model.objects.in_workspace(workspace).filter(property_id__in=ids).order_by()
+        for property_id, day, n in rows.values_list("property_id", "day").annotate(n=Count("id")):
+            days.setdefault(property_id, set()).add(day)
+            parts[property_id] += n
+    return {
+        p: {"days": len(held), "first": min(held), "last": max(held), "parts": parts[p]}
+        for p, held in days.items()
+    }
+
+
+def kept(workspace) -> list[dict]:
+    """The properties no site uses any more, and what is still held for each."""
+    used = SiteProperty.objects.in_workspace(workspace).values("property_id")
+    rows = list(Property.objects.in_workspace(workspace).exclude(id__in=used).order_by("site_url", "id"))
+    held = history(workspace, [p.id for p in rows])
+    return [
+        {
+            "id": p.id,
+            "level": p.level,
+            "site_url": p.site_url,
+            "name": name_of(p.site_url),
+            "deleting": p.deleting is not None,
+            **held[p.id],
+        }
+        for p in rows
+        if p.id in held
+    ]
+
+
 def parts(workspace, ids) -> dict:
     """Per property: how each kind of the other figures stands, as `stored` gives it, with why
     for one with days Google wouldn't give. A source it wouldn't list has no kind."""
@@ -209,9 +259,18 @@ def parts(workspace, ids) -> dict:
 
 def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str]]:
     """The properties each connected account can read, those that cover the site first, and
-    what is wrong with a connection that couldn't be asked. Asks Google."""
+    what is wrong with a connection that couldn't be asked. Asks Google. What is kept for a
+    property no site uses is there too, whether or not an account can still read it."""
     found, problems, _asked = _ask_google(workspace, user_id, site_id)
-    return found, problems
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    rest = {p["site_url"]: p for p in kept(workspace) if not p["deleting"]}
+    for p in found:
+        p["history"] = rest.pop(p["site_url"], None)
+    extra = [
+        {"level": p["level"], "site_url": url, "covers": covers(url, scopes), "history": p}
+        for url, p in rest.items()
+    ]
+    return extra + found, problems
 
 
 def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
@@ -285,23 +344,28 @@ def choose(
 ) -> None:
     """Make these the site's properties, each a level and an address as Google names it, in
     place of the ones the person saw (`seen`, each an id and its level). One the site doesn't
-    have yet has to be readable now by the account it names."""
+    have yet has to be readable now by the account it names, unless its history was kept here:
+    that is the workspace's already."""
     names = {site_url: level for level, site_url in wanted}
     have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
-    checked = {level for site_url, level in names.items() if have.get(site_url) != level}
+    here = {p["site_url"]: p["level"] for p in kept(workspace) if not p["deleting"]}
+    again = {url for url, level in names.items() if have.get(url) != level and here.get(url) == level}
+    checked = {level for url, level in names.items() if have.get(url) != level and url not in again}
     asked: dict[str, str] = {}
     if checked:
         found, _problems, asked = _ask_google(workspace, user_id, site_id)
         readable = {p["site_url"]: p["level"] for p in found}
         for site_url, level in names.items():
-            if have.get(site_url) != level and readable.get(site_url) != level:
+            if site_url in again or have.get(site_url) == level:
+                continue
+            if readable.get(site_url) != level:
                 raise NotReadable
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         linked = _linked(workspace, site)
         rows_now = of_site(workspace, site.id)
         now = {p.site_url: p.level for p in rows_now}
-        # Leaving one out deletes its figures, so never one someone else chose meanwhile. And
+        # Leaving one out stops its imports, so never one someone else chose meanwhile. And
         # one taken as already the site's, so not checked with Google, has to be so still.
         if {(p.id, p.level) for p in rows_now} != set(seen) or any(
             have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
@@ -320,8 +384,20 @@ def choose(
             row = connections.find(level, workspace)
             if row is None or connections.revision(row) != asked.get(level):
                 raise Changed
+        going = [p.id for p in rows.values() if p.deleting is not None]
+        # Its addresses go last. Until then it is the property that was shown to whoever deleted
+        # it, and what they confirmed must not reach figures imported since.
+        named = SearchAddress.objects.in_workspace(workspace).filter(property_id__in=going)
+        held = {*history(workspace, going), *named.values_list("property_id", flat=True).distinct()}
         for site_url, level in names.items():
             row = rows.get(site_url)
+            if row is not None and row.id in held:
+                raise BeingDeleted
+            if site_url in again and (row is None or row.level != level):
+                raise Changed
+            if row is not None and row.deleting is not None:
+                # There was nothing in it, so there is nothing to wait for.
+                Property.objects.in_workspace(workspace).filter(id=row.id).update(deleting=None)
             if row is None:
                 row = Property.objects.create(workspace=workspace, site_url=site_url, level=level)
             elif row.level != level:
@@ -345,9 +421,37 @@ def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
     left = set(property_ids) - set(used.values_list("property_id", flat=True))
     held = Property.objects.in_workspace(workspace).select_for_update().filter(id__in=left).order_by("id")
     _halt(workspace, [row.id for row in held if row.status in BUSY])
-    for property_id in property_ids:
-        # Whether another site still uses it is decided by the job, once this has committed.
+    # What was imported stays, for a site that uses it again or until someone deletes it by name.
+    _delete_all(workspace, left - set(history(workspace, left)))
+
+
+def _delete_all(workspace: Workspace, property_ids: Iterable) -> None:
+    """Have a job delete these properties and everything held for them."""
+    for property_id in sorted(property_ids, key=str):
+        rows = Property.objects.in_workspace(workspace).filter(id=property_id)
+        rows.update(deleting=timezone.now())
         jobs.enqueue(workspace, REMOVE_JOB, {"property_id": str(property_id)})
+
+
+def erase(workspace: Workspace, user_id, property_id: UUID, name: str, seen: dict) -> None:
+    """Delete everything held for a property no site uses, for someone who typed its name and
+    was shown what that is (`seen`, as `history` gives it). There is no way back."""
+    with transaction.atomic():
+        if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
+            raise NotAllowed
+        take_turns(workspace.id)
+        row = Property.objects.in_workspace(workspace).select_for_update().filter(id=property_id).first()
+        if row is None:
+            raise Gone
+        if SiteProperty.objects.in_workspace(workspace).filter(property=row).exists():
+            raise Changed
+        if row.deleting is not None:
+            return
+        if history(workspace, [row.id]).get(row.id) != seen:
+            raise Changed
+        if name.strip() != name_of(row.site_url):
+            raise NotConfirmed
+        _delete_all(workspace, [row.id])
 
 
 def leave(workspace: Workspace, site: Site) -> None:
