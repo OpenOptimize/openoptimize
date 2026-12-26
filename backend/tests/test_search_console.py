@@ -47,8 +47,11 @@ class FakeConsole(FakeGoogle):
     def __init__(self) -> None:
         super().__init__()
         self.sites: list[dict] = []
-        # site_url -> day -> [(page, query, country, clicks, impressions, position)]
+        # site_url -> day -> [(page, query, country, clicks, impressions, position)], then a
+        # device and the appearances if they matter.
         self.rows: dict[str, dict[date, list[tuple]]] = {}
+        # The same for every other source, by (site_url, type, whether generative AI only).
+        self.more: dict[tuple, dict[date, list[tuple]]] = {}
         self.asked: list[tuple[str, dict]] = []
         self.on_query = lambda body: None
 
@@ -70,33 +73,61 @@ class FakeConsole(FakeGoogle):
         refused = self.on_query(body)
         if refused is not None:
             return refused
-        assert body["dataState"] == "final" and body["type"] == "web"
-        days = self.rows[site_url]
-        if body["dimensions"] == ["date"]:
-            found = [
-                {"keys": [d.isoformat()], "clicks": 1, "impressions": 1, "ctr": 1, "position": 1}
-                for d in sorted(days)
-                if body["startDate"] <= d.isoformat() <= body["endDate"]
-            ]
-            return httpx.Response(200, json={"rows": found} if found else {})
-        assert body["startDate"] == body["endDate"]
+        assert body["dataState"] == "final"
+        ai = body.get("scope") == "generativeAi"
+        if refuses(body["type"], ai, body):
+            return error("invalidParameter", 400)
+        web = (body["type"], ai) == ("web", False)
+        days = self.rows[site_url] if web else self.more.get((site_url, body["type"], ai), {})
+        dims = body["dimensions"]
+        only = [f["expression"] for g in body.get("dimensionFilterGroups", []) for f in g["filters"]]
+        assert dims == ["date"] or body["startDate"] == body["endDate"]
         totals: dict[tuple, list] = {}
-        for page, query, country, clicks, impressions, position in days[
-            date.fromisoformat(body["startDate"])
-        ]:
-            named = {"page": page, "query": query, "country": country}
-            if query is None and "query" in body["dimensions"]:
-                continue  # A rare query: Google counts it for the page and never names it.
-            total = totals.setdefault(tuple(named[d] for d in body["dimensions"]), [0, 0, 0.0])
-            total[0] += clicks
-            total[1] += impressions
-            total[2] += position * impressions
+        for day in sorted(days):
+            if not body["startDate"] <= day.isoformat() <= body["endDate"]:
+                continue
+            for page, query, country, clicks, impressions, position, *extra in days[day]:
+                device, shown = extra or ("MOBILE", ())
+                if (query is None and "query" in dims) or not set(only) <= set(shown):
+                    continue  # A rare query: Google counts it for the page and never names it.
+                named = {"date": str(day), "page": page, "query": query, "country": country, "device": device}
+                for appearance in shown if "searchAppearance" in dims else [""]:
+                    named["searchAppearance"] = appearance
+                    total = totals.setdefault(tuple(named[d] for d in dims), [0, 0, 0.0])
+                    total[0] += clicks
+                    total[1] += impressions
+                    total[2] += position * impressions
+            if dims == ["date"] and not days[day]:
+                totals[(str(day),)] = [1, 1, 1.0]
+        placed = body["type"] not in ("discover", "googleNews") and not ai
         rows = [
-            {"keys": list(k), "clicks": c, "impressions": i, "ctr": 0, "position": p / i}
+            {
+                "keys": list(k),
+                "clicks": c,
+                "impressions": i,
+                "ctr": 0,
+                **({"position": p / i} if placed else {}),
+            }
             for k, (c, i, p) in totals.items()
         ]
         start = body["startRow"]
-        return httpx.Response(200, json={"rows": rows[start : start + body["rowLimit"]]})
+        found = rows[start : start + body["rowLimit"]]
+        return httpx.Response(200, json={"rows": found} if found else {})
+
+
+def refuses(type_: str, ai: bool, body: dict) -> bool:
+    """What Google's pages say it won't answer, and what its own reports don't show."""
+    dims = set(body["dimensions"])
+    filtered = {f["dimension"] for g in body.get("dimensionFilterGroups", []) for f in g["filters"]}
+    apart = type_ in ("discover", "googleNews")
+    return (
+        (ai and type_ not in ("web", "webMultimodal", "discover"))
+        or (ai and body["startDate"] < "2026-05-18")
+        or ("searchAppearance" in dims and len(dims) > 1)
+        or (body.get("aggregationType") == "byProperty" and (apart or "page" in dims | filtered))
+        or ("query" in dims and (apart or ai))
+        or ("device" in dims and type_ == "discover")
+    )
 
 
 @pytest.fixture

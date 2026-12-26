@@ -2,7 +2,9 @@
 
 **Status:** accepted (2026-12-23). Refs #327. Builds on
 [0053](0053-sites-scopes-and-markets.md), [0059](0059-site-index.md) and
-[0070](0070-google-connection.md).
+[0070](0070-google-connection.md). Devices, the other kinds of
+search and the property's own totals are in
+[0081](0081-everything-search-console-has.md).
 
 ## Context
 
@@ -11,7 +13,7 @@ positions. Google gives them by property, and a property is not a site: a domain
 property can hold several sites, a site can use several properties, and two of
 those can hold the same page. A site's scopes also change after an import.
 
-Google gives at most 25,000 rows a request and 50,000 a day for each property,
+Google gives at most 25,000 rows a request and 50,000 a day for each search type,
 keeps 16 months, limits how much can be asked for, and leaves rare queries out.
 
 ## Decision
@@ -22,7 +24,7 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   scopes needs no new import, and a row that matches no page is still there.
 - **By day and country, twice.** `PageDay` is Google's own total for a page.
   `QueryDay` is the same for each query. Rare queries are missing from the second,
-  so a page's totals only ever come from the first. Search type is web only.
+  so a page's totals only ever come from the first. These two are web search only.
 - **Addresses and queries are written once** per property and pointed at by
   number. These are the largest tables in the app.
 - **Nothing counts twice.** For each page and day, a site takes the figures of
@@ -73,6 +75,6 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   property. The count of days cut short is kept and shown.
 - Reading a site's figures filters by address each time. The addresses are few
   beside the figures, and both are indexed.
-- Discover, News, image and video figures would need a search type on each row.
+- Discover, News, image and video figures are kept in tables of their own (0081).
 - An export holds every row, with addresses and queries by number, and never the
   token. It can be large.

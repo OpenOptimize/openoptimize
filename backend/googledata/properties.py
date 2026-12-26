@@ -24,9 +24,9 @@ from briefs import jobs
 from briefs.models import Job
 from sites.models import Site, SiteScope
 
-from . import connections, console, google
+from . import connections, console, google, kinds
 from .connections import NotAllowed
-from .models import Property, SearchDay, SiteProperty
+from .models import Kind, Property, SearchDay, SearchGap, SearchPart, SiteProperty
 
 IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
@@ -36,6 +36,7 @@ MONTHS_MAX = 16
 # Google's days are Pacific time.
 GOOGLE_ZONE = ZoneInfo("America/Los_Angeles")
 Status = Property.Status
+Stage = Property.Stage
 BUSY = (Status.QUEUED, Status.IMPORTING, Status.WAITING)
 
 
@@ -149,6 +150,40 @@ def stored(workspace, ids) -> dict:
         .order_by()
     )
     return {row["property_id"]: row for row in rows}
+
+
+def parts(workspace, ids) -> dict:
+    """Per property: how each kind of the other figures stands, as `stored` gives it, with why
+    for one with days Google wouldn't give. A source it wouldn't list has no kind."""
+    found: dict = {}
+    rows = (
+        SearchPart.objects.in_workspace(workspace)
+        .filter(property_id__in=ids)
+        .values("property_id", "source", "kind")
+        .annotate(
+            days=Count("id"), first=Min("day"), last=Max("day"), capped=Count("id", filter=Q(capped=True))
+        )
+        .order_by()
+    )
+    for row in rows:
+        found.setdefault(row.pop("property_id"), {})[row["source"], row["kind"]] = {**row, "why": ""}
+    for gap in SearchGap.objects.in_workspace(workspace).filter(property_id__in=ids):
+        none = {"source": gap.source, "kind": gap.kind, "days": 0, "first": None, "last": None, "capped": 0}
+        rows = found.setdefault(gap.property_id, {})
+        row = rows.setdefault((gap.source, gap.kind), none)
+        # The days missing then may have come in since.
+        total = rows.get((gap.source, Kind.TOTAL), none)["days"]
+        if gap.times or row["days"] < total:
+            row["why"] = gap.why
+    # The other kinds of a source whose days are known, with none of them in yet.
+    for rows in found.values():
+        for source, kind in list(rows):
+            for other in kinds.SOURCES[source].kinds if kind == Kind.TOTAL else ():
+                none = {"source": source, "kind": other, "days": 0, "first": None, "last": None, "capped": 0}
+                rows.setdefault((source, other), {**none, "why": ""})
+    # In the order they are imported in.
+    order = [(s, k) for s, spec in kinds.SOURCES.items() for k in ("", Kind.TOTAL, *spec.kinds)]
+    return {p: [rows[k] for k in order if k in rows] for p, rows in found.items()}
 
 
 def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str]]:
@@ -309,12 +344,16 @@ def start(workspace: Workspace, user_id, site_id, months: int) -> None:
                 status=Status.QUEUED,
                 run=run,
                 error="",
+                stage=Stage.WEB,
                 days_total=0,
                 days_done=0,
                 pauses=0,
                 misses=0,
                 waiting_until=None,
             )
+            # Someone is asking, so what Google wouldn't give before is asked for again.
+            gaps = SearchGap.objects.in_workspace(workspace).filter(property_id=row.id)
+            gaps._raw_delete(gaps.db)
             jobs.enqueue(
                 workspace,
                 IMPORT_JOB,
