@@ -3,7 +3,7 @@
 **Status:** accepted (2026-12-18), amended 2026-12-19: advice only, no number
 (see "Why no number" below). Issue #185, reworked in #205.
 Amended by [0074](0074-ai-search-score.md) (2026-12-26): AI search has a number of its own.
-Its checks are superseded by [0078](0078-ai-score-screen.md).
+Its checks are superseded by [0084](0084-ai-score-screen.md).
 
 ## Context
 

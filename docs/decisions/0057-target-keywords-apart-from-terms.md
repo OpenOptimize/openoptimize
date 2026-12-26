@@ -1,6 +1,6 @@
 # 0057: Target keywords listed apart from the terms
 
-**Status:** accepted (2026-12-21)
+**Status:** accepted (2026-12-21). The switch and where the keywords are listed were replaced by [0079](0079-brief-panel-layout.md).
 
 ## Context
 

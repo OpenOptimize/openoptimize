@@ -68,7 +68,7 @@ export function HowScoresWork() {
             ))}
           </div>
           {!seesAll ? (
-            <p className="mt-2.5 text-[12.5px] text-muted-foreground">These are the default shares. Each brief's Explain panel gives the split its score uses.</p>
+            <p className="mt-2.5 text-[12.5px] text-muted-foreground">These are the default shares. Open a brief's content score to see the split it uses.</p>
           ) : <p className="mt-2.5 text-[12.5px] text-muted-foreground">
             {/* Never claim the workspace's split before it has loaded. */}
             {!settings

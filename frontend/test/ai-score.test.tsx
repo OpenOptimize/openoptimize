@@ -112,8 +112,27 @@ describe('the AI search score', () => {
     expect(score(brief, blocks)).toEqual(score(plain, blocks))
     const c = control(brief, checked)
     const html = renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} readiness={readiness(brief, blocks)} ai={c} target={80} />)
-    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line to check. Separate from the content score. Explain"`)
+    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line to check"`)
     expect(renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} target={80} />)).not.toContain('AI search score')
+  })
+
+  it('names both cards the same way', () => {
+    const result = score(brief, blocks)
+    const html = renderToStaticMarkup(<BriefPanel brief={brief} result={result} ai={control(brief, checked)} target={80} />)
+    expect(html).toContain(`aria-label="Content score: ${result.score} of 100. ${80 - result.score} to reach 80"`)
+  })
+
+  it('asks for a new check only where one can be run and would give a score', () => {
+    const card = (b: Brief, c: AiControl) => renderToStaticMarkup(<BriefPanel brief={b} result={score(b, blocks)} ai={c} target={80} />)
+    expect(card(brief, control(brief, checked, { stale: true }))).toContain('Needs a new check')
+    // A share link cannot run a check, so it keeps what the last one found.
+    const seen = card(brief, control(brief, checked, { stale: true, run: undefined }))
+    expect(seen).not.toContain('Needs a new check')
+    expect(seen).toContain('1 line to check')
+    const few = withAi({ facts: FACTS.slice(0, 2) })
+    const html = card(few, control(few, checked, { stale: true }))
+    expect(html).not.toContain('Needs a new check')
+    expect(html).toContain('Too few facts to score')
   })
 
   it('sums itself up in a few words', () => {
@@ -136,6 +155,8 @@ describe('the writer’s own ticks', () => {
     // Ticking back what was unticked leaves it to the check again.
     const unticked = choicesOf([], [FACTS[5]!.text])
     expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked)).toBeNull()
+    // Unless facts are pasted in: the check's label may not count then, so the tick is recorded.
+    expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked, true)).toBe('covered')
     expect(point(FACTS[5]!.text, choicesOf([], [FACTS[5]!.text]))).toMatchObject({ state: 'missing', by: 'writer' })
   })
 })
@@ -186,6 +207,20 @@ describe('saving ticks', () => {
     seen.now.saver.discard()
     await act(async () => { waiting.shift()!() })
     expect(send).toHaveBeenCalledTimes(1)
+    expect(seen.now.saver.pending()).toBe(false)
+  })
+
+  it('still asks before leaving after a tick failed to save, until the next tick', async () => {
+    let fail = true
+    const send: ChooseFacts = async () => { if (fail) throw new Error('offline'); return { facts_ticked: ['A'], facts_missing: [] } }
+    const seen = await hook(() => useFactChoices(none, send, choicesOf))
+    await act(async () => { seen.now.choose!(['A'], 'covered') })
+    await act(async () => { await seen.now.saver.settle() })
+    expect(seen.now.error).not.toBe('')
+    expect(seen.now.saver.pending()).toBe(true)
+    fail = false
+    await act(async () => { seen.now.choose!(['A'], 'covered') })
+    await act(async () => { await seen.now.saver.settle() })
     expect(seen.now.saver.pending()).toBe(false)
   })
 
