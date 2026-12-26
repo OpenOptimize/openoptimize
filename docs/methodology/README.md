@@ -676,7 +676,7 @@ never either score, and neither score reads it.
 Words are counted as everywhere else in the scorer. Tables and list items are
 counted from the editor document, since the blocks alone cannot always tell
 them apart. No language model, randomness or clock; the browser and the server
-get the same result. Why these tips: [decision 0078](../decisions/0078-ai-score-screen.md).
+get the same result. Why these tips: [decision 0084](../decisions/0084-ai-score-screen.md).
 
 ## Readability guide
 
@@ -704,7 +704,7 @@ these rules: [decision 0048](../decisions/0048-readability-guide.md).
 
 A second score out of 100, in `packages/scorer/src/ai`. It never reads the content score, and the content score
 never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-search-score.md). How it is shown:
-[decision 0078](../decisions/0078-ai-score-screen.md). What each check rests on:
+[decision 0084](../decisions/0084-ai-score-screen.md). What each check rests on:
 [the evidence](ai-score-evidence.md).
 
 | Part | Points | From |

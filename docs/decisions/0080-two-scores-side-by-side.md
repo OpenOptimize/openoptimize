@@ -4,7 +4,7 @@
 
 ## Context
 
-The AI search score (decisions 0074, 0077 and 0078) first appeared as a row
+The AI search score (decisions 0074, 0077 and 0084) first appeared as a row
 under the content score, with a smaller number. The new panel layout (decision
 0079) had turned the rows under the score into small buttons, among them
 **AI answers** and **AI search advice**, which the AI search score replaces.
