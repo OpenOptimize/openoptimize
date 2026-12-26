@@ -1,5 +1,5 @@
 // Which words of a draft to link, and to which page. Runs on every edit, beside the score and
-// never part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0080.
+// never part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0083.
 import { compile, findUses, type Matcher, type Use } from '../match.ts'
 import { SCORER_VERSION } from '../score.ts'
 import { sourcedBlocksFromDoc, type PMNode, type SourcedBlock } from '../tiptap.ts'
@@ -124,7 +124,8 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   // The same words never lead to two pages, whether the writer linked them or we do.
   // "Our gutter guards" uses up "gutter guards".
   // A link to a place in the draft itself, as a contents list has, leads to no page.
-  const away = links.filter((l) => !l.address.trim().startsWith('#') && !own.has(addressKey(l.address) ?? ''))
+  const here = new Set([...own, ...[...own].map(pathOf)])
+  const away = links.filter((l) => !l.address.trim().startsWith('#') && !here.has(addressKey(l.address) ?? ''))
   const taken = new Set(away.flatMap((l) => [keyOf(textAt(l).text), coreOf(textAt(l).text)?.key ?? '']))
   const offered = new Set<string>()
   // Phrases with no free place left. Places only ever fill up, so none comes free again.
@@ -184,10 +185,14 @@ function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; clo
   const closed: Place[] = []
   blocks.forEach((b, block) => {
     let end = 0
+    let last = ''
     for (const run of b.runs) {
       // A gap between text nodes is a line break, or a new paragraph in a table cell: no link crosses it.
-      if (run.at > end) closed.push({ block, from: end, to: run.at })
+      // Nor does one cross from one list item in a cell to the next, which have no gap between them.
+      const parent = run.path.slice(0, -1).join()
+      if (run.at > end || parent !== last) closed.push({ block, from: end, to: run.at })
       end = run.at + run.length
+      last = parent
       let node: PMNode = doc
       let code = false
       for (const i of run.path) {
@@ -200,8 +205,8 @@ function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; clo
       const href = marks.find((m) => m.type === 'link')?.attrs?.href
       if (typeof href !== 'string') continue
       // Bold inside a link splits its text in two: still one link.
-      const last = links[links.length - 1]
-      if (last && last.block === block && last.to === place.from && last.address === href) last.to = place.to
+      const link = links[links.length - 1]
+      if (link && link.block === block && link.to === place.from && link.address === href) link.to = place.to
       else links.push({ ...place, address: href })
     }
   })

@@ -1,4 +1,4 @@
-# 0080: How internal links are suggested
+# 0083: How internal links are suggested
 
 **Status:** accepted (2026-12-27, issue #73). Reads the page profiles of [0059](0059-site-index.md) and [0072](0072-search-console-and-pages.md).
 
@@ -38,6 +38,9 @@ someone would otherwise have to guess at:
   itself a brief term, as in "Emergency plumber - Bondi", it is the topic and stays.
 - **A search that is another page's own title, H1 or address is not used.** Google shows a home page for many
   searches that name the pages under it, and a home page often ranks high here too.
+- **A search for the business is not used.** Google shows inner pages for it as well, and its name would be linked to
+  one of them. The name is read from the site's address or from the start its titles share. A name found in neither,
+  with a word of the brief's terms in it, still gets through.
 - **A lone word must be all that is left of the page's title or H1, and a brief term.** Otherwise "Contact us" links the
   verb "contact".
 - **The same words never lead to two pages,** counting the links the writer has already made. When two pages

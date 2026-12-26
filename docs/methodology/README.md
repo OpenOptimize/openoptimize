@@ -687,7 +687,7 @@ wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 
 Which pages of the writer's own site a draft could link to, and which of its words to link. In
 `packages/scorer/src/links`, and never part of the content score, AI search advice or "Do next". The app does not
-show it yet. Why it is built this way: [decision 0080](../decisions/0080-internal-link-suggestions.md).
+show it yet. Why it is built this way: [decision 0083](../decisions/0083-internal-link-suggestions.md).
 
 **Which pages** (`linkTargets`). Each page's [profile](#site-index) is searched for the brief's terms, with the matcher
 the score uses.
@@ -701,18 +701,21 @@ the score uses.
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
-- nothing from a title with a full stop inside, such as "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a comma or
-  slash: what comes before is half a name. The page's address usually has the rest;
-- a question that needs its first word is kept whole ("How much do gutter guards cost?");
+- nothing when that part ends at a full stop inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
+  comma or slash: what comes before is half a name. The page's address usually has the rest;
+- a question that needs its first word is kept whole ("How much do gutter guards cost?"). One with more after it, such as "Which is better:
+  veneers or crowns?", needs a word of the brief's terms;
 - a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
-  in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays;
+  in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays,
+  and when the page's address has the start too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
 - a title or H1 that is the same on several pages only when the page has no other, or it is a term of the brief;
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
   has to have it in capitals;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address;
-- a search only when no other page has it as a title, H1 or address.
+- a search only when no other page has it as a title, H1 or address, and it has a word of this page's title, H1 or address or of the brief's
+  terms, any label aside. A search with the site's own name in it, as its web address has it, is not used unless it is a term of the brief.
 
 **Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
 

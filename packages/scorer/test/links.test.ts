@@ -172,6 +172,32 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Flour and feed', 'flour prices'], ['Rye flour', 'flour prices']])
   })
 
+  it('uses no search for the business’s own name, however its titles are written', () => {
+    const at = (path: string, anchors: PageProfile['anchors']) => ({ ...page(path, anchors), address: `https://www.acme-millers.com.au${path}` })
+    const phrases = (pages: SitePage[]) => targetsOf(pages).map((t) => t.phrases.map((x) => x.text))
+    // The site index has taken the name off the ends of the titles, so only the address has it.
+    expect(phrases([at('/', [title('Flour in Sydney'), search('acme millers sydney')]), at('/rye/', [title('Rye flour'), search('acme millers sydney'), search('dark flour')])])).toEqual([
+      ['Flour in Sydney'],
+      ['Rye flour', 'dark flour'],
+    ])
+    // The name starts every title, at an address without it.
+    expect(phrases([page('/', [title('Acme Millers | Flour in Sydney'), search('acme millers')]), page('/rye/', [title('Acme Millers | Rye flour'), search('acme millers'), search('acme millers rye')])])).toEqual([
+      ['Flour in Sydney'],
+      ['acme millers rye', 'Rye flour'],
+    ])
+    // A site named after what the brief is about keeps those searches, and a search needs a word of the page's or the brief's.
+    expect(phrases([{ ...page('/a', [title('Feeding it'), search('sourdough starter'), search('opening hours')]), address: 'https://sourdoughstarter.example/a' }])).toEqual([['sourdough starter', 'Feeding']])
+  })
+
+  it('does not name a page by a vague question or by half its name', () => {
+    const phrases = (pages: SitePage[]) => targetsOf(pages).map((t) => t.phrases.map((x) => x.text))
+    expect(phrases([page('/a', [title('Which is better: rye or white flour?'), slug('rye or white flour')])])).toEqual([['rye or white flour']])
+    expect(phrases([
+      page('/a', [title('Proving basket: flour brown'), slug('proving basket flour brown')]),
+      page('/b', [title('Proving basket: flour white'), slug('proving basket flour white')]),
+    ])).toEqual([['proving basket flour brown'], ['proving basket flour white']])
+  })
+
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {
     const list = (...titles: string[]) => Object.fromEntries(targetsOf(titles.map((x, i) => page(`/${i}`, [title(x)]))).map((t) => [t.title, t.phrases.map((x) => x.text)]))
     expect(list('Flour Shed | Rye flour', 'Flour Shed: Spelt flour', 'About')).toEqual({ 'Flour Shed | Rye flour': ['Rye flour'], 'Flour Shed: Spelt flour': ['Spelt flour'] })
@@ -283,6 +309,12 @@ describe('which words to link', () => {
     expect(only('Buy rye flour/spelt flour.')).toEqual(['suggested', 'rye flour'])
   })
 
+  it('reads a typed double hyphen as a dash', () => {
+    const pages = [page('/a', [title('Rye flour')])]
+    expect(suggest(pages, p('Buy rye flour--it lasts.'))).toEqual([['/a', 'suggested', 'rye flour']])
+    expect(suggest(pages, p('We like rye -- flour is flour.'))).toEqual([['/a', 'no_anchor', 'Rye flour']])
+  })
+
   it('never links words across a sentence or a block', () => {
     expect(suggest([flour], p('Use rye. Flour helps.'), p('Rye'), p('flour'))).toEqual([['/flour/', 'no_anchor', 'Rye flour']])
   })
@@ -352,8 +384,15 @@ describe('a document', () => {
     expect(run(cell(para(text('rye')), para(text('rye flour'))))).toMatchObject([{ state: 'suggested', anchor: { from: 4, to: 13 } }])
   })
 
+  it('never runs a link across two list items in a table cell', () => {
+    const item = (t: string) => ({ type: 'listItem', content: [para(text(t))] })
+    const cell = (...items: object[]) => doc({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'bulletList', content: items }] }] }] })
+    expect(run(cell(item('Our rye '), item('flour')))).toMatchObject([{ state: 'no_anchor' }])
+    expect(run(cell(item('Our '), item('rye flour')))).toMatchObject([{ state: 'suggested' }])
+  })
+
   it('still links words the draft’s contents list has', () => {
-    for (const href of ['#rye', 'https://bakery.example/my-draft/#rye']) {
+    for (const href of ['#rye', '/my-draft/#rye', 'https://bakery.example/my-draft/#rye']) {
       const listed = doc(para(text('Rye flour', link(href))), para(text('We love rye flour.')))
       expect(run(listed, { own: ['https://bakery.example/my-draft'] }), href).toMatchObject([{ state: 'suggested', anchor: { block: 1 } }])
     }
@@ -391,7 +430,7 @@ describe('comparing addresses', () => {
   })
 })
 
-// Read as an SEO would in docs/decisions/0080: change a rule and this table shows what it does to a real-looking site.
+// Read as an SEO would in docs/decisions/0083: change a rule and this table shows what it does to a real-looking site.
 describe('a made-up site of 30 pages', () => {
   const site = JSON.parse(readFileSync(fileURLToPath(new URL('./links-site.json', import.meta.url)), 'utf8')) as { brief: Brief; pages: SitePage[]; doc: PMNode }
   const { targets } = linkTargets(site.brief, site.pages)

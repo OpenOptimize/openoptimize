@@ -48,7 +48,7 @@ function wordsOf(text: string): string[] {
 }
 
 /** The separators titles use that the tokeniser does not already end a phrase at. */
-const SEPARATOR = /\s(?:-|·|•|»|::)\s/
+const SEPARATOR = /\s(?:-|·|•|»|::)\s|-{2,}/
 
 const NAMES = new Set(['it', 'us'])
 const ASKING = new Set(tokenize('who which what when where why how'))
@@ -58,7 +58,7 @@ const leadsIn = (word: string, next: string): boolean => next === 'to' || ((word
 /** Whether a pattern of three characters stands around a place in a text, with the place on either side of the middle one. */
 const around = (text: string, at: number, pattern: RegExp): boolean => pattern.test(text.slice(Math.max(0, at - 2), at + 1)) || pattern.test(text.slice(Math.max(0, at - 1), at + 2))
 /** Whether a place cuts a hyphenated word in two, as before "ground" in "in-ground". */
-const cutsWord = (text: string, at: number): boolean => around(text, at, /^\S-\S$/)
+const cutsWord = (text: string, at: number): boolean => around(text, at, /^[^\s-]-[^\s-]$/)
 /** Whether a place cuts a number in two, as before "500" in "2,500" or after "2" in "2.1". */
 const cutsNumber = (text: string, at: number): boolean => around(text, at, /^\d[.,/]\d$/)
 
@@ -76,8 +76,8 @@ export const linkable = (text: string, from: number, to: number): boolean =>
   ![from, to].some((at) => cutsWord(text, at) || cutsNumber(text, at)) && !SEPARATOR.test(text.slice(from, to)) && !inAddress(text, from)
 
 export type Core = { text: string; key: string; words: number }
-/** One part of a title: its core, or null when it has none fit for a link, and its words as the matcher reads them. */
-export type Part = { core: Core | null; tokens: string[] }
+/** One part of a title: its core, or null when it has none fit for a link, its words as the matcher reads them, and whether it asks a question. */
+export type Part = { core: Core | null; tokens: string[]; asks: boolean }
 
 /**
  * A title, heading or search in parts, split at each colon, bracket, dash or other break. A part's
@@ -100,12 +100,15 @@ export function partsOf(text: string): Part[] {
       const goesOn = tokens.slice(to).some((t) => t !== BREAK)
       const stop = at && goesOn ? piece.charAt(at[2 * to]!) : ''
       const half = stop === '.' || (core?.words === 1 && (stop === ',' || stop === '/'))
-      parts.push({ core: half ? null : core, tokens: tokens.slice(from, to) })
+      parts.push({ core: half ? null : core, tokens: tokens.slice(from, to), asks: asks(tokens, from, to) })
       from = to
     }
   }
   return parts
 }
+
+/** Whether these words ask a question that says nothing with its first word gone. */
+const asks = (tokens: string[], from: number, to: number): boolean => to - from > 1 && ASKING.has(tokens[from]!) && !leadsIn(tokens[from]!, tokens[from + 1]!)
 
 function coreIn(piece: string, tokens: string[], at: number[] | null, from: number, to: number, shouted: boolean): Core | null {
   let start = from
@@ -120,8 +123,7 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
     if (!/(^|\D)24\/$/.test(piece.slice(Math.max(0, at[2 * from]! - 4), at[2 * from]!)) || tokens[from] !== '7') return null
     start++
   }
-  const question = to - from > 1 && ASKING.has(tokens[from]!) && !leadsIn(tokens[from]!, tokens[from + 1]!)
-  if (!question) {
+  if (!asks(tokens, from, to)) {
     // Few titles or searches start with the pronouns "it" and "us": those are "IT support" and "US visa" in lower case.
     while (start < end && edge(start) && !(start === from && NAMES.has(tokens[start]!))) start++
     // So is a closing "A" ("vitamin A").

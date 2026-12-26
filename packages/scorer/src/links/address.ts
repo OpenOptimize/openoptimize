@@ -54,6 +54,13 @@ function readable(part: string): string {
   }
 }
 
+/** The name in an address's host, as "acmeroofing" in "www.acme-roofing.com.au": its longest part before the ending. */
+export function hostName(address: string): string {
+  const key = addressKey(address) ?? ''
+  const parts = key.slice(0, Math.max(0, key.indexOf('/'))).split(':')[0]!.split('.').slice(0, -1)
+  return parts.reduce((best, part) => (part.length >= best.length ? part : best), '').replaceAll('-', '')
+}
+
 /** The path of a key, for a link that names no host. */
 export const pathOf = (key: string): string => key.slice(key.indexOf('/'))
 

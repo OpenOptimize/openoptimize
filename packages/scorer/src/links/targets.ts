@@ -1,10 +1,10 @@
 // Which pages of the writer's own site a draft could link to. A list beside the score and never
-// part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0080.
+// part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0083.
 import { countTokens } from '../match.ts'
 import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
-import { addressKey, keysOf } from './address.ts'
+import { addressKey, hostName, keysOf } from './address.ts'
 import { coreOf, mainWords, namingParts, type Core } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
@@ -122,25 +122,60 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
     seen.add(key)
     const named: Named = { page, anchors: [], names: new Set(), aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
     const isLabel = (text: string, labels: Set<string>) => labels.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
+    const slug = new Set(anchors.filter((a) => a.sources.includes('slug')).flatMap((a) => tokenize(a.text)))
     const hasOwnName = anchors.some((a) => inName(a.sources) && coreOf(a.text) && !isLabel(a.text, labels.whole))
     for (const a of anchors) {
       const sources = a.sources.filter(isSource)
       let parts = namingParts(a.text)
       // A label gives way to what follows it, unless it is what the brief is about: "Emergency plumber - Bondi".
-      const all = parts.length
+      const all = parts
       while (inName(sources) && parts.length > 1 && parts[0]!.core && labels.starts.has(parts[0]!.core.key) && !topics.has(parts[0]!.core.key)) parts = parts.slice(1)
       // What follows may say little alone ("pros and cons"), so it needs a word of the brief's.
-      const bare = parts.length < all && !parts[0]!.tokens.some((t) => topicWords.has(t))
+      // So does a question something follows: "Which is better: veneers or crowns?".
+      const cut = all.length - parts.length
+      const vague = (cut > 0 || (parts.length > 1 && parts[0]!.asks)) && !parts[0]!.tokens.some((t) => topicWords.has(t))
+      // A label the address has too is half the name: "Oxford shirt - Navy blue" at /oxford-shirt-navy-blue/ is no page about navy blue.
+      const half = cut > 0 && all.slice(0, cut).every((p) => p.tokens.every((t) => slug.has(t)))
       // The same H1 on many pages names none of them, when the title says what this one is.
       const shared = hasOwnName && !sources.includes('slug') && inName(sources) && isLabel(a.text, labels.whole)
       if (shared) continue
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords(parts.flatMap((p) => p.tokens))) named.names.add(w)
-      const core = bare ? null : parts[0]?.core
+      const core = vague || half ? null : parts[0]?.core
       if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
     }
+    // Google shows inner pages for the business's own name too. A search says what this page is about
+    // when it has a word of the page's name or the brief's terms, past any label and without the site's name.
+    const host = hostName(page.address)
+    const about = (core: Core) => {
+      const spare = withoutLabels(core.key.split(' '), labels.starts, topics)
+      return !(host && !topics.has(core.key) && hasRun(core.text, host)) && mainWords(spare).some((w) => named.names.has(w) || topicWords.has(w))
+    }
+    named.anchors = named.anchors.flatMap((a) => {
+      if (!a.sources.includes('search') || a.sources.some((s) => NAMING.includes(s)) || about(a.core)) return [a]
+      const sources = a.sources.filter((s) => s !== 'search')
+      return sources.length ? [{ core: a.core, sources }] : []
+    })
     out.push(named)
   }
   return out
+}
+
+/** The words of a search outside any label in it, a label that is a brief term aside. */
+function withoutLabels(words: string[], labels: Set<string>, topics: Set<string>): string[] {
+  const gone = new Set<number>()
+  for (let from = 0; from < words.length; from++) {
+    for (let to = from + 1; to <= words.length; to++) {
+      const key = words.slice(from, to).join(' ')
+      if (labels.has(key) && !topics.has(key)) for (let i = from; i < to; i++) gone.add(i)
+    }
+  }
+  return words.filter((_, i) => !gone.has(i))
+}
+
+/** Whether some words in a row, written together, are this name: "Acme Roofing" for "acmeroofing". */
+function hasRun(text: string, name: string): boolean {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  return words.some((_, from) => words.some((_, to) => to >= from && words.slice(from, to + 1).join('') === name))
 }
 
 /** Which page has each anchor phrase from these sources, or null when several pages do. */
