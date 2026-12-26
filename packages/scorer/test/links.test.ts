@@ -190,6 +190,21 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf([page('/a', [title('The 7 best flour mills'), h2('Best overall'), h2('Best budget mills')])])[0]!.phrases.map((x) => x.text)).toEqual(['7 best flour mills', 'Best budget mills'])
   })
 
+  it('leaves another page’s name with a place added to that page, not the home page', () => {
+    const home = page('/', [title('Miller Newtown'), h2('Rye flour in Newtown'), search('rye flour newtown'), search('flour newtown')])
+    for (const name of ['Rye flour', 'Rye flour Newtown']) {
+      const got = suggest([home, page('/rye', [title(name), search('rye flour newtown'), h2('Rye flour in Newtown')])], p('We sell rye flour in Newtown.'))
+      expect(got.find((r) => r[0] === '/')!.slice(0, 2), name).toEqual(['/', 'no_anchor'])
+      if (name === 'Rye flour') expect(got.find((r) => r[0] === '/rye')).toEqual(['/rye', 'suggested', 'rye flour'])
+    }
+    // The home page keeps a search no other page is named by.
+    expect(targetsOf([home])[0]!.phrases.map((x) => x.text)).toContain('flour newtown')
+  })
+
+  it('does not take a title’s tagline for the page’s name', () => {
+    expect(targetsOf([page('/a', [title('How to mill rye flour: 5 easy ways')], ['5 easy ways', 'rye mill'])])[0]!.phrases.map((x) => x.text)).toEqual(['mill rye flour', 'rye mill'])
+  })
+
   it('leaves words that start another page’s name to that page', () => {
     const phrases = (pages: SitePage[]) => Object.fromEntries(targetsOf(pages).map((t) => [t.address.slice(SITE.length), t.phrases.map((x) => x.text)]))
     const mill = page('/rye-flour-sydney/', [title('Rye Flour Sydney'), search('rye flour')])

@@ -163,7 +163,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       // The same H1 on many pages names none of them, when the title says what this one is.
       const shared = hasOwnName && !sources.includes('slug') && inName(sources) && onlyLabel(a.text)
       if (shared) continue
-      if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords(parts.flatMap((p) => p.tokens))) named.names.add(w)
+      if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords((vague ? parts : parts.slice(0, 1)).flatMap((p) => p.tokens))) named.names.add(w)
       const ownName = cut > 0 && parts[0]!.core !== null && namesSite(parts[0]!.core.text, host, topics)
       const core = vague || half || ownName ? null : parts[0]?.core
       if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
@@ -251,7 +251,9 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   // The brief's terms as the matcher reads them.
   const topics = new Set(brief.terms.flatMap((t) => [t.term, ...t.variants]).map((v) => tokenize(v).join(' ')))
   const read = readPages(pages, topics)
-  const owners: Owners = { exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
+  const owners: Owners = { words: [], exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
+  // The words of each whole name, one word only when it is what the brief is about.
+  owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
@@ -286,7 +288,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
 }
 
 /** Whose words are whose. `exact` holds every whole title, H1 and address. */
-type Owners = { exact: Set<string> } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
+type Owners = { exact: Set<string>; words: string[][] } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
 
 /** The words a page could be linked by: longest first, then by where they came from. */
 function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhrase[] {
@@ -308,6 +310,7 @@ function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhras
     const owner = names.get(key)
     return owner !== undefined && owner !== named && !mine.some((t) => ` ${t.name} `.includes(` ${key} `))
   }
+  const home = pathOf(addressKey(named.page.address) ?? named.page.address) === '/'
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {
     if (isStock(key) && !topics.has(key)) return false
@@ -321,6 +324,12 @@ function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhras
     if (p.sources.some((s) => NAMING.includes(s))) return true
     // Google shows a page for searches that name another too: those words belong to the page they name.
     if (others(key, owners.has, named.titles)) return false
+    // A home page lists what its other pages are about, often with its place: "blocked drains in Brisbane"
+    // belongs to the page called "Blocked drains".
+    if (home) {
+      const words = new Set(mainWords(key.split(' ')))
+      if (owners.words.some((name) => name.every((w) => words.has(w)) && !name.every((w) => named.names.has(w)))) return false
+    }
     if (p.sources.includes('search')) return true
     const owner = owners.any.get(key)
     return (owner === undefined || owner === named) && mainWords(key.split(' ')).some((w) => named.names.has(w))

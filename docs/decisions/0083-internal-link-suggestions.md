@@ -37,7 +37,8 @@ someone would otherwise have to guess at:
   study" in "Case study: a bakery" names none of the pages it starts, so what follows is used, if it has a word of the brief's terms. "Pros and cons" alone says too little. When the start is
   itself a brief term, as in "Emergency plumber - Bondi", it is the topic and stays.
 - **Words that are, or are part of, another page's title, H1 or address are left to it,** unless this page's own name has them too. The first item of a title that lists several things is not enough of a name to keep them. Google shows a home page for many
-  searches that name the pages under it, and a home page often ranks high here too.
+  searches that name the pages under it, and a home page often ranks high here too. So the home page also leaves alone a phrase that is
+  another page's name with more added, such as the suburb. Other pages keep theirs: "dentures vs dental implants" is fair on a page about dentures.
 - **A search for the business is not used.** Google shows inner pages for it as well, and its name would be linked to
   one of them. The name is read from the site's address or from the start its titles share. A name found in neither,
   with a word of the brief's terms in it, still gets through.

@@ -723,10 +723,12 @@ the score uses.
   has to have it in capitals;
 - never a stock page name an ordinary sentence would say, such as "get started", "what we do", "before and after" or "step 2", unless it is a term of the brief;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
-- an H2 or a distinctive term only when it shares a main word (not "best", "cost" or "guide") with the page's title, H1 or address, and no other page
+- an H2 or a distinctive term only when it shares a main word (not "best", "cost" or "guide") with the first part of the page's title or H1, or its address, and no other page
   has it as a title, heading, search or address;
 - never words that are the whole title, H1 or address of another page and not of this one: "emergency plumber" goes to the page called
   that, not to "Emergency plumber - Bondi";
+- on the home page, no H2, term or search that has every main word of another page's whole name ("blocked drains in Brisbane", when a page is
+  called "Blocked drains"), unless the home page's own name has them;
 - an H2, term or search never when another page's title, H1 or address has it, however long, and the first part of this page's
   doesn't have it: "hot water systems"
   belongs to "Hot Water Systems Sydney", not to a home page that lists it;
