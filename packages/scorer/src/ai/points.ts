@@ -1,6 +1,6 @@
 // The brief's AI answer facts made ready to score: which say the same thing, and which answer the
 // question (docs/decisions/0074, "Coverage"). Counting only: no model has a say in what a fact is worth.
-import { contentStems, fold, quantities, seen, splitSentences } from './words.ts'
+import { contentStems, fold, quantities, seen, splitSentences, wordsIn } from './words.ts'
 
 /** A fact as the brief keeps it. `samples` names the answers that gave it. */
 export type AiFact = { text: string; samples: string[] }
@@ -63,7 +63,8 @@ function holdsTime(line: string): boolean {
     for (let k = i + 1; k <= i + UNIT_WITHIN && k < words.length; k++) {
       const next = words[k]!
       if (NOT_ITS_UNIT.has(next)) return false
-      if (next === 'h') return k === i + 1
+      // Not "H": a 2H pencil.
+      if (next === 'h') return k === i + 1 && /\dh\b|\d\sh\b/.test(line)
       // "3 pans in the second drawer" is a place in a row.
       if (TIME_UNIT.test(next) && (next !== 'second' || k === i + 1)) return true
     }
@@ -120,41 +121,44 @@ export const COPIED = 3
 /** A shorter fact can stand in a draft by chance. */
 const COPIED_WORDS = 5
 
-const plain = (s: string) => ` ${seen(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+/** Letters and digits alone: a paste can break a word over two lines, or lose a space. */
+const plain = (s: string) => seen(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** A list's own number or letter, as in "4) ". */
 const MARKER = /^\s*\(?(?:\d{1,3}|[a-z])[.)]\s+/i
 
 export type Pasted = {
-  /** Whether a fact's whole wording stands in the draft, with enough others for it to be a pasted list. */
+  /** Whether a fact stands in the draft word for word, among enough others to be a pasted list. */
   fact: (text: string) => boolean
-  /** Whether a sentence of the draft comes from the list: a fact, or mostly words pasted with one. */
+  /** Whether a sentence comes from the list: a fact, or mostly words pasted with one. It need not still be in the draft. */
   line: (sentence: string) => boolean
   any: boolean
 }
 
 export function pastedIn(text: string, points: AiPoint[]): Pasted {
   const sentences = splitSentences(text)
-  const draft = sentences.map(plain).join('').replace(/ +/g, ' ')
-  const listed = points.flatMap((p) => p.facts).map((f) => ({ f, words: plain(f) }))
-  const found = listed.filter(({ words }) => words.trim().split(' ').length >= COPIED_WORDS && draft.includes(words))
+  const draft = sentences.map(plain).join('')
+  const listed = points.flatMap((p) => p.facts).map((f) => ({ f, words: plain(f), long: wordsIn(f) >= COPIED_WORDS })).filter((x) => x.words)
+  const found = listed.filter((x) => x.long && draft.includes(x.words))
   if (found.length < COPIED) return { fact: () => false, line: () => false, any: false }
 
-  // Which of the draft's words stand in a pasted fact, so one spread over two sentences is still found.
+  // Which of the draft's letters stand in a pasted fact, so one spread over two sentences is still found.
   const taken = new Uint8Array(draft.length)
   for (const { words } of found)
-    for (let at = draft.indexOf(words); at >= 0; at = draft.indexOf(words, at + 1)) taken.fill(1, at, at + words.length - 1)
+    for (let at = draft.indexOf(words); at >= 0; at = draft.indexOf(words, at + 1)) taken.fill(1, at, at + words.length)
+  const whole = new Map(listed.map((x) => [x.words, x.f]))
+  // A short fact cannot turn the guard on, but once it is on it is still a line of the list.
+  const same = (s: string) => whole.get(plain(s)) ?? whole.get(plain(s.replace(MARKER, '')))
   const facts = new Set(found.map((x) => x.f))
-  const whole = new Set(listed.map((x) => x.words))
   const lines = new Set<string>()
   let at = 0
   for (const s of sentences) {
     const words = plain(s)
-    if (!words.trim()) continue
-    const here = taken.subarray(at, at + words.length - 1).reduce((n, x) => n + x, 0)
-    // A short fact cannot turn the guard on, but once it is on it is still a line of the list.
-    if (whole.has(words) || whole.has(plain(s.replace(MARKER, ''))) || 2 * here >= words.length || found.some((x) => words.includes(x.words))) lines.add(s)
-    at += words.length - 1
+    const short = same(s)
+    if (short !== undefined) facts.add(short)
+    const here = taken.subarray(at, at + words.length).reduce((n, x) => n + x, 0)
+    if (here > 0 && 2 * here >= words.length) lines.add(s)
+    at += words.length
   }
-  return { fact: (t) => facts.has(t), line: (s) => lines.has(s), any: true }
+  return { fact: (t) => facts.has(t), line: (s) => lines.has(s) || same(s) !== undefined || listed.some((x) => x.long && plain(s).includes(x.words)), any: true }
 }
