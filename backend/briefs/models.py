@@ -116,6 +116,9 @@ class Brief(WorkspaceOwned):
     error = models.CharField(max_length=500, blank=True)
     # The brief exactly as the builder produced it; the scorer reads this and nothing else.
     data = models.JSONField(null=True, blank=True)
+    # The ranking pages' parts of the AI search score, `{"for": ..., "pages": [...]}`, worked out with
+    # the first check. `for` names the facts and pages it was made from: after a rebuild it may not match.
+    ai_pages = models.JSONField(null=True, blank=True)
     builder = models.CharField(max_length=16, blank=True)
     # Extra keywords to cover. Each gets its own search, and is kept as a term.
     also = models.JSONField(default=list, blank=True)
@@ -218,8 +221,13 @@ class Draft(WorkspaceOwned):
     words = models.PositiveIntegerField(default=0)
     scorer = models.CharField(max_length=16, blank=True)
     # The brief's AI answer facts the writer says the draft covers, by their text (decision 0049).
-    # The writer's own checklist: never matched, never scored.
+    # With `facts_missing`, the writer's own say on each fact. It beats the model's label in the AI
+    # search score (decision 0074) and is never part of the content score.
     facts_ticked = models.JSONField(default=list, blank=True)
+    # The facts the writer says the draft does not cover, whatever the model said.
+    facts_missing = models.JSONField(default=list, blank=True)
+    # The last AI check: `{"ticks": {fact: {"label", "quotes"}}, "model", "revision", "at"}`.
+    ai_check = models.JSONField(null=True, blank=True)
     updated = models.DateTimeField(auto_now=True)
     # Marked done when the writing is finished (decision 0052). The revision it was marked at
     # tells a later edit apart without a clock. Never read by the scorer.

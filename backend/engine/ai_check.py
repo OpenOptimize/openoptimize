@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import repeat
 
 from . import answers, cache, meter, providers, scorer
 
@@ -126,14 +127,14 @@ def labels(
     found: dict[str, dict] = {}
     left = list(dict.fromkeys(facts))
     errors: dict[str, str] = {}
+    ask = meter.carry(_ask)
     for n in range(1, ROUNDS + 1):
         if not left:
             break
         before_round()
         requests = scorer.ai_requests(left, text, alone=n > 1)
         with ThreadPoolExecutor(REQUESTS_AT_ONCE) as pool:
-            ask = meter.carry(_ask)
-            replies = list(pool.map(lambda r, n=n: ask(r, n, what), requests))
+            replies = list(pool.map(ask, requests, repeat(n), repeat(what)))
         if requests and all(r.error for r in replies):
             raise CheckError(replies[0].error)
         answered = [(r.text, q) for r, q in zip(replies, requests, strict=True) if r.error is None]

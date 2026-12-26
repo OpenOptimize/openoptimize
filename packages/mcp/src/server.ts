@@ -219,6 +219,21 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
   )
 
   server.registerTool(
+    'get_ai_score',
+    {
+      title: 'Get the AI search score',
+      description:
+        "Read a saved draft's AI search score out of 100: which facts AI answers share it covers, whether it answers up front, and how easy it is to read and quote, with what to fix. Separate from the content score. It reads the last check made in the app and never starts one, so it costs nothing.",
+      inputSchema: { id: z.string().min(1).describe('The brief ID') },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded(async ({ id }: { id: string }) => {
+      const result = await api.aiScore(id)
+      return ok(formatAiScore(result), { ...result })
+    }),
+  )
+
+  server.registerTool(
     'get_draft',
     {
       title: 'Get a draft',

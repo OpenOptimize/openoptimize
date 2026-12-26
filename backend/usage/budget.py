@@ -26,6 +26,7 @@ from .models import Budget, CostRecord
 # by design: a rebuild usually reads everything from the cache and costs nothing.
 SEARCH_USD = Decimal("0.02")  # a search, its AI Overview, a deeper search and its links
 ANSWERS_USD = Decimal("0.06")  # the main keyword's AI answers: 13 at US$0.004, rounded up
+CHECK_USD = Decimal("0.02")  # one text checked for the AI search score: about US$0.007, more with many facts
 PAGE_USD = Decimal("0.005")  # a page the plain read could not get, from the paid fallback
 
 
@@ -61,6 +62,11 @@ def estimate_build(job_kind: str, also: list[str] | None) -> Decimal:
 
 def estimate_import() -> Decimal:
     return PAGE_USD
+
+
+def estimate_check(pages: int) -> Decimal:
+    """A draft's AI check, and the ranking pages checked beside it the first time."""
+    return CHECK_USD * (1 + pages)
 
 
 @dataclass(frozen=True)

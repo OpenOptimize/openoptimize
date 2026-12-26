@@ -24,11 +24,11 @@ from accounts import access
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from engine import build as engine_build
-from engine import scorer
+from engine import ai_check, scorer
 from engine.extract import extract_draft_html
 from engine.fetch import fetch
 
-from . import signals
+from . import aicheck, signals
 from .models import Brief, Draft, Job, WorkspaceQuerySet
 
 log = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ STALE_AFTER = timedelta(minutes=15)
 IMPORT_STALE_AFTER = timedelta(minutes=2)
 # Jobs someone is waiting on in the editor. The worker keeps threads for these alone,
 # so they never wait behind a brief build (decision 0037).
-QUICK_KINDS = ("import_page",)
+QUICK_KINDS = ("import_page", "check_draft")
 # Sends to a website. Threads of their own: a slow site can hold one for minutes, and neither an
 # import nor a brief build should wait for that.
 SEND_KINDS = ("publish",)
@@ -549,8 +549,35 @@ def importable(brief: Brief) -> bool:
 def enqueue_import(brief: Brief, url: str, user: User) -> Job:
     # The page each import made is only kept until the editor has had time to collect it.
     # A newer import of the same brief, from another tab, leaves an uncollected one alone.
-    expired = Job.objects.in_workspace(brief.workspace).filter(
-        kind="import_page",
+    _clear_finished(brief.workspace, "import_page")
+    return enqueue(
+        brief.workspace,
+        "import_page",
+        {"brief_id": str(brief.id), "url": url, "user_id": str(user.pk)},
+    )
+
+
+def enqueue_check(brief: Brief, user: User) -> Job:
+    """Queue a check of the brief's draft, or give the one already waiting or running."""
+    going = (
+        Job.objects.in_workspace(brief.workspace)
+        .filter(
+            kind="check_draft",
+            payload__brief_id=str(brief.id),
+            status__in=[Job.Status.QUEUED, Job.Status.RUNNING],
+        )
+        .order_by("created")
+        .first()
+    )
+    if going is not None:
+        return going
+    _clear_finished(brief.workspace, "check_draft")
+    return enqueue(brief.workspace, "check_draft", {"brief_id": str(brief.id), "user_id": str(user.pk)})
+
+
+def _clear_finished(workspace: Workspace, kind: str) -> None:
+    expired = Job.objects.in_workspace(workspace).filter(
+        kind=kind,
         status__in=[Job.Status.DONE, Job.Status.FAILED],
         finished__lt=timezone.now() - KEEP_IMPORTS,
     )
@@ -558,11 +585,6 @@ def enqueue_import(brief: Brief, url: str, user: User) -> Job:
         # Locked in id order first: a DELETE takes its rows in whatever order the scan finds them.
         gone = list(expired.select_for_update().order_by("id").values_list("id", flat=True))
         expired.filter(id__in=gone).delete()
-    return enqueue(
-        brief.workspace,
-        "import_page",
-        {"brief_id": str(brief.id), "url": url, "user_id": str(user.pk)},
-    )
 
 
 def _still_allowed(job: Job) -> bool:
@@ -621,7 +643,76 @@ def import_page(job: Job) -> None:
         finish(job)
 
 
+CHECK_FAILED = "We couldn’t check the draft. Try again in a minute."
+
+
+def check_draft(job: Job) -> None:
+    """Have the small model say which facts the draft covers, then, once per brief, the ranking pages."""
+    if not _still_allowed(job):
+        raise JobFailed(NO_ACCESS)
+    mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+    brief = mine.select_related("draft").first()
+    if brief is None:
+        return  # deleted while it waited
+    if aicheck.why_not(brief, brief.draft) is not None:
+        raise JobFailed(CHECK_FAILED)  # rebuilt or emptied while it waited
+
+    def before_round() -> None:
+        # Each round is paid for, and shows this attempt is alive.
+        if not mine.exists():
+            raise Gone
+        if not _still_allowed(job):
+            raise JobFailed(NO_ACCESS)
+        heartbeat(job)
+
+    def progress(message: str) -> None:
+        with leased(job):
+            _current(job).update(progress=message, locked=timezone.now())
+
+    progress("Checking the draft")
+    revision = brief.draft.revision
+    try:
+        ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_round)
+    except (ai_check.CheckError, scorer.ScorerError) as e:
+        log.warning("Job %s could not check a draft: %s", job.id, e)
+        raise JobFailed(CHECK_FAILED) from e
+    checked = {
+        "ticks": ticks,
+        "model": ai_check.MODEL,
+        "revision": revision,
+        "at": timezone.now().isoformat(),
+    }
+    with leased(job):
+        # The job, the brief, then the draft: the order every write takes (decision 0038).
+        if mine.select_for_update().first() is None:
+            return
+        drafts = Draft.objects.in_workspace(job.workspace).filter(brief_id=brief.id)
+        draft = drafts.select_for_update().first()
+        if draft is None:
+            return
+        if (draft.ai_check or {}).get("revision", -1) <= revision:
+            # By an update, so the draft's last-changed time stays the writer's.
+            drafts.update(ai_check=checked)
+        # Told apart from the pages below, so the editor can show the draft's result at once.
+        _current(job).update(result={"checked": True})
+    if aicheck.pages_of(brief) is None:
+        progress("Checking the ranking pages")
+        try:
+            pages = aicheck.check_pages(brief, before_round)
+        except (Gone, LeaseLost, JobFailed):
+            raise
+        except Exception:
+            # The draft's own result is saved: an odd page must not turn it into a failure.
+            log.exception("Job %s could not check the ranking pages", job.id)
+            return
+        if pages is not None:
+            with leased(job):
+                mine.update(ai_pages=pages)
+                finish(job)
+
+
 HANDLERS: dict[str, Callable[[Job], None]] = {
+    "check_draft": check_draft,
     "build_brief": build_brief,
     "find_pages": find_pages,
     "import_page": import_page,
