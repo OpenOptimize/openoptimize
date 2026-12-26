@@ -222,9 +222,22 @@ describe('the words a page can be linked by', () => {
     const phrases = (pages: SitePage[]) => targetsOf(pages).map((t) => t.phrases.map((x) => x.text))
     expect(phrases([page('/a', [title('Which is better: rye or white flour?'), slug('rye or white flour')])])).toEqual([['rye or white flour']])
     expect(phrases([
-      page('/a', [title('Proving basket: flour brown'), slug('proving basket flour brown')]),
-      page('/b', [title('Proving basket: flour white'), slug('proving basket flour white')]),
-    ])).toEqual([['proving basket flour brown'], ['proving basket flour white']])
+      page('/a', [from('title', 'h1', 'slug')('Proving basket: flour brown')]),
+      page('/b', [from('title', 'slug')('Proving basket - flour white')]),
+    ])).toEqual([['Proving basket flour brown'], ['Proving basket flour white']])
+  })
+
+  it('reads an address or search kept as one phrase with a title whole', () => {
+    const [t] = targetsOf([page('/a', [{ ...from('title', 'slug', 'search')('Rye flour | Sydney'), impressions: 40 }])])
+    expect(t!.phrases).toEqual([
+      { text: 'Rye flour Sydney', source: 'search', sources: ['search', 'slug'], impressions: 40 },
+      { text: 'Rye flour', source: 'title', sources: ['title'] },
+    ])
+    expect(suggest([page('/a', [from('title', 'slug')('Rye vs. spelt flour')])], p('Compare rye vs spelt flour.'))).toEqual([['/a', 'suggested', 'rye vs spelt flour']])
+  })
+
+  it('never links a stock page name an ordinary sentence would say', () => {
+    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Page 2']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
   })
 
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {

@@ -44,7 +44,7 @@ export function sameWords(phrase: string, used: string): boolean {
 }
 
 /** The words of a text as written. */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   const { tokens, at } = tokenizeSpans(text)
   return tokens.flatMap((t, i) => (t === BREAK ? [] : [at ? text.slice(at[2 * i]!, at[2 * i + 1]!) : t]))
 }
@@ -154,6 +154,13 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
 
 /** The parts that could name a page: not a bare number, such as the "24" of "24/7 plumber". */
 export const namingParts = (text: string): Part[] => partsOf(text).filter((p) => p.tokens.some((t) => !/^\d+$/.test(t)))
+
+// Names many sites give a page, which ordinary sentences also say: "once you get started", "that is what we do".
+const STOCK = new Set(
+  ['get started', 'getting started', 'what we do', 'who we are', 'how it works', 'how we work', 'learn more', 'read more', 'find out more', 'get in touch', 'meet the team', 'sign in', 'sign up', 'log in', 'thank you'].map((t) => tokenize(t).join(' ')),
+)
+/** Whether a phrase, by its key, says nothing about its page: a stock name, or a page number. */
+export const isStock = (key: string): boolean => STOCK.has(key) || /^page \d+$/.test(key)
 
 /** The part that names the page when nothing says otherwise: the first. */
 export const coreOf = (text: string): Core | null => namingParts(text)[0]?.core ?? null

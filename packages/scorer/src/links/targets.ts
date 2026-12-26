@@ -5,7 +5,7 @@ import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
 import { addressKey, hostName, keysOf, pathOf } from './address.ts'
-import { MAX_PHRASE_WORDS, coreOf, mainWords, namingParts, type Core } from './phrases.ts'
+import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, wordsOf, type Core } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
 export const LINK_SOURCES = ['title', 'h1', 'search', 'h2', 'slug', 'term'] as const
@@ -101,6 +101,22 @@ function sharedKeys(pages: SitePage[], counts: (text: string) => boolean): Set<s
   return labels
 }
 
+/**
+ * A page's anchor phrases, with addresses and searches apart from titles. The site index keeps phrases the
+ * scorer reads the same as one, so "Oxford shirt - Navy blue" also stands for "oxford shirt navy blue" in
+ * the address. A title is cut at its dash, but an address or a search has none to be cut at.
+ */
+function anchorsOf(page: SitePage): NonNullable<PageProfile['anchors']> {
+  return (page.profile?.anchors ?? []).flatMap((a) => {
+    const plain = a.sources.filter((s) => s === 'slug' || s === 'search')
+    if (!plain.length || namingParts(a.text).length < 2) return [a]
+    const { impressions, ...rest } = a
+    const written = { text: wordsOf(a.text).join(' '), sources: plain, ...(impressions === undefined ? {} : { impressions }) }
+    const headings = a.sources.filter((s) => s !== 'slug' && s !== 'search')
+    return headings.length ? [{ ...rest, sources: headings }, written] : [written]
+  })
+}
+
 /** The pages worth reading, each once, with its anchor phrases cut to their cores and the words it is named by. */
 function readPages(pages: SitePage[], topics: Set<string>): Named[] {
   const seen = new Set<string>()
@@ -117,7 +133,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
   }
   const out: Named[] = []
   for (const page of ordered) {
-    const anchors = page.profile?.anchors ?? []
+    const anchors = anchorsOf(page)
     if (!anchors.length && !page.profile?.terms?.length) continue
     // One page listed under two spellings is one page, known by the addresses of both.
     const key = addressKey(page.address) ?? page.address
@@ -284,6 +300,7 @@ function phrasesOf(named: Named, owners: Record<'any' | 'start' | 'whole', Map<s
   }
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {
+    if (isStock(key) && !topics.has(key)) return false
     if (others(key, owners.whole, whole)) return false
     // A lone word is a link only when it is the page's whole title or main heading, and what the brief is about.
     if (p.words === 1) return (p.source === 'title' || p.source === 'h1') && topics.has(key)
