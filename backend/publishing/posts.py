@@ -606,7 +606,6 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
         wanted["featured_media"] = sent["featured_media"] or 0
     if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
         wanted["slug"] = now["slug"]
-    seo = sent["seo"]
     kept = {name: value for name, value in left["seo"].items() if name not in seo_emptied(sent)}
     wanted["seo"] = kept | seo_sent(sent)
     # A plugin that took over since may show what was there before this update.
