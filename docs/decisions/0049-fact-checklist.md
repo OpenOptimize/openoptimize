@@ -1,6 +1,8 @@
 # 0049: AI answer facts as a checklist the writer ticks
 
 **Status:** accepted (2026-12-20). Builds on [0043](0043-ai-answer-facts.md).
+Amended by [0074](0074-ai-search-score.md) (2026-12-26): once that score is built, a small model
+ticks facts, the writer can overrule it, and the ticks feed a separate AI search score.
 
 ## Context
 

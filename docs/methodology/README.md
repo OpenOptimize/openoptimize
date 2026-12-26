@@ -11,6 +11,7 @@ version (see [Versions](#versions)).
 - [Spike 4: ticks the app makes and the writer can overrule](ai-match-spike-4.md)
 - [Trial: an AI search score in three groups](ai-score-trial.md)
 - [Trial 2: a simpler AI search score](ai-score-simple-core.md)
+- [AI search score: the evidence for each check](ai-score-evidence.md)
 
 ## What the score is, and is not
 
