@@ -244,7 +244,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   // The brief's terms as the matcher reads them.
   const topics = new Set(brief.terms.flatMap((t) => [t.term, ...t.variants]).map((v) => tokenize(v).join(' ')))
   const read = readPages(pages, topics)
-  const owners = { any: ownersOf(read, LINK_SOURCES), start: startsOf(read, () => true), whole: startsOf(read, (t) => !t.part) }
+  const owners: Owners = { exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), start: startsOf(read, () => true), whole: startsOf(read, (t) => !t.part) }
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
@@ -278,8 +278,11 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   return { scorer: SCORER_VERSION, targets }
 }
 
+/** Whose words are whose. `exact` holds every whole title, H1 and address. */
+type Owners = { exact: Set<string> } & Record<'any' | 'start' | 'whole', Map<string, Named | null>>
+
 /** The words a page could be linked by: longest first, then by where they came from. */
-function phrasesOf(named: Named, owners: Record<'any' | 'start' | 'whole', Map<string, Named | null>>, topics: Set<string>): LinkPhrase[] {
+function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhrase[] {
   const found = new Map<string, LinkPhrase & { words: number; at: number }>()
   const add = (core: Core, sources: LinkSource[], impressions?: number) => {
     const had = found.get(core.key)
@@ -301,6 +304,8 @@ function phrasesOf(named: Named, owners: Record<'any' | 'start' | 'whole', Map<s
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {
     if (isStock(key) && !topics.has(key)) return false
+    // "Emergency plumber" belongs to the page called just that, before "Emergency plumber - Bondi".
+    if (owners.exact.has(key) && !whole.some((t) => t.name === key)) return false
     if (others(key, owners.whole, whole)) return false
     // A lone word is a link only when it is the page's whole title or main heading, and what the brief is about.
     if (p.words === 1) return (p.source === 'title' || p.source === 'h1') && topics.has(key)

@@ -18,8 +18,11 @@ const EDGE = new Set(
   ),
 )
 
-/** The words of a name that say what the page is about: no function words, no bare numbers. */
-export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t) && !/^\d+$/.test(t))
+/** Praise, which says nothing of what a page is about: "Best overall" under "The 7 best Dutch ovens". */
+const PRAISE = new Set(['best', 'top'])
+
+/** The words of a name that say what the page is about: no function words, praise or bare numbers. */
+export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t) && !PRAISE.has(t) && !/^\d+$/.test(t))
 
 /**
  * Whether words the matcher found are the phrase's own. It ignores capitals and plurals, so "IT
@@ -157,7 +160,7 @@ export const namingParts = (text: string): Part[] => partsOf(text).filter((p) =>
 
 // Names many sites give a page, which ordinary sentences also say: "once you get started", "that is what we do".
 const STOCK = new Set(
-  ['get started', 'getting started', 'what we do', 'who we are', 'how it works', 'how we work', 'learn more', 'read more', 'find out more', 'get in touch', 'meet the team', 'sign in', 'sign up', 'log in', 'thank you'].map((t) => tokenize(t).join(' ')),
+  ['get started', 'getting started', 'what we do', 'who we are', 'how it works', 'how we work', 'learn more', 'read more', 'find out more', 'get in touch', 'meet the team', 'sign in', 'sign up', 'log in', 'thank you', "let's talk", 'in the news', 'start here', 'book now', 'where we work'].map((t) => tokenize(t).join(' ')),
 )
 /** Whether a phrase, by its key, says nothing about its page: a stock name, or a page number. */
 export const isStock = (key: string): boolean => STOCK.has(key) || /^page \d+$/.test(key)

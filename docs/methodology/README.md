@@ -715,15 +715,17 @@ the score uses.
 - a question that needs its first word is kept whole ("How much do gutter guards cost?"). One with more after it, such as "Which is better:
   veneers or crowns?", needs a word of the brief's terms;
 - a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
-  in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays,
-  and when the page's address has the start too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
+  in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays.
+  When it isn't one and the page's address has it too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
 - a title or H1 that is the same on several pages only when the page has no other, or it is the home page, or it is a term of the brief;
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
   has to have it in capitals;
 - never a stock page name an ordinary sentence would say, such as "get started", "what we do" or "page 2", unless it is a term of the brief;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
-- an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
+- an H2 or a distinctive term only when it shares a main word (not "best" or "top") with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address;
+- never words that are the whole title, H1 or address of another page and not of this one: "emergency plumber" goes to the page called
+  that, not to "Emergency plumber - Bondi";
 - an H2, term or search never when another page's title, H1 or address starts with it, however long, and the first part of this page's
   doesn't have it: "hot water systems"
   belongs to "Hot Water Systems Sydney", not to a home page that lists it;

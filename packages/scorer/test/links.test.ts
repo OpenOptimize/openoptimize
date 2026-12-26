@@ -174,6 +174,16 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Flour and feed', 'flour prices'], ['Rye flour', 'flour prices']])
   })
 
+  it('gives a page the words that are its whole name, before a page for one kind or place', () => {
+    const kinds = ['Bondi', 'Manly'].map((place) => page(`/rye-flour-${place.toLowerCase()}/`, [from('title', 'slug')(`Rye flour - ${place}`), h2('Sourdough starter'), search('rye flour')]))
+    const main = page('/services/rye-flour/', [from('title', 'slug')('Rye flour')])
+    expect(suggest([...kinds, main], p('We sell rye flour.')).filter((r) => r[1] === 'suggested')).toEqual([['/services/rye-flour/', 'suggested', 'rye flour']])
+  })
+
+  it('does not take praise for what a page is about', () => {
+    expect(targetsOf([page('/a', [title('The 7 best flour mills'), h2('Best overall'), h2('Best budget mills')])])[0]!.phrases.map((x) => x.text)).toEqual(['7 best flour mills', 'Best budget mills'])
+  })
+
   it('leaves words that start another page’s name to that page', () => {
     const phrases = (pages: SitePage[]) => Object.fromEntries(targetsOf(pages).map((t) => [t.address.slice(SITE.length), t.phrases.map((x) => x.text)]))
     const mill = page('/rye-flour-sydney/', [title('Rye Flour Sydney'), search('rye flour')])
@@ -237,7 +247,7 @@ describe('the words a page can be linked by', () => {
   })
 
   it('never links a stock page name an ordinary sentence would say', () => {
-    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Page 2']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
+    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Page 2']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
   })
 
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {
