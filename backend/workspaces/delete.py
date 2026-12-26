@@ -21,6 +21,7 @@ from django.db.models import F, Q
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from googledata.models import (
+    SOURCE_FIGURES,
     ConnectAttempt,
     OrganisationConnection,
     PageDay,
@@ -28,6 +29,8 @@ from googledata.models import (
     QueryDay,
     SearchAddress,
     SearchDay,
+    SearchGap,
+    SearchPart,
     SearchQuery,
     SiteProperty,
     WorkspaceConnection,
@@ -94,7 +97,10 @@ ORDER = (
     Brief,
     QueryDay,
     PageDay,
+    *SOURCE_FIGURES,
     SearchDay,
+    SearchPart,
+    SearchGap,
     SearchQuery,
     SearchAddress,
     SiteProperty,

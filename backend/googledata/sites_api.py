@@ -49,19 +49,36 @@ class ImportIn(Schema):
     months: int = Field(ge=1, le=properties.MONTHS_MAX)
 
 
+class PartOut(Schema):
+    """One kind of the figures besides web pages and searches (docs/decisions/0081)."""
+
+    source: str
+    # Empty when Google wouldn't say which days the source has.
+    kind: str
+    days: int
+    first: date | None
+    last: date | None
+    capped: int
+    # Why Google gave none when last asked, or empty.
+    why: Literal["", "refused", "no-answer"]
+
+
 class PropertyOut(Schema):
     id: UUID
     level: str
     site_url: str
     status: str
     error: str
+    stage: Literal["", "web", "rest"]
+    # Days of this stage.
     days_total: int
     days_done: int
     waiting_until: datetime | None
     # The newest day Google had final figures for, when last asked.
     final_until: date | None
     imported_at: datetime | None
-    # What is held: how many days, from when to when, and how many Google cut short.
+    parts: list[PartOut]
+    # What is held of web search: how many days, from when to when, and how many Google cut short.
     days: int
     first: date | None
     last: date | None
@@ -122,6 +139,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
         raise HttpError(404, GONE) from None
     rows = properties.of_site(workspace, site.id)
     held = properties.stored(workspace, [p.id for p in rows])
+    parts = properties.parts(workspace, [p.id for p in rows])
     empty = {"n": 0, "first": None, "last": None, "capped": 0}
     return {
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
@@ -133,6 +151,8 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
                 "site_url": p.site_url,
                 "status": p.status,
                 "error": p.error,
+                "stage": p.stage,
+                "parts": parts.get(p.id, []),
                 "days_total": p.days_total,
                 "days_done": p.days_done,
                 "waiting_until": p.waiting_until,
