@@ -27,7 +27,7 @@ const OUTCOMES: Record<string, Said> = {
   connected: { tone: 'low', text: 'Google is connected.' },
   denied: { tone: 'over', text: 'Not connected: access was refused on Google’s screen.' },
   scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for Search Console, and it was left unticked. Try again and tick it.' },
-  expired: { tone: 'over', text: 'That trip to Google had run out or was already used. If Google isn’t shown as connected below, try again from here.' },
+  expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If Google isn’t shown as connected below, try again.' },
   moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },
   replaced: { tone: 'over', text: 'Not changed: someone else connected or disconnected Google while you were there. What stands now is below.' },
@@ -247,7 +247,7 @@ export function GoogleConnection() {
         </div>
       )}
       {data?.configured && held.length === 0 && (
-        <div className="box mt-4 px-4 py-5 text-muted-foreground max-sm:px-3.5">Not connected.</div>
+        <div className="box mt-4 px-4 py-5 text-muted-foreground max-sm:px-3.5">No Google account is connected yet.</div>
       )}
       {data && held.length > 0 && (
         <div className="box mt-4 divide-y">

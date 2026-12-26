@@ -233,7 +233,7 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('1,234 clicks · 56,789 impressions')).toBeVisible()
-  await expect(dialog.getByText('28 days of data, 23 Nov 2026 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('28 days of figures, 23 Nov 2026 to 20 Dec 2026')).toBeVisible()
   await expect(dialog.getByText('These properties also hold 12 addresses outside what this site covers')).toBeVisible()
   await dialog.getByRole('button', { name: '60 addresses match no page' }).click()
   const list = dialog.getByRole('list', { name: 'Addresses that match no page' })

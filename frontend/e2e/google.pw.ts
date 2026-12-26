@@ -103,7 +103,7 @@ test('a withdrawn connection offers Reconnect, and disconnecting says when Googl
   await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
   await expect(section.getByText('Google couldn’t be told')).toBeVisible()
   await expect(section.getByRole('link', { name: 'Open your Google account' })).toBeVisible()
-  await expect(section.getByText('Not connected.')).toBeVisible()
+  await expect(section.getByText('No Google account is connected yet.')).toBeVisible()
 })
 
 test('a check answered after a disconnect does not bring the connection back', async ({ page, api }) => {
@@ -124,7 +124,7 @@ test('a check answered after a disconnect does not bring the connection back', a
   const late = page.waitForResponse('**/api/google/check')
   answer()
   await (await late).finished()
-  await expect(section.getByText('Not connected.')).toBeVisible()
+  await expect(section.getByText('No Google account is connected yet.')).toBeVisible()
   await expect(section.getByText('Connected by')).toHaveCount(0)
 })
 
