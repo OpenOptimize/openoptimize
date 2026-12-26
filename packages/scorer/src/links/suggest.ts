@@ -52,7 +52,7 @@ export type LinkSuggestions = {
   suggestions: LinkSuggestion[]
 }
 
-type Compiled = { matcher: Matcher; phrases: { index: number; key: string }[][]; keys: Set<string>[] }
+type Compiled = { matcher: Matcher; phrases: { index: number; key: string }[][]; keys: Set<string>[]; names: Map<number, { text: string; target: number | null }> }
 
 // Compiled once for each list of targets, as the brief's terms are: this runs on every edit.
 const compiled = new WeakMap<LinkTarget[], Compiled>()
@@ -64,7 +64,9 @@ function compileTargets(targets: LinkTarget[]): Compiled {
   if (c) return c
   const index = new Map<string, number>()
   const variants: { variants: string[] }[] = []
-  const phrases = targets.map((t) =>
+  // The phrases that name a page, and which page, or null when several go by one.
+  const names: Compiled['names'] = new Map()
+  const phrases = targets.map((t, i) =>
     t.phrases.map((p) => {
       const key = keyOf(p.text)
       let at = index.get(key)
@@ -72,10 +74,14 @@ function compileTargets(targets: LinkTarget[]): Compiled {
         index.set(key, (at = variants.length))
         variants.push({ variants: [p.text] })
       }
+      if (p.sources.some((s) => s === 'title' || s === 'h1' || s === 'slug')) {
+        const had = names.get(at)
+        names.set(at, { text: p.text, target: !had || had.target === i ? i : null })
+      }
       return { index: at, key }
     }),
   )
-  c = { matcher: compile(variants), phrases, keys: targets.map((t) => keysOf([t.address, ...t.aliases])) }
+  c = { matcher: compile(variants), phrases, keys: targets.map((t) => keysOf([t.address, ...t.aliases])), names }
   compiled.set(targets, c)
   return c
 }
@@ -88,7 +94,7 @@ const overlaps = (a: Place, b: Place): boolean => a.block === b.block && a.from 
  * go, such as code.
  */
 export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: DraftLink[] = [], options: SuggestOptions = {}, closed: Place[] = []): LinkSuggestions {
-  const { matcher, phrases, keys } = compileTargets(targets)
+  const { matcher, phrases, keys, names } = compileTargets(targets)
   const own = keysOf(options.own ?? [])
   const dismissed = keysOf(options.dismissed ?? [])
 
@@ -121,6 +127,18 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   }
 
   const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
+  // "Cast iron" in "cast iron skillet" is half the name of the page about skillets, so it is no place for another page's link.
+  const named = new Map<number, (Place & { target: number | null })[]>()
+  for (const [index, name] of names) {
+    for (const use of usesOf(index, name.text)) {
+      const place = { ...use, target: name.target }
+      const list = named.get(use.block)
+      if (list) list.push(place)
+      else named.set(use.block, [place])
+    }
+  }
+  const insideName = (use: Use, target: number): boolean =>
+    named.get(use.block)?.some((n) => n.target !== target && n.from <= use.from && use.to <= n.to && n.to - n.from > use.to - use.from) ?? false
   // The same words never lead to two pages, whether the writer linked them or we do.
   // "Our gutter guards" uses up "gutter guards".
   // A link to a place in the draft itself, as a contents list has, leads to no page.
@@ -156,7 +174,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     for (const [n, { index, key }] of phrases[i]!.entries()) {
       if (taken.has(key) || full.has(target.phrases[n]!.text)) continue
       const phrase = target.phrases[n]!
-      const use = usesOf(index, phrase.text).find((u) => !busy.get(u.block)?.some((b) => overlaps(u, b)))
+      const use = usesOf(index, phrase.text).find((u) => !insideName(u, i) && !busy.get(u.block)?.some((b) => overlaps(u, b)))
       if (!use) {
         full.add(phrase.text)
         continue

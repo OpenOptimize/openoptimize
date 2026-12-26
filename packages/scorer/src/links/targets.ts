@@ -199,12 +199,21 @@ function withoutLabels(words: string[], labels: Set<string>, topics: Set<string>
   return words.filter((_, i) => !gone.has(i))
 }
 
-/** Whether some words in a row, written together, are the site's name: "Acme Roofing" for "acmeroofing". A site named after a term of the brief is no exception to the term. */
-function namesSite(text: string, name: string, topics: Set<string>): boolean {
-  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-  // An address often adds a place to the name: "acmeplumbingbrisbane".
-  const isName = (run: string[]) => run.join('') === name || (run.length > 1 && name.startsWith(run.join('')))
-  return words.some((_, from) => words.some((_, to) => to >= from && isName(words.slice(from, to + 1)) && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
+/**
+ * Whether some words in a row, written together, are the site's name: "Acme Roofing" for "acmeroofing".
+ * A site named after a term of the brief is no exception to the term.
+ */
+function namesSite(text: string, host: string, topics: Set<string>): boolean {
+  if (!host) return false
+  // A phrase has lost the "the" it starts with, and "&" may stand for "and".
+  const names = [host, host.replace(/^the/, '')]
+  return [text, text.replaceAll('&', ' and ')].some((written) => {
+    const words = written.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    // An address often adds a place to the name: "acmeplumbingbrisbane". Only a search for the name alone is
+    // known by its start: "hot water repairs" is no search for "hotwaterheroes".
+    const isName = (run: string[]) => names.includes(run.join('')) || (run.length > 1 && run.length === words.length && names.some((name) => name.startsWith(run.join(''))))
+    return words.some((_, from) => words.some((_, to) => to >= from && isName(words.slice(from, to + 1)) && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
+  })
 }
 
 /** Which page has each anchor phrase from these sources, or null when several pages do. */

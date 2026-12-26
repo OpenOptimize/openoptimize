@@ -792,7 +792,8 @@ the score uses.
 Its link goes at the first free place the phrase is used.
 
 Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
-"2,500 litre tank") or an address typed as text, never either side of a dash, and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
+"2,500 litre tank") or an address typed as text, never either side of a dash, never part of a longer phrase that is another
+listed page's name ("cast iron" in "cast iron skillet"), and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
 to another page. The same words never lead to two pages, wherever they appear (a contents list in the draft doesn't count), and are never offered as wording for
 two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
 a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.

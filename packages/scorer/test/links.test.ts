@@ -238,6 +238,11 @@ describe('the words a page can be linked by', () => {
     ])
     // The address adds a place to the name.
     expect(phrases([{ ...page('/rye', [title('Rye flour'), search('acme flour')]), address: 'https://acmefloursydney.example/rye' }])).toEqual([['Rye flour']])
+    // A name that starts with "The", or has "&" in it. A search that only starts like the address is not for the name.
+    const on = (host: string, ...searches: string[]) => phrases([{ ...page('/rye', [title('Rye flour'), ...searches.map(search)]), address: `https://${host}/rye` }])
+    expect(on('theflourguys.example', 'the flour guys', 'the flour guys sydney')).toEqual([['Rye flour']])
+    expect(on('smithandsonsflour.example', 'smith & sons flour')).toEqual([['Rye flour']])
+    expect(on('darkflourheroes.example', 'dark flour storage')).toEqual([['dark flour storage', 'Rye flour']])
     // The name starts every title, at an address without it.
     expect(phrases([page('/', [title('Acme Millers | Flour in Sydney'), search('acme millers')]), page('/rye/', [title('Acme Millers | Rye flour'), search('acme millers'), search('acme millers rye')])])).toEqual([
       ['Flour in Sydney'],
@@ -351,6 +356,12 @@ describe('which words to link', () => {
   it('counts words the writer linked with a word before them as used', () => {
     const link = { block: 0, from: 0, to: 13, address: 'https://other.example/' }
     expect(rows(suggestLinks(targetsOf([flour]), [p('Our rye flour.'), p('Rye flour.')], [link]).suggestions)).toEqual([['/flour/', 'no_anchor', null]])
+  })
+
+  it('never links half of another page’s name', () => {
+    const pages = [page('/rye', [title('Rye flour'), h2('Sourdough starter')]), page('/bread', [title('Rye flour bread')])]
+    expect(suggest(pages, p('Rye flour bread keeps well. Most rye flour is dark.'))).toEqual([['/rye', 'suggested', 'rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
+    expect(suggest(pages, p('Rye flour bread keeps well.'))).toEqual([['/rye', 'no_anchor', 'Rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
   })
 
   it('takes the first place a phrase is used', () => {
