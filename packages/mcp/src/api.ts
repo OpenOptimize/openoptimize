@@ -41,7 +41,7 @@ export type TermOut = {
   max: number
 }
 
-// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Not scored.
+// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Counts in the AI search score only.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean }
 
 export type Brief = BriefSummary & {
@@ -77,6 +77,23 @@ export type ScoreOut = {
   terms: ScoreTerm[]
   checks: ScoreCheck[]
   actions: ScoreAction[]
+}
+
+/** The AI search score of a saved draft: apart from the content score, read from the last check made in the app. */
+export type AiScoreOut = {
+  brief_id: string
+  score: number | null
+  why: 'language' | 'no_facts' | 'few_facts' | 'unchecked' | null
+  scorer: string
+  weights: { coverage: number; opening: number; quotable: number }
+  parts: { coverage: number | null; opening: number; quotable: number }
+  checked_at: string | null
+  model: string | null
+  out_of_date: boolean
+  points: { text: string; answers: number; answers_the_question: boolean; state: 'covered' | 'contradicted' | 'copied' | 'missing'; by: 'writer' | 'model' | null; gain: number }[]
+  checks: { id: string; name: string; found: string; fix: string; gain: number }[]
+  warnings: { fact: string; quote: string }[]
+  ranking_pages: { score: number; pages: number } | null
 }
 
 export type CreateBriefInput = {
@@ -270,6 +287,10 @@ export class OpenOptimizeApi {
 
   score(id: string, input: ScoreInput): Promise<ScoreOut> {
     return this.#request('POST', `/briefs/${encodeURIComponent(id)}/score`, input)
+  }
+
+  aiScore(id: string): Promise<AiScoreOut> {
+    return this.#request('GET', `/briefs/${encodeURIComponent(id)}/ai-score`)
   }
 
   getDraft(id: string): Promise<Draft> {
