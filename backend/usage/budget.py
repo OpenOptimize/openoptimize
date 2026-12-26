@@ -27,7 +27,8 @@ from .models import Budget, CostRecord
 SEARCH_USD = Decimal("0.02")  # a search, its AI Overview, a deeper search and its links
 ANSWERS_USD = Decimal("0.06")  # the main keyword's AI answers: 13 at US$0.004, rounded up
 # One fact looked for in one text, for the AI search score. Facts are asked about four at a time, at about
-# US$0.0009 a request. This covers asking about every one of them again alone, as one left out of a reply is.
+# US$0.0009 a request. This covers asking about every one of them again
+# alone, once, as one left out of a reply is. A second time is rare enough to leave out.
 CHECK_FACT_USD = Decimal("0.0012")
 PAGE_USD = Decimal("0.005")  # a page the plain read could not get, from the paid fallback
 

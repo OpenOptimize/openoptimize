@@ -781,13 +781,17 @@ _FILLER = re.compile(
     r"here are|here's|here is|feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
-# An offer to the reader, or a prompt written for them. Only where the answer itself is speaking: at the
-# start of a clause, with a capital I ("class I will usually" offers nothing), and never in quotation marks.
+# An offer to the reader, or a prompt written for them, and never in quotation marks. "Tell me about
+# yourself" and "Tell me about a mistake: ..." are interview questions, "class I will" is a class, and
+# "Help Me Grow" is a name.
 _TO_READER = re.compile(
-    r"(?:^|[,;:>→–—]\s*)(?i:(?:please|just|then|and|so)\s+)?(?i:tell me|let me know|send me|help me)\b"
-    r"|(?i:\byou (?:can |could |just )?(?:tell|send|give|let|show) me\b)"
-    r"|^(?i:if you)\b.*(?:[,;–—]|\band)\s*(?i:then\s+)?I(?: can| will| could|['’]ll|['’]d)\b"
-    r"|(?i:\b(?:to|will|can|could|would) help me\b)"
+    r"(?:^|[,;:>→–—]\s*|\b[Pp]lease\s+)(?i:(?:please|just|then|and|so)\s+)?"
+    r"(?:[Tt]ell me(?!\s+about\s+(?:yourself|a time|[^.:]{1,60}:\s))|[Ll]et me know|[Ss]end me|[Hh]elp me)\b"
+    r"|\b[Yy]ou (?:(?:can|could|just|also|always) )*(?:tell|send|give|let|show) me\b"
+    r"|^(?i:if you)\b(?:.*[^\w\s]\s*|.*\b(?!(?i:class|type|phase|grade|stage|group|category|level|part"
+    r"|schedule|tier|division|title|war|act|chapter|section|article)\s)\w+\s+)"
+    r"I(?: can| will| could|['’]ll|['’]d)\b"
+    r"|\bto help me\b|^(?:This|That|It|These|Those)\b.{0,40}\b(?:will|can|could|would) help me\b"
 )
 _QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|(?<!\w)[‘'][^‘’']*[’'](?!\w)")
 # A summing-up opener: the sentence after it is often the answer's main claim.

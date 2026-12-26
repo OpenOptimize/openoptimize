@@ -6,6 +6,7 @@ import re
 from datetime import timedelta
 
 import pytest
+from django.core.management import call_command
 from django.utils import timezone
 
 from accounts.models import BriefAssignment, Membership, User, Workspace, WorkspaceAccess
@@ -443,11 +444,45 @@ def test_a_press_after_a_rebuild_does_not_join_a_check_of_the_old_facts(owner, b
     assert second["id"] != first["id"] and second["checked"] is False
 
 
-def test_pages_that_could_not_be_read_are_tried_again_next_time(brief, monkeypatch):
+def test_pages_that_could_not_be_read_are_left_for_a_day(owner, brief, monkeypatch):
+    monkeypatch.setattr(aicheck, "fetch", lambda url, **_: Fetched(url, None, "none", "timed out"))
+    assert _check(owner, brief)["status"] == "done"
+    brief.refresh_from_db()
+    assert aicheck.pages_of(brief) == [] and aicheck.pages_to_check(brief) == 0
+    later = timezone.now() + aicheck.READ_AGAIN_AFTER
+    monkeypatch.setattr(aicheck.timezone, "now", lambda: later)
+    assert aicheck.pages_of(brief) is None and aicheck.pages_to_check(brief) == 4
+
+
+def test_only_a_few_unreadable_pages_are_tried(brief, monkeypatch):
+    rows = [{"url": f"https://site{n}.example/", "rank": n, "excluded": None} for n in range(30)]
+    brief.data["competitors"] = rows
     monkeypatch.setattr(aicheck, "fetch", lambda url, **_: Fetched(url, None, "none", "timed out"))
     alive = []
-    assert aicheck.check_pages(brief, lambda: alive.append(1)) is None
-    assert len(alive) == min(2 * aicheck.PAGES, len(aicheck._ranking(brief)))
+    aicheck.check_pages(brief, lambda: alive.append(1))
+    assert len(alive) == 2 * aicheck.PAGES
+
+
+def test_no_page_is_paid_for_when_there_can_be_no_average(owner, brief, model):
+    brief.data["competitors"] = brief.data["competitors"][:2]
+    brief.save(update_fields=["data"])
+    assert aicheck.pages_to_check(brief) == 0
+    assert _check(owner, brief)["status"] == "done"
+    assert owner.get(f"/api/briefs/{brief.id}").json()["ai_pages"] == []
+
+
+def test_checks_have_worker_threads_unless_there_are_none(monkeypatch):
+    from briefs.management.commands import runworker
+
+    started, main = [], []
+    monkeypatch.setattr(runworker, "work_on_imports", lambda kinds=jobs.QUICK_KINDS: started.append(kinds))
+    monkeypatch.setattr(runworker, "work", lambda kinds, once, skip=(): main.append(skip))
+    monkeypatch.setattr(runworker, "call_command", lambda *_: None)
+    call_command("runworker", check_threads=2)
+    assert started.count(jobs.CHECK_KINDS) == 2 and "check_draft" in main[0]
+    started.clear()
+    call_command("runworker", check_threads=0)
+    assert jobs.CHECK_KINDS not in started and "check_draft" not in main[1]
 
 
 def test_what_the_draft_cost_is_recorded_before_the_pages_are_checked(owner, brief, monkeypatch):
@@ -645,10 +680,32 @@ def test_an_offer_or_a_prompt_in_an_answer_is_never_a_fact():
         'Children learn to say "help me" at around 18 to 24 months of age.',
         'The song "Tell Me" reached number one in 2007.',
         "If you have type 2 diabetes, class I will usually be the safer choice of drug.",
+        "If you have a bad burn class I will usually heal within a week.",
+        "Tell me about yourself: Give a two-minute summary of your current role.",
+        "Tell me about your biggest weakness: Name one that you are working on.",
+        "Common questions include: Tell me about yourself and why you want the job.",
+        "Help Me Grow is a free programme that links families to services.",
+        "Write down one habit that will help me reach the goal.",
     ],
 )
 def test_a_fact_that_quotes_words_said_to_someone_is_kept(fact):
     assert answers.claims(fact) == [fact]
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [
+        "If you want I can compare the top three models.",
+        "If you share your postcode I can find local rates.",
+        "If you provide your measurements I'll calculate how much paint you need.",
+        "You can also tell me the size of the room for an exact figure.",
+        "For an exact figure please tell me the room size.",
+        "Let me know the following details: the size, the soil and the slope.",
+        "That will help me recommend the safest treatment.",
+    ],
+)
+def test_an_offer_without_a_comma_is_never_a_fact(offer):
+    assert answers.claims(offer) == []
 
 
 def test_an_old_finished_check_is_cleared_when_a_new_one_starts(owner, brief):

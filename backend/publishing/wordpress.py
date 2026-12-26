@@ -188,6 +188,8 @@ def find(typed: str) -> Site:
     clock = Clock()
     try:
         home = _follow(address, clock, max_bytes=HOME_BYTES, truncate=True)
+    except requests.BadCertificate:
+        raise
     except requests.NotConnected as e:
         raise requests.Unreachable(NO_HTTPS if address.startswith("https:") else str(e)) from e
     hint = SeoPlugin.SEO_FRAMEWORK if SEO_FRAMEWORK_MARK in home.body else SeoPlugin.NONE

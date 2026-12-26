@@ -11,6 +11,9 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from django.utils import timezone
 
 from engine import ai_check, scorer
 from engine.build import MIN_WORDS
@@ -24,6 +27,11 @@ log = logging.getLogger(__name__)
 
 # How many ranking pages the average is worked out from (decision 0074).
 PAGES = 5
+# The scorer gives no average from fewer, so fewer are never paid for.
+FEWEST_PAGES = 3
+# When too few pages could be read for an average. A site that refuses today mostly refuses in an hour,
+# and trying it at every check would keep the writer waiting each time.
+READ_AGAIN_AFTER = timedelta(days=1)
 CHOICES = ("covered", "missing")
 
 NO_FACTS = "This brief has no facts to check. Rebuild it to collect what AI answers say."
@@ -130,9 +138,14 @@ def made_from(brief: Brief) -> str:
 
 
 def pages_of(brief: Brief) -> list[dict] | None:
-    """Each ranking page's parts, or None when they have not been checked for the facts the brief has now."""
+    """Each ranking page's parts, or None when they have not been checked for the facts the brief has now.
+    Empty when there can be no average."""
+    if brief.data and len(_ranking(brief)) < FEWEST_PAGES:
+        return []
     kept = brief.ai_pages
     if not isinstance(kept, dict) or kept.get("for") != made_from(brief):
+        return None
+    if (again := kept.get("again")) and timezone.now() >= datetime.fromisoformat(again):
         return None
     return kept["pages"]
 
@@ -147,15 +160,16 @@ def pages_to_check(brief: Brief) -> int:
 
 def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES) -> dict | None:
     """The first few ranking pages checked as a draft is. One that cannot be read or checked is
-    left out, and no more than `most` are paid for. None when that left too few for an average, so the
-    next check tries again. `before_send` is also called before each page is read."""
+    left out, and no more than `most` are paid for. None when failed checks left too few for an
+    average, so the next check tries again. When unread pages did, that is kept for a day.
+    `before_send` is also called before each page is read."""
 
     def never_pay() -> None:
         raise _NotPaidFor
 
     done: list[dict] = []
     tried = 0
-    failed = False
+    failed = unread = False
     # A few spare, for pages that cannot be read. More would keep the writer waiting for little.
     for url in _ranking(brief)[: 2 * PAGES]:
         if tried == most:
@@ -172,7 +186,7 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
         except (_NotPaidFor, OSError, ValueError):
             page = None
         if page is None:
-            failed = True
+            unread = True
             continue
         if page.words < MIN_WORDS:
             continue
@@ -185,6 +199,7 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
             failed = True
             continue
         done.append({"url": url, **{part: result[part] for part in ("coverage", "opening", "quotable")}})
-    if failed and scorer.ai_average(done) is None:
-        return None
-    return {"for": made_from(brief), "pages": done}
+    kept = {"for": made_from(brief), "pages": done}
+    if (failed or unread) and scorer.ai_average(done) is None:
+        return None if failed else {**kept, "again": (timezone.now() + READ_AGAIN_AFTER).isoformat()}
+    return kept
