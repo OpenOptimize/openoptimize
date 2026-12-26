@@ -767,7 +767,7 @@ the score uses.
 - a title or H1 that is the same on several pages only when the page has no other, or it is the home page, or it is a term of the brief;
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
   has to have it in capitals;
-- never a stock page name an ordinary sentence would say, such as "get started", "what we do", "before and after" or "step 2", unless it is a term of the brief;
+- never a name made only of everyday words or a number in a series, such as "get started", "what's on", "what we do", "before and after" or "step 2", unless it is a term of the brief;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word (not "best", "cost" or "guide") with the first part of the page's title or H1, or its address, and no other page
   has it as a title, heading, search or address;

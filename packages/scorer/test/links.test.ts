@@ -197,6 +197,8 @@ describe('the words a page can be linked by', () => {
       expect(got.find((r) => r[0] === '/')!.slice(0, 2), name).toEqual(['/', 'no_anchor'])
       if (name === 'Rye flour') expect(got.find((r) => r[0] === '/rye')).toEqual(['/rye', 'suggested', 'rye flour'])
     }
+    const abroad = { ...home, address: `${SITE}/en-au/` }
+    expect(targetsOf([abroad, page('/en-au/rye', [title('Rye flour')])]).find((t) => t.address === abroad.address)!.phrases.map((x) => x.text)).toEqual(['Miller Newtown', 'flour newtown'])
     // The home page keeps a search no other page is named by.
     expect(targetsOf([home])[0]!.phrases.map((x) => x.text)).toContain('flour newtown')
   })
@@ -234,6 +236,8 @@ describe('the words a page can be linked by', () => {
       ['Flour in Sydney'],
       ['Rye flour', 'dark flour'],
     ])
+    // The address adds a place to the name.
+    expect(phrases([{ ...page('/rye', [title('Rye flour'), search('acme flour')]), address: 'https://acmefloursydney.example/rye' }])).toEqual([['Rye flour']])
     // The name starts every title, at an address without it.
     expect(phrases([page('/', [title('Acme Millers | Flour in Sydney'), search('acme millers')]), page('/rye/', [title('Acme Millers | Rye flour'), search('acme millers'), search('acme millers rye')])])).toEqual([
       ['Flour in Sydney'],
@@ -271,7 +275,7 @@ describe('the words a page can be linked by', () => {
   })
 
   it('never links a stock page name an ordinary sentence would say', () => {
-    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Before and After', 'New In', 'On Sale', 'What’s new', 'Page 2', 'Step 1']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
+    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Before and After', 'New In', 'On Sale', 'What’s new', 'What’s On', 'Check In', 'Before You Go', 'What We Offer', 'Page 2', 'Step 1']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
   })
 
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {

@@ -161,14 +161,17 @@ export const namingParts = (text: string): Part[] => partsOf(text).filter((p) =>
 /** The part that names the page when nothing says otherwise: the first. */
 export const coreOf = (text: string): Core | null => namingParts(text)[0]?.core ?? null
 
-// Names many sites give a page, which ordinary sentences also say: "once you get started", "that is what we do".
-const STOCK = new Set(
-  [
-    'get started', 'getting started', 'start here', 'what we do', 'who we are', 'how it works', 'how we work', 'where we work', 'why choose us',
-    'what to expect', 'learn more', 'read more', 'find out more', 'see more', 'see all', 'view all', 'get in touch', "let's talk", 'meet the team',
-    'sign in', 'sign up', 'log in', 'book now', 'shop now', 'where to buy', 'on sale', 'new in', "what's new", 'coming soon', 'before and after',
-    'in the news', 'thank you',
-  ].flatMap((t) => [tokenize(t).join(' '), coreOf(t)?.key ?? '']),
+// Words an ordinary sentence is full of. A name made of nothing else is a stock one, such as "Get started",
+// "What we do" or "What's on", and the same words in a draft are seldom about that page.
+const EVERYDAY = new Set(
+  tokenize(
+    "do does did can could should will would be been was were have has had not no yes get getting started start go going come coming back " +
+      "make made take give say see view look read learn find know need want help work works working talk let let's meet team touch call contact " +
+      "ask choose use used using try buy buying book shop order sell sale offer offers join sign log check out up off down over after before " +
+      "again now soon today here's what's who's new news latest next first last more most less all any some every other own same good right " +
+      "one way thing things time expect thank thanks happen happens next matter matters story blog home page",
+  ),
 )
-/** Whether a phrase, by its key, says nothing about its page: a stock name, or a number in a series. */
-export const isStock = (key: string): boolean => STOCK.has(key) || /^(page|part|step|day|week|chapter|lesson|episode) \d+$/.test(key)
+/** Whether a phrase, by its key, says nothing about its page: everyday words alone, or a number in a series. */
+export const isStock = (key: string): boolean =>
+  key.split(' ').every((t) => EDGE.has(t) || GENERIC.has(t) || EVERYDAY.has(t)) || /^(page|part|step|day|week|chapter|lesson|episode) \d+$/.test(key)

@@ -40,7 +40,7 @@ someone would otherwise have to guess at:
   searches that name the pages under it, and a home page often ranks high here too. So the home page also leaves alone a phrase that is
   another page's name with more added, such as the suburb. Other pages keep theirs: "dentures vs dental implants" is fair on a page about dentures.
 - **A search for the business is not used.** Google shows inner pages for it as well, and its name would be linked to
-  one of them. The name is read from the site's address or from the start its titles share. A name found in neither,
+  one of them. The name is read from the site's address (with or without a place after it) or from the start its titles share. A name found in neither,
   with a word of the brief's terms in it, still gets through.
 - **A lone word must be all that is left of the page's title or H1, and a brief term.** Otherwise "Contact us" links the
   verb "contact".

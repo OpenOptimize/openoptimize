@@ -4,7 +4,7 @@ import { countTokens } from '../match.ts'
 import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
-import { addressKey, hostName, keysOf, pathOf } from './address.ts'
+import { addressKey, hostName, isHome, keysOf } from './address.ts'
 import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, wordsOf, type Core, type Part } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
@@ -145,7 +145,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
     const host = hostName(page.address)
     const slug = new Set(anchors.filter((a) => a.sources.includes('slug')).flatMap((a) => tokenize(a.text)))
     // What pages share is mostly the name of the business, which is right for the home page alone.
-    const hasOwnName = pathOf(key) !== '/' && anchors.some((a) => inName(a.sources) && coreOf(a.text) && !onlyLabel(a.text))
+    const hasOwnName = !isHome(key) && anchors.some((a) => inName(a.sources) && coreOf(a.text) && !onlyLabel(a.text))
     for (const a of anchors) {
       const sources = a.sources.filter(isSource)
       let parts = namingParts(a.text)
@@ -202,7 +202,9 @@ function withoutLabels(words: string[], labels: Set<string>, topics: Set<string>
 /** Whether some words in a row, written together, are the site's name: "Acme Roofing" for "acmeroofing". A site named after a term of the brief is no exception to the term. */
 function namesSite(text: string, name: string, topics: Set<string>): boolean {
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-  return words.some((_, from) => words.some((_, to) => to >= from && words.slice(from, to + 1).join('') === name && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
+  // An address often adds a place to the name: "acmeplumbingbrisbane".
+  const isName = (run: string[]) => run.join('') === name || (run.length > 1 && name.startsWith(run.join('')))
+  return words.some((_, from) => words.some((_, to) => to >= from && isName(words.slice(from, to + 1)) && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
 }
 
 /** Which page has each anchor phrase from these sources, or null when several pages do. */
@@ -310,7 +312,7 @@ function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhras
     const owner = names.get(key)
     return owner !== undefined && owner !== named && !mine.some((t) => ` ${t.name} `.includes(` ${key} `))
   }
-  const home = pathOf(addressKey(named.page.address) ?? named.page.address) === '/'
+  const home = isHome(addressKey(named.page.address) ?? named.page.address)
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {
     if (isStock(key) && !topics.has(key)) return false

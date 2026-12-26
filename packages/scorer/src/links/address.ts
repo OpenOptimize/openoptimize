@@ -69,6 +69,9 @@ export function hostName(address: string): string {
   return (parts.pop() ?? '').replaceAll('-', '')
 }
 
+/** Whether a key is a site's home page, which may stand in a folder for a language or country: "/", "/au", "/en-au". */
+export const isHome = (key: string): boolean => /^\/([a-z]{2}([-_][a-z]{2})?)?$/i.test(pathOf(key))
+
 /** The path of a key, for a link that names no host. */
 export const pathOf = (key: string): string => key.slice(key.indexOf('/'))
 
