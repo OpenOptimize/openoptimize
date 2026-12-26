@@ -32,6 +32,9 @@ export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t 
 export function sameWords(phrase: string, used: string): boolean {
   const a = wordsOf(phrase)
   const b = wordsOf(used)
+  // The matcher drops the signs that tell "C#", "C++" and "C" apart.
+  const signs = (text: string) => (text.match(/(?<=[\p{L}\p{N}])[#+]+/gu) ?? []).join(' ')
+  if (signs(phrase) !== signs(used)) return false
   const shouted = phrase === phrase.toUpperCase()
   return a.every((word, i) => {
     const have = b[i] ?? ''

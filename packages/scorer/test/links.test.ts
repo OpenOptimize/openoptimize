@@ -346,6 +346,13 @@ describe('which words to link', () => {
     expect(suggestLinks(targetsOf([it_]), [p('Mix it. Is it flour?'), p('Our IT flour.')]).suggestions).toMatchObject([{ state: 'suggested', anchor: { block: 1, text: 'IT flour' } }])
   })
 
+  it('tells C, C# and C++ apart', () => {
+    expect(sameWords('C# tutorial', 'C# tutorials')).toBe(true)
+    expect(sameWords('C# tutorial', 'C tutorial')).toBe(false)
+    expect(sameWords('C developers', 'C++ developers')).toBe(false)
+    expect(sameWords('salt + pepper', 'salt pepper')).toBe(true)
+  })
+
   it('does not take "its" for "it" inside a phrase', () => {
     expect(sameWords('managed it services', 'managed its services')).toBe(false)
     expect(sameWords('managed it services', 'managed IT services')).toBe(true)

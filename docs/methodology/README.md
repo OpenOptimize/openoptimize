@@ -762,7 +762,7 @@ the score uses.
   When it isn't one and the page's address has it too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
 - a title or H1 that is the same on several pages only when the page has no other, or it is the home page, or it is a term of the brief;
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
-  has to have it in capitals;
+  has to have those function words in capitals. Other words match either way ("DIY kit" and "diy kits");
 - never a name made only of everyday words or a number in a series, such as "get started", "what's on", "what we do", "before and after" or "step 2", unless it is a term of the brief;
 - never one that starts with a unit, such as "cm cast iron skillet", which fits every size;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
@@ -804,7 +804,7 @@ Each page is then one of:
 | Suggested | The words, where they are, and where they came from |
 | Linked | The draft links to it already |
 | No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
-| Dismissed | The writer turned it down, which frees its words |
+| Dismissed | The writer turned it down, which frees its words for other pages. They still can't link part of its name |
 
 ## Where OpenOptimize follows the field, and where it differs
 
