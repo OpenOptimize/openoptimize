@@ -1,5 +1,5 @@
 // What the AI search score is worked out from (decision 0074), and the check that has a small model
-// label the facts (decision 0076). The scorer matches and adds up; nothing here does either.
+// label the facts (decision 0077). The scorer matches and adds up; nothing here does either.
 import type { AiChoice, AiInput, AiScore, AiWeights, Brief, Readiness } from '@openoptimize/scorer'
 import { api } from './api'
 import type { AiCheck, AiPage, BriefFull } from './types'

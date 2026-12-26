@@ -1,5 +1,5 @@
 // The tips shown under the AI search score: plain rules with no points, never part of either score.
-// See docs/decisions/0077-ai-score-screen.md for which tips and why; 0039 is where they started.
+// See docs/decisions/0078-ai-score-screen.md for which tips and why; 0039 is where they started.
 import { chars, guides, SCORER_VERSION } from './score.ts'
 import { countWords } from './tokenize.ts'
 import type { Block, Brief, PageMeta } from './types.ts'
@@ -25,7 +25,7 @@ export type Readiness = {
   checks: ReadinessCheck[]
 }
 
-/** Words in a paragraph before it is worth splitting. A house number: no source gives one (docs/decisions/0077). */
+/** Words in a paragraph before it is worth splitting. A house number: no source gives one (docs/decisions/0078). */
 export const LONG_PARAGRAPH = 120
 
 /** The share of subheadings to phrase as questions. Always at least one. */

@@ -1,6 +1,6 @@
-# 0077: How the AI search score is shown, and which tips stay
+# 0078: How the AI search score is shown, and which tips stay
 
-**Status:** accepted (2026-12-26). Builds [0074](0074-ai-search-score.md) and [0076](0076-ai-check.md). Supersedes the
+**Status:** accepted (2026-12-26). Builds [0074](0074-ai-search-score.md) and [0077](0077-ai-check.md). Supersedes the
 checks in [0039](0039-ai-search-readiness.md) and the checklist screen in [0049](0049-fact-checklist.md).
 
 ## Context

@@ -21,7 +21,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   costs about 4 US cents and later ones about 1. **Lines of the draft go to Google's Gemini through your
   DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
   **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
-  kept. It can also be read through the API and by AI agents. See decisions 0074, 0076 and 0077.
+  kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0078.
 - Offers a chatbot makes to its reader are left out of the facts from AI answers (builder 0.16.0).
 - Scorer 0.7.0 adds the AI search score. Content scores do not change.
 - **Terms are weighed by TF-IDF** (builder 0.15.0). A term's weight now comes from how often
