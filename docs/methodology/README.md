@@ -511,7 +511,7 @@ stand in. **It carries no weight.** See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.7.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.8.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -683,6 +683,47 @@ never reads it. The app does not show it yet. Why it is built this way:
 A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 78, mostly
 wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 
+## Internal link suggestions
+
+Which pages of the writer's own site a draft could link to, and which of its words to link. In
+`packages/scorer/src/links`, and never part of the content score, AI search advice or "Do next". The app does not
+show it yet. Why it is built this way: [decision 0080](../decisions/0080-internal-link-suggestions.md).
+
+**Which pages** (`linkTargets`). Each page's [profile](#site-index) is searched for the brief's terms, with the matcher
+the score uses.
+
+- A page's relevance is the weights of the terms it shares, added up. A term in the title or H1 counts twice.
+  It puts pages in order and is not a score out of anything.
+- Left out: a page that shares no term, one with no profile, and the draft's own page.
+- A tie goes to the shorter address, then the alphabet.
+
+**The words a page can be linked by.** Its titles, headings, searches and terms, each cut to the part that names it:
+
+- up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
+  gives "clean your gutters"), and at most six words;
+- a lone word only when it is the whole title or H1 and a term of the brief;
+- an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
+  has it as a title, heading, search or address.
+
+**Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
+
+1. its longest phrase the draft uses, counted in words;
+2. of the same length, by source: title, H1, search, H2, address, distinctive term;
+3. the earliest place in the draft.
+
+Words are never taken from the title, a subheading (unless asked for), code, an existing link or words already given
+to another page. The same words never lead to two pages, wherever they appear. The matcher decides what counts as the
+same: capitals and plurals don't matter, and a phrase can't cross a sentence.
+
+Each page is then one of:
+
+| State | Meaning |
+|---|---|
+| Suggested | The words, where they are, and where they came from |
+| Linked | The draft links to it already |
+| No words | Worth a link, but the draft has none of its words. Its title or another phrase is offered as wording |
+| Dismissed | The writer turned it down, which frees its words |
+
 ## Where OpenOptimize follows the field, and where it differs
 
 | | The field | OpenOptimize |
@@ -738,8 +779,8 @@ research or the first real briefs disagreed with it, the method changed:
 ## Site index
 
 A site's pages are read and each is given a **profile** (issue #259, decision
-[0059](../decisions/0059-site-index.md)). Internal link suggestions will match
-a draft against these profiles. Like a brief, a profile is deterministic: the
+[0059](../decisions/0059-site-index.md)). [Internal link suggestions](#internal-link-suggestions)
+match a draft against these profiles. Like a brief, a profile is deterministic: the
 same pages and the same Search Console figures give the same profiles every run.
 The rules are in
 `backend/engine/profile.py`.
@@ -814,8 +855,8 @@ from the page's own text is unchanged.
   [Site index](#site-index)).
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
-  added AI search advice, 0.6.0 the readability guide and 0.7.0 the AI search
-  score, each leaving the content score as it was).
+  added AI search advice, 0.6.0 the readability guide, 0.7.0 the AI search
+  score and 0.8.0 internal link suggestions, each leaving the content score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

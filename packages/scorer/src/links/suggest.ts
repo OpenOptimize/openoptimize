@@ -1,0 +1,190 @@
+// Which words of a draft to link, and to which page. Runs on every edit, beside the score and
+// never part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0080.
+import { compile, findUses, type Matcher, type Use } from '../match.ts'
+import { SCORER_VERSION } from '../score.ts'
+import { sourcedBlocksFromDoc, type PMNode, type SourcedBlock } from '../tiptap.ts'
+import { BREAK, tokenize } from '../tokenize.ts'
+import type { Block } from '../types.ts'
+import { piecesOf, type Piece } from '../locate.ts'
+import { addressKey, keysOf, pathOf } from './address.ts'
+import { LINK_SOURCES, type LinkPhrase, type LinkSource, type LinkTarget, type SharedTerm } from './targets.ts'
+
+/** A stretch of one block's text. */
+export type Place = { block: number; from: number; to: number }
+/** A link already in the draft. */
+export type DraftLink = Place & { address: string }
+
+export type SuggestOptions = {
+  /** Addresses the writer dismissed. */
+  dismissed?: string[]
+  /** Every address the draft itself is published at. */
+  own?: string[]
+  /** Also link words in subheadings. Never in the title. */
+  inHeadings?: boolean
+}
+
+export type LinkPlace = Place & {
+  /** The draft's own words, which may differ from the phrase by a plural or a capital. */
+  text: string
+  /** Where those words sit in the editor document. Only when a document was given. */
+  pieces?: Piece[]
+}
+
+export type LinkSuggestion = {
+  address: string
+  title: string
+  relevance: number
+  /** Why this page: the brief terms it shares, the heaviest first. */
+  shared: SharedTerm[]
+} & (
+  | { state: 'suggested'; anchor: LinkPlace; phrase: string; source: LinkSource; sources: LinkSource[] }
+  /** The draft links to the page already: here is the first link. */
+  | { state: 'linked'; anchor: LinkPlace }
+  /** Worth linking to, but the draft has none of its words. `phrase` is wording to use, when there is any. */
+  | { state: 'no_anchor'; phrase: string | null; source: LinkSource | null }
+  | { state: 'dismissed' }
+)
+
+export type LinkSuggestions = {
+  scorer: string
+  /** One row for each page, in the order `linkTargets` gave. */
+  suggestions: LinkSuggestion[]
+}
+
+type Compiled = { matcher: Matcher; phrases: { index: number; key: string }[][]; keys: Set<string>[] }
+
+// Compiled once for each list of targets, as the brief's terms are: this runs on every edit.
+const compiled = new WeakMap<LinkTarget[], Compiled>()
+
+const keyOf = (text: string): string => tokenize(text).filter((t) => t !== BREAK).join(' ')
+
+function compileTargets(targets: LinkTarget[]): Compiled {
+  let c = compiled.get(targets)
+  if (c) return c
+  const index = new Map<string, number>()
+  const variants: { variants: string[] }[] = []
+  const phrases = targets.map((t) =>
+    t.phrases.map((p) => {
+      const key = keyOf(p.text)
+      let at = index.get(key)
+      if (at === undefined) {
+        index.set(key, (at = variants.length))
+        variants.push({ variants: [p.text] })
+      }
+      return { index: at, key }
+    }),
+  )
+  c = { matcher: compile(variants), phrases, keys: targets.map((t) => keysOf([t.address, ...t.aliases])) }
+  compiled.set(targets, c)
+  return c
+}
+
+const overlaps = (a: Place, b: Place): boolean => a.block === b.block && a.from < b.to && b.from < a.to
+
+/**
+ * Pick the words to link to each page. The most relevant page chooses first, and takes its longest
+ * phrase the draft uses. `links` are the draft's own links, and `closed` the places no link can
+ * go, such as code.
+ */
+export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: DraftLink[] = [], options: SuggestOptions = {}, closed: Place[] = []): LinkSuggestions {
+  const { matcher, phrases, keys } = compileTargets(targets)
+  const own = keysOf(options.own ?? [])
+  const dismissed = keysOf(options.dismissed ?? [])
+
+  const linkedAt = new Map<string, DraftLink>()
+  for (const link of [...links].sort((a, b) => a.block - b.block || a.from - b.from)) {
+    const key = addressKey(link.address)
+    if (key !== null && !linkedAt.has(key)) linkedAt.set(key, link)
+  }
+
+  const uses = new Map<number, Use[]>()
+  for (const use of findUses(matcher, blocks)) {
+    const type = blocks[use.block]!.type
+    if (type === 'h1' || (!options.inHeadings && (type === 'h2' || type === 'h3'))) continue
+    const list = uses.get(use.term)
+    if (list) list.push(use)
+    else uses.set(use.term, [use])
+  }
+
+  const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
+  // The same words never lead to two pages, whether the writer linked them or we do.
+  const taken = new Set(links.map((l) => keyOf(textAt(l).text)))
+  const busy: Place[] = [...links, ...closed]
+
+  const suggestions: LinkSuggestion[] = []
+  targets.forEach((target, i) => {
+    const mine = [...keys[i]!]
+    if (mine.some((k) => own.has(k))) return
+    const about = { address: target.address, title: target.title, relevance: target.relevance, shared: target.shared }
+    // A link with no host names a page by its path.
+    const link = mine.flatMap((k) => [linkedAt.get(k), linkedAt.get(pathOf(k))]).filter((l) => l !== undefined).sort((a, b) => a.block - b.block || a.from - b.from)[0]
+    if (link) {
+      suggestions.push({ ...about, state: 'linked', anchor: textAt(link) })
+      return
+    }
+    if (mine.some((k) => dismissed.has(k))) {
+      suggestions.push({ ...about, state: 'dismissed' })
+      return
+    }
+    for (const [n, { index, key }] of phrases[i]!.entries()) {
+      if (taken.has(key)) continue
+      const use = uses.get(index)?.find((u) => !busy.some((b) => overlaps(u, b)))
+      if (!use) continue
+      const phrase = target.phrases[n]!
+      taken.add(key)
+      busy.push(use)
+      suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })
+      return
+    }
+    const wording = wordingOf(target, phrases[i]!, taken)
+    suggestions.push({ ...about, state: 'no_anchor', phrase: wording?.text ?? null, source: wording?.source ?? null })
+  })
+  return { scorer: SCORER_VERSION, suggestions }
+}
+
+/** Words to suggest writing: from the strongest source that names the page, where a match in the draft goes by length first. */
+function wordingOf(target: LinkTarget, keyed: { key: string }[], taken: Set<string>): LinkPhrase | undefined {
+  let best: LinkPhrase | undefined
+  target.phrases.forEach((p, n) => {
+    if (p.source === 'h2' || p.source === 'term') return
+    if (!taken.has(keyed[n]!.key) && (!best || LINK_SOURCES.indexOf(p.source) < LINK_SOURCES.indexOf(best.source))) best = p
+  })
+  return best
+}
+
+type Mark = { type?: string; attrs?: { href?: unknown } | null }
+
+/** Each block's links, and its code, which takes no link. */
+function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; closed: Place[] } {
+  const links: DraftLink[] = []
+  const closed: Place[] = []
+  blocks.forEach((b, block) => {
+    for (const run of b.runs) {
+      let node: PMNode = doc
+      let code = false
+      for (const i of run.path) {
+        node = node.content![i]!
+        if (node.type === 'codeBlock') code = true
+      }
+      const marks = (node as { marks?: Mark[] }).marks ?? []
+      const place = { block, from: run.at, to: run.at + run.length }
+      if (code || marks.some((m) => m.type === 'code')) closed.push(place)
+      const href = marks.find((m) => m.type === 'link')?.attrs?.href
+      if (typeof href !== 'string') continue
+      // Bold inside a link splits its text in two: still one link.
+      const last = links[links.length - 1]
+      if (last && last.block === block && last.to === place.from && last.address === href) last.to = place.to
+      else links.push({ ...place, address: href })
+    }
+  })
+  return { links, closed }
+}
+
+/** The same, from an editor document: its links are read from it, and each place is also given as text nodes. */
+export function suggestLinksFromDoc(targets: LinkTarget[], doc: PMNode, options: SuggestOptions = {}): LinkSuggestions {
+  const blocks = sourcedBlocksFromDoc(doc)
+  const { links, closed } = marksIn(doc, blocks)
+  const result = suggestLinks(targets, blocks, links, options, closed)
+  for (const s of result.suggestions) if ('anchor' in s) s.anchor.pieces = piecesOf(blocks[s.anchor.block]!, s.anchor)
+  return result
+}
