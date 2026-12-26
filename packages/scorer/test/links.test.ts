@@ -279,6 +279,10 @@ describe('the words a page can be linked by', () => {
     expect(suggest([page('/a', [from('title', 'slug')('Rye vs. spelt flour')])], p('Compare rye vs spelt flour.'))).toEqual([['/a', 'suggested', 'rye vs spelt flour']])
   })
 
+  it('never names a page from the middle of a size', () => {
+    expect(targetsOf([page('/a', [title('26 cm rye flour sieve')], ['cm rye flour sieve', 'rye sieve'])])[0]!.phrases.map((x) => x.text)).toEqual(['26 cm rye flour sieve', 'rye sieve'])
+  })
+
   it('never links a stock page name an ordinary sentence would say', () => {
     for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Before and After', 'New In', 'On Sale', 'What’s new', 'What’s On', 'Check In', 'Before You Go', 'What We Offer', 'Page 2', 'Step 1']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
   })
@@ -362,6 +366,21 @@ describe('which words to link', () => {
     const pages = [page('/rye', [title('Rye flour'), h2('Sourdough starter')]), page('/bread', [title('Rye flour bread')])]
     expect(suggest(pages, p('Rye flour bread keeps well. Most rye flour is dark.'))).toEqual([['/rye', 'suggested', 'rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
     expect(suggest(pages, p('Rye flour bread keeps well.'))).toEqual([['/rye', 'no_anchor', 'Rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
+  })
+
+  it('splits another page’s name only when nowhere else is free', () => {
+    const pages = [page('/', [title('Flour in Newtown'), h2('Sourdough starter')]), page('/rye', [title('Rye flour')])]
+    expect(suggest(pages, p('Buy rye flour in Newtown today. Any flour in Newtown will do.'))).toEqual([['/', 'suggested', 'flour in Newtown'], ['/rye', 'suggested', 'rye flour']])
+    expect(suggest(pages, p('Buy rye flour in Newtown today.'))).toEqual([['/', 'suggested', 'flour in Newtown'], ['/rye', 'no_anchor', 'Rye flour']])
+  })
+
+  it('does not let one page use up a place it could not take itself', () => {
+    const pages = [page('/a', [title('Rye flour rye flour bread'), h1('Rye flour bread'), search('rye flour')]), page('/bb', [title('Rye flour rolls'), search('rye flour')])]
+    const blocks = [p('Rye flour rolls here. Good rye flour rolls.')]
+    const links = [{ block: 0, from: 0, to: 15, address: 'https://other.example/' }]
+    const row = (list: SitePage[]) => rows(suggestLinks(targetsOf(list), blocks, links).suggestions).find((r) => r[0] === '/bb')
+    expect(row(pages)).toEqual(['/bb', 'suggested', 'rye flour'])
+    expect(row(pages)).toEqual(row(pages.slice(1)))
   })
 
   it('takes the first place a phrase is used', () => {

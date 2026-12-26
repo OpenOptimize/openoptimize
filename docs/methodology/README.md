@@ -764,6 +764,7 @@ the score uses.
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
   has to have it in capitals;
 - never a name made only of everyday words or a number in a series, such as "get started", "what's on", "what we do", "before and after" or "step 2", unless it is a term of the brief;
+- never one that starts with a unit, such as "cm cast iron skillet", which fits every size;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word (not "best", "cost" or "guide") with the first part of the page's title or H1, or its address, and no other page
   has it as a title, heading, search or address;
@@ -785,7 +786,8 @@ the score uses.
 2. of the same length, by source: title, H1, search, H2, address, distinctive term;
 3. then in the profile's order: headings as the page has them, searches and terms best first.
 
-Its link goes at the first free place the phrase is used.
+Its link goes at the first free place the phrase is used, leaving a place that would split another listed page's name ("plumber in Newcastle" in
+"emergency plumber in Newcastle") until no other is free.
 
 Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
 "2,500 litre tank") or an address typed as text, never either side of a dash, never part of a longer phrase that is another

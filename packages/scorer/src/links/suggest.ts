@@ -137,8 +137,12 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       else named.set(use.block, [place])
     }
   }
+  const within = (a: Place, b: Place): boolean => b.from <= a.from && a.to <= b.to
   const insideName = (use: Use, target: number): boolean =>
-    named.get(use.block)?.some((n) => n.target !== target && n.from <= use.from && use.to <= n.to && n.to - n.from > use.to - use.from) ?? false
+    named.get(use.block)?.some((n) => n.target !== target && within(use, n) && !within(n, use)) ?? false
+  // "Plumber in Newcastle" in "emergency plumber in Newcastle" splits another page's name: taken only when nowhere else is free.
+  const splitsName = (use: Use, target: number): boolean =>
+    named.get(use.block)?.some((n) => n.target !== target && overlaps(use, n) && !within(use, n) && !within(n, use)) ?? false
   // The same words never lead to two pages, whether the writer linked them or we do.
   // "Our gutter guards" uses up "gutter guards".
   // A link to a place in the draft itself, as a contents list has, leads to no page.
@@ -174,11 +178,18 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     for (const [n, { index, key }] of phrases[i]!.entries()) {
       if (taken.has(key) || full.has(target.phrases[n]!.text)) continue
       const phrase = target.phrases[n]!
-      const use = usesOf(index, phrase.text).find((u) => !insideName(u, i) && !busy.get(u.block)?.some((b) => overlaps(u, b)))
-      if (!use) {
-        full.add(phrase.text)
-        continue
+      let use: Use | undefined
+      let free = false
+      for (const u of usesOf(index, phrase.text)) {
+        if (busy.get(u.block)?.some((b) => overlaps(u, b))) continue
+        free = true
+        if (insideName(u, i)) continue
+        const splits = splitsName(u, i)
+        if (!use || !splits) use = u
+        if (!splits) break
       }
+      if (!free) full.add(phrase.text)
+      if (!use) continue
       taken.add(key)
       fill(use)
       suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })

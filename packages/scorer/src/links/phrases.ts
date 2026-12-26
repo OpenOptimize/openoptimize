@@ -175,3 +175,7 @@ const EVERYDAY = new Set(
 /** Whether a phrase, by its key, says nothing about its page: everyday words alone, or a number in a series. */
 export const isStock = (key: string): boolean =>
   key.split(' ').every((t) => EDGE.has(t) || GENERIC.has(t) || EVERYDAY.has(t)) || /^(page|part|step|day|week|chapter|lesson|episode) \d+$/.test(key)
+
+const UNITS = new Set(tokenize('mm cm m km inch inches foot feet ft mg g kg ml l litre liter kw kwh watt volt amp mb gb tb'))
+/** Whether a phrase, by its key, starts in the middle of a size: "cm cast iron skillet" fits every size of skillet. */
+export const startsInSize = (key: string): boolean => UNITS.has(key.split(' ')[0]!)

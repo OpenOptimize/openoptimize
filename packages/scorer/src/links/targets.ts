@@ -5,7 +5,7 @@ import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
 import { addressKey, hostName, isHome, keysOf } from './address.ts'
-import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, wordsOf, type Core, type Part } from './phrases.ts'
+import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
 export const LINK_SOURCES = ['title', 'h1', 'search', 'h2', 'slug', 'term'] as const
@@ -324,7 +324,7 @@ function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhras
   const home = isHome(addressKey(named.page.address) ?? named.page.address)
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {
-    if (isStock(key) && !topics.has(key)) return false
+    if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
     // "Emergency plumber" belongs to the page called just that, before "Emergency plumber - Bondi".
     if (owners.exact.has(key) && !whole.some((t) => t.name === key)) return false
     if (others(key, owners.starts, whole)) return false
