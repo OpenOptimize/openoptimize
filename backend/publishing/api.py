@@ -97,6 +97,8 @@ class StartOut(Schema):
     site_title: str
     # Send the person here to approve it in WordPress. Null: they paste a password instead.
     authorise_url: str | None
+    # The site has an approval screen, but WordPress won't send a password to this install's address.
+    approval_needs_https: bool
     # Where they make one by hand.
     profile_url: str
 
@@ -188,11 +190,13 @@ def start(request: HttpRequest, payload: StartIn):
         # Before WordPress makes a password nobody will use. Checked again when it is saved.
         raise HttpError(400, connect.PROBLEMS["already"])
     state = connect.remember(request, workspace, site_id, name, found, row.id if row else None)
+    authorise_url = connect.authorise_url(request, found, state)
     return {
         "state": state,
         "address": found.address,
         "site_title": found.title,
-        "authorise_url": connect.authorise_url(request, found, state),
+        "authorise_url": authorise_url,
+        "approval_needs_https": found.authorise is not None and authorise_url is None,
         "profile_url": f"{found.address.rstrip('/')}/wp-admin/profile.php#application-passwords-section",
     }
 

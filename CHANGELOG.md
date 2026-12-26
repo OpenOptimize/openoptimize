@@ -23,9 +23,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
-  sent, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
+  sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
   62 saved ranking pages the move was 1.5 points typically and 6 at most. Without a key nothing
   changes. See decision 0078.
+- **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
+  the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
+  brief to drop them. See decision 0077.
 - **Terms are weighed by TF-IDF** (builder 0.15.0). A term's weight now comes from how often
   the ranking pages use it, against how rare it is in everyday English, instead of a mix of
   four signals. **Why this term** shows both figures. Existing briefs keep their weights until

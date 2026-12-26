@@ -290,6 +290,8 @@ export class MockApi {
   publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
+  /** Whether it has one that this install's own address can't use. */
+  approvalNeedsHttps = false
   /** The workspace's score split, as Settings → Scoring saves it. */
   split = { ...split }
 
@@ -608,7 +610,7 @@ export class MockApi {
       if (/^\/publishing\/connections\/[^/]+\/terms$/.test(path)) return json({ id: 99, name: String(body?.name) }, 201)
       if (path === '/publishing/start') {
         if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
-        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
+        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, approval_needs_https: this.approvalNeedsHttps, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
       }
       if (path === '/publishing/finish') {
         this.connections.push(connection())

@@ -68,7 +68,7 @@ function Choose({ asks, live, starts, going, ready, barred, busy, onSend, onCanc
           <p className="text-muted-foreground">
             {asks.keeps_versions
               ? 'If you overwrite it, WordPress keeps the text there now among the post’s revisions.'
-              : 'This site keeps no old versions, so what is there now would be lost if you overwrite it.'}
+              : 'WordPress has no old version of this post, so what is there now would be lost if you overwrite it.'}
           </p>
         )}
         {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}

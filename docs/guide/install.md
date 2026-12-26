@@ -50,7 +50,7 @@ Keep `.env` private and never commit it. Without the DataForSEO keys the
 This is optional. With a Google key, OpenOptimize sends the main text of each
 ranking page to Google's Natural Language service when it builds an English
 brief. Useful words Google recognises are added to the brief's terms. Your
-draft is never sent.
+draft is never sent to this service.
 
 1. In [Google Cloud](https://console.cloud.google.com/), choose or make a
    project with billing on, and turn on the **Cloud Natural Language API**.
