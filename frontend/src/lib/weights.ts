@@ -1,4 +1,4 @@
-import type { Weights } from '@openoptimize/scorer'
+import { AI_WEIGHTS, type AiWeights, type Weights } from '@openoptimize/scorer'
 import type { ScoreSplit } from './types'
 
 export const DEFAULT_SPLIT: ScoreSplit = { coverage: 65, usage: 10, structure: 25 }
@@ -23,6 +23,15 @@ export const SCORE_PARTS = [
     text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use. In briefs built since version 0.6, also the keyword in the SEO title and meta description, and the length of each.',
   },
 ] as const
+
+/** The AI search score's parts (decision 0074). It has its own split and never changes the content score. */
+export const AI_PARTS = [
+  { id: 'coverage', name: 'Coverage', shade: 1, text: 'How much of what AI answers say the draft covers. A fact that answers the question counts three times.' },
+  { id: 'opening', name: 'Answer up front', shade: 0.6, text: 'Whether the first 100 words answer the question, give something specific and skip the warm-up.' },
+  { id: 'quotable', name: 'Clear and quotable', shade: 0.32, text: 'Whether the draft is easier to read and quote: headings that say what the section covers, sections of 300 words or fewer, and sentences that make sense on their own.' },
+] as const
+
+export const DEFAULT_AI_SPLIT: AiWeights = AI_WEIGHTS
 
 export type PartId = (typeof SCORE_PARTS)[number]['id']
 

@@ -21,7 +21,7 @@ const result = score(brief, blocksFromDoc(editor.getJSON()))
 result.score // 0 to 100
 ```
 
-AI search advice is a separate result with no number, never part of the score:
+The tips shown under the AI search score are a separate result with no number:
 
 ```ts
 import { readinessFromDoc } from '@openoptimize/scorer'

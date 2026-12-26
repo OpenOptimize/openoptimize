@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { blocksFromDoc, credit, K, readiness, readinessFromDoc, score, type PMNode } from '@openoptimize/scorer'
+import { aiScore, blocksFromDoc, credit, K, readiness, score, type PMNode } from '@openoptimize/scorer'
 import { Head } from '@/components/Head'
 import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import { useCan, useSession } from '@/lib/session'
 import type { BriefFull, BriefPage, ScoreSplit, WorkspaceSettings } from '@/lib/types'
+import { aiInputOf, choicesOf } from '@/lib/ai-score'
 import { useLoad } from '@/lib/useLoad'
-import { DEFAULT_SPLIT, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights } from '@/lib/weights'
+import { AI_PARTS, DEFAULT_AI_SPLIT, DEFAULT_SPLIT, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights } from '@/lib/weights'
 
 const parts = SCORE_PARTS
 
@@ -16,7 +17,7 @@ const facts = [
   ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
   ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, blends how many pages use it, how specific it is to the topic, whether pages put it in headings and how close it is to the keyword.'],
   ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length so one stuffed page cannot skew a range.'],
-  ['What is never used', 'No language model, no randomness and no clock. The same brief and the same draft always give the same score, in the browser and on the server.'],
+  ['What is never used', 'No language model, no randomness and no clock in the content score. The same brief and the same draft always give the same score, in the browser and on the server.'],
 ] as const
 
 /**
@@ -43,6 +44,7 @@ export function HowScoresWork() {
 
   // The checks as they read for any draft, so the recipe shows before a brief is built.
   const aiChecks = readiness({ checks: [] }, []).checks
+  const aiSplit = settings?.ai_score_split ?? DEFAULT_AI_SPLIT
   const sample = 4
 
   return (
@@ -90,8 +92,20 @@ export function HowScoresWork() {
             <p className="mt-2 break-words font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
           </div>
 
-          <h2 className="mt-8 font-semibold">AI search advice</h2>
-          <p className="mt-1 text-muted-foreground">Plain checks on how easy a draft is to quote in an AI answer. Advice only: they give no number and never change the score.</p>
+          <h2 className="mt-8 font-semibold">AI search score</h2>
+          <p className="mt-1 text-muted-foreground">A second score out of 100, kept apart from the one above. It says how much of what AI answers say is in the draft, and how easy the draft is to read and quote. It does not promise a ranking or a citation.</p>
+          <div className="box mt-3 divide-y">
+            {AI_PARTS.map((p) => (
+              <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:px-3.5">
+                <div className="min-w-0 flex-1"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
+                <div className="font-semibold tabular-nums">{pending ? '–' : `${aiSplit[p.id]}%`}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[12.5px] text-muted-foreground">When someone presses Check, a small language model ticks the facts the draft covers. It never gives a number: fixed rules turn the ticks into points, and the writer can change any tick. The other two parts are fixed rules, and follow the draft as it is written.</p>
+
+          <h2 className="mt-8 font-semibold">AI search tips</h2>
+          <p className="mt-1 text-muted-foreground">Good practice shown under the AI search score. They earn no points.</p>
           <div className="box mt-3 divide-y">
             {aiChecks.map((c) => (
               <div key={c.id} className="flex items-start gap-4 px-4 py-3.5 max-sm:px-3.5">
@@ -146,10 +160,11 @@ function WorkedExample({ id, workspace }: { id: string; workspace: ScoreSplit | 
     if (!example?.data) return null
     return score(example.data, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
   }, [example])
-  // Worked out on its own, from the same draft: the split never touches it.
-  const aiReady = useMemo(() => {
+  // Worked out on its own, from the same draft and its last check: neither score touches the other.
+  const ai = useMemo(() => {
     if (!example?.data) return null
-    return readinessFromDoc(example.data, example.draft.doc as PMNode, { title: example.draft.seo_title, description: example.draft.description })
+    const { facts_ticked, facts_missing, ai_check, doc } = example.draft
+    return aiScore(aiInputOf(example.data, ai_check ?? null, choicesOf(facts_ticked, facts_missing), example.ai_weights), blocksFromDoc(doc as PMNode))
   }, [example])
   const briefSplit = result ? splitFromWeights(result.weights) : null
   const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, of: briefSplit?.[p.id] ?? 0, points: (result?.[p.id] ?? 0) * (result?.weights[p.id] ?? 0) * 100 }))
@@ -179,13 +194,22 @@ function WorkedExample({ id, workspace }: { id: string; workspace: ScoreSplit | 
         <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
         <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)`, visibility: example ? undefined : 'hidden' }} />
       </div>
-      {aiReady && (
-        <div className="mt-5 border-t pt-4">
-          <div className="font-semibold">AI search advice</div>
-          <ul className="ev-checks">
-            {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span>{c.pass ? 'Done' : 'To do'}</span></li>)}
-          </ul>
-        </div>
+      {ai && (
+        <table className="mt-5 w-full border-t tabular-nums" aria-label="AI search score">
+          <tbody>
+            {AI_PARTS.map((p) => (
+              <tr key={p.id} className="h-9">
+                <td>{p.name}</td>
+                <td className="whitespace-nowrap text-right text-muted-foreground">{ai.score === null ? '–' : `${Number(((ai[p.id] ?? 0) * 100).toFixed(1))}% of ${ai.weights[p.id]}`}</td>
+                <td className="w-16 whitespace-nowrap text-right font-semibold">{ai.score === null ? '–' : ((ai[p.id] ?? 0) * ai.weights[p.id]).toFixed(1)}</td>
+              </tr>
+            ))}
+            <tr className="h-12 border-t">
+              <td className="font-semibold" colSpan={2}>AI search score</td>
+              <td className="whitespace-nowrap text-right text-[22px] font-bold tracking-[-0.03em]">{ai.score ?? '–'}</td>
+            </tr>
+          </tbody>
+        </table>
       )}
       <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here; points use the exact figures. Writers see the same working when they click a score in the editor.</p>
     </>

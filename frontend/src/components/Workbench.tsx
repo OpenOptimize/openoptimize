@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Brief, PageMeta } from '@openoptimize/scorer'
+import type { AiWeights, Brief, PageMeta } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { useBlocker } from 'react-router'
@@ -13,7 +13,7 @@ import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode 
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
-import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
+import type { AiPage, DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
 import { WORKSPACE_MOVED } from '@/lib/api'
@@ -26,7 +26,8 @@ import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
 import { useSend } from '@/lib/sending'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
-import { useFactTicks, type TickFact } from './Facts'
+import { useAiCheck, useFactChoices, type ChooseFacts } from './AiScore'
+import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
@@ -132,7 +133,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, chooseFacts, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -155,8 +156,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   edit?: TermsControl
   /** Instructions for the writer, shown beside the draft. Never scored, never exported. */
   writerBrief?: WriterBriefControl
-  /** Saves a tick on one of the brief's AI answer facts. Left out where the ticks can only be seen. */
-  tickFact?: TickFact
+  /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
+  chooseFacts?: ChooseFacts
+  /** The AI search score's split and the ranking pages' parts. `checks` is the brief's id where this person can start a check. */
+  ai: { weights: AiWeights; pages: AiPage[] | null; checks?: string }
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
   done?: DoneControl
   /** The brief's WordPress section: set for people who may see it. `manages` is whether they can connect a site. */
@@ -320,7 +323,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const onProps = (next: Properties) => { current.current.props = next; setProps(next); doneNow.current.edited(); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
-  const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
+  const factChoices = useFactChoices(choicesOf(draft.facts_ticked, draft.facts_missing), canEdit ? chooseFacts : undefined, choicesOf)
+  const aiCheck = useAiCheck(draft.ai_check ?? null, ai.pages, canEdit ? ai.checks : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
+  const aiInput = useMemo(() => aiInputOf(brief, aiCheck.check, factChoices.choices, ai.weights), [brief, aiCheck.check, factChoices.choices, ai.weights])
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
   // The writer's brief as last typed, to keep in the browser if this tab has to stop.
   const writerLatest = useRef<JSONContent | null>(null)
@@ -437,7 +442,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       if (!stale) editor.setEditable(canEdit, false)
     }
   }
-  const scored = useScore(brief, doc, meta)
+  const scored = useScore(brief, doc, meta, aiInput)
   const result = scored?.result ?? null
   const conflict = autosave.state === 'conflict'
   const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved', autosave.reason)
@@ -717,7 +722,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
               </PropertiesPane>
             : <>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
-          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} facts={{ ...factTicks, canRebuild: Boolean(pages) }} />
+          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
+            score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: ai.weights,
+            stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
+            progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,
+            choose: factChoices.choose, choiceError: factChoices.error, canRebuild: Boolean(pages),
+          }} />
             </>}
         </aside>
       )}

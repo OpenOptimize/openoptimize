@@ -1,6 +1,5 @@
 // The facts AI answers repeat for a brief's keyword (decision 0043), read from the brief as
-// built, and the writer's own ticks on them (decision 0049). Nothing here matches a fact
-// against the draft, and nothing here is scored.
+// built, to say where they came from. The AI search score reads them for itself.
 import type { Brief } from '@openoptimize/scorer'
 
 export type Fact = { id: string; text: string; sources: string[]; answers: number }
@@ -56,11 +55,4 @@ export function missingNote(engines: string[]): string {
   const names = engines.map(engineName)
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `${list} gave no usable answer when this brief was built, so no facts come from ${names.length === 1 ? 'it' : 'them'}.`
-}
-
-/** "4 of 6 ticked". A count of the writer's own ticks: never a score, and never called one. */
-export function tickedSummary(facts: Fact[], ticked: string[]): string {
-  if (facts.length === 0) return 'None for this brief'
-  const on = new Set(ticked)
-  return `${facts.filter((f) => on.has(f.text)).length} of ${facts.length} ticked`
 }

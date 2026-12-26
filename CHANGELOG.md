@@ -14,6 +14,16 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **AI search score.** A second score out of 100 in the brief panel, separate from the content score:
+  70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
+  being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
+  fixed rules turn the ticks into the number, and you can change any tick. The first check on a brief
+  costs about 4 US cents and later ones about 1. **Lines of the draft go to Google's Gemini through your
+  DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
+  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
+  kept. It can also be read through the API and by AI agents. See decisions 0074, 0076 and 0077.
+- Offers a chatbot makes to its reader are left out of the facts from AI answers (builder 0.16.0).
+- Scorer 0.7.0 adds the AI search score. Content scores do not change.
 - **About twice as many facts from AI answers** (builder 0.14.0). ChatGPT and Gemini are each
   asked the main keyword 6 times instead of 3. On ten test keywords a brief went from about
   12 facts to about 27, and the shortest list from about 6 to 14. A brief's AI answers cost

@@ -16,6 +16,8 @@ const ownerDefault: WorkspaceSettings = {
   can_manage: true,
   score_split: { coverage: 65, usage: 10, structure: 25 },
   default_score_split: { coverage: 65, usage: 10, structure: 25 },
+  ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
+  default_ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
 }
 
 async function render(data: WorkspaceSettings, at = '/settings/scoring') {
@@ -102,6 +104,8 @@ it('shows the split without controls if the server says it cannot be changed', a
     can_manage: false,
     score_split: { coverage: 85, usage: 15, structure: 0 },
     default_score_split: { coverage: 65, usage: 10, structure: 25 },
+    ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
+    default_ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
   })
   try {
     const text = host.textContent ?? ''
