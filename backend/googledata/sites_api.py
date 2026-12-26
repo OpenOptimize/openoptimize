@@ -18,7 +18,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace
 from sites.models import Site
 
-from . import connections, joining, pages, properties, upkeep
+from . import connections, figures, joining, pages, properties, upkeep
 
 router = Router(auth=django_auth)
 
@@ -63,6 +63,11 @@ class PartOut(Schema):
     why: Literal["", "refused", "no-answer"]
 
 
+class ProvisionalOut(Schema):
+    first: date
+    last: date
+
+
 class PropertyOut(Schema):
     id: UUID
     level: str
@@ -90,6 +95,8 @@ class PropertyOut(Schema):
     first: date | None
     last: date | None
     capped: int
+    # The newest days, with figures Google can still change. In none of the counts above.
+    provisional: ProvisionalOut | None
 
 
 class AutomaticIn(Schema):
@@ -113,6 +120,8 @@ class SearchConsoleOut(Schema):
     connected: bool
     # Whether new figures are still to be joined to pages.
     joining: bool
+    # Whether provisional figures are about to be read.
+    refreshing: bool
     properties: list[PropertyOut]
 
 
@@ -164,11 +173,13 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     held = properties.stored(workspace, [p.id for p in rows])
     parts = properties.parts(workspace, [p.id for p in rows])
     switches = upkeep.switches(workspace, [p.id for p in rows])
+    early = figures.provisional_span(workspace, [p.id for p in rows])
     users = properties.user_counts(workspace, [p.id for p in rows])
     empty = {"n": 0, "first": None, "last": None, "capped": 0}
     return {
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
         "joining": properties.joining(workspace),
+        "refreshing": properties.refreshing(workspace, [p.id for p in rows]),
         "properties": [
             {
                 "id": p.id,
@@ -191,6 +202,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
                 "first": h["first"],
                 "last": h["last"],
                 "capped": h["capped"],
+                "provisional": early.get(p.id),
             }
             for p in rows
         ],

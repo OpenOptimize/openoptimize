@@ -140,6 +140,11 @@ function PropertyRow({ property: p, busy, onAutomatic }: { property: SearchPrope
         {p.first && p.last ? `${days(p.days)} of figures, ${day(p.first)} to ${day(p.last)}` : 'No figures yet'}
         {p.imported_at && ` · last imported on ${on(p.imported_at)}`}
       </p>
+      {p.provisional && (
+        <p className="text-[12.5px] text-muted-foreground">
+          {p.provisional.first === p.provisional.last ? `${day(p.provisional.first)} is` : `${day(p.provisional.first)} to ${day(p.provisional.last)} are`} provisional: Google can still change those figures, so nothing counts them yet.
+        </p>
+      )}
       {now && <p className="text-[12.5px] text-muted-foreground" aria-live="polite">{now}</p>}
       {p.status === 'failed' && <p className="text-[12.5px] text-(--over-fg)">{p.error}</p>}
       {p.capped > 0 && (
@@ -232,7 +237,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
 
 /** Whether figures are coming in, or still to be matched to pages. */
 function isWorking(state: State): boolean {
-  return state.joining || state.properties.some((p) => BUSY.has(p.status))
+  return state.joining || state.refreshing || state.properties.some((p) => BUSY.has(p.status))
 }
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: (working: boolean) => void }) {

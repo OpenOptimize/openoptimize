@@ -54,6 +54,8 @@ class FakeConsole(FakeGoogle):
         self.more: dict[tuple, dict[date, list[tuple]]] = {}
         self.asked: list[tuple[str, dict]] = []
         self.on_query = lambda body: None
+        # The last day whose figures are final. Later ones are only for a reader that asks for all.
+        self.final_until = date.today()
 
     def add(self, site_url: str, days: dict, level: str = "siteOwner") -> None:
         self.sites.append({"siteUrl": site_url, "permissionLevel": level})
@@ -73,12 +75,15 @@ class FakeConsole(FakeGoogle):
         refused = self.on_query(body)
         if refused is not None:
             return refused
-        assert body["dataState"] == "final"
+        fresh = body["dataState"] == "all"
+        assert fresh or body["dataState"] == "final"
         ai = body.get("scope") == "generativeAi"
         if refuses(body["type"], ai, body):
             return error("invalidParameter", 400)
         web = (body["type"], ai) == ("web", False)
         days = self.rows[site_url] if web else self.more.get((site_url, body["type"], ai), {})
+        if not fresh:
+            days = {d: rows for d, rows in days.items() if d <= self.final_until}
         dims = body["dimensions"]
         only = [f["expression"] for g in body.get("dimensionFilterGroups", []) for f in g["filters"]]
         assert dims == ["date"] or body["startDate"] == body["endDate"]
@@ -112,7 +117,11 @@ class FakeConsole(FakeGoogle):
         ]
         start = body["startRow"]
         found = rows[start : start + body["rowLimit"]]
-        return httpx.Response(200, json={"rows": found} if found else {})
+        said: dict = {"rows": found} if found else {}
+        # Google names it only by date, and only when the range has such a day.
+        if fresh and dims == ["date"] and any(d > self.final_until + timedelta(days=1) for d in days):
+            said["metadata"] = {"first_incomplete_date": str(self.final_until + timedelta(days=2))}
+        return httpx.Response(200, json=said)
 
 
 def refuses(type_: str, ai: bool, body: dict) -> bool:

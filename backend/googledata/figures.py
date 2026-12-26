@@ -14,7 +14,8 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import Max, Min, Q, QuerySet
+from django.utils import timezone
 
 from sites.models import SiteScope
 
@@ -29,6 +30,8 @@ from .models import (
     Property,
     PropertyDay,
     PropertyTotal,
+    ProvisionalDay,
+    ProvisionalPage,
     QueryDay,
     QueryDeviceDay,
     SearchAddress,
@@ -38,7 +41,7 @@ from .models import (
     SourceFigures,
     SourceQueryDay,
 )
-from .properties import domain_of, in_use, narrowness, of_site
+from .properties import STALE, domain_of, in_use, narrowness, of_site
 
 
 def _within(scope: SiteScope, at: str) -> Q:
@@ -284,6 +287,113 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
             named = property_totals(own, workspace, prop.id, source)
             return SiteFigures(Counted.PROPERTY, named.filter(day__in=have))
     return SiteFigures(Counted.PAGE, rows)
+
+
+# --- days Google hasn't finished with (docs/decisions/0085) ---------------------------------
+
+
+@dataclass(frozen=True)
+class ProvisionalFigures:
+    """Figures that can still change, for a reader that asks for them. Whatever shows them says
+    which days they are. Nothing else here ever includes one."""
+
+    counted: Counted
+    # By day, and by page when counted by page.
+    rows: QuerySet
+    days: list[date]
+    # Those of them Google is still counting. The others are only yet to be made final.
+    changing: list[date]
+    # Those that may lack pages, as Google had more than it gives, when counted by page.
+    capped: list[date]
+
+
+def provisional_totals(workspace, property_id: UUID, source: Source) -> ProvisionalFigures:
+    """A property's own total for each day after its last final one."""
+    rows = _early(ProvisionalDay, workspace, source).filter(property_id=property_id)
+    return _provisional(workspace, Counted.PROPERTY, rows, [property_id], source)
+
+
+def provisional_span(workspace, property_ids: list[UUID]) -> dict[UUID, dict]:
+    """From when to when each property's web search is provisional, for those that have any."""
+    rows = _early(ProvisionalDay, workspace, Source.WEB).filter(property_id__in=property_ids)
+    spans = rows.values("property_id").annotate(first=Min("day"), last=Max("day"))
+    return {row["property_id"]: {"first": row["first"], "last": row["last"]} for row in spans}
+
+
+def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigures:
+    """A site's figures for those days, all counted in one way, chosen as `site_figures` does. An
+    address's day is never here while any of the site's properties has it final."""
+    properties = of_site(workspace, site_id)
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    ids = [p.id for p in properties]
+    early: dict[UUID, set[date]] = {i: set() for i in ids}
+    final: dict[UUID, set[date]] = {i: set() for i in ids}
+    kept = _early(ProvisionalPage, workspace, source).filter(property_id__in=ids)
+    for property_id, day in kept.values_list("property_id", "day").distinct():
+        early[property_id].add(day)
+    held = (
+        _days(PageDay, workspace, None) if source == Source.WEB else _days(PageDeviceDay, workspace, source)
+    )
+    asked = {day for days in early.values() for day in days}
+    # A day can have a total and no pages.
+    asked |= set(
+        _early(ProvisionalDay, workspace, source).filter(property_id__in=ids).values_list("day", flat=True)
+    )
+    # Its own total comes in before its pages do, and `site_figures` can count by that alone.
+    totals = SearchPart.objects.in_workspace(workspace).filter(source=source, kind=Kind.TOTAL)
+    for found in (held, totals):
+        days = found.filter(property_id__in=ids, day__in=asked)
+        for property_id, day in days.values_list("property_id", "day"):
+            final[property_id].add(day)
+    counted = Q(pk__in=[])
+    for prop in properties:
+        mine = Q(property_id=prop.id, day__in=early[prop.id] - final[prop.id])
+        for other in properties:
+            if other.id == prop.id:
+                continue
+            taken = set(final[other.id])
+            if narrowness(other.site_url) > narrowness(prop.site_url):
+                taken |= early[other.id]
+            if taken and (_overlap(other.site_url, prop.site_url) or _overlap(prop.site_url, other.site_url)):
+                mine &= ~(_held_by(other.site_url) & Q(day__in=taken))
+        counted |= mine
+    pages = kept.filter(counted & Q(address__workspace=workspace)).filter(in_scopes(scopes))
+    shown = set(pages.values_list("day", flat=True).distinct())
+    for prop in properties:
+        if not _same_folder(prop.site_url, scopes):
+            continue
+        own = provisional_totals(workspace, prop.id, source)
+        # Another of its properties can have one of the days final before this one does.
+        settled = {
+            d
+            for p in properties
+            if _overlap(prop.site_url, p.site_url) or _overlap(p.site_url, prop.site_url)
+            for d in final[p.id]
+        }
+        if settled & set(own.days):
+            continue
+        if own.days and shown <= set(own.days) and not pages.exclude(_held_by(prop.site_url)).exists():
+            return own
+    return _provisional(workspace, Counted.PAGE, pages, ids, source)
+
+
+def _early(model: type[ProvisionalDay] | type[ProvisionalPage], workspace, source: Source) -> QuerySet:
+    recent = timezone.now() - STALE
+    rows = model.objects.in_workspace(workspace).filter(source=source, read__gte=recent)
+    return rows.filter(property__workspace=workspace)
+
+
+def _provisional(
+    workspace, counted: Counted, rows: QuerySet, ids: list, source: Source
+) -> ProvisionalFigures:
+    days = sorted(set(rows.values_list("day", flat=True).distinct()))
+    about = _early(ProvisionalDay, workspace, source).filter(property_id__in=ids, day__in=days)
+    # Only of the copies these figures are from.
+    used = set(rows.values_list("property_id", "day").distinct())
+    changing = {row.day for row in about if row.changing and (row.property_id, row.day) in used}
+    # Of any of them: one with no page here may have had some among those Google left out.
+    capped = {row.day for row in about if row.capped and counted == Counted.PAGE}
+    return ProvisionalFigures(counted, rows, days, sorted(changing), sorted(capped))
 
 
 def _same_folder(site_url: str, scopes: list[SiteScope]) -> bool:

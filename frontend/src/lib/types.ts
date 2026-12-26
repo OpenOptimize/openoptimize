@@ -102,12 +102,14 @@ export type SearchProperty = {
   first: string | null
   last: string | null
   capped: number
+  /** The newest days of web search, which Google can still change (decision 0085). In none of the counts above. */
+  provisional: { first: string; last: string } | null
 }
 /** What is keeping figures from coming in for one of a site's properties. */
 export type SearchWarning = { site_id: string; site_url: string; message: string; imported_at: string | null; under_way: boolean
   next_due: string | null }
-/** `joining`: new figures are still to be matched to pages. */
-export type SiteSearchConsole = { connected: boolean; joining: boolean; properties: SearchProperty[] }
+/** `joining`: new figures are still to be matched to pages. `refreshing`: provisional ones are about to come. */
+export type SiteSearchConsole = { connected: boolean; joining: boolean; refreshing: boolean; properties: SearchProperty[] }
 /** A site's clicks and impressions over the last 28 days held, nothing before a first import (decision 0072). */
 export type SearchFigures = { first: string | null; last: string | null; clicks: number; impressions: number }
 export type UnmatchedAddresses = {

@@ -551,7 +551,7 @@ export class MockApi {
       if (method === 'PUT') {
         const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
-          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
+          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, provisional: null,
         })
       }
       if (tail === '/import') rows.forEach((r) => { Object.assign(r, { status: 'queued', by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z' }) })
@@ -560,7 +560,7 @@ export class MockApi {
         rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)

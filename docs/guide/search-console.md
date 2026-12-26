@@ -53,6 +53,12 @@ When it asks for a pause, the import waits and carries on by itself.
 The window says which days you have. Google's final figures usually run two or three
 days behind, and sometimes longer.
 
+The days since are **provisional**. Google gives early figures for them, for the property and
+its pages but not its searches, and can still change them. The window says which dates those
+are. They are fetched again after each import and replaced once Google's final figures are in.
+No total, ranking or page figure counts them, and a workspace export leaves them out. If
+imports stop, they are deleted after two days.
+
 ### New days, from then on
 
 Once you have started a first import, new days come in by themselves. OpenOptimize asks
