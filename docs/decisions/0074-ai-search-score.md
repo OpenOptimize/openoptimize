@@ -48,7 +48,8 @@ Workspace owners and admins can change the split, as they can for the content sc
   because it starts with no text. The scorer is given the points, the labels and the writer's choices, not the AI answers.
 - A contradicted fact earns nothing and shows "check this". No points come off.
 - When three or more facts of five words or more are pasted word for word from the list, none of the pasted ones
-  count. Every other fact then needs a sentence of its own: one the model points at that is not from the list.
+  count. Every other fact then needs a sentence of its own: one the model points at that is not from the list. The writer can still
+  mark such a fact covered themselves.
 
 ### Answer up front, 20
 

@@ -1,6 +1,6 @@
 // The brief's AI answer facts made ready to score: which say the same thing, and which answer the
 // question (docs/decisions/0074, "Coverage"). Counting only: no model has a say in what a fact is worth.
-import { contentStems, fold, quantities, splitSentences } from './words.ts'
+import { contentStems, fold, quantities, seen, splitSentences } from './words.ts'
 
 /** A fact as the brief keeps it. `samples` names the answers that gave it. */
 export type AiFact = { text: string; samples: string[] }
@@ -51,7 +51,9 @@ export function asks(keyword: string): Asks {
 
 const TIME_UNIT = /^(secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|nights?|weeks?|months?|years?|yrs?)$/
 /** How far on a unit can be from its number: "2 to 3 business days". */
-const UNIT_WITHIN = 4
+const UNIT_WITHIN = 3
+/** After one of these, the unit is no longer the number's: "three countries this year". */
+const NOT_ITS_UNIT = new Set(['.', 'per', 'a', 'time', 'times', 'this', 'last', 'next', 'each', 'every', 'the', 'in', 'on', 'of', 'for', 'at', 'by', 'from', 'with'])
 
 /** A number, in digits or words, and its unit of time a few words on. "Twice a day" says how often, not how long. */
 function holdsTime(line: string): boolean {
@@ -60,7 +62,8 @@ function holdsTime(line: string): boolean {
     if (!/^\d/.test(w)) return false
     for (let k = i + 1; k <= i + UNIT_WITHIN && k < words.length; k++) {
       const next = words[k]!
-      if (next === '.' || next === 'per' || next === 'a' || next === 'time' || next === 'times') return false
+      if (NOT_ITS_UNIT.has(next)) return false
+      if (next === 'h') return k === i + 1
       // "3 pans in the second drawer" is a place in a row.
       if (TIME_UNIT.test(next) && (next !== 'second' || k === i + 1)) return true
     }
@@ -117,7 +120,10 @@ export const COPIED = 3
 /** A shorter fact can stand in a draft by chance. */
 const COPIED_WORDS = 5
 
-const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+const plain = (s: string) => ` ${seen(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+
+/** A list's own number or letter, as in "4) ". */
+const MARKER = /^\s*\(?(?:\d{1,3}|[a-z])[.)]\s+/i
 
 export type Pasted = {
   /** Whether a fact's whole wording stands in the draft, with enough others for it to be a pasted list. */
@@ -147,7 +153,7 @@ export function pastedIn(text: string, points: AiPoint[]): Pasted {
     if (!words.trim()) continue
     const here = taken.subarray(at, at + words.length - 1).reduce((n, x) => n + x, 0)
     // A short fact cannot turn the guard on, but once it is on it is still a line of the list.
-    if (whole.has(words) || 2 * here >= words.length || found.some((x) => words.includes(x.words))) lines.add(s)
+    if (whole.has(words) || whole.has(plain(s.replace(MARKER, ''))) || 2 * here >= words.length || found.some((x) => words.includes(x.words))) lines.add(s)
     at += words.length - 1
   }
   return { fact: (t) => facts.has(t), line: (s) => lines.has(s), any: true }
