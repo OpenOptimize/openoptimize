@@ -95,7 +95,7 @@ def switches(workspace, property_ids) -> dict[UUID, Schedule]:
 def warnings(workspace: Workspace, found: list[Property]) -> dict[UUID, str]:
     """What is keeping figures from coming in for each property, with what to do about it."""
     rows = switches(workspace, [p.id for p in found])
-    connected = {level: connections.find(level, workspace) for level in connections.LEVELS}
+    connected = {level: connections.reader(level, workspace) for level in connections.LEVELS}
     now = timezone.now()
     said: dict[UUID, str] = {}
     for p in found:

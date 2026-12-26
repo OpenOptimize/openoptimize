@@ -5,7 +5,8 @@
 [0070](0070-google-connection.md). Devices, the other kinds of
 search and the property's own totals are in
 [0081](0081-everything-search-console-has.md). Days that aren't final yet are kept apart by
-[0085](0085-provisional-search-console-days.md).
+[0085](0085-provisional-search-console-days.md). What happens to figures no site uses is
+in [0086](0086-search-console-history-is-only-deleted-on-purpose.md).
 
 ## Context
 
@@ -58,15 +59,15 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
 - **Choosing a property checks Google**: the account named has to be able to
   read it at that moment. One already chosen isn't checked again. The list names
   the properties the person was shown, and is refused if they have changed: a
-  property left out loses its figures.
+  property left out stops being imported.
 - **The person who asked is checked all the way through**, before each day is
   written and between requests. A day already being written when they lose the role
   is kept, as if it had finished just before. The same goes for a disconnect. The first day is fixed when the import is
   started; the last is not, so one that runs for days also takes the days that became
   final meanwhile.
-- **A property no site uses is deleted**, by a job, a day at a time. It
-  stops if a site takes the property up again, and is tried again if it fails. Disconnecting Google deletes
-  nothing.
+- **A property no site uses is kept** until someone deletes it by name
+  ([0086](0086-search-console-history-is-only-deleted-on-purpose.md)). A job then deletes it,
+  a day at a time, and is tried again if it fails. Disconnecting Google deletes nothing.
 - **Locks:** the workspace, the membership, one change at a time per workspace,
   the site, its `SiteProperty` rows, then the property, before any brief
   (0040). The figures are written only by the job that holds the property, so

@@ -167,6 +167,13 @@ def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
     return response.json()
 
 
+def erase(client) -> None:
+    """Delete what is kept for the one property no site uses, as someone who typed its name."""
+    [row] = client.get("/api/search-console/kept").json()
+    said = {k: row[k] for k in ("name", "days", "first", "last", "parts")}
+    assert send(client, "post", f"/api/search-console/kept/{row['id']}/delete", said).status_code == 200
+
+
 def work() -> None:
     while jobs.run_next(KINDS):
         pass
@@ -645,6 +652,7 @@ def test_a_removal_that_fails_is_tried_again_and_works_in_parts(owner, fake, mon
     use(owner, site, WWW)
     fetch(owner, site)
     use(owner, site)
+    erase(owner)
     monkeypatch.setattr(importing, "REMOVE_BATCH", 2)
     some = importing._delete_some
 
@@ -676,7 +684,7 @@ def test_a_figure_pointing_at_another_workspaces_address_is_never_read(owner, fa
     assert total(site) == (0, 0)
 
 
-def test_a_property_goes_with_the_last_site_that_uses_it(owner, fake):
+def test_a_property_stays_when_its_last_site_goes_until_it_is_deleted_by_name(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
     one, two = site_for(owner), site_for(owner, AU, name="AU")
@@ -688,11 +696,14 @@ def test_a_property_goes_with_the_last_site_that_uses_it(owner, fake):
     assert PageDay.objects.count() == 2
     assert send(owner, "delete", f"/api/sites/{two}").status_code in (200, 204)
     work()
+    assert PageDay.objects.count() == 2
+    erase(owner)
+    work()
     for model in (SiteProperty, Property, SearchDay, SearchAddress, SearchQuery, PageDay, QueryDay):
         assert not model.objects.exists(), model
 
 
-def test_a_property_taken_up_again_before_it_is_deleted_is_kept(owner, fake):
+def test_a_property_taken_up_again_has_what_it_had(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
     site = site_for(owner)

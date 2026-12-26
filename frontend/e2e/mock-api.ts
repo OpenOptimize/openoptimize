@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning } from '../src/lib/types.ts'
+import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -299,6 +299,9 @@ export class MockApi {
   searchConsole: Record<string, SearchProperty[]> = {}
   /** What is said on the sites' rows about imports that aren't working. */
   searchWarnings: SearchWarning[] = []
+  /** What is held for properties no site uses, and why deleting it is refused. */
+  searchKept: KeptHistory[] = []
+  searchKeptRefusal: { status: number; detail: string } | null = null
   searchJoining = false
   searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
   searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
@@ -329,6 +332,10 @@ export class MockApi {
    * Answers for every page in the browser context, popups included. Anything that would leave the
    * test's own Vite server (fonts, images, other sites) is refused and recorded, so it fails the test.
    */
+  private keep(row: SearchProperty) {
+    if (row.history) this.searchKept = [...this.searchKept, { ...row.history, id: row.id, site_url: row.site_url, name: row.site_url.replace('sc-domain:', ''), deleting: false }]
+  }
+
   async install(context: BrowserContext, origin: string) {
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url())
@@ -538,6 +545,14 @@ export class MockApi {
       return json({ ...this.google, revoked: this.googleRevoked })
     }
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
+    if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
+    if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))
+    const erased = /^\/search-console\/kept\/([^/]+)\/delete$/.exec(path)
+    if (erased) {
+      if (this.searchKeptRefusal) return json({ detail: this.searchKeptRefusal.detail }, this.searchKeptRefusal.status)
+      this.searchKept = this.searchKept.map((k) => (k.id === erased[1] ? { ...k, deleting: true } : k))
+      return json(this.searchKept)
+    }
     const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
     if (searched) {
       const [, id, tail] = searched
@@ -550,8 +565,9 @@ export class MockApi {
       const rows = (this.searchConsole[id] ??= [])
       if (method === 'PUT') {
         const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
+        rows.filter((r) => r.history && r.shared === 0 && !properties.some((p) => p.site_url === r.site_url)).forEach((r) => this.keep(r))
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
-          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, provisional: null,
+          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, provisional: null, history: null,
         })
       }
       if (tail === '/import') rows.forEach((r) => { Object.assign(r, { status: 'queued', by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z' }) })
@@ -560,7 +576,7 @@ export class MockApi {
         rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
@@ -609,6 +625,7 @@ export class MockApi {
       return json(site)
     }
     if (method === 'DELETE' && path.startsWith('/sites/')) {
+      ;(this.searchConsole[path.slice('/sites/'.length)] ?? []).filter((r) => r.history && r.shared === 0).forEach((r) => this.keep(r))
       this.sites = this.sites.filter((s) => `/sites/${s.id}` !== path)
       return route.fulfill({ status: 204 })
     }

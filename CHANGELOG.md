@@ -94,6 +94,11 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Search Console's newest days are fetched before they are final**, and kept apart. The window
   says which dates are provisional and can still change. Nothing counts them yet. See decision
   0085.
+- **Search Console history is only deleted on purpose.** Taking a property off its last site, or
+  deleting that site, used to delete its figures. Now they are kept unless you ask, and listed
+  in Settings, Sites for any site to use again. Deleting them names what is lost and needs the
+  property's name typed. Reconnecting with another Google account carries on with the same
+  history. See decision 0086.
 - **See what Search Console says about a site**: its last 28 days, and every
   address Google shows that matches none of its pages, with why. A page that gets
   clicks but is missing from the sitemap joins the site's pages. Page profiles gain

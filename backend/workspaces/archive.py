@@ -501,9 +501,18 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             own = {f"{tie}__workspace": workspace for tie in ties}
+            # Someone has asked for these to be deleted, by name, and that is under way (0086).
+            if model is Property:
+                own["deleting"] = None
+            elif "property" in ties:
+                own["property__deleting"] = None
             rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
+            if model is Schedule:
+                going = Property.objects.in_workspace(workspace).filter(deleting__isnull=False)
+                rows = rows.exclude(subject__in=list(going.values_list("id", flat=True)))
             for row in rows.iterator(chunk_size=2000):
-                listed.add(_row(row), _named(model, *fixed))
+                # Which grant Google said it to is no use anywhere else.
+                listed.add(_row(row, ("grant",)), _named(model, *fixed))
             listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.
