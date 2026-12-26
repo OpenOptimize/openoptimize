@@ -1,0 +1,353 @@
+// Which pages of the writer's own site a draft could link to. A list beside the score and never
+// part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0083.
+import { countTokens } from '../match.ts'
+import { SCORER_VERSION, matcherFor } from '../score.ts'
+import { BREAK, tokenize } from '../tokenize.ts'
+import type { Brief } from '../types.ts'
+import { addressKey, hostName, isHome, keysOf } from './address.ts'
+import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
+
+/** Where a link's words came from, strongest first: this order settles phrases of the same length. */
+export const LINK_SOURCES = ['title', 'h1', 'search', 'h2', 'slug', 'term'] as const
+export type LinkSource = (typeof LINK_SOURCES)[number]
+
+/** What the site index stores in `Page.profile` (`backend/engine/profile.py`), as far as links read it. */
+export type PageProfile = {
+  /** Whole titles, headings, address words and searches, each with every place it came from. */
+  anchors?: { text: string; sources: string[]; clicks?: number; impressions?: number; position?: number }[]
+  /** The terms that set the page apart from the rest of its site. */
+  terms?: { text: string; key?: string; uses?: number; pages?: number; weight?: number }[]
+}
+
+export type SitePage = {
+  address: string
+  title?: string
+  /** Empty for a page that was not read, or must not be suggested. */
+  profile?: PageProfile | null
+  /** Other addresses the page is known by, such as one that redirects to it. */
+  aliases?: string[]
+}
+
+/** A brief term the page shares. `points` is its weight, twice over when the title or H1 has it. */
+export type SharedTerm = { id: string; term: string; weight: number; named: boolean; points: number }
+
+export type LinkPhrase = {
+  text: string
+  /** The strongest place it came from, then every place. */
+  source: LinkSource
+  sources: LinkSource[]
+  /** How often Google showed the page for it, when it is a search. */
+  impressions?: number
+}
+
+export type LinkTarget = {
+  address: string
+  title: string
+  aliases: string[]
+  /** The sum of `points` over `shared`. For ordering only: it is not a score out of anything. */
+  relevance: number
+  /** Why the page is here, the heaviest first. */
+  shared: SharedTerm[]
+  /** The words it could be linked by, in the order they are tried. */
+  phrases: LinkPhrase[]
+}
+
+export type LinkTargets = { scorer: string; targets: LinkTarget[] }
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+const byAddress = (a: { address: string }, b: { address: string }): number => a.address.length - b.address.length || byText(a.address, b.address)
+const rank = (source: LinkSource): number => LINK_SOURCES.indexOf(source)
+const isSource = (source: string): source is LinkSource => (LINK_SOURCES as readonly string[]).includes(source)
+// Six places, so two sums of the same weights in a different order still tie.
+const round = (n: number): number => Math.round(n * 1e6) / 1e6
+
+/** Text pieces as one stream no phrase can run across. */
+function streamOf(texts: string[]): string[] {
+  const out: string[] = []
+  for (const text of texts) out.push(...tokenize(text), BREAK)
+  return out
+}
+
+/** `part` marks the first part of a longer title or H1, such as "Gutter cleaning" in "Gutter cleaning, gutter guards and roof repairs". */
+type Title = { name: string; part: boolean }
+type Anchor = { core: Core; sources: LinkSource[]; impressions?: number }
+type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; names: Set<string>; aliases: Set<string> }
+
+const NAMING: LinkSource[] = ['title', 'h1', 'slug']
+const inName = (sources: string[]): boolean => sources.includes('title') || sources.includes('h1')
+
+/**
+ * The starts of titles and H1s that more than one page has: "Acme Roofing" in "Acme Roofing | Gutter guards",
+ * "Case study" in "Case study: a bakery". A label, not the name of any page it starts. `whole` holds those that
+ * are all of the title or H1 on more than one page, such as a logo marked up as the H1.
+ */
+function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string> } {
+  const starts = sharedKeys(pages, () => true)
+  return { starts, whole: sharedKeys(pages, (text) => namingParts(text).length === 1) }
+}
+
+function sharedKeys(pages: SitePage[], counts: (text: string) => boolean): Set<string> {
+  const first = new Map<string, string>()
+  const labels = new Set<string>()
+  for (const page of pages) {
+    const id = addressKey(page.address) ?? page.address
+    for (const a of page.profile?.anchors ?? []) {
+      const key = inName(a.sources) && counts(a.text) ? coreOf(a.text)?.key : undefined
+      if (key === undefined) continue
+      if ((first.get(key) ?? id) !== id) labels.add(key)
+      first.set(key, id)
+    }
+  }
+  return labels
+}
+
+/**
+ * A page's anchor phrases, with addresses and searches apart from titles. The site index keeps phrases the
+ * scorer reads the same as one, so "Oxford shirt - Navy blue" also stands for "oxford shirt navy blue" in
+ * the address. A title is cut at its dash, but an address or a search has none to be cut at.
+ */
+function anchorsOf(page: SitePage): NonNullable<PageProfile['anchors']> {
+  return (page.profile?.anchors ?? []).flatMap((a) => {
+    const plain = a.sources.filter((s) => s === 'slug' || s === 'search')
+    if (!plain.length || namingParts(a.text).length < 2) return [a]
+    const { impressions, ...rest } = a
+    const written = { text: wordsOf(a.text).join(' '), sources: plain, ...(impressions === undefined ? {} : { impressions }) }
+    const headings = a.sources.filter((s) => s !== 'slug' && s !== 'search')
+    return headings.length ? [{ ...rest, sources: headings }, written] : [written]
+  })
+}
+
+/** The pages worth reading, each once, with its anchor phrases cut to their cores and the words it is named by. */
+function readPages(pages: SitePage[], topics: Set<string>): Named[] {
+  const seen = new Set<string>()
+  const labels = labelsOf(pages)
+  const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))
+  // Every address a page is known by, under each spelling it is listed under.
+  const known = new Map<string, Set<string>>()
+  const ordered = [...pages].sort(byAddress)
+  for (const page of ordered) {
+    const key = addressKey(page.address) ?? page.address
+    const all = known.get(key) ?? new Set<string>()
+    known.set(key, all)
+    for (const a of [page.address, ...(page.aliases ?? [])]) all.add(a)
+  }
+  const out: Named[] = []
+  for (const page of ordered) {
+    const anchors = anchorsOf(page)
+    if (!anchors.length && !page.profile?.terms?.length) continue
+    // One page listed under two spellings is one page, known by the addresses of both.
+    const key = addressKey(page.address) ?? page.address
+    if (seen.has(key)) continue
+    seen.add(key)
+    const named: Named = { page, anchors: [], titles: [], names: new Set(), aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
+    // A title or H1 that is nothing but a label. One that starts with a label has a name in what follows.
+    const onlyLabel = (text: string) => namingParts(text).length === 1 && labels.whole.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
+    const host = hostName(page.address)
+    const slug = new Set(anchors.filter((a) => a.sources.includes('slug')).flatMap((a) => tokenize(a.text)))
+    // What pages share is mostly the name of the business, which is right for the home page alone.
+    const hasOwnName = !isHome(key) && anchors.some((a) => inName(a.sources) && coreOf(a.text) && !onlyLabel(a.text))
+    for (const a of anchors) {
+      const sources = a.sources.filter(isSource)
+      let parts = namingParts(a.text)
+      // A label gives way to what follows it, unless it is what the brief is about: "Emergency plumber - Bondi".
+      const all = parts
+      while (inName(sources) && parts.length > 1 && parts[0]!.core && labels.starts.has(parts[0]!.core.key) && !topics.has(parts[0]!.core.key)) parts = parts.slice(1)
+      // What follows may say little alone ("pros and cons"), so it needs a word of the brief's.
+      // So does a question something follows: "Which is better: veneers or crowns?".
+      const cut = all.length - parts.length
+      // So does a start whose topic comes later: "Save money: buy cast iron once".
+      const onTopic = (p: Part) => p.tokens.some((t) => topicWords.has(t))
+      const vague = parts.length > 0 && !onTopic(parts[0]!) && (cut > 0 || (parts.length > 1 && parts[0]!.asks) || parts.slice(1).some(onTopic))
+      // A label the address has too is half the name: "Oxford shirt - Navy blue" at /oxford-shirt-navy-blue/ is no page about navy blue.
+      const half = cut > 0 && all.slice(0, cut).every((p) => p.tokens.every((t) => slug.has(t)))
+      // The same H1 on many pages names none of them, when the title says what this one is.
+      const shared = hasOwnName && !sources.includes('slug') && inName(sources) && onlyLabel(a.text)
+      if (shared) continue
+      if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords((vague ? parts : parts.slice(0, 1)).flatMap((p) => p.tokens))) named.names.add(w)
+      const ownName = cut > 0 && parts[0]!.core !== null && namesSite(parts[0]!.core.text, host, topics)
+      const core = vague || half || ownName ? null : parts[0]?.core
+      if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
+      // A name too long to link still says whose words it starts with.
+      const name = vague || half || ownName ? null : parts[0]?.name
+      if (name && sources.some((s) => NAMING.includes(s))) named.titles.push({ name, part: parts.length > 1 && !sources.includes('slug') })
+    }
+    // Google shows inner pages for the business's own name too. A search says what this page is about
+    // when it has a word of the page's name or the brief's terms, past any label and without the site's name.
+    const about = (core: Core) => {
+      const spare = withoutLabels(core.key.split(' '), labels.starts, topics)
+      return !namesSite(core.text, host, topics) && mainWords(spare).some((w) => named.names.has(w) || topicWords.has(w))
+    }
+    named.anchors = named.anchors.flatMap((a) => {
+      if (!a.sources.includes('search') || a.sources.some((s) => NAMING.includes(s)) || about(a.core)) return [a]
+      const sources = a.sources.filter((s) => s !== 'search')
+      return sources.length ? [{ core: a.core, sources }] : []
+    })
+    out.push(named)
+  }
+  return out
+}
+
+/** The words of a search outside any label in it, a label that is a brief term aside. */
+function withoutLabels(words: string[], labels: Set<string>, topics: Set<string>): string[] {
+  const gone = new Set<number>()
+  for (let from = 0; from < words.length; from++) {
+    for (let to = from + 1; to <= words.length; to++) {
+      const key = words.slice(from, to).join(' ')
+      if (labels.has(key) && !topics.has(key)) for (let i = from; i < to; i++) gone.add(i)
+    }
+  }
+  return words.filter((_, i) => !gone.has(i))
+}
+
+/**
+ * Whether some words in a row, written together, are the site's name: "Acme Roofing" for "acmeroofing".
+ * A site named after a term of the brief is no exception to the term.
+ */
+function namesSite(text: string, host: string, topics: Set<string>): boolean {
+  if (!host) return false
+  // A phrase has lost the "the" it starts with, and "&" may stand for "and".
+  const names = [host, host.replace(/^the/, '')]
+  return [text, text.replaceAll('&', ' and ')].some((written) => {
+    const words = written.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    // An address often adds a place to the name: "acmeplumbingbrisbane". Only a search for the name alone is
+    // known by its start: "hot water repairs" is no search for "hotwaterheroes".
+    const isName = (run: string[]) => names.includes(run.join('')) || (run.length > 1 && run.length === words.length && names.some((name) => name.startsWith(run.join(''))))
+    return words.some((_, from) => words.some((_, to) => to >= from && isName(words.slice(from, to + 1)) && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
+  })
+}
+
+/** Which page has each anchor phrase from these sources, or null when several pages do. */
+function ownersOf(read: Named[], from: readonly LinkSource[]): Map<string, Named | null> {
+  const owners = new Map<string, Named | null>()
+  for (const n of read) {
+    for (const { core, sources } of n.anchors) {
+      if (!sources.some((s) => from.includes(s))) continue
+      const had = owners.get(core.key)
+      owners.set(core.key, had === undefined || had === n ? n : null)
+    }
+  }
+  return owners
+}
+
+/**
+ * Which page has each run of words in its title, H1 or address, or null when several do. A lone word has
+ * to be all of it. `starting` keeps to whole titles and the runs they start with.
+ */
+function runsOf(read: Named[], starting: boolean): Map<string, Named | null> {
+  const runs = new Map<string, Named | null>()
+  for (const n of read) {
+    for (const t of n.titles) {
+      if (starting && t.part) continue
+      const words = t.name.split(' ')
+      for (let from = 0; from < (starting ? 1 : words.length); from++) {
+        for (let to = from + Math.min(2, words.length); to <= Math.min(words.length, from + MAX_PHRASE_WORDS); to++) {
+          const key = words.slice(from, to).join(' ')
+          const had = runs.get(key)
+          runs.set(key, had === undefined || had === n ? n : null)
+        }
+      }
+    }
+  }
+  return runs
+}
+
+/**
+ * Rank a site's pages for a brief by the brief terms their profiles share. `own` is every address
+ * the draft itself is published at. The order of `pages` never changes the result, as long as
+ * each address is listed once.
+ */
+export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = []): LinkTargets {
+  const matcher = matcherFor(brief)
+  const mine = keysOf(own)
+  // The brief's terms as the matcher reads them.
+  const topics = new Set(brief.terms.flatMap((t) => [t.term, ...t.variants]).map((v) => tokenize(v).join(' ')))
+  const read = readPages(pages, topics)
+  const owners: Owners = { words: [], exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
+  // The words of each whole name, one word only when it is what the brief is about.
+  owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
+  const targets: LinkTarget[] = []
+  for (const named of read) {
+    const { page } = named
+    const aliases = [...named.aliases]
+    if ([...keysOf([page.address, ...aliases])].some((k) => mine.has(k))) continue
+    const anchors = page.profile?.anchors ?? []
+    const terms = page.profile?.terms ?? []
+    const all = countTokens(matcher, streamOf([...anchors, ...terms].map((a) => a.text)))
+    const top = countTokens(matcher, streamOf(anchors.filter((a) => inName(a.sources)).map((a) => a.text)))
+    const shared: SharedTerm[] = []
+    let relevance = 0
+    brief.terms.forEach((t, i) => {
+      if (!all[i]) return
+      const isNamed = top[i]! > 0
+      const points = t.weight * (isNamed ? 2 : 1)
+      relevance += points
+      shared.push({ id: t.id, term: t.term, weight: t.weight, named: isNamed, points })
+    })
+    if (!shared.length) continue
+    shared.sort((a, b) => b.points - a.points || byText(a.id, b.id))
+    targets.push({
+      address: page.address,
+      title: page.title || (['title', 'h1'].map((s) => anchors.find((a) => a.sources.includes(s))?.text).find(Boolean) ?? ''),
+      aliases,
+      relevance: round(relevance),
+      shared,
+      phrases: phrasesOf(named, owners, topics),
+    })
+  }
+  targets.sort((a, b) => b.relevance - a.relevance || byAddress(a, b))
+  return { scorer: SCORER_VERSION, targets }
+}
+
+/** Whose words are whose. `exact` holds every whole title, H1 and address. */
+type Owners = { exact: Set<string>; words: string[][] } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
+
+/** The words a page could be linked by: longest first, then by where they came from. */
+function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhrase[] {
+  const found = new Map<string, LinkPhrase & { words: number; at: number }>()
+  const add = (core: Core, sources: LinkSource[], impressions?: number) => {
+    const had = found.get(core.key)
+    const all = LINK_SOURCES.filter((s) => sources.includes(s) || had?.sources.includes(s))
+    const seen = impressions === undefined ? had?.impressions : (had?.impressions ?? 0) + impressions
+    found.set(core.key, { text: had?.text ?? core.text, source: all[0]!, sources: all, words: core.words, at: had?.at ?? found.size, ...(seen === undefined ? {} : { impressions: seen }) })
+  }
+  for (const a of named.anchors) add(a.core, a.sources, a.impressions)
+  for (const t of named.page.profile?.terms ?? []) {
+    const core = coreOf(t.text)
+    if (core) add(core, ['term'])
+  }
+  // "Hot water systems" belongs to the page called "Hot water systems Sydney", not to a home page with that subheading.
+  // So do the words that start a list of services in a home page's title, when another page is named by them alone.
+  const others = (key: string, names: Map<string, Named | null>, mine: Title[]): boolean => {
+    const owner = names.get(key)
+    return owner !== undefined && owner !== named && !mine.some((t) => ` ${t.name} `.includes(` ${key} `))
+  }
+  const home = isHome(addressKey(named.page.address) ?? named.page.address)
+  const whole = named.titles.filter((t) => !t.part)
+  const kept = [...found].filter(([key, p]) => {
+    if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
+    // "Emergency plumber" belongs to the page called just that, before "Emergency plumber - Bondi".
+    if (owners.exact.has(key) && !whole.some((t) => t.name === key)) return false
+    if (others(key, owners.starts, whole)) return false
+    // A lone word is a link only when it is the page's whole title or main heading, and what the brief is about.
+    if (p.words === 1) return (p.source === 'title' || p.source === 'h1') && topics.has(key)
+    // A subheading or a term may be about anything the page touches on. It names the page only when
+    // it has a word of the page's own name, and no other page goes by it.
+    if (p.sources.some((s) => NAMING.includes(s))) return true
+    // Google shows a page for searches that name another too: those words belong to the page they name.
+    if (others(key, owners.has, named.titles)) return false
+    // A home page lists what its other pages are about, often with its place: "blocked drains in Brisbane"
+    // belongs to the page called "Blocked drains".
+    if (home) {
+      const words = new Set(mainWords(key.split(' ')))
+      if (owners.words.some((name) => name.every((w) => words.has(w)) && !name.every((w) => named.names.has(w)))) return false
+    }
+    if (p.sources.includes('search')) return true
+    const owner = owners.any.get(key)
+    return (owner === undefined || owner === named) && mainWords(key.split(' ')).some((w) => named.names.has(w))
+  })
+  // The profile's own order settles the rest: headings as the page has them, searches and terms best first.
+  return kept
+    .map(([, p]) => p)
+    .sort((a, b) => b.words - a.words || rank(a.source) - rank(b.source) || a.at - b.at)
+    .map(({ words: _words, at: _at, ...phrase }) => phrase)
+}

@@ -15,9 +15,14 @@
 //   { "op": "ai_average", "pages": AiPageParts[], "weights"?: AiWeights } -> AiAverage | null
 //   { "op": "ai_requests", "facts": string[], "doc": TiptapDoc, "alone"?: boolean } -> AiRequest[] (or "blocks")
 //   { "op": "ai_read", "replies": { reply: string, request: AiRequest }[] } -> (AiTick | null)[][]
+//   { "op": "link_targets", "brief": Brief, "pages": SitePage[], "own"?: string[] } -> LinkTargets
+//   { "op": "suggest_links", "targets": LinkTarget[], "doc": TiptapDoc, "options"?: SuggestOptions } -> LinkSuggestions
+//   { "op": "suggest_links", "targets": LinkTarget[], "blocks": Block[], "links"?: DraftLink[], "closed"?: Place[], "options"?: SuggestOptions } -> LinkSuggestions
 //   { "op": "version" }                                      -> { scorer, schema }
 import { readReply, requestsFor, type AiRequest } from './ai/check.ts'
 import { aiAverage, aiScore, type AiInput, type AiPageParts, type AiWeights } from './ai/score.ts'
+import { suggestLinks, suggestLinksFromDoc, type DraftLink, type Place, type SuggestOptions } from './links/suggest.ts'
+import { linkTargets, type LinkTarget, type SitePage } from './links/targets.ts'
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
 import { SCORER_VERSION, chars, score, shape } from './score.ts'
 import { readiness, readinessFromDoc } from './readiness.ts'
@@ -34,6 +39,8 @@ type Request =
   | { op: 'ai_average'; pages: AiPageParts[]; weights?: AiWeights | null }
   | { op: 'ai_requests'; facts: string[]; doc?: unknown; blocks?: Block[]; alone?: boolean }
   | { op: 'ai_read'; replies: { reply: string; request: Pick<AiRequest, 'facts' | 'shown'> }[] }
+  | { op: 'link_targets'; brief: Brief; pages: SitePage[]; own?: string[] | null }
+  | { op: 'suggest_links'; targets: LinkTarget[]; doc?: unknown; blocks?: Block[]; links?: DraftLink[] | null; closed?: Place[] | null; options?: SuggestOptions | null }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
   | { op: 'reading'; docs: Block[][] }
@@ -64,6 +71,11 @@ function handle(req: Request): unknown {
     }
     case 'ai_read':
       return req.replies.map((r) => readReply(r.reply, r.request))
+    case 'link_targets':
+      return linkTargets(req.brief, req.pages, req.own ?? [])
+    case 'suggest_links':
+      if (req.blocks) return suggestLinks(req.targets, req.blocks, req.links ?? [], req.options ?? {}, req.closed ?? [])
+      return suggestLinksFromDoc(req.targets, (req.doc ?? {}) as never, req.options ?? {})
     case 'count': {
       const m = compile(req.terms)
       const counts: number[][] = []
