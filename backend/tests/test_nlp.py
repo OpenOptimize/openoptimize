@@ -224,6 +224,68 @@ def test_our_own_terms_are_never_dropped_moved_or_reweighed():
     assert any(c.google for c in more)
 
 
+def _named(pages: int, **said) -> list[dict]:
+    """A reply for each page, naming each word on as many of them as asked."""
+    return [
+        [_entity(name.replace("_", " ")) for name, times in said.items() if page < times]
+        for page in range(pages)
+    ]
+
+
+# "Ripe levain" and "terracotta tiles" are on two pages. Google joins one over a line break and says three.
+TWO_PAGES = [
+    "The rye bread starter is a levain. Use ripe levain. Levain is sour. Ripe fruit helps. "
+    "Terracotta tiles hold heat.",
+    "Mix the rye bread starter. Ripe levain floats. Levain keeps. Ripe grain matters. Buy terracotta tiles.",
+    "A rye bread starter needs levain. The fruit is ripe. Levain rises.",
+    "Your rye bread starter has levain. Wait until ripe. Levain falls.",
+    "One rye bread starter makes levain. It smells ripe. Levain bubbles.",
+    "This rye bread starter feeds levain. Look for ripe dough. Levain is alive.",
+]
+
+
+def test_a_phrase_google_counts_on_more_pages_than_we_do_costs_no_term():
+    sites = [f"https://site{i}.example/p" for i in range(6)]
+    read = pages_from(TWO_PAGES)
+    before = terms.choose(read, sites, KEYWORD)
+    words = _words(*_named(6, ripe_levain=3, terracotta_tiles=3))
+    after = terms.choose(read, sites, KEYWORD, google=words)
+    assert {"levain", "terracotta tiles"} <= {c.term for c in before}
+    assert [(c.term, c.tfidf, c.long_tail) for c in after] == [(c.term, c.tfidf, c.long_tail) for c in before]
+    assert {w.out for w in words} == {"pages"}
+
+
+def test_a_long_tail_term_google_also_finds_keeps_its_place_and_weight():
+    # Our tagger sees a phrase on two pages; the scorer and Google see it on three.
+    bodies = [*TWO_PAGES[:2], TWO_PAGES[2] + " TERRACOTTA. Terracotta tiles", *TWO_PAGES[3:]]
+    read, sites = pages_from(bodies), [f"https://site{i}.example/p" for i in range(6)]
+    before = terms.choose(read, sites, KEYWORD)
+    after = terms.choose(read, sites, KEYWORD, google=_words(*_named(6, terracotta_tiles=3)))
+    assert [(c.term, c.variants, c.long_tail) for c in after] == [
+        (c.term, c.variants, c.long_tail) for c in before
+    ]
+
+
+def test_a_common_plural_is_common_though_its_singular_is_rare():
+    words = _words(*_named(4, circumstances=3))
+    read = pages_from([b + " In some circumstances wait." for b in BODIES])
+    chosen = terms.choose(read, SITES, KEYWORD, google=words)
+    assert "circumstances" not in {c.term for c in chosen if c.google} and words[0].out == "common"
+
+
+def test_a_word_is_not_a_repeat_of_a_phrase_the_brief_leaves_out():
+    # Four pages, so a phrase on two is judged, and then dropped for being on too few.
+    bodies = [
+        "The rye bread starter needs spyware removal. Spyware removal works.",
+        "A rye bread starter and spyware removal. Spyware removal is quick.",
+        "Your rye bread starter has spyware.",
+        "One rye bread starter.",
+    ]
+    read, sites = pages_from(bodies), [f"https://site{i}.example/p" for i in range(4)]
+    words = _words(*_named(4, spyware=3))
+    assert "spyware" in {c.term for c in terms.choose(read, sites, KEYWORD, google=words)}
+
+
 def test_a_word_only_ever_inside_a_longer_term_is_left_out_as_a_repeat():
     bodies = [b.replace("Yeast likes", "Heat likes").replace("Fresh yeast", "Heat") for b in BODIES]
     bodies = [b.replace("Dried yeast", "Heat") for b in bodies]
@@ -313,12 +375,38 @@ def test_a_failure_part_way_keeps_the_pages_already_paid_for(google, monkeypatch
     assert len(google.sent) == 5
 
 
-def test_a_spoiled_reply_in_the_cache_is_not_paid_for_again(google):
+def test_a_spoiled_reply_in_the_cache_is_not_paid_for_again_for_a_day(google, monkeypatch):
     _build()
     text = nlp.page_text(pages_from(BODIES)[0])
     cache.put(nlp.KIND, nlp.cache_key(text), {"entities": "not a list"})
     assert _build()["google"] == {"error": nlp.SPOILED}
+    # Nor on the next build. A day later it is asked for again.
+    assert _build()["google"] == {"error": nlp.UNUSABLE}
     assert len(google.sent) == len(URLS)
+    monkeypatch.setattr(nlp, "FAILURE_KEPT_FOR", 0)
+    assert _build()["google"]["entities"]
+    assert len(google.sent) == len(URLS) + 1
+
+
+def test_an_unusable_reply_is_paid_for_once_a_day(google, monkeypatch):
+    monkeypatch.setattr(nlp, "REQUESTS_AT_ONCE", 1)
+    google.answer = lambda text, n: httpx.Response(200, json=[])
+    seen: list[meter.Charge] = []
+    with meter.metering(seen.append):
+        assert _build()["google"] == _build()["google"] == {"error": nlp.UNUSABLE}
+    assert len(google.sent) == 1
+    assert len([c for c in seen if c.provider == "google-language" and not c.cached]) == 1
+
+
+def test_a_lost_reply_is_recorded_as_it_may_be_charged(google, monkeypatch):
+    monkeypatch.setattr(nlp, "REQUESTS_AT_ONCE", 1)
+    google.answer = lambda text, n: _timeout()
+    seen: list[meter.Charge] = []
+    with meter.metering(seen.append):
+        _build()
+    assert [c.units for c in seen if c.provider == "google-language"] == [
+        -(-len(nlp.page_text(pages_from(BODIES)[0])) // 1000)
+    ]
 
 
 def test_a_stopped_build_asks_nothing_more(google):

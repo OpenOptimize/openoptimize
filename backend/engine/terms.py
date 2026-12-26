@@ -638,7 +638,8 @@ def _recognised(
         singular = [*key[:-1], *(_singulars(key[-1]) or [key[-1]])[:1]] if c is None else content
         if df < GOOGLE_PAGES:
             word.out = "pages"
-        elif max(_rate(content), _rate(singular)) > EVERYDAY_PER_MILLION:
+        elif max(map(_rate, (content, singular, word.name.lower().split()))) > EVERYDAY_PER_MILLION:
+            # As written as well as its base form: "circumstances" is common, "circumstance" is not.
             word.out = "common"
         elif overlap < 1 and (
             " ".join(key) in _places() or (word.type == "LOCATION" and 2 * word.proper > word.mentions)
@@ -836,8 +837,10 @@ def choose(
         scored.append(Chosen(key, forms[0], forms[:8], idf(key), signals, from_pages=True))
 
     ours = list(scored)
+    # Google's words go in a copy, so they are never weighed up against our own terms.
+    wider = dict(kept)
     recognised = (
-        _recognised(google, cands, kept, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
+        _recognised(google, cands, wider, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
     )
     known = {s.key for s in ours}
     scored += [c for key, (_, c) in recognised.items() if key not in known]
@@ -847,6 +850,8 @@ def choose(
         counts, lengths = scorer.count([{"variants": s.variants} for s in scored], [p.blocks for p in pages])
         for i, s in enumerate(scored):
             s.tfidf = tf([page[i] for page in counts], lengths) * s.idf
+    found_on = {s.key: sum(1 for page in counts if page[i]) for i, s in enumerate(scored)} if scored else {}
+    shared = min(GOOGLE_PAGES, n_pages)
 
     by_key = _without_repeats(ours, kept, word_totals, word_spec, kw_lemmas, min_df)
 
@@ -879,7 +884,6 @@ def choose(
                     *requested,
                     *by_form,
                     *(v for vs in guesses.values() for v in vs),
-                    *(v for c in picked for v in c.variants),
                 ]
             )
         )
@@ -951,12 +955,22 @@ def choose(
         return _merge_equivalent(added + picked, match_keys)
 
     ranked = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))[:limit]
+    joining: list[Chosen] = []
     if recognised:
-        # Judged beside our own terms, which are settled already and never change for it.
-        everything = _without_repeats(
-            scored, kept, word_totals, word_spec, kw_lemmas, min_df, named=recognised
-        )
         have = {s.key for s in ranked}
+        for key, (word, _) in list(recognised.items()):
+            # Google can join words over a line break. What the scorer cannot find is no term.
+            if found_on[key] < shared:
+                word.out = "pages"
+                if key not in have:
+                    del recognised[key]
+        # Judged beside the terms that will be in the brief, which are settled already and
+        # never change for it. One that will not be cannot make a word a repeat.
+        beside = [s for s in ranked if found_on[s.key] >= shared]
+        beside += [s for s in scored if s.key in recognised and s.key not in have]
+        everything = _without_repeats(
+            beside, wider, word_totals, word_spec, kw_lemmas, min_df, named=recognised
+        )
         for key, (word, _) in recognised.items():
             if key in have:
                 continue
@@ -964,20 +978,37 @@ def choose(
                 # Never the brief's highest value, so a key does not lower the other weights.
                 chosen = everything[key]
                 chosen.google, chosen.from_pages = True, False
-                ranked.append(chosen)
+                joining.append(chosen)
             else:
                 word.out = "repeat"
+
+    def with_google(ours: list[Chosen]) -> list[Chosen]:
+        """Google's words after our own. One that is matched as a term already here is that term:
+        it is left alone, so its weight, spellings and place do not change."""
+        if not joining:
+            return ours
+        texts = list(dict.fromkeys(v for c in [*ours, *joining] for v in c.variants))
+        match = dict(zip(texts, scorer.keys(texts), strict=True))
+        taken = {match[v] for c in ours for v in c.variants}
+        out = list(ours)
+        for chosen in joining:
+            keys = {match[v] for v in chosen.variants}
+            if taken.isdisjoint(keys):
+                out.append(chosen)
+                taken |= keys
+        return out
+
     if min_df <= LONG_TAIL_PAGES:
-        return with_added(ranked)
+        return with_google(with_added(ranked))
 
     # The long tail. A phrase on two pages is weak evidence, so the test is
     # about the words instead: it must be a phrase, and name something that
     # is not everyday English ("terracotta tiles", not "whole thing").
     everyday = _background()[0]
-    main = [c.key for c in ranked if not c.google]
+    main = [c.key for c in ranked]
     tail: dict[tuple[str, ...], Chosen] = {}
     for key, c in cands.items():
-        if key in recognised or c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+        if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
             continue
         if " ".join(key) in _places():
             continue
@@ -1005,7 +1036,7 @@ def choose(
         if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
             del tail[a]
     tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.idf, s.key))
-    return with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT])
+    return with_google(with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT]))
 
 
 _STOPISH = {

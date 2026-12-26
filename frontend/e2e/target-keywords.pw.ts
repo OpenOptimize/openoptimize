@@ -111,7 +111,7 @@ test('the entity list fits a phone, says why a word was left out and adds it as 
   await brief.getByRole('button', { name: 'NLP, 40 terms' }).click()
   await brief.getByRole('button', { name: 'View all 43 entities' }).click()
   await expect(brief.getByRole('table')).toContainText('Everyday word')
-  await expect(brief.getByRole('table')).toContainText('Repeats a term you have')
+  await expect(brief.getByRole('table')).toContainText('Part of another term')
   await expectControlsUnclipped(brief)
   await expectNoPageOverflow(page)
   await page.screenshot({ path: 'test-results/brief-panel/entities-375.png' })
