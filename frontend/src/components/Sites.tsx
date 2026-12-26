@@ -6,11 +6,11 @@ import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, 
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SiteSearchConsole } from '@/components/SiteSearchConsole'
+import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
+import type { GoogleStatus, Market, SearchWarning, Site, SiteScope, Sites as SitesList } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
@@ -321,10 +321,11 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, warnings }: {
   site: Site
   manage: boolean
   searchConsole: boolean
+  warnings: SearchWarning[]
   countryName: (code: string) => string
   onEdit: () => void
   onDelete: () => void
@@ -371,6 +372,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
             <a className="underline underline-offset-2" href={READ_GUIDE} target="_blank" rel="noreferrer">Let OpenOptimize read your site</a>
           </p>
         )}
+        <SearchWarnings warnings={warnings} />
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -437,13 +439,17 @@ export function Sites() {
   const { data, error, loading, reload } = useLoad(() => api.get<SitesList>('/sites'), [])
   // Without Google keys on the install there is nothing to offer (decision 0070).
   const google = useLoad(() => api.get<GoogleStatus>('/google'), [])
+  const configured = google.data?.configured ?? false
+  const manage = data?.can_manage ?? false
+  // Looked at again each time a Search Console window closes, and every minute while this is open.
+  const trouble = useLoad(() => (manage ? api.get<SearchWarning[]>('/search-console/warnings') : Promise.resolve([])), [manage], 60_000)
+  const { reload: lookAgain } = trouble
   const { meta } = useSession()
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
   const [editing, setEditing] = useState<Site | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Site | null>(null)
   const [findError, setFindError] = useState('')
-  const manage = data?.can_manage ?? false
   const sites = data?.sites ?? []
   const working = sites.some((s) => BUSY.has(s.find_status) || BUSY.has(s.index_status))
 
@@ -454,7 +460,7 @@ export function Sites() {
     return () => window.clearInterval(timer)
   }, [working, reload])
 
-  const reloadRow = useCallback(() => void reload(), [reload])
+  const reloadRow = useCallback(() => { void reload(); void lookAgain() }, [reload, lookAgain])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -508,7 +514,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || (trouble.data ?? []).some((w) => w.site_id === site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )

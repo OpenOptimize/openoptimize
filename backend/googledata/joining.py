@@ -29,6 +29,8 @@ from .properties import JOIN_JOB
 BATCH = 200
 # How long before a site busy finding or reading its pages is looked at again.
 LATER = timedelta(minutes=5)
+# How long before one that failed is tried again.
+AGAIN = timedelta(hours=1)
 
 
 def run(job: Job) -> None:
@@ -41,6 +43,15 @@ def run(job: Job) -> None:
                 run_after=timezone.now() + LATER
             )
         jobs.finish(job)
+
+
+def failed(job: Job) -> None:
+    """An import that finds nothing new asks for no join, so one that failed is tried again."""
+    others = Job.objects.in_workspace(job.workspace_id)
+    if others.filter(kind=JOIN_JOB, status=Job.Status.QUEUED, payload=job.payload).exists():
+        return
+    following = jobs.enqueue(job.workspace, JOIN_JOB, job.payload)
+    others.filter(id=following.id).update(run_after=timezone.now() + AGAIN)
 
 
 def rules_of(workspace_id, site: Site) -> finding.Rules:
