@@ -33,12 +33,25 @@ const NUMBER_WORDS: Record<string, number> = {
 const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
 const UNIT_WORD = '(second|sec|minute|min|hour|hr|day|night|week|month|year|time)s?'
 
+/** The text without soft hyphens and other marks nobody sees, which a paste from a PDF leaves inside words. */
+export const seen = (text: string): string => text.replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
+
+const FRACTIONS: Record<string, string> = { '½': '.5', '⅓': '.333', '⅔': '.667', '¼': '.25', '¾': '.75', '⅕': '.2', '⅖': '.4', '⅗': '.6', '⅘': '.8', '⅙': '.167', '⅚': '.833', '⅛': '.125', '⅜': '.375', '⅝': '.625', '⅞': '.875' }
+
+/** Fractions as decimals: "1½", "1 1/2" and "1-1/2" are 1.5. Not a date (1/2/2026) or 24/7. */
+function fractions(text: string): string {
+  const part = (whole: string, top: string, bottom: string, as: string) => (Number(top) < Number(bottom) ? String(Math.round(1000 * (Number(whole) + Number(top) / Number(bottom))) / 1000) : as)
+  return text
+    .replace(/(\d)\s*([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, (_, d: string, f: string) => d + FRACTIONS[f]!)
+    .replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, (f) => ` 0${FRACTIONS[f]!}`)
+    .replace(/(?<![\d/.,])(\d{1,3})[ -]([1-7])\/([2-8])(?![\d/])/g, (as, w: string, a: string, b: string) => part(w, a, b, as))
+    .replace(/(?<![\d/.,])([1-7])\/([2-8])(?![\d/])/g, (as, a: string, b: string) => part('0', a, b, as))
+}
+
 /** Lower case, plain dashes and quotes, numbers in words as digits. */
 export function fold(text: string): string {
-  let s = shortRuns(text)
   // Before NFKC, which writes a fraction out as two numbers: "½ cup" is not "2 cup".
-  s = s.replace(/(\d)\s*½/g, '$1.5').replace(/(\d)\s*¼/g, '$1.25').replace(/(\d)\s*¾/g, '$1.75')
-  s = s.replace(/½/g, ' 0.5').replace(/¼/g, ' 0.25').replace(/¾/g, ' 0.75')
+  let s = fractions(shortRuns(seen(text)))
   s = s.normalize('NFKC').toLowerCase()
   s = s.replace(/[‐‑‒–—―−]/g, '-').replace(/[’‘`]/g, "'").replace(/[“”]/g, '"')
   s = s.replace(/(\d),(\d{3})\b/g, '$1$2')

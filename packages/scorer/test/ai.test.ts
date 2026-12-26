@@ -50,8 +50,8 @@ describe('points', () => {
   })
   it('tells how long from how often, and a unit from a place in a row', () => {
     const time = (line: string) => holds('time', line)
-    expect(['Boil eggs for ten minutes.', 'Boil eggs for 2 hrs.', 'Allow 2 to 3 business days.', 'Wait half an hour.', 'It takes 6-8 weeks.'].map(time)).toEqual([true, true, true, true, true])
-    expect(['There are 3 pans in the second drawer.', 'Water it twice a day.', 'Use 2 cups. Days go by.'].map(time)).toEqual([false, false, false])
+    expect(['Boil eggs for ten minutes.', 'Boil eggs for 2 hrs.', 'Allow 2 to 3 business days.', 'Wait half an hour.', 'It takes 6-8 weeks.', 'Allow 2 h to rise.'].map(time)).toEqual([true, true, true, true, true, true])
+    expect(['There are 3 pans in the second drawer.', 'Water it twice a day.', 'Use 2 cups. Days go by.', 'It is sold in three countries this year.'].map(time)).toEqual([false, false, false, false])
   })
   it('reads a very long keyword at once', () => {
     const started = performance.now()
@@ -138,10 +138,20 @@ describe('a pasted list', () => {
     expect(twinOf([...paste(3), p(weather)], GUTTERS[0]!.text, weather)).toBe('copied')
     expect(twinOf(paste(3), GUTTERS[0]!.text, SCOOP)).toBe('covered')
   })
-  it('counts a short listed fact as a line of the list', () => {
+  it.each(['Wear thick gloves.', '4) Wear thick gloves.', '(b) Wear thick gloves.'])('counts a short listed fact as a line of the list: %s', (line) => {
     const short = { text: 'Wear thick gloves.', samples: ['s0', 's1'] }
-    const r = aiScore(input({ facts: [...GUTTERS, short], ticks: { [short.text]: tick('covered', short.text) } }), [...paste(3), p(short.text)])
+    const r = aiScore(input({ facts: [...GUTTERS, short], ticks: { [short.text]: tick('covered', line) } }), [...paste(3), p(line)])
     expect(r.points.find((x) => x.facts.includes(short.text))!.state).toBe('copied')
+  })
+  it('is still found with a soft hyphen from a PDF in it', () => {
+    const list = paste(3).map((b) => ({ ...b, text: b.text.replace('small trowel', 'small tro\u00ADwel') }))
+    expect(aiScore(input(), list).pasted).toBe(true)
+  })
+  it("takes a sentence of the writer's own in quite other words, or with the same amount", () => {
+    const tank = { text: 'The tank holds 2 litres.', samples: ['s0', 's1'] }
+    const mine = 'Maximum capacity is 2,000 mL.'
+    const state = (...quotes: string[]) => aiScore(input({ facts: [...GUTTERS, tank], ticks: { [tank.text]: tick('covered', ...quotes) } }), [...paste(3), p(mine)]).points.find((x) => x.lead === tank.text)!.state
+    expect([state(mine), state(mine, GUTTERS[0]!.text)]).toEqual(['covered', 'covered'])
   })
 })
 
@@ -253,7 +263,10 @@ describe('words', () => {
     expect(quantities('1 hour 20 minutes')).toEqual([{ lo: 80, hi: 80, dim: 'time' }])
     expect(quantities('$300 to $900')[0]).toMatchObject({ lo: 300, dim: 'money' })
     expect(quantities('½ cup')).toEqual([{ lo: 125, hi: 125, dim: 'volume' }])
-    expect(quantities('1½ cups')).toEqual([{ lo: 375, hi: 375, dim: 'volume' }])
+    for (const same of ['1½ cups', '1 1/2 cups', '1-1/2 cups']) expect(quantities(same)).toEqual([{ lo: 375, hi: 375, dim: 'volume' }])
+    expect(quantities('1/2 cup')).toEqual([{ lo: 125, hi: 125, dim: 'volume' }])
+    expect(quantities('⅓ cup')).toEqual([{ lo: 83.25, hi: 83.25, dim: 'volume' }])
+    expect(quantities('open 24/7').some((q) => q.lo < 1)).toBe(false)
   })
   it('ends a sentence after its closing quote', () => {
     expect(splitSentences('“Should I boil eggs for 10 minutes?” Discard the shells.')).toHaveLength(2)

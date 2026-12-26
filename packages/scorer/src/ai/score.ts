@@ -6,7 +6,7 @@ import type { Block } from '../types.ts'
 import type { AiTick } from './check.ts'
 import { marksOf, QUOTE_WORDS, readForm, readOpening, SECTION_WORDS, TARGETS, type Form, type Opening } from './form.ts'
 import { pastedIn, pointsOf, type AiFact, type AiPoint, type Pasted } from './points.ts'
-import { contentStems, splitSentences } from './words.ts'
+import { contentStems, quantities, splitSentences } from './words.ts'
 
 /** The points each part is worth. They add up to 100. */
 export type AiWeights = { coverage: number; opening: number; quotable: number }
@@ -90,19 +90,25 @@ function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: strin
   const said = p.facts.map((fact) => {
     const choice = input.choices && Object.hasOwn(input.choices, fact) ? input.choices[fact]! : null
     const tick = input.ticks && Object.hasOwn(input.ticks, fact) ? input.ticks[fact]! : null
-    return { fact, by: choice ? ('writer' as const) : ('model' as const), label: choice ?? tick?.label ?? 'missing', quotes: choice === 'missing' ? [] : (tick?.quotes ?? []).filter(here) }
+    return { fact, by: choice ? ('writer' as const) : ('model' as const), label: choice ?? tick?.label ?? 'missing', quotes: choice === 'missing' ? [] : (tick?.quotes ?? []).filter(here), all: tick?.quotes ?? [] }
   })
   const chosen = said.some((x) => x.by === 'writer')
   const covered = said.filter((x) => x.label === 'covered')
   if (covered.length) {
     // A pasted line must not earn the point through a similar fact that was not pasted, so while the
-    // guard is on the model has to point at a sentence of the writer's own that is about the fact.
+    // guard is on the model has to point at a sentence of the writer's own. When it also points at a
+    // pasted or deleted line, that sentence may be beside the point, so it has to be about the fact.
     // The writer's say needs no sentence, but not for a fact that was itself pasted.
     const about = (fact: string, quote: string) => {
       const stems = new Set(contentStems(fact))
-      return contentStems(quote).some((w) => stems.has(w))
+      const amounts = quantities(fact)
+      return contentStems(quote).some((w) => stems.has(w)) || quantities(quote).some((q) => amounts.some((a) => a.dim === q.dim && a.lo <= q.hi && q.lo <= a.hi))
     }
-    const own = covered.find((x) => !pasted.any || (!pasted.fact(x.fact) && (x.by === 'writer' || x.quotes.some((q) => !pasted.line(q) && about(x.fact, q)))))
+    const shown = (x: (typeof said)[number]) => {
+      const mine = x.quotes.filter((q) => !pasted.line(q))
+      return mine.length > 0 && (mine.length === x.all.length || mine.some((q) => about(x.fact, q)))
+    }
+    const own = covered.find((x) => !pasted.any || (!pasted.fact(x.fact) && (x.by === 'writer' || shown(x))))
     return { state: own ? 'covered' : 'copied', by: (own ?? covered[0]!).by, quotes: [...new Set(covered.flatMap((x) => x.quotes))] }
   }
   // A warning that points at no sentence in the draft helps nobody: the point is only missing.
