@@ -716,7 +716,8 @@ the score uses.
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address;
-- an H2, term or search never when another page's title, H1 or address starts with it and this page's has it nowhere: "hot water systems"
+- an H2, term or search never when another page's title, H1 or address starts with it, however long, and the first part of this page's
+  doesn't have it: "hot water systems"
   belongs to "Hot Water Systems Sydney", not to a home page that lists it;
 - nor the first part of a longer title or H1, when another page's whole title, H1 or address starts with it: "Gutter cleaning, gutter guards and
   roof repairs" on a home page leaves "gutter cleaning" to the page about it;

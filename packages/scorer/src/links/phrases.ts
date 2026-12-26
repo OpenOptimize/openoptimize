@@ -83,8 +83,8 @@ export const linkable = (text: string, from: number, to: number): boolean =>
   ![from, to].some((at) => cutsWord(text, at) || cutsNumber(text, at)) && !SEPARATOR.test(text.slice(from, to)) && !inAddress(text, from)
 
 export type Core = { text: string; key: string; words: number }
-/** One part of a title: its core, or null when it has none fit for a link, its words as the matcher reads them, and whether it asks a question. */
-export type Part = { core: Core | null; tokens: string[]; asks: boolean }
+/** One part of a title: its core, or null when it has none fit for a link, `name`, the core's key however long it is, its words as the matcher reads them, and whether it asks a question. */
+export type Part = { core: Core | null; name: string | null; tokens: string[]; asks: boolean }
 
 /**
  * A title, heading or search in parts, split at each colon, bracket, dash or other break. A part's
@@ -107,7 +107,7 @@ export function partsOf(text: string): Part[] {
       const goesOn = tokens.slice(to).some((t) => t !== BREAK)
       const stop = at && goesOn ? piece.charAt(at[2 * to]!) : ''
       const half = stop === '.' || (core?.words === 1 && (stop === ',' || stop === '/'))
-      parts.push({ core: half ? null : core, tokens: tokens.slice(from, to), asks: asks(tokens, from, to) })
+      parts.push({ core: half || !core || core.words > MAX_PHRASE_WORDS ? null : core, name: half || !core ? null : core.key, tokens: tokens.slice(from, to), asks: asks(tokens, from, to) })
       from = to
     }
   }
@@ -147,7 +147,7 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
     while (!asked && end > start && !worthIt(end - 1) && !(CLOSING.has(tokens[end - 1]!) && end - start > 1) && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
   }
   const words = end - start
-  if (words < 1 || words > MAX_PHRASE_WORDS) return null
+  if (words < 1) return null
   const key = tokens.slice(start, end).join(' ')
   return { text: at ? piece.slice(at[2 * start]!, at[2 * end - 1]!) : key, key, words }
 }

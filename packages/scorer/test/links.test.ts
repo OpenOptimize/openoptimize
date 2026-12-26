@@ -184,6 +184,10 @@ describe('the words a page can be linked by', () => {
       expect(phrases([page('/', [title(list), h2('Rye flour')]), mill])).toEqual({ '/': [], '/rye-flour-sydney/': ['Rye Flour Sydney', 'rye flour'] })
       expect(phrases([page('/', [title(list)])])).toEqual({ '/': ['Rye Flour'] })
     }
+    // A name too long to link by is still the page's name.
+    const long = page('/long', [title('Rye flour milling and storage in greater western Sydney')])
+    expect(phrases([page('/', [title('Flour mill Newtown'), search('rye flour milling')]), long])).toEqual({ '/': ['Flour mill Newtown'], '/long': [] })
+    expect(phrases([{ ...long, profile: { anchors: [...long.profile!.anchors!, search('rye flour')] } }, mill])['/long']).toEqual(['rye flour'])
     // A page with the words in its own name keeps them.
     expect(phrases([page('/a', [title('Organic rye flour'), search('rye flour')]), mill])['/a']).toEqual(['Organic rye flour', 'rye flour'])
   })
