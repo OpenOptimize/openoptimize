@@ -58,7 +58,9 @@ To run the app, see "Getting set up" in `CONTRIBUTING.md`.
 - Everything runs from `docker compose up`.
 - Tenant-owned rows carry a workspace ID. Never query around the workspace.
 - The score is deterministic. No randomness, clocks, network calls or LLMs in
-  the scorer or in term selection.
+  the scorer or in term selection. One exception: with a Google key, a brief can
+  add words from Google's language data, saved with the brief so a rebuild gives
+  the same terms (`docs/decisions/0078`).
 
 ## Workflow
 

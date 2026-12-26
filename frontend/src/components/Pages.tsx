@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
+import { useGoogleNote } from '@/lib/google'
 import { Notice } from './Head'
 
 const MIN = 3
@@ -18,6 +19,9 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
   const changed = all.some((c) => picked.has(c.url) !== !c.excluded)
+  const google = useGoogleNote(brief)
+  // Google's words can come or go on a rebuild with the same ticks.
+  const worthIt = changed || google !== null
 
   const flip = (url: string) => setPicked((old) => {
     const next = new Set(old)
@@ -27,7 +31,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
   const top = (n: number) => setPicked(new Set(keywords.flatMap((k) => choosable.filter((c) => keywordOf(c) === k).slice(0, n).map((c) => c.url))))
 
   const go = async () => {
-    if (busy || !changed || picked.size < MIN) return
+    if (busy || !worthIt || picked.size < MIN) return
     setBusy(true)
     setFailed('')
     try {
@@ -43,6 +47,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
       <div className="ev-title">Pages this brief reads</div>
       <div className="ev-sub">Tick or untick pages, then rebuild. Terms, ranges and targets are worked out again from the ticked pages. Your draft is kept.</div>
       {(failed || error) && <div className="mt-3"><Notice tone="over">{failed || `The last rebuild did not work, so the brief is unchanged. ${error}`}</Notice></div>}
+      {google && <div className="mt-3"><Notice>{google.text}</Notice></div>}
       <div className="mt-4 flex items-center gap-1.5">
         {presets.map(([label, n]) => <button key={label} className="btn h-7! px-2.5! text-[12.5px]" onClick={() => top(n)}>{label}</button>)}
         <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground" role="status">{picked.size} of {choosable.length} ticked</span>
@@ -73,8 +78,8 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
         </section>
       ))}
       <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 flex items-center gap-3 border-t bg-(--panel) px-5 py-3 max-sm:flex-wrap max-sm:gap-y-2">
-        <button className="flex h-8 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || !changed || picked.size < MIN} onClick={() => void go()}>{busy ? 'Starting…' : 'Rebuild brief'}</button>
-        <span className="text-[12.5px] text-muted-foreground">{picked.size < MIN ? `Tick at least ${MIN}.` : changed ? 'No new search. Takes a minute or two.' : 'Nothing changed yet.'}</span>
+        <button className="flex h-8 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || !worthIt || picked.size < MIN} onClick={() => void go()}>{busy ? 'Starting…' : 'Rebuild brief'}</button>
+        <span className="text-[12.5px] text-muted-foreground">{picked.size < MIN ? `Tick at least ${MIN}.` : worthIt ? 'No new search. Takes a minute or two.' : 'Nothing changed yet.'}</span>
       </div>
     </div>
   )

@@ -5,6 +5,42 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
 const site = { id: 's1', name: 'Example AU', home: 'https://example.com/', scopes: [], markets: [{ country: 'AU', language: 'en', is_primary: true }], is_default: true }
 
+const port = process.env.E2E_PORT ?? 5181
+
+// The install guide opens it at localhost, which WordPress won't send a password back to. The
+// other wording is for any other http address, shown here at the one the tests can reach.
+for (const [host, said] of [
+  ['localhost', `open OpenOptimize at http://127.0.0.1:${port} and sign in to OpenOptimize there`],
+  ['127.0.0.1', 'needs OpenOptimize to be open over https or at 127.0.0.1'],
+]) {
+  test.describe(`at http://${host} where the approval screen can't be used`, () => {
+    test.use({ baseURL: `http://${host}:${port}`, viewport: { width: 390, height: 844 } })
+
+    test('the dialog says why and what to do', async ({ page, api }) => {
+      api.sites = [site as unknown as (typeof api.sites)[number]]
+      api.approves = false
+      api.approvalNeedsHttps = true
+      await page.goto('/settings/publishing')
+      await page.getByRole('button', { name: 'Connect a site' }).click()
+      await page.getByLabel('WordPress address').fill('example.com')
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await expect(page.getByRole('dialog')).toContainText(said)
+      await expect(page.getByLabel('Application password')).toBeVisible()
+      await expectNoPageOverflow(page)
+    })
+
+    test('and says it when reconnecting', async ({ page, api }) => {
+      api.connections = [connection({ stopped: 'unreadable' })]
+      api.approves = false
+      api.approvalNeedsHttps = true
+      await page.goto('/settings/publishing')
+      await page.getByRole('button', { name: /^Reconnect / }).click()
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await expect(page.getByRole('dialog')).toContainText(said)
+    })
+  })
+}
+
 for (const width of [390, 1366]) {
   test.describe(`at ${width} px`, () => {
     test.beforeEach(async ({ page, api }) => {
@@ -25,6 +61,8 @@ for (const width of [390, 1366]) {
       await dialog.getByLabel('WordPress address').fill('example.com')
       await dialog.getByRole('button', { name: 'Continue' }).click()
       await expect(dialog.getByText('Found Northern Rivers Plumbing at example.com.')).toBeVisible()
+      // No approval screen at all is nothing this install can change, so nothing is said of it.
+      await expect(dialog).not.toContainText('127.0.0.1')
       await dialog.getByLabel('WordPress user name').fill('sam-editor')
       await dialog.getByLabel('Application password').fill('abcd efgh')
       await expectNoPageOverflow(page)

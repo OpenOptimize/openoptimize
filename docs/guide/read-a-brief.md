@@ -74,6 +74,17 @@ returned. With "also cover" keywords, the main keyword says how many pages are
 listed under it: a page kept through a rebuild is listed there whichever search
 found it.
 
+### Words from Google
+
+If the install has a Google key, the list can include words Google recognises
+on at least three of the ranking pages that were not found otherwise. They
+have an amount and a weight and count towards the score like any other term. A
+few may not suit your piece: leave those out. See
+[Google language data](install.md#google-language-data).
+
+A brief built before the key was added has none until you rebuild it. **Pages**
+says so, because rebuilding can change your draft's score.
+
 ### Leave a term out
 
 If a term does not belong in your piece, open it and choose **Leave this term

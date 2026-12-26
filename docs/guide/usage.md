@@ -22,6 +22,10 @@ the person or API token that started it:
 - **AI search score checks**, listed with AI answers: about 1 US cent each, and about
   3 more for the first on a brief, which also checks the ranking pages.
 
+With a Google key, the text sent to Google is shown as **units** of 1,000
+characters. Google does not report what a call cost, so it is **not in the
+totals, the estimates or the budget**. Check it in your Google Cloud billing.
+
 A search, answer or page that was already saved is used again and costs
 nothing. It is still listed, as a saved call, so you can see how much the
 saving did.

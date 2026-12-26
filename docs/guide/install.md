@@ -39,10 +39,34 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | --- | --- | --- |
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
+| `GOOGLE_LANGUAGE_API_KEY` | No | Adding words Google recognises on the ranking pages to a brief's terms. See [Google language data](#google-language-data). |
 | `OPENOPTIMIZE_CACHE_BACKEND` | No | Where searches, answers and pages are cached so nothing is paid for twice. `disk` (the default) keeps them with the app's data. `s3` keeps them in S3-compatible storage that several servers can share; set `OPENOPTIMIZE_CACHE_S3_BUCKET` too, and the other `OPENOPTIMIZE_CACHE_S3_*` settings in `.env.example` as your storage needs. |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
 **New brief** page says a brief cannot be built yet. Add the keys and restart.
+
+### Google language data
+
+This is optional. With a Google key, OpenOptimize sends the main text of each
+ranking page to Google's Natural Language service when it builds an English
+brief. Useful words Google recognises are added to the brief's terms. Your
+draft is never sent to this service.
+
+1. In [Google Cloud](https://console.cloud.google.com/), choose or make a
+   project with billing on, and turn on the **Cloud Natural Language API**.
+2. Under **APIs & Services → Credentials**, create an API key. Restrict it to
+   the Cloud Natural Language API.
+3. Put it in `.env` as `GOOGLE_LANGUAGE_API_KEY` and restart.
+
+**Settings → Scoring** shows whether it is on. The key covers every workspace on
+the install and is never shown.
+
+**Adding or removing the key can change a draft's score.** Nothing changes
+until a brief is rebuilt. To bring Google's words into an existing brief, open
+**Pages** in it and choose **Rebuild brief**.
+
+If Google refuses the key or cannot be reached, the brief is built without it,
+and **Pages** says why.
 
 ## Create the first account
 
@@ -103,6 +127,13 @@ search, not in the answers' cost.
 
 Checking a draft's AI search score costs about 1 US cent, and about 3 more the first
 time on a brief. It only runs when someone presses the button.
+
+With a [Google key](#google-language-data), Google also charges your Google
+account for the text it reads, by the 1,000 characters or part of one for each
+page. Google sets the price and any free monthly allowance: see its
+[pricing page](https://cloud.google.com/natural-language/pricing). Google does
+not tell OpenOptimize what a call cost, so it is left out of the totals and the
+budget. A page's text is paid for once and then read from the cache.
 
 Every search, page and answer is saved on disk and used again, so building the
 same brief again pays nothing for what was saved. A request that failed and

@@ -269,6 +269,21 @@ class FakeWordPress:
             "_embedded": embedded,
         }
 
+    def switch_seo(self, plugin: str) -> None:
+        """One SEO plugin off and another on. No post is saved: each just answers with other fields,
+        as WordPress 7.2 does."""
+        self.seo = plugin
+        names = {
+            "yoast": ("_yoast_wpseo_title", "_yoast_wpseo_metadesc"),
+            "seopress": ("_seopress_titles_title", "_seopress_titles_desc"),
+        }
+        for row in self.posts:
+            row["meta"] = dict.fromkeys(names.get(plugin, ()), "")
+            row.pop("aioseo_meta_data", None)
+            if plugin == "aioseo":
+                # Nothing kept for this post yet.
+                row["aioseo_meta_data"] = []
+
     def edit(self, row: dict, **fields: Any) -> None:
         """Someone, or a request, saves the post. It keeps the version it makes, if the text is new."""
         content = fields.pop("content", row["content"]["raw"])
@@ -293,6 +308,9 @@ class FakeWordPress:
         plain |= {"status": self._dated(plain.get("status", row["status"]), dated)["status"]}
         if "excerpt" in body:
             plain["excerpt"] = {"raw": body["excerpt"]}
+        if "aioseo_meta_data" in body and "aioseo_meta_data" in row:
+            kept = row["aioseo_meta_data"] or {"title": None, "description": None}
+            plain["aioseo_meta_data"] = kept | body["aioseo_meta_data"]
         self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)
         return self._read(post_id)
 
