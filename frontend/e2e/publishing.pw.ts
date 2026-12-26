@@ -5,13 +5,15 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
 const site = { id: 's1', name: 'Example AU', home: 'https://example.com/', scopes: [], markets: [{ country: 'AU', language: 'en', is_primary: true }], is_default: true }
 
+const port = process.env.E2E_PORT ?? 5181
+
 // The install guide opens it at localhost, which WordPress won't send a password back to.
 for (const [host, said] of [
-  ['localhost', 'open OpenOptimize at http://127.0.0.1:'],
+  ['localhost', `open OpenOptimize at http://127.0.0.1:${port} and sign in to OpenOptimize there`],
   ['127.0.0.1', 'needs OpenOptimize to be open over https or at 127.0.0.1'],
 ]) {
   test.describe(`at http://${host} where the approval screen can't be used`, () => {
-    test.use({ baseURL: `http://${host}:${process.env.E2E_PORT ?? 5181}`, viewport: { width: 390, height: 844 } })
+    test.use({ baseURL: `http://${host}:${port}`, viewport: { width: 390, height: 844 } })
 
     test('the dialog says why and what to do', async ({ page, api }) => {
       api.sites = [site as unknown as (typeof api.sites)[number]]
@@ -24,6 +26,16 @@ for (const [host, said] of [
       await expect(page.getByRole('dialog')).toContainText(said)
       await expect(page.getByLabel('Application password')).toBeVisible()
       await expectNoPageOverflow(page)
+    })
+
+    test('and says it when reconnecting', async ({ page, api }) => {
+      api.connections = [connection({ stopped: 'unreadable' })]
+      api.approves = false
+      api.approvalNeedsHttps = true
+      await page.goto('/settings/publishing')
+      await page.getByRole('button', { name: /^Reconnect / }).click()
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await expect(page.getByRole('dialog')).toContainText(said)
     })
   })
 }

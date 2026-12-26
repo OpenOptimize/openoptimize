@@ -122,13 +122,22 @@ def forget(request: HttpRequest, state: str) -> None:
 # --- WordPress's own approval screen ----------------------------------------------------------
 
 
+LOOPBACK = ("127.0.0.1", "::1")
+
+
 def _origin(request: HttpRequest) -> str:
     """This install as the person's browser sees it, so they come back still signed in."""
     host = request.get_host()
     for origin in settings.CSRF_TRUSTED_ORIGINS:
         if urlsplit(origin).netloc == host:
             return origin.rstrip("/")
-    return install_address(request)
+    back = install_address(request)
+    # The person's own computer is somewhere WordPress returns to over http, whether or not it
+    # is listed. By what the browser says it is open at, so a proxy's rewritten Host won't do.
+    opened = urlsplit(request.headers.get("origin", ""))
+    if not back.startswith("https:") and opened.netloc == host and opened.hostname in LOOPBACK:
+        return f"{opened.scheme}://{host}"
+    return back
 
 
 def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> str | None:
@@ -139,7 +148,7 @@ def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> st
     if found.authorise is None:
         return None
     back = httpx.URL(_origin(request))
-    if back.scheme != "https" and back.host not in ("127.0.0.1", "::1") and found.root.startswith("https"):
+    if back.scheme != "https" and back.host not in LOOPBACK and found.root.startswith("https"):
         return None
     made = timezone.localtime().strftime("%d %b %Y %H:%M")
     query = urlencode(

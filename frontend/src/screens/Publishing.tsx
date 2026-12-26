@@ -67,7 +67,7 @@ function NoApproval() {
   return (
     <p className="text-muted-foreground">
       {hostname === 'localhost'
-        ? <>To approve it in WordPress instead, open OpenOptimize at <span className="wrap-anywhere text-foreground">http://127.0.0.1{port && `:${port}`}</span> and sign in again. WordPress won't send a password to <span className="wrap-anywhere">localhost</span> over http.</>
+        ? <>To approve it in WordPress instead, open OpenOptimize at <span className="wrap-anywhere text-foreground">http://127.0.0.1{port && `:${port}`}</span> and sign in to OpenOptimize there. WordPress won't send a password to <span className="wrap-anywhere">localhost</span> over http.</>
         : 'Approve in WordPress needs OpenOptimize to be open over https or at 127.0.0.1, so paste a password here.'}
     </p>
   )

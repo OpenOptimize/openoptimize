@@ -192,6 +192,28 @@ def test_the_approval_screen_is_only_offered_where_wordpress_will_return(
     assert found["approval_needs_https"] is not offered
 
 
+@pytest.mark.parametrize(
+    ("trusted", "host", "offered"),
+    [
+        ([], "localhost:8000", False),
+        ([], "127.0.0.1:8000", True),
+        # Listed at another address: 127.0.0.1 is still offered, as the dialog says it will be.
+        (["http://localhost:8000"], "127.0.0.1:8000", True),
+        (["http://nas.local:8000"], "[::1]:8000", True),
+        (["http://nas.local:8000"], "nas.local:8000", False),
+    ],
+)
+def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, host, offered):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = trusted, ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST=host, HTTP_ORIGIN=f"http://{host}")
+    url = connect.authorise_url(request, found, "a-state")
+    assert (url is not None) is offered
+    if url:
+        assert dict(parse_qs(urlsplit(url).query))["success_url"][0].startswith(f"http://{host}/")
+
+
 def test_a_site_cant_send_people_to_another_sites_approval_screen(owner, wp, site, settings):
     """It would be handed the password that site gives out."""
     settings.CSRF_TRUSTED_ORIGINS = ["https://testserver"]
