@@ -27,10 +27,11 @@ one fails, and what is kept of the draft that was sent.
 **The check is a background job**, `check_draft`
 
 - Owners, admins and members can start one, the same people who can build and import. Guests and people with a share
-  link see the result and can change ticks, but cannot spend. It goes through the workspace's budget like a build.
+  link see the result and can change ticks, but cannot spend. It goes through the workspace's budget like a build, with an
+  estimate that grows with the number of facts.
 - It is refused, before anything is paid for, when it could say nothing: an empty draft, a language other than English,
   too few facts, a brief that is not ready, or a draft changed since the writer's page loaded. A second press for the
-  same draft joins the check already going; after a save it starts another.
+  same draft and facts joins the check already going; after a save or a rebuild it starts another.
 - **A failed request is never read as "missing".** If the model could not be asked about any one fact, the whole check
   fails and the last labels stay. A fact the model was asked about three times and never labelled is missing.
 - A check sends only the text it was asked about. If the draft is saved again before a queued check starts, that check
@@ -38,6 +39,9 @@ one fails, and what is kept of the draft that was sent.
 - Access is checked again before each handful of requests. Labels never replace those of a newer revision,
   and a check stops, saving nothing, when the brief was rebuilt with other facts or pages meanwhile.
 - The draft's labels are saved before the ranking pages are read, and trouble with a page never fails the check.
+  If the worker stops in between, the next attempt goes straight to the pages. When too few pages could be read or checked
+  for an average, the next check tries them again.
+- Checks have worker threads of their own (`WORKER_CHECK_THREADS`, 2), so a slow one never holds up an import or a build.
 - **A lost reply may be paid for twice.** If DataForSEO charged for a request whose reply never came, pressing the button
   again asks again. A build waits a day in that case; here someone is waiting, and a request costs about a tenth of a cent.
 - **Ranking pages are never paid for again.** They are read as the build read them, from the cache or directly. One that
@@ -52,7 +56,7 @@ down to letters and line numbers before it is kept.
 or change a tick. Letting an assistant tick facts over MCP would cost nothing and is left open.
 
 **Facts leave out offers to the reader** from builder 0.16.0: "If you tell me about the house, I can…" and prompts such
-as "…to help me fall asleep".
+as "…to help me fall asleep". Words in quotation marks are left alone: "End the email with 'Let me know…'" is a fact.
 
 ## Consequences
 

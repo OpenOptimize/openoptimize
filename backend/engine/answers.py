@@ -781,10 +781,15 @@ _FILLER = re.compile(
     r"here are|here's|here is|feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
-# An offer to the reader, or a prompt written for them, wherever it stands in an answer.
+# An offer to the reader, or a prompt written for them. Only where the answer itself is speaking: at the
+# start of a clause, with a capital I ("class I will usually" offers nothing), and never in quotation marks.
 _TO_READER = re.compile(
-    r"\b(?:tell me|let me know|send me|help me)\b|^if you\b.*\bi(?: can| will| could|['’]ll|['’]d)\b", re.I
+    r"(?:^|[,;:>→–—]\s*)(?i:(?:please|just|then|and|so)\s+)?(?i:tell me|let me know|send me|help me)\b"
+    r"|(?i:\byou (?:can |could |just )?(?:tell|send|give|let|show) me\b)"
+    r"|^(?i:if you)\b.*(?:[,;–—]|\band)\s*(?i:then\s+)?I(?: can| will| could|['’]ll|['’]d)\b"
+    r"|(?i:\b(?:to|will|can|could|would) help me\b)"
 )
+_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|(?<!\w)[‘'][^‘’']*[’'](?!\w)")
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+")
@@ -1203,7 +1208,12 @@ def _read(text: str) -> list[_Claim]:
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
-            if s.endswith(("?", ":")) or _FILLER.match(s) or _TO_READER.search(s) or _LATEX_LEFT.search(s):
+            if (
+                s.endswith(("?", ":"))
+                or _FILLER.match(s)
+                or _TO_READER.search(_QUOTED.sub('""', s))
+                or _LATEX_LEFT.search(s)
+            ):
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False

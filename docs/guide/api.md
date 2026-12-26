@@ -153,7 +153,7 @@ Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),
 how many answers (`answers`), and whether the writer ticked it as covered in
 the draft (`ticked`). The ticks are the writer's own checklist, the same ones
-the editor shows. They are not part of the score.
+the editor shows. They count in the AI search score, not in the content score.
 
 `unanswered_engines` lists the engines that gave no usable answer when the
 brief was built, so no facts come from them. Google having no AI Mode answer

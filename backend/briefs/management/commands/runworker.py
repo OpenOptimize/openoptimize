@@ -77,6 +77,12 @@ class Command(BaseCommand):
             help="Threads that run only page imports, so an import never waits behind a brief build",
         )
         parser.add_argument(
+            "--check-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_CHECK_THREADS", "2")),
+            help="Threads that run only AI search score checks, so a slow one holds up nothing else",
+        )
+        parser.add_argument(
             "--send-threads",
             type=int,
             default=int(os.environ.get("WORKER_SEND_THREADS", "2")),
@@ -101,6 +107,7 @@ class Command(BaseCommand):
             # never hold up a build.
             for name, kinds, threads in (
                 ("sites", jobs.LONG_KINDS, options["site_threads"]),
+                ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
             ):
                 for n in range(max(threads, 0)):

@@ -192,7 +192,8 @@ class FactOut(Schema):
     sources: list[str] = Field(description="The engines whose answers said it.")
     answers: int = Field(description="How many answers said it.")
     ticked: bool = Field(
-        description="Whether the writer ticked it as covered in the draft. Not part of the score."
+        description="Whether the writer ticked it as covered in the draft. "
+        "It counts in the AI search score, not in the content score."
     )
 
 

@@ -63,7 +63,7 @@ export type BriefDigest = {
   words_guide: Brief['words_guide']
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
-  // What AI answers repeat for the keyword, and the writer's own ticks. A checklist: never part of the score.
+  // What AI answers repeat for the keyword, and the writer's own ticks. They count in the AI search score, never in the content score.
   facts: { text: string; engines: string[]; answers: number; ticked: boolean }[]
   // Engines that gave no usable answer when the brief was built, so no facts are theirs.
   unanswered_engines: string[]
@@ -132,7 +132,7 @@ export function formatBrief(d: BriefDigest): string {
 
   if (d.facts.length) {
     const ticked = d.facts.filter((f) => f.ticked).length
-    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; a checklist, not part of the score):`)
+    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; not part of the content score):`)
     for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'})`)
   } else if (d.status === 'ready') {
     // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
