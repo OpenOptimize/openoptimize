@@ -296,7 +296,7 @@ export function Automation() {
               <div tabIndex={0} role="region" aria-label="Access tokens list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <div className="min-w-[900px]">
                   <div className={columns}>
-                    <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">Status</span><span className="w-[200px]" />
+                    <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
                   </div>
                   {data.tokens.map((t) => {
                     const revoked = Boolean(t.revoked)
