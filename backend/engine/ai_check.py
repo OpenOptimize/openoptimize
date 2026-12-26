@@ -1,4 +1,4 @@
-"""Which of a brief's facts a text covers, as a small model labels them (decisions 0074, 0076).
+"""Which of a brief's facts a text covers, as a small model labels them (decisions 0074, 0077).
 
 The scorer writes the requests and reads the replies; this only sends them, through the same
 account, cache and spend tally as every other paid call. The model never gives a number.
