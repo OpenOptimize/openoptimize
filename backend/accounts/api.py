@@ -42,6 +42,7 @@ from pydantic import Field, StrictInt
 from . import access, mail, throttle
 from .access import ADMIN, GUEST, MEMBER, OWNER, Action, Place
 from .models import (
+    DEFAULT_AI_SPLIT,
     DEFAULT_SCORE_SPLIT,
     ROLES,
     BriefAssignment,
@@ -199,14 +200,24 @@ class ScoreSplit(Schema):
     structure: StrictInt
 
 
+class AiScoreSplit(Schema):
+    coverage: StrictInt
+    opening: StrictInt
+    quotable: StrictInt
+
+
 class WorkspaceSettingsIn(Schema):
-    score_split: ScoreSplit
+    # Left out, a split stays as it is.
+    score_split: ScoreSplit | None = None
+    ai_score_split: AiScoreSplit | None = None
 
 
 class WorkspaceSettingsOut(Schema):
     can_manage: bool
     score_split: ScoreSplit
     default_score_split: ScoreSplit
+    ai_score_split: AiScoreSplit
+    default_ai_score_split: AiScoreSplit
 
 
 # --- helpers ----------------------------------------------------------------
@@ -1068,7 +1079,16 @@ def _settings_out(workspace: Workspace, *, can_manage: bool) -> dict:
         "can_manage": can_manage,
         "score_split": workspace.score_split(),
         "default_score_split": DEFAULT_SCORE_SPLIT,
+        "ai_score_split": workspace.ai_split(),
+        "default_ai_score_split": DEFAULT_AI_SPLIT,
     }
+
+
+def _check_split(values: tuple[int, ...], parts: str) -> None:
+    if any(v < 0 or v > 100 for v in values):
+        raise HttpError(400, "Each part must be between 0 and 100")
+    if sum(values) != 100:
+        raise HttpError(400, f"{parts} must add up to 100")
 
 
 @people.get("/settings", response=WorkspaceSettingsOut)
@@ -1080,24 +1100,25 @@ def get_settings(request: HttpRequest):
 @people.put("/settings", response=WorkspaceSettingsOut)
 def update_settings(request: HttpRequest, payload: WorkspaceSettingsIn):
     workspace = allowed(request, Action.MANAGE).workspace
-    split = payload.score_split
-    values = (split.coverage, split.usage, split.structure)
-    if any(v < 0 or v > 100 for v in values):
-        raise HttpError(400, "Each part must be between 0 and 100")
-    if sum(values) != 100:
-        raise HttpError(400, "Coverage, usage and structure must add up to 100")
+    changes: dict[str, int] = {}
+    if (split := payload.score_split) is not None:
+        _check_split((split.coverage, split.usage, split.structure), "Coverage, usage and structure")
+        changes |= {
+            "score_coverage": split.coverage,
+            "score_usage": split.usage,
+            "score_structure": split.structure,
+        }
+    if (ai := payload.ai_score_split) is not None:
+        _check_split((ai.coverage, ai.opening, ai.quotable), "The three AI search parts")
+        changes |= {"ai_coverage": ai.coverage, "ai_opening": ai.opening, "ai_quotable": ai.quotable}
     with transaction.atomic():
         # Checked again with the requester's membership held, then the workspace row is
         # changed, which the hold already has.
         workspace = held(request, Action.MANAGE)
-        Workspace.objects.filter(id=workspace.id).update(
-            score_coverage=split.coverage,
-            score_usage=split.usage,
-            score_structure=split.structure,
-        )
-    workspace.score_coverage = split.coverage
-    workspace.score_usage = split.usage
-    workspace.score_structure = split.structure
+        if changes:
+            Workspace.objects.filter(id=workspace.id).update(**changes)
+    for name, value in changes.items():
+        setattr(workspace, name, value)
     return _settings_out(workspace, can_manage=True)
 
 

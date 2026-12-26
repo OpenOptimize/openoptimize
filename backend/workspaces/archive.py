@@ -254,6 +254,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                         "organisation": workspace.organisation.name,
                         "created": workspace.created,
                         "score_split": workspace.score_split(),
+                        "ai_score_split": workspace.ai_split(),
                     }
                 )
             ),

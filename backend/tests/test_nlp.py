@@ -283,7 +283,9 @@ def test_a_word_is_not_a_repeat_of_a_phrase_the_brief_leaves_out():
     ]
     read, sites = pages_from(bodies), [f"https://site{i}.example/p" for i in range(4)]
     words = _words(*_named(4, spyware=3))
-    assert "spyware" in {c.term for c in terms.choose(read, sites, KEYWORD, google=words)}
+    added = {c.term: c for c in terms.choose(read, sites, KEYWORD, google=words)}
+    # Its evidence is counted by the scorer, as its uses are.
+    assert added["spyware"].counted_later
 
 
 def test_a_word_only_ever_inside_a_longer_term_is_left_out_as_a_repeat():
@@ -327,7 +329,7 @@ def _timeout():
     ("answer", "error", "calls"),
     [
         (lambda: httpx.Response(400, json=BAD_KEY), nlp.REFUSED, 1),
-        (lambda: httpx.Response(400, json={"error": {"message": KEY}}), nlp.UNUSABLE, 1),
+        (lambda: httpx.Response(400, json={"error": {"message": KEY}}), nlp.DECLINED, 1),
         (lambda: httpx.Response(401, json={}), nlp.REFUSED, 1),
         (lambda: httpx.Response(403, text=f"no {KEY}"), nlp.REFUSED, 1),
         (lambda: httpx.Response(429, json={}), nlp.BUSY, 1),

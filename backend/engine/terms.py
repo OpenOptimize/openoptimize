@@ -977,7 +977,7 @@ def choose(
             if key in everything:
                 # Never the brief's highest value, so a key does not lower the other weights.
                 chosen = everything[key]
-                chosen.google, chosen.from_pages = True, False
+                chosen.google, chosen.from_pages, chosen.counted_later = True, False, True
                 joining.append(chosen)
             else:
                 word.out = "repeat"

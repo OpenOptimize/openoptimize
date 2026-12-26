@@ -493,7 +493,8 @@ def _publication(row: Publication) -> dict:
             "link": row.post_link or "",
             "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
             "status": (status := sending.stands(row)),
-            "slug": row.post_slug or "",
+            # Not one to offer for a post that is no longer there.
+            "slug": "" if status in ("trash", "deleted") else row.post_slug or "",
             "date": times.wall(row.post_date, row.connection.time_zone)
             if row.post_date and status == sending.SCHEDULED
             else None,

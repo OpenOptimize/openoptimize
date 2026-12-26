@@ -29,7 +29,7 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
-from briefs import groups, jobs, uploads
+from briefs import aicheck, groups, jobs, uploads
 from briefs import properties as page_properties
 from briefs.api import (
     DEVICES,
@@ -192,7 +192,8 @@ class FactOut(Schema):
     sources: list[str] = Field(description="The engines whose answers said it.")
     answers: int = Field(description="How many answers said it.")
     ticked: bool = Field(
-        description="Whether the writer ticked it as covered in the draft. Not part of the score."
+        description="Whether the writer ticked it as covered in the draft. "
+        "It counts in the AI search score, not in the content score."
     )
 
 
@@ -603,6 +604,101 @@ def score_draft(request: HttpRequest, brief_id: UUID, payload: ScoreIn):
         ],
         "checks": result["checks"],
         "actions": result["actions"],
+    }
+
+
+class AiParts(Schema):
+    coverage: float | None = Field(description="Share of what AI answers say, by weight. Null until checked.")
+    opening: float
+    quotable: float
+
+
+class AiWeights(Schema):
+    coverage: int
+    opening: int
+    quotable: int
+
+
+class AiPoint(Schema):
+    text: str
+    answers: int = Field(description="How many AI answers said it.")
+    answers_the_question: bool = Field(description="It counts three times as much as the others.")
+    state: Literal["covered", "contradicted", "copied", "missing"] = Field(
+        description="`copied` is a fact pasted word for word with others, which earns nothing."
+    )
+    by: Literal["writer", "model"] | None = Field(description="Whose say the state is.")
+    gain: float = Field(description="Points still to be had from it.")
+
+
+class AiCheck(Schema):
+    id: str
+    name: str
+    found: str
+    fix: str
+    gain: float
+
+
+class AiWarning(Schema):
+    fact: str
+    quote: str
+
+
+class AiAverageOut(Schema):
+    score: int
+    pages: int
+
+
+class AiScoreOut(Schema):
+    brief_id: UUID
+    score: int | None = Field(description="Out of 100. Null with the reason in `why`.")
+    why: Literal["language", "no_facts", "few_facts", "unchecked"] | None
+    scorer: str
+    weights: AiWeights
+    parts: AiParts = Field(description="Each part's share, 0 to 1.")
+    checked_at: datetime | None = Field(description="When the facts were last checked.")
+    model: str | None = Field(description="The small model that labelled the facts.")
+    out_of_date: bool = Field(
+        description="The draft was saved again, or the brief gained a fact, after the last check."
+    )
+    points: list[AiPoint]
+    checks: list[AiCheck]
+    warnings: list[AiWarning] = Field(description="Lines of the draft that disagree with AI answers.")
+    ranking_pages: AiAverageOut | None = Field(description="The ranking pages' average, once checked.")
+
+
+@v1.get("/briefs/{brief_id}/ai-score", response=AiScoreOut, summary="Read the draft's AI search score")
+def ai_score(request: HttpRequest, brief_id: UUID):
+    """How much of what AI answers say the saved draft covers, and how easy it is to read and quote.
+    Separate from the content score. It reads the last check made in the app and never starts one."""
+    brief = _brief(request, brief_id)
+    if brief.status != Brief.Status.READY or not brief.data:
+        raise HttpError(409, "This brief is not ready yet")
+    draft = brief.draft
+    checked = aicheck.check_of(brief, draft)
+    try:
+        result = aicheck.score_of(brief, draft)
+        average = scorer.ai_average(aicheck.pages_of(brief) or [], brief.workspace.ai_split())
+    except scorer.ScorerError as e:
+        raise HttpError(503, "The scorer could not run. Try again.") from e
+    return {
+        "brief_id": brief.id,
+        **{k: result[k] for k in ("score", "why", "scorer", "weights", "checks", "warnings")},
+        "parts": {k: result[k] for k in ("coverage", "opening", "quotable")},
+        "checked_at": checked["at"] if checked else None,
+        "model": checked["model"] if checked else None,
+        "out_of_date": aicheck.out_of_date(brief, draft, checked),
+        "points": [
+            {
+                "text": p["lead"],
+                "answers": p["answers"],
+                "answers_the_question": p["direct"],
+                "state": p["state"],
+                "by": p["by"],
+                "gain": p["gain"],
+            }
+            for p in result["points"]
+        ],
+        "ranking_pages": average,
     }
 
 

@@ -1,4 +1,4 @@
-import type { Brief, BriefSummary, Connection, Draft, DraftSaved, Publication, ScoreOut, SendAttempt } from '../src/api.ts'
+import type { AiScoreOut, Brief, BriefSummary, Connection, Draft, DraftSaved, Publication, ScoreOut, SendAttempt } from '../src/api.ts'
 
 export const TOKEN = 'oo_test_secret_value'
 export const BASE = 'http://localhost:8000'
@@ -136,3 +136,27 @@ export const publication = (status: SendAttempt['status']): Publication => ({
   post: status === 'sent' ? { id: 9, status: 'draft', link: 'https://example.com/?p=9', slug: 'dog', date: null, sent_at: '2026-12-22T00:00:05Z' } : null,
   attempts: [attempt(status)],
 })
+
+const point = { answers: 4, answers_the_question: true, by: 'model' as const }
+export const aiScoreOut: AiScoreOut = {
+  brief_id: 'b1',
+  score: 62,
+  why: null,
+  scorer: '0.7.0',
+  weights: { coverage: 70, opening: 20, quotable: 10 },
+  parts: { coverage: 0.6, opening: 0.75, quotable: 0.5 },
+  checked_at: '2026-12-26T00:00:00Z',
+  model: 'gemini-3.5-flash-lite',
+  out_of_date: true,
+  points: [
+    { ...point, text: 'Trim the nails.', state: 'covered', gain: 0 },
+    { ...point, text: 'Brush weekly.', state: 'contradicted', gain: 5 },
+    { ...point, text: 'Use a slicker brush.', state: 'missing', gain: 12.34 },
+  ],
+  checks: [
+    { id: 'answer', name: 'Answers the question', found: 'Found: "Brush weekly."', fix: '', gain: 0 },
+    { id: 'sections', name: 'Sections are short', found: '1 long section', fix: 'Split the long section', gain: 3.33 },
+  ],
+  warnings: [{ fact: 'Brush weekly.', quote: 'Brush once a year.' }],
+  ranking_pages: { score: 48, pages: 5 },
+}
