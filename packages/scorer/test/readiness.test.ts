@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ANSWER_WORDS, SCORER_VERSION, blocksFromDoc, isQuestion, listsInDoc, readiness, readinessFromDoc, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
+import { LONG_PARAGRAPH, SCORER_VERSION, blocksFromDoc, isQuestion, listsInDoc, readiness, readinessFromDoc, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const h = (level: 1 | 2 | 3, text: string): Block => ({ type: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', text })
@@ -26,27 +26,28 @@ const ready: Block[] = [
 
 const check = (id: ReadinessCheckId, blocks: Block[], meta: PageMeta = good, tables = 0, b: Brief = brief) => readiness(b, blocks, meta, tables).checks.find((c) => c.id === id)!
 
-describe('AI search advice', () => {
-  it('passes every check for a ready draft and none for an empty one', () => {
+describe('AI search tips', () => {
+  it('passes every check for a ready draft', () => {
     const r = readiness(brief, ready, good)
     expect(r.checks.filter((c) => !c.pass)).toEqual([])
     expect(r.scorer).toBe(SCORER_VERSION)
-    expect(readiness(brief, []).checks.every((c) => !c.pass)).toBe(true)
   })
   it('gives no number: only the checks, each pass or fail', () => {
     const r = readiness(brief, ready, { title: '', description: '' })
     expect(Object.keys(r).sort()).toEqual(['checks', 'scorer'])
     expect(r.checks.map((c) => [c.id, c.pass])).toEqual([
-      ['answer_first', true],
-      ['sections', true],
-      ['question_headings', true],
       ['lists_or_tables', true],
+      ['long_paragraphs', true],
+      ['vague_claims', true],
+      ['question_headings', true],
+      ['heading_order', true],
       ['title_and_description', false],
     ])
     for (const c of r.checks) expect(Object.keys(c).sort()).toEqual(['about', 'fix', 'found', 'id', 'name', 'pass'])
   })
   it('explains every check, and gives a fix only when it fails', () => {
-    for (const c of readiness(brief, []).checks) {
+    const poor = [h(3, 'Rye'), p(`Cutting-edge ${words(LONG_PARAGRAPH)}`)]
+    for (const c of readiness(brief, poor).checks) {
       expect(c.name && c.about && c.found && c.fix).toBeTruthy()
       expect(c.pass).toBe(false)
     }
@@ -54,101 +55,32 @@ describe('AI search advice', () => {
   })
 })
 
-describe('answers first', () => {
-  it('passes a short opening paragraph that stands on its own', () => {
-    expect(check('answer_first', ready)).toMatchObject({ pass: true, found: 'The opening paragraph has 18 words and comes before the first subheading.' })
-  })
-  it('skips the H1 and images before the opening paragraph', () => {
-    expect(check('answer_first', [{ type: 'image', text: '' }, h(1, 'Title'), { type: 'image', text: '' }, p(answer)]).pass).toBe(true)
-  })
-  it('fails when a subheading comes first', () => {
-    expect(check('answer_first', [h(1, 'Title'), h(2, 'Intro'), p(answer)])).toMatchObject({ pass: false, fix: 'Put a short answer above your first subheading' })
-  })
-  it('fails when a list comes first', () => {
-    expect(check('answer_first', [h(1, 'Title'), li(answer)])).toMatchObject({ pass: false, found: 'The draft opens with a list, not a paragraph.' })
-  })
-  it(`wants ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} words, both ends included`, () => {
-    const at = (n: number) => check('answer_first', [p(words(n))]).pass
-    expect([ANSWER_WORDS.min - 1, ANSWER_WORDS.min, ANSWER_WORDS.max, ANSWER_WORDS.max + 1].map(at)).toEqual([false, true, true, false])
-    expect(check('answer_first', [p(words(61))]).fix).toBe('Cut the opening to 60 words or fewer, or split it after the answer')
-    expect(check('answer_first', [p('Feed it daily.')]).found).toBe('The opening paragraph has 3 words.')
-  })
-  it('fails an opening that leans on text the reader has not seen, in English', () => {
-    const leaning = 'This is how you make one from flour and water at home in a week.'
-    expect(check('answer_first', [p(leaning)])).toMatchObject({ pass: false, fix: 'Start the opening with the subject itself, so it reads on its own' })
-    expect(check('answer_first', [p("It's flour and water left to ferment until wild yeast makes it rise.")]).pass).toBe(false)
-    const french: Brief = { ...brief, locale: { ...brief.locale, language: 'fr' } }
-    expect(check('answer_first', [p(leaning)], good, 0, french).pass).toBe(true)
-  })
-  it('does not take text above the H1 as the opening', () => {
-    expect(check('answer_first', [p(answer), h(1, 'Sourdough starter'), h(2, 'Ingredients')])).toMatchObject({ pass: false, fix: 'Put a short answer above your first subheading' })
-    expect(check('answer_first', [p(answer), h(1, 'Sourdough starter')])).toMatchObject({ pass: false, found: 'There is no opening paragraph yet.' })
-    // With no H1 at all, the opening is the first block.
-    expect(check('answer_first', [p(answer), h(2, 'Ingredients')]).pass).toBe(true)
-  })
-  it('fails a subheading anywhere before the opening, even above the H1', () => {
-    expect(check('answer_first', [h(2, 'Ingredients'), h(1, 'Sourdough starter'), p(answer)])).toMatchObject({ pass: false, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title' })
-    // Doing what the fix says passes.
-    expect(check('answer_first', [h(1, 'Sourdough starter'), p(answer), h(2, 'Ingredients')]).pass).toBe(true)
-    expect(check('answer_first', [h(3, 'Note'), { type: 'image', text: '' }, h(1, 'Sourdough starter'), p(answer)]).pass).toBe(false)
-  })
-  it('fails a second H1 straight after the title', () => {
-    expect(check('answer_first', [h(1, 'Starter'), h(1, 'Guide'), p(answer)])).toMatchObject({ pass: false, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title' })
-    // An image between them changes nothing; blank blocks are not there at all.
-    expect(check('answer_first', [h(1, 'Starter'), { type: 'image', text: '' }, p(' '), h(1, 'Guide'), p(answer)]).pass).toBe(false)
-    expect(check('answer_first', [h(1, 'Starter'), { type: 'image', text: '' }, p(' '), p(answer)]).pass).toBe(true)
-  })
-  it('reads past opening quotation marks and brackets to the first word', () => {
-    for (const lead of ['This', '“This', '"This', '‘This', '(This', '¡This']) {
-      expect(check('answer_first', [p(`${lead} is an example of a sentence with ten words.`)]).pass, lead).toBe(false)
-    }
-    expect(check('answer_first', [p('“A sourdough starter is flour and water left to ferment until it rises.”')]).pass).toBe(true)
-  })
-  it('skips blank paragraphs before the opening', () => {
-    expect(check('answer_first', [h(1, 'Title'), p('  '), p(answer)]).pass).toBe(true)
-  })
-  it('fails an empty draft', () => {
-    expect(check('answer_first', [h(1, 'Title')])).toMatchObject({ pass: false, found: 'There is no opening paragraph yet.' })
+describe('short paragraphs', () => {
+  it('asks for the first long one to be split, and reads only paragraphs', () => {
+    expect(check('long_paragraphs', [p(words(LONG_PARAGRAPH))]).pass).toBe(true)
+    expect(check('long_paragraphs', [li(words(LONG_PARAGRAPH + 1))]).pass).toBe(true)
+    expect(check('long_paragraphs', [p('Short.'), p(words(LONG_PARAGRAPH + 1)), p(words(200))])).toMatchObject({ pass: false, found: '2 paragraphs are over 120 words; the longest has 200.' })
+    expect(check('long_paragraphs', [p(words(LONG_PARAGRAPH + 1))]).fix).toMatch(/^Split the paragraph that starts "word0 word1 /)
   })
 })
 
-describe('sections', () => {
-  it('passes two H2 sections, each with text under it', () => {
-    expect(check('sections', ready)).toMatchObject({ pass: true, found: 'The draft has 2 H2 sections, each with text under it.' })
-  })
-  it('wants at least two', () => {
-    expect(check('sections', [p(answer), h(2, 'One'), p('Text.')])).toMatchObject({ pass: false, found: 'The draft has 1 H2 section.', fix: 'Add 1 more H2 section, each with text under it' })
-    expect(check('sections', [p(answer)]).fix).toBe('Add 2 more H2 sections, each with text under it')
-  })
-  it('names a section with nothing under it', () => {
-    const r = check('sections', [h(2, 'One'), p('Text.'), h(2, 'Two'), { type: 'image', text: '' }, h(2, 'Three'), li('Item')])
-    expect(r).toMatchObject({ pass: false, found: 'The draft has 3 H2 sections, 1 with nothing under it.', fix: 'Write something under "Two"' })
-  })
-  it('does not count blank blocks as text, whether passed in as blocks or read from a document', () => {
-    const blank: Block[] = [h(2, 'One'), p(' '), h(2, 'Two'), p('')]
-    expect(check('sections', blank)).toMatchObject({ pass: false, found: 'The draft has 2 H2 sections, 2 with nothing under them.' })
-    expect(readiness(brief, blank)).toEqual(readiness(brief, blank.filter((b) => b.text.trim() !== '')))
-  })
-  it('counts text under an H3 inside the section', () => {
-    expect(check('sections', [h(2, 'One'), h(3, 'Part'), p('Text.'), h(2, 'Two'), p('Text.')]).pass).toBe(true)
-  })
-  it('does not count text before the first H2 or after an H1 toward a section', () => {
-    expect(check('sections', [p('Text.'), h(2, 'One'), h(1, 'Another title'), p('Text.'), h(2, 'Two'), p('Text.')])).toMatchObject({ pass: false, fix: 'Write something under "One"' })
+describe('headings in order', () => {
+  it('wants one title, first, and an H2 before any H3', () => {
+    expect(check('heading_order', [h(1, 'Starter'), h(2, 'Feeding'), h(3, 'Rye'), h(2, 'Storing')]).pass).toBe(true)
+    expect(check('heading_order', [h(2, 'Feeding'), h(3, 'Rye')]).pass).toBe(true)
+    expect(check('heading_order', [h(1, 'Starter'), h(1, 'Feeding')]).fix).toBe('Make "Feeding" an H2')
+    expect(check('heading_order', [h(2, 'Feeding'), h(1, 'Starter')]).fix).toBe('Move the title to the top')
+    expect(check('heading_order', [h(1, 'Starter'), h(3, 'Rye'), h(2, 'Feeding')]).fix).toBe('Make it an H2')
   })
 })
 
-describe('a subheading above the title', () => {
-  it('asks for it to move, whatever comes straight after the title', () => {
-    for (const blocks of [
-      [h(2, 'Ingredients'), h(1, 'Starter'), h(2, 'Method'), p(answer)],
-      [p(answer), h(2, 'Ingredients'), h(1, 'Starter'), h(2, 'Method'), p(answer)],
-      [h(2, 'Ingredients'), h(1, 'Starter'), p(answer), h(2, 'Method')],
-    ]) {
-      const c = check('answer_first', blocks)
-      expect(c.pass).toBe(false)
-      expect(c.fix).toBe('Move the subheading below the title, and put a short answer straight after the title')
-    }
-    expect(check('answer_first', [h(1, 'Starter'), p(answer), h(2, 'Method'), h(2, 'Feeding')]).pass).toBe(true)
+describe('vague claims', () => {
+  it('names the first and counts the rest', () => {
+    expect(check('vague_claims', [p('Our cutting-edge jar works. Studies show it, and experts agree.')])).toMatchObject({ pass: false, found: 'The draft says "cutting-edge" and 2 more like it.' })
+    expect(check('vague_claims', [p('A 2024 study by CSIRO found it doubled in six hours.')]).pass).toBe(true)
+  })
+  it('is left out where the draft is not in English', () => {
+    expect(check('vague_claims', ready, good, 0, { ...brief, locale: { ...brief.locale, language: 'fr' } })).toBeUndefined()
   })
 })
 

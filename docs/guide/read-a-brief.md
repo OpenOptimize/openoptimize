@@ -22,7 +22,7 @@ coverage, usage and structure. See [How the score works](score.md).
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, AI search advice, Readability, What AI answers say, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel showing a score of 22 of 100 against a target of 80, Coverage, Usage and Structure percentages, an AI search score of 73, Readability, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
 
 ## Do next
 
@@ -109,22 +109,20 @@ A check passes or fails. Word count is shown but never scored.
 ## What AI answers say
 
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
-their own websites, and reads Google's AI Overview and AI Mode. **What AI
-answers say** lists the sentences that at least two of those answers said.
-Each shows which engines said it and how many answers.
+their own websites, and reads Google's AI Overview and AI Mode. Open **AI search
+score**: **What AI answers say** lists the sentences that at least two of those answers said.
+Each shows how many answers said it.
 Answers that give nearly the same amount count too: "$4,500 to $9,000" can be
 backed by an answer that said "$4,500 to $8,500". The one shown is always an
 amount an answer gave.
 
-Tick a fact once your draft covers it. You decide: OpenOptimize does not check
-the draft against the list. The row shows how many you have ticked, such as
-"4 of 6 ticked". This is your own checklist. It is not a score and never
-changes the score.
+The list is part of the **AI search score**. Choose **Check the draft** to have
+the facts your draft covers ticked for you, or tick them yourself. See
+[AI search score](./score.md#ai-search-score).
 
-Ticks are saved with the draft. They stay after a reload, are copied when you
-duplicate the brief, and are in a workspace export. A writer with a share link
-that can edit the draft can tick facts too. A view-only link shows the ticks
-but cannot change them.
+Ticks are saved with the draft. They stay after a reload and are in a workspace
+export. A writer with a share link that can edit the draft can change ticks too.
+A view-only link shows them but cannot change them.
 
 ChatGPT often guesses where its reader is, and Gemini could. If your keyword
 names no city or state, a sentence about one that only they gave is left out.

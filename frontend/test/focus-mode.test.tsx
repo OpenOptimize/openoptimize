@@ -101,7 +101,7 @@ describe('the status message', () => {
     // The frame is a screen apart from the editor, as the app bar is.
     const frameRoot = createRoot(document.body.appendChild(document.createElement('div')))
     await act(async () => frameRoot.render(<Frame />))
-    const router = createMemoryRouter([{ path: '/', element: <><Workbench brief={built} keyword="how to clean gutters" target={70} draft={draft} canEdit save={vi.fn()} /></> }], { initialEntries: ['/'] })
+    const router = createMemoryRouter([{ path: '/', element: <><Workbench ai={{ weights: { coverage: 70, opening: 20, quotable: 10 }, pages: null }} brief={built} keyword="how to clean gutters" target={70} draft={draft} canEdit save={vi.fn()} /></> }], { initialEntries: ['/'] })
     const host = await mount(<RouterProvider router={router} />)
     const status = () => host.querySelector('[data-testid="focus-said"]')
     const save = () => host.querySelector('[role="status"]:not([data-testid])')

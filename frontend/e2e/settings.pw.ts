@@ -140,7 +140,7 @@ for (const size of WIDTHS) {
       await page.goto('/how-scores-work')
       await expect(page.getByRole('heading', { level: 1, name: 'How scores work' })).toBeVisible()
       await expect(page.getByText('This workspace uses its own split: 70, 10 and 20.')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'AI search advice' }).first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'AI search score' }).first()).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible()
       await expect(page.getByRole('spinbutton')).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(More|Less|Increase|Decrease)/ })).toHaveCount(0)

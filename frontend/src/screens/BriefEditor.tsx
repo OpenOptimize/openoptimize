@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
@@ -87,7 +88,7 @@ export function BriefEditor() {
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
-  const tickFact = useCallback((fact: string, ticked: boolean) => api.put<{ facts_ticked: string[] }>(`/briefs/${id}/draft/facts`, { fact, ticked }), [id])
+  const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
@@ -145,7 +146,8 @@ export function BriefEditor() {
       upload={writes ? upload : undefined}
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief }}
-      tickFact={writes ? tickFact : undefined}
+      chooseFacts={writes ? chooseFacts : undefined}
+      ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}
       wordpress={can('see_all') ? { briefId: brief.id, manages: can('manage') } : undefined}
       pages={changes ? { error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } } : undefined}
