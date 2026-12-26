@@ -116,6 +116,25 @@ describe('the AI search score', () => {
     expect(renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} target={80} />)).not.toContain('AI search score')
   })
 
+  it('names both cards the same way', () => {
+    const result = score(brief, blocks)
+    const html = renderToStaticMarkup(<BriefPanel brief={brief} result={result} ai={control(brief, checked)} target={80} />)
+    expect(html).toContain(`aria-label="Content score: ${result.score} of 100. ${80 - result.score} to reach 80"`)
+  })
+
+  it('asks for a new check only where one can be run and would give a score', () => {
+    const card = (b: Brief, c: AiControl) => renderToStaticMarkup(<BriefPanel brief={b} result={score(b, blocks)} ai={c} target={80} />)
+    expect(card(brief, control(brief, checked, { stale: true }))).toContain('Needs a new check')
+    // A share link cannot run a check, so it keeps what the last one found.
+    const seen = card(brief, control(brief, checked, { stale: true, run: undefined }))
+    expect(seen).not.toContain('Needs a new check')
+    expect(seen).toContain('1 line to check')
+    const few = withAi({ facts: FACTS.slice(0, 2) })
+    const html = card(few, control(few, checked, { stale: true }))
+    expect(html).not.toContain('Needs a new check')
+    expect(html).toContain('Too few facts to score')
+  })
+
   it('sums itself up in a few words', () => {
     expect(aiSummary(control(brief, null).score!, null)).toBe('Not checked yet')
     const calm = { ...checked, ticks: Object.fromEntries(FACTS.map((f) => [f.text, { label: 'covered', quotes: [] }])) as AiCheck['ticks'] }

@@ -18,7 +18,9 @@ its working showed points differently from the content score's.
   bar. The content score's line is the distance to its target; the AI search
   score's is what to do next ("Not checked yet", "3 suggestions", "Needs a new
   check"). Each card opens its own working. A brief with no facts from AI
-  answers shows the content score alone, full width.
+  answers keeps both cards: its AI search card has no number and says so, and
+  still opens the tips. "Needs a new check" shows only to someone who can run
+  one.
 - **The cards replace the "Explain" label** with an arrow, since there is no
   room for it twice. The views are titled **Content score** and **AI search
   score**.

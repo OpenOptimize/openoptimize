@@ -24,7 +24,7 @@ The **AI search score** says how much of what AI answers say is in your draft.
 The line under it says what to do next, such as "Not checked yet" or
 "3 suggestions". Click it to check the draft and see the facts. See
 [AI search score](score.md#ai-search-score). A brief with no facts from AI
-answers shows the content score alone.
+answers has no AI search score, and its card says so.
 
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.

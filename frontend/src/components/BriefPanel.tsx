@@ -24,7 +24,7 @@ const TERM = 'term:'
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['score', 'entities', 'pages', 'outline', 'readiness', 'readability', 'facts']
+const VIEWS = ['score', 'ai', 'entities', 'pages', 'outline', 'readability']
 const PILL = 'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
 const TABS = [
   ['all', 'All', 'Every term. All of them count in the score.'],
@@ -52,7 +52,7 @@ function ScoreCard({ opens, name, score, shown, numberLabel, label, line, good, 
         <span className="text-[34px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={numberLabel}>{shown}</span>
         <span className="pb-px text-muted-foreground">of 100</span>
       </span>
-      <span className="mt-2 block truncate text-[12.5px] text-muted-foreground">{line}</span>
+      <span className="mt-2 block truncate text-[12.5px] text-muted-foreground" title={line}>{line}</span>
       <span className="relative mt-2.5 block h-2 rounded-full bg-track">
         <span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${score ?? 0}%`, background: good ? 'var(--good)' : 'var(--foreground)' }} />
         {mark !== undefined && <span className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${mark}% - 1.5px)` }} />}
@@ -224,7 +224,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       To do only<span className="toggle" />
     </button>
   )
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'facts' ? 'AI answers' : 'Content score'
+  const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
 
   return (
     <div
@@ -275,10 +276,12 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* The two scores side by side, each opening its own working (decision 0080). */}
           <div className="m-2 grid flex-none gap-2" style={ai?.score ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}>
-            <ScoreCard opens="score" name="Content score" score={result.score} shown={shown} numberLabel={`Score ${result.score} of 100`} line={met ? 'Target reached' : `${target - result.score} to reach ${target}`} good={met} mark={target} onOpen={() => setOpen('score')} />
+            <ScoreCard opens="score" name="Content score" score={result.score} shown={shown} numberLabel={`Score ${result.score} of 100`} label={`Content score: ${result.score} of 100. ${contentLine}`} line={contentLine} good={met} mark={target} onOpen={() => setOpen('score')} />
             {ai?.score && (() => {
               const { score } = ai.score
-              const line = ai.progress ?? (ai.stale ? 'Needs a new check' : aiSummary(ai.score, readiness ?? null))
+              // "Needs a new check" only where a check can be run and would give a score: not on a share link, nor with too few facts.
+              const canCheck = Boolean(ai.run) && (ai.score.why === null || ai.score.why === 'unchecked')
+              const line = ai.progress ?? (ai.stale && canCheck ? 'Needs a new check' : aiSummary(ai.score, readiness ?? null))
               return <ScoreCard opens="ai" name="AI search score" score={score} shown={score ?? '–'} label={`AI search score: ${score === null ? '' : `${score} of 100. `}${line}`} line={line} onOpen={() => setOpen('ai')} />
             })()}
           </div>
