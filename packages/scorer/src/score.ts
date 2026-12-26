@@ -3,7 +3,7 @@ import { reading } from './reading.ts'
 import { BREAK, tokenize } from './tokenize.ts'
 import type { Action, Block, Brief, CheckResult, Guide, PageMeta, Result, Shape, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.6.0'
+export const SCORER_VERSION = '0.7.0'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2

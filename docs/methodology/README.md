@@ -499,7 +499,7 @@ stand in. **It carries no weight.** See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.6.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.7.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -643,6 +643,33 @@ brief built before builder `0.9.0` shows the draft's figures with no range.
 Scorer `0.6.0` scores every draft exactly as `0.5.0` did; a test pins it. Why
 these rules: [decision 0048](../decisions/0048-readability-guide.md).
 
+## AI search score
+
+A second score out of 100, in `packages/scorer/src/ai`. It never reads the content score, and the content score
+never reads it. The app does not show it yet. Why it is built this way:
+[decision 0074](../decisions/0074-ai-search-score.md). What each check rests on:
+[the evidence](ai-score-evidence.md).
+
+| Part | Points | From |
+|---|---|---|
+| Coverage | 70 | The labels a small model gave each fact, and the writer's own choices |
+| Answer up front | 20 | Fixed rules on the first 100 words |
+| Clear and quotable | 10 | Fixed rules on headings, section length and sentences |
+
+- **Coverage** is the weight of the points covered over the weight of all points. Facts that share at least 60% of the
+  shorter one's main words are one point. A point that answers the question weighs 3, any other 1.
+- **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
+  decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server sends them.
+- **The writer's choice beats the label.**
+- **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
+- **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
+  facts earn nothing, and a fact counts only if a sentence that is not from the list covers it.
+- **No score** is given for a language other than English, for fewer than 8 points or fewer than 2 that answer the
+  question, or before the first check.
+
+A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 77, mostly
+wrong ones 43 and off-topic ones 13, and pasting the list adds at most 6 points.
+
 ## Where OpenOptimize follows the field, and where it differs
 
 | | The field | OpenOptimize |
@@ -774,8 +801,8 @@ from the page's own text is unchanged.
   [Site index](#site-index)).
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
-  added AI search advice and 0.6.0 the readability guide, each leaving the
-  score as it was).
+  added AI search advice, 0.6.0 the readability guide and 0.7.0 the AI search
+  score, each leaving the content score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

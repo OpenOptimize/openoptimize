@@ -48,7 +48,7 @@ Workspace owners and admins can change the split, as they can for the content sc
   because it starts with no text. The scorer is given the points, the labels and the writer's choices, not the AI answers.
 - A contradicted fact earns nothing and shows "check this". No points come off.
 - When three or more facts of five words or more are pasted word for word from the list, none of the pasted ones
-  count.
+  count. Every other fact then needs a sentence of its own: one the model points at that is not from the list.
 
 ### Answer up front, 20
 
@@ -98,9 +98,10 @@ given the ticks. The editor, API and MCP all show its number. Building it bumps 
 ## Before it ships
 
 1. Close the hole in the paste guard: a pasted line must not earn a point through a similar fact that was not pasted. The
-   trial's pasted drafts are the test, and none should gain more than about 6 points, down from 23.
+   trial's pasted drafts are the test, and none should gain more than about 6 points, down from 23. *Done in scorer 0.7.0:
+   the most any gains is 5.4. A draft loses points when the model points at the pasted line rather than the writer's own.*
 2. Drop chatbot offers ("If you tell me about the house…") from the facts.
-3. Hide "check this" warnings that point at no sentence.
+3. Hide "check this" warnings that point at no sentence. *Done in scorer 0.7.0, along with those whose sentence has gone.*
 4. Check the first real briefs. The trial used builder 0.12.0, and later builders make longer lists.
 
 ## Consequences
@@ -110,7 +111,7 @@ given the ticks. The editor, API and MCP all show its number. Building it bumps 
   drafts. It matched the judges' order of the drafts as often as 80/20 with the opening checked by rule (78%), and rose at all 40 steps. That shows it does no
   harm, not that it is better.
 - **The opening's 20 points are a choice.** Coverage alone ordered the drafts as well.
-- **Form can earn points on a wrong draft.** With this split, mostly wrong drafts averaged 43 and off-topic ones 14,
+- **Form can earn points on a wrong draft.** With this split, mostly wrong drafts averaged 43 and off-topic ones 13,
   against 38 and 7 for 80/20. That is why the last part stays at 10.
 - Coverage is only as current as the last check, unlike the other two parts, which update as the writer types.
 - The opening and quotable rules use English word lists. Other languages need their own decision before they get a score.

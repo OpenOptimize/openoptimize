@@ -1,0 +1,235 @@
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { aiScore, pointsOf, readReply, requestsFor, score, type AiFact, type AiInput, type AiTick, type Block } from '../src/index.ts'
+import { asks } from '../src/ai/points.ts'
+import { openingOf, readForm, readOpening } from '../src/ai/form.ts'
+import { stemmer } from '../src/ai/stemmer.ts'
+import { quantities } from '../src/ai/words.ts'
+import { brief } from './fixture.ts'
+
+const facts = (...list: [string, number][]): AiFact[] => list.map(([text, n]) => ({ text, samples: Array.from({ length: n }, (_, k) => `s${k}`) }))
+const tick = (label: AiTick['label'], ...quotes: string[]): AiTick => ({ label, quotes })
+const p = (text: string): Block => ({ type: 'p', text })
+const h2 = (text: string): Block => ({ type: 'h2', text })
+
+const EGGS = facts(
+  ['Transfer the eggs to ice water to stop cooking.', 6],
+  ['Soft-boiled eggs: 4 to 6 minutes.', 3],
+  ['An ice water bath stops the cooking process.', 3],
+  ['Soft-boiled, with a runny yolk: 5 minutes.', 2],
+  ['Hard-boiled eggs: 10 to 12 minutes.', 2],
+)
+
+/** Eight points for a "how to" keyword, three of them given by a third of the answers. */
+const GUTTERS = facts(
+  ['Scoop leaves out with a small trowel.', 8],
+  ['Flush the downpipes with a garden hose.', 7],
+  ['Set the ladder on firm level ground.', 6],
+  ['Wear thick gloves against sharp metal edges.', 2],
+  ['Book a professional for double storey houses.', 2],
+  ['Fit mesh guards to keep debris away.', 2],
+  ['Autumn storms bring the heaviest blockages.', 2],
+  ['Check brackets for rust and loose screws.', 2],
+)
+const input = (over: Partial<AiInput> = {}): AiInput => ({ keyword: 'how to clean gutters', facts: GUTTERS, answers: 12, ticks: {}, ...over })
+const SCOOP = 'Remove the leaves by hand or scoop them with a trowel.'
+const LADDER = 'Lean your ladder on soft garden soil.'
+const draft: Block[] = [{ type: 'h1', text: 'Gutters' }, p(`${SCOOP} ${LADDER}`)]
+
+describe('points', () => {
+  it('puts facts that say the same thing together, and a time answers "how long"', () => {
+    expect(pointsOf('how long to boil eggs', EGGS, 12).map((x) => [x.facts.map((f) => EGGS.findIndex((e) => e.text === f)), x.weight])).toEqual([[[0, 2], 1], [[1, 3], 3], [[4], 3]])
+  })
+  it('keeps amounts for different things apart', () => {
+    const water = facts(['Men: about 2.6 litres (10 cups) per day.', 2], ['Women: about 2.1 litres (8 cups) per day.', 2], ['Men: about 3.7 litres per day.', 2])
+    expect(pointsOf('how much water should you drink a day', water, 12).map((x) => x.facts.length)).toEqual([2, 1])
+  })
+  it('knows what a keyword asks for', () => {
+    expect(['how long to roast lamb', 'how often should you mow', 'when to plant tomatoes', 'how much does a will cost', 'how much sleep does a toddler need', 'what temperature should a fridge be', 'how to sharpen a knife'].map(asks)).toEqual(['time', 'often', 'when', 'money', 'amount', 'amount', 'other'])
+  })
+})
+
+describe('Coverage', () => {
+  it('is the weight covered over all the weight, from the saved labels', () => {
+    const r = aiScore(input({ ticks: { [GUTTERS[0]!.text]: tick('covered', SCOOP) } }), draft)
+    expect(r.points.map((x) => x.weight)).toEqual([3, 3, 3, 1, 1, 1, 1, 1])
+    expect(r.coverage).toBeCloseTo(3 / 14, 12)
+    expect(r.points[0]).toMatchObject({ state: 'covered', by: 'model', quotes: [SCOOP], gain: 0 })
+    expect(r.points[1]!.gain).toBeCloseTo((70 * 3) / 14, 12)
+  })
+  it('gives nothing for a contradiction and warns with the sentence', () => {
+    const r = aiScore(input({ ticks: { [GUTTERS[2]!.text]: tick('contradicted', LADDER) } }), draft)
+    expect(r.coverage).toBe(0)
+    expect(r.warnings).toEqual([{ fact: GUTTERS[2]!.text, quote: LADDER }])
+  })
+  it('gives no warning when it points at no sentence, or at one no longer there', () => {
+    for (const quotes of [[], ['The ladder went.']]) {
+      const r = aiScore(input({ ticks: { [GUTTERS[2]!.text]: tick('contradicted', ...quotes) } }), draft)
+      expect(r.warnings).toEqual([])
+      expect(r.points[2]!.state).toBe('missing')
+    }
+  })
+  it("puts the writer's word first, both ways", () => {
+    const ticks = { [GUTTERS[0]!.text]: tick('covered', SCOOP), [GUTTERS[2]!.text]: tick('contradicted', LADDER) }
+    const r = aiScore(input({ ticks, choices: { [GUTTERS[0]!.text]: 'missing', [GUTTERS[2]!.text]: 'covered' } }), draft)
+    expect(r.points.slice(0, 3).map((x) => [x.state, x.by])).toEqual([['missing', 'writer'], ['missing', 'model'], ['covered', 'writer']])
+    expect(r.warnings).toEqual([])
+  })
+  it('is not fooled by a fact named like a built-in property', () => {
+    const odd = facts(['constructor', 2], ['toString', 2])
+    expect(aiScore(input({ facts: odd }), draft).points.map((x) => x.state)).toEqual(['missing', 'missing'])
+  })
+})
+
+describe('a pasted list', () => {
+  const paste = (n: number) => [...draft, ...GUTTERS.slice(0, n).map((f): Block => ({ type: 'li', text: f.text }))]
+  const ticks = Object.fromEntries(GUTTERS.map((f) => [f.text, tick('covered', f.text)]))
+  it('counts for nothing from three facts on', () => {
+    const three = aiScore(input({ ticks: Object.fromEntries(Object.entries(ticks).slice(0, 3)) }), paste(3))
+    expect([three.pasted, three.coverage, three.points[0]!.state]).toEqual([true, 0, 'copied'])
+    const two = aiScore(input({ ticks: Object.fromEntries(Object.entries(ticks).slice(0, 2)) }), paste(2))
+    expect([two.pasted, two.points[0]!.state]).toEqual([false, 'covered'])
+  })
+  it('does not earn a point through a similar fact that was not pasted', () => {
+    const twin = { text: 'Scoop out leaves using a trowel or scoop.', samples: GUTTERS[0]!.samples }
+    const list = [...GUTTERS, twin]
+    const r = aiScore(input({ facts: list, ticks: { [twin.text]: tick('covered', GUTTERS[0]!.text) } }), paste(3))
+    expect(r.points[0]!.facts).toContain(twin.text)
+    expect(r.points[0]!.state).toBe('copied')
+  })
+  it("cannot be talked round by the writer's own tick", () => {
+    const r = aiScore(input({ choices: { [GUTTERS[0]!.text]: 'covered' } }), paste(3))
+    expect(r.points[0]).toMatchObject({ state: 'copied', by: 'writer' })
+  })
+  it('leaves alone a point the draft makes in its own words', () => {
+    const r = aiScore(input({ ticks: { [GUTTERS[3]!.text]: tick('covered', SCOOP) } }), paste(3))
+    expect(r.points[3]!.state).toBe('covered')
+  })
+})
+
+describe('Answer up front', () => {
+  const at = (keyword: string, text: string) => readOpening(keyword, [p(text)])
+  it('wants an amount of the right kind, or an instruction', () => {
+    const boil = 'Boil eggs for 10 minutes.'
+    expect(at('how long to boil eggs', `${boil} Then cool them.`)).toEqual({ answer: boil, specific: boil, start: boil })
+    expect(at('how long to boil eggs', 'Eggs are a popular breakfast. They cost $6. Boil them for 10 minutes.')).toEqual({ answer: 'Boil them for 10 minutes.', specific: 'They cost $6.', start: null })
+    expect(at('how to clean gutters', 'Have you looked up lately? Gutters matter.')).toEqual({ answer: null, specific: null, start: null })
+    expect(at('how to clean gutters', 'Scoop first. To clean gutters, remove the leaves by hand.').answer).toMatch(/^To clean/)
+  })
+  it('reads the first 100 words and no headings', () => {
+    expect(openingOf([{ type: 'h1', text: 'Eggs' }, p('Ten minutes. Then cool.')])).toEqual(['Ten minutes.', 'Then cool.'])
+    expect(openingOf([p(`${'word '.repeat(100)}end. Late.`)])).toHaveLength(1)
+  })
+})
+
+describe('Clear and quotable', () => {
+  it('counts headings on the topic, short sections and sentences that stand alone', () => {
+    const f = readForm('how long to boil eggs', [
+      { type: 'h1', text: 'Eggs' }, p('Boil eggs for ten minutes. It is easy to do well.'),
+      h2('How long to boil eggs'), { type: 'li', text: 'According to the council, eggs keep for 7 days.' },
+      h2('Storage'), p('Is that all there is?'),
+    ])
+    expect(f).toMatchObject({ subheadings: 2, matching: 1, sentences: 4, alone: 2, leaning: ['It is easy to do well.', 'Is that all there is?'] })
+    expect(f.inShortSections / f.words).toBeCloseTo(14 / 25, 12)
+  })
+  it('gives no marks for sections with fewer than two subheadings, and names a long one', () => {
+    expect(readForm('eggs', [h2('One'), p('Short text here now.')]).inShortSections).toBe(0)
+    expect(readForm('eggs', [h2('One'), p('word '.repeat(301)), h2('Two'), p('Short.')]).long).toEqual(['One'])
+  })
+  it('says what to do for each check that is short of its marks', () => {
+    const r = aiScore(input(), draft)
+    for (const c of r.checks) expect([c.id, c.fix === '']).toEqual([c.id, c.gain === 0])
+  })
+})
+
+describe('the score', () => {
+  it('is out of 100 with the open points making up the rest', () => {
+    const r = aiScore(input({ ticks: { [GUTTERS[0]!.text]: tick('covered', SCOOP) } }), draft)
+    const open = [...r.points, ...r.checks].reduce((n, x) => n + x.gain, 0)
+    expect(r.score! + open).toBeGreaterThan(99.4)
+    expect(r.score! + open).toBeLessThan(100.6)
+  })
+  it('follows the workspace split', () => {
+    const r = aiScore(input({ ticks: {}, weights: { coverage: 0, opening: 100, quotable: 0 } }), draft)
+    expect(r.score).toBe(Math.round(100 * r.opening))
+  })
+  it('says why there is none', () => {
+    const why = (over: Partial<AiInput>) => {
+      const r = aiScore(input(over), draft)
+      return [r.score, r.why]
+    }
+    expect(why({ ticks: null })).toEqual([null, 'unchecked'])
+    expect(why({ facts: [] })).toEqual([null, 'no_facts'])
+    expect(why({ facts: GUTTERS.slice(0, 7) })).toEqual([null, 'few_facts'])
+    expect(why({ language: 'de' })).toEqual([null, 'language'])
+    expect(why({ language: 'en-AU' })[1]).toBe(null)
+  })
+  it('follows the opening as the writer types, before any check', () => {
+    const r = aiScore(input({ ticks: null }), draft)
+    expect(r.coverage).toBe(null)
+    expect(r.opening).toBeGreaterThan(0)
+    expect(aiScore(input({ ticks: null }), []).opening).toBe(0)
+  })
+  it('never touches the content score', () => {
+    const before = score(brief, draft)
+    aiScore(input(), draft)
+    expect(score({ ...brief, ai: { facts: GUTTERS } } as typeof brief, draft)).toEqual(before)
+  })
+  it('reads a very long run of anything in good time', () => {
+    const start = Date.now()
+    for (const run of ['?', ' ', '1', 'a', '1 ', 'a ', '-', '\u0301', "'"]) aiScore(input({ keyword: 'how long to clean gutters' }), [p(`x${run.repeat(100_000)}y`)])
+    expect(Date.now() - start).toBeLessThan(5_000)
+  })
+})
+
+describe('asking the model', () => {
+  const text = [SCOOP, LADDER, 'Flush the pipes with a hose.'].join(' ')
+  it('sends a few facts at a time with the closest sentences, in messages DataForSEO takes', () => {
+    const got = requestsFor(GUTTERS.map((f) => f.text), text)
+    expect(got.flatMap((r) => r.facts)).toEqual(GUTTERS.map((f) => f.text))
+    for (const r of got) {
+      expect(r.chain.length).toBeLessThanOrEqual(10)
+      for (const m of [...r.chain, r.prompt]) expect(m.length).toBeLessThanOrEqual(499)
+    }
+    expect(got[0]!.shown).toContain(SCOOP)
+  })
+  it('asks about each fact by itself when told to, and cuts a long one between characters', () => {
+    expect(requestsFor(GUTTERS.map((f) => f.text), text, true)).toHaveLength(8)
+    const [r] = requestsFor(['🍞'.repeat(400)], text)
+    for (const m of r!.chain) expect([m.length <= 499, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(m)]).toEqual([true, false])
+  })
+  it('reads labels with their sentences, and notes a fact the model left out', () => {
+    const request = { facts: ['a', 'b', 'c', 'd'], shown: ['one', 'two', 'three'] }
+    expect(readReply('A C 1-2\nB: X 3, 9\nD M', request)).toEqual([tick('covered', 'one', 'two'), tick('contradicted', 'three'), null, tick('missing')])
+    expect(readReply('', request)).toEqual([null, null, null, null])
+    expect(readReply('A C 1-999999999999', { facts: ['a'], shown: ['one'] })).toEqual([tick('covered', 'one')])
+  })
+})
+
+describe('words', () => {
+  it('stems as Porter set out', () => {
+    expect(['caresses', 'ponies', 'agreed', 'plastered', 'motoring', 'hopping', 'filing', 'happy', 'relational', 'adjustment', 'adoption', 'controlling', 'yes'].map(stemmer)).toEqual(['caress', 'poni', 'agre', 'plaster', 'motor', 'hop', 'file', 'happi', 'relat', 'adjust', 'adopt', 'control', 'ye'])
+  })
+  it('reads amounts as ranges', () => {
+    expect(quantities('between 1 and 2 hours')).toEqual([{ lo: 60, hi: 120, dim: 'time' }])
+    expect(quantities('1 hour 20 minutes')).toEqual([{ lo: 80, hi: 80, dim: 'time' }])
+    expect(quantities('$300 to $900')[0]).toMatchObject({ lo: 300, dim: 'money' })
+  })
+})
+
+describe('on the server', () => {
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+  const run = (request: object) => {
+    const done = spawnSync(process.execPath, [cli], { input: JSON.stringify(request), encoding: 'utf8' })
+    expect(done.status, done.stderr).toBe(0)
+    return JSON.parse(done.stdout) as unknown
+  }
+  it('gives the same as in the browser', () => {
+    const ai = input({ ticks: { [GUTTERS[0]!.text]: tick('covered', SCOOP) } })
+    expect(run({ op: 'ai_score', ai, blocks: draft })).toEqual(JSON.parse(JSON.stringify(aiScore(ai, draft))))
+    const requests = run({ op: 'ai_requests', facts: GUTTERS.map((f) => f.text), blocks: draft }) as { facts: string[]; shown: string[] }[]
+    expect(requests[0]!.shown).toContain(SCOOP)
+    expect(run({ op: 'ai_read', replies: [{ reply: 'A C 1', request: requests[0] }] })).toEqual([readReply('A C 1', requests[0]!)])
+  })
+})
