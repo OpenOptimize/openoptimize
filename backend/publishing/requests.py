@@ -168,8 +168,6 @@ def send(
     except TimeoutError as e:
         raise Unreachable("The site took too long to answer. Try again.") from e
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
-        if _bad_certificate(e):
-            raise BadCertificate(BAD_CERTIFICATE) from e
         raise NotConnected(OFFLINE) from e
     except httpx.HTTPError as e:
         # The type only: what httpx says can name the address it was given.
@@ -177,34 +175,38 @@ def send(
 
 
 async def _exchange(method, url, deadline, headers, payload, content, max_bytes, truncate) -> Answer:
-    async with asyncio.timeout(max(deadline - time.monotonic(), 0)):
-        found = await asyncio.get_running_loop().run_in_executor(_DNS, check_destination, url)
-        async with _client(max(deadline - time.monotonic(), 0.1)) as client:
-            failed = untrusted = None
-            for address in found:
-                target, host, extensions = pinned_request(url, address)
-                request = client.build_request(
-                    method,
-                    target,
-                    headers=headers | host,
-                    json=payload,
-                    content=content,
-                    extensions=extensions,
-                )
-                try:
-                    response = await client.send(request, stream=True)
-                except (httpx.ConnectError, httpx.ConnectTimeout) as e:
-                    failed = e
-                    if _bad_certificate(e):
-                        untrusted = e
-                    continue
-                try:
-                    body = await _body(response, max_bytes, truncate)
-                    return Answer(url, response.status_code, response.headers, body)
-                finally:
-                    await response.aclose()
-    # An address that can't be reached at all says less than one whose certificate is bad.
-    raise untrusted or failed or httpx.ConnectError("No address to connect to")
+    failed, untrusted = None, False
+    try:
+        async with asyncio.timeout(max(deadline - time.monotonic(), 0)):
+            found = await asyncio.get_running_loop().run_in_executor(_DNS, check_destination, url)
+            async with _client(max(deadline - time.monotonic(), 0.1)) as client:
+                for address in found:
+                    target, host, extensions = pinned_request(url, address)
+                    request = client.build_request(
+                        method,
+                        target,
+                        headers=headers | host,
+                        json=payload,
+                        content=content,
+                        extensions=extensions,
+                    )
+                    try:
+                        response = await client.send(request, stream=True)
+                    except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+                        failed, untrusted = e, untrusted or _bad_certificate(e)
+                        continue
+                    try:
+                        body = await _body(response, max_bytes, truncate)
+                        return Answer(url, response.status_code, response.headers, body)
+                    finally:
+                        await response.aclose()
+    except TimeoutError:
+        # A later address that never answers says less than a certificate that is bad.
+        if not untrusted:
+            raise
+    if untrusted:
+        raise BadCertificate(BAD_CERTIFICATE)
+    raise failed or httpx.ConnectError("No address to connect to")
 
 
 def _bad_certificate(error: BaseException | None) -> bool:

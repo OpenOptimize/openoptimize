@@ -1,6 +1,7 @@
 """Connecting a WordPress site: finding it, signing in, the faults, who may, and what never
 leaks. Replays the recordings of the #260 spike, with no network. See docs/decisions/0068."""
 
+import asyncio
 import base64
 import contextlib
 import importlib.util
@@ -420,7 +421,12 @@ def test_not_wordpress_a_firewall_and_a_dead_site(owner, web, site):
 @pytest.fixture
 def self_signed(tmp_path, monkeypatch):
     """A real https server on loopback whose certificate nobody vouches for."""
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", REAL_REQUEST)
+
+    async def loopback_only(transport, request):
+        assert request.url.host == "127.0.0.1"
+        return await REAL_REQUEST(transport, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", loopback_only)
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "127.0.0.1")])
     now = timezone.now()
@@ -458,6 +464,8 @@ def self_signed(tmp_path, monkeypatch):
 
     threading.Thread(target=serve, daemon=True).start()
     yield f"127.0.0.1:{listener.getsockname()[1]}"
+    # Closing alone leaves the thread waiting.
+    listener.shutdown(socket.SHUT_RDWR)
     listener.close()
 
 
@@ -478,6 +486,25 @@ def test_a_certificate_is_still_the_reason_if_another_address_is_dead(owner, web
 
     web.handle = refuse
     assert begin(owner, site).json()["detail"] == requests.BAD_CERTIFICATE
+
+
+def test_a_certificate_is_still_the_reason_if_time_runs_out_on_another_address(web):
+    web.names["wp.example.test"] = [PUBLIC, "93.184.216.35"]
+    untrusted = httpx.ConnectError("certificate verify failed")
+    untrusted.__cause__ = ssl.SSLCertVerificationError()
+    tried = []
+
+    async def silent_second(request: httpx.Request) -> httpx.Response:
+        tried.append(request.url.host)
+        if len(tried) == 1:
+            raise untrusted
+        await asyncio.sleep(30)
+        raise AssertionError("not reached")
+
+    web.handle = silent_second
+    with pytest.raises(requests.BadCertificate):
+        requests.send("GET", f"{SITE}/", timeout=0.5)
+    assert len(tried) == 2
 
 
 def test_a_user_who_cant_write_is_refused(owner, wp, site):

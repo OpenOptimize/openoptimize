@@ -54,7 +54,7 @@ an owner. To take it back at any time, revoke it in the WordPress profile.
 | --- | --- |
 | OpenOptimize couldn't find WordPress at that address | Enter the home page's address. If WordPress is in a folder, such as `example.com/blog`, include it. |
 | Nothing answered at that address over https | Check the address and that the site is online. If the site has no https, turn it on, usually in the web host's settings. |
-| This site's https certificate isn't trusted or has expired | Ask the web host to install a current certificate from a public authority. OpenOptimize won't connect without one. |
+| This site's https certificate isn't trusted or has expired | Ask the web host to fix it. The certificate must be current, from a public authority, made for the address you entered and sent with its full chain. |
 | This site doesn't use https | Turn on https for the site. A password is never sent without it. |
 | This site blocks WordPress's REST API | A security plugin or the web host has turned it off. Ask whoever looks after the site to allow it for signed-in users. |
 | Application passwords are switched off on this site | The same: a security plugin or the host has a setting for them. Turn them on. |
