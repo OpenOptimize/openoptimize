@@ -32,7 +32,7 @@ export function Guests({ briefId }: { briefId: string }) {
         <p className="text-[12.5px] text-muted-foreground">A guest sees only the briefs given to them, and can write their drafts.</p>
       </div>
       {(error || problem) && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{problem || error?.message}</p>}
-      {data && data.length === 0 && <p className="text-[12.5px] text-muted-foreground">No one is a guest in this workspace. Invite someone as a guest from People first.</p>}
+      {data && data.length === 0 && <p className="text-[12.5px] text-muted-foreground">No one is a guest in this workspace. Invite someone as a guest in Settings → People first.</p>}
       {data && data.length > 0 && (
         <ul className="box divide-y">
           {data.map((g) => (

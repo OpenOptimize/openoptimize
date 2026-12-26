@@ -86,7 +86,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: () => void })
           {data.budget.usd !== null && <button type="button" disabled={busy} className="btn" onClick={() => void save(null)}>Turn off</button>}
         </span>
       </label>
-      <p className="text-[12.5px] text-muted-foreground">Off by default. Before a build or import that could take the month over it, people see the estimate and only an owner or admin can go ahead. Nothing is stopped part way.</p>
+      <p className="text-[12.5px] text-muted-foreground">Off by default. Before a build, an import or reading a site's pages that could take the month over it, people see the estimate and only an owner or admin can go ahead. Nothing is stopped part way.</p>
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
     </form>
   )
@@ -140,12 +140,12 @@ export function Usage() {
             {/* Asked for again rather than patched: the month may have changed while the save was on its way. */}
             {data.can_manage_budget && <div className="mt-6"><BudgetForm data={data} onSaved={() => void reload()} /></div>}
 
-            <Rows title="By brief" empty="Nothing spent on briefs this month." rows={data.briefs.map((b) => ({
+            <Rows title="By brief" empty="Nothing spent on briefs." rows={data.briefs.map((b) => ({
               key: b.brief_id ?? 'none',
               label: b.exists && b.brief_id ? <Link to={`/briefs/${b.brief_id}`} className="hover:underline">{b.label}</Link> : <>{b.label}{b.brief_id && <span className="font-normal text-muted-foreground"> (deleted)</span>}</>,
               cost: b,
             }))} />
-            <Rows title="By person" empty="Nothing spent this month." rows={data.people.map((p) => ({ key: `${p.user_id}-${p.token_id}`, label: p.label, cost: p }))} />
+            <Rows title="By person" empty="Nothing spent." rows={data.people.map((p) => ({ key: `${p.user_id}-${p.token_id}`, label: p.label, cost: p }))} />
 
             {data.months.length > 0 && (
               <section aria-label="Earlier months" className="mt-6">
