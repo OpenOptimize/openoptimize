@@ -122,7 +122,7 @@ def _ranking(brief: Brief) -> list[str]:
     return [c["url"] for c in sorted(read, key=lambda c: c.get("rank") or 0)]
 
 
-def _made_from(brief: Brief) -> str:
+def made_from(brief: Brief) -> str:
     # The samples too: how many answers gave a fact decides its weight and what it is grouped with.
     asked = _input(brief, None, {})
     made = [ai_check.MODEL, _ranking(brief), *(asked[k] for k in ("keyword", "facts", "answers"))]
@@ -132,7 +132,7 @@ def _made_from(brief: Brief) -> str:
 def pages_of(brief: Brief) -> list[dict] | None:
     """Each ranking page's parts, or None when they have not been checked for the facts the brief has now."""
     kept = brief.ai_pages
-    if not isinstance(kept, dict) or kept.get("for") != _made_from(brief):
+    if not isinstance(kept, dict) or kept.get("for") != made_from(brief):
         return None
     return kept["pages"]
 
@@ -178,4 +178,4 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
         done.append({"url": url, **{part: result[part] for part in ("coverage", "opening", "quotable")}})
     if failed and scorer.ai_average(done) is None:
         return None
-    return {"for": _made_from(brief), "pages": done}
+    return {"for": made_from(brief), "pages": done}

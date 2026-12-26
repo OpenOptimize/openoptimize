@@ -558,7 +558,7 @@ def enqueue_import(brief: Brief, url: str, user: User) -> Job:
 
 
 def enqueue_check(brief: Brief, user: User) -> Job:
-    """Queue a check of the brief's draft, or give the one already waiting or running. Called in a
+    """Queue a check of the brief's draft, or give the one already going for it. Called in a
     transaction, with the draft and its brief as the budget was asked about them."""
     asked = {
         "brief_id": str(brief.id),
@@ -576,13 +576,15 @@ def enqueue_check(brief: Brief, user: User) -> Job:
             payload__brief_id=str(brief.id),
             status__in=[Job.Status.QUEUED, Job.Status.RUNNING],
         )
-        .order_by("created")
+        .order_by("-created")
         .first()
     )
     if going is not None:
-        # One still waiting checks the draft as it is now, for whoever pressed last.
-        Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked)
-        return going
+        # One still waiting checks the draft as it is now, for whoever pressed last. One that has
+        # started, even since it was looked up, is only for the draft it was asked about.
+        waiting = Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked)
+        if waiting or going.payload["revision"] == asked["revision"]:
+            return going
     _clear_finished(brief.workspace, "check_draft")
     return enqueue(brief.workspace, "check_draft", asked)
 
@@ -657,10 +659,13 @@ def import_page(job: Job) -> None:
 
 CHECK_FAILED = "We couldn’t check the draft. Try again in a minute."
 CHECK_MOVED = "The draft changed before the check started, so nothing was checked. Check it again."
+CHECK_REBUILT = "The brief was rebuilt during the check. Check the draft again."
 
 
 def check_draft(job: Job) -> None:
     """Have the small model say which facts the draft covers, then, once per brief, the ranking pages."""
+    from usage import record
+
     if not _still_allowed(job):
         raise JobFailed(NO_ACCESS)
     mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
@@ -682,17 +687,21 @@ def check_draft(job: Job) -> None:
         if not _still_allowed(job):
             raise JobFailed(NO_ACCESS)
         heartbeat(job)
+        # A second attempt finds the replies in the cache, so what they cost has to be written by now.
+        record.flush()
 
     def progress(message: str) -> None:
         with leased(job):
             _current(job).update(progress=message, locked=timezone.now())
 
+    made_from = aicheck.made_from(brief)
     progress("Checking the draft")
     try:
         ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)
     except (ai_check.CheckError, scorer.ScorerError) as e:
         log.warning("Job %s could not check a draft: %s", job.id, e)
         raise JobFailed(CHECK_FAILED) from e
+    record.flush()
     checked = {
         "ticks": ticks,
         "model": ai_check.MODEL,
@@ -701,8 +710,12 @@ def check_draft(job: Job) -> None:
     }
     with leased(job):
         # The job, the brief, then the draft: the order every write takes (decision 0038).
-        if mine.select_for_update().first() is None:
+        now = mine.select_for_update().first()
+        if now is None:
             return
+        if aicheck.made_from(now) != made_from:
+            # The labels are for facts the brief no longer has, and so would the pages' be.
+            raise JobFailed(CHECK_REBUILT)
         drafts = Draft.objects.in_workspace(job.workspace).filter(brief_id=brief.id)
         draft = drafts.select_for_update().first()
         if draft is None:
