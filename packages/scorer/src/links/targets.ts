@@ -191,6 +191,23 @@ function ownersOf(read: Named[], from: readonly LinkSource[]): Map<string, Named
   return owners
 }
 
+/** Which page has a title, H1 or address that starts with each run of words, or null when several do. */
+function startsOf(read: Named[]): Map<string, Named | null> {
+  const starts = new Map<string, Named | null>()
+  for (const n of read) {
+    for (const { core, sources } of n.anchors) {
+      if (!sources.some((s) => NAMING.includes(s))) continue
+      const words = core.key.split(' ')
+      for (let to = 2; to <= words.length; to++) {
+        const key = words.slice(0, to).join(' ')
+        const had = starts.get(key)
+        starts.set(key, had === undefined || had === n ? n : null)
+      }
+    }
+  }
+  return starts
+}
+
 /**
  * Rank a site's pages for a brief by the brief terms their profiles share. `own` is every address
  * the draft itself is published at. The order of `pages` never changes the result, as long as
@@ -202,7 +219,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   // The brief's terms as the matcher reads them.
   const topics = new Set(brief.terms.flatMap((t) => [t.term, ...t.variants]).map((v) => tokenize(v).join(' ')))
   const read = readPages(pages, topics)
-  const owners = { any: ownersOf(read, LINK_SOURCES), name: ownersOf(read, NAMING) }
+  const owners = { any: ownersOf(read, LINK_SOURCES), start: startsOf(read) }
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
@@ -237,7 +254,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
 }
 
 /** The words a page could be linked by: longest first, then by where they came from. */
-function phrasesOf(named: Named, owners: Record<'any' | 'name', Map<string, Named | null>>, topics: Set<string>): LinkPhrase[] {
+function phrasesOf(named: Named, owners: Record<'any' | 'start', Map<string, Named | null>>, topics: Set<string>): LinkPhrase[] {
   const found = new Map<string, LinkPhrase & { words: number; at: number }>()
   const add = (core: Core, sources: LinkSource[], impressions?: number) => {
     const had = found.get(core.key)
@@ -250,14 +267,21 @@ function phrasesOf(named: Named, owners: Record<'any' | 'name', Map<string, Name
     const core = coreOf(t.text)
     if (core) add(core, ['term'])
   }
+  const mine = named.anchors.filter((a) => a.sources.some((s) => NAMING.includes(s))).map((a) => ` ${a.core.key} `)
+  // "Hot water systems" belongs to the page called "Hot water systems Sydney", not to a home page with that subheading.
+  const others = (key: string): boolean => {
+    const owner = owners.start.get(key)
+    return owner !== undefined && owner !== named && !mine.some((name) => name.includes(` ${key} `))
+  }
   const kept = [...found].filter(([key, p]) => {
     // A lone word is a link only when it is the page's whole title or main heading, and what the brief is about.
     if (p.words === 1) return (p.source === 'title' || p.source === 'h1') && topics.has(key)
     // A subheading or a term may be about anything the page touches on. It names the page only when
     // it has a word of the page's own name, and no other page goes by it.
     if (p.sources.some((s) => NAMING.includes(s))) return true
-    // Google shows a page for searches that name another: those words belong to the page they name.
-    if (p.sources.includes('search')) return !owners.name.has(key)
+    // Google shows a page for searches that name another too: those words belong to the page they name.
+    if (others(key)) return false
+    if (p.sources.includes('search')) return true
     const owner = owners.any.get(key)
     return (owner === undefined || owner === named) && mainWords(key.split(' ')).some((w) => named.names.has(w))
   })

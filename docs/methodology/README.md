@@ -716,7 +716,9 @@ the score uses.
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address;
-- a search only when no other page has it as a title, H1 or address, and it has a word of this page's title, H1 or address or of the brief's
+- an H2, term or search never when another page's title, H1 or address starts with it and this page's has it nowhere: "hot water systems"
+  belongs to "Hot Water Systems Sydney", not to a home page that lists it;
+- a search only when it has a word of this page's title, H1 or address or of the brief's
   terms, any label aside. A search with the site's own name in it, as its web address has it, is not used unless it is a term of the brief.
 
 **Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:

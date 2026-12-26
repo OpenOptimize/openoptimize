@@ -100,6 +100,7 @@ describe('the words a page can be linked by', () => {
     expect(core('In-ground pools')).toBe('In-ground pools')
     expect(core('Of ground - pools')).toBe('ground')
     expect(core('24/7 emergency plumber')).toBe('emergency plumber')
+    expect(core('Emergency Plumber 24/7')).toBe('Emergency Plumber')
     for (const cutNumber of ['10,000 litre tanks', '2.5 kW split system', '1/2 inch copper pipe', 'WCAG 2.2 checklist']) expect(core(cutNumber), cutNumber).toBeNull()
     for (const half of ['Veneers vs. Crowns: which?', 'Emergency plumber St. Albans', 'Meet Dr. Smith', 'Veneers, crowns and bridges', 'Veneers/crowns']) expect(core(half), half).toBeNull()
     expect(core('Gutter guards, fitted.')).toBe('Gutter guards')
@@ -173,6 +174,15 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Flour and feed', 'flour prices'], ['Rye flour', 'flour prices']])
   })
 
+  it('leaves words that start another page’s name to that page', () => {
+    const phrases = (pages: SitePage[]) => Object.fromEntries(targetsOf(pages).map((t) => [t.address.slice(SITE.length), t.phrases.map((x) => x.text)]))
+    const mill = page('/rye-flour-sydney/', [title('Rye Flour Sydney'), search('rye flour')])
+    // The home page has it as a subheading and a search, which its own name does not back up.
+    expect(phrases([page('/', [title('Flour mill Newtown'), h2('Rye flour'), search('rye flour')]), mill])).toEqual({ '/': ['Flour mill Newtown'], '/rye-flour-sydney/': ['Rye Flour Sydney', 'rye flour'] })
+    // A page with the words in its own name keeps them.
+    expect(phrases([page('/a', [title('Organic rye flour'), search('rye flour')]), mill])['/a']).toEqual(['Organic rye flour', 'rye flour'])
+  })
+
   it('uses no search for the business’s own name, however its titles are written', () => {
     const at = (path: string, anchors: PageProfile['anchors']) => ({ ...page(path, anchors), address: `https://www.acme-millers.com.au${path}` })
     const phrases = (pages: SitePage[]) => targetsOf(pages).map((t) => t.phrases.map((x) => x.text))
@@ -224,7 +234,7 @@ describe('the words a page can be linked by', () => {
   })
 
   it('uses no subheading or term that another page goes by', () => {
-    const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Flour mill tours'), h2('Flour storage')])]
+    const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Old flour mill tours'), h2('Flour storage')])]
     expect(targetsOf(pages).find((t) => t.address.endsWith('/a'))!.phrases.map((x) => x.text)).toEqual(['Flour guide', 'flour mill'])
   })
 })
@@ -258,6 +268,12 @@ describe('which words to link', () => {
     expect(sameWords('RYE FLOUR', 'rye flours')).toBe(true)
     const it_ = page('/it/', [title('IT flour')])
     expect(suggestLinks(targetsOf([it_]), [p('Mix it. Is it flour?'), p('Our IT flour.')]).suggestions).toMatchObject([{ state: 'suggested', anchor: { block: 1, text: 'IT flour' } }])
+  })
+
+  it('does not take "its" for "it" inside a phrase', () => {
+    expect(sameWords('managed it services', 'managed its services')).toBe(false)
+    expect(sameWords('managed it services', 'managed IT services')).toBe(true)
+    expect(sameWords('gutter guards worth it', 'gutter guards worth it')).toBe(true)
   })
 
   it('takes phrases of one length and source in the page’s order, not the draft’s', () => {

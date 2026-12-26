@@ -130,7 +130,13 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   const offered = new Set<string>()
   // Phrases with no free place left. Places only ever fill up, so none comes free again.
   const full = new Set<string>()
-  const busy: Place[] = [...links, ...closed]
+  const busy = new Map<number, Place[]>()
+  const fill = (place: Place) => {
+    const list = busy.get(place.block)
+    if (list) list.push(place)
+    else busy.set(place.block, [place])
+  }
+  for (const place of [...links, ...closed]) fill(place)
 
   const suggestions: LinkSuggestion[] = []
   targets.forEach((target, i) => {
@@ -150,13 +156,13 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     for (const [n, { index, key }] of phrases[i]!.entries()) {
       if (taken.has(key) || full.has(target.phrases[n]!.text)) continue
       const phrase = target.phrases[n]!
-      const use = usesOf(index, phrase.text).find((u) => !busy.some((b) => overlaps(u, b)))
+      const use = usesOf(index, phrase.text).find((u) => !busy.get(u.block)?.some((b) => overlaps(u, b)))
       if (!use) {
         full.add(phrase.text)
         continue
       }
       taken.add(key)
-      busy.push(use)
+      fill(use)
       suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })
       return
     }

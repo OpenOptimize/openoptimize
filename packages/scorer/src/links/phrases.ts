@@ -34,6 +34,8 @@ export function sameWords(phrase: string, used: string): boolean {
     const have = b[i] ?? ''
     if (have.toLowerCase() === 'was') return word.toLowerCase() === 'was'
     if (i === 0 && NAMES.has(word.toLowerCase())) return /^[A-Z]{2,}$/.test(have)
+    // The matcher also reads "its" as "it": "managed its services" is not "managed it services".
+    if (NAMES.has(word)) return have.toLowerCase() === word
     if (shouted) return true
     const capitals = /^[A-Z]{2,}$/.test(word) || (word === 'A' && i === a.length - 1)
     if (!capitals || have.startsWith(word)) return true
@@ -121,7 +123,12 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   const joined = (i: number) => at !== null && ((i > from && cutsWord(piece, at[2 * i]!)) || (i + 1 < to && cutsWord(piece, at[2 * i + 1]!)))
   const edge = (i: number) => EDGE.has(tokens[i]!) && !joined(i) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
   // Half a number the tokeniser breaks is no name: "500 litre tank" from "2,500 litre tank", "WCAG 2" from "WCAG 2.2".
-  if (at && cutsNumber(piece, at[2 * to - 1]!)) return null
+  if (at && cutsNumber(piece, at[2 * to - 1]!)) {
+    // "Emergency plumber 24/7" ends in a number of its own, which goes.
+    const last = tokens.length === to + 2 && /^\d+$/.test(tokens[to + 1]!) && /^\d+$/.test(tokens[to - 1]!)
+    if (!last || piece.charAt(at[2 * to - 1]!) !== '/') return null
+    end--
+  }
   if (at && cutsNumber(piece, at[2 * from]!)) {
     if (!/(^|\D)24\/$/.test(piece.slice(Math.max(0, at[2 * from]! - 4), at[2 * from]!)) || tokens[from] !== '7') return null
     start++
