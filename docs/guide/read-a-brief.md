@@ -29,7 +29,7 @@ answers has no AI search score, and its card says so.
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 22 of 100 against a target of 80, Coverage, Usage and Structure percentages, an AI search score of 73, Readability, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel with the content score of 58 and the AI search score of 46 side by side, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
 
 ## Target keywords
 
@@ -74,7 +74,7 @@ A term is covered once your draft uses it as often as the bottom of its range.
 Going over the top of the range costs a little, so use the range as a guide
 rather than a goal.
 
-![Clicking the term "downpipes" opens the Why this term panel with draft use navigation, Leave this term out, per-page counts and weight breakdown, while highlighting both uses in the draft.](./images/brief-term-evidence.webp)
+![Clicking the term "downpipes" opens its view: where it is used in the draft, Used, Target, Pages and Weight, Google's salience and type for it, and its uses on each ranking page. Both uses are highlighted in the draft.](./images/brief-term-evidence.webp)
 
 ### NLP and Other
 
