@@ -558,7 +558,17 @@ def enqueue_import(brief: Brief, url: str, user: User) -> Job:
 
 
 def enqueue_check(brief: Brief, user: User) -> Job:
-    """Queue a check of the brief's draft, or give the one already waiting or running."""
+    """Queue a check of the brief's draft, or give the one already waiting or running. Called in a
+    transaction, with the draft and its brief as the budget was asked about them."""
+    asked = {
+        "brief_id": str(brief.id),
+        "user_id": str(user.pk),
+        "revision": brief.draft.revision,
+        "pages": aicheck.pages_to_check(brief),
+    }
+    with connection.cursor() as cursor:
+        # Two presses at once would each find none going.
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"check {brief.id}"])
     going = (
         Job.objects.in_workspace(brief.workspace)
         .filter(
@@ -570,9 +580,11 @@ def enqueue_check(brief: Brief, user: User) -> Job:
         .first()
     )
     if going is not None:
+        # One still waiting checks the draft as it is now, for whoever pressed last.
+        Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked)
         return going
     _clear_finished(brief.workspace, "check_draft")
-    return enqueue(brief.workspace, "check_draft", {"brief_id": str(brief.id), "user_id": str(user.pk)})
+    return enqueue(brief.workspace, "check_draft", asked)
 
 
 def _clear_finished(workspace: Workspace, kind: str) -> None:
@@ -644,6 +656,7 @@ def import_page(job: Job) -> None:
 
 
 CHECK_FAILED = "We couldn’t check the draft. Try again in a minute."
+CHECK_MOVED = "The draft changed before the check started, so nothing was checked. Check it again."
 
 
 def check_draft(job: Job) -> None:
@@ -657,8 +670,13 @@ def check_draft(job: Job) -> None:
     if aicheck.why_not(brief, brief.draft) is not None:
         raise JobFailed(CHECK_FAILED)  # rebuilt or emptied while it waited
 
-    def before_round() -> None:
-        # Each round is paid for, and shows this attempt is alive.
+    # Only the text and the pages that were agreed to are sent and paid for.
+    revision = brief.draft.revision
+    if revision != job.payload["revision"]:
+        raise JobFailed(CHECK_MOVED)
+
+    def before_send() -> None:
+        # What follows is paid for, and this shows the attempt is alive.
         if not mine.exists():
             raise Gone
         if not _still_allowed(job):
@@ -670,9 +688,8 @@ def check_draft(job: Job) -> None:
             _current(job).update(progress=message, locked=timezone.now())
 
     progress("Checking the draft")
-    revision = brief.draft.revision
     try:
-        ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_round)
+        ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)
     except (ai_check.CheckError, scorer.ScorerError) as e:
         log.warning("Job %s could not check a draft: %s", job.id, e)
         raise JobFailed(CHECK_FAILED) from e
@@ -695,10 +712,10 @@ def check_draft(job: Job) -> None:
             drafts.update(ai_check=checked)
         # Told apart from the pages below, so the editor can show the draft's result at once.
         _current(job).update(result={"checked": True})
-    if aicheck.pages_of(brief) is None:
+    if job.payload["pages"] and aicheck.pages_of(brief) is None:
         progress("Checking the ranking pages")
         try:
-            pages = aicheck.check_pages(brief, before_round)
+            pages = aicheck.check_pages(brief, before_send, job.payload["pages"])
         except (Gone, LeaseLost, JobFailed):
             raise
         except Exception:

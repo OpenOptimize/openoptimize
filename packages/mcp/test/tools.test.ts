@@ -273,7 +273,7 @@ describe('the tools', () => {
     const r = await call('get_ai_score', { id: 'b1' })
     expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/api/v1/briefs/b1/ai-score` })
     expectAuth(calls[0]!)
-    for (const line of ['AI search score 62/100', 'ranking pages average 48 (5 pages)', 'saved again after the last check', '"Brush once a year." (AI answers: Brush weekly.)', '- Use a slicker brush. (4 answers) +12.3', 'Sections are short: Split the long section +3.3']) expect(text(r)).toContain(line)
+    for (const line of ['AI search score 62/100', 'ranking pages average 48 (5 pages)', 'changed after the last check', '"Brush once a year." (AI answers: Brush weekly.)', '- Use a slicker brush. (4 answers) +12.3', 'Sections are short: Split the long section +3.3']) expect(text(r)).toContain(line)
     expect(text(r)).not.toContain('Trim the nails.')
     expect(r.structuredContent).toMatchObject({ score: 62 })
   })

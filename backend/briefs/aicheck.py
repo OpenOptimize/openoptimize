@@ -57,6 +57,15 @@ def check_of(brief: Brief, draft: Draft) -> dict | None:
     return {**kept, "ticks": ticks} if ticks else None
 
 
+def out_of_date(brief: Brief, draft: Draft, checked: dict | None) -> bool:
+    """Whether the draft was saved, or the brief gained a fact, since the check. A check labels
+    every fact, so one with no label is new."""
+    return checked is not None and (
+        checked["revision"] != draft.revision
+        or any(f["text"] not in checked["ticks"] for f in facts.facts_of(brief.data))
+    )
+
+
 def _input(brief: Brief, ticks: dict | None, choices: dict[str, str]) -> dict:
     samples = ((brief.data or {}).get("ai") or {}).get("samples")
     return {
@@ -90,9 +99,9 @@ def why_not(brief: Brief, draft: Draft) -> str | None:
     return {"language": ENGLISH_ONLY, "no_facts": NO_FACTS, "few_facts": FEW_FACTS}.get(why)
 
 
-def check(brief: Brief, text: dict, before_round: Callable[[], None]) -> dict[str, dict]:
+def check(brief: Brief, text: dict, before_send: Callable[[], None]) -> dict[str, dict]:
     listed = [f["text"] for f in facts.facts_of(brief.data)]
-    return ai_check.labels(listed, text, f"ai score check ({brief.keyword})", before_round)
+    return ai_check.labels(listed, text, f"ai score check ({brief.keyword})", before_send)
 
 
 # --- the ranking pages --------------------------------------------------------
@@ -114,7 +123,9 @@ def _ranking(brief: Brief) -> list[str]:
 
 
 def _made_from(brief: Brief) -> str:
-    made = [brief.keyword, ai_check.MODEL, _ranking(brief), [f["text"] for f in facts.facts_of(brief.data)]]
+    # The samples too: how many answers gave a fact decides its weight and what it is grouped with.
+    asked = _input(brief, None, {})
+    made = [ai_check.MODEL, _ranking(brief), *(asked[k] for k in ("keyword", "facts", "answers"))]
     return hashlib.sha256(json.dumps(made).encode()).hexdigest()
 
 
@@ -130,17 +141,19 @@ def pages_to_check(brief: Brief) -> int:
     return 0 if pages_of(brief) is not None else min(PAGES, len(_ranking(brief)))
 
 
-def check_pages(brief: Brief, before_round: Callable[[], None]) -> dict | None:
+def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES) -> dict | None:
     """The first few ranking pages checked as a draft is. One that cannot be read or checked is
-    left out. None when a failed check left too few, so the next check tries again."""
+    left out, and no more than `most` are paid for. None when a failed check left too few, so the
+    next check tries again."""
 
     def never_pay() -> None:
         raise _NotPaidFor
 
     done: list[dict] = []
+    tried = 0
     failed = False
     for url in _ranking(brief):
-        if len(done) == PAGES:
+        if tried == most:
             break
         try:
             # The build read this page, so it nearly always comes from the cache.
@@ -155,8 +168,9 @@ def check_pages(brief: Brief, before_round: Callable[[], None]) -> dict | None:
         if page is None or page.words < MIN_WORDS:
             continue
         text = {"blocks": page.blocks}
+        tried += 1
         try:
-            result = scorer.ai_score(_input(brief, check(brief, text, before_round), {}), text)
+            result = scorer.ai_score(_input(brief, check(brief, text, before_send), {}), text)
         except (ai_check.CheckError, scorer.ScorerError) as e:
             log.warning("Could not check a ranking page: %s", e)
             failed = True

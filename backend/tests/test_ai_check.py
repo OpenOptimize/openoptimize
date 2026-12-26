@@ -173,6 +173,93 @@ def test_an_empty_reply_is_a_failure_and_is_not_kept(brief, model, monkeypatch):
     assert aicheck.check(brief, {"doc": DOC}, lambda: None)[TEXTS[0]]["label"] == "covered"
 
 
+def test_a_comment_in_a_reply_is_never_kept(brief, model):
+    model.says = {TEXTS[0]: f"C 1, 2 because the draft says {FED} on 0412345678"}
+    found = aicheck.check(brief, {"doc": DOC}, lambda: None)
+    assert found[TEXTS[0]]["label"] == "covered" and found[TEXTS[0]]["quotes"]
+    kept = [p.read_text() for p in cache.cache_dir().rglob("*") if p.is_file() and ai_check.KIND in str(p)]
+    assert kept and not any("sourdough" in k or "0412345678" in k for k in kept)
+
+
+def test_a_fact_that_once_could_not_be_asked_about_is_never_missing_without_a_label(brief, model):
+    model.says = {TEXTS[5]: "SILENT"}
+    failed = []
+
+    def once(body):
+        if not failed and TEXTS[5] in json.dumps(body):
+            failed.append(1)
+            return answers.AnswerError("lost", maybe_charged=True)
+
+    model.fail = once
+    with pytest.raises(ai_check.CheckError):
+        aicheck.check(brief, {"doc": DOC}, lambda: None)
+
+
+def test_a_long_check_asks_whether_to_go_on_before_each_handful(brief, model, monkeypatch):
+    monkeypatch.setattr(ai_check, "REQUESTS_AT_ONCE", 1)
+    asked = []
+
+    def stop():
+        asked.append(len(model.bodies))
+        if len(asked) == 2:
+            raise jobs.Gone
+
+    with pytest.raises(jobs.Gone):
+        aicheck.check(brief, {"doc": DOC}, stop)
+    assert asked == [0, 1] and len(model.bodies) == 1
+
+
+def test_a_draft_saved_again_before_the_check_starts_is_not_sent(owner, brief, model):
+    started = _start(owner, brief).json()
+    changed = json.loads(json.dumps(DOC).replace("with flour", "with rye flour"))
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": changed, "revision": 1})
+    jobs.run_next()
+    job = Job.objects.get(id=started["id"])
+    assert job.status == Job.Status.FAILED and model.bodies == []
+    assert owner.get(f"/api/briefs/{brief.id}/draft/check/{job.id}").json()["error"] == jobs.CHECK_MOVED
+
+    # A second press while one waits moves it to the draft as it is now.
+    first = _start(owner, brief, revision=2).json()
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": DOC, "revision": 2})
+    assert _start(owner, brief, revision=3).json()["id"] == first["id"]
+    jobs.run_next()
+    assert _draft(owner, brief)["ai_check"]["revision"] == 3
+
+
+def test_no_more_pages_are_paid_for_than_the_budget_was_asked_about(owner, brief, model):
+    model.fail = lambda body: answers.AnswerError("refused", maybe_charged=True)
+    sent = []
+    aicheck.check_pages(brief, lambda: sent.append(1), most=2)
+    assert len(sent) == 2
+    model.fail = lambda body: None
+
+    _start(owner, brief)
+    Job.objects.filter(kind="check_draft").update(
+        payload={**Job.objects.get(kind="check_draft").payload, "pages": 0}
+    )
+    jobs.run_next()
+    brief.refresh_from_db()
+    assert brief.draft.ai_check is not None and brief.ai_pages is None
+
+
+def test_a_fact_new_since_the_check_is_nobodys_word_and_makes_it_out_of_date(owner, brief):
+    _check(owner, brief)
+    brief.refresh_from_db()
+    assert not aicheck.out_of_date(brief, brief.draft, aicheck.check_of(brief, brief.draft))
+    brief.data["ai"]["facts"] = [*FACTS, {**FACTS[0], "text": "Weigh the flour in grams."}]
+    assert aicheck.out_of_date(brief, brief.draft, aicheck.check_of(brief, brief.draft))
+    new = [p for p in aicheck.score_of(brief, brief.draft)["points"] if "Weigh the flour" in p["lead"]]
+    assert [(p["state"], p["by"]) for p in new] == [("missing", None)]
+
+
+def test_the_average_is_worked_out_again_when_a_facts_backing_changes(owner, brief):
+    _check(owner, brief)
+    brief.refresh_from_db()
+    assert aicheck.pages_of(brief) is not None
+    brief.data["ai"]["facts"] = [{**FACTS[0], "samples": SAMPLES[:3]}, *FACTS[1:]]
+    assert aicheck.pages_of(brief) is None
+
+
 def test_the_ranking_pages_are_checked_once_and_again_when_the_facts_change(owner, brief, model):
     assert aicheck.pages_to_check(brief) == 4
     _check(owner, brief)

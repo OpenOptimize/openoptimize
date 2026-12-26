@@ -656,7 +656,9 @@ class AiScoreOut(Schema):
     parts: AiParts = Field(description="Each part's share, 0 to 1.")
     checked_at: datetime | None = Field(description="When the facts were last checked.")
     model: str | None = Field(description="The small model that labelled the facts.")
-    out_of_date: bool = Field(description="The draft was saved again after the last check.")
+    out_of_date: bool = Field(
+        description="The draft was saved again, or the brief gained a fact, after the last check."
+    )
     points: list[AiPoint]
     checks: list[AiCheck]
     warnings: list[AiWarning] = Field(description="Lines of the draft that disagree with AI answers.")
@@ -683,7 +685,7 @@ def ai_score(request: HttpRequest, brief_id: UUID):
         "parts": {k: result[k] for k in ("coverage", "opening", "quotable")},
         "checked_at": checked["at"] if checked else None,
         "model": checked["model"] if checked else None,
-        "out_of_date": checked is not None and checked["revision"] != draft.revision,
+        "out_of_date": aicheck.out_of_date(brief, draft, checked),
         "points": [
             {
                 "text": p["lead"],

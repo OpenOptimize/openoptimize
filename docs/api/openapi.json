@@ -216,7 +216,7 @@
             "title": "Model"
           },
           "out_of_date": {
-            "description": "The draft was saved again after the last check.",
+            "description": "The draft was saved again, or the brief gained a fact, after the last check.",
             "title": "Out Of Date",
             "type": "boolean"
           },

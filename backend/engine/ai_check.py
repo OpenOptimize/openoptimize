@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -70,6 +71,13 @@ def _text(task: dict) -> str:
     )
 
 
+def _marks(reply: str) -> str:
+    """A reply cut down to letters and line numbers, before it is used or kept. The model is asked
+    for nothing else, but one that adds a comment could quote the draft in it."""
+    lines = (re.match(r"[^\d\n]*[\d,\s–-]*", line)[0] for line in reply.split("\n"))
+    return "\n".join(re.sub(r"[^\W\d_]{2,}|\d{4,}", "", line).rstrip() for line in lines)
+
+
 def _kept(key: str) -> str | None:
     try:
         found = cache.get(KIND, key, max_age=KEPT_FOR)
@@ -104,7 +112,7 @@ def _buy(body: dict, key: str, what: str) -> _Reply:
             if last or not e.passing:
                 return _Reply(error=str(e))
         time.sleep(answers.RETRY_AFTER)
-    text = _text(task)
+    text = _marks(_text(task))
     if not text.strip():
         # Nothing was said about any fact. Kept, it would stand as the answer for a month.
         return _Reply()
@@ -119,12 +127,12 @@ def labels(
     facts: list[str],
     text: dict,
     what: str,
-    before_round: Callable[[], None] = lambda: None,
+    before_send: Callable[[], None] = lambda: None,
 ) -> dict[str, dict]:
     """A label for every fact, by its text: `{"label": ..., "quotes": [...]}`.
 
-    `text` is `{"doc": ...}` or `{"blocks": ...}`. `before_round` runs on the caller's thread
-    before anything is sent, and raises to stop. A fact the model answers for but never labels
+    `text` is `{"doc": ...}` or `{"blocks": ...}`. `before_send` runs on the caller's thread
+    before each handful of requests is sent, and raises to stop. A fact the model answers for but never labels
     is missing. One it could not be asked about raises `CheckError`.
     """
     found: dict[str, dict] = {}
@@ -134,16 +142,19 @@ def labels(
     for n in range(1, ROUNDS + 1):
         if not left:
             break
-        before_round()
         requests = scorer.ai_requests(left, text, alone=n > 1)
+        replies: list[_Reply] = []
         with ThreadPoolExecutor(REQUESTS_AT_ONCE) as pool:
-            replies = list(pool.map(ask, requests, repeat(n), repeat(what)))
+            # A handful at a time, so a long check stops soon after it should and never goes quiet.
+            for at in range(0, len(requests), REQUESTS_AT_ONCE):
+                before_send()
+                replies += pool.map(ask, requests[at : at + REQUESTS_AT_ONCE], repeat(n), repeat(what))
         if requests and all(r.error for r in replies):
             raise CheckError(replies[0].error)
         answered = [(r.text, q) for r, q in zip(replies, requests, strict=True) if r.error is None]
         for reply, request in zip(replies, requests, strict=True):
             for fact in request["facts"]:
-                errors.pop(fact, None)
+                # Kept through later rounds: only a label settles a fact that once could not be asked about.
                 if reply.error is not None:
                     errors[fact] = reply.error
         for (_, request), ticks in zip(answered, scorer.ai_read(answered), strict=True):

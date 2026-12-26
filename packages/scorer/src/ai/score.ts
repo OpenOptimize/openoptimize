@@ -38,7 +38,7 @@ export type AiState = 'covered' | 'contradicted' | 'copied' | 'missing'
 
 export type AiPointResult = AiPoint & {
   state: AiState
-  /** Whose word the state is: nobody's before the first check. */
+  /** Whose word the state is: nobody's before a check has looked for it. */
   by: 'writer' | 'model' | null
   /** The draft's sentences behind it, those still in the draft. */
   quotes: string[]
@@ -92,6 +92,8 @@ function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: strin
     const tick = input.ticks && Object.hasOwn(input.ticks, fact) ? input.ticks[fact]! : null
     return { fact, by: choice ? ('writer' as const) : ('model' as const), label: choice ?? tick?.label ?? 'missing', quotes: choice === 'missing' ? [] : (tick?.quotes ?? []).filter(here), all: tick?.quotes ?? [] }
   })
+  // A fact new since the check has no label: nobody has looked for it yet.
+  const checked = p.facts.some((fact) => input.ticks && Object.hasOwn(input.ticks, fact))
   const chosen = said.some((x) => x.by === 'writer')
   const covered = said.filter((x) => x.label === 'covered')
   if (covered.length) {
@@ -114,7 +116,7 @@ function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: strin
   // A warning that points at no sentence in the draft helps nobody: the point is only missing.
   const against = said.filter((x) => x.label === 'contradicted').flatMap((x) => x.quotes)
   if (against.length) return { state: 'contradicted', by: 'model', quotes: [...new Set(against)] }
-  return { state: 'missing', by: chosen ? 'writer' : input.ticks ? 'model' : null, quotes: [] }
+  return { state: 'missing', by: chosen ? 'writer' : checked ? 'model' : null, quotes: [] }
 }
 
 const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : many)

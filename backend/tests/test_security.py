@@ -49,6 +49,7 @@ OPEN = {
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
+    ("PUT", "/api/shared/{token}/draft/facts/choice"),
     ("PUT", "/api/shared/{token}/done"),
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
@@ -124,6 +125,9 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): {"fact": "a fact", "ticked": True},
     ("PUT", "/api/shared/{token}/draft/facts"): {"fact": "a fact", "ticked": True},
+    ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): {"facts": ["a fact"], "choice": "covered"},
+    ("PUT", "/api/shared/{token}/draft/facts/choice"): {"facts": ["a fact"], "choice": "covered"},
+    ("POST", "/api/briefs/{brief_id}/draft/check"): {"revision": 0},
     ("PUT", "/api/briefs/{brief_id}/done"): {"done": True},
     ("PUT", "/api/shared/{token}/done"): {"done": True},
     ("PUT", "/api/v1/briefs/{brief_id}/done"): {"done": True},
