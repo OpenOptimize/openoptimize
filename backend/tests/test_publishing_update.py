@@ -7,6 +7,7 @@ import pytest
 
 import publishing.send
 from briefs.models import Draft, Job
+from publicapi.shapes import publication_out
 from publishing.models import Publication, PublishAttempt, PublishConnection
 from publishing.posts import TryAgain
 
@@ -281,6 +282,7 @@ def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
     again(owner, brief, connected)
     assert asks(owner, brief)["why"] == "trashed"
     assert section(owner, brief)["publications"][0]["post"]["slug"] == ""
+    assert publication_out(Publication.objects.get())["post"]["slug"] == ""
     assert Publication.objects.get().post_slug == slug
 
 
@@ -439,14 +441,19 @@ def test_a_page_taken_down_after_a_lost_update_stays_down(owner, wp, connected, 
 def test_a_status_given_at_the_same_moment_stands(owner, wp, connected, brief, post, status):
     update = wp._update
 
+    slug = post["slug"]
+
     def beaten(post_id, body):
         post["status"] = status
+        if status == "trash":
+            post["slug"] = f"{slug}__trashed"
         return update(post_id, body)
 
     wp._update = beaten
     publication, attempt = again(owner, brief, connected)
     assert post["status"] == publication.post_status == status
     assert attempt.asked == "trashed" if status == "trash" else attempt.left_out == {"raced": True}
+    assert publication.post_slug == slug
 
 
 def test_an_edit_in_the_same_second_is_seen(owner, wp, connected, brief, post):
