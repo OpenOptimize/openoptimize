@@ -123,7 +123,7 @@ const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : ma
 const percent = (n: number, of: number) => (of ? Math.round((100 * n) / of) : 0)
 const short = (text: string) => {
   const chars = [...text.trim()]
-  return `"${chars.length > 60 ? chars.slice(0, 59).join('').trimEnd() + '…' : chars.join('')}"`
+  return `"${chars.length > 60 ? chars.slice(0, 59).join('').replace(/\s+\S*$/, '') + '…' : chars.join('')}"`
 }
 
 function openingChecks(o: Opening, worth: number): AiCheckResult[] {
