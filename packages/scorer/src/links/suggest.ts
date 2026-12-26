@@ -7,7 +7,7 @@ import { BREAK, tokenize } from '../tokenize.ts'
 import type { Block } from '../types.ts'
 import { piecesOf, type Piece } from '../locate.ts'
 import { addressKey, keysOf, pathOf } from './address.ts'
-import { coreOf, sameWords } from './phrases.ts'
+import { coreOf, halfWord, sameWords } from './phrases.ts'
 import { LINK_SOURCES, type LinkPhrase, type LinkSource, type LinkTarget, type SharedTerm } from './targets.ts'
 
 /** A stretch of one block's text. */
@@ -102,6 +102,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   for (const use of findUses(matcher, blocks)) {
     const type = blocks[use.block]!.type
     if (type === 'h1' || (!options.inHeadings && (type === 'h2' || type === 'h3'))) continue
+    if (halfWord(blocks[use.block]!.text, use.from, use.to)) continue
     // An accent written as its own character belongs to the letter before it.
     const text = blocks[use.block]!.text
     let to = use.to

@@ -5,7 +5,7 @@ import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
 import { addressKey, keysOf } from './address.ts'
-import { coreOf, mainWords, partsOf, type Core } from './phrases.ts'
+import { coreOf, mainWords, namingParts, type Core } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
 export const LINK_SOURCES = ['title', 'h1', 'search', 'h2', 'slug', 'term'] as const
@@ -75,15 +75,21 @@ const inName = (sources: string[]): boolean => sources.includes('title') || sour
 
 /**
  * The starts of titles and H1s that more than one page has: "Acme Roofing" in "Acme Roofing | Gutter guards",
- * "Case study" in "Case study: a bakery". A label, not the name of any page it starts.
+ * "Case study" in "Case study: a bakery". A label, not the name of any page it starts. `whole` holds those that
+ * are all of the title or H1 on more than one page, such as a logo marked up as the H1.
  */
-function labelsOf(pages: SitePage[]): Set<string> {
+function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string> } {
+  const starts = sharedKeys(pages, () => true)
+  return { starts, whole: sharedKeys(pages, (text) => namingParts(text).length === 1) }
+}
+
+function sharedKeys(pages: SitePage[], counts: (text: string) => boolean): Set<string> {
   const first = new Map<string, string>()
   const labels = new Set<string>()
   for (const page of pages) {
     const id = addressKey(page.address) ?? page.address
     for (const a of page.profile?.anchors ?? []) {
-      const key = inName(a.sources) ? coreOf(a.text)?.key : undefined
+      const key = inName(a.sources) && counts(a.text) ? coreOf(a.text)?.key : undefined
       if (key === undefined) continue
       if ((first.get(key) ?? id) !== id) labels.add(key)
       first.set(key, id)
@@ -94,28 +100,42 @@ function labelsOf(pages: SitePage[]): Set<string> {
 
 /** The pages worth reading, each once, with its anchor phrases cut to their cores and the words it is named by. */
 function readPages(pages: SitePage[], topics: Set<string>): Named[] {
-  const seen = new Map<string, Named>()
+  const seen = new Set<string>()
   const labels = labelsOf(pages)
+  const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))
+  // Every address a page is known by, under each spelling it is listed under.
+  const known = new Map<string, Set<string>>()
+  const ordered = [...pages].sort(byAddress)
+  for (const page of ordered) {
+    const key = addressKey(page.address) ?? page.address
+    const all = known.get(key) ?? new Set<string>()
+    known.set(key, all)
+    for (const a of [page.address, ...(page.aliases ?? [])]) all.add(a)
+  }
   const out: Named[] = []
-  for (const page of [...pages].sort(byAddress)) {
+  for (const page of ordered) {
     const anchors = page.profile?.anchors ?? []
     if (!anchors.length && !page.profile?.terms?.length) continue
     // One page listed under two spellings is one page, known by the addresses of both.
     const key = addressKey(page.address) ?? page.address
-    const had = seen.get(key)
-    if (had) {
-      for (const a of [page.address, ...(page.aliases ?? [])]) if (a !== had.page.address) had.aliases.add(a)
-      continue
-    }
-    const named: Named = { page, anchors: [], names: new Set(), aliases: new Set(page.aliases) }
-    seen.set(key, named)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const named: Named = { page, anchors: [], names: new Set(), aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
+    const isLabel = (text: string, labels: Set<string>) => labels.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
+    const hasOwnName = anchors.some((a) => inName(a.sources) && coreOf(a.text) && !isLabel(a.text, labels.whole))
     for (const a of anchors) {
       const sources = a.sources.filter(isSource)
-      let parts = partsOf(a.text)
+      let parts = namingParts(a.text)
       // A label gives way to what follows it, unless it is what the brief is about: "Emergency plumber - Bondi".
-      while (inName(sources) && parts.length > 1 && parts[0]!.core && labels.has(parts[0]!.core.key) && !topics.has(parts[0]!.core.key)) parts = parts.slice(1)
+      const all = parts.length
+      while (inName(sources) && parts.length > 1 && parts[0]!.core && labels.starts.has(parts[0]!.core.key) && !topics.has(parts[0]!.core.key)) parts = parts.slice(1)
+      // What follows may say little alone ("pros and cons"), so it needs a word of the brief's.
+      const bare = parts.length < all && !parts[0]!.tokens.some((t) => topicWords.has(t))
+      // The same H1 on many pages names none of them, when the title says what this one is.
+      const shared = hasOwnName && !sources.includes('slug') && inName(sources) && isLabel(a.text, labels.whole)
+      if (shared) continue
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords(parts.flatMap((p) => p.tokens))) named.names.add(w)
-      const core = parts[0]?.core
+      const core = bare ? null : parts[0]?.core
       if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
     }
     out.push(named)

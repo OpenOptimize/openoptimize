@@ -71,6 +71,7 @@ describe('details of the list', () => {
   it('keeps every address of a page listed twice', () => {
     const twice = [page('/flour', [title('Flour')]), page('/flour/', [title('Flour')], [], { aliases: [`${SITE}/old`] })]
     expect(targetsOf(twice, [`${SITE}/old`])).toEqual([])
+    expect(targetsOf([{ address: `${SITE}/flour`, profile: {}, aliases: [`${SITE}/old`] }, page('/flour/', [title('Flour')])], [`${SITE}/old`])).toEqual([])
     const link = { block: 0, from: 0, to: 4, address: '/old' }
     expect(rows(suggestLinks(targetsOf(twice), [p('This flour.')], [link]).suggestions)).toEqual([['/flour', 'linked', 'This']])
   })
@@ -93,6 +94,12 @@ describe('the words a page can be linked by', () => {
     expect(core('How often should you feed a starter?')).toBeNull()
     expect(core('What is rye flour?')).toBe('rye flour')
     expect(core('rye flour near me')).toBe('rye flour')
+    expect(core('Why is rye flour dense?')).toBe('Why is rye flour dense')
+    expect(core('Single sign-on')).toBe('Single sign-on')
+    expect(core('In-ground pools')).toBe('In-ground pools')
+    expect(core('In ground - pools')).toBe('ground')
+    expect(core('24/7 emergency plumber')).toBe('emergency plumber')
+    expect(core('10,000 litre tanks')).toBeNull()
     expect(partsOf('Shop | Case study: a bakery (2026)').map((x) => x.core?.text)).toEqual(['Shop', 'Case study', 'bakery', '2026'])
     expect(core('“Crème brûlée” for beginners')).toBe('Crème brûlée')
     expect(core('What is it?')).toBeNull()
@@ -162,10 +169,17 @@ describe('the words a page can be linked by', () => {
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {
     const list = (...titles: string[]) => Object.fromEntries(targetsOf(titles.map((x, i) => page(`/${i}`, [title(x)]))).map((t) => [t.title, t.phrases.map((x) => x.text)]))
     expect(list('Flour Shed | Rye flour', 'Flour Shed: Spelt flour', 'About')).toEqual({ 'Flour Shed | Rye flour': ['Rye flour'], 'Flour Shed: Spelt flour': ['Spelt flour'] })
+    expect(list('Flour mills: pros and cons', 'Flour mills: colours')).toEqual({ 'Flour mills: pros and cons': [], 'Flour mills: colours': [] })
+    expect(list('24/7 flour delivery', '24/7 feed delivery')).toEqual({ '24/7 flour delivery': ['flour delivery'], '24/7 feed delivery': ['feed delivery'] })
     expect(list('Case study: rye flour', 'Flour case', 'Case studies')).toEqual({ 'Case study: rye flour': ['rye flour'], 'Flour case': ['Flour case'] })
     // One page only: nothing says it is a label.
     expect(list('Flour Shed | Rye flour', 'About')).toEqual({ 'Flour Shed | Rye flour': ['Flour Shed'] })
     expect(list('Sourdough starter - Bondi', 'Sourdough starter - Manly')).toEqual({ 'Sourdough starter - Bondi': ['Sourdough starter'], 'Sourdough starter - Manly': ['Sourdough starter'] })
+  })
+
+  it('does not name a page by an H1 many pages have when its title says more', () => {
+    const pages = [page('/a', [title('Rye flour'), h1('The Flour Shed')]), page('/b', [title('Spelt flour'), h1('The Flour Shed')]), page('/c', [h1('The Flour Shed')])]
+    expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Rye flour'], ['Spelt flour'], ['Flour Shed']])
   })
 
   it('uses no subheading or term that another page goes by', () => {
@@ -239,6 +253,13 @@ describe('which words to link', () => {
       ['/starter/', 'no_anchor', 'Sourdough starter'],
     ])
     expect(suggestLinks(targetsOf(pages), [p('Mix sourdough starter flour well.'), p('A sourdough starter.')]).suggestions[1]).toMatchObject({ state: 'suggested', anchor: { block: 1 } })
+  })
+
+  it('never links half of a hyphenated word', () => {
+    const mill = page('/x/', [title('Flour'), slug('home flour mills')])
+    expect(suggest([mill], p('Our at-home flour mills and home flour mills-to-go.'))).toMatchObject([['/x/', 'suggested', 'flour']])
+    expect(suggest([mill], p('Our at-home flour mills. Buy home flour mills - today.'))).toEqual([['/x/', 'suggested', 'home flour mills']])
+    expect(suggest([flour], p('Buy rye-flour.'))).toEqual([['/flour/', 'suggested', 'rye-flour']])
   })
 
   it('never links words across a sentence or a block', () => {

@@ -51,7 +51,12 @@ const SEPARATOR = /\s(?:-|·|•|»|::)\s/
 
 const ASKING = new Set(tokenize('who which what when where why how'))
 /** "How to feed it" is about feeding, and "what is rye" about rye. "How much does it cost" says nothing with its start gone. */
-const AFTER_ASKING = new Set(tokenize('to is are'))
+const leadsIn = (word: string, next: string): boolean => next === 'to' || ((word === 'what' || word === 'who') && (next === 'is' || next === 'are'))
+
+/** Whether a place in a text cuts a hyphenated word in two, as before "ground" in "in-ground". */
+const splits = (text: string, at: number): boolean => /^\S-\S/.test(text.slice(at - 2, at + 1)) || /^\S-\S/.test(text.slice(at - 1, at + 2))
+/** Whether words found in a draft start or end inside a hyphenated word. */
+export const halfWord = (text: string, from: number, to: number): boolean => splits(text, from) || splits(text, to)
 
 export type Core = { text: string; key: string; words: number }
 /** One part of a title: its core, or null when it has none fit for a link, and its words as the matcher reads them. */
@@ -83,8 +88,14 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   let start = from
   let end = to
   const wordAt = (i: number) => (at ? piece.slice(at[2 * i]!, at[2 * i + 1]!) : '')
-  const edge = (i: number) => EDGE.has(tokens[i]!) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
-  const question = to - from > 1 && ASKING.has(tokens[from]!) && !AFTER_ASKING.has(tokens[from + 1]!)
+  // "Sign-on" and "in-ground" are one word each.
+  const joined = (i: number) => at !== null && ((i > from && splits(piece, at[2 * i]!)) || (i + 1 < to && splits(piece, at[2 * i + 1]!)))
+  const edge = (i: number) => EDGE.has(tokens[i]!) && !joined(i) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
+  // The rest of a number the tokeniser breaks: "7" in "24/7 plumber" goes, and "000 litre tank" is no name at all.
+  const before = at && /^\d/.test(tokens[from]!) ? /\d([/.,])$/.exec(piece.slice(Math.max(0, at[2 * from]! - 2), at[2 * from]!))?.[1] : undefined
+  if (before === '/') start++
+  else if (before) return null
+  const question = to - from > 1 && ASKING.has(tokens[from]!) && !leadsIn(tokens[from]!, tokens[from + 1]!)
   if (!question) {
     while (start < end && edge(start)) start++
     // So is a closing "A" ("vitamin A").
@@ -96,5 +107,8 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   return { text: at ? piece.slice(at[2 * start]!, at[2 * end - 1]!) : key, key, words }
 }
 
+/** The parts that could name a page: not a bare number, such as the "24" of "24/7 plumber". */
+export const namingParts = (text: string): Part[] => partsOf(text).filter((p) => p.tokens.some((t) => !/^\d+$/.test(t)))
+
 /** The part that names the page when nothing says otherwise: the first. */
-export const coreOf = (text: string): Core | null => partsOf(text)[0]?.core ?? null
+export const coreOf = (text: string): Core | null => namingParts(text)[0]?.core ?? null

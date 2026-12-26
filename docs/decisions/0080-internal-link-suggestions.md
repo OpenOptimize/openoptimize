@@ -34,7 +34,7 @@ someone would otherwise have to guess at:
   name, and "storey home" to that page instead. So one is used only when it shares a word with the page's title,
   H1 or address and no other page goes by it. This also drops a few fair ones, such as "free quote" to the contact page.
 - **A start that several titles share is a label.** "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case
-  study" in "Case study: a bakery" names none of the pages it starts, so what follows is used. When the start is
+  study" in "Case study: a bakery" names none of the pages it starts, so what follows is used, if it has a word of the brief's terms. "Pros and cons" alone says too little. When the start is
   itself a brief term, as in "Emergency plumber - Bondi", it is the topic and stays.
 - **A search that is another page's own title, H1 or address is not used.** Google shows a home page for many
   searches that name the pages under it, and a home page often ranks high here too.
