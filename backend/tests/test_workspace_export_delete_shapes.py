@@ -341,6 +341,7 @@ _ENV_SECRETS = {
     "AWS_SESSION_TOKEN": "awssession-sentinel-3e8c16f4d9",
     "DATAFORSEO_PASSWORD": "dfs-sentinel-60b7a2c5e1",
     "FIRECRAWL_API_KEY": "firecrawl-sentinel-47d1f9a8b2",
+    "GOOGLE_LANGUAGE_API_KEY": "google-sentinel-b81c5d0e94",
     "DATABASE_URL": "postgres://app:db-sentinel-2c6e80f3a7@db.example/openoptimize",
 }
 

@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api'
 import { addedIn, pct, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
+import { useGoogleNote } from '@/lib/google'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
@@ -31,6 +32,7 @@ export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of
 
 export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, facts }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; facts?: FactsControl }) {
   const [open, setView] = useState<string | null>(null)
+  const google = useGoogleNote(brief)
   // Keyboard focus follows the panel: opening a view moves it to Back, and going back returns it to
   // what opened the view, found again by its `data-opens` key because the list is drawn anew.
   const panel = useRef<HTMLDivElement>(null)
@@ -332,7 +334,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                     <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={120} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
                     <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
                   </div>
-                  <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}</p>
+                  <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}{google && ` ${google.text}`}</p>
                 </form>
               </>
             )}

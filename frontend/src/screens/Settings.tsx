@@ -167,7 +167,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
   return (
     <Panel
       title="Scoring"
-      sub={manage ? 'How new and rebuilt briefs split the 100 points.' : 'How new and rebuilt briefs split the 100 points. Only an owner or admin can change this.'}
+      sub="How new and rebuilt briefs split the 100 points."
     >
       {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
       {!data && loading ? (
@@ -181,7 +181,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
             </span>
           </div>
           <p className="mt-1 text-muted-foreground">
-            Choose how the 100 points are split between coverage, usage and structure. New and rebuilt briefs store this split at build time; existing briefs keep the split they were built with.
+            Existing briefs keep the split they were built with.
           </p>
 
           <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-track">
@@ -272,7 +272,28 @@ function ScoringSection({ draft, setDraft }: Draft) {
           {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}
         </form>
       )}
+      <GoogleLanguage />
     </Panel>
+  )
+}
+
+/** Whether the server has a Google key. The key is set on the server and never shown. */
+function GoogleLanguage() {
+  const ready = useSignedIn()?.meta?.language_ready
+  if (ready === undefined) return null
+  return (
+    <section aria-label="Google language data" className="mt-8 border-t pt-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">Google language data</h2>
+        <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={ready ? 'ok' : undefined}>{ready ? 'On' : 'Off'}</span>
+      </div>
+      <p className="mt-1 text-muted-foreground">
+        With a Google key, English briefs also use the words Google recognises on the ranking pages. Your draft is never sent for this. The key is set on the server, for every workspace.
+      </p>
+      <p className="mt-2 text-muted-foreground">
+        Adding or removing the key can change a draft's score, but only once its brief is rebuilt.
+      </p>
+    </section>
   )
 }
 
@@ -356,7 +377,7 @@ export function Settings() {
   if (section === 'publishing' && query.has('problem') && !sections.some((s) => s.slug === section)) {
     return (
       <Panel title="Publishing">
-        <Notice tone="over">Nothing was connected: your role in this workspace can't connect websites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
+        <Notice tone="over">Nothing was connected: your role in this workspace can't connect WordPress sites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
       </Panel>
     )
   }

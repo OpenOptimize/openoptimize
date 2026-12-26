@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -161,6 +161,7 @@ export function usage(): Usage {
     total: cost(0.03, 1.2, 0.05, 182, 22),
     briefs,
     people,
+    google_units: 0,
     months: [{ month: '2026-11', total: 14.32 }, { month: '2026-10', total: 9.8 }, { month: '2026-09', total: 0.5 }],
     budget: { usd: 20, spent: 1.28, left: 18.72 },
     can_manage_budget: true,
@@ -184,6 +185,8 @@ export function publication(connection: string, more: Partial<Publication> = {})
 export class MockApi {
   /** The signed-in person's role in the workspace. */
   role: Role = 'owner'
+  /** Whether the server has a Google language key. */
+  languageReady = false
   links = shareLinks(20)
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
@@ -343,7 +346,7 @@ export class MockApi {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
-      return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
+      return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false, language_ready: this.languageReady } satisfies Meta)
     }
     if (method === 'GET' && path === '/briefs') {
       const doneRows = this.briefs.map((b) => (b.id === BRIEF_ID ? { ...b, done: this.done } : b))

@@ -20,6 +20,7 @@ from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import User, Workspace
 from briefs.models import Brief
+from engine.providers import GoogleLanguage
 from publicapi.models import ApiToken
 
 from . import access
@@ -79,6 +80,8 @@ class UsageOut(Schema):
     total: CostOut
     briefs: list[BriefCostOut]
     people: list[PersonCostOut]
+    # Thousands of characters sent to Google, which does not say what they cost.
+    google_units: int
     months: list[MonthOut]
     budget: BudgetOut
     can_manage_budget: bool
@@ -208,6 +211,7 @@ def usage(request: HttpRequest, month: str = ""):
             {**_cost(r), "user_id": r["user_id"], "token_id": r["token_id"], "label": person(r)}
             for r in by_person
         ],
+        "google_units": int(rows.filter(provider=GoogleLanguage.name).aggregate(n=Sum("units"))["n"] or 0),
         "months": [{"month": m["month"].strftime("%Y-%m"), "total": _money(m["total"])} for m in earlier],
         "budget": {
             "usd": _money(budget),

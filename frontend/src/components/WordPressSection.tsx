@@ -289,7 +289,7 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
       {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent${sentAs(post, to.time_zone)}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
       {changed && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="min-w-0 break-words">WordPress made it <span className="font-medium">{changed}</span></span>
+          <span className="min-w-0 break-words">WordPress changed the slug to <span className="font-medium">{changed}</span></span>
           {editable && <button type="button" className="btn" onClick={() => onSlug(changed)}>Use this</button>}
         </div>
       )}
