@@ -52,7 +52,7 @@ down to letters and line numbers before it is kept.
 or change a tick. Letting an assistant tick facts over MCP would cost nothing and is left open.
 
 **Facts leave out offers to the reader** from builder 0.16.0: "If you tell me about the house, I can…" and prompts such
-as "…to help me fall asleep". (0.15.0 is taken by a change still in review.)
+as "…to help me fall asleep".
 
 ## Consequences
 

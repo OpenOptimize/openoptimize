@@ -14,7 +14,7 @@ const parts = SCORE_PARTS
 
 const facts = [
   ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
-  ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, blends how many pages use it, how specific it is to the topic, whether pages put it in headings and how close it is to the keyword.'],
+  ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, comes from TF-IDF: how often the ranking pages use it, against how rare it is in everyday English. Target keywords and terms you add count for at least 2.0.'],
   ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length so one stuffed page cannot skew a range.'],
   ['What is never used', 'No language model, no randomness and no clock. The same brief and the same draft always give the same score, in the browser and on the server.'],
 ] as const

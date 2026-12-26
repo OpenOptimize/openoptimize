@@ -1,0 +1,25 @@
+name: Postgres
+description: Start the Postgres the backend jobs test against, on port 5432
+runs:
+  using: composite
+  steps:
+    # A `services:` container has one address to come from. Amazon's copy sometimes refuses a
+    # runner ("Data limit exceeded"), so ask Docker Hub for the same image then (decision 0076).
+    - shell: bash
+      run: |
+        for image in {public.ecr.aws/docker,docker.io}/library/postgres:17-alpine; do
+          if docker pull --quiet "$image"; then pulled=$image; break; fi
+          echo "::warning::Could not pull $image"
+        done
+        [ -n "${pulled:-}" ] || { echo "::error::No registry would give us Postgres"; exit 1; }
+        docker run -d --name postgres -p 5432:5432 \
+          -e POSTGRES_USER=openoptimize -e POSTGRES_PASSWORD=openoptimize -e POSTGRES_DB=openoptimize \
+          "$pulled"
+        # Over TCP: while it sets itself up, the server answers on its socket only, then restarts.
+        for _ in $(seq 60); do
+          if docker exec postgres pg_isready -q -h 127.0.0.1 -U openoptimize; then exit 0; fi
+          sleep 1
+        done
+        docker logs postgres
+        echo "::error::Postgres did not start"
+        exit 1

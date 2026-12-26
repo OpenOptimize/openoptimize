@@ -1,4 +1,5 @@
-"""How the suite itself is set up, so a run never stalls or trips over another (issue #321)."""
+"""How the suite itself is set up, so a run never stalls or trips over another (issue #321),
+and can be split into parts (issue #385)."""
 
 import bdb
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 from django.db import connection
 
-from . import timelimit
+from . import parts, timelimit
 from .conftest import CHECKOUT, database_for
 
 pytest_plugins = ["pytester"]
@@ -201,3 +202,50 @@ def test_a_debugger_is_seen_from_another_thread_by_what_the_main_one_runs():
     Asks().runcall(lambda: None)
     sys.settrace(before)
     assert seen == [True]
+
+
+@pytest.fixture
+def collect(pytester):
+    """The tests a run would pick, in the order it would run them."""
+    pytester.syspathinsert(str(CHECKOUT / "backend"))
+    pytester.makepyfile("""
+        import pytest
+
+        @pytest.mark.parametrize("n", range(5))
+        def test_b(n):
+            pass
+
+        def test_a():
+            pass
+
+        def test_c():
+            pass
+    """)
+
+    def run(*args: str) -> list[str]:
+        ran = pytester.inline_run("--collect-only", "-p", "no:django", "-p", "tests.parts", *args)
+        return [item.name for item in ran.getcall("pytest_collection_finish").session.items]
+
+    return run
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 4, 9])
+def test_every_test_is_in_exactly_one_part(collect, count):
+    whole = collect()
+    assert len(whole) == 7
+    dealt = [collect(f"--part={part}/{count}") for part in range(1, count + 1)]
+    assert sorted(name for part in dealt for name in part) == sorted(whole)
+    assert max(map(len, dealt)) - min(map(len, dealt)) <= 1
+    for part in dealt:
+        assert part == [name for name in whole if name in part]
+
+
+@pytest.mark.parametrize("part", ["0/4", "5/4", "1", "1/0", "a/b", "-1/4", ""])
+def test_a_part_that_does_not_exist_is_refused(pytester, collect, part):
+    ran = pytester.runpytest_inprocess("-p", "no:django", "-p", "tests.parts", f"--part={part}")
+    assert ran.ret == pytest.ExitCode.USAGE_ERROR
+
+
+def test_this_suite_can_be_run_in_parts(pytestconfig):
+    hooks = pytestconfig.pluginmanager.hook.pytest_collection_modifyitems.get_hookimpls()
+    assert parts.pytest_collection_modifyitems in [hook.function for hook in hooks]

@@ -153,7 +153,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
       data-view-open={open ? '' : undefined}
       // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(null) } }}
+      // An explanation opened by hovering is closed first, wherever the focus is.
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector('[data-explains]')) setOpen(null) } }}
       onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
       onClick={() => { pressed.current = null }}
     >
