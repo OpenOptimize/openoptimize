@@ -86,23 +86,15 @@ jobs:
             frontend/test-results/
           retention-days: 7
 
-  python:
-    name: Backend and brief builder
+  # The backend suite takes over 20 minutes in one go, so four jobs share it, each with its own
+  # database (decision 0076). To change how many, change the list: `--part` follows it.
+  python-tests:
+    name: Backend tests (part ${{ matrix.part }})
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: openoptimize
-          POSTGRES_PASSWORD: openoptimize
-          POSTGRES_DB: openoptimize
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U openoptimize"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     env:
       DATABASE_URL: postgres://openoptimize:openoptimize@localhost:5432/openoptimize
     defaults:
@@ -110,6 +102,28 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
+      # Some tests run the scorer, which needs Node and none of its packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run pytest -q --part=${{ matrix.part }}/${{ strategy.job-total }}
+
+  python-checks:
+    name: Backend lint, migrations and browser tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://openoptimize:openoptimize@localhost:5432/openoptimize
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -121,7 +135,6 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run python manage.py makemigrations --check --dry-run
-      - run: uv run pytest -q
       # Browser tests against the real backend need this job's database (issue #304).
       - run: npm ci
         working-directory: .
@@ -153,6 +166,20 @@ jobs:
             frontend/playwright-report-backend/
             frontend/test-results-backend/
           retention-days: 7
+
+  # Branch protection requires this name. It always runs, as a skipped check counts as passed.
+  python:
+    name: Backend and brief builder
+    if: always()
+    needs: [python-tests, python-checks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'length == 2 and all(.[]; .result == "success")' <<<"$NEEDS"
 
   compose:
     name: Docker Compose starts
