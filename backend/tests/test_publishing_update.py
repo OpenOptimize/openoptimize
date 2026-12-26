@@ -274,6 +274,16 @@ def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     assert post["status"] == "trash"
 
 
+def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
+    slug = post["slug"]
+    # WordPress renames what it bins.
+    wp.edit(post, status="trash", slug=f"{slug}__trashed")
+    again(owner, brief, connected)
+    assert asks(owner, brief)["why"] == "trashed"
+    assert section(owner, brief)["publications"][0]["post"]["slug"] == ""
+    assert Publication.objects.get().post_slug == slug
+
+
 def test_a_deleted_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     wp.posts.clear()
     again(owner, brief, connected)
