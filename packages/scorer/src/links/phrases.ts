@@ -18,11 +18,11 @@ const EDGE = new Set(
   ),
 )
 
-/** Praise, which says nothing of what a page is about: "Best overall" under "The 7 best Dutch ovens". */
-const PRAISE = new Set(['best', 'top'])
+/** Words that say nothing of what a page is about: "Best overall" and "Average cost" fit many. */
+const GENERIC = new Set(tokenize('best top cost price guide review tip'))
 
-/** The words of a name that say what the page is about: no function words, praise or bare numbers. */
-export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t) && !PRAISE.has(t) && !/^\d+$/.test(t))
+/** The words of a name that say what the page is about: no function words, generic words or bare numbers. */
+export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t) && !GENERIC.has(t) && !/^\d+$/.test(t))
 
 /**
  * Whether words the matcher found are the phrase's own. It ignores capitals and plurals, so "IT
@@ -158,12 +158,17 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
 /** The parts that could name a page: not a bare number, such as the "24" of "24/7 plumber". */
 export const namingParts = (text: string): Part[] => partsOf(text).filter((p) => p.tokens.some((t) => !/^\d+$/.test(t)))
 
-// Names many sites give a page, which ordinary sentences also say: "once you get started", "that is what we do".
-const STOCK = new Set(
-  ['get started', 'getting started', 'what we do', 'who we are', 'how it works', 'how we work', 'learn more', 'read more', 'find out more', 'get in touch', 'meet the team', 'sign in', 'sign up', 'log in', 'thank you', "let's talk", 'in the news', 'start here', 'book now', 'where we work'].map((t) => tokenize(t).join(' ')),
-)
-/** Whether a phrase, by its key, says nothing about its page: a stock name, or a page number. */
-export const isStock = (key: string): boolean => STOCK.has(key) || /^page \d+$/.test(key)
-
 /** The part that names the page when nothing says otherwise: the first. */
 export const coreOf = (text: string): Core | null => namingParts(text)[0]?.core ?? null
+
+// Names many sites give a page, which ordinary sentences also say: "once you get started", "that is what we do".
+const STOCK = new Set(
+  [
+    'get started', 'getting started', 'start here', 'what we do', 'who we are', 'how it works', 'how we work', 'where we work', 'why choose us',
+    'what to expect', 'learn more', 'read more', 'find out more', 'see more', 'see all', 'view all', 'get in touch', "let's talk", 'meet the team',
+    'sign in', 'sign up', 'log in', 'book now', 'shop now', 'where to buy', 'on sale', 'new in', "what's new", 'coming soon', 'before and after',
+    'in the news', 'thank you',
+  ].flatMap((t) => [tokenize(t).join(' '), coreOf(t)?.key ?? '']),
+)
+/** Whether a phrase, by its key, says nothing about its page: a stock name, or a number in a series. */
+export const isStock = (key: string): boolean => STOCK.has(key) || /^(page|part|step|day|week|chapter|lesson|episode) \d+$/.test(key)

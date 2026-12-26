@@ -180,7 +180,13 @@ describe('the words a page can be linked by', () => {
     expect(suggest([...kinds, main], p('We sell rye flour.')).filter((r) => r[1] === 'suggested')).toEqual([['/services/rye-flour/', 'suggested', 'rye flour']])
   })
 
-  it('does not take praise for what a page is about', () => {
+  it('does not name a page by a start whose topic comes later', () => {
+    for (const name of ['Save money: mill rye flour', 'Worth the money? Our flour review', 'Part 1: flour']) expect(targetsOf([page('/a', [title(name)])])[0]!.phrases, name).toEqual([])
+    expect(targetsOf([page('/a', [title('Working at heights: a guide'), h2('Flour')])])[0]!.phrases.map((x) => x.text)).toEqual(['Working at heights'])
+  })
+
+  it('does not take generic words for what a page is about', () => {
+    expect(targetsOf([page('/a', [title('Rye flour cost guide'), h2('Average cost'), h2('How much do they cost?')])])[0]!.phrases.map((x) => x.text)).toEqual(['Rye flour cost guide'])
     expect(targetsOf([page('/a', [title('The 7 best flour mills'), h2('Best overall'), h2('Best budget mills')])])[0]!.phrases.map((x) => x.text)).toEqual(['7 best flour mills', 'Best budget mills'])
   })
 
@@ -198,6 +204,9 @@ describe('the words a page can be linked by', () => {
     const long = page('/long', [title('Rye flour milling and storage in greater western Sydney')])
     expect(phrases([page('/', [title('Flour mill Newtown'), search('rye flour milling')]), long])).toEqual({ '/': ['Flour mill Newtown'], '/long': [] })
     expect(phrases([{ ...long, profile: { anchors: [...long.profile!.anchors!, search('rye flour')] } }, mill])['/long']).toEqual(['rye flour'])
+    // So is one with a word in front.
+    const pro = page('/pro', [title('Professional rye flour milling'), search('rye flour milling')])
+    expect(suggest([page('/', [title('Flour mill Newtown'), h2('Rye flour milling'), search('rye flour milling'), search('sourdough starter')]), pro], p('Rye flour milling is slow.')).filter((r) => r[1] === 'suggested')).toEqual([['/pro', 'suggested', 'Rye flour milling']])
     // A page with the words in its own name keeps them.
     expect(phrases([page('/a', [title('Organic rye flour'), search('rye flour')]), mill])['/a']).toEqual(['Organic rye flour', 'rye flour'])
   })
@@ -247,7 +256,7 @@ describe('the words a page can be linked by', () => {
   })
 
   it('never links a stock page name an ordinary sentence would say', () => {
-    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Page 2']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
+    for (const name of ['Get started', 'What we do', 'Who we are', 'How it works', 'Let’s talk', 'In the news', 'Before and After', 'New In', 'On Sale', 'What’s new', 'Page 2', 'Step 1']) expect(targetsOf([page('/a', [title(name), h2('Flour')])])[0]!.phrases, name).toEqual([])
   })
 
   it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {
@@ -273,7 +282,7 @@ describe('the words a page can be linked by', () => {
   })
 
   it('uses no subheading or term that another page goes by', () => {
-    const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Old flour mill tours'), h2('Flour storage')])]
+    const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Old mill tours'), h2('Flour storage')])]
     expect(targetsOf(pages).find((t) => t.address.endsWith('/a'))!.phrases.map((x) => x.text)).toEqual(['Flour guide', 'flour mill'])
   })
 })
