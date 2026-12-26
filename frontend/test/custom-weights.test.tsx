@@ -173,7 +173,7 @@ it('says which split the workspace uses on How scores work, read-only, with a Ch
   vi.spyOn(session, 'useSession').mockReturnValue({
     user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
     workspace: { id: 'w1', name: 'My workspace' },
-    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false, language_ready: false },
     signOut: async () => {},
     setUser: () => {},
   })
@@ -282,7 +282,7 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>, example?: () =
   vi.spyOn(session, 'useSession').mockReturnValue({
     user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
     workspace: { id: 'w1', name: 'My workspace' },
-    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false, language_ready: false },
     signOut: async () => {},
     setUser: () => {},
   })
@@ -396,7 +396,7 @@ it('never shows the last brief\'s numbers under a newly picked brief while it lo
   vi.spyOn(session, 'useSession').mockReturnValue({
     user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
     workspace: { id: 'w1', name: 'My workspace' },
-    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false, language_ready: false },
     signOut: async () => {},
     setUser: () => {},
   })

@@ -136,7 +136,7 @@ export type MadeLink = { token: string; expires: string }
 export type MadeInvite = MadeLink & { invite: PendingInvite }
 
 export type Market = { code: string; name: string }
-export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
+export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean; language_ready: boolean }
 
 /** A draft marked done: when, by whom, and whether it was edited after. Never part of the score. */
 export type DoneInfo = { at: string; by: string; edited_since: boolean }
@@ -359,6 +359,8 @@ export type Usage = {
   total: Cost
   briefs: BriefCost[]
   people: PersonCost[]
+  /** Units of 1,000 characters sent to Google, which does not report what they cost. */
+  google_units: number
   months: { month: string; total: number }[]
   budget: { usd: number | null; spent: number; left: number | null }
   can_manage_budget: boolean

@@ -120,6 +120,11 @@ export function Usage() {
                 <div className="text-[26px] font-bold tabular-nums tracking-[-0.02em]">{usd(data.total.total)}</div>
                 <div className="text-[12.5px]"><Split cost={data.total} /></div>
                 <div className="text-[12.5px] text-muted-foreground"><Calls cost={data.total} /></div>
+                {data.google_units > 0 && (
+                  <div className="mt-1 text-[12.5px] text-muted-foreground">
+                    Google language data: {data.google_units.toLocaleString('en-AU')} {data.google_units === 1 ? 'unit' : 'units'} of 1,000 characters. Google does not report the cost, so it is not in these totals or the budget.
+                  </div>
+                )}
               </div>
               {data.budget.usd !== null && (
                 <div className="text-right max-sm:text-left">

@@ -114,6 +114,8 @@ def test_every_provider_refuses_to_run_unless_the_cache_was_read_first(keys):
         asyncio.run(providers.get("page").read("https://article.example/"))
     with pytest.raises(providers.NotCached):
         asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
+    with pytest.raises(providers.NotCached):
+        providers.get("language").entities("A page about rye.")
 
 
 def test_every_registered_provider_checks_the_cache():

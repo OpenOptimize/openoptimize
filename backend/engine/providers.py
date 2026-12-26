@@ -1,12 +1,13 @@
 """Every outside service the brief builder calls, behind one interface (decision 0047).
 
-There are four roles, each filled by one provider chosen in the environment:
+There are five roles, each filled by one provider chosen in the environment:
 
 - search: search results, and the targets of Google's wrapped links (DataForSEO)
 - answers: what AI engines say about a keyword, and a small model's labels for a draft
   someone asked to check (DataForSEO)
 - page: a plain request for a page (this server, free)
 - page_fallback: a page the plain request could not read (Firecrawl)
+- language: the words a page's text is about (Google, optional; decision 0078)
 
 The rest of the engine asks `get(role)` for its provider and never calls a
 service's client itself. A provider only sends: the caller reads the cache
@@ -85,6 +86,7 @@ AI_MODE = ("ai-mode",)
 CHECKS = ("ai-check",)
 PAGES = ("page", "page-import")
 PAID_PAGES = ("page-paid",)
+LANGUAGE = ("google-entities",)
 
 DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
@@ -139,14 +141,56 @@ class DataForSEO(Provider):
         return self._post(DATAFORSEO_WEBSITE.format(engine=source), task, timeout=timeout, kinds=ANSWERS)
 
 
-ROLES = ("search", "answers", "page", "page_fallback")
+GOOGLE_ENTITIES = "https://language.googleapis.com/v1/documents:analyzeEntities"
+
+
+class GoogleLanguage(Provider):
+    """Google's Natural Language service. Version 1: version 2 does not say how central a word is."""
+
+    name = "google-language"
+
+    @staticmethod
+    def key() -> str:
+        return os.environ.get("GOOGLE_LANGUAGE_API_KEY", "").strip()
+
+    def ready(self) -> bool:
+        return bool(self.key())
+
+    def sendable(self) -> bool:
+        """Whether the key can go in a header. One that cannot is refused here, because the
+        HTTP library's own error repeats it."""
+        return self.key().isascii() and self.key().isprintable() and " " not in self.key()
+
+    def entities(self, text: str) -> Reply:
+        """One page's text sent. The key goes in a header: an address is logged and put in errors."""
+        self.check_cache(LANGUAGE)
+        response = httpx.post(
+            GOOGLE_ENTITIES,
+            json={"document": {"type": "PLAIN_TEXT", "language": "en", "content": text}},
+            headers={"X-Goog-Api-Key": self.key()},
+            timeout=60,
+        )
+        try:
+            return Reply(response, response.json())
+        except ValueError as e:
+            return Reply(response, unreadable=e)
+
+
+ROLES = ("search", "answers", "page", "page_fallback", "language")
 SWITCHES = {
     "search": "OPENOPTIMIZE_SEARCH_PROVIDER",
     "answers": "OPENOPTIMIZE_ANSWERS_PROVIDER",
     "page": "OPENOPTIMIZE_PAGE_PROVIDER",
     "page_fallback": "OPENOPTIMIZE_PAGE_FALLBACK_PROVIDER",
+    "language": "OPENOPTIMIZE_LANGUAGE_PROVIDER",
 }
-DEFAULTS = {"search": "dataforseo", "answers": "dataforseo", "page": "direct", "page_fallback": "firecrawl"}
+DEFAULTS = {
+    "search": "dataforseo",
+    "answers": "dataforseo",
+    "page": "direct",
+    "page_fallback": "firecrawl",
+    "language": "google",
+}
 
 _makers: dict[str, dict[str, Callable[[], Provider]]] = {role: {} for role in ROLES}
 
@@ -159,6 +203,7 @@ def register(role: str, name: str, make: Callable[[], Provider]) -> None:
 
 register("search", "dataforseo", DataForSEO)
 register("answers", "dataforseo", DataForSEO)
+register("language", "google", GoogleLanguage)
 
 
 def choice(role: str) -> str:
