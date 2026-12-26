@@ -71,11 +71,25 @@ def _text(task: dict) -> str:
     )
 
 
-def _marks(reply: str) -> str:
-    """A reply cut down to letters and line numbers, before it is used or kept. The model is asked
-    for nothing else, but one that adds a comment could quote the draft in it."""
-    lines = (re.match(r"[^\d\n]*[\d,\s–-]*", line)[0] for line in reply.split("\n"))
-    return "\n".join(re.sub(r"[^\W\d_]{2,}|\d{4,}", "", line).rstrip() for line in lines)
+# A fact's letter, its label, then line numbers: "A C 1, 3-5 and 7". As the scorer's `readReply` reads it.
+_LINE = re.compile(r"\W*([A-Z])\W+([CXM])\b[^\d]*((?:\d+|[,\s–-]|and)*)")
+
+
+def _marks(reply: str, lines: int) -> str:
+    """A reply rewritten as letters and the numbers of lines it was shown, before it is used or
+    kept. The model is asked for nothing else, but one that adds a comment could quote the draft in it."""
+    kept = []
+    for line in reply.split("\n"):
+        if (found := _LINE.match(line)) is None:
+            continue
+        letter, label, numbers = found.groups()
+        spans = [
+            f"{first}-{min(int(last), lines)}" if last else first
+            for first, last in re.findall(r"(\d+)(?:\s*[–-]\s*(\d+))?", numbers)
+            if 1 <= int(first) <= lines
+        ]
+        kept.append(f"{letter} {label} {', '.join(spans)}".rstrip())
+    return "\n".join(kept)
 
 
 def _kept(key: str) -> str | None:
@@ -95,14 +109,14 @@ def _ask(request: dict, n: int, what: str) -> _Reply:
             # Two people checking the same draft at once pay once.
             with cache.locked(answers._lock_path(key)):
                 if (text := _kept(key)) is None:
-                    return _buy(body, key, what)
+                    return _buy(body, key, what, len(request["shown"]))
     except OSError as e:
         return _Reply(error=f"The answer cache could not be used: {type(e).__name__}")
     meter.hit(meter.ANSWERS, providers.choice("answers"), what)
     return _Reply(text)
 
 
-def _buy(body: dict, key: str, what: str) -> _Reply:
+def _buy(body: dict, key: str, what: str, lines: int) -> _Reply:
     for last in (False, True):
         try:
             with cache.missed(KIND, key):
@@ -112,7 +126,7 @@ def _buy(body: dict, key: str, what: str) -> _Reply:
             if last or not e.passing:
                 return _Reply(error=str(e))
         time.sleep(answers.RETRY_AFTER)
-    text = _marks(_text(task))
+    text = _marks(_text(task), lines)
     if not text.strip():
         # Nothing was said about any fact. Kept, it would stand as the answer for a month.
         return _Reply()

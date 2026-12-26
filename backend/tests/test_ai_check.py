@@ -11,10 +11,11 @@ from django.utils import timezone
 from accounts.models import BriefAssignment, Membership, User, Workspace, WorkspaceAccess
 from briefs import aicheck, jobs
 from briefs.models import Brief, Draft, Job, ShareLink
-from engine import ai_check, answers, cache, scorer
+from engine import ai_check, answers, cache, meter, scorer
 from engine.fetch import Fetched
 from publicapi.models import ApiToken
 from usage import budget
+from usage.models import CostRecord
 
 from .helpers import DOC, remove, send
 from .pages import URLS, pages
@@ -181,6 +182,12 @@ def test_a_comment_in_a_reply_is_never_kept(brief, model):
     assert kept and not any("sourdough" in k or "0412345678" in k for k in kept)
 
 
+def test_a_reply_keeps_only_lines_that_were_shown():
+    reply = "A C 1, 3-5 and 7\nSure, here you go: 12\nB: X 2, 12-34-56 (about the 7 dogs)\nC M\n0412 345 678"
+    assert ai_check._marks(reply, 8) == "A C 1, 3-5, 7\nB X 2\nC M"
+    assert ai_check._marks("A C 6-99", 8) == "A C 6-8"
+
+
 def test_a_fact_that_once_could_not_be_asked_about_is_never_missing_without_a_label(brief, model):
     model.says = {TEXTS[5]: "SILENT"}
     failed = []
@@ -330,6 +337,49 @@ def test_a_check_is_refused_when_it_could_say_nothing(owner, brief, monkeypatch)
 def test_a_second_press_joins_the_check_already_going(owner, brief):
     first, second = _start(owner, brief).json(), _start(owner, brief).json()
     assert first["id"] == second["id"]
+
+
+def test_a_press_after_a_save_gets_its_own_check_once_the_first_has_started(owner, brief):
+    first = _start(owner, brief).json()
+    Job.objects.filter(id=first["id"]).update(status=Job.Status.RUNNING)
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": DOC, "revision": 1})
+    second = _start(owner, brief, revision=2).json()
+    assert second["id"] != first["id"]
+    # Pressed again, it joins the newer one.
+    assert _start(owner, brief, revision=2).json()["id"] == second["id"]
+
+
+def test_a_rebuild_during_a_check_stops_it_before_the_pages_are_paid_for(owner, brief, model, monkeypatch):
+    real = aicheck.check
+
+    def rebuilt(*args):
+        found = real(*args)
+        other = {**brief.data, "ai": {"facts": [{**f, "text": f"New: {f['text']}"} for f in FACTS]}}
+        Brief.objects.filter(id=brief.id).update(data=other)
+        return found
+
+    monkeypatch.setattr(aicheck, "check", rebuilt)
+    monkeypatch.setattr(aicheck, "check_pages", lambda *a: pytest.fail("paid for pages of the old brief"))
+    done = _check(owner, brief)
+    assert (done["status"], done["checked"], done["error"]) == ("failed", False, jobs.CHECK_REBUILT)
+    assert Draft.objects.get(brief=brief).ai_check is None
+
+
+def test_what_the_draft_cost_is_recorded_before_the_pages_are_checked(owner, brief, monkeypatch):
+    monkeypatch.setattr(answers, "_post", _charging(answers._post))
+    seen = []
+    monkeypatch.setattr(aicheck, "check_pages", lambda *a: seen.append(CostRecord.objects.count()))
+    before = CostRecord.objects.count()
+    _check(owner, brief)
+    assert seen and seen[0] > before
+
+
+def _charging(post):
+    def paid(*args, **kwargs):
+        meter.charge(meter.ANSWERS, "dataforseo", 0.001, "check")
+        return post(*args, **kwargs)
+
+    return paid
 
 
 def test_a_check_goes_through_the_budget(owner, brief, monkeypatch):

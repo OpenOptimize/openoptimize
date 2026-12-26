@@ -29,13 +29,14 @@ one fails, and what is kept of the draft that was sent.
 - Owners, admins and members can start one, the same people who can build and import. Guests and people with a share
   link see the result and can change ticks, but cannot spend. It goes through the workspace's budget like a build.
 - It is refused, before anything is paid for, when it could say nothing: an empty draft, a language other than English,
-  too few facts, a brief that is not ready, or a draft changed since the writer's page loaded. A second press joins the
-  check already going.
+  too few facts, a brief that is not ready, or a draft changed since the writer's page loaded. A second press for the
+  same draft joins the check already going; after a save it starts another.
 - **A failed request is never read as "missing".** If the model could not be asked about any one fact, the whole check
   fails and the last labels stay. A fact the model was asked about three times and never labelled is missing.
 - A check sends only the text it was asked about. If the draft is saved again before a queued check starts, that check
   stops and says so. It pays for no more ranking pages than the budget was asked about.
-- Access is checked again before each handful of requests. Labels never replace those of a newer revision.
+- Access is checked again before each handful of requests. Labels never replace those of a newer revision,
+  and a check stops, saving nothing, when the brief was rebuilt with other facts or pages meanwhile.
 - The draft's labels are saved before the ranking pages are read, and trouble with a page never fails the check.
 - **A lost reply may be paid for twice.** If DataForSEO charged for a request whose reply never came, pressing the button
   again asks again. A build waits a day in that case; here someone is waiting, and a request costs about a tenth of a cent.
