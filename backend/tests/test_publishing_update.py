@@ -333,7 +333,8 @@ def test_an_edit_beside_a_change_of_seo_plugin_is_still_asked_about(
 def test_a_plugin_switched_on_again_is_not_an_edit(owner, wp, connected, brief, seo_post):
     held = dict(seo_post["meta"])
     wp.switch_seo("none")
-    again(owner, brief, connected)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
     wp.switch_seo("yoast")
     seo_post["meta"] = held
     write(brief, paragraph("Later."), revision=5)
@@ -345,7 +346,8 @@ def test_an_edit_made_before_a_plugin_is_switched_on_again_is_asked_about(
     owner, wp, connected, brief, seo_post
 ):
     wp.switch_seo("none")
-    again(owner, brief, connected)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
     wp.switch_seo("yoast")
     seo_post["meta"] = {"_yoast_wpseo_title": "Their title", "_yoast_wpseo_metadesc": "Our description"}
     _, attempt = again(owner, brief, connected)
@@ -356,6 +358,46 @@ def test_an_update_lost_across_a_change_of_seo_plugin_is_still_ours(owner, wp, c
     lost_then(wp, lambda: wp.switch_seo("aioseo"))
     _, attempt = again(owner, brief, connected)
     assert (attempt.asked, attempt.error) == ("", "") and "New words." in seo_post["content"]["raw"]
+
+
+def test_a_lost_update_is_remembered_as_it_was_sent(owner, wp, connected, brief, seo_post):
+    write(brief, paragraph("Newer."), seo_title="Newer title", revision=5)
+    held: dict = {}
+
+    def switched_off() -> None:
+        held.update(seo_post["meta"])
+        wp.switch_seo("none")
+
+    lost_then(wp, switched_off)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = held
+    write(brief, paragraph("Later."), revision=6)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+
+
+def test_a_lost_update_beside_a_copy_of_the_old_fields_is_still_ours(owner, wp, connected, brief, seo_post):
+    wp.switch_seo("aioseo")
+    NEW_PLUGINS["aioseo"](seo_post)
+    write(brief, paragraph("Newer."), seo_title="Newer title", revision=5)
+    lost_then(wp, lambda: None)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Newer." in seo_post["content"]["raw"]
+
+
+@pytest.mark.parametrize(("title", "asked"), [("Our title", ""), ("Their title", "changed")])
+def test_leaving_rank_math_for_a_copy_of_what_was_sent(owner, wp, connected, brief, title, asked):
+    wp.seo = "rank_math"
+    reconnected(connected, "rank_math")
+    write(brief, paragraph("Words."), seo_title="Our title", description="Our description")
+    sent(owner, brief, connected)
+    write(brief, paragraph("New words."), revision=4)
+    wp.switch_seo("aioseo")
+    wp.posts[0]["aioseo_meta_data"] = {"title": title, "description": "Our description"}
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == (asked, "")
 
 
 # --- binned, deleted, live --------------------------------------------------------------------------
