@@ -1,4 +1,4 @@
-import type { SearchProperty, Site } from '../src/lib/types.ts'
+import type { SearchPart, SearchProperty, Site } from '../src/lib/types.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
 // Choosing a site's Search Console properties and importing them (decision 0071).
@@ -12,7 +12,7 @@ const site: Site = {
   index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
-  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', days_total: 480, days_done: 480, waiting_until: null,
+  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], days_total: 480, days_done: 480, waiting_until: null,
   final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, ...over,
 })
 const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
@@ -57,7 +57,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await expect(dialog.getByText('Waiting to import…')).toBeVisible()
   // It checks back by itself while the import runs.
   Object.assign(api.searchConsole.au[0], { status: 'importing', days_total: 90, days_done: 12, days: 12, first: '2026-12-09', last: '2026-12-20' })
-  await expect(dialog.getByText('Importing… 12 of 90 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 12 of 90 days')).toBeVisible()
   await expect(dialog.getByText('12 days of figures, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
@@ -69,7 +69,7 @@ test('a look answered after Stop does not bring the import back', async ({ page,
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Importing… 12 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 12 of 480 days')).toBeVisible()
   let answer = () => {}
   const held = new Promise<void>((resolve) => { answer = resolve })
   const old = structuredClone(api.searchConsole.au)
@@ -106,12 +106,12 @@ test('a late answer to Stop does not hide an import started since', async ({ pag
     await route.fulfill({ json: { connected: true, joining: false, properties: stopped } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 1 of 480 days')).toBeVisible()
   const late = page.waitForResponse('**/search-console/stop')
   answer()
   await late
   await expect(dialog.getByRole('button', { name: 'Stop' })).toBeEnabled()
-  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 1 of 480 days')).toBeVisible()
 })
 
 test('an import started elsewhere shows even when Stop is answered first', async ({ page, api }) => {
@@ -124,7 +124,7 @@ test('an import started elsewhere shows even when Stop is answered first', async
     await route.fulfill({ json: { connected: true, joining: false, properties: [property({ status: 'stopped', days_done: 12 })] } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 1 of 480 days')).toBeVisible()
 })
 
 test('an import whose answer was lost still shows', async ({ page, api }) => {
@@ -137,7 +137,7 @@ test('an import whose answer was lost still shows', async ({ page, api }) => {
     return route.abort()
   })
   await dialog.getByRole('button', { name: 'Import' }).click()
-  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 1 of 480 days')).toBeVisible()
 })
 
 test('an import whose answer was lost still shows once the connection is back', async ({ page, api }) => {
@@ -154,7 +154,7 @@ test('an import whose answer was lost still shows once the connection is back', 
     return route.abort()
   })
   await importing.click()
-  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('Importing web search… 1 of 480 days')).toBeVisible()
   expect(looks).toBeGreaterThan(1)
 })
 
@@ -199,7 +199,7 @@ test('pages the figures add after the dialog is closed show on the site', async 
   api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
-  await expect(page.getByRole('dialog').getByText('Importing… 1 of 480 days')).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('Importing web search… 1 of 480 days')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   api.searchConsole.au = [property()]
@@ -250,6 +250,42 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await expect(list.getByRole('listitem')).toHaveCount(30)
 })
 
+const part = (over: Partial<SearchPart>): SearchPart => ({ source: 'web', kind: 'page', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, why: '', ...over })
+const parts = [
+  part({ kind: 'total' }), part({ kind: 'property' }), part({}), part({ kind: 'query-device', days: 478, capped: 3 }), part({ kind: 'appearance' }),
+  part({ source: 'web-ai', kind: 'total', days: 217 }), part({ source: 'web-ai', kind: 'page', days: 217 }), part({ source: 'web-ai', kind: 'query', days: 0, why: 'refused' }),
+  part({ source: 'multimodal', kind: '', days: 0, why: 'no-answer' }),
+  part({ source: 'image' }), part({ source: 'image', kind: 'query' }),
+  part({ source: 'discover', days: 31 }),
+]
+
+test('the site’s figures show while everything else comes in', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', stage: 'rest', days_done: 12 })]
+  api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Importing everything else… 12 of 480 days')).toBeVisible()
+  await expect(dialog.getByText('1,234 clicks · 56,789 impressions')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(dialog.getByText('What else is imported')).toHaveCount(0)
+})
+
+test('what else is imported says what Google cut short or wouldn’t give', async ({ page, api }) => {
+  api.searchConsole.au = [property({ stage: 'rest', parts })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('What else is imported').click()
+  const items = dialog.getByRole('list', { name: 'What else is imported from example.com (whole domain)' }).getByRole('listitem')
+  await expect(items).toHaveCount(5)
+  await expect(items.nth(0)).toContainText('Searches by device: 478 of 480 days, cut short by Google on 3 days')
+  await expect(items.nth(1)).toContainText('217 days')
+  await expect(items.nth(1)).toContainText('Searches: 0 of 217 days, Google refused some or all of it')
+  await expect(items.nth(2)).toContainText('All of it: Google gave no usable answer')
+  await expect(dialog.getByText(/^No figures at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
+})
+
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
@@ -263,10 +299,24 @@ for (const width of [390, 1440]) {
       await expectNoPageOverflow(page)
       await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
       const dialog = page.getByRole('dialog')
-      await expect(dialog.getByText(/Google asked for a pause/)).toBeVisible()
+      await expect(dialog.getByText(/Waiting for Google/)).toBeVisible()
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-${width}-${colorScheme}.png` })
+    })
+
+    test(`what else is imported fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      api.searchConsole.au = [property({ status: 'importing', stage: 'rest', days_done: 310, parts })]
+      api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/settings/sites')
+      await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByText('What else is imported').click()
+      await expectNoPageOverflow(page)
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/everything-${width}-${colorScheme}.png` })
     })
 
     test(`figures fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {

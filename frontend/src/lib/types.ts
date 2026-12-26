@@ -62,12 +62,27 @@ export type GoogleStatus = {
   workspace: GoogleConnection | null
 }
 /** A Search Console property a site takes figures from, and how its import stands (decision 0071). */
+/** One kind of the figures besides web pages and searches (decision 0081). */
+export type SearchPart = {
+  source: 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
+  /** `total` has every day the source has. Empty when Google wouldn't say which those are. */
+  kind: '' | 'total' | 'property' | 'page' | 'query' | 'query-device' | 'appearance'
+  days: number
+  first: string | null
+  last: string | null
+  capped: number
+  /** Why Google gave none when last asked. */
+  why: '' | 'refused' | 'no-answer'
+}
 export type SearchProperty = {
   id: string
   level: GoogleLevel
   site_url: string
   status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
   error: string
+  /** Web search comes first, then everything else. */
+  stage: '' | 'web' | 'rest'
+  parts: SearchPart[]
   days_total: number
   days_done: number
   waiting_until: string | null

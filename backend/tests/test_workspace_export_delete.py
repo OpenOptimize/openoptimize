@@ -35,15 +35,23 @@ from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from googledata import connections
 from googledata.models import (
+    AppearanceDay,
     ConnectAttempt,
     OrganisationConnection,
     PageDay,
+    PageDeviceDay,
     Property,
+    PropertyDay,
+    PropertyTotal,
     QueryDay,
+    QueryDeviceDay,
     SearchAddress,
     SearchDay,
+    SearchGap,
+    SearchPart,
     SearchQuery,
     SiteProperty,
+    SourceQueryDay,
     WorkspaceConnection,
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -324,6 +332,25 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     }
     PageDay.objects.create(**figures)
     QueryDay.objects.create(**figures, query=query)
+    SearchPart.objects.create(
+        **of_property, source="discover", kind="page", day=when.date(), imported=when, capped=True
+    )
+    SearchGap.objects.create(**of_property, source="news", kind="query", why="refused")
+    # As Discover gives them: no position, so null in the archive too.
+    split = {
+        **of_property,
+        "day": when.date(),
+        "source": "discover",
+        "clicks": 2,
+        "impressions": 30,
+        "position": None,
+    }
+    PropertyTotal.objects.create(**split)
+    PropertyDay.objects.create(**split, country="aus", device="mobile")
+    PageDeviceDay.objects.create(**split, address=address, country="aus", device="mobile")
+    SourceQueryDay.objects.create(**split, address=address, query=query, country="aus")
+    QueryDeviceDay.objects.create(**split, address=address, query=query, device="mobile")
+    AppearanceDay.objects.create(**split, address=address, appearance="VIDEO")
     return {
         "brief": brief,
         "upload": upload,

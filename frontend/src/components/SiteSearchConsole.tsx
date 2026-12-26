@@ -8,7 +8,7 @@ import { Notice } from '@/components/Head'
 import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleLevel, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
+import type { GoogleLevel, SearchPart, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -37,10 +37,68 @@ const PROBLEMS: Record<string, string> = {
 function progress(p: SearchProperty): string {
   const done = `${number(p.days_done)} of ${days(p.days_total)}`
   if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
-  if (p.status === 'importing') return p.days_total > 0 ? `Importing… ${done}` : 'Asking Google which days it has…'
-  if (p.status === 'waiting') return `Google asked for a pause. It carries on by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
+  const what = p.stage === 'rest' ? 'everything else' : 'web search'
+  if (p.status === 'importing') return p.days_total > 0 ? `Importing ${what}… ${done}` : 'Asking Google which days it has…'
+  if (p.status === 'waiting') return `Waiting for Google. It carries on by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
   if (p.status === 'stopped') return 'Stopped. Import again to carry on from here.'
   return ''
+}
+
+const SOURCES: Record<SearchPart['source'], string> = {
+  web: 'Web search, by device and appearance',
+  'web-ai': 'Generative AI in web search',
+  multimodal: 'Multimodal web search',
+  'multimodal-ai': 'Generative AI in multimodal search',
+  image: 'Image search',
+  video: 'Video search',
+  news: 'News tab in Search',
+  discover: 'Discover',
+  'discover-ai': 'Generative AI in Discover',
+  'google-news': 'Google News',
+}
+const KINDS: Record<SearchPart['kind'], string> = {
+  '': 'All of it',
+  total: 'Daily totals',
+  property: 'Totals by country and device',
+  page: 'Pages',
+  query: 'Searches',
+  'query-device': 'Searches by device',
+  appearance: 'Search appearance',
+}
+
+/** What isn't whole: kinds with fewer days than the source has, or that Google cut short or didn't give. */
+function short(part: SearchPart, all: number): string[] {
+  const held = part.days < all && part.kind ? [`${number(part.days)} of ${days(all)}`] : []
+  const cut = part.capped > 0 ? [`cut short by Google on ${days(part.capped)}`] : []
+  const why = { '': [], refused: ['Google refused some or all of it'], 'no-answer': ['Google gave no usable answer for some or all of it, so a later import tries again'] }[part.why]
+  const said = [...held, ...cut, ...why]
+  return said.length > 0 ? [`${KINDS[part.kind]}: ${said.join(', ')}`] : []
+}
+
+/** Everything held besides web pages and searches, which have the lines above to themselves. */
+function Rest({ property: p }: { property: SearchProperty }) {
+  const sources = (Object.keys(SOURCES) as SearchPart['source'][]).map((source) => ({ source, parts: p.parts.filter((part) => part.source === source) }))
+  const there = sources.filter((s) => s.parts.length > 0)
+  const quiet = sources.filter((s) => s.parts.length === 0)
+  if (there.length === 0) return null
+  return (
+    <details className="mt-1 text-[12.5px] text-muted-foreground">
+      <summary className="cursor-pointer">What else is imported</summary>
+      <ul className="mt-1 space-y-1" aria-label={`What else is imported from ${named(p.site_url)}`}>
+        {there.map(({ source, parts }) => {
+          const held = Math.max(...parts.map((part) => part.days))
+          return (
+            <li key={source}>
+              <span className="text-foreground">{SOURCES[source]}</span> · {held > 0 ? days(held) : 'none yet'}
+              {parts.flatMap((part) => short(part, held)).map((line) => <span key={line} className="block pl-3">{line}</span>)}
+            </li>
+          )
+        })}
+      </ul>
+      {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No figures at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
+      <p className="mt-1">Kept for later reports. The totals here are web search only.</p>
+    </details>
+  )
 }
 
 function PropertyRow({ property: p }: { property: SearchProperty }) {
@@ -59,6 +117,7 @@ function PropertyRow({ property: p }: { property: SearchProperty }) {
           On {days(p.capped)} Google had more rows than it gives out, so the smallest are missing. Adding a property for just a section of the site gets more of them.
         </p>
       )}
+      <Rest property={p} />
     </div>
   )
 }
@@ -224,8 +283,8 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             {properties.length > 0
               ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
-            {/* While days are coming in the totals would only be part of the story. */}
-            {!running && properties.some((p) => p.days > 0) && (
+            {/* While days of web search are coming in the totals would only be part of the story. */}
+            {!properties.some((p) => BUSY.has(p.status) && p.stage !== 'rest') && properties.some((p) => p.days > 0) && (
               <SiteSearchFigures siteId={site.id} joining={data.joining} held={`${properties.map((p) => `${p.id} ${p.days}`).join()} ${data.joining}`} />
             )}
             {problem && <Notice tone="over">{problem}</Notice>}

@@ -32,15 +32,23 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from googledata.models import (
+    AppearanceDay,
     ConnectAttempt,
     OrganisationConnection,
     PageDay,
+    PageDeviceDay,
     Property,
+    PropertyDay,
+    PropertyTotal,
     QueryDay,
+    QueryDeviceDay,
     SearchAddress,
     SearchDay,
+    SearchGap,
+    SearchPart,
     SearchQuery,
     SiteProperty,
+    SourceQueryDay,
     WorkspaceConnection,
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -80,6 +88,14 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SearchQuery: "search-queries.json",
     PageDay: "search-page-days.json",
     QueryDay: "search-query-days.json",
+    SearchPart: "search-parts.json",
+    SearchGap: "search-gaps.json",
+    PropertyTotal: "search-property-totals.json",
+    PropertyDay: "search-property-days.json",
+    PageDeviceDay: "search-page-device-days.json",
+    SourceQueryDay: "search-source-query-days.json",
+    QueryDeviceDay: "search-query-device-days.json",
+    AppearanceDay: "search-appearance-days.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
@@ -461,6 +477,14 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (SearchQuery, ("property",), ("digest",)),
             (PageDay, ("property", "address"), ("country",)),
             (QueryDay, ("property", "address", "query"), ("country",)),
+            (SearchPart, ("property",), ()),
+            (SearchGap, ("property",), ()),
+            (PropertyTotal, ("property",), ()),
+            (PropertyDay, ("property",), ("country", "device")),
+            (PageDeviceDay, ("property", "address"), ("country", "device")),
+            (SourceQueryDay, ("property", "address", "query"), ("country",)),
+            (QueryDeviceDay, ("property", "address", "query"), ("device",)),
+            (AppearanceDay, ("property", "address"), ("appearance",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             own = {f"{tie}__workspace": workspace for tie in ties}
@@ -553,6 +577,11 @@ pages.json         The pages found on the sites, as last read, with their profil
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
+search-*.json      What was imported from Search Console. Figures name their address and
+                   search by number: search-addresses.json and search-queries.json say
+                   what each is. search-days.json lists the days of web search held whole,
+                   and search-parts.json those of every other kind. Never add two files or
+                   two sources together: they split the same clicks in different ways.
 publish-connections.json  The websites drafts are sent to, without their passwords.
 publications.json         Each brief's post on each of those websites.
 publish-attempts.json     Every send: who, when, what was sent and what came back.
