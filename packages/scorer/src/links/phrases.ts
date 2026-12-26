@@ -8,11 +8,12 @@ export const MAX_PHRASE_WORDS = 6
 
 // Taken off both ends of a phrase, never out of its middle. Function words only: a word that says
 // what the page is ("guide", "cost") stays. So do "do", "can" and "should", since "gutter guards
-// work" says something else than "do gutter guards work". English only, as briefs are.
+// work" says something else than "do gutter guards work", and "was", which the matcher reads as
+// "WA". English only, as briefs are.
 const EDGE = new Set(
   tokenize(
     'a an the and or but if so as of in on at to for from by with without into about vs versus ' +
-      'is are was were it its this that these those there here i you we they my your our their us me them ' +
+      'is are it its this that these those there here i you we they my your our their us me them ' +
       'who which what when where why how',
   ),
 )
@@ -36,8 +37,13 @@ export function coreOf(text: string): Core | null {
   let start = tokens[0] === BREAK ? 1 : 0
   let end = tokens.indexOf(BREAK, start)
   if (end < 0) end = tokens.length
-  while (start < end && EDGE.has(tokens[start]!)) start++
-  while (end > start && EDGE.has(tokens[end - 1]!)) end--
+  // "IT support" and "US visa" are named by their capitals, unless everything is in capitals.
+  const shouted = part === part.toUpperCase()
+  const wordAt = (i: number) => (at ? part.slice(at[2 * i]!, at[2 * i + 1]!) : '')
+  const edge = (i: number) => EDGE.has(tokens[i]!) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
+  while (start < end && edge(start)) start++
+  // A closing "A" is a name ("vitamin A"): the article never ends a phrase.
+  while (end > start && tokens[end - 1] !== 'a' && edge(end - 1)) end--
   const words = end - start
   if (words < 1 || words > MAX_PHRASE_WORDS) return null
   const key = tokens.slice(start, end).join(' ')

@@ -101,14 +101,19 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   for (const use of findUses(matcher, blocks)) {
     const type = blocks[use.block]!.type
     if (type === 'h1' || (!options.inHeadings && (type === 'h2' || type === 'h3'))) continue
+    // An accent written as its own character belongs to the letter before it.
+    const text = blocks[use.block]!.text
+    let to = use.to
+    while (/[\u0300-\u036f]/.test(text.charAt(to))) to++
     const list = uses.get(use.term)
-    if (list) list.push(use)
-    else uses.set(use.term, [use])
+    if (list) list.push({ ...use, to })
+    else uses.set(use.term, [{ ...use, to }])
   }
 
   const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
   // The same words never lead to two pages, whether the writer linked them or we do.
   const taken = new Set(links.map((l) => keyOf(textAt(l).text)))
+  const offered = new Set<string>()
   const busy: Place[] = [...links, ...closed]
 
   const suggestions: LinkSuggestion[] = []
@@ -136,30 +141,35 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       suggestions.push({ ...about, state: 'suggested', anchor: textAt(use), phrase: phrase.text, source: phrase.source, sources: phrase.sources })
       return
     }
-    const wording = wordingOf(target, phrases[i]!, taken)
+    const wording = wordingOf(target, phrases[i]!, (key) => taken.has(key) || offered.has(key))
+    if (wording) offered.add(keyOf(wording.text))
     suggestions.push({ ...about, state: 'no_anchor', phrase: wording?.text ?? null, source: wording?.source ?? null })
   })
   return { scorer: SCORER_VERSION, suggestions }
 }
 
 /** Words to suggest writing: from the strongest source that names the page, where a match in the draft goes by length first. */
-function wordingOf(target: LinkTarget, keyed: { key: string }[], taken: Set<string>): LinkPhrase | undefined {
+function wordingOf(target: LinkTarget, keyed: { key: string }[], used: (key: string) => boolean): LinkPhrase | undefined {
   let best: LinkPhrase | undefined
   target.phrases.forEach((p, n) => {
     if (p.source === 'h2' || p.source === 'term') return
-    if (!taken.has(keyed[n]!.key) && (!best || LINK_SOURCES.indexOf(p.source) < LINK_SOURCES.indexOf(best.source))) best = p
+    if (!used(keyed[n]!.key) && (!best || LINK_SOURCES.indexOf(p.source) < LINK_SOURCES.indexOf(best.source))) best = p
   })
   return best
 }
 
 type Mark = { type?: string; attrs?: { href?: unknown } | null }
 
-/** Each block's links, and its code, which takes no link. */
+/** Each block's links, and the places no link can go: its code, and the gaps between paragraphs. */
 function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; closed: Place[] } {
   const links: DraftLink[] = []
   const closed: Place[] = []
   blocks.forEach((b, block) => {
+    let end = 0
     for (const run of b.runs) {
+      // A gap between text nodes is a line break, or a new paragraph in a table cell: no link crosses it.
+      if (run.at > end) closed.push({ block, from: end, to: run.at })
+      end = run.at + run.length
       let node: PMNode = doc
       let code = false
       for (const i of run.path) {

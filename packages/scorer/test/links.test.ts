@@ -60,6 +60,26 @@ describe('which pages to link to', () => {
   })
 })
 
+describe('details of the list', () => {
+  it('settles equal terms by their id and adds weights to six places', () => {
+    const tied: Brief = { ...brief, terms: ['c', 'a', 'b'].map((id) => ({ ...brief.terms[0]!, id, term: `${id}x`, variants: [`${id}x`], weight: 0.1 })) }
+    const [t] = linkTargets(tied, [page('/x', [h2('ax and bx and cx')])]).targets
+    expect(t!.shared.map((s) => s.id)).toEqual(['a', 'b', 'c'])
+    expect(t!.relevance).toBe(0.3)
+  })
+
+  it('keeps every address of a page listed twice', () => {
+    const twice = [page('/flour', [title('Flour')]), page('/flour/', [title('Flour')], [], { aliases: [`${SITE}/old`] })]
+    expect(targetsOf(twice, [`${SITE}/old`])).toEqual([])
+    const link = { block: 0, from: 0, to: 4, address: '/old' }
+    expect(rows(suggestLinks(targetsOf(twice), [p('This flour.')], [link]).suggestions)).toEqual([['/flour', 'linked', 'This']])
+  })
+
+  it('names a page with no title by its title phrase, or its H1', () => {
+    expect(targetsOf([page('/a', [h1('Flour')], [], { title: '' }), page('/bb', [h1('Flour'), title('Rye flour')], [], { title: '' })]).map((t) => t.title)).toEqual(['Flour', 'Rye flour'])
+  })
+})
+
 describe('the words a page can be linked by', () => {
   const phrases = (...args: Parameters<typeof page>) => targetsOf([page(...args)])[0]!.phrases.map((x) => [x.text, x.source])
 
@@ -72,6 +92,15 @@ describe('the words a page can be linked by', () => {
     expect(core('What is it?')).toBeNull()
     expect(core('One two three four five six seven')).toBeNull()
     expect(core('')).toBeNull()
+  })
+
+  it('keeps names that look like function words', () => {
+    const core = (text: string) => coreOf(text)?.text ?? null
+    expect(core('IT support')).toBe('IT support')
+    expect(core('How to get a US visa')).toBe('get a US visa')
+    expect(core('Vitamin A')).toBe('Vitamin A')
+    expect(core('Gutter cleaning WA')).toBe('Gutter cleaning WA')
+    expect(core('HOW TO FEED IT')).toBe('FEED')
   })
 
   it('tries the longest first, then title, H1, search, H2, address and term', () => {
@@ -104,6 +133,18 @@ describe('the words a page can be linked by', () => {
       ['Rye flour', 'h2'],
       ['flour mill', 'term'],
     ])
+  })
+
+  it('takes the page’s name from its H1 and address too, but not from a bare number', () => {
+    expect(phrases('/x', [title('Flour'), h1('Baking guide'), slug('loaf tins')], ['baking stone', 'tins']).map((x) => x[0])).toContain('baking stone')
+    expect(phrases('/x', [title('Flour'), slug('loaf tins')], ['cake tins']).map((x) => x[0])).toContain('cake tins')
+    expect(phrases('/x', [title('Flour in 2026')], ['2026 calendar']).map((x) => x[0])).not.toContain('2026 calendar')
+  })
+
+  it('adds up the impressions of searches it reads the same, and still owns a phrase it has twice', () => {
+    const [t] = targetsOf([page('/x', [title('Flour guide'), h2('Rye flour: types'), h2('Rye flour'), { text: 'flour price', sources: ['search'], impressions: 5 }, { text: 'the flour price', sources: ['search'], impressions: 7 }])])
+    expect(t!.phrases.find((x) => x.text === 'flour price')!.impressions).toBe(12)
+    expect(t!.phrases.map((x) => x.text)).toContain('Rye flour')
   })
 
   it('uses no subheading or term that another page goes by', () => {
@@ -165,6 +206,18 @@ describe('which words to link', () => {
     expect(rows(s)).toEqual([['/rye/', 'dismissed'], ['/rye-flour-guide/', 'suggested', 'Rye flour']])
   })
 
+  it('offers wording from the strongest source, never a subheading or term, and never the same for two pages', () => {
+    const long = page('/x/', [title('Rye flour'), search('best stoneground rye flour')])
+    const same = page('/longer/', [title('Rye flour')])
+    const weak = page('/weakest/', [title('Loaves'), h2('Flour for loaves')])
+    expect(suggest([long, same, weak], p('Nothing.'))).toEqual([['/x/', 'no_anchor', 'Rye flour'], ['/longer/', 'no_anchor', null], ['/weakest/', 'no_anchor', null]])
+  })
+
+  it('takes an accent written as its own character with its letter', () => {
+    const s = suggestLinks(targetsOf([page('/a/', [title('Flour rosé')])]), [p('Try flour rose\u0301 now')]).suggestions
+    expect(s).toMatchObject([{ anchor: { from: 4, to: 15, text: 'flour rose\u0301' } }])
+  })
+
   it('works with an empty draft and with no targets', () => {
     expect(suggest([flour])).toEqual([['/flour/', 'no_anchor', 'Rye flour']])
     expect(suggest([], p('Rye flour.'))).toEqual([])
@@ -198,6 +251,20 @@ describe('a document', () => {
     expect(run(doc(para(text('Rye flour', link('https://other.example/'))), para(text('Rye flour.'))))).toMatchObject([{ state: 'no_anchor' }])
   })
 
+  it('shows the first of several links, and keeps links side by side apart', () => {
+    const twice = doc(para(text('one', link('/old-flour'))), para(text('two', link('/flour'))), para(text('three', link('/flour'))))
+    expect(run(twice)).toMatchObject([{ state: 'linked', anchor: { block: 0, text: 'one' } }])
+    expect(run(doc(para(text('left', link('/other')), text('right', link('/flour')))))).toMatchObject([{ state: 'linked', anchor: { text: 'right' } }])
+    const given = [{ block: 1, from: 0, to: 3, address: '/flour' }, { block: 0, from: 0, to: 3, address: '/flour' }]
+    expect(suggestLinks(targetsOf(pages), [p('one'), p('two')], given).suggestions).toMatchObject([{ anchor: { text: 'one' } }])
+  })
+
+  it('never runs a link across two paragraphs of a table cell', () => {
+    const cell = (...content: object[]) => doc({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] })
+    expect(run(cell(para(text('rye')), para(text('flour'))))).toMatchObject([{ state: 'no_anchor' }])
+    expect(run(cell(para(text('rye')), para(text('rye flour'))))).toMatchObject([{ state: 'suggested', anchor: { from: 4, to: 13 } }])
+  })
+
   it('never suggests words in code, which takes no link', () => {
     expect(run(doc({ type: 'codeBlock', content: [{ type: 'text', text: 'rye flour' }] }, para(text('rye flour', { type: 'code' }))))).toMatchObject([{ state: 'no_anchor' }])
   })
@@ -225,7 +292,8 @@ describe('comparing addresses', () => {
     expect(addressKey('https://example.com:8080/a')).toBe('example.com:8080/a')
     expect(addressKey('example.com:8080/a')).toBe('example.com:8080/a')
     expect(addressKey('https://example.com/A')).not.toBe(addressKey('https://example.com/a'))
-    for (const none of ['', '#top', 'mailto:a@example.com', 'tel:123', 'javascript:void(0)', 'https://']) expect(addressKey(none), none).toBeNull()
+    expect(addressKey('http://example.com.:80/cafe%CC%81')).toBe(addressKey('https://example.com:80/caf\u00e9'))
+    for (const none of ['/' + '\u0301\u0316'.repeat(40_000), '', '#top', 'mailto:a@example.com', 'tel:123', 'javascript:void(0)', 'https://']) expect(addressKey(none), none).toBeNull()
   })
 })
 
@@ -265,11 +333,12 @@ describe('a made-up site of 30 pages', () => {
     expect(JSON.stringify(without)).not.toContain('"search"')
   })
 
-  it('changes neither the content score nor the AI search advice', () => {
+  it('leaves the draft scoring as it did under scorer 0.7.0', () => {
+    // Pinned from scorer 0.7.0 on the same brief and draft.
     const blocks = blocksFromDoc(site.doc)
-    const before = JSON.stringify([score(site.brief, blocks), readiness(site.brief, blocks)])
-    suggestLinksFromDoc(linkTargets(site.brief, site.pages).targets, site.doc)
-    expect(JSON.stringify([score(site.brief, blocks), readiness(site.brief, blocks)])).toBe(before)
+    const r = score(site.brief, blocks)
+    expect([r.score, r.coverage, r.usage]).toEqual([91, 0.882716049382716, 0.8641975308641976])
+    expect(readiness(site.brief, blocks).checks.map((c) => c.pass)).toEqual([true, true, true, true, false])
   })
 
   it('gives the same result from the command line', () => {
@@ -283,6 +352,8 @@ describe('a made-up site of 30 pages', () => {
     expect(run({ op: 'link_targets', brief: site.brief, pages: site.pages })).toEqual(plain({ scorer: result.scorer, targets }))
     expect(run({ op: 'suggest_links', targets, doc: site.doc })).toEqual(plain(result))
     const blocks = blocksFromDoc(site.doc)
+    expect(run({ op: 'link_targets', brief: site.brief, pages: site.pages, own: null })).toEqual(plain({ scorer: result.scorer, targets }))
+    expect(run({ op: 'suggest_links', targets, blocks, links: null, closed: null, options: null })).toEqual(plain(suggestLinks(targets, blocks)))
     expect(run({ op: 'suggest_links', targets, blocks, options: { inHeadings: true } })).toEqual(plain(suggestLinks(targets, blocks, [], { inHeadings: true })))
   })
 })

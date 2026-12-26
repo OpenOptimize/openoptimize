@@ -5,6 +5,8 @@
 // Only for comparing: the address shown and linked to is always the one the page is stored under.
 
 const CAMPAIGN = /^(utm_[^=]*|gclid|fbclid|msclkid)(=|$)/i
+/** The longest address the site index keeps. A longer one is no page of the site's. */
+const MAX_ADDRESS = 2000
 /** A host nobody has. An address with this host came with none of its own. */
 const NOWHERE = 'relative.invalid'
 
@@ -15,7 +17,7 @@ const NOWHERE = 'relative.invalid'
  */
 export function addressKey(address: string): string | null {
   const text = address.trim()
-  if (!text || text.startsWith('#')) return null
+  if (!text || text.length > MAX_ADDRESS || text.startsWith('#')) return null
   // "example.com:8080/a" starts with a host and a port, "tel:123" with a scheme.
   const start = /^([a-z][a-z0-9+.-]*):(\d?)/i.exec(text)
   const scheme = start && !(start[2] && start[1]!.includes('.')) ? start[1]!.toLowerCase() : null

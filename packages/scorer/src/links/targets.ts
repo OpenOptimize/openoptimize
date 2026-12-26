@@ -68,22 +68,26 @@ function streamOf(texts: string[]): string[] {
   return out
 }
 
-type Named = { page: SitePage; anchors: { core: Core; sources: LinkSource[]; impressions?: number }[]; names: Set<string> }
+type Named = { page: SitePage; anchors: { core: Core; sources: LinkSource[]; impressions?: number }[]; names: Set<string>; aliases: Set<string> }
 
 const NAMING: LinkSource[] = ['title', 'h1', 'slug']
 
 /** The pages worth reading, each once, with its anchor phrases cut to their cores and the words it is named by. */
 function readPages(pages: SitePage[]): Named[] {
-  const seen = new Set<string>()
+  const seen = new Map<string, Named>()
   const out: Named[] = []
   for (const page of [...pages].sort(byAddress)) {
     const anchors = page.profile?.anchors ?? []
     if (!anchors.length && !page.profile?.terms?.length) continue
-    // One page listed under two spellings is one page.
+    // One page listed under two spellings is one page, known by the addresses of both.
     const key = addressKey(page.address) ?? page.address
-    if (seen.has(key)) continue
-    seen.add(key)
-    const named: Named = { page, anchors: [], names: new Set() }
+    const had = seen.get(key)
+    if (had) {
+      for (const a of [page.address, ...(page.aliases ?? [])]) if (a !== had.page.address) had.aliases.add(a)
+      continue
+    }
+    const named: Named = { page, anchors: [], names: new Set(), aliases: new Set(page.aliases) }
+    seen.set(key, named)
     for (const a of anchors) {
       const sources = a.sources.filter(isSource)
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords(tokenize(a.text))) named.names.add(w)
@@ -109,7 +113,8 @@ function ownersOf(read: Named[]): Map<string, Named | null> {
 
 /**
  * Rank a site's pages for a brief by the brief terms their profiles share. `own` is every address
- * the draft itself is published at. The order of `pages` never changes the result.
+ * the draft itself is published at. The order of `pages` never changes the result, as long as
+ * each address is listed once.
  */
 export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = []): LinkTargets {
   const matcher = matcherFor(brief)
@@ -121,7 +126,8 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
-    if ([...keysOf([page.address, ...(page.aliases ?? [])])].some((k) => mine.has(k))) continue
+    const aliases = [...named.aliases]
+    if ([...keysOf([page.address, ...aliases])].some((k) => mine.has(k))) continue
     const anchors = page.profile?.anchors ?? []
     const terms = page.profile?.terms ?? []
     const all = countTokens(matcher, streamOf([...anchors, ...terms].map((a) => a.text)))
@@ -139,8 +145,8 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
     shared.sort((a, b) => b.points - a.points || byText(a.id, b.id))
     targets.push({
       address: page.address,
-      title: page.title ?? anchors.find((a) => a.sources.includes('title'))?.text ?? '',
-      aliases: page.aliases ?? [],
+      title: page.title || (['title', 'h1'].map((s) => anchors.find((a) => a.sources.includes(s))?.text).find(Boolean) ?? ''),
+      aliases,
       relevance: round(relevance),
       shared,
       phrases: phrasesOf(named, owners, words),

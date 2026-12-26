@@ -700,8 +700,8 @@ the score uses.
 **The words a page can be linked by.** Its titles, headings, searches and terms, each cut to the part that names it:
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
-  gives "clean your gutters"), and at most six words;
-- a lone word only when it is the whole title or H1 and a term of the brief;
+  gives "clean your gutters"), and at most six words. A word in capitals stays, such as "IT" in "IT support";
+- a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
   has it as a title, heading, search or address.
 
@@ -712,7 +712,7 @@ the score uses.
 3. the earliest place in the draft.
 
 Words are never taken from the title, a subheading (unless asked for), code, an existing link or words already given
-to another page. The same words never lead to two pages, wherever they appear. The matcher decides what counts as the
+to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for two. The matcher decides what counts as the
 same: capitals and plurals don't matter, and a phrase can't cross a sentence.
 
 Each page is then one of:
