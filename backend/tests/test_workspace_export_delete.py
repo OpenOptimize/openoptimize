@@ -32,7 +32,7 @@ from accounts.models import (
     new_link_token,
 )
 from briefs import jobs
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -338,6 +338,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         **of_property, source="discover", kind="page", day=when.date(), imported=when, capped=True
     )
     SearchGap.objects.create(**of_property, source="news", kind="query", why="refused")
+    Schedule.objects.create(
+        workspace=workspace, kind="check_search_console", subject=of_property["property"].id, due=when
+    )
     # As Discover gives them: no position, so null in the archive too.
     split = {
         **of_property,

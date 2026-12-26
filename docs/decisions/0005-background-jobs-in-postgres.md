@@ -1,6 +1,8 @@
 # 0005: Background jobs are a table in Postgres and a small worker of our own
 
-**Status:** accepted (2026-12-12)
+**Status:** accepted (2026-12-12). Scheduled work came with
+[0082](0082-work-that-comes-round-again.md), which looked at Django's tasks framework again
+and kept this.
 
 ## Context
 
