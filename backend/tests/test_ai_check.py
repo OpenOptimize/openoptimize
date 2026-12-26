@@ -8,7 +8,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from accounts.models import Membership, User, Workspace
+from accounts.models import BriefAssignment, Membership, User, Workspace, WorkspaceAccess
 from briefs import aicheck, jobs
 from briefs.models import Brief, Draft, Job, ShareLink
 from engine import ai_check, answers, cache, scorer
@@ -16,10 +16,11 @@ from engine.fetch import Fetched
 from publicapi.models import ApiToken
 from usage import budget
 
-from .helpers import DOC, member_of, remove, send
+from .helpers import DOC, remove, send
 from .pages import URLS, pages
 from .test_api import make_ready_brief, offline_builder  # noqa: F401
 from .test_people import member
+from .test_score_split import _signed_in_user
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -269,25 +270,25 @@ def test_labels_made_on_an_older_draft_never_replace_newer_ones(owner, brief, mo
 
 
 def test_someone_who_lost_access_stops_the_check_before_it_is_paid_for(owner, brief, model):
-    alex, _ = member(owner)
+    alex, alex_id = member(owner)
     started = _start(alex, brief)
     assert started.status_code == 202
-    remove(Membership.objects.get(user__email="alex@example.com"))
+    remove(alex_id, Workspace.objects.get().organisation_id)
     jobs.run_next()
     assert Job.objects.get(id=started.json()["id"]).status == Job.Status.FAILED
     assert model.bodies == []
 
 
 def test_a_guest_can_choose_but_cannot_start_a_paid_check(owner, brief):
-    workspace = Workspace.objects.get()
-    alex, _ = member(owner)
-    Membership.objects.filter(user__email="alex@example.com").update(role=Membership.Role.GUEST)
-    user = User.objects.get(email="alex@example.com")
-    from briefs.models import BriefAccess  # only guests need it
-
-    BriefAccess.objects.create(workspace=workspace, brief=brief, user=user)
-    assert alex.get(f"/api/briefs/{brief.id}").json()["can_check"] is False
-    assert _start(alex, brief).status_code == 403
+    workspace = brief.workspace
+    guest = _signed_in_user(workspace, "gus@example.com", "guest")
+    membership = Membership.objects.get(user__email="gus@example.com")
+    WorkspaceAccess.objects.create(workspace=workspace, membership=membership, role="guest")
+    BriefAssignment.objects.create(workspace=workspace, brief=brief, membership=membership)
+    assert guest.get(f"/api/briefs/{brief.id}").json()["can_check"] is False
+    assert _start(guest, brief).status_code == 403
+    path = f"/api/briefs/{brief.id}/draft/facts/choice"
+    assert _choose(guest, path, TEXTS[:1], "covered").status_code == 200
 
 
 # --- the writer's own say ------------------------------------------------------
@@ -401,6 +402,14 @@ def test_the_public_api_reads_the_score_and_never_starts_a_check(owner, brief, c
     send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": changed, "revision": 1})
     assert read()["out_of_date"] is True
     assert len(model.bodies) == paid
+
+
+def test_an_offer_or_a_prompt_in_an_answer_is_never_a_fact():
+    said = answers.claims(
+        "Brush your dog every week.\n\nIf you tell me about the house, I can give you a closer estimate.\n\n"
+        "Build a checklist to help me fall asleep faster.\n\nIf you can press the soil, it is ready."
+    )
+    assert said == ["Brush your dog every week.", "If you can press the soil, it is ready."]
 
 
 def test_an_old_finished_check_is_cleared_when_a_new_one_starts(owner, brief):

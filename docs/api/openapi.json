@@ -1,6 +1,377 @@
 {
   "components": {
     "schemas": {
+      "AiAverageOut": {
+        "properties": {
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "pages"
+        ],
+        "title": "AiAverageOut",
+        "type": "object"
+      },
+      "AiCheck": {
+        "properties": {
+          "fix": {
+            "title": "Fix",
+            "type": "string"
+          },
+          "found": {
+            "title": "Found",
+            "type": "string"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "found",
+          "fix",
+          "gain"
+        ],
+        "title": "AiCheck",
+        "type": "object"
+      },
+      "AiCheckOut": {
+        "description": "The last AI check: each fact's label by its text, and the revision it was made on.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "ticks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AiTickOut"
+            },
+            "title": "Ticks",
+            "type": "object"
+          }
+        },
+        "required": [
+          "ticks",
+          "model",
+          "revision",
+          "at"
+        ],
+        "title": "AiCheckOut",
+        "type": "object"
+      },
+      "AiParts": {
+        "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of what AI answers say, by weight. Null until checked.",
+            "title": "Coverage"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "number"
+          },
+          "quotable": {
+            "title": "Quotable",
+            "type": "number"
+          }
+        },
+        "required": [
+          "coverage",
+          "opening",
+          "quotable"
+        ],
+        "title": "AiParts",
+        "type": "object"
+      },
+      "AiPoint": {
+        "properties": {
+          "answers": {
+            "description": "How many AI answers said it.",
+            "title": "Answers",
+            "type": "integer"
+          },
+          "answers_the_question": {
+            "description": "It counts three times as much as the others.",
+            "title": "Answers The Question",
+            "type": "boolean"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "writer",
+                  "model"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose say the state is.",
+            "title": "By"
+          },
+          "gain": {
+            "description": "Points still to be had from it.",
+            "title": "Gain",
+            "type": "number"
+          },
+          "state": {
+            "description": "`copied` is a fact pasted word for word with others, which earns nothing.",
+            "enum": [
+              "covered",
+              "contradicted",
+              "copied",
+              "missing"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "answers",
+          "answers_the_question",
+          "state",
+          "by",
+          "gain"
+        ],
+        "title": "AiPoint",
+        "type": "object"
+      },
+      "AiScoreOut": {
+        "properties": {
+          "brief_id": {
+            "format": "uuid",
+            "title": "Brief Id",
+            "type": "string"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the facts were last checked.",
+            "title": "Checked At"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/AiCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The small model that labelled the facts.",
+            "title": "Model"
+          },
+          "out_of_date": {
+            "description": "The draft was saved again after the last check.",
+            "title": "Out Of Date",
+            "type": "boolean"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/AiParts",
+            "description": "Each part's share, 0 to 1."
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/AiPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "ranking_pages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiAverageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ranking pages' average, once checked."
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Out of 100. Null with the reason in `why`.",
+            "title": "Score"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Lines of the draft that disagree with AI answers.",
+            "items": {
+              "$ref": "#/components/schemas/AiWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/AiWeights"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "enum": [
+                  "language",
+                  "no_facts",
+                  "few_facts",
+                  "unchecked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "brief_id",
+          "score",
+          "why",
+          "scorer",
+          "weights",
+          "parts",
+          "checked_at",
+          "model",
+          "out_of_date",
+          "points",
+          "checks",
+          "warnings",
+          "ranking_pages"
+        ],
+        "title": "AiScoreOut",
+        "type": "object"
+      },
+      "AiTickOut": {
+        "properties": {
+          "label": {
+            "enum": [
+              "covered",
+              "contradicted",
+              "missing"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "quotes"
+        ],
+        "title": "AiTickOut",
+        "type": "object"
+      },
+      "AiWarning": {
+        "properties": {
+          "fact": {
+            "title": "Fact",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "quote"
+        ],
+        "title": "AiWarning",
+        "type": "object"
+      },
+      "AiWeights": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "integer"
+          },
+          "opening": {
+            "title": "Opening",
+            "type": "integer"
+          },
+          "quotable": {
+            "title": "Quotable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coverage",
+          "opening",
+          "quotable"
+        ],
+        "title": "AiWeights",
+        "type": "object"
+      },
       "AttemptOut": {
         "properties": {
           "action": {
@@ -941,6 +1312,16 @@
       },
       "DraftOut": {
         "properties": {
+          "ai_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiCheckOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -959,6 +1340,13 @@
                 "type": "null"
               }
             ]
+          },
+          "facts_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts Missing",
+            "type": "array"
           },
           "facts_ticked": {
             "items": {
@@ -1018,6 +1406,8 @@
           "words",
           "scorer",
           "facts_ticked",
+          "facts_missing",
+          "ai_check",
           "updated"
         ],
         "title": "DraftOut",
@@ -2334,6 +2724,42 @@
           }
         ],
         "summary": "Read a brief, its status and its terms"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/ai-score": {
+      "get": {
+        "description": "How much of what AI answers say the saved draft covers, and how easy it is to read and quote.\nSeparate from the content score. It reads the last check made in the app and never starts one.",
+        "operationId": "publicapi_api_ai_score",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiScoreOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read the draft's AI search score"
       }
     },
     "/api/v1/briefs/{brief_id}/done": {

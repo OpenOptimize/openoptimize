@@ -61,6 +61,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Fetch an image of a draft | `GET /api/v1/uploads/{id}` |
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
+| Read a draft's AI search score | `GET /api/v1/briefs/{id}/ai-score` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 | List the connected WordPress sites | `GET /api/v1/connections` |
 | Choose a site for a brief and how it is filed | `PUT /api/v1/briefs/{id}/publications/{connection}` with any of `status`, `date`, `post_type`, `categories`, `tags` |
@@ -87,6 +88,11 @@ month over it, the request returns HTTP 409 with the estimate and the budget
 left under `budget`, and nothing starts. A token made by an owner or admin can send the
 same request again with `?over_budget=true` to go ahead. See
 [Usage and budget](usage.md).
+
+The AI search score is separate from the content score. It is worked out from the
+saved draft and the last check made in the app, and reading it never starts a check
+or costs anything. Before the first check `score` is `null` and `why` is
+`unchecked`. `out_of_date` says the draft was saved again since.
 
 To score a draft, send it in one of two forms, with the SEO title and meta
 description if you have them:
