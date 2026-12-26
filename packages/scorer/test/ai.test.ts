@@ -2,10 +2,10 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { aiScore, pointsOf, readReply, requestsFor, score, type AiFact, type AiInput, type AiTick, type Block } from '../src/index.ts'
-import { asks } from '../src/ai/points.ts'
+import { asks, holds } from '../src/ai/points.ts'
 import { openingOf, readForm, readOpening } from '../src/ai/form.ts'
 import { stemmer } from '../src/ai/stemmer.ts'
-import { quantities } from '../src/ai/words.ts'
+import { quantities, splitSentences } from '../src/ai/words.ts'
 import { brief } from './fixture.ts'
 
 const facts = (...list: [string, number][]): AiFact[] => list.map(([text, n]) => ({ text, samples: Array.from({ length: n }, (_, k) => `s${k}`) }))
@@ -48,6 +48,16 @@ describe('points', () => {
   it('knows what a keyword asks for', () => {
     expect(['how long to roast lamb', 'how often should you mow', 'when to plant tomatoes', 'how much does a will cost', 'how much sleep does a toddler need', 'what temperature should a fridge be', 'how to sharpen a knife'].map(asks)).toEqual(['time', 'often', 'when', 'money', 'amount', 'amount', 'other'])
   })
+  it('tells how long from how often, and a unit from a place in a row', () => {
+    const time = (line: string) => holds('time', line)
+    expect(['Boil eggs for ten minutes.', 'Boil eggs for 2 hrs.', 'Allow 2 to 3 business days.', 'Wait half an hour.', 'It takes 6-8 weeks.'].map(time)).toEqual([true, true, true, true, true])
+    expect(['There are 3 pans in the second drawer.', 'Water it twice a day.', 'Use 2 cups. Days go by.'].map(time)).toEqual([false, false, false])
+  })
+  it('reads a very long keyword at once', () => {
+    const started = performance.now()
+    asks('how much is x '.repeat(20_000))
+    expect(performance.now() - started).toBeLessThan(500)
+  })
 })
 
 describe('Coverage', () => {
@@ -76,6 +86,11 @@ describe('Coverage', () => {
     expect(r.points.slice(0, 3).map((x) => [x.state, x.by])).toEqual([['missing', 'writer'], ['missing', 'model'], ['covered', 'writer']])
     expect(r.warnings).toEqual([])
   })
+  it('lets a choice speak only for its own fact', () => {
+    const twin = { text: 'Scoop out leaves using a trowel or scoop.', samples: GUTTERS[0]!.samples }
+    const r = aiScore(input({ facts: [...GUTTERS, twin], ticks: { [GUTTERS[0]!.text]: tick('covered', SCOOP) }, choices: { [twin.text]: 'missing' } }), draft)
+    expect(r.points[0]).toMatchObject({ state: 'covered', by: 'model' })
+  })
   it('is not fooled by a fact named like a built-in property', () => {
     const odd = facts(['constructor', 2], ['toString', 2])
     expect(aiScore(input({ facts: odd }), draft).points.map((x) => x.state)).toEqual(['missing', 'missing'])
@@ -103,8 +118,30 @@ describe('a pasted list', () => {
     expect(r.points[0]).toMatchObject({ state: 'copied', by: 'writer' })
   })
   it('leaves alone a point the draft makes in its own words', () => {
-    const r = aiScore(input({ ticks: { [GUTTERS[3]!.text]: tick('covered', SCOOP) } }), paste(3))
+    const mine = 'Metal edges cut, so protect your hands.'
+    const r = aiScore(input({ ticks: { [GUTTERS[3]!.text]: tick('covered', mine) } }), [...paste(3), p(mine)])
     expect(r.points[3]!.state).toBe('covered')
+  })
+  const TWIN = { text: 'Scoop out leaves using a trowel or scoop.', samples: GUTTERS[0]!.samples }
+  const twinOf = (blocks: Block[], ...quotes: string[]) => aiScore(input({ facts: [...GUTTERS, TWIN], ticks: { [TWIN.text]: tick('covered', ...quotes) } }), blocks).points[0]!.state
+  it('is still found with a mark on a line of its own in it', () => {
+    const broken = [...draft, p('Scoop leaves out\n•\nwith a small trowel.'), ...paste(3).slice(-2)]
+    expect(aiScore(input(), broken).pasted).toBe(true)
+  })
+  it('is still found when a pasted fact is spread over two sentences', () => {
+    const spread = ['Yesterday, scoop leaves out.', 'With a small trowel, obviously.']
+    expect(twinOf([...draft, p(spread.join(' ')), ...paste(4).slice(-3)], ...spread)).toBe('copied')
+  })
+  it('needs a sentence that is still there and about the fact', () => {
+    const weather = 'The weather is pleasant today.'
+    expect(twinOf(paste(3), GUTTERS[0]!.text, 'Use a trowel on the leaves.')).toBe('copied')
+    expect(twinOf([...paste(3), p(weather)], GUTTERS[0]!.text, weather)).toBe('copied')
+    expect(twinOf(paste(3), GUTTERS[0]!.text, SCOOP)).toBe('covered')
+  })
+  it('counts a short listed fact as a line of the list', () => {
+    const short = { text: 'Wear thick gloves.', samples: ['s0', 's1'] }
+    const r = aiScore(input({ facts: [...GUTTERS, short], ticks: { [short.text]: tick('covered', short.text) } }), [...paste(3), p(short.text)])
+    expect(r.points.find((x) => x.facts.includes(short.text))!.state).toBe('copied')
   })
 })
 
@@ -215,6 +252,11 @@ describe('words', () => {
     expect(quantities('between 1 and 2 hours')).toEqual([{ lo: 60, hi: 120, dim: 'time' }])
     expect(quantities('1 hour 20 minutes')).toEqual([{ lo: 80, hi: 80, dim: 'time' }])
     expect(quantities('$300 to $900')[0]).toMatchObject({ lo: 300, dim: 'money' })
+    expect(quantities('½ cup')).toEqual([{ lo: 125, hi: 125, dim: 'volume' }])
+    expect(quantities('1½ cups')).toEqual([{ lo: 375, hi: 375, dim: 'volume' }])
+  })
+  it('ends a sentence after its closing quote', () => {
+    expect(splitSentences('“Should I boil eggs for 10 minutes?” Discard the shells.')).toHaveLength(2)
   })
 })
 

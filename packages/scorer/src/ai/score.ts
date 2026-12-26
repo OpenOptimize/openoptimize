@@ -6,7 +6,7 @@ import type { Block } from '../types.ts'
 import type { AiTick } from './check.ts'
 import { marksOf, QUOTE_WORDS, readForm, readOpening, SECTION_WORDS, TARGETS, type Form, type Opening } from './form.ts'
 import { pastedIn, pointsOf, type AiFact, type AiPoint, type Pasted } from './points.ts'
-import { splitSentences } from './words.ts'
+import { contentStems, splitSentences } from './words.ts'
 
 /** The points each part is worth. They add up to 100. */
 export type AiWeights = { coverage: number; opening: number; quotable: number }
@@ -86,24 +86,29 @@ export type AiScore = {
 type State = Pick<AiPointResult, 'state' | 'by' | 'quotes'>
 
 function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: string) => boolean): State {
-  const chosen = p.facts.flatMap((f) => (input.choices && Object.hasOwn(input.choices, f) ? [input.choices[f]!] : []))
-  const ticks = p.facts.flatMap((f) => (input.ticks && Object.hasOwn(input.ticks, f) ? [{ fact: f, ...input.ticks[f]! }] : []))
-  const covered = ticks.filter((t) => t.label === 'covered')
-  const quotes = [...new Set(covered.flatMap((t) => t.quotes))].filter(here)
-  if (chosen.length) {
-    if (!chosen.includes('covered')) return { state: 'missing', by: 'writer', quotes: [] }
-    return { state: p.facts.some(pasted.fact) ? 'copied' : 'covered', by: 'writer', quotes }
-  }
-  if (!input.ticks) return { state: 'missing', by: null, quotes: [] }
+  // A choice speaks for its own fact, so a similar fact the draft does cover still covers the point.
+  const said = p.facts.map((fact) => {
+    const choice = input.choices && Object.hasOwn(input.choices, fact) ? input.choices[fact]! : null
+    const tick = input.ticks && Object.hasOwn(input.ticks, fact) ? input.ticks[fact]! : null
+    return { fact, by: choice ? ('writer' as const) : ('model' as const), label: choice ?? tick?.label ?? 'missing', quotes: choice === 'missing' ? [] : (tick?.quotes ?? []).filter(here) }
+  })
+  const chosen = said.some((x) => x.by === 'writer')
+  const covered = said.filter((x) => x.label === 'covered')
   if (covered.length) {
-    // A pasted line must not earn the point through a similar fact that was not pasted, so
-    // while the guard is on a fact needs a sentence of its own that is not from the list.
-    const own = (t: (typeof covered)[number]) => !pasted.any || (!pasted.fact(t.fact) && t.quotes.some((q) => !pasted.line(q)))
-    return { state: covered.some(own) ? 'covered' : 'copied', by: 'model', quotes }
+    // A pasted line must not earn the point through a similar fact that was not pasted, so while the
+    // guard is on the model has to point at a sentence of the writer's own that is about the fact.
+    // The writer's say needs no sentence, but not for a fact that was itself pasted.
+    const about = (fact: string, quote: string) => {
+      const stems = new Set(contentStems(fact))
+      return contentStems(quote).some((w) => stems.has(w))
+    }
+    const own = covered.find((x) => !pasted.any || (!pasted.fact(x.fact) && (x.by === 'writer' || x.quotes.some((q) => !pasted.line(q) && about(x.fact, q)))))
+    return { state: own ? 'covered' : 'copied', by: (own ?? covered[0]!).by, quotes: [...new Set(covered.flatMap((x) => x.quotes))] }
   }
   // A warning that points at no sentence in the draft helps nobody: the point is only missing.
-  const against = ticks.filter((t) => t.label === 'contradicted').flatMap((t) => t.quotes).filter(here)
-  return against.length ? { state: 'contradicted', by: 'model', quotes: [...new Set(against)] } : { state: 'missing', by: 'model', quotes: [] }
+  const against = said.filter((x) => x.label === 'contradicted').flatMap((x) => x.quotes)
+  if (against.length) return { state: 'contradicted', by: 'model', quotes: [...new Set(against)] }
+  return { state: 'missing', by: chosen ? 'writer' : input.ticks ? 'model' : null, quotes: [] }
 }
 
 const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : many)
@@ -121,7 +126,7 @@ function openingChecks(o: Opening, worth: number): AiCheckResult[] {
   return [
     check('answer', 'Answers the question', 'A line in the first 100 words gives the kind of answer the keyword asks for: a time for "how long", a price for "cost", an instruction for "how to".', 'Found:', 'No line in the first 100 words looks like an answer.', 'Answer the question in the first 100 words'),
     check('specific', 'Gives something specific', 'A line in the first 100 words holds an amount, or the answer itself.', 'Found:', 'Nothing specific in the first 100 words.', 'Put a time, price, amount or clear step in the first 100 words'),
-    check('start', 'Starts with the answer', 'The first line is already about the answer, with no warm-up.', 'It opens with', 'The first line does not give the answer.', 'Cut the introduction and open with the answer'),
+    check('start', 'Gets straight to it', 'The first line already gives an answer or an amount, with no warm-up.', 'It opens with', 'The first line is a warm-up, or gives no answer or amount.', 'Cut the introduction and open with the answer'),
   ]
 }
 
@@ -200,4 +205,4 @@ export function aiScore(input: AiInput, blocks: Block[]): AiScore {
 
 /** The fact in a point that a sentence disagrees with. */
 const contradictedIn = (p: AiPoint, input: AiInput, quote: string): string =>
-  p.facts.find((f) => input.ticks?.[f]?.label === 'contradicted' && input.ticks[f]!.quotes.includes(quote)) ?? p.lead
+  p.facts.find((f) => !(input.choices && Object.hasOwn(input.choices, f)) && input.ticks?.[f]?.label === 'contradicted' && input.ticks[f]!.quotes.includes(quote)) ?? p.lead

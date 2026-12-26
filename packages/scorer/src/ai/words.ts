@@ -15,11 +15,11 @@ export function asksSomething(s: string): boolean {
   return s[i] === '?'
 }
 
-/** Sentences as the AI score counts them: after . ! or ? and a space, or at a line break. */
+/** Sentences as the AI score counts them: after . ! or ?, any closing quotes or brackets, and a space, or at a line break. */
 export function splitSentences(text: string): string[] {
   return text
     .split('\n')
-    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+    .flatMap((line) => line.split(/(?<=[.!?]["”’')\]]{0,3})\s+/))
     .map((s) => s.trim())
     .filter(Boolean)
 }
@@ -34,10 +34,13 @@ const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty'
 const UNIT_WORD = '(second|sec|minute|min|hour|hr|day|night|week|month|year|time)s?'
 
 /** Lower case, plain dashes and quotes, numbers in words as digits. */
-function fold(text: string): string {
-  let s = shortRuns(text).normalize('NFKC').toLowerCase()
-  s = s.replace(/[‐‑‒–—―−]/g, '-').replace(/[’‘`]/g, "'").replace(/[“”]/g, '"')
+export function fold(text: string): string {
+  let s = shortRuns(text)
+  // Before NFKC, which writes a fraction out as two numbers: "½ cup" is not "2 cup".
+  s = s.replace(/(\d)\s*½/g, '$1.5').replace(/(\d)\s*¼/g, '$1.25').replace(/(\d)\s*¾/g, '$1.75')
   s = s.replace(/½/g, ' 0.5').replace(/¼/g, ' 0.25').replace(/¾/g, ' 0.75')
+  s = s.normalize('NFKC').toLowerCase()
+  s = s.replace(/[‐‑‒–—―−]/g, '-').replace(/[’‘`]/g, "'").replace(/[“”]/g, '"')
   s = s.replace(/(\d),(\d{3})\b/g, '$1$2')
   s = s.replace(/(\d)\s*(?:°|º|degrees?)\s*c(?:elsius)?\b/g, '$1 °c').replace(/(\d)\s*(?:°|º|degrees?)\s*f(?:ahrenheit)?\b/g, '$1 °f')
   s = s.replace(/\bhalf an? hour\b/g, '30 minutes').replace(/\ban? hour and a half\b/g, '90 minutes')
