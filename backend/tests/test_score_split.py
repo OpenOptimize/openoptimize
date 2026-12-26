@@ -86,6 +86,8 @@ def test_default_split_and_owner_updates(owner):
         "can_manage": True,
         "score_split": {"coverage": 65, "usage": 10, "structure": 25},
         "default_score_split": {"coverage": 65, "usage": 10, "structure": 25},
+        "ai_score_split": {"coverage": 70, "opening": 20, "quotable": 10},
+        "default_ai_score_split": {"coverage": 70, "opening": 20, "quotable": 10},
     }
 
     updated = send(
@@ -119,6 +121,8 @@ def test_member_can_view_but_cannot_change_score_split(owner):
         "can_manage": False,
         "score_split": {"coverage": 75, "usage": 0, "structure": 25},
         "default_score_split": {"coverage": 65, "usage": 10, "structure": 25},
+        "ai_score_split": {"coverage": 70, "opening": 20, "quotable": 10},
+        "default_ai_score_split": {"coverage": 70, "opening": 20, "quotable": 10},
     }
 
     refused = send(

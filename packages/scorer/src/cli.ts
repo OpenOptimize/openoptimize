@@ -12,6 +12,7 @@
 //   { "op": "chars", "texts": string[] }                     -> number[]
 //   { "op": "keys", "texts": string[] }                      -> string[] (texts with equal keys match the same uses)
 //   { "op": "ai_score", "ai": AiInput, "doc": TiptapDoc }    -> AiScore (or "blocks" in place of "doc")
+//   { "op": "ai_average", "pages": AiPageParts[], "weights"?: AiWeights } -> AiAverage | null
 //   { "op": "ai_requests", "facts": string[], "doc": TiptapDoc, "alone"?: boolean } -> AiRequest[] (or "blocks")
 //   { "op": "ai_read", "replies": { reply: string, request: AiRequest }[] } -> (AiTick | null)[][]
 //   { "op": "link_targets", "brief": Brief, "pages": SitePage[], "own"?: string[] } -> LinkTargets
@@ -19,7 +20,7 @@
 //   { "op": "suggest_links", "targets": LinkTarget[], "blocks": Block[], "links"?: DraftLink[], "closed"?: Place[], "options"?: SuggestOptions } -> LinkSuggestions
 //   { "op": "version" }                                      -> { scorer, schema }
 import { readReply, requestsFor, type AiRequest } from './ai/check.ts'
-import { aiScore, type AiInput } from './ai/score.ts'
+import { aiAverage, aiScore, type AiInput, type AiPageParts, type AiWeights } from './ai/score.ts'
 import { suggestLinks, suggestLinksFromDoc, type DraftLink, type Place, type SuggestOptions } from './links/suggest.ts'
 import { linkTargets, type LinkTarget, type SitePage } from './links/targets.ts'
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
@@ -35,6 +36,7 @@ type Request =
   | { op: 'score'; brief: Brief; doc?: unknown; blocks?: Block[]; meta?: Partial<PageMeta> }
   | { op: 'readiness'; brief: Brief; doc?: unknown; blocks?: Block[]; meta?: Partial<PageMeta>; tables?: number; lists?: number }
   | { op: 'ai_score'; ai: AiInput; doc?: unknown; blocks?: Block[] }
+  | { op: 'ai_average'; pages: AiPageParts[]; weights?: AiWeights | null }
   | { op: 'ai_requests'; facts: string[]; doc?: unknown; blocks?: Block[]; alone?: boolean }
   | { op: 'ai_read'; replies: { reply: string; request: Pick<AiRequest, 'facts' | 'shown'> }[] }
   | { op: 'link_targets'; brief: Brief; pages: SitePage[]; own?: string[] | null }
@@ -61,6 +63,8 @@ function handle(req: Request): unknown {
     }
     case 'ai_score':
       return aiScore(req.ai, req.blocks ?? blocksFromDoc((req.doc ?? {}) as never))
+    case 'ai_average':
+      return aiAverage(req.pages, req.weights ?? undefined)
     case 'ai_requests': {
       const blocks = req.blocks ?? blocksFromDoc((req.doc ?? {}) as never)
       return requestsFor(req.facts, blocks.map((b) => b.text).join('\n'), req.alone)

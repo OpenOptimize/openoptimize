@@ -67,6 +67,8 @@ class Organisation(models.Model):
 
 
 DEFAULT_SCORE_SPLIT = {"coverage": 65, "usage": 10, "structure": 25}
+# The AI search score's own split (decision 0074). The scorer holds the same default.
+DEFAULT_AI_SPLIT = {"coverage": 70, "opening": 20, "quotable": 10}
 
 
 class Workspace(models.Model):
@@ -77,11 +79,24 @@ class Workspace(models.Model):
     score_coverage = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["coverage"])
     score_usage = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["usage"])
     score_structure = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["structure"])
+    # The AI search score's split. It is worked out when shown, so a change applies to every draft at once.
+    ai_coverage = models.PositiveSmallIntegerField(default=DEFAULT_AI_SPLIT["coverage"])
+    ai_opening = models.PositiveSmallIntegerField(default=DEFAULT_AI_SPLIT["opening"])
+    ai_quotable = models.PositiveSmallIntegerField(default=DEFAULT_AI_SPLIT["quotable"])
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["created"]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(ai_coverage__gte=0, ai_coverage__lte=100)
+                    & models.Q(ai_opening__gte=0, ai_opening__lte=100)
+                    & models.Q(ai_quotable__gte=0, ai_quotable__lte=100)
+                    & models.Q(ai_coverage=100 - models.F("ai_opening") - models.F("ai_quotable"))
+                ),
+                name="workspace_ai_split_totals_100",
+            ),
             models.CheckConstraint(
                 condition=(
                     models.Q(score_coverage__gte=0, score_coverage__lte=100)
@@ -90,7 +105,7 @@ class Workspace(models.Model):
                     & models.Q(score_coverage=100 - models.F("score_usage") - models.F("score_structure"))
                 ),
                 name="workspace_score_split_totals_100",
-            )
+            ),
         ]
 
     def score_split(self) -> dict[str, int]:
@@ -99,6 +114,9 @@ class Workspace(models.Model):
             "usage": self.score_usage,
             "structure": self.score_structure,
         }
+
+    def ai_split(self) -> dict[str, int]:
+        return {"coverage": self.ai_coverage, "opening": self.ai_opening, "quotable": self.ai_quotable}
 
     def score_weights(self) -> dict[str, float]:
         """The workspace's split as fractions for the brief builder and scorer."""

@@ -178,9 +178,10 @@ def test_an_install_with_briefs_upgrades_and_keeps_them(place):
 
 @pytest.mark.django_db(transaction=True)
 def test_an_install_with_a_mismatched_row_is_refused_and_named(place):
+    # Before going back: a later migration gave drafts columns the old table does not have.
+    good = _draft(place, place["a"])
     _migrate(BEFORE)
     try:
-        good = _draft(place, place["a"])
         bad = _upload(place, place["b"])
         with pytest.raises(RuntimeError) as refused:
             _migrate()

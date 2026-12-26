@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
+import type { AiScoreOut, Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -63,7 +63,7 @@ export type BriefDigest = {
   words_guide: Brief['words_guide']
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
-  // What AI answers repeat for the keyword, and the writer's own ticks. A checklist: never part of the score.
+  // What AI answers repeat for the keyword, and the writer's own ticks. They count in the AI search score, never in the content score.
   facts: { text: string; engines: string[]; answers: number; ticked: boolean }[]
   // Engines that gave no usable answer when the brief was built, so no facts are theirs.
   unanswered_engines: string[]
@@ -132,7 +132,7 @@ export function formatBrief(d: BriefDigest): string {
 
   if (d.facts.length) {
     const ticked = d.facts.filter((f) => f.ticked).length
-    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; a checklist, not part of the score):`)
+    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; not part of the content score):`)
     for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'})`)
   } else if (d.status === 'ready') {
     // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
@@ -173,6 +173,36 @@ export function formatScore(s: ScoreOut): string {
   if (s.actions.length) {
     out.push('', 'Next steps, biggest gain first:')
     for (const a of [...s.actions].sort((x, y) => y.gain - x.gain).slice(0, 10)) out.push(`- ${a.text}${a.detail ? ` (${a.detail})` : ''} +${round(a.gain)}`)
+  }
+  return out.join('\n')
+}
+
+const NO_AI_SCORE = {
+  language: 'No AI search score: it reads English only for now.',
+  no_facts: 'No AI search score: the brief has no facts from AI answers.',
+  few_facts: 'No AI search score: the brief has too few facts from AI answers.',
+  unchecked: 'No AI search score yet: someone has to press Check in the app first, because each check costs money.',
+}
+
+export function formatAiScore(s: AiScoreOut): string {
+  const { coverage, opening, quotable } = s.parts
+  const parts = `what AI answers say ${coverage === null ? 'not checked' : percent(coverage)} of ${s.weights.coverage}, answer up front ${percent(opening)} of ${s.weights.opening}, easier to read and quote ${percent(quotable)} of ${s.weights.quotable}`
+  const out = [s.score === null ? `${NO_AI_SCORE[s.why ?? 'unchecked']} Parts: ${parts}.` : `AI search score ${s.score}/100 (${parts}). Separate from the content score.`]
+  if (s.ranking_pages) out.push(`The ranking pages average ${s.ranking_pages.score} (${s.ranking_pages.pages} pages).`)
+  if (s.out_of_date) out.push('The draft or its brief changed after the last check, so the facts below may be out of date.')
+  if (s.warnings.length) {
+    out.push('', 'Check these lines, which disagree with what AI answers say:')
+    for (const w of s.warnings) out.push(`- "${w.quote}" (AI answers: ${w.fact})`)
+  }
+  const todo = s.points.filter((p) => p.state !== 'covered')
+  if (todo.length) {
+    out.push('', 'Facts still to cover, in your own words, biggest gain first:')
+    for (const p of [...todo].sort((x, y) => y.gain - x.gain)) out.push(`- ${p.text} (${p.answers} ${p.answers === 1 ? 'answer' : 'answers'}${p.state === 'copied' ? '; pasted word for word, so it does not count' : ''}) +${round(p.gain)}`)
+  }
+  const fixes = s.checks.filter((c) => c.fix)
+  if (fixes.length) {
+    out.push('', 'Checks to fix:')
+    for (const c of fixes) out.push(`- ${c.name}: ${c.fix} +${round(c.gain)}`)
   }
   return out.join('\n')
 }
