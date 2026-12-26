@@ -903,7 +903,7 @@ def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
         raise
     if post.status == "trash":
         raise Ask(Why.TRASHED, post)
-    untouched = publication.left and posts.as_it_is(post) == publication.left
+    untouched = publication.left and posts.unchanged(post, publication.left)
     agreed = untouched or posts.version(post) == answers.get("overwrite")
     ours = not agreed and _by_a_lost_update(sending, client, rest_base, post)
     if not agreed and not ours:
@@ -989,10 +989,14 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         # A new post in place of another. Left at Published, say, Status would have the next
         # update put it live.
         refiled["settings"] = sending.publication.settings | {"status": sent["status"]}
+    left = posts.as_it_is(post)
+    if post.id == sending.publication.post_id and sending.publication.left:
+        # A plugin switched off now may be switched on again, with its fields as they were.
+        left["seo"] = posts.out_of_sight(post, sending.publication.left["seo"]) | left["seo"]
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
         **refiled,
-        left=posts.as_it_is(post),
+        left=left,
         filled=sorted(filled),
         asks={},
         sent_revision=sent["revision"],

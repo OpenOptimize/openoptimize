@@ -279,7 +279,7 @@ test('or it is left alone, and a new draft made', async ({ page, api }) => {
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: 'Choose what to do' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('what is there now would be lost')
+  await expect(dialog).toContainText('WordPress has no old version of this post, so what is there now would be lost')
   // A failure keeps the choice for another try.
   api.sends = [{ sending: false, progress: '', error: 'WordPress was busy.' }]
   await dialog.getByRole('button', { name: 'Send as a new draft' }).click()

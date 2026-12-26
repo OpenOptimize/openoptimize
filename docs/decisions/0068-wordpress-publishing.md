@@ -136,6 +136,10 @@ edit, and never leaving them with two posts or a lost edit.
   what our last write left there: the text, slug, excerpt, terms, featured image and SEO fields
   (`left`), as well as the modified time. The time alone is in whole seconds, so an edit in the
   same second would be missed.
+- **A change of SEO plugin is not an edit.** WordPress stops answering with the fields of one
+  that is switched off, so those are not compared, and are remembered in case it comes back.
+  A field that is still there and empty was emptied. One the new plugin shows counts as an
+  edit, unless it is a copy of what the old one held.
 - **Anything else is a question, and nothing is written.** Changed in WordPress, in the bin,
   deleted, or live without that having been agreed. The attempt ends with `asked`, the
   question stays on the publication as `asks`, and the answer comes with the next press.
@@ -161,7 +165,9 @@ edit, and never leaving them with two posts or a lost edit.
   asking.
 - **An update WordPress refused may still be there**, because it stores a post before its terms
   and fields. The post is read back, and one that holds the new text counts as sent.
-- **A site that keeps no revisions is said to**, before anyone overwrites.
+- **A post with no old version is said to have none**, before anyone overwrites. One never
+  updated has none whether or not the site keeps them, and its first update doesn't keep what
+  was there, so the post is what is spoken of, not the site.
 
 ### Publishing live
 

@@ -535,6 +535,42 @@ def as_it_is(post: Post) -> dict:
     }
 
 
+def unchanged(post: Post, left: dict) -> bool:
+    """Whether the post is as a send left it."""
+    now = as_it_is(post)
+    return now | {"seo": None} == left | {"seo": None} and _same_seo(post, left["seo"])
+
+
+def out_of_sight(post: Post, seo: dict[str, str]) -> dict[str, str]:
+    """Which of these SEO fields WordPress no longer answers with at all, as when their plugin has
+    been switched off. One that is there and empty is not among them: someone emptied it."""
+    meta = post.data.get("meta")
+    meta = meta if isinstance(meta, dict) else {}
+
+    def answered(name: str) -> bool:
+        return "aioseo_meta_data" in post.data if name.startswith("aioseo_") else name in meta
+
+    return {name: words for name, words in seo.items() if not answered(name)}
+
+
+def _same_seo(post: Post, expected: dict[str, str]) -> bool:
+    """Whether the post holds the SEO fields it should. A change of plugin is not an edit: the old
+    one's fields go out of sight, and the new one may show a copy of them."""
+    gone = out_of_sight(post, expected)
+    copies = {(_is_title(name), words) for name, words in gone.items()}
+    now = {
+        name: words
+        for name, words in _seo_held(post.data).items()
+        if name in expected or (_is_title(name), words) not in copies
+    }
+    return now == {name: words for name, words in expected.items() if name not in gone}
+
+
+def _is_title(name: str) -> bool:
+    """Which of the two fields one of `_seo_held`'s names is, whichever plugin's."""
+    return name.endswith("title")
+
+
 def version(post: Post) -> str:
     """A name for the post exactly as it is now."""
     return _hash(json.dumps(as_it_is(post), sort_keys=True))
@@ -560,8 +596,10 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
     wanted["seo"] = kept | _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
     if sent.get("date_gmt") and post.date != datetime.fromisoformat(sent["date_gmt"]).replace(microsecond=0):
         return False
-    return post.status == sent["status"] and all(
-        now[name] == wanted[name] for name in now if name != "modified"
+    return (
+        post.status == sent["status"]
+        and all(now[name] == wanted[name] for name in now if name not in ("modified", "seo"))
+        and _same_seo(post, wanted["seo"])
     )
 
 
