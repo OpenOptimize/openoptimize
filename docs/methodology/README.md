@@ -710,7 +710,7 @@ the score uses.
 - a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
   in "Case study: a bakery", so what follows it is used if it has a word of the brief's terms. A start that is itself a term of the brief stays,
   and when the page's address has the start too ("Oxford shirt - Navy blue" at `/oxford-shirt-navy-blue/`) only the whole name will do;
-- a title or H1 that is the same on several pages only when the page has no other, or it is a term of the brief;
+- a title or H1 that is the same on several pages only when the page has no other, or it is the home page, or it is a term of the brief;
 - a word in capitals stays, such as "US" in "get a US visa", and so does "it" or "us" at the start of a phrase ("it support"). The draft
   has to have it in capitals;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;

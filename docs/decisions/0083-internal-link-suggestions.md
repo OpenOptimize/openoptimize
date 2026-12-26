@@ -57,7 +57,8 @@ someone would otherwise have to guess at:
 
 - Every suggestion carries its reason: the shared terms with their weights, and where its words came from.
 - A site about one thing shares a term with most of its pages. A list for 10,000 pages came to 6.5 MB, so
-  storing it with a brief needs thought.
+  storing it with a brief needs thought. So does matching it on every edit: with 23 phrases a page and a draft of 3,000 words,
+  10,000 pages took over half a second and 1,000 took 0.04 seconds.
 - Nothing stops the draft's own keyword being linked to another page that covers it. That may be a sign the two
   pages compete, which these rules don't point out.
 - The function words taken off the ends of a phrase are English.

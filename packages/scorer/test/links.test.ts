@@ -243,6 +243,12 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Rye flour'], ['Spelt flour'], ['Flour Shed']])
   })
 
+  it('leaves an H1 that is also the start of the titles to the home page', () => {
+    const shed = h1('Flour Shed')
+    const pages = [page('/', [title('Flour Shed | Home'), shed]), page('/a', [title('Flour Shed | Rye flour'), shed]), page('/b', [title('Flour Shed | About us'), shed])]
+    expect(Object.fromEntries(targetsOf(pages).map((t) => [t.address.slice(SITE.length), t.phrases.map((x) => x.text)]))).toEqual({ '/': ['Flour Shed'], '/a': ['Rye flour'], '/b': [] })
+  })
+
   it('uses no subheading or term that another page goes by', () => {
     const pages = [page('/a', [title('Flour guide'), h2('Rye flour'), h2('Flour storage')], ['flour mill']), page('/b', [title('Rye flour')]), page('/c', [title('Old flour mill tours'), h2('Flour storage')])]
     expect(targetsOf(pages).find((t) => t.address.endsWith('/a'))!.phrases.map((x) => x.text)).toEqual(['Flour guide', 'flour mill'])

@@ -4,7 +4,7 @@ import { countTokens } from '../match.ts'
 import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
-import { addressKey, hostName, keysOf } from './address.ts'
+import { addressKey, hostName, keysOf, pathOf } from './address.ts'
 import { MAX_PHRASE_WORDS, coreOf, mainWords, namingParts, type Core } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
@@ -124,10 +124,12 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
     if (seen.has(key)) continue
     seen.add(key)
     const named: Named = { page, anchors: [], titles: [], names: new Set(), aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
-    const isLabel = (text: string, labels: Set<string>) => labels.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
+    // A title or H1 that is nothing but a label. One that starts with a label has a name in what follows.
+    const onlyLabel = (text: string) => namingParts(text).length === 1 && labels.whole.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
     const host = hostName(page.address)
     const slug = new Set(anchors.filter((a) => a.sources.includes('slug')).flatMap((a) => tokenize(a.text)))
-    const hasOwnName = anchors.some((a) => inName(a.sources) && coreOf(a.text) && !isLabel(a.text, labels.whole))
+    // What pages share is mostly the name of the business, which is right for the home page alone.
+    const hasOwnName = pathOf(key) !== '/' && anchors.some((a) => inName(a.sources) && coreOf(a.text) && !onlyLabel(a.text))
     for (const a of anchors) {
       const sources = a.sources.filter(isSource)
       let parts = namingParts(a.text)
@@ -141,7 +143,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       // A label the address has too is half the name: "Oxford shirt - Navy blue" at /oxford-shirt-navy-blue/ is no page about navy blue.
       const half = cut > 0 && all.slice(0, cut).every((p) => p.tokens.every((t) => slug.has(t)))
       // The same H1 on many pages names none of them, when the title says what this one is.
-      const shared = hasOwnName && !sources.includes('slug') && inName(sources) && isLabel(a.text, labels.whole)
+      const shared = hasOwnName && !sources.includes('slug') && inName(sources) && onlyLabel(a.text)
       if (shared) continue
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords(parts.flatMap((p) => p.tokens))) named.names.add(w)
       const ownName = cut > 0 && parts[0]!.core !== null && namesSite(parts[0]!.core.text, host, topics)
