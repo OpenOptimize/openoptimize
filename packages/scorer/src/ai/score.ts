@@ -97,7 +97,7 @@ function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: strin
   if (covered.length) {
     // A pasted line must not earn the point through a similar fact that was not pasted, so while the
     // guard is on the model has to point at a sentence of the writer's own. When it also points at a
-    // pasted or deleted line, that sentence may be beside the point, so it has to be about the fact.
+    // line of the list, that sentence may be beside the point, so it has to be about the fact.
     // The writer's say needs no sentence, but not for a fact that was itself pasted.
     const about = (fact: string, quote: string) => {
       const stems = new Set(contentStems(fact))
@@ -106,7 +106,7 @@ function stateOf(p: AiPoint, input: AiInput, pasted: Pasted, here: (quote: strin
     }
     const shown = (x: (typeof said)[number]) => {
       const mine = x.quotes.filter((q) => !pasted.line(q))
-      return mine.length > 0 && (mine.length === x.all.length || mine.some((q) => about(x.fact, q)))
+      return mine.length > 0 && (!x.all.some(pasted.line) || mine.some((q) => about(x.fact, q)))
     }
     const own = covered.find((x) => !pasted.any || (!pasted.fact(x.fact) && (x.by === 'writer' || shown(x))))
     return { state: own ? 'covered' : 'copied', by: (own ?? covered[0]!).by, quotes: [...new Set(covered.flatMap((x) => x.quotes))] }

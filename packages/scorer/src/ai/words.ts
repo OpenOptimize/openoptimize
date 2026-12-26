@@ -44,7 +44,7 @@ function fractions(text: string): string {
   return text
     .replace(/(\d)\s*([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/g, (_, d: string, f: string) => d + FRACTIONS[f]!)
     .replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, (f) => ` 0${FRACTIONS[f]!}`)
-    .replace(/(?<![\d/.,])(\d{1,3})[ -]([1-7])\/([2-8])(?![\d/])/g, (as, w: string, a: string, b: string) => part(w, a, b, as))
+    .replace(/(?<![\d/.,])(\d{1,3})[\s-]([1-7])\/([2-8])(?![\d/])/g, (as, w: string, a: string, b: string) => part(w, a, b, as))
     .replace(/(?<![\d/.,])([1-7])\/([2-8])(?![\d/])/g, (as, a: string, b: string) => part('0', a, b, as))
 }
 
