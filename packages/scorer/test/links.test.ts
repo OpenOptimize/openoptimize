@@ -401,6 +401,13 @@ describe('which words to link', () => {
     expect(only('Buy rye flour/spelt flour.')).toEqual(['suggested', 'rye flour'])
   })
 
+  it('never links into the start of an address', () => {
+    const pages = [page('/a', [title('Email flour support')])]
+    expect(suggest(pages, p('Stuck? Email flour support@bakery.example any time.'))).toEqual([['/a', 'no_anchor', 'Email flour support']])
+    const [s] = suggestLinks(targetsOf(pages), [p('Email flour support@bakery.example. Our email flour support is quick.')]).suggestions
+    expect(s).toMatchObject({ state: 'suggested', anchor: { from: 40, text: 'email flour support' } })
+  })
+
   it('reads a typed double hyphen as a dash', () => {
     const pages = [page('/a', [title('Rye flour')])]
     expect(suggest(pages, p('Buy rye flour--it lasts.'))).toEqual([['/a', 'suggested', 'rye flour']])

@@ -83,7 +83,7 @@ function inAddress(text: string, at: number): boolean {
 
 /** Whether words the matcher found in a draft can carry a link: not part of a word, number or address, nor two sides of a dash. */
 export const linkable = (text: string, from: number, to: number): boolean =>
-  ![from, to].some((at) => cutsWord(text, at) || cutsNumber(text, at)) && !SEPARATOR.test(text.slice(from, to)) && !inAddress(text, from)
+  ![from, to].some((at) => cutsWord(text, at) || cutsNumber(text, at) || inAddress(text, at)) && !SEPARATOR.test(text.slice(from, to))
 
 export type Core = { text: string; key: string; words: number }
 /** One part of a title: its core, or null when it has none fit for a link, `name`, the core's key however long it is, its words as the matcher reads them, and whether it asks a question. */
