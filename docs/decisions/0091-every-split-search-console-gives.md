@@ -48,13 +48,16 @@ What Google's documentation says, read on 28 December 2026:
 - **Hours are kept for final days only**, and only asked for up to 8 days back. By then they are
   settled, and none of the day has gone. They wait for the day's total, so they run two or three days
   behind like the rest. They are read before anything else that isn't web search, because a first
-  import can take longer than Google keeps them.
+  import can take longer than Google keeps them. For the same reason each job of an import asks
+  again for hours it got no answer for, and a refusal rests them for a day, never a month.
 - **An hour is stored as a moment**, under Google's own day, which follows Pacific time.
 - **Branded searches are asked for where Search Console shows them**, from the day Google has
   them. A property Google doesn't tell them apart for has the day marked as held, with no
-  rows. If Google starts later, days already held aren't read again.
+  rows. If Google starts later, days already held aren't read again. A day of hours
+  Google answers with nothing for, though it had searches, is marked as falling short.
 - **A day is only called missing if Google could have given it.** The API gives each kind the
-  number of days it would have (`of`). Hours have no such number: an older one is gone, not missing.
+  number of days it would have (`of`). For hours that is the days held and those Google still has:
+  an older one is gone, not missing.
 - **The list of a day's appearances is read once** for the four kinds that start from it.
 
 Left out: hours of the last two or three days, hours of generative AI, and hours by search.
@@ -65,8 +68,9 @@ Left out: hours of the last two or three days, hours of generative AI, and hours
   day, so 9 GB for 16 months, on top of about 12 GB. The row counts are assumptions: 16,000
   searches of pages a day once split, 20,000 pages by hour. Only the size of a row was measured,
   167 to 212 bytes. A quiet site needs a small part of it.
-- A day of web search takes about 9 requests more, and 2 more for each appearance. The first
-  automatic import after upgrading fills in every day held, which can take many hours.
+- A day of web search takes 7 requests more, or 5 once Google has let go of its hours, and 2 more
+  for each appearance. The first automatic import after upgrading fills in every day held, which can
+  take many hours.
 - Hours can't be filled in for the time before this, or for days an import missed for over a week.
 - Whether Google gives hours or branded rows for each type is only known once a real property that
   has them is imported. A kind it refuses is left alone, as 0081 says, and shown.

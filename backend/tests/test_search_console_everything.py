@@ -218,6 +218,67 @@ def test_hours_come_before_older_days_as_google_drops_them_first(owner, fake, si
     assert sum(hours) == 4 and all(hours[:4])
 
 
+@pytest.mark.parametrize("status", [400, 503])
+def test_old_hours_google_never_gives_dont_hold_back_the_newer_ones(
+    owner,
+    fake,  # noqa: F811
+    site,
+    monkeypatch,
+    status,
+):
+    monkeypatch.setattr(console, "RETRIES", ())
+    recent = [properties.google_today() - timedelta(days=n) for n in (8, 7, 6, 5, 4, 3)]
+    fake.rows[WWW] = {d: [ROW] for d in recent}
+    bad = {str(d) for d in recent[:3]}
+    no = error("invalidParameter", 400) if status == 400 else httpx.Response(status)
+    fake.on_query = lambda b: no if b["dimensions"] == ["hour"] and b["startDate"] in bad else None
+    row = fetch(owner, site)["properties"][0]
+    held = SearchPart.objects.filter(kind="hour", source="web")
+    assert set(held.values_list("day", flat=True)) == set(recent[3:])
+    # The ones missing are said to be, though a later day came in since.
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour")]
+    assert (part["days"], part["of"], bool(part["why"])) == (3, 6, True)
+
+
+def test_hours_without_an_answer_are_asked_for_again_by_the_next_job(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    older = [properties.google_today() - timedelta(days=n) for n in (60, 50, 40)]
+    fake.rows[WWW] = {d: [ROW] for d in (*older, D1)}
+    failed = []
+
+    def answer(body: dict) -> httpx.Response | None:
+        if body["dimensions"] == ["hour"] and not failed:
+            failed.append(1)
+            return httpx.Response(503)
+        return None
+
+    fake.on_query = answer
+    row = fetch(owner, site, months=4)["properties"][0]
+    asked = [b["dimensions"] for _s, b in fake.asked]
+    again = asked.index(["hour"], asked.index(["hour"]) + 1)
+    # Not left until all the older days are in.
+    assert again < max(n for n, d in enumerate(asked) if d == ["query", "device"])
+    assert (row["status"], sums(HourTotal.objects)) == ("done", (1, 2))
+
+
+def test_hours_are_never_left_alone_for_longer_than_google_keeps_them(owner, fake, site):  # noqa: F811
+    fake.on_query = lambda b: error("invalidParameter", 400) if "hour" in b["dimensions"] else None
+    fake.rows[WWW] = {properties.google_today() - timedelta(days=n): [ROW] for n in (6, 5, 4)}
+    fetch(owner, site)
+    gaps = SearchGap.objects.filter(kind__in=("hour", "hour-page"), until__isnull=False)
+    assert gaps.exists()
+    assert all(g.until - timezone.now() <= importing.GAP_SHORT for g in gaps)
+
+
+def test_no_pages_by_hour_for_a_day_that_had_searches_is_said(owner, fake, site):  # noqa: F811
+    empty = httpx.Response(200, json={"rows": []})
+    fake.on_query = lambda b: empty if b["dimensions"] == ["page", "hour"] else None
+    row = fetch(owner, site)["properties"][0]
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour-page")]
+    assert (part["days"], part["short"]) == (1, 1)
+
+
 @pytest.mark.parametrize("hour", ["2026-12-01T09:00:00", "nine"])
 def test_an_hour_that_could_be_any_is_no_answer(owner, fake, site, hour):  # noqa: F811
     said = httpx.Response(

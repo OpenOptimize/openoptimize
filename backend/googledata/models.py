@@ -326,7 +326,7 @@ class SearchPart(WorkspaceOwned):
     imported = models.DateTimeField()
     # Google had more rows than it gives out.
     capped = models.BooleanField(default=False)
-    # Whether the pages add up to far less than Google's own total, for `Kind.PAGE_TOTAL`.
+    # Whether it adds up to far less than Google's own total, for pages and for hours.
     short = models.BooleanField(default=False)
 
     class Meta:

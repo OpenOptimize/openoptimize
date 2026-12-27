@@ -262,11 +262,19 @@ def parts(workspace, ids) -> dict:
         .order_by()
     }
 
+    # Google keeps hours for so few days that an older one isn't missing, only gone.
+    recent: dict[tuple, set[date]] = {}
+    lately = SearchPart.objects.in_workspace(workspace).filter(
+        property_id__in=ids, kind__in=(Kind.TOTAL, *kinds.HOURS), day__gte=google_today() - kinds.HOURS_FOR
+    )
+    for property_id, source, kind, day in lately.values_list("property_id", "source", "kind", "day"):
+        recent.setdefault((property_id, source, kind), set()).add(day)
+
     def full(property_id, row: dict) -> int:
         """How many days there would be of it with none missing."""
         if row["kind"] in kinds.HOURS:
-            # Google keeps so few that an older day isn't missing, only gone.
-            return row["days"]
+            had = recent.get((property_id, row["source"], row["kind"]), set())
+            return row["days"] + len(recent.get((property_id, row["source"], Kind.TOTAL), set()) - had)
         if row["kind"] in kinds.BRAND:
             return branded.get((property_id, row["source"]), 0)
         return found[property_id].get((row["source"], Kind.TOTAL), row)["days"]

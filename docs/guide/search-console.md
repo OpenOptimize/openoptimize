@@ -122,7 +122,8 @@ imported** in the window to see how many days there are of each.
 | --- | --- |
 | Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by country and device. Searches for each page by device, and by country and device together. How a page appeared, such as with a review snippet, by country, device and search. Branded and other searches. Totals and pages by hour. |
 | Generative AI in web search, multimodal search and Discover | Daily totals, pages, and pages by country and device where Google has them, from 18 May 2026. Searches too, if Google gives them. |
-| Multimodal, image and video search, and the News tab | The same as web search |
+| Image and video search, and the News tab | The same as web search |
+| Multimodal search | The same, without branded and other searches |
 | Discover | Daily totals, pages, pages by country, how a page appeared, and hours |
 | Google News | Daily totals, pages, pages by country and device, how a page appeared, and hours |
 

@@ -512,6 +512,8 @@ def _brought(job: Job, found: Property) -> bool:
 def _rest(share: _Run, web: dict[date, console.Row]) -> None:
     job, found = share.job, share.found
     resting = _resting(found)
+    # Hours may be gone by the time the rest is in, so each job asks for them again.
+    share.later = {x for x in share.later if x[1] not in kinds.HOURS}
     listed: dict[Source, dict[date, console.Row]] = {Source.WEB: web}
     for source, spec in kinds.SOURCES.items():
         if source == Source.WEB or (source, "") in resting or (source, "", "") in share.later:
@@ -566,18 +568,34 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
                 return day
         return None
 
+    def attempt(source: Source, kind: Kind, day: date) -> bool:
+        """Whether the day is dealt with: taken, or not to be waited for."""
+        nonlocal resting
+        if take(source, kind, day):
+            return True
+        settled = (source, kind, day.isoformat()) not in share.later
+        # Old days Google never gives come first every time, and enough of them would have
+        # the kind left alone before its newer days were asked for.
+        asked = (source, day.isoformat()) not in share.gone and (source, kind) not in hopeless
+        if asked and (last := newest(source, kind)):
+            share.share()
+            # Without an answer to that one, the next newest is still worth asking for.
+            if not take(source, kind, last) and (source, kind, last.isoformat()) in share.refused:
+                hopeless.add((source, kind))
+        resting = _resting(found)
+        return settled
+
     # Google keeps hours for days and everything else for months, and the rest of a first import can
-    # take longer than that. One it won't give is gone over again below, like any other.
+    # take longer than that.
     for day in sorted(todo):
         for source, kind in todo[day]:
             what = (source, kind, day.isoformat())
             if kind not in kinds.HOURS or (source, kind) in resting or what in share.refused | share.later:
                 continue
-            if (source, day.isoformat()) in share.gone:
+            if (source, day.isoformat()) in share.gone or (source, kind, day) in done:
                 continue
             share.share()
-            if not take(source, kind, day):
-                resting = _resting(found)
+            attempt(source, kind, day)
 
     for day in sorted(todo):
         whole = True
@@ -590,18 +608,7 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
                 continue
             if (source, kind) in resting or (source, kind, day.isoformat()) in share.refused:
                 continue
-            if take(source, kind, day):
-                continue
-            whole = whole and (source, kind, day.isoformat()) not in share.later
-            # Old days Google never gives come first every time, and enough of them would have
-            # the kind left alone before its newer days were asked for.
-            asked = (source, day.isoformat()) not in share.gone and (source, kind) not in hopeless
-            if asked and (last := newest(source, kind)):
-                share.share()
-                # Without an answer to that one, the next newest is still worth asking for.
-                if not take(source, kind, last) and (source, kind, last.isoformat()) in share.refused:
-                    hopeless.add((source, kind))
-            resting = _resting(found)
+            whole = attempt(source, kind, day) and whole
         if whole:
             _update(job, days_done=F("days_done") + 1)
     resting = _resting(found)
@@ -729,7 +736,8 @@ def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None =
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
             given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
             given = given.filter(kind=kind) if kind else given
-            brief = why == SearchGap.Why.NO_ANSWER or given.exists()
+            # A month is longer than Google keeps hours, so those are never left for one.
+            brief = why == SearchGap.Why.NO_ANSWER or kind in kinds.HOURS or given.exists()
             gap.until = timezone.now() + (GAP_SHORT if brief else GAP_LONG)
         gap.save()
 
@@ -769,7 +777,9 @@ def _write_part(
         own = {"workspace_id": job.workspace_id, "property_id": found.id}
         figures = {**own, "day": day, "source": source}
         short = False
-        if kind in (Kind.PAGE_TOTAL, Kind.HOUR) and not capped:
+        # Pages by hour leave rare searches out, so only having none at all says something.
+        whole = kind in (Kind.PAGE_TOTAL, Kind.HOUR) or (kind == Kind.HOUR_PAGE and not rows)
+        if whole and not capped:
             totals = PropertyTotal.objects.in_workspace(job.workspace_id)
             total = totals.filter(property=found, source=source, day=day).first()
             short = _falls_short(found, source, day, rows, total)
