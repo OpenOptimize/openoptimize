@@ -202,6 +202,12 @@ def error(reason: str, status: int = 403) -> httpx.Response:
     return httpx.Response(status, json={"error": {"code": status, "errors": [{"reason": reason}]}})
 
 
+def as_before(clicks: int, impressions: int, **which) -> None:
+    """Days as they were when pages were asked for by country."""
+    PageDay.objects.filter(**which).update(country="aus", clicks=clicks, impressions=impressions)
+    SearchDay.objects.filter(**which).update(by_page=False)
+
+
 def test_an_import_stores_each_page_and_query_with_the_address_as_google_gave_it(owner, fake):
     connect(owner, fake)
     raw = "https://www.example.com/Gutters/?utm=x#part"
@@ -341,6 +347,120 @@ def test_days_imported_whole_by_an_older_release_are_not_read_again(owner, fake)
     PageDay.objects.filter(day=D2).update(country="aus")
     import_module("googledata.migrations.0007_pages_asked_for_alone").mark(apps, None)
     assert dict(SearchDay.objects.values_list("day", "by_page")) == {D1: True, D2: False}
+
+
+@pytest.mark.parametrize("thin", [False, True])
+def test_an_answer_with_less_than_is_held_never_replaces_it(owner, fake, thin):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 40, 400, 1.0), (WWW, None, "aus", 60, 600, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    as_before(day=D1, clicks=40, impressions=400)
+
+    def answer(body: dict) -> httpx.Response | None:
+        if "page" not in body["dimensions"]:
+            return None
+        keys = [WWW, "a", "aus"][: len(body["dimensions"])]
+        row = {"keys": keys, "clicks": 1, "impressions": 9, "position": 1.0}
+        return httpx.Response(200, json={"rows": [row]} if thin and not body["startRow"] else {})
+
+    fake.on_query = answer
+    assert fetch(owner, site)["properties"][0]["status"] == "done"
+    assert total(site) == total(site, figures.query_days) == (40, 400)
+    fake.on_query = lambda b: None
+    fetch(owner, site)
+    assert total(site) == (100, 1000) and total(site, figures.query_days) == (40, 400)
+
+
+def test_a_day_google_drops_while_it_is_read_again_keeps_what_there_was(owner, fake):
+    connect(owner, fake)
+    old = properties.first_day(properties.google_today(), 16)
+    fake.add(WWW, {old: [(WWW, "a", "aus", 40, 400, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=16)
+    as_before(day=old, clicks=30, impressions=300)
+
+    def drop(body: dict) -> httpx.Response | None:
+        if "page" not in body["dimensions"]:
+            return None
+        # Part of it, though no less than there was.
+        fake.rows[WWW].pop(old, None)
+        row = {"keys": [WWW, "a", "aus"][: len(body["dimensions"])], "clicks": 35, "impressions": 350}
+        return httpx.Response(200, json={} if body["startRow"] else {"rows": [{**row, "position": 1.0}]})
+
+    fake.on_query = drop
+    assert fetch(owner, site, months=16)["properties"][0]["status"] == "done"
+    assert total(site) == (30, 300) and total(site, figures.query_days) == (40, 400)
+
+
+def test_a_whole_day_of_a_broader_property_beats_part_of_one(owner, fake):
+    connect(owner, fake)
+    rows = {d: [(WWW, "a", "aus", 1, 20, 1.0), (WWW, None, "aus", 9, 80, 1.0)] for d in (D1, D2)}
+    fake.add(WWW, rows)
+    fake.add(DOMAIN, rows)
+    site = site_for(owner)
+    use(owner, site, WWW, DOMAIN)
+    fetch(owner, site)
+    assert total(site) == (20, 200)
+    narrow = Property.objects.get(site_url=WWW)
+    as_before(property=narrow, clicks=1, impressions=20)
+    assert total(site) == (20, 200)
+    held = {p.id: [D1, D2] for p in Property.objects.all()}
+    ws = Workspace.objects.get()
+    assert figures.workspace_days(PageDay, ws, held).aggregate(c=Sum("clicks"))["c"] == 20
+    # A snapshot without the broader one's day has only the part.
+    held[Property.objects.get(site_url=DOMAIN).id] = [D1]
+    assert figures.workspace_days(PageDay, ws, held).aggregate(c=Sum("clicks"))["c"] == 11
+    # Part of it is still better than none.
+    as_before(day=D2, clicks=1, impressions=20)
+    assert total(site) == (11, 120)
+
+
+def test_a_day_that_comes_far_short_is_asked_for_a_few_times(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 100, 1000, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    page = {"keys": [WWW], "clicks": 1, "impressions": 10, "position": 1.0}
+
+    def alone(body: dict) -> bool:
+        return body["dimensions"] == ["page"] and body["dataState"] == "final"
+
+    fake.on_query = lambda b: (
+        httpx.Response(200, json={"rows": [page]} if not b["startRow"] else {}) if alone(b) else None
+    )
+    asked = []
+    for _ in range(importing.SHORT_TRIES + 1):
+        fake.asked.clear()
+        assert fetch(owner, site)["properties"][0]["short"] == 1
+        asked.append(any(alone(b) for _s, b in fake.asked))
+    assert asked == [True] * importing.SHORT_TRIES + [False]
+    ws = Workspace.objects.get()
+    PropertyTotal.objects.all().delete()  # So the site is counted by page.
+    SearchPart.objects.filter(kind="total").delete()
+    assert figures.site_figures(ws, site, Source.WEB, figures.By.NOTHING, D1, D3).partial
+    SearchDay.objects.update(short=1)
+    fake.on_query = lambda b: None
+    assert fetch(owner, site)["properties"][0]["short"] == 0 and total(site) == (100, 1000)
+
+
+def test_a_source_whose_pages_are_not_in_yet_is_partial(owner, fake):
+    connect(owner, fake)
+    fake.add(DOMAIN, {})
+    fake.more[(DOMAIN, "image", False)] = {D1: [(WWW, "a", "aus", 1, 2, 1.0)]}
+    site = site_for(owner)
+    use(owner, site, DOMAIN)
+    fetch(owner, site)
+
+    def partial() -> bool:
+        ws = Workspace.objects.get()
+        return figures.site_figures(ws, site, Source.IMAGE, figures.By.NOTHING, D1, D3).partial
+
+    assert not partial()
+    SearchPart.objects.filter(kind="page-total").delete()
+    assert partial()
 
 
 def test_rows_are_paged_and_a_repeat_is_kept_once(owner, fake, monkeypatch):

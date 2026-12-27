@@ -187,7 +187,7 @@ def stored(workspace, ids) -> dict:
             first=Min("day"),
             last=Max("day"),
             capped=Count("id", filter=Q(capped=True)),
-            short=Count("id", filter=Q(short=True)),
+            short=Count("id", filter=Q(short__gt=0)),
             partial=Count("id", filter=Q(by_page=False)),
         )
         .order_by()

@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import NoReturn
 
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from accounts import access
@@ -92,6 +92,8 @@ BATCH = 2000
 # least so many, means Google left some out.
 SHORT = 0.9
 SHORT_LEAST = 10
+# How many imports ask for such a day before it is taken as all there is.
+SHORT_TRIES = 3
 # How long an automatic import stands aside for each time, so it never goes round and round when
 # no worker is free for the other job.
 ASIDE = timedelta(minutes=1)
@@ -389,10 +391,15 @@ def _import(job: Job) -> None:
 def _web(share: _Run, listed: dict[date, console.Row]) -> None:
     """Web search: what the app shows and ranks by, so all of it comes before anything else."""
     job, found = share.job, share.found
-    # A day whose pages were asked for by country is read again: Google left some out.
-    days = SearchDay.objects.in_workspace(job.workspace_id).filter(property=found, by_page=True)
+    days = SearchDay.objects.in_workspace(job.workspace_id).filter(property=found)
     held = set(days.values_list("day", flat=True))
-    lacking = sorted(set(listed) - held, reverse=True)
+    # A day whose pages were asked for by country is read again, as Google left some out. So is
+    # one that came far short, a few times. Once in an import, whatever comes of it.
+    whole = Q(by_page=True) & (Q(short=0) | Q(short__gte=SHORT_TRIES))
+    began = datetime.fromisoformat(job.payload["began"])
+    again = set(days.exclude(whole).filter(imported__lt=began).values_list("day", flat=True))
+    # New days first. Then the oldest, which Google drops next.
+    lacking = sorted(set(listed) - held, reverse=True) + sorted(set(listed) & again)
     # One put off that Google has let go of since is not worth waiting for.
     put_off = set(job.payload.get("days_later", [])) & {d.isoformat() for d in lacking}
     job.payload["days_later"] = sorted(put_off)
@@ -465,6 +472,15 @@ def _falls_short(
             found.id,
         )
     return said
+
+
+def _less(model, found: Property, day: date, rows: list[console.Row]) -> bool:
+    """Whether Google now gives clearly less of a day than is held. It can answer with nothing, or
+    part, for a moment, and that never takes the place of figures it gave before."""
+    held = model.objects.in_workspace(found.workspace_id).filter(property=found, day=day)
+    had = held.aggregate(clicks=Sum("clicks"), impressions=Sum("impressions"))
+    clicks, impressions = sum(r.clicks for r in rows), sum(r.impressions for r in rows)
+    return clicks < (had["clicks"] or 0) * SHORT or impressions < (had["impressions"] or 0) * SHORT
 
 
 def _brought(job: Job, found: Property) -> bool:
@@ -854,6 +870,14 @@ def _write_day(
                 "position": row.position,
             }
 
+        held = SearchDay.objects.in_workspace(workspace_id).filter(property=found, day=day)
+        before = held.values_list("short", flat=True).first()
+        if before is not None and (_less(PageDay, found, day, pages) or _less(QueryDay, found, day, queries)):
+            # What is held stays as it was, and the next import asks again.
+            held.update(imported=timezone.now())
+            held.filter(by_page=True).update(short=before + 1)
+            _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
+            return
         # What there is of a day read again.
         for model in (QueryDay, PageDay, SearchDay):
             _delete(model, workspace_id, property_id=found.id, day=day)
@@ -866,7 +890,12 @@ def _write_day(
             batch_size=BATCH,
         )
         SearchDay.objects.create(
-            **own, day=day, imported=timezone.now(), capped=capped, by_page=True, short=short
+            **own,
+            day=day,
+            imported=timezone.now(),
+            capped=capped,
+            by_page=True,
+            short=(before or 0) + 1 if short else 0,
         )
         _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
 

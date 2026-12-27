@@ -35,10 +35,16 @@ mention countries or devices beside a page.
   name no page. Added up from pages they are partial.
 - **Days imported the old way are read again** by the next import that covers them, and
   replaced one day at a time. `SearchDay.by_page` marks the new ones. A day Google no longer
-  has keeps the part we have, and the window counts it as one without rare searches.
+  has keeps the part we have, and the window counts it as one without rare searches. New days are
+  read first, then these, oldest first, as Google drops those next.
+- **An answer with clearly less than we hold never replaces it.** Google can answer with nothing for a
+  moment. The day stays as it was and the next import asks again.
+- **A whole day beats part of one.** The narrowest property still wins a page's day (0071), unless it
+  has only part of that day and a broader one has all of it. Otherwise a property that can't be read any
+  more would keep the site's figures too low for good.
 - **Each day's pages are checked against Google's own total for that day.** If clicks or
   impressions are more than a tenth lower, and by at least 10, the day is marked `short`, logged, and
-  counted in the window. A day Google cut short is left out of this check: that is already
+  counted in the window. In web search it is asked for by up to three imports. A day Google cut short is left out of this check: that is already
   said. The log names the property by its ID, never its address or its figures.
 - **Search appearance stays as it is**, by page with a filter, as Google gives it no other way.
   It can be partial.

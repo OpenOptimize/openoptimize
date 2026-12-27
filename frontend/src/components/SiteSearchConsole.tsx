@@ -101,7 +101,7 @@ function Rest({ property: p }: { property: SearchProperty }) {
         })}
       </ul>
       {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No figures at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
-      <p className="mt-1">Kept for later reports. The totals here are web search only. Splits by country, device or search leave out rare searches, so they add up to less.</p>
+      <p className="mt-1">Kept for later reports. The totals here are web search only. Pages split by country, device or search leave out rare searches, so they add up to less.</p>
     </details>
   )
 }

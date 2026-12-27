@@ -15,7 +15,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.db.models import Max, Min, Q, QuerySet
+from django.db.models import Exists, Max, Min, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from sites.models import SiteScope
@@ -94,6 +94,33 @@ def _days(model, workspace, source: Source | None) -> QuerySet:
     return SearchPart.objects.in_workspace(workspace).filter(source=source, kind=kind)
 
 
+def _giving_way(
+    workspace, properties: list[Property], held: dict[UUID, list[date]] | None
+) -> dict[UUID, set[date]]:
+    """The days of web search a property has only part of (docs/decisions/0088) while a
+    broader one has the whole. Those are the broader one's, or pages would stay short for as long as
+    the narrower can't be read again. `properties` has the most specific first."""
+    days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+    part = list(days.filter(by_page=False).values_list("property_id", "day"))
+    if not part:
+        return {}
+    whole = days.filter(by_page=True, short=0, capped=False, day__in={day for _p, day in part})
+    whole = set(whole.values_list("property_id", "day"))
+
+    def has(prop: Property, day: date) -> bool:
+        return (prop.id, day) in whole and (held is None or day in held.get(prop.id, []))
+
+    broader = {
+        p.id: [b for b in properties[n + 1 :] if _overlap(p.site_url, b.site_url)]
+        for n, p in enumerate(properties)
+    }
+    found: dict[UUID, set[date]] = {}
+    for property_id, day in part:
+        if any(has(b, day) for b in broader[property_id]):
+            found.setdefault(property_id, set()).add(day)
+    return found
+
+
 def _of(
     model: type[PageDay] | type[QueryDay] | type[SourceFigures],
     workspace,
@@ -103,21 +130,25 @@ def _of(
 ) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't. With `held`,
-    each property has only those days, whatever is imported meanwhile. Tables that hold several
+    each property has only those days, whatever is imported meanwhile. A day of web search held in
+    part gives way to a whole one (`_giving_way`). Tables that hold several
     sources are always read for one `source`, by the days that kind of it is held."""
     properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
+    part = _giving_way(workspace, properties, held) if source is None else {}
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
-        mine = Q(property_id=prop.id)
+        mine = Q(property_id=prop.id) & ~Q(day__in=part.get(prop.id, ()))
         if held is not None:
             mine &= Q(day__in=held.get(prop.id, []))
         for narrower in properties[:n]:
             if not _overlap(narrower.site_url, prop.site_url):
                 continue
+            gone = part.get(narrower.id, set())
             if held is None:
-                days = _days(model, workspace, source).filter(property_id=narrower.id).values("day")
+                days = _days(model, workspace, source).filter(property_id=narrower.id)
+                days = days.exclude(day__in=gone).values("day")
             else:
-                days = held.get(narrower.id, [])
+                days = [day for day in held.get(narrower.id, []) if day not in gone]
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
@@ -217,8 +248,8 @@ class SiteFigures:
 
     counted: Counted
     rows: QuerySet
-    # Whether rare searches are left out, so the rows add up to less than the site's total. A
-    # screen that shows them says so.
+    # Whether the rows can add up to less than the site's total: a split without rare searches, or
+    # days whose pages aren't all there. A screen that shows them says so.
     partial: bool
 
 
@@ -249,7 +280,7 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
         return _of(model, workspace, properties, source=named).filter(in_scopes(scopes), **within)
 
     rows = by_page(_WEB[by] if source == Source.WEB and by in _WEB else paged)
-    partial = by != By.NOTHING or (source == Source.WEB and _by_country(workspace, properties, within))
+    partial = by != By.NOTHING or _lacking(workspace, properties, source, within)
     likely = [p for p in properties if _same_folder(p.site_url, scopes)]
     if not likely:
         return SiteFigures(Counted.PAGE, rows, partial)
@@ -300,10 +331,19 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
     return SiteFigures(Counted.PAGE, rows, partial)
 
 
-def _by_country(workspace, properties: list[Property], within: dict) -> bool:
-    """Whether any of the days was imported when pages were asked for by country."""
-    days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties, **within)
-    return days.filter(by_page=False).exists()
+def _lacking(workspace, properties: list[Property], source: Source, within: dict) -> bool:
+    """Whether any of the properties has a day whose pages aren't all there. Another may have it
+    whole, so this can say so once too often, and never too seldom."""
+    parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties, source=source)
+    if source == Source.WEB:
+        days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+        short = days.filter(Q(by_page=False) | Q(short__gt=0) | Q(capped=True))
+    else:
+        days = parts.filter(kind=Kind.PAGE_TOTAL)
+        short = days.filter(Q(short=True) | Q(capped=True))
+    has = days.filter(property=OuterRef("property"), day=OuterRef("day"))
+    without = parts.filter(~Exists(has), kind=Kind.TOTAL)
+    return short.filter(**within).exists() or without.filter(**within).exists()
 
 
 # --- days Google hasn't finished with (docs/decisions/0085) ---------------------------------

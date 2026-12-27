@@ -180,8 +180,8 @@ class SearchDay(WorkspaceOwned):
     # Whether `PageDay` was asked for by page alone. Older days were asked for by country too, which
     # leaves out rare searches, so an import reads them again (docs/decisions/0088).
     by_page = models.BooleanField(default=False)
-    # The pages add up to far less than Google's own total for the day.
-    short = models.BooleanField(default=False)
+    # How many times in a row its pages added up to far less than Google's own total for the day.
+    short = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["property", "day"], name="google_searchday_unique")]
@@ -253,7 +253,7 @@ class PageDay(Figures):
 
 
 class QueryDay(Figures):
-    """The same for one query. Google leaves rare queries out, so these never add up to
+    """The same for one query and country. Google leaves rare queries out, so these never add up to
     `PageDay` and are never used for a page's totals."""
 
     query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
@@ -313,7 +313,7 @@ class SearchPart(WorkspaceOwned):
     imported = models.DateTimeField()
     # Google had more rows than it gives out.
     capped = models.BooleanField(default=False)
-    # As in `SearchDay`, for `Kind.PAGE_TOTAL`.
+    # Whether the pages add up to far less than Google's own total, for `Kind.PAGE_TOTAL`.
     short = models.BooleanField(default=False)
 
     class Meta:
