@@ -262,6 +262,20 @@ def test_hours_without_an_answer_are_asked_for_again_by_the_next_job(owner, fake
     assert (row["status"], sums(HourTotal.objects)) == ("done", (1, 2))
 
 
+def test_one_bad_day_of_hours_never_comes_first_in_every_job(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    # Every job hands over as soon as it can: between the bad day failing and the next one, too.
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    recent = [properties.google_today() - timedelta(days=n) for n in (8, 7, 6, 5, 4, 3)]
+    fake.rows[WWW] = {d: [ROW] for d in recent}
+    fake.on_query = lambda b: (
+        httpx.Response(503) if b["dimensions"] == ["hour"] and b["startDate"] == str(recent[0]) else None
+    )
+    fetch(owner, site)
+    held = SearchPart.objects.filter(kind="hour", source="web")
+    assert set(held.values_list("day", flat=True)) == set(recent[1:])
+
+
 def test_hours_are_never_left_alone_for_longer_than_google_keeps_them(owner, fake, site):  # noqa: F811
     fake.on_query = lambda b: error("invalidParameter", 400) if "hour" in b["dimensions"] else None
     fake.rows[WWW] = {properties.google_today() - timedelta(days=n): [ROW] for n in (6, 5, 4)}
@@ -277,6 +291,10 @@ def test_no_pages_by_hour_for_a_day_that_had_searches_is_said(owner, fake, site)
     row = fetch(owner, site)["properties"][0]
     [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour-page")]
     assert (part["days"], part["short"]) == (1, 1)
+    # Too few to tell: every search could have been a rare one.
+    fake.rows[WWW][D2] = [(GUIDE, None, "aus", 0, 50, 4.0)]
+    fetch(owner, site)
+    assert not SearchPart.objects.get(kind="hour-page", source="web", day=D2).short
 
 
 @pytest.mark.parametrize("hour", ["2026-12-01T09:00:00", "nine"])

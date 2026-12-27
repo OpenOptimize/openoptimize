@@ -53,8 +53,9 @@ What Google's documentation says, read on 28 December 2026:
 - **An hour is stored as a moment**, under Google's own day, which follows Pacific time.
 - **Branded searches are asked for where Search Console shows them**, from the day Google has
   them. A property Google doesn't tell them apart for has the day marked as held, with no
-  rows. If Google starts later, days already held aren't read again. A day of hours
-  Google answers with nothing for, though it had searches, is marked as falling short.
+  rows. If Google starts later, days already held aren't read again. A day whose
+  hours come to far less than its total is marked as falling short. So is one with no pages by hour
+  and 100 impressions or more.
 - **A day is only called missing if Google could have given it.** The API gives each kind the
   number of days it would have (`of`). For hours that is the days held and those Google still has:
   an older one is gone, not missing.
