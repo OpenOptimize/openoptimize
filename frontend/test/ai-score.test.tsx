@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AI_WEIGHTS, aiScore, readiness, score, type AiTick, type Block, type Brief } from '@openoptimize/scorer'
-import { AiScoreEvidence, choiceFor, useAiCheck, useFactChoices, type AiControl, type ChooseFacts } from '../src/components/AiScore'
+import { AiScoreEvidence, choiceFor, useAiCheck, useFactChoices, useIgnoredFacts, type AiControl, type ChooseFacts, type IgnoreFacts } from '../src/components/AiScore'
 import { BriefPanel } from '../src/components/BriefPanel'
 import { aiInputOf, aiSummary, choicesOf, outOfDate, runCheck, START_LIMIT_MS, type Choices } from '../src/lib/ai-score'
 import { api, ApiError } from '../src/lib/api'
@@ -28,7 +28,7 @@ const checked: AiCheck = { ticks: TICKS, model: 'test', revision: 3, at: '2026-1
 function control(b: Brief, check: AiCheck | null, extra: Partial<AiControl> = {}, choices: Choices = {}): AiControl {
   return {
     score: aiScore(aiInputOf(b, check, choices), blocks), check, pages: null, weights: AI_WEIGHTS, stale: false,
-    progress: null, error: '', choiceError: '', choices, canRebuild: true, run: () => {}, choose: () => {}, ...extra,
+    progress: null, error: '', choiceError: '', choices, ignored: [], canRebuild: true, run: () => {}, choose: () => {}, ...extra,
   }
 }
 const show = (b: Brief, c: AiControl) => renderToStaticMarkup(<AiScoreEvidence brief={b} control={c} tips={readiness(b, blocks)} />)
@@ -42,6 +42,42 @@ describe('the AI search score', () => {
     for (const f of FACTS) expect(html).toContain(f.text)
     expect(html).toContain('answers the question')
     expect(html).toMatch(/\+\d/)
+  })
+
+  it('keeps the score and points when a fact is ignored, and lists it apart with a way back', () => {
+    const before = control(brief, checked, { ignore: () => {} })
+    const lead = before.score!.points.find((p) => p.gain > 0)!
+    const after = control(brief, checked, { ignore: () => {}, ignored: [lead.facts[0]!] })
+    expect(after.score).toEqual(before.score)
+    const list = (html: string, name: string) => new RegExp(`<ul[^>]*aria-label="${name}">(.*?)</ul>`).exec(html)?.[1] ?? ''
+    const html = show(brief, after)
+    expect(html).toContain(`AI search score ${before.score!.score} of 100`)
+    expect(list(html, 'Facts to cover')).not.toContain(lead.lead)
+    expect(list(html, 'Facts ignored')).toContain(lead.lead)
+    expect(list(html, 'Facts ignored')).toContain('Bring back')
+    expect(html).toContain('They still count in the score as not covered.')
+    expect(list(show(brief, before), 'Facts to cover')).toContain(lead.lead)
+    expect(show(brief, before)).not.toContain('Facts ignored')
+  })
+
+  it('shows an ignored fact the draft covers with the covered ones', () => {
+    const c = control(brief, checked)
+    const covered = c.score!.points.find((p) => p.state === 'covered')!
+    expect(show(brief, { ...c, ignored: covered.facts })).not.toContain('Facts ignored')
+  })
+
+  it('shows ignored facts, with no button, to someone who cannot change them', () => {
+    const open = control(brief, checked).score!.points.find((p) => p.gain > 0)!
+    const html = show(brief, control(brief, checked, { choose: undefined, ignored: open.facts }))
+    expect(html).toContain('Facts ignored')
+    expect(html).not.toMatch(/Bring back|>Ignore</)
+  })
+
+  it('stops suggesting an ignored fact in the panel row', () => {
+    const { score: ai } = control(brief, checked)
+    const calm = { ...ai!, warnings: [] }
+    const count = (ignored: string[]) => parseInt(aiSummary(calm, null, ignored), 10)
+    expect(count(calm.points.find((p) => p.gain > 0)!.facts)).toBe(count([]) - 1)
   })
 
   it('warns, above the parts, of a line AI answers disagree with', () => {
@@ -234,6 +270,23 @@ describe('saving ticks', () => {
     await act(async () => { seen.now.choose!(['B'], 'covered') })
     expect(seen.now.choices).toEqual({ A: 'covered' })
     expect(seen.now.error).toBe('This link is view only')
+  })
+
+  it('sets facts aside and brings them back, and puts back what was saved when one fails', async () => {
+    let saved: string[] = []
+    const send: IgnoreFacts = async (facts, ignored) => {
+      if (facts[0] === 'B') throw new ApiError(403, 'This link is view only')
+      saved = [...saved.filter((f) => !facts.includes(f)), ...(ignored ? facts : [])]
+      return { facts_ignored: saved }
+    }
+    const seen = await hook(() => useIgnoredFacts(saved, send))
+    await act(async () => { seen.now.ignore!(['A', 'A2'], true) })
+    expect(seen.now.ignored).toEqual(['A', 'A2'])
+    await act(async () => { seen.now.ignore!(['B'], true) })
+    expect(seen.now.ignored).toEqual(['A', 'A2'])
+    expect(seen.now.error).toBe('This link is view only')
+    await act(async () => { seen.now.ignore!(['A', 'A2'], false) })
+    expect(seen.now.ignored).toEqual([])
   })
 
   it('cannot change one without a way to save', async () => {

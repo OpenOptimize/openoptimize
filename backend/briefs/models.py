@@ -226,6 +226,9 @@ class Draft(WorkspaceOwned):
     facts_ticked = models.JSONField(default=list, blank=True)
     # The facts the writer says the draft does not cover, whatever the model said.
     facts_missing = models.JSONField(default=list, blank=True)
+    # The facts set aside as not for this draft. They leave the writer's list and nothing else: they
+    # still count as not covered, so the scorer is never told of them (decision 0090).
+    facts_ignored = models.JSONField(default=list, blank=True)
     # The last AI check: `{"ticks": {fact: {"label", "quotes"}}, "model", "revision", "at"}`.
     ai_check = models.JSONField(null=True, blank=True)
     updated = models.DateTimeField(auto_now=True)

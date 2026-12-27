@@ -195,6 +195,10 @@ class FactOut(Schema):
         description="Whether the writer ticked it as covered in the draft. "
         "It counts in the AI search score, not in the content score."
     )
+    ignored: bool = Field(
+        description="Whether someone set it aside as not for this draft. Leave it out of what you "
+        "suggest. It still counts as not covered in the AI search score."
+    )
 
 
 class BriefOut(BriefSummary):

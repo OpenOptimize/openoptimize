@@ -154,6 +154,8 @@ answers said for its keyword, each with the engines that said it (`sources`),
 how many answers (`answers`), and whether the writer ticked it as covered in
 the draft (`ticked`). The ticks are the writer's own checklist, the same ones
 the editor shows. They count in the AI search score, not in the content score.
+`ignored` is true for a fact someone set aside as not for this draft. Leave it
+out of what you suggest. It still counts as not covered.
 
 `unanswered_engines` lists the engines that gave no usable answer when the
 brief was built, so no facts come from them. Google having no AI Mode answer

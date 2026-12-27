@@ -40,6 +40,34 @@ for (const size of SIZES) {
   })
 }
 
+for (const size of SIZES) {
+  test(`a fact can be ignored and brought back without the score moving, at ${size.width} × ${size.height}`, async ({ page, api }) => {
+    api.check = { ticks: TICKS, model: 'test', revision: 3, at: '2026-12-26T00:00:00Z' }
+    await page.setViewportSize(size)
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await open(page, /^AI search score: \d+ of 100/)
+    const brief = panel(page)
+    const title = brief.getByText(/^AI search score \d+ of 100$/)
+    const before = await title.textContent()
+    const fact = FACTS[4]!.text
+    await brief.getByRole('button', { name: `Ignore: ${fact}` }).click()
+    await expect(brief.getByRole('list', { name: 'Facts ignored' }).getByText(fact)).toBeVisible()
+    await expect(brief.getByRole('list', { name: 'Facts to cover' }).getByText(fact)).toHaveCount(0)
+    await expect(brief.getByRole('button', { name: `Bring back: ${fact}` })).toBeFocused()
+    await expect(title).toHaveText(before!)
+    await expect.poll(() => api.ignored).toEqual([fact])
+    await expectControlsUnclipped(brief)
+    await expectNoPageOverflow(page)
+
+    await page.reload()
+    await open(page, /^AI search score: \d+ of 100/)
+    await brief.getByRole('button', { name: `Bring back: ${fact}` }).click()
+    await expect(brief.getByRole('list', { name: 'Facts to cover' }).getByText(fact)).toBeVisible()
+    await expect(brief.getByRole('list', { name: 'Facts ignored' })).toHaveCount(0)
+    await expect.poll(() => api.ignored).toEqual([])
+  })
+}
+
 test('writing after a check says the ticks are from an earlier version', async ({ page, api }) => {
   api.check = { ticks: TICKS, model: 'test', revision: 3, at: '2026-12-26T00:00:00Z' }
   await page.goto(`/briefs/${BRIEF_ID}`)

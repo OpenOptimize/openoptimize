@@ -234,7 +234,7 @@ export type ResolvedImage = { id: string | null; url: string; alt: string }
 export type FeaturedImage = { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: ResolvedImage | null }
 /** The page properties saved with the draft (decision 0054). Never part of the score. */
 export type PageProperties = { excerpt: string; featured: FeaturedImage }
-export type DraftState = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PageProperties; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; facts_missing?: string[]; ai_check?: AiCheck | null; done?: DoneInfo | null }
+export type DraftState = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PageProperties; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; facts_missing?: string[]; facts_ignored?: string[]; ai_check?: AiCheck | null; done?: DoneInfo | null }
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
 /** The page properties a save sends. `image` goes only with the mode `chosen`. */
 export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string } }
@@ -243,7 +243,7 @@ export type DraftBody = { doc: JSONContent; seo_title: string; description: stri
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
-export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 
 export type ShareLink = {
   id: string

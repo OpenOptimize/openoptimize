@@ -27,7 +27,7 @@ import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
 import { useSend } from '@/lib/sending'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
-import { useAiCheck, useFactChoices, type ChooseFacts } from './AiScore'
+import { useAiCheck, useFactChoices, useIgnoredFacts, type ChooseFacts, type IgnoreFacts } from './AiScore'
 import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { FindBar } from './FindBar'
@@ -133,7 +133,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, chooseFacts, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -158,6 +158,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   writerBrief?: WriterBriefControl
   /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
   chooseFacts?: ChooseFacts
+  ignoreFacts?: IgnoreFacts
   /** The AI search score's split and the ranking pages' parts. `checks` is the brief's id where this person can start a check. */
   ai: { weights: AiWeights; pages: AiPage[] | null; checks?: string }
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
@@ -324,6 +325,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factChoices = useFactChoices(choicesOf(draft.facts_ticked, draft.facts_missing), canEdit ? chooseFacts : undefined, choicesOf)
+  const ignoredFacts = useIgnoredFacts(draft.facts_ignored ?? [], canEdit ? ignoreFacts : undefined)
   const aiCheck = useAiCheck(brief, { check: draft.ai_check ?? null, pages: ai.pages, weights: ai.weights }, canEdit ? ai.checks : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   const aiInput = useMemo(() => aiInputOf(brief, aiCheck.check, factChoices.choices, aiCheck.weights), [brief, aiCheck.check, factChoices.choices, aiCheck.weights])
   const writerSave = useAutosave(writerBrief?.revision ?? 0, async (sent: JSONContent, revision: number) => {
@@ -465,7 +467,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   useEffect(() => {
     if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
-  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver])
+  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver, ignoredFacts.saver])
 
   // Another tab moved the session to a different workspace: this tab stops writing until it is
   // reloaded. What it had not saved is kept in the browser, with the revision it was written
@@ -734,7 +736,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,
-            choose: factChoices.choose, choiceError: factChoices.error, choices: factChoices.choices, canRebuild: Boolean(pages),
+            choose: factChoices.choose, choiceError: factChoices.error || ignoredFacts.error, choices: factChoices.choices,
+            ignored: ignoredFacts.ignored, ignore: ignoredFacts.ignore, canRebuild: Boolean(pages),
           }} />
             </>}
         </aside>

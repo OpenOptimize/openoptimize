@@ -100,6 +100,7 @@ def _brief(keyword: str = "how to water a fern", **over) -> dict:
             "revision": 3,
             # The second is no fact this brief has: a save would drop it, and so does the loader.
             "facts_ticked": ["Ferns like humidity.", "Not a fact here."],
+            "facts_ignored": ["Ferns like humidity.", "Not a fact here."],
             "score": 1,  # whatever the seed says, the score is made here
             "done": None,
         },
@@ -139,6 +140,7 @@ def test_loads_a_ready_scored_brief_and_spends_nothing(owner, tmp_path):
     assert [draft.score, draft.words, draft.scorer] == [expected[k] for k in ("score", "words", "scorer")]
     assert draft.score != 1
     assert draft.facts_ticked == ["Ferns like humidity."]
+    assert draft.facts_ignored == ["Ferns like humidity."]
     assert draft.done_at is None
     # One folder and the tags, made once and shared, all in this workspace.
     assert Folder.objects.in_workspace(workspace).get().name == "Garden examples"

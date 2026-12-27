@@ -334,7 +334,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               const { score } = ai.score
               // "Needs a new check" only where a check can be run and would give a score: not on a share link, nor with too few facts.
               const canCheck = Boolean(ai.run) && (ai.score.why === null || ai.score.why === 'unchecked')
-              const line = ai.progress ?? (ai.stale && canCheck ? 'Needs a new check' : aiSummary(ai.score, readiness ?? null))
+              const line = ai.progress ?? (ai.stale && canCheck ? 'Needs a new check' : aiSummary(ai.score, readiness ?? null, ai.ignored))
               return <ScoreCard opens="ai" name="AI search score" score={score} shown={score ?? '–'} label={`AI search score: ${score === null ? '' : `${score} of 100. `}${line}`} line={line} onOpen={() => setOpen('ai')} />
             })()}
           </div>

@@ -262,6 +262,7 @@ class _Entry:
     revision: int
     facts_ticked: list[str]
     facts_missing: list[str]
+    facts_ignored: list[str]
     done: dict | None
     done_at: datetime | None
 
@@ -334,6 +335,9 @@ def _entry(raw) -> _Entry:
         facts_ticked=facts.ticked_of(data, _strings(ticked, f"{keyword}: facts_ticked")),
         facts_missing=facts.ticked_of(
             data, _strings(draft.get("facts_missing") or [], f"{keyword}: facts_missing")
+        ),
+        facts_ignored=facts.ticked_of(
+            data, _strings(draft.get("facts_ignored") or [], f"{keyword}: facts_ignored")
         ),
         done=done,
         done_at=_when(done, keyword) if done is not None else None,
@@ -472,6 +476,7 @@ def _add(
         revision=entry.revision,
         facts_ticked=entry.facts_ticked,
         facts_missing=entry.facts_missing,
+        facts_ignored=entry.facts_ignored,
     )
     if scored is not None:
         draft.score, draft.words, draft.scorer = scored["score"], scored["words"], scored["scorer"]

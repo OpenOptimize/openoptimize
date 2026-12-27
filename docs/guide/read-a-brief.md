@@ -133,8 +133,8 @@ The list is part of the **AI search score**. Choose **Check the draft** to have
 the facts your draft covers ticked for you, or tick them yourself. See
 [AI search score](./score.md#ai-search-score).
 
-Ticks are saved with the draft. They stay after a reload and are in a workspace
-export. A writer with a share link that can edit the draft can change ticks too.
+Ticks, and the facts you ignore, are saved with the draft. They stay after a reload and are in a workspace
+export. A writer with a share link that can edit the draft can change them too.
 A view-only link shows them but cannot change them.
 
 ChatGPT often guesses where its reader is, and Gemini could. If your keyword
