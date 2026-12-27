@@ -186,6 +186,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Throwaway, Amazon cannot be reached
+        run: echo "127.0.0.1 public.ecr.aws" | sudo tee -a /etc/hosts
       # Amazon's registry sometimes refuses a runner ("Data limit exceeded"), so ask Docker Hub for
       # the same image then. Under Amazon's name, the build and Compose take it as if it were
       # Amazon's, so neither file needs to know (decision 0088).
