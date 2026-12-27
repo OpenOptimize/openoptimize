@@ -57,24 +57,24 @@ describe('the AI search score', () => {
     const html = show(brief, after)
     expect(html).toContain(`AI search score ${before.score!.score} of 100`)
     expect(list(html, 'Facts to cover')).not.toContain(lead.lead)
-    expect(list(html, 'Facts ignored')).toContain(lead.lead)
-    expect(list(html, 'Facts ignored')).toContain('Bring back')
+    expect(list(html, 'Facts skipped')).toContain(lead.lead)
+    expect(list(html, 'Facts skipped')).toContain('Bring back')
     expect(html).toContain('They still count in the score as not covered.')
     expect(list(show(brief, before), 'Facts to cover')).toContain(lead.lead)
-    expect(show(brief, before)).not.toContain('Facts ignored')
+    expect(show(brief, before)).not.toContain('Facts skipped')
   })
 
   it('shows an ignored fact the draft covers with the covered ones', () => {
     const c = control(brief, checked)
     const covered = c.score!.points.find((p) => p.state === 'covered')!
-    expect(show(brief, { ...c, ignored: covered.facts })).not.toContain('Facts ignored')
+    expect(show(brief, { ...c, ignored: covered.facts })).not.toContain('Facts skipped')
   })
 
   it('shows ignored facts, with no button, to someone who cannot change them', () => {
     const open = control(brief, checked).score!.points.find((p) => p.gain > 0)!
     const html = show(brief, control(brief, checked, { choose: undefined, ignored: open.facts }))
-    expect(html).toContain('Facts ignored')
-    expect(html).not.toMatch(/Bring back|>Ignore</)
+    expect(html).toContain('Facts skipped')
+    expect(html).not.toMatch(/Bring back|>Skip</)
   })
 
   it('stops suggesting an ignored fact in the panel row', () => {
@@ -86,9 +86,9 @@ describe('the AI search score', () => {
 
   it('warns, above the parts, of a line AI answers disagree with', () => {
     const html = show(brief, control(brief, checked))
-    expect(html).toContain('Your draft: “Start at the downpipe')
-    expect(html.indexOf('Your draft: “Start')).toBeLessThan(html.indexOf('Answer up front'))
-    expect(html).toContain('either could be wrong')
+    expect(html).toContain('You say</span> “Start at the downpipe')
+    expect(html.indexOf('You say</span> “Start')).toBeLessThan(html.indexOf('Answer up front'))
+    expect(html).toContain('Find out which is right')
   })
 
   it('shows the ranking pages’ average only once enough of them are checked', () => {
@@ -152,7 +152,7 @@ describe('the AI search score', () => {
     expect(score(brief, blocks)).toEqual(score(plain, blocks))
     const c = control(brief, checked)
     const html = renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} readiness={readiness(brief, blocks)} ai={c} target={80} />)
-    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line to check"`)
+    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line disagrees with AI answers"`)
     expect(renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} target={80} />)).not.toContain('AI search score')
   })
 
@@ -168,7 +168,7 @@ describe('the AI search score', () => {
     // A share link cannot run a check, so it keeps what the last one found.
     const seen = card(brief, control(brief, checked, { stale: true, run: undefined }))
     expect(seen).not.toContain('Needs a new check')
-    expect(seen).toContain('1 line to check')
+    expect(seen).toContain('1 line disagrees with AI answers')
     const few = withAi({ facts: FACTS.slice(0, 2) })
     const html = card(few, control(few, checked, { stale: true }))
     expect(html).not.toContain('Needs a new check')

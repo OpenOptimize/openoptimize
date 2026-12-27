@@ -269,6 +269,24 @@ def _draft_address(base: str, value: str) -> str | None:
     return None
 
 
+def _keep_title(body: lxml_html.HtmlElement, title: str) -> None:
+    """Put the page's H1 at the top when the extractor left it out.
+
+    Many sites set it in a banner above the article, where the extractor does not look.
+    """
+    if not title or body.find(".//h1") is not None:
+        return
+    first = next((el for el in body.iter("h2", "h3", "p") if _clean(el.text_content())), None)
+    if first is not None and _clean(first.text_content()).lower() == title.lower():
+        first.tag = "h1"
+        return
+    h1 = body.makeelement("h1")
+    h1.text = title
+    # Text set straight in the body stays after the title.
+    h1.tail, body.text = body.text, None
+    body.insert(0, h1)
+
+
 def extract_draft_html(doc_html: str, url: str) -> str | None:
     """Readable main content for the editor's HTML parser."""
     html = _main_content(doc_html, url, images=True, rich=True)
@@ -305,4 +323,5 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
     etree.strip_tags(body, _UNWRAPPED)
     if not _clean(body.text_content()):
         return None
+    _keep_title(body, _html_title(doc_html)[0])
     return lxml_html.tostring(body, encoding="unicode", method="html")

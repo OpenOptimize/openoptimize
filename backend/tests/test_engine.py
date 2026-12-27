@@ -1212,7 +1212,12 @@ def test_scorer_bridge_measures_sentences_like_the_scorer():
         {"type": "p", "text": "Feed it daily. Use 3.5 g of flour, e.g. rye."},
         {"type": "li", "text": "A list item is not read"},
     ]
-    assert scorer.readings([doc, []]) == [
+    measured = scorer.readings([doc, []])
+    grades = [m.pop("grade") for m in measured]
+    assert grades == [0, 0]
+    harder = [{"type": "p", "text": "Refrigeration considerably decelerates fermentation."}]
+    assert scorer.readings([harder])[0]["grade"] > 12
+    assert measured == [
         {"sentences": 2, "words": 12, "long": 0, "average": 6, "longShare": 0},
         {"sentences": 0, "words": 0, "long": 0, "average": 0, "longShare": 0},
     ]
@@ -1221,16 +1226,29 @@ def test_scorer_bridge_measures_sentences_like_the_scorer():
 def test_reading_guide_is_the_middle_half_of_the_pages_with_sentences():
     def m(average, share, sentences=10):
         long = round(share * sentences)
-        return {"sentences": sentences, "average": average, "long": long, "longShare": share}
+        return {
+            "sentences": sentences,
+            "average": average,
+            "long": long,
+            "longShare": share,
+            "grade": average / 2,
+        }
 
     guide = build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(18, 0.2), m(30, 0.5), m(0, 0, sentences=0)])
     # The page with no sentences is left out: quartiles of 12, 14, 18 and 30.
-    assert guide == {"average": {"min": 14, "max": 21}, "long": {"min": 8, "max": 28}}
+    assert guide == {
+        "average": {"min": 14, "max": 21},
+        "long": {"min": 8, "max": 28},
+        "grade": {"min": 7, "max": 11},
+    }
     # Halves round up, as the browser rounds the draft's figures.
     assert build_mod.reading_guide([m(12.5, 0.575, 40)] * 3) == {
         "average": {"min": 13, "max": 13},
         "long": {"min": 58, "max": 58},
+        "grade": {"min": 6, "max": 6},
     }
+    # The grade's formula was fitted to English.
+    assert "grade" not in build_mod.reading_guide([m(12.5, 0.575, 40)] * 3, english=False)
     # A half the quartile arithmetic leaves a hair under still goes up: 1, 17 and 17 of 24.
     assert build_mod.reading_guide([m(10, 1 / 24, 24), m(10, 17 / 24, 24), m(10, 17 / 24, 24)])["long"] == {
         "min": 38,

@@ -261,7 +261,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   if (open === 'writer' && writer && writerEditor) {
     return frame(
       <>
-        {bar('Writer’s brief', <span className="min-w-0 truncate text-[12px] text-muted-foreground" role="status">{writer.canEdit ? writer.saving : 'View only'} · not scored</span>)}
+        {bar('Instructions', <span className="min-w-0 truncate text-[12px] text-muted-foreground" role="status">{writer.canEdit ? writer.saving : 'View only'} · not scored</span>)}
         <WriterBriefView editor={writerEditor} canEdit={writer.canEdit} />
       </>,
     )
@@ -342,7 +342,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           <TooltipProvider delay={300}>
             <nav className="flex flex-none flex-wrap gap-1 px-4 pb-1" aria-label="More in this brief">
               {[
-                ...(writer && hasWriter ? [{ key: 'writer', label: 'Writer’s brief', summary: unread ? 'Changed since you read it' : writerBlank ? 'Nothing written yet' : 'Instructions for the writer', changed: unread }] : []),
+                ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),

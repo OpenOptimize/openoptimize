@@ -150,6 +150,34 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["final_url"] == DESTINATION
 
 
+ARTICLE = "<p>" + "Feed the starter twice a day and keep it somewhere warm. " * 40 + "</p>"
+
+
+@pytest.mark.parametrize(
+    ("page", "start"),
+    [
+        # Above the article, where the extractor does not look.
+        (f"<header><h1>Rye &amp; wheat</h1></header><article>{ARTICLE}</article>", "Rye & wheat"),
+        (f"<article><h1>Rye starters</h1>{ARTICLE}</article>", "Rye starters"),
+        # No title on the page, so none is made up from its <title>.
+        (f"<article><h2>Feeding</h2>{ARTICLE}</article>", None),
+    ],
+)
+def test_an_imported_page_keeps_its_title_as_the_only_h1(page, start):
+    from engine import extract
+
+    kept = html.fromstring(
+        extract.extract_draft_html(
+            f"<html><head><title>Rye | A site</title></head><body>{page}</body></html>", "https://a.example/"
+        )
+    )
+    titles = [h.text_content() for h in kept.iter("h1")]
+    assert titles == ([start] if start else [])
+    text = kept.text_content()
+    assert text.strip().startswith(start or "Feeding")
+    assert not start or text.count(start) == 1
+
+
 def test_imported_draft_uses_normal_revision_and_score_on_save(owner, blank_draft, web):
     _, _, replies = web
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)

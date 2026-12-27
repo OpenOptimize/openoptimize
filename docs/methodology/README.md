@@ -558,10 +558,11 @@ answers that give only one of them outnumber all that give the other.
 From builder `0.9.0`, the scorer measures each read page's sentences the same
 way it measures the draft's (see "Readability guide" below). Each page keeps
 its figures in the brief as evidence: how many sentences, the average words a
-sentence, and the share over 25 words as a whole percent.
+sentence, the share over 25 words as a whole percent and, from builder
+`0.20.0` on English briefs, the Flesch-Kincaid grade.
 
 The brief's `reading` guide is the first to the third quartile of the main
-keyword's pages, for the average and for the long share, as for the word
+keyword's pages, for the average, the long share and the grade, as for the word
 guide, with halves rounded up. Pages with no sentences are left out, and
 with fewer than three left the brief has no guide; "also cover" pages never
 stand in. **It carries no weight.** See
@@ -702,10 +703,15 @@ differently in the editor and on a ranking page.
 - Words are counted as the word count counts them, leaving out sentence
   marks and double quotes. A piece with no words is not a sentence.
 - A long sentence has more than 25 words (`LONG_SENTENCE`).
+- The grade, from scorer `0.10.0`, is Flesch-Kincaid: `0.39 × words a sentence +
+  11.8 × syllables a word − 15.59`, never under 0. Syllables are counted from the
+  groups of vowels in a word, with rules for silent endings, and a number or code
+  counts as one. It is shown for English only.
 
-The panel says the draft's average and long share beside the pages' range, in
-plain words: "Your sentences average 24 words; ranking pages 14 to 19". A
-brief built before builder `0.9.0` shows the draft's figures with no range.
+The panel states each figure as a goal at the top of the pages' range: "Sentences
+average 19 words or fewer". A draft under the range meets it. Where the brief has no
+range, the goals are general ones: grade 9, 20 words and 25%
+([decision 0092](../decisions/0092-checks-read-as-goals.md)).
 Scorer `0.6.0` scores every draft exactly as `0.5.0` did; a test pins it. Why
 these rules: [decision 0048](../decisions/0048-readability-guide.md).
 
@@ -826,7 +832,7 @@ Each page is then one of:
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
 | Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
-| Readability | Often scored, by a reading-grade formula | Sentence length beside the pages' range, never scored |
+| Readability | Often scored, by a reading-grade formula | Reading grade and sentence length beside the pages' range, never scored |
 | Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure part, about a point apiece |
 | Title and meta description | Often checked with the headings; where a weight is disclosed, placement is about 15% | The keyword and the length of each, 15 points |
 | Formula | Secret, with two exceptions | Published here and in the explorer |

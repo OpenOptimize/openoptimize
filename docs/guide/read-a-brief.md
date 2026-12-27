@@ -29,7 +29,7 @@ answers has no AI search score, and its card says so.
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel with the content score of 58 and the AI search score of 57 side by side, Writer's brief, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
+![The brief panel with the content score of 58 and the AI search score of 57 side by side, Instructions, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
 
 ## Target keywords
 
@@ -133,7 +133,7 @@ The list is part of the **AI search score**. Choose **Check the draft** to have
 the facts your draft covers ticked for you, or tick them yourself. See
 [AI search score](./score.md#ai-search-score).
 
-Ticks, and the facts you ignore, are saved with the draft. They stay after a reload and are in a workspace
+Ticks, and the facts you skip, are saved with the draft. They stay after a reload and are in a workspace
 export. A writer with a share link that can edit the draft can change them too.
 A view-only link shows them but cannot change them.
 

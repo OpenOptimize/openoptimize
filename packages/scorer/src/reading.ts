@@ -111,8 +111,26 @@ export function sentencesOf(text: string): string[] {
   return out.filter((piece) => piece.trim() !== '')
 }
 
-/** Words in a sentence, counted as the word count counts them, with its sentence marks left out. */
-const wordsIn = (text: string) => tokenize(text.replace(MARKS, ' ')).reduce((n, t) => n + (t === BREAK ? 0 : 1), 0)
+/** The words of a sentence, as the word count counts them, with its sentence marks left out. */
+const wordsOf = (text: string) => tokenize(text.replace(MARKS, ' ')).filter((t) => t !== BREAK)
+
+/**
+ * Syllables in an English word, by its groups of vowels. Close, not exact: a rule cannot know every word.
+ * The draft and the pages are counted the same way, so a miss falls on both. A number or a code counts as one.
+ */
+export function syllables(word: string): number {
+  const w = word.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')
+  if (/\d/.test(word) || w.length <= 3) return 1
+  // An "e" inside a joined word is as silent as at its end: "some-thing", "wire-less", "move-ment".
+  const joined = w.replace(/^every/, 'evry').replace(/some(?=.)/, 'som').replace(/(?<=..[^aeiouyl])e(?=(?:ment|less|ful|ly)s?$)/, '')
+  const spoken = joined.replace(/(?:[^laeiouy]es|[^aeiouydt]ed|[^laeiouy]e)$/, (end) => end[0]!).replace(/^y/, '')
+  // "-ses", "-ches" and "-ges" are spoken; so are both vowels in "radio" and "idea", but not in "-tion".
+  const extra = (/(?:[sxz]|ch|sh|c|g)es$/.test(w) ? 1 : 0) + (w.match(/(?:[^tcsg]i[ao]|[aeiouy]ing$|creat|iet|deo|[dr]eas?$)/g)?.length ?? 0)
+  return Math.max(1, (spoken.match(/[aeiouy]+/g)?.length ?? 0) + extra)
+}
+
+/** The Flesch-Kincaid grade: the US school year that reads this with ease. Never under 0. */
+const gradeOf = (sentences: number, words: number, syllablesIn: number) => (words ? Math.max(0, (0.39 * words) / sentences + (11.8 * syllablesIn) / words - 15.59) : 0)
 
 /**
  * Sentences in the paragraphs of a document: how many, their words, how many are
@@ -124,14 +142,17 @@ export function reading(blocks: Block[]): Reading {
   let sentences = 0
   let words = 0
   let long = 0
+  let spoken = 0
   for (const b of blocks) {
     // A block always has text; a server caller could still send none, or no block.
     if (!b || !PROSE.has(b.type) || typeof b.text !== 'string') continue
     for (const s of sentencesOf(b.text)) {
-      const n = wordsIn(s)
+      const list = wordsOf(s)
+      const n = list.length
       if (n === 0) continue
       sentences++
       words += n
+      for (const w of list) spoken += syllables(w)
       if (n > LONG_SENTENCE) long++
     }
   }
@@ -141,5 +162,6 @@ export function reading(blocks: Block[]): Reading {
     long,
     average: sentences ? words / sentences : 0,
     longShare: sentences ? long / sentences : 0,
+    grade: gradeOf(sentences, words, spoken),
   }
 }

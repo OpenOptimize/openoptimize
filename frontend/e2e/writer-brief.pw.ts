@@ -6,7 +6,7 @@ import { expect, expectNoPageOverflow, reachable, test } from './fixtures.ts'
 // then waits behind a button that says when it has changed.
 
 const panel = (page: Page) => page.locator('.brief-panel')
-const view = (page: Page) => page.getByRole('region', { name: 'Writer’s brief' })
+const view = (page: Page) => page.getByRole('region', { name: 'Instructions' })
 const button = (page: Page) => panel(page).locator('[data-opens="writer"]')
 const back = (page: Page) => panel(page).getByRole('button', { name: 'Back', exact: true })
 
@@ -31,7 +31,7 @@ test.describe('on a first visit', () => {
     await page.screenshot({ path: 'test-results/writer-brief/scores-1366.png' })
 
     await page.reload()
-    await expect(button(page)).toHaveAccessibleName('Writer’s brief: Instructions for the writer')
+    await expect(button(page)).toHaveAccessibleName('Instructions: What the writer was asked for')
     await expect(view(page)).toHaveCount(0)
   })
 
@@ -74,14 +74,14 @@ test.describe('changed since it was read', () => {
   test('the button says so until it is opened', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
     await page.goto(`/briefs/${BRIEF_ID}`)
-    await expect(button(page)).toHaveAccessibleName('Writer’s brief: Changed since you read it')
+    await expect(button(page)).toHaveAccessibleName('Instructions: Changed since you read them')
     await expect(view(page)).toHaveCount(0)
     await expectOneRow(page)
     await page.screenshot({ path: 'test-results/writer-brief/changed-1366.png' })
     await button(page).click()
     await expect(view(page)).toBeVisible()
     await back(page).click()
-    await expect(button(page)).toHaveAccessibleName('Writer’s brief: Instructions for the writer')
+    await expect(button(page)).toHaveAccessibleName('Instructions: What the writer was asked for')
   })
 
   test('the buttons still fit on one line of a 360 px phone', async ({ page }) => {
@@ -104,7 +104,7 @@ test('your own change does not count as one to read, even saved after going back
   await back(page).click()
   await saved
   await expect(page.getByText(/^Saved/).first()).toBeVisible()
-  await expect(button(page)).toHaveAccessibleName('Writer’s brief: Instructions for the writer')
+  await expect(button(page)).toHaveAccessibleName('Instructions: What the writer was asked for')
 })
 
 for (const width of [1366, 390]) {

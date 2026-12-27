@@ -15,7 +15,7 @@ function Tools({ editor }: { editor: TEditor }) {
     { label: 'Numbered list', icon: ListOrdered, on: at.numbers, run: () => go().toggleOrderedList().run() },
   ]
   return (
-    <div className="flex items-center gap-0.5 border-b px-3 py-1" role="toolbar" aria-label="Writer’s brief formatting">
+    <div className="flex items-center gap-0.5 border-b px-3 py-1" role="toolbar" aria-label="Instructions formatting">
       {tools.map((t) => <ToolButton key={t.label} tool={t} />)}
       <EditLink editor={editor} on={at.link} />
     </div>
@@ -40,7 +40,7 @@ export type WriterBriefPanel = {
  */
 export function WriterBriefView({ editor, canEdit }: { editor: TEditor; canEdit: boolean }) {
   return (
-    <section aria-label="Writer’s brief" className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Instructions" className="flex min-h-0 flex-1 flex-col">
       {canEdit && <Tools editor={editor} />}
       <div className="writer-brief min-h-0 flex-1 overflow-y-auto px-5 py-4"><Draft editor={editor} /></div>
     </section>

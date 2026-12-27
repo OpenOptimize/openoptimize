@@ -78,7 +78,7 @@ so other people who open the same Google Doc never see your link.
 5. Choose **Outline** to see searcher questions and competitor headings. Choose
    **+** beside any heading to insert it at your cursor as a subheading.
 
-If the brief has a writer's brief, the sidebar shows it at the top. It is
+If the brief has instructions for the writer, the sidebar shows them at the top. It is
 never scored.
 
 ### Docs with tabs

@@ -135,9 +135,9 @@ function openingChecks(o: Opening, worth: number): AiCheckResult[] {
     return { id, part: 'opening', name, about, found: line === null ? not : `${has} ${short(line)}`, fix: line === null ? fix : '', share: line === null ? 0 : 1, gain: line === null ? (worth * OPENING_SPLIT[id]) / 20 : 0 }
   }
   return [
-    check('answer', 'Answers the question', 'A line in the first 100 words gives the kind of answer the keyword asks for: a time for "how long", a price for "cost", an instruction for "how to".', 'Found:', 'No line in the first 100 words looks like an answer.', 'Answer the question in the first 100 words'),
-    check('specific', 'Gives something specific', 'A line in the first 100 words holds an amount, or the answer itself.', 'Found:', 'Nothing specific in the first 100 words.', 'Put a time, price, amount or clear step in the first 100 words'),
-    check('start', 'Gets straight to it', 'The first line already gives an answer or an amount, with no warm-up.', 'It opens with', 'The first line is a warm-up, or gives no answer or amount.', 'Cut the introduction and open with the answer'),
+    check('answer', 'The first 100 words answer the question', 'A line in the first 100 words gives the kind of answer the keyword asks for: a time for "how long", a price for "cost", an instruction for "how to".', 'Found:', 'No line in the first 100 words looks like an answer.', 'Answer the question in the first 100 words'),
+    check('specific', 'The first 100 words give something specific', 'A line in the first 100 words holds an amount, or the answer itself.', 'Found:', 'Nothing specific in the first 100 words.', 'Put a time, price, amount or clear step in the first 100 words'),
+    check('start', 'The first line gets straight to it', 'It gives an answer or an amount, with no warm-up.', 'It opens with', 'The first line is a warm-up, or gives no answer or amount.', 'Cut the introduction and open with the answer'),
   ]
 }
 
@@ -150,14 +150,14 @@ function quotableChecks(f: Form, worth: number): AiCheckResult[] {
   return [
     check(
       'headings',
-      'Headings say what the section covers',
-      "At least a third of the subheadings hold the keyword's main words. Microsoft recommends headings that say what the section is about.",
+      'A third of the subheadings name the topic',
+      "They hold the keyword's main words. Microsoft recommends headings that say what the section is about.",
       f.subheadings ? `${f.matching} of ${f.subheadings} ${plural(f.subheadings, 'subheading')} ${f.matching === 1 ? 'does' : 'do'}.` : 'The draft has no subheadings yet.',
       f.subheadings ? `Name the topic in ${Math.max(1, need)} more ${plural(Math.max(1, need), 'subheading')}` : 'Add subheadings that name the topic',
     ),
     check(
       'sections',
-      `Sections of ${SECTION_WORDS} words or fewer`,
+      `Sections are ${SECTION_WORDS} words or fewer`,
       'Search systems often split a page into pieces of about this size, so a short section stays whole.',
       f.subheadings < 2 ? 'The draft needs at least two subheadings to have sections.' : `${percent(f.inShortSections, f.words)}% of the words sit in one (aim for ${Math.round(100 * TARGETS.sections)}%).`,
       f.subheadings < 2 ? 'Break the draft up with at least two subheadings' : f.long.length ? `Split the section under ${short(f.long[0]!)}${f.long.length > 1 ? `, and ${f.long.length - 1} more` : ''}` : 'Put more of the text under subheadings',

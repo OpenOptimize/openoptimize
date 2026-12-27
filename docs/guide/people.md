@@ -14,7 +14,7 @@ can do. Only owners and admins have it.
 | **Admin** | Everything in every workspace, except changing, removing or resetting an owner, giving the owner role and deleting a workspace. |
 | **Member** | Every brief in this workspace: make, change, share and delete them, and give briefs to guests. Not people, settings, tokens or webhooks. |
 | **Viewer** | Reads every brief in this workspace. Changes nothing. |
-| **Guest** | Reads and writes only the briefs given to them: the draft, the writer's brief and images. |
+| **Guest** | Reads and writes only the briefs given to them: the draft, the instructions and images. |
 
 Owners and admins manage people, tokens, webhooks, settings and exports.
 Viewers and guests don't see share links. Only owners and admins see the list

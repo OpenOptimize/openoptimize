@@ -29,7 +29,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Facts about different products are separate points** in the AI search score (builder 0.19.0, scorer
   0.9.0). Covering one camera's night vision no longer covers another's. Rebuild a brief to get this.
   A keyword that asks for no amount now needs one fact that many answers give to get a score, not two. See decision 0091.
-- **Ignore an AI fact that is not for the draft.** It moves to an **Ignored** list at the bottom of the AI
+- **Skip an AI fact that is not for the draft.** It moves to a **Skipped** list at the bottom of the AI
   search score and can be brought back. The score does not change: it still counts as not covered. The API
   gives each fact's `ignored`. See decision 0090.
 - Scorer 0.7.0 adds the AI search score. Content scores do not change.
@@ -41,9 +41,15 @@ A brief keeps the builder version it was built with until you rebuild it.
   the top, and each shows its parts as points out of their share, such as "14 of 70". Outline,
   Pages and Readability are small buttons under them. Neither score's number changes. See
   decisions 0079 and 0080.
-- **The writer's brief is a view in the brief panel.** It opens by itself the first time a
-  browser shows the panel, then waits behind a **Writer's brief** button under the scores. A dot
+- **The writer's brief is now called Instructions, and is a view in the brief panel.** It opens by itself the first time a
+  browser shows the panel, then waits behind an **Instructions** button under the scores. A dot
   on the button says it has changed since they read it. See decision 0087.
+- **Every check reads as a goal, with a dot that says whether it is met.** This covers the AI search score's
+  checks, its tips and Readability. See decision 0092.
+- **Readability has a reading grade** (builder 0.20.0, scorer 0.10.0): Flesch-Kincaid, beside the ranking
+  pages' own. It never changes a score. Rebuild a brief to get the pages' grades.
+- **An imported page keeps its title.** Many sites put the H1 in a banner above the article, and the import
+  left it out. A tip now says when a draft has no H1.
 - **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
