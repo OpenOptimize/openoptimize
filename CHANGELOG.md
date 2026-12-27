@@ -44,6 +44,11 @@ A brief keeps the builder version it was built with until you rebuild it.
   sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
   62 saved ranking pages the move was 1.5 points typically and 6 at most. Without a key nothing
   changes. See decision 0078.
+- **Facts name the product they are about** (builder 0.18.0). "Excellent for driveways and backyards"
+  under a camera's name now reads "Acme Two: excellent for driveways and backyards", and one that no
+  heading names is left out. The same remark on two products is two facts, so a "best ..." keyword
+  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A tick on
+  a fact whose wording changes is dropped. See decision 0089.
 - **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
   the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
   brief to drop them. See decision 0077.
