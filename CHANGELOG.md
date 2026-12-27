@@ -16,8 +16,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 - **Rebuild a brief from the same pages.** **Rebuild brief** is now in the brief's **More** menu, and works in
   **Pages** without changing a tick. Use it after an upgrade to get the current terms and AI facts in an
-  older brief. **Pages** says when an older version built the brief. A rebuild makes no new search and
-  keeps the draft.
+  older brief. **Pages** says when an older version built the brief. A rebuild uses the saved search,
+  pages and AI answers, and keeps the draft.
 - **AI search score.** A second score out of 100 beside the content score in the brief panel:
   70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
   being clear and quotable. Press **Check the draft** to have a small language model tick the facts;

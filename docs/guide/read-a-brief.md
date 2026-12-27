@@ -169,9 +169,10 @@ Choose **Rebuild brief** in the brief's **More** menu (the three dots) to build
 it again from the same pages. Do this after an upgrade to get the current terms
 and AI facts in an older brief. **Pages** says when an older version built it.
 
-A rebuild makes no new search and keeps your draft, but the scores can change. AI
-answers that are already saved are used again. If none are saved, the AI engines
-are asked, which costs a few US cents.
+A rebuild keeps your draft, but the scores can change. It uses the saved search,
+pages and AI answers again, so it usually costs nothing. Anything no longer saved
+is fetched again and paid for: a full set of AI answers is about 5 US cents. Words
+from Google's language data, if you have a key, are saved the same way.
 
 ## Outline
 

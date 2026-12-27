@@ -73,7 +73,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
           <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
           {failed
             ? <span className="text-[12.5px] text-over" role="alert">{failed}</span>
-            : <span className="text-[12.5px] text-muted-foreground">Uses the same pages, with no new search. Your draft is kept, but its scores can change.</span>}
+            : <span className="text-[12.5px] text-muted-foreground">Uses the same pages and the saved search. Your draft is kept, but its scores can change.</span>}
         </div>
         {confirm && <p className="text-[12.5px] text-muted-foreground">{DELETE_IMAGES}</p>}
         {confirm
