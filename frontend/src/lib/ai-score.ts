@@ -25,7 +25,7 @@ export function aiInputOf(brief: Brief, check: AiCheck | null, choices: Choices,
   const kept = (brief as Brief & { ai?: unknown }).ai
   const ai = isRecord(kept) ? kept : {}
   const facts = (Array.isArray(ai.facts) ? ai.facts : []).flatMap((f: unknown) =>
-    isRecord(f) && typeof f.text === 'string' && f.text ? [{ text: f.text, samples: Array.isArray(f.samples) ? f.samples.filter((s): s is string => typeof s === 'string') : [] }] : [],
+    isRecord(f) && typeof f.text === 'string' && f.text ? [{ text: f.text, samples: Array.isArray(f.samples) ? f.samples.filter((s): s is string => typeof s === 'string') : [], ...(typeof f.about === 'string' ? { about: f.about } : {}) }] : [],
   )
   return { keyword: brief.keyword, language: brief.locale?.language, facts, answers: Array.isArray(ai.samples) ? ai.samples.length : 0, ticks: check?.ticks ?? null, choices, weights }
 }

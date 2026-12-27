@@ -2836,6 +2836,7 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
     guesses = _guesses(samples, keyword, country, skip)
     readable: dict[str, bool] = {}
     said: dict[str, set[str]] = {}  # the answers that give each claim word for word
+    things: dict[str, str] = {}  # the product or other thing each claim is about, where it has one
     groups: list[list[tuple[str, str, frozenset[str]]]] = []
     for sample in samples:
         for at, claim in enumerate(_read(sample["text"])):
@@ -2879,6 +2880,8 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             # The same words read with a heading and without one: readable once is enough.
             readable[claim.text] = readable.get(claim.text, False) or _stands(claim)
             said.setdefault(claim.text, set()).add(sample["id"])
+            if claim.thing or claim.about:
+                things.setdefault(claim.text, claim.thing or claim.about)
             entry = (sample["id"], claim.text, words)
             if best >= SAME_FACT:
                 groups[best_at].append(entry)
@@ -2909,6 +2912,8 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             "text": k.text,
             "samples": k.seen,
             "sources": list(dict.fromkeys(source[s] for s in k.seen)),
+            # Kept apart from the text so the scorer need not guess which words are a name.
+            **({"about": things[k.text]} if k.text in things else {}),
         }
         for i, k in enumerate(kept)
     ]

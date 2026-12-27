@@ -3804,6 +3804,19 @@ def test_a_remark_names_the_product_in_the_heading_above_it():
     ]
 
 
+def test_a_fact_keeps_the_product_it_is_about():
+    text = (
+        "**1. Acme Two**\n\n- Excellent for driveways and backyards.\n- 8GB local storage.\n\n"
+        "Clean the lens twice a year with a soft cloth."
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Two: excellent for driveways and backyards.": "Acme Two",
+        "Acme Two: 8GB local storage.": "Acme Two",
+        "Clean the lens twice a year with a soft cloth.": None,
+    }
+
+
 def test_remarks_on_different_products_do_not_back_each_other():
     said = "- Excellent for driveways and backyards."
     assert _product_facts(f"**Acme Two**\n{said}", f"**Bolt Five**\n{said}") == []

@@ -45,6 +45,24 @@ describe('points', () => {
     const water = facts(['Men: about 2.6 litres (10 cups) per day.', 2], ['Women: about 2.1 litres (8 cups) per day.', 2], ['Men: about 3.7 litres per day.', 2])
     expect(pointsOf('how much water should you drink a day', water, 12).map((x) => x.facts.length)).toEqual([2, 1])
   })
+  it('joins remarks on one product only, whatever the names share', () => {
+    const on = (about: string, said: string): AiFact => ({ text: `${about}: ${said}`, about, samples: ['a', 'b'] })
+    const groups = (...list: AiFact[]) => pointsOf('best garden camera', list, 12).map((x) => x.facts.length)
+    const [one, two] = ['Acme Link Cam A1 Kit', 'Acme Link Cam B2 Kit']
+    expect(groups(on(one, '360° pan and tilt.'), on(two, '4G SIM connectivity.'), on(two, '360° pan and tilt.'))).toEqual([1, 1, 1])
+    expect(groups(on(one, 'local card storage.'), on(one, 'local card recording, no subscription.'), on(one, 'runs on batteries.'))).toEqual([2, 1])
+    // A shorter form of the name is the same product; another number is not.
+    expect(groups(on('Acme A1', '4K resolution.'), on('Acme Link A1', 'resolution: 2K.'), on('Acme A2', '4K resolution.'))).toEqual([2, 1])
+    // A line about no product is not a remark on one.
+    expect(groups(on(one, 'local card storage.'), { text: 'Acme cameras have local card storage.', samples: ['a', 'b'] })).toEqual([1, 1])
+  })
+  it('needs one point that many answers give, or two that give the amount asked for', () => {
+    const listed = GUTTERS.map((f, i) => ({ ...f, samples: f.samples.slice(0, i ? 2 : 8) }))
+    expect(aiScore(input({ facts: listed }), draft).why).toBeNull()
+    expect(aiScore(input({ facts: listed.map((f) => ({ ...f, samples: ['a', 'b'] })) }), draft).why).toBe('few_facts')
+    const times = listed.map((f, i) => (i ? f : { ...f, text: 'It takes 2 to 3 hours.' }))
+    expect(aiScore(input({ keyword: 'how long does it take to clean gutters', facts: times }), draft).why).toBe('few_facts')
+  })
   it('knows what a keyword asks for', () => {
     expect(['how long to roast lamb', 'how often should you mow', 'when to plant tomatoes', 'how much does a will cost', 'how much sleep does a toddler need', 'what temperature should a fridge be', 'how to sharpen a knife'].map(asks)).toEqual(['time', 'often', 'when', 'money', 'amount', 'amount', 'other'])
   })

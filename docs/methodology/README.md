@@ -37,7 +37,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.18.0`.
+`backend/engine`, in Python. Builder version `0.19.0`.
 
 ### 1. Find the pages
 
@@ -515,7 +515,8 @@ reads "Acme Two: excellent for driveways". A remark opens with how good or suita
 amount and no verb, or has a label such as "Best for" or "Drawback". When no heading names the thing, the
 remark is never a fact. Two remarks are the same only when they are about the same thing, and the thing's
 name does not count as words in common. Two on one thing that share at least 60% of their words are one fact.
-See [decision 0089](../decisions/0089-facts-name-their-product.md).
+See [decision 0089](../decisions/0089-facts-name-their-product.md). From builder `0.19.0` the thing is also kept beside the
+fact, as `about`, for the AI search score.
 
 From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a
 closer estimate") or a prompt written for them ("... to help me fall asleep") is left out too.
@@ -568,7 +569,7 @@ stand in. **It carries no weight.** See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.8.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.9.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -723,7 +724,9 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 
 - **Facts covered** is the weight of the points covered over the weight of all points. Two facts are one
   point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
-  give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
+  give the amount asked for), and both or neither answer the question. Facts about products or other named things are one
+  point only when every word of one name is in the other. The name's own words are then set aside, and one shared word is
+  enough when that leaves only one. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
   decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server
   sends them when the writer asks, to one tested model ([decision 0077](../decisions/0077-ai-check.md)). A request that fails
@@ -734,8 +737,8 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
   facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
 - **The ranking pages' average** is the mean of each part over up to five pages, checked as a draft is, then weighted by the
   workspace's split. Fewer than three pages give no average.
-- **No score** is given for a language other than English, for fewer than 8 points or fewer than 2 that answer the
-  question, or before the first check.
+- **No score** is given for a language other than English, for fewer than 8 points, or before the first check. Nor is it given when too few
+  points answer the question: fewer than 2 when it asks for an amount, or none when it does not.
 
 A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 78, mostly
 wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
@@ -946,7 +949,7 @@ from the page's own text is unchanged.
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
   added AI search advice, 0.6.0 the readability guide, 0.7.0 the AI search
-  score and 0.8.0 internal link suggestions, each leaving the content score as it was).
+  score, 0.8.0 internal link suggestions and 0.9.0 AI points told apart by product, each leaving the content score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

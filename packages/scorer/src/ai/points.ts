@@ -2,8 +2,8 @@
 // question (docs/decisions/0074, "Coverage"). Counting only: no model has a say in what a fact is worth.
 import { contentStems, fold, quantities, seen, splitSentences } from './words.ts'
 
-/** A fact as the brief keeps it. `samples` names the answers that gave it. */
-export type AiFact = { text: string; samples: string[] }
+/** A fact as the brief keeps it. `samples` names the answers that gave it, `about` the product or other thing it is about. */
+export type AiFact = { text: string; samples: string[]; about?: string }
 
 /** Facts that say the same thing. Covering any of them covers the point. */
 export type AiPoint = {
@@ -89,6 +89,15 @@ export function holds(kind: Exclude<Asks, 'other'>, line: string): boolean {
   }
 }
 
+/** The words and numbers of a product's name. "C660" and "C615G" are what tell two products apart, so none is left out. */
+const nameOf = (about: string | undefined) => new Set(fold(about ?? '').match(/[\p{L}\p{N}]+/gu) ?? [])
+
+/** Whether two names are one product: all of the shorter is in the longer, as "Acme S340" is in "Acme SoloCam S340". */
+function sameName(a: Set<string>, b: Set<string>): boolean {
+  const [short, long] = a.size <= b.size ? [a, b] : [b, a]
+  return (short.size > 0 || long.size === 0) && [...short].every((w) => long.has(w))
+}
+
 /** Facts grouped into points, in the brief's order: most repeated first. `answers` is how many answers the brief collected. */
 export function pointsOf(keyword: string, facts: AiFact[], answers: number): AiPoint[] {
   const kind = asks(keyword)
@@ -96,14 +105,21 @@ export function pointsOf(keyword: string, facts: AiFact[], answers: number): AiP
   const often = (samples: number) => samples > 0 && samples >= answers / 3
   const direct = (f: AiFact) => (kind === 'other' ? often(new Set(f.samples).size) : holds(kind, f.text))
   const topic = new Set(contentStems(keyword))
-  const read = facts.map((f) => ({ fact: f, stems: new Set(contentStems(f.text).filter((w) => !MEASURES.has(w))), direct: direct(f) }))
+  const read = facts.map((f) => {
+    // What is said of a product is compared apart from its name: two remarks are not alike for naming it.
+    const naming = new Set(contentStems(f.about ?? ''))
+    return { fact: f, name: nameOf(f.about), stems: new Set(contentStems(f.text).filter((w) => !MEASURES.has(w) && !naming.has(w))), direct: direct(f) }
+  })
   const groups: (typeof read)[] = []
   for (const mine of read) {
     const group = groups.find(([lead]) => {
+      if (!sameName(mine.name, lead!.name)) return false
       const shared = [...mine.stems].filter((w) => lead!.stems.has(w))
       const own = shared.filter((w) => !topic.has(w)).length
       // Facts that answer an amount question are short and mostly the amount ("Men: 2.6 litres"), so one shared word is enough for them.
-      const need = mine.direct && kind !== 'other' ? 1 : 2
+      // So is a remark on a product with its name taken off ("4K resolution").
+      const brief = mine.name.size > 0 && Math.min(mine.stems.size, lead!.stems.size) === 1
+      const need = (mine.direct && kind !== 'other') || brief ? 1 : 2
       return mine.direct === lead!.direct && own >= need && shared.length >= SAME_WORDS * Math.min(mine.stems.size, lead!.stems.size)
     })
     if (group) group.push(mine)
