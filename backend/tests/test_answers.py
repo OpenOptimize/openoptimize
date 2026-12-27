@@ -3804,6 +3804,93 @@ def test_a_remark_names_the_product_in_the_heading_above_it():
     ]
 
 
+def test_a_fact_keeps_the_product_it_is_about():
+    text = (
+        "**1. Acme Two**\n\n- Excellent for driveways and backyards.\n- 8GB local storage.\n\n"
+        "Clean the lens twice a year with a soft cloth."
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Two: excellent for driveways and backyards.": "Acme Two",
+        "Acme Two: 8GB local storage.": "Acme Two",
+        "Clean the lens twice a year with a soft cloth.": None,
+    }
+
+
+def test_a_sentence_that_opens_with_its_products_name_is_about_it():
+    text = (
+        "**Acme Link A1**\n\n- Acme Link A1 has 360 degree pan and tilt.\n\n"
+        "**Acme Link B2**\n\n- Acme Link C3 has 4G mobile connectivity."
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Link A1 has 360 degree pan and tilt.": "Acme Link A1",
+        "Acme Link C3 has 4G mobile connectivity.": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("said", "name", "opens"),
+    [
+        ("Acme Link A1 has pan and tilt.", "Acme Link A1", True),
+        ("Acme Link B2 has pan and tilt.", "Acme Link A1", False),
+        ("The Acme Link A1 has pan and tilt.", "Acme Link A1", True),
+        ("Acme has pan and tilt.", "Acme A1", False),
+        ("Acme has a five year warranty.", "Acme Two", False),
+        ("Acme A1 and Acme B2 have pan and tilt.", "Acme A1", False),
+        ("Humidity slows the drying.", "Humidity", False),
+        ("It has pan and tilt.", "Acme A1", False),
+    ],
+)
+def test_a_sentence_opens_with_one_whole_name(said, name, opens):
+    assert answers._opens_with(said, name) is opens
+
+
+def test_a_labelled_line_can_open_with_its_products_name():
+    text = "## Acme Link A1\n\n- Drawback: Acme Link A1 has no local storage at all."
+    (got,) = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert got["about"] == "Acme Link A1"
+
+
+def test_products_under_two_sections_are_not_named_for_the_section():
+    def under(*sections):
+        return "\n\n".join(
+            f"## {section}\n\n" + "\n\n".join(f"### {name}\n\n- {said}" for name, said in things)
+            for section, things in sections
+        )
+
+    oil, water = "Oil-based paint", "Water-based paint"
+    text = under(
+        ("Drying times", [(oil, "6 to 8 hours"), (water, "1 to 2 hours")]),
+        ("Recoat times", [(oil, "24 hours"), (water, "4 hours")]),
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "how long does paint take to dry")
+    assert len({f["about"] for f in got}) == len(got) == 4
+
+    one, two = "Acme Link A1 Kit", "Acme Link B2 Kit"
+    text = under(
+        ("Outdoor cameras", [(one, "Excellent colour night vision."), (two, "Good colour night vision.")]),
+        ("Battery cameras", [(one, "Great for a long winter."), (two, "Easy to mount on brick.")]),
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best security system")
+    assert all(("a1" in f["about"].lower()) != ("b2" in f["about"].lower()) for f in got) and got
+
+
+def test_a_side_of_the_product_is_not_part_of_its_name():
+    text = "\n\n".join(
+        f"## {name}\n\n### Battery life\n\n- {said}"
+        for name, said in (
+            ("Acme Two", "Excellent through a long winter."),
+            ("Acme Six", "Good for small gardens."),
+        )
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best security camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Two, battery life: excellent through a long winter.": "Acme Two",
+        "Acme Six, battery life: good for small gardens.": "Acme Six",
+    }
+
+
 def test_remarks_on_different_products_do_not_back_each_other():
     said = "- Excellent for driveways and backyards."
     assert _product_facts(f"**Acme Two**\n{said}", f"**Bolt Five**\n{said}") == []

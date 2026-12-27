@@ -34,6 +34,10 @@ function control(b: Brief, check: AiCheck | null, extra: Partial<AiControl> = {}
 const show = (b: Brief, c: AiControl) => renderToStaticMarkup(<AiScoreEvidence brief={b} control={c} tips={readiness(b, blocks)} />)
 
 describe('the AI search score', () => {
+  it('tells the scorer which product a fact is about', () => {
+    const facts = [{ text: 'Acme A1: 4K resolution.', samples: ['a'], about: 'Acme A1' }, { text: 'Clean the lens.', samples: ['a'] }]
+    expect(aiInputOf({ keyword: 'best garden camera', ai: { facts } } as unknown as Brief, null, {} as Choices).facts).toEqual(facts)
+  })
   it('shows the score, its three parts and what each open point is worth', () => {
     const c = control(brief, checked)
     const html = show(brief, c)

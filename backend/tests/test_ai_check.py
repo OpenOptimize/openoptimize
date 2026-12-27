@@ -128,6 +128,12 @@ def test_a_check_keeps_the_labels_and_never_touches_the_content_score(owner, bri
     )
 
 
+def test_the_scorer_is_told_which_product_a_fact_is_about(brief):
+    brief.data["ai"]["facts"][0]["about"] = "Acme A1"
+    sent = aicheck._input(brief, None, {})["facts"]
+    assert sent[0]["about"] == "Acme A1" and "about" not in sent[1]
+
+
 def test_a_failed_request_is_never_read_as_missing_and_keeps_the_old_labels(owner, brief, model):
     _check(owner, brief)
     old = _draft(owner, brief)["ai_check"]

@@ -45,6 +45,40 @@ describe('points', () => {
     const water = facts(['Men: about 2.6 litres (10 cups) per day.', 2], ['Women: about 2.1 litres (8 cups) per day.', 2], ['Men: about 3.7 litres per day.', 2])
     expect(pointsOf('how much water should you drink a day', water, 12).map((x) => x.facts.length)).toEqual([2, 1])
   })
+  it('joins remarks on one product only, whatever the names share', () => {
+    const on = (about: string, said: string): AiFact => ({ text: `${about}: ${said}`, about, samples: ['a', 'b'] })
+    const groups = (...list: AiFact[]) => pointsOf('best garden camera', list, 12).map((x) => x.facts.length)
+    const [one, two] = ['Acme Link Cam A1 Kit', 'Acme Link Cam B2 Kit']
+    expect(groups(on(one, '360° pan and tilt.'), on(two, '4G SIM connectivity.'), on(two, '360° pan and tilt.'))).toEqual([1, 1, 1])
+    expect(groups(on(one, 'local card storage.'), on(one, 'local card recording, no subscription.'), on(one, 'runs on batteries.'))).toEqual([2, 1])
+    // A shorter form of the name is the same product; another number is not.
+    expect(groups(on('Acme A1', '4K resolution.'), on('Acme Link A1', 'resolution: 2K.'), on('Acme A2', '4K resolution.'))).toEqual([2, 1])
+    // A line about no product is not a remark on one.
+    expect(groups(on(one, 'local card storage.'), { text: 'Acme cameras have local card storage.', samples: ['a', 'b'] })).toEqual([1, 1])
+  })
+  it('reads one product under its different spellings, and never two under a name they share', () => {
+    const on = (about: string, said = 'local card storage.'): AiFact => ({ text: `${about}: ${said}`, about, samples: ['a', 'b'] })
+    const groups = (keyword: string, ...list: AiFact[]) => pointsOf(keyword, list, 12).map((x) => x.facts.length)
+    const best = 'best garden camera'
+    for (const [a, b] of [['Oil-Based Paints', 'Oil-based / alkyd paint'], ['The Acme A1', 'Acme Link A1'], ["De'Longhi", 'DeLonghi'], ['Black & Decker', 'Black and Decker']] as const)
+      expect(groups(best, on(a), on(b)), a).toEqual([2])
+    for (const [a, b] of [['Acme One', 'Acme Five'], ['Model S', 'Model Y'], ['A Series', 'S Series'], ['Acme 3', 'Acme 4']] as const) expect(groups(best, on(a), on(b)), a).toEqual([1, 1])
+    // "Acme" could be either, so it joins the first and never brings the two together.
+    expect(groups(best, on('Acme'), on('Acme A1'), on('Acme B2'))).toEqual([2, 1])
+    expect(groups(best, on('Acme A1'), on('Acme'), on('Acme B2'))).toEqual([2, 1])
+    // A name and an amount leave no word to share.
+    const dry = 'how long does paint take to dry'
+    expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), on('Oil-based paints', '6 to 24 hours.'), on('Water-based paint', '1 to 2 hours.'))).toEqual([2, 1])
+    const cured: AiFact = { text: 'Oil-based paint, full cure: 7 to 30 days.', about: 'Oil-based paint, Full cure', samples: ['a', 'b'] }
+    expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), cured)).toEqual([1, 1])
+  })
+  it('needs one point that many answers give, or two that give the amount asked for', () => {
+    const listed = GUTTERS.map((f, i) => ({ ...f, samples: f.samples.slice(0, i ? 2 : 8) }))
+    expect(aiScore(input({ facts: listed }), draft).why).toBeNull()
+    expect(aiScore(input({ facts: listed.map((f) => ({ ...f, samples: ['a', 'b'] })) }), draft).why).toBe('few_facts')
+    const times = listed.map((f, i) => (i ? f : { ...f, text: 'It takes 2 to 3 hours.' }))
+    expect(aiScore(input({ keyword: 'how long does it take to clean gutters', facts: times }), draft).why).toBe('few_facts')
+  })
   it('knows what a keyword asks for', () => {
     expect(['how long to roast lamb', 'how often should you mow', 'when to plant tomatoes', 'how much does a will cost', 'how much sleep does a toddler need', 'what temperature should a fridge be', 'how to sharpen a knife'].map(asks)).toEqual(['time', 'often', 'when', 'money', 'amount', 'amount', 'other'])
   })

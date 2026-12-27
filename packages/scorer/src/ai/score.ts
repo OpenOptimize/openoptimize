@@ -5,15 +5,18 @@ import { SCORER_VERSION } from '../score.ts'
 import type { Block } from '../types.ts'
 import type { AiTick } from './check.ts'
 import { marksOf, QUOTE_WORDS, readForm, readOpening, SECTION_WORDS, TARGETS, type Form, type Opening } from './form.ts'
-import { pastedIn, pointsOf, type AiFact, type AiPoint, type Pasted } from './points.ts'
+import { asks, pastedIn, pointsOf, type AiFact, type AiPoint, type Pasted } from './points.ts'
 import { contentStems, quantities, splitSentences } from './words.ts'
 
 /** The points each part is worth. They add up to 100. */
 export type AiWeights = { coverage: number; opening: number; quotable: number }
 export const AI_WEIGHTS: AiWeights = { coverage: 70, opening: 20, quotable: 10 }
-/** A brief with fewer points than this, or fewer that answer the question, shows its facts with no score. */
+/** A brief with fewer points than this shows its facts with no score. */
 export const MIN_POINTS = 8
+/** So does one with fewer points that answer the question than this. */
 export const MIN_DIRECT = 2
+/** For a question that asks for no amount: there, a point answers it only because many answers give it. */
+export const MIN_DIRECT_OTHER = 1
 const OPENING_SPLIT = { answer: 10, specific: 5, start: 5 } as const
 
 /** The writer's own say on a fact, which beats the model's label. */
@@ -196,7 +199,7 @@ export function aiScore(input: AiInput, blocks: Block[]): AiScore {
   const opening = ((opened.answer === null ? 0 : OPENING_SPLIT.answer) + (opened.specific === null ? 0 : OPENING_SPLIT.specific) + (opened.start === null ? 0 : OPENING_SPLIT.start)) / 20
   const quotable = (marks.headings + marks.sections + marks.sentences) / 3
 
-  const why: AiNoScore | null = !points.length ? 'no_facts' : points.length < MIN_POINTS || points.filter((p) => p.direct).length < MIN_DIRECT ? 'few_facts' : coverage === null ? 'unchecked' : null
+  const why: AiNoScore | null = !points.length ? 'no_facts' : points.length < MIN_POINTS || points.filter((p) => p.direct).length < (asks(input.keyword) === 'other' ? MIN_DIRECT_OTHER : MIN_DIRECT) ? 'few_facts' : coverage === null ? 'unchecked' : null
   return {
     ...none,
     score: why || coverage === null ? null : Math.round(weights.coverage * coverage + weights.opening * opening + weights.quotable * quotable),

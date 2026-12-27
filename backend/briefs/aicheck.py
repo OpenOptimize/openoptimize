@@ -80,7 +80,11 @@ def _input(brief: Brief, ticks: dict | None, choices: dict[str, str]) -> dict:
         "keyword": brief.keyword,
         "language": brief.language,
         "facts": [
-            {"text": f["text"], "samples": [s for s in f.get("samples") or [] if isinstance(s, str)]}
+            {
+                "text": f["text"],
+                "samples": [s for s in f.get("samples") or [] if isinstance(s, str)],
+                **({"about": f["about"]} if isinstance(f.get("about"), str) else {}),
+            }
             for f in facts.facts_of(brief.data)
         ],
         "answers": len(samples) if isinstance(samples, list) else 0,

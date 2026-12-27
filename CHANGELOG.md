@@ -26,6 +26,9 @@ A brief keeps the builder version it was built with until you rebuild it.
   DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
   **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
   kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0084.
+- **Facts about different products are separate points** in the AI search score (builder 0.19.0, scorer
+  0.9.0). Covering one camera's night vision no longer covers another's. Rebuild a brief to get this.
+  A keyword that asks for no amount now needs one fact that many answers give to get a score, not two. See decision 0091.
 - **Ignore an AI fact that is not for the draft.** It moves to an **Ignored** list at the bottom of the AI
   search score and can be brought back. The score does not change: it still counts as not covered. The API
   gives each fact's `ignored`. See decision 0090.
