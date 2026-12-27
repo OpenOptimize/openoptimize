@@ -3852,21 +3852,28 @@ def test_a_labelled_line_can_open_with_its_products_name():
     assert got["about"] == "Acme Link A1"
 
 
-def test_a_stage_of_a_thing_is_not_part_of_its_name():
-    text = "\n\n".join(
-        f"## {name}\n\n- {dry}\n\n### Full cure\n\n- {cured}"
-        for name, dry, cured in (
-            ("Oil-based paint", "6 to 8 hours", "7 to 30 days"),
-            ("Water-based paint", "1 to 2 hours", "14 to 21 days"),
+def test_products_under_two_sections_are_not_named_for_the_section():
+    def under(*sections):
+        return "\n\n".join(
+            f"## {section}\n\n" + "\n\n".join(f"### {name}\n\n- {said}" for name, said in things)
+            for section, things in sections
         )
+
+    oil, water = "Oil-based paint", "Water-based paint"
+    text = under(
+        ("Drying times", [(oil, "6 to 8 hours"), (water, "1 to 2 hours")]),
+        ("Recoat times", [(oil, "24 hours"), (water, "4 hours")]),
     )
     got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "how long does paint take to dry")
-    assert {f["text"]: f.get("about") for f in got} == {
-        "Oil-based paint: 6 to 8 hours.": "Oil-based paint",
-        "Oil-based paint, full cure: 7 to 30 days.": "Oil-based paint",
-        "Water-based paint: 1 to 2 hours.": "Water-based paint",
-        "Water-based paint, full cure: 14 to 21 days.": "Water-based paint",
-    }
+    assert len({f["about"] for f in got}) == len(got) == 4
+
+    one, two = "Acme Link A1 Kit", "Acme Link B2 Kit"
+    text = under(
+        ("Outdoor cameras", [(one, "Excellent colour night vision."), (two, "Good colour night vision.")]),
+        ("Battery cameras", [(one, "Great for a long winter."), (two, "Easy to mount on brick.")]),
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best security system")
+    assert all(("a1" in f["about"].lower()) != ("b2" in f["about"].lower()) for f in got) and got
 
 
 def test_a_side_of_the_product_is_not_part_of_its_name():

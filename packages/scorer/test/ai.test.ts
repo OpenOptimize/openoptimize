@@ -68,8 +68,8 @@ describe('points', () => {
     expect(groups(best, on('Acme A1'), on('Acme'), on('Acme B2'))).toEqual([2, 1])
     // A name and an amount leave no word to share.
     const dry = 'how long does paint take to dry'
-    expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), on('Oil-based / alkyd paint', '6 to 24 hours.'), on('Water-based paint', '1 to 2 hours.'))).toEqual([2, 1])
-    const cured: AiFact = { text: 'Oil-based paint, full cure: 7 to 30 days.', about: 'Oil-based paint', samples: ['a', 'b'] }
+    expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), on('Oil-based paints', '6 to 24 hours.'), on('Water-based paint', '1 to 2 hours.'))).toEqual([2, 1])
+    const cured: AiFact = { text: 'Oil-based paint, full cure: 7 to 30 days.', about: 'Oil-based paint, Full cure', samples: ['a', 'b'] }
     expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), cured)).toEqual([1, 1])
   })
   it('needs one point that many answers give, or two that give the amount asked for', () => {

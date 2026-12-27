@@ -1403,11 +1403,12 @@ def _finite(text: str) -> bool:
     return any(tag in {"VBZ", "VBP", "MD", "VBD"} for _, tag, _ in _tagged(text))
 
 
-def _whole_name(thing: str, parents: tuple[str, ...]) -> str:
-    """A thing without the side of it that was added: "Acme Two" for "Acme Two, battery life"."""
-    if any(_picked(_NUMBERED_PART.sub("", p)) == thing for p in parents):
-        return thing
-    return thing.rpartition(", ")[0] or thing
+def _whole_name(thing: str) -> str:
+    """A thing without a known side of it: "Acme Two" for "Acme Two, battery life".
+    Any other heading stays, because in "Drying times, Oil-based paint" the second
+    is the thing, and nothing says which is which."""
+    name, _, side = thing.rpartition(", ")
+    return name if name and (_SIDE_OF_IT.fullmatch(side) or _PART.fullmatch(side)) else thing
 
 
 def _opens_with(said: str, thing: str) -> bool:
@@ -1514,8 +1515,7 @@ def _read(text: str) -> list[_Claim]:
             ):
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
-                # What comes after the first is a side of it: "Oil-based paint, full cure".
-                named = needed[0] if needed else ""
+                named = _whole_name(about)
                 name = ", ".join([*needed[:1], *map(_lower, needed[1:])])
             # "Storage: card slot" twice under the same heading, or under none:
             # each is for a thing no heading named.
@@ -1570,9 +1570,9 @@ def _read(text: str) -> list[_Claim]:
             if not s.endswith((".", "!")):
                 s += "."
             if thing:
-                named = _whole_name(thing, line.parents)
+                named = _whole_name(thing)
             elif not about and (heading := _thing(line.parents, shared)):
-                heading = _whole_name(heading, line.parents)
+                heading = _whole_name(heading)
                 named = heading if _opens_with(s[label.end() :] if label else s, heading) else ""
             out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark, named))
     return out

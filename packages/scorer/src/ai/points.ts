@@ -122,8 +122,9 @@ export function pointsOf(keyword: string, facts: AiFact[], answers: number): AiP
       const [lead] = all
       // Every one of them, not just the first: "Acme" is in both "Acme A1" and "Acme B2", which are not one product.
       if (!all.every((x) => sameName(mine.name, x.name))) return false
-      // "Oil-based paint: 6 to 8 hours" is its name and the amount, with no other word to share.
-      if (mine.name.size > 0 && mine.direct && lead!.direct && kind !== 'other' && !mine.stems.size && !lead!.stems.size) return true
+      // "Oil-based paint: 6 to 8 hours" is its name and the amount, with no other word to share. The names have to be the
+      // same then: a longer one can hold a stage of it, as in "Oil-based paint, full cure".
+      if (mine.name.size > 0 && mine.direct && lead!.direct && kind !== 'other' && !mine.stems.size && !lead!.stems.size) return mine.name.size === lead!.name.size
       const shared = [...mine.stems].filter((w) => lead!.stems.has(w))
       const own = shared.filter((w) => !topic.has(w)).length
       // Facts that answer an amount question are short and mostly the amount ("Men: 2.6 litres"), so one shared word is enough for them.
