@@ -7,6 +7,7 @@ import pytest
 from django.test import Client
 
 from accounts.models import Organisation, User, Workspace
+from briefs import aicheck
 from briefs.models import Brief, Draft, ShareLink
 from publicapi.models import ApiToken
 
@@ -225,6 +226,7 @@ def test_the_public_api_returns_the_facts_and_the_same_ticks(owner, offline_buil
             "sources": ["chat_gpt", "perplexity", "gemini"],
             "answers": 3,
             "ticked": False,
+            "ignored": False,
         },
         {
             "id": "fact-2",
@@ -232,6 +234,7 @@ def test_the_public_api_returns_the_facts_and_the_same_ticks(owner, offline_buil
             "sources": ["chat_gpt", "claude"],
             "answers": 2,
             "ticked": True,
+            "ignored": False,
         },
         {
             "id": "fact-3",
@@ -239,6 +242,7 @@ def test_the_public_api_returns_the_facts_and_the_same_ticks(owner, offline_buil
             "sources": ["perplexity", "ai_overview"],
             "answers": 2,
             "ticked": False,
+            "ignored": False,
         },
     ]
 
@@ -276,3 +280,79 @@ def test_the_public_api_names_the_engines_that_gave_no_usable_answer(
     _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get(email="sam@example.com"))
     got = Client().get(f"/api/v1/briefs/{brief.id}", headers={"Authorization": f"Bearer {secret}"})
     assert got.json()["unanswered_engines"] == unanswered
+
+
+def _ignore(client: Client, path: str, wanted: list[str], ignored: bool = True):
+    return send(client, "put", f"{path}/ignored", {"facts": wanted, "ignored": ignored})
+
+
+def test_ignoring_a_fact_is_saved_and_changes_nothing_the_score_reads(owner, offline_builder):  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    brief = _with_facts(brief_id)
+    path = f"/api/briefs/{brief_id}/draft/facts"
+    texts = [f["text"] for f in FACTS]
+    _tick(owner, path, texts[0])
+    before = owner.get(f"/api/briefs/{brief_id}").json()["draft"]
+    choices = aicheck.choices_of(brief.data, Draft.objects.get(brief_id=brief_id))
+
+    # In the brief's order, whatever order they came in.
+    got = _ignore(owner, path, [texts[2], texts[0]])
+    assert got.status_code == 200, got.content
+    assert got.json() == {"facts_ignored": [texts[0], texts[2]]}
+
+    after = owner.get(f"/api/briefs/{brief_id}").json()["draft"]
+    assert after.pop("facts_ignored") == [texts[0], texts[2]]
+    assert before.pop("facts_ignored") == []
+    before.pop("updated"), after.pop("updated")
+    assert after == before
+    assert aicheck.choices_of(brief.data, Draft.objects.get(brief_id=brief_id)) == choices
+
+    # A tick made later leaves what was set aside alone.
+    _tick(owner, path, texts[1])
+    assert _ignore(owner, path, [texts[0]], False).json() == {"facts_ignored": [texts[2]]}
+
+
+def test_only_a_fact_the_brief_has_can_be_ignored_and_a_rebuild_drops_the_rest(owner, offline_builder):  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    _with_facts(brief_id)
+    path = f"/api/briefs/{brief_id}/draft/facts"
+    assert _ignore(owner, path, ["Not in this brief."]).status_code == 409
+    _ignore(owner, path, [FACTS[0]["text"], FACTS[1]["text"]])
+    _with_facts(brief_id, [{**FACTS[1], "id": "fact-1"}])
+    assert owner.get(f"/api/briefs/{brief_id}").json()["draft"]["facts_ignored"] == [FACTS[1]["text"]]
+
+
+def test_an_editing_link_ignores_and_a_view_only_link_only_sees(owner, offline_builder):  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    _with_facts(brief_id)
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"can_edit": True}).json()
+    path = f"/api/shared/{link['token']}/draft/facts"
+    assert _ignore(Client(), path, [FACTS[0]["text"]]).status_code == 200
+    ShareLink.objects.update(can_edit=False)
+    assert _ignore(Client(), path, [FACTS[1]["text"]]).status_code == 403
+    seen = Client().get(f"/api/shared/{link['token']}").json()["draft"]
+    assert seen["facts_ignored"] == [FACTS[0]["text"]]
+
+
+def test_ignoring_stays_in_its_workspace(owner):
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    theirs = Brief.objects.create(
+        workspace=other, keyword="theirs", country="AU", data={"ai": {"facts": FACTS}}
+    )
+    Draft.objects.create(workspace=other, brief=theirs)
+    assert _ignore(owner, f"/api/briefs/{theirs.id}/draft/facts", [FACTS[0]["text"]]).status_code == 404
+    assert Draft.objects.get(brief=theirs).facts_ignored == []
+
+
+def test_a_copy_an_export_and_the_public_api_carry_what_was_ignored(owner, offline_builder):  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    _with_facts(brief_id)
+    _ignore(owner, f"/api/briefs/{brief_id}/draft/facts", [FACTS[1]["text"]])
+    copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {}).json()
+    assert copy["draft"]["facts_ignored"] == [FACTS[1]["text"]]
+    files, _ = _export(owner)
+    drafts = json.loads(files["drafts.json"])
+    assert [d["facts_ignored"] for d in drafts if d["brief"] == brief_id] == [[FACTS[1]["text"]]]
+    _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get(email="sam@example.com"))
+    got = Client().get(f"/api/v1/briefs/{brief_id}", headers={"Authorization": f"Bearer {secret}"}).json()
+    assert [f["ignored"] for f in got["facts"]] == [False, True, False]

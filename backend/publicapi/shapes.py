@@ -75,7 +75,11 @@ def full(brief: Brief, host: str = "") -> dict:
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),
         # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
-        "facts": facts.facts_out(brief.data, [] if draft is None else draft.facts_ticked),
+        "facts": facts.facts_out(
+            brief.data,
+            [] if draft is None else draft.facts_ticked,
+            [] if draft is None else draft.facts_ignored,
+        ),
         # Named beside the facts so a short or empty list is not read as what every engine said.
         "unanswered_engines": facts.unanswered_of(brief.data),
         "data": brief.data,

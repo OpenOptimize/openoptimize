@@ -107,7 +107,7 @@ function row(i: number): BriefRow {
   }
 }
 
-function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'check' | 'aiPages' | 'aiSplit'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
+function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
@@ -123,6 +123,7 @@ function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'check' | 'aiPage
       updated: WHEN,
       facts_ticked: kept.ticked,
       facts_missing: kept.unticked,
+      facts_ignored: kept.ignored,
       ai_check: kept.check,
     },
     also: [],
@@ -218,6 +219,8 @@ export class MockApi {
   ticked: string[] = []
   /** The facts the writer says the check got wrong. */
   unticked: string[] = []
+  /** The facts set aside. */
+  ignored: string[] = []
   /** The last AI check, and what each press of the button sent. */
   check: AiCheck | null = null
   aiPages: AiPage[] | null = null
@@ -436,6 +439,11 @@ export class MockApi {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
       return json({ done: this.done })
+    }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts/ignored`) {
+      const { facts, ignored } = request.postDataJSON() as { facts: string[]; ignored: boolean }
+      this.ignored = [...this.ignored.filter((f) => !facts.includes(f)), ...(ignored ? facts : [])]
+      return json({ facts_ignored: this.ignored })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts/choice`) {
       const { facts, choice } = request.postDataJSON() as { facts: string[]; choice: 'covered' | 'missing' | null }

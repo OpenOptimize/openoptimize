@@ -118,6 +118,9 @@ quote. What each check rests on is in
   shown at the top. Either could be wrong, so check before you change it.
 - **Change a tick** the check got wrong. Your tick is kept, even after another
   check.
+- **Ignore** a fact that is not for this draft, such as a product you do not sell.
+  It moves to **Ignored** at the bottom, where **Bring back** returns it. The
+  score does not change: an ignored fact still counts as not covered.
 - **Check again** after you edit. Until then the view says the ticks are from an
   earlier version. The other two parts update as you type.
 - **Say it in your own words.** Facts pasted from the list word for word do not
@@ -128,8 +131,8 @@ quote. What each check rests on is in
 
 The first check on a brief costs about 4 US cents and later ones about 1. It
 needs a DataForSEO login. Owners, admins and members can start a check. Guests
-and people with a share link see the result, and can change ticks if they can
-edit the draft.
+and people with a share link see the result, and can change ticks and ignore facts
+if they can edit the draft.
 
 There is no score when the draft is not in English, or when AI answers agreed
 on too few facts for a fair one.

@@ -655,6 +655,18 @@ def test_the_public_api_reads_the_score_and_never_starts_a_check(owner, brief, c
         "model",
         False,
     )
+    # Setting a fact aside marks its point and moves no number.
+    assert not any(p["ignored"] for p in got["points"])
+    aside = got["points"][0]["text"]
+    reply = send(
+        owner, "put", f"/api/briefs/{brief.id}/draft/facts/ignored", {"facts": [aside], "ignored": True}
+    )
+    assert reply.status_code == 200, reply.content
+    marked = read()
+    assert [p["text"] for p in marked["points"] if p["ignored"]] == [aside]
+    for p in marked["points"]:
+        p["ignored"] = False
+    assert marked == got
     changed = json.loads(json.dumps(DOC).replace("with flour", "with rye flour"))
     send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": changed, "revision": 1})
     assert read()["out_of_date"] is True

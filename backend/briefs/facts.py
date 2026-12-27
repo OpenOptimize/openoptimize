@@ -49,9 +49,10 @@ def ticked_of(data: dict | None, ticked) -> list[str]:
     return list(dict.fromkeys(f["text"] for f in facts_of(data) if f["text"] in held))
 
 
-def facts_out(data: dict | None, ticked) -> list[dict]:
-    """Each fact as the public API shows it: who backed it, and whether the writer ticked it."""
+def facts_out(data: dict | None, ticked, ignored=()) -> list[dict]:
+    """Each fact as the public API shows it: who backed it, and whether it was ticked or set aside."""
     marked = set(ticked_of(data, ticked))
+    aside = set(ticked_of(data, list(ignored)))
     out = []
     for fact in facts_of(data):
         samples = fact.get("samples")
@@ -63,6 +64,7 @@ def facts_out(data: dict | None, ticked) -> list[dict]:
                 "sources": [s for s in sources if isinstance(s, str)] if isinstance(sources, list) else [],
                 "answers": len(samples) if isinstance(samples, list) else 0,
                 "ticked": fact["text"] in marked,
+                "ignored": fact["text"] in aside,
             }
         )
     return out

@@ -230,6 +230,8 @@ class DraftOut(Schema):
     # beats the model's label in the AI search score. Never part of the content score.
     facts_ticked: list[str]
     facts_missing: list[str]
+    # Set aside as not for this draft. They still count as not covered.
+    facts_ignored: list[str]
     ai_check: AiCheckOut | None
     updated: datetime
     done: DoneOut | None = None
@@ -330,6 +332,16 @@ class FactChoiceIn(Schema):
 class FactsTicked(Schema):
     facts_ticked: list[str]
     facts_missing: list[str]
+
+
+class FactIgnoreIn(Schema):
+    # Every fact of one point of the score, as in a choice.
+    facts: list[str] = Field(min_length=1, max_length=200)
+    ignored: bool
+
+
+class FactsIgnored(Schema):
+    facts_ignored: list[str]
 
 
 class CheckIn(Schema):
@@ -571,6 +583,7 @@ def _draft(brief: Brief, host: str) -> dict:
         "scorer": draft.scorer,
         "facts_ticked": facts.ticked_of(brief.data, draft.facts_ticked),
         "facts_missing": facts.ticked_of(brief.data, draft.facts_missing),
+        "facts_ignored": facts.ticked_of(brief.data, draft.facts_ignored),
         "ai_check": aicheck.check_of(brief, draft),
         "updated": draft.updated,
         "done": done_out(draft),
@@ -690,6 +703,19 @@ def _save_draft(
         }
 
 
+def _lock_facts(brief: Brief, wanted: list[str], link: ShareLink | None, by: By) -> tuple[Brief, Draft]:
+    """The brief and its draft, held for a write about these facts, which the brief must still have."""
+    # Brief, link, draft: the order every write takes (docs/decisions/0038).
+    brief = _lock(brief, link, by)
+    known = {f["text"] for f in facts.facts_of(brief.data)}
+    if not known.issuperset(wanted):
+        raise HttpError(409, "That fact is not in this brief any more. Reload to get the latest.")
+    draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+    if draft is None:
+        raise HttpError(404, "Brief not found")
+    return brief, draft
+
+
 def _choose_facts(
     brief: Brief, wanted: list[str], choice: str | None, link: ShareLink | None = None, by: By = None
 ) -> dict:
@@ -700,14 +726,7 @@ def _choose_facts(
     A choice through a share link holds the link for the whole write (see `_lock`).
     """
     with transaction.atomic():
-        # Brief, link, draft: the order every write takes (docs/decisions/0038).
-        brief = _lock(brief, link, by)
-        known = {f["text"] for f in facts.facts_of(brief.data)}
-        if not known.issuperset(wanted):
-            raise HttpError(409, "That fact is not in this brief any more. Reload to get the latest.")
-        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
-        if draft is None:
-            raise HttpError(404, "Brief not found")
+        brief, draft = _lock_facts(brief, wanted, link, by)
         chosen = {f: c for f, c in aicheck.choices_of(brief.data, draft).items() if f not in wanted}
         if choice is not None:
             chosen |= dict.fromkeys(wanted, choice)
@@ -719,6 +738,19 @@ def _choose_facts(
         draft.facts_missing = facts.ticked_of(brief.data, draft.facts_missing)
         draft.save(update_fields=["facts_ticked", "facts_missing", "updated"])
         return {"facts_ticked": draft.facts_ticked, "facts_missing": draft.facts_missing}
+
+
+def _ignore_facts(
+    brief: Brief, wanted: list[str], ignored: bool, link: ShareLink | None = None, by: By = None
+) -> dict:
+    """Set the facts of one point aside, or bring them back. The choices on them and the score stay
+    as they are (decision 0090)."""
+    with transaction.atomic():
+        brief, draft = _lock_facts(brief, wanted, link, by)
+        kept = [f for f in facts.ticked_of(brief.data, draft.facts_ignored) if f not in wanted]
+        draft.facts_ignored = facts.ticked_of(brief.data, kept + wanted if ignored else kept)
+        draft.save(update_fields=["facts_ignored", "updated"])
+        return {"facts_ignored": draft.facts_ignored}
 
 
 def _set_done(
@@ -1184,6 +1216,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             brief=copy,
             facts_ticked=facts.ticked_of(source.data, source_draft.facts_ticked),
             facts_missing=facts.ticked_of(source.data, source_draft.facts_missing),
+            facts_ignored=facts.ticked_of(source.data, source_draft.facts_ignored),
             **page_properties.copied_into(source_draft, source.workspace_id, moved),
         )
         return Status(201, _full(copy, request.get_host()))
@@ -1374,6 +1407,13 @@ def choose_facts(request: HttpRequest, brief_id: UUID, payload: FactChoiceIn):
     """Say a fact is covered or missing, whatever the last check said, or take that back."""
     brief = _brief(request, brief_id, Action.WRITE)
     return _choose_facts(brief, payload.facts, payload.choice, by=(request.user.pk, Action.WRITE))
+
+
+@private.put("/briefs/{brief_id}/draft/facts/ignored", response=FactsIgnored)
+def ignore_facts(request: HttpRequest, brief_id: UUID, payload: FactIgnoreIn):
+    """Set a fact aside as not for this draft, or bring it back. The score does not change."""
+    brief = _brief(request, brief_id, Action.WRITE)
+    return _ignore_facts(brief, payload.facts, payload.ignored, by=(request.user.pk, Action.WRITE))
 
 
 def _check_out(job: Job) -> dict:
@@ -1797,6 +1837,14 @@ def choose_shared_facts(request: HttpRequest, token: str, payload: FactChoiceIn)
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     return _choose_facts(_linked_brief(link), payload.facts, payload.choice, link)
+
+
+@shared.put("/{token}/draft/facts/ignored", response=FactsIgnored)
+def ignore_shared_facts(request: HttpRequest, token: str, payload: FactIgnoreIn):
+    link = _link(request, token, "save")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _ignore_facts(_linked_brief(link), payload.facts, payload.ignored, link)
 
 
 @shared.put("/{token}/done", response=DoneState)

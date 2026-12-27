@@ -195,6 +195,10 @@ class FactOut(Schema):
         description="Whether the writer ticked it as covered in the draft. "
         "It counts in the AI search score, not in the content score."
     )
+    ignored: bool = Field(
+        description="Whether someone set it aside as not for this draft. Leave it out of what you "
+        "suggest. It still counts as not covered in the AI search score."
+    )
 
 
 class BriefOut(BriefSummary):
@@ -628,6 +632,10 @@ class AiPoint(Schema):
     )
     by: Literal["writer", "model"] | None = Field(description="Whose say the state is.")
     gain: float = Field(description="Points still to be had from it.")
+    ignored: bool = Field(
+        description="Whether someone set it aside as not for this draft. Leave it out of what you "
+        "suggest. It still counts in the score as its state says."
+    )
 
 
 class AiCheck(Schema):
@@ -680,6 +688,7 @@ def ai_score(request: HttpRequest, brief_id: UUID):
         average = scorer.ai_average(aicheck.pages_of(brief) or [], brief.workspace.ai_split())
     except scorer.ScorerError as e:
         raise HttpError(503, "The scorer could not run. Try again.") from e
+    aside = set(draft.facts_ignored)
     return {
         "brief_id": brief.id,
         **{k: result[k] for k in ("score", "why", "scorer", "weights", "checks", "warnings")},
@@ -695,6 +704,7 @@ def ai_score(request: HttpRequest, brief_id: UUID):
                 "state": p["state"],
                 "by": p["by"],
                 "gain": p["gain"],
+                "ignored": not aside.isdisjoint(p["facts"]),
             }
             for p in result["points"]
         ],

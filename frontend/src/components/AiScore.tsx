@@ -1,10 +1,10 @@
 // The AI search score in the brief panel (decision 0074): what AI answers say and the draft does not,
 // whether it answers up front, and how easy it is to read and quote. The scorer gives every number and
 // every line of advice; this shows them, and carries the writer's own ticks.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { aiAverage, type AiChoice, type AiPointResult, type AiScore, type AiWeights, type Brief, type Readiness } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
-import { factTexts, runCheck, type Checked, type Choices } from '@/lib/ai-score'
+import { factTexts, isIgnored, runCheck, type Checked, type Choices } from '@/lib/ai-score'
 import { factsOf, missingNote } from '@/lib/facts'
 import { pct, pts, shortDate } from '@/lib/format'
 import type { AiCheck, AiPage } from '@/lib/types'
@@ -13,47 +13,46 @@ import { Notice } from './Head'
 /** Saves the writer's say on the facts of one point, or takes it back, and gives back every choice the draft now has. */
 export type ChooseFacts = (facts: string[], choice: AiChoice | null) => Promise<{ facts_ticked: string[]; facts_missing: string[] }>
 
+/** Sets the facts of one point aside, or brings them back, and gives back every fact set aside. */
+export type IgnoreFacts = (facts: string[], ignored: boolean) => Promise<{ facts_ignored: string[] }>
+
 /**
- * The writer's choices. One shows at once and is sent in the order it was made, one after another, so a
- * quick change of mind cannot land the wrong way round. Only the answer to the latest is shown; one that
- * fails puts back what the server last said.
+ * What a person said about the facts, saved apart from the draft's text. A change shows at once and is
+ * sent in the order it was made, one after another, so a quick change of mind cannot land the wrong way
+ * round. Only the answer to the latest is shown; one that fails puts back what the server last said.
  */
-export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, read: (ticked: string[], missing: string[]) => Choices) {
-  const [choices, setChoices] = useState(initial)
+function useSaid<S, C>(initial: S, send: ((facts: string[], change: C) => Promise<S>) | undefined, apply: (now: S, facts: string[], change: C) => S, unsaved: string) {
+  const [said, setSaid] = useState(initial)
   const [error, setError] = useState('')
   const queue = useRef<Promise<void>>(Promise.resolve())
   const latest = useRef(0)
   const confirmed = useRef(initial)
   const waiting = useRef(0)
   const dropped = useRef(false)
-  // A tick that was not saved is still unsaved work: leaving asks first, until the person ticks again or agrees to lose it.
+  // One that was not saved is still unsaved work: leaving asks first, until the person changes another or agrees to lose it.
   const failed = useRef(false)
-  const choose = useCallback((facts: string[], choice: AiChoice | null) => {
+  const say = useCallback((facts: string[], change: C) => {
     if (!send) return
     setError('')
     failed.current = false
-    setChoices((now) => {
-      const rest = Object.fromEntries(Object.entries(now).filter(([f]) => !facts.includes(f)))
-      return choice ? { ...rest, ...Object.fromEntries(facts.map((f) => [f, choice])) } : rest
-    })
+    setSaid((now) => apply(now, facts, change))
     const n = ++latest.current
     waiting.current++
     queue.current = queue.current.then(async () => {
       if (dropped.current) return
       try {
-        const saved = await send(facts, choice)
-        confirmed.current = read(saved.facts_ticked, saved.facts_missing)
-        if (n === latest.current) setChoices(confirmed.current)
+        confirmed.current = await send(facts, change)
+        if (n === latest.current) setSaid(confirmed.current)
       } catch (err) {
-        if (n === latest.current) setChoices(confirmed.current)
+        if (n === latest.current) setSaid(confirmed.current)
         failed.current = true
-        setError(err instanceof ApiError ? err.message : 'That tick was not saved. Try again.')
+        setError(err instanceof ApiError ? err.message : unsaved)
       } finally {
         waiting.current--
       }
     })
-  }, [send, read])
-  // Ticks still being sent hold up leaving, as an unsaved draft does: sent later, they could land on
+  }, [send, apply, unsaved])
+  // Changes still being sent hold up leaving, as an unsaved draft does: sent later, they could land on
   // top of a newer one made once the brief is open again.
   const [saver] = useState(() => ({
     settle: async () => { await queue.current },
@@ -65,7 +64,34 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [saver])
-  return { choices, choose: send ? choose : undefined, error, saver }
+  return { said, say: send ? say : undefined, error, saver }
+}
+
+const withChoice = (now: Choices, facts: string[], choice: AiChoice | null): Choices => {
+  const rest = Object.fromEntries(Object.entries(now).filter(([f]) => !facts.includes(f)))
+  return choice ? { ...rest, ...Object.fromEntries(facts.map((f) => [f, choice])) } : rest
+}
+
+/** The writer's ticks and unticks. */
+export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, read: (ticked: string[], missing: string[]) => Choices) {
+  const save = useMemo(() => send && (async (facts: string[], choice: AiChoice | null) => {
+    const saved = await send(facts, choice)
+    return read(saved.facts_ticked, saved.facts_missing)
+  }), [send, read])
+  const { said, say, error, saver } = useSaid(initial, save, withChoice, 'That tick was not saved. Try again.')
+  return { choices: said, choose: say, error, saver }
+}
+
+const withIgnored = (now: string[], facts: string[], ignored: boolean) => {
+  const rest = now.filter((f) => !facts.includes(f))
+  return ignored ? [...rest, ...facts] : rest
+}
+
+/** The facts set aside as not for this draft. They never reach the scorer (decision 0090). */
+export function useIgnoredFacts(initial: string[], send: IgnoreFacts | undefined) {
+  const save = useMemo(() => send && (async (facts: string[], ignored: boolean) => (await send(facts, ignored)).facts_ignored), [send])
+  const { said, say, error, saver } = useSaid(initial, save, withIgnored, 'That was not saved. Try again.')
+  return { ignored: said, ignore: say, error, saver }
 }
 
 /** The draft's last check, and how to run another. `settle` saves the draft first and gives its revision, or null when it could not. */
@@ -128,6 +154,10 @@ export type AiControl = {
   /** Absent where the ticks can only be seen. */
   choose?: (facts: string[], choice: AiChoice | null) => void
   choiceError: string
+  /** The facts set aside as not for this draft. They still count as not covered. */
+  ignored: string[]
+  /** Absent where a fact cannot be set aside or brought back. */
+  ignore?: (facts: string[], ignored: boolean) => void
   /** The writer's choices as they stand now. The score follows a moment later. */
   choices: Choices
   /** Set where this person can rebuild the brief, so the empty state can say how. */
@@ -160,11 +190,13 @@ function ticked(p: AiPointResult, choices: Choices): boolean {
 
 const STATE: Record<AiPointResult['state'], string> = { covered: 'Covered', contradicted: 'Check this', copied: 'Pasted, so it does not count', missing: 'Not covered' }
 
-function Point({ p, control, onPress }: { p: AiPointResult; control: AiControl; onPress: (lead: string) => void }) {
-  const { choose, check, choices } = control
+type Pressed = { lead: string; on: 'point' | 'ignore' }
+
+function Point({ p, control, onPress, aside }: { p: AiPointResult; control: AiControl; onPress: (pressed: Pressed) => void; aside?: 'ignore' | 'back' }) {
+  const { choose, check, choices, ignore } = control
   const said = p.by === null ? 'Not checked' : `${STATE[p.state]}${p.by === 'writer' ? ' (your tick)' : ''}`
   return (
-    <li>
+    <li className="relative">
       <label className="flex items-start gap-2.5">
         <input
           type="checkbox"
@@ -172,16 +204,24 @@ function Point({ p, control, onPress }: { p: AiPointResult; control: AiControl; 
           data-point={p.lead}
           checked={ticked(p, choices)}
           disabled={!choose}
-          onChange={(e) => { onPress(p.lead); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices, control.score?.pasted)) }}
+          onChange={(e) => { onPress({ lead: p.lead, on: 'point' }); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices, control.score?.pasted)) }}
         />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px]">{p.lead}</span>
-          <span className="ev-part-note block">
+          <span className={`ev-part-note block ${aside && ignore ? 'pr-20' : ''}`}>
             {said} · {p.answers} {p.answers === 1 ? 'answer' : 'answers'}{p.direct ? ' · answers the question' : ''}
           </span>
         </span>
         {control.score?.score !== null && p.gain > 0 && <span className="ev-calc flex-none">{pts(p.gain)}</span>}
       </label>
+      {aside && ignore && (
+        <button
+          className="absolute right-0 bottom-0 text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          data-ignore={p.lead}
+          aria-label={`${aside === 'ignore' ? 'Ignore' : 'Bring back'}: ${p.lead}`}
+          onClick={() => { onPress({ lead: p.lead, on: 'ignore' }); ignore(p.facts, aside === 'ignore') }}
+        >{aside === 'ignore' ? 'Ignore' : 'Bring back'}</button>
+      )}
     </li>
   )
 }
@@ -202,22 +242,24 @@ function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
 
 export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; control: AiControl; tips: Readiness | null }) {
   const ai = control.score
-  // A tick moves its fact to the other list, which would leave the keyboard at the top of the page.
+  // A tick, or setting a fact aside, moves it to another list, which would leave the keyboard at the top of the page.
   const box = useRef<HTMLDivElement>(null)
-  const pressed = useRef<string | null>(null)
-  const onPress = (lead: string) => { pressed.current = lead }
+  const pressed = useRef<Pressed | null>(null)
+  const onPress = (now: Pressed) => { pressed.current = now }
   useLayoutEffect(() => {
     if (pressed.current === null || document.activeElement !== document.body) return
-    const lead = pressed.current
-    ;[...(box.current?.querySelectorAll<HTMLInputElement>('input[data-point]') ?? [])].find((i) => i.dataset.point === lead)?.focus({ preventScroll: true })
+    const { lead, on } = pressed.current
+    ;[...(box.current?.querySelectorAll<HTMLElement>(`[data-${on}]`) ?? [])].find((el) => el.dataset[on] === lead)?.focus({ preventScroll: true })
     pressed.current = null
-  }, [ai])
+  }, [ai, control.ignored])
   if (!ai) return <p className="ev-sub">Scoring…</p>
   const average = control.pages ? aiAverage(control.pages, control.weights) : null
   const scored = ai.score !== null
   const checkable = ai.why === null || ai.why === 'unchecked'
   const byGain = [...ai.points].sort((a, b) => b.gain - a.gain || b.answers - a.answers)
-  const open = byGain.filter((p) => p.state !== 'covered')
+  const uncovered = byGain.filter((p) => p.state !== 'covered')
+  const open = uncovered.filter((p) => !isIgnored(p, control.ignored))
+  const ignored = uncovered.filter((p) => isIgnored(p, control.ignored))
   const covered = byGain.filter((p) => p.state === 'covered')
   const note = missingNote(factsOf(brief).missing)
   const open_tips = tips?.checks.filter((c) => !c.pass) ?? []
@@ -280,13 +322,20 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
         <>
           <h3 className="mt-5 font-medium">What AI answers say</h3>
           <p className="ev-part-note">
-            {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept.' : 'You can see the ticks but not change them here.'}
+            {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept. Ignore one that is not for this draft.' : 'You can see the ticks but not change them here.'}
           </p>
-          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} />)}</ul>}
+          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
           {covered.length > 0 && (
             <>
               <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Covered</h4>
               <ul className="ev-parts mt-2!" aria-label="Facts covered">{covered.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} />)}</ul>
+            </>
+          )}
+          {ignored.length > 0 && (
+            <>
+              <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Ignored</h4>
+              <p className="ev-part-note">Set aside for this draft. They still count in the score as not covered.</p>
+              <ul className="ev-parts mt-2!" aria-label="Facts ignored">{ignored.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
             </>
           )}
         </>
