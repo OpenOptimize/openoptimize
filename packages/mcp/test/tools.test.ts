@@ -278,6 +278,25 @@ describe('the tools', () => {
     expect(r.structuredContent).toMatchObject({ score: 62 })
   })
 
+  it('get_ai_score lists an ignored fact apart from those still to cover', async () => {
+    const points = aiScoreOut.points.map((p) => (p.text === 'Use a slicker brush.' ? { ...p, ignored: true } : p))
+    const { call } = await connect([{ body: { ...aiScoreOut, points } }])
+    const said = text(await call('get_ai_score', { id: 'b1' }))
+    const [todo, ignored] = said.split('Ignored, so leave these out of the draft.')
+    expect(todo).toContain('- Brush weekly.')
+    expect(todo).not.toContain('Use a slicker brush.')
+    expect(ignored).toContain('- Use a slicker brush.')
+    expect(said).toContain('AI search score 62/100')
+  })
+
+  it('get_brief marks an ignored fact, and takes one from an older server as not ignored', async () => {
+    const facts = brief.facts!.map((f, i) => (i === 1 ? { ...f, ignored: true } : f))
+    const { call } = await connect([{ body: { ...brief, facts } }])
+    const r = await call('get_brief', { id: 'b1' })
+    expect(text(r).match(/ignored: not for this draft/g)).toHaveLength(1)
+    expect(r.structuredContent).toMatchObject({ facts: [{ ignored: false }, { ignored: true }] })
+  })
+
   it('get_ai_score says why there is no score', async () => {
     const { call } = await connect([{ body: { ...aiScoreOut, score: null, why: 'unchecked', parts: { ...aiScoreOut.parts, coverage: null } } }])
     expect(text(await call('get_ai_score', { id: 'b1' }))).toContain('No AI search score yet: someone has to press Check in the app')

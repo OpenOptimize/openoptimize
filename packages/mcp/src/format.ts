@@ -64,7 +64,7 @@ export type BriefDigest = {
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
   // What AI answers repeat for the keyword, and the writer's own ticks. They count in the AI search score, never in the content score.
-  facts: { text: string; engines: string[]; answers: number; ticked: boolean }[]
+  facts: { text: string; engines: string[]; answers: number; ticked: boolean; ignored: boolean }[]
   // Engines that gave no usable answer when the brief was built, so no facts are theirs.
   unanswered_engines: string[]
   // The draft's slug and page properties. Never part of the score.
@@ -92,7 +92,7 @@ export function digestBrief(b: Brief): BriefDigest {
     words_guide: b.words_guide ?? null,
     terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
     questions: b.questions ?? [],
-    facts: (b.facts ?? []).map((f) => ({ text: f.text, engines: f.sources.map(engine), answers: f.answers, ticked: f.ticked })),
+    facts: (b.facts ?? []).map((f) => ({ text: f.text, engines: f.sources.map(engine), answers: f.answers, ticked: f.ticked, ignored: f.ignored ?? false })),
     unanswered_engines: (b.unanswered_engines ?? []).map(engine),
     slug: b.slug ?? '',
     properties: b.properties ?? null,
@@ -133,7 +133,7 @@ export function formatBrief(d: BriefDigest): string {
   if (d.facts.length) {
     const ticked = d.facts.filter((f) => f.ticked).length
     out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; not part of the content score):`)
-    for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'})`)
+    for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'}${f.ignored ? '; ignored: not for this draft' : ''})`)
   } else if (d.status === 'ready') {
     // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
     const why = d.unanswered_engines.length ? '' : ' Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.'
@@ -194,10 +194,16 @@ export function formatAiScore(s: AiScoreOut): string {
     out.push('', 'Check these lines, which disagree with what AI answers say:')
     for (const w of s.warnings) out.push(`- "${w.quote}" (AI answers: ${w.fact})`)
   }
-  const todo = s.points.filter((p) => p.state !== 'covered')
+  const uncovered = s.points.filter((p) => p.state !== 'covered')
+  const todo = uncovered.filter((p) => !p.ignored)
+  const ignored = uncovered.filter((p) => p.ignored)
   if (todo.length) {
     out.push('', 'Facts still to cover, in your own words, biggest gain first:')
     for (const p of [...todo].sort((x, y) => y.gain - x.gain)) out.push(`- ${p.text} (${p.answers} ${p.answers === 1 ? 'answer' : 'answers'}${p.state === 'copied' ? '; pasted word for word, so it does not count' : ''}) +${round(p.gain)}`)
+  }
+  if (ignored.length) {
+    out.push('', 'Ignored, so leave these out of the draft. They still count in the score as not covered:')
+    for (const p of ignored) out.push(`- ${p.text}`)
   }
   const fixes = s.checks.filter((c) => c.fix)
   if (fixes.length) {

@@ -42,7 +42,8 @@ export type TermOut = {
 }
 
 // A fact at least two AI answers repeat, and whether the writer ticked it as covered. Counts in the AI search score only.
-export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean }
+// `ignored` was set aside as not for this draft; a server older than 1.7.0 does not send it.
+export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean; ignored?: boolean }
 
 export type Brief = BriefSummary & {
   also: string[]
@@ -90,7 +91,7 @@ export type AiScoreOut = {
   checked_at: string | null
   model: string | null
   out_of_date: boolean
-  points: { text: string; answers: number; answers_the_question: boolean; state: 'covered' | 'contradicted' | 'copied' | 'missing'; by: 'writer' | 'model' | null; gain: number }[]
+  points: { text: string; answers: number; answers_the_question: boolean; state: 'covered' | 'contradicted' | 'copied' | 'missing'; by: 'writer' | 'model' | null; gain: number; ignored?: boolean }[]
   checks: { id: string; name: string; found: string; fix: string; gain: number }[]
   warnings: { fact: string; quote: string }[]
   ranking_pages: { score: number; pages: number } | null

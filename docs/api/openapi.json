@@ -149,6 +149,11 @@
             "title": "Gain",
             "type": "number"
           },
+          "ignored": {
+            "description": "Whether someone set it aside as not for this draft. Leave it out of what you suggest. It still counts in the score as its state says.",
+            "title": "Ignored",
+            "type": "boolean"
+          },
           "state": {
             "description": "`copied` is a fact pasted word for word with others, which earns nothing.",
             "enum": [
@@ -171,7 +176,8 @@
           "answers_the_question",
           "state",
           "by",
-          "gain"
+          "gain",
+          "ignored"
         ],
         "title": "AiPoint",
         "type": "object"
@@ -1341,6 +1347,13 @@
               }
             ]
           },
+          "facts_ignored": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts Ignored",
+            "type": "array"
+          },
           "facts_missing": {
             "items": {
               "type": "string"
@@ -1407,6 +1420,7 @@
           "scorer",
           "facts_ticked",
           "facts_missing",
+          "facts_ignored",
           "ai_check",
           "updated"
         ],
@@ -1423,6 +1437,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "ignored": {
+            "description": "Whether someone set it aside as not for this draft. Leave it out of what you suggest. It still counts as not covered in the AI search score.",
+            "title": "Ignored",
+            "type": "boolean"
           },
           "sources": {
             "description": "The engines whose answers said it.",
@@ -1447,7 +1466,8 @@
           "text",
           "sources",
           "answers",
-          "ticked"
+          "ticked",
+          "ignored"
         ],
         "title": "FactOut",
         "type": "object"
