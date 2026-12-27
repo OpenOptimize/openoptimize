@@ -3817,6 +3817,48 @@ def test_a_fact_keeps_the_product_it_is_about():
     }
 
 
+def test_a_sentence_that_opens_with_its_products_name_is_about_it():
+    text = (
+        "**Acme Link A1**\n\n- Acme Link A1 has 360 degree pan and tilt.\n\n"
+        "**Acme Link B2**\n\n- Acme Link C3 has 4G mobile connectivity."
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Link A1 has 360 degree pan and tilt.": "Acme Link A1",
+        "Acme Link C3 has 4G mobile connectivity.": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("said", "name", "opens"),
+    [
+        ("Acme Link A1 has pan and tilt.", "Acme Link A1", True),
+        ("Acme Link B2 has pan and tilt.", "Acme Link A1", False),
+        ("Acme has pan and tilt.", "Acme A1", False),
+        ("Acme A1 and Acme B2 have pan and tilt.", "Acme A1", False),
+        ("Humidity slows the drying.", "Humidity", False),
+        ("It has pan and tilt.", "Acme A1", False),
+    ],
+)
+def test_a_sentence_opens_with_one_whole_name(said, name, opens):
+    assert answers._opens_with(said, name) is opens
+
+
+def test_a_side_of_the_product_is_not_part_of_its_name():
+    text = "\n\n".join(
+        f"## {name}\n\n### Battery life\n\n- {said}"
+        for name, said in (
+            ("Acme Two", "Excellent through a long winter."),
+            ("Acme Six", "Good for small gardens."),
+        )
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best security camera")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Acme Two, battery life: excellent through a long winter.": "Acme Two",
+        "Acme Six, battery life: good for small gardens.": "Acme Six",
+    }
+
+
 def test_remarks_on_different_products_do_not_back_each_other():
     said = "- Excellent for driveways and backyards."
     assert _product_facts(f"**Acme Two**\n{said}", f"**Bolt Five**\n{said}") == []

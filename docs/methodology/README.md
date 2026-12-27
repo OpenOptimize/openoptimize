@@ -725,7 +725,7 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 - **Facts covered** is the weight of the points covered over the weight of all points. Two facts are one
   point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
   give the amount asked for), and both or neither answer the question. Facts about products or other named things are one
-  point only when every word of one name is in the other. The name's own words are then set aside, and one shared word is
+  point only when every word of one name is in the other, for every fact in the point. The name's own words are then set aside, and one shared word is
   enough when that leaves only one. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
   decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server

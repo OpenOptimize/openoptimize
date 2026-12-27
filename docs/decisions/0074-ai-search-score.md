@@ -86,7 +86,8 @@ and "Sections" in 0039 are replaced by the scored checks.
   once per brief, with the first check anyone asks for, from up to five pages (about 3 US cents). A page whose check
   fails is left out, and with fewer than three pages no average is shown.
 - "Check this" warnings sit above the score. They are the only guard against wrong advice.
-- A brief with fewer than 8 points, or fewer than 2 that answer the question, shows its list with no score.
+- A brief with fewer than 8 points, or fewer than 2 that answer the question, shows its list with no score. (Since
+  [0091](0091-points-are-told-apart-by-product.md), 1 is enough for a question that asks for no amount.)
 - The app calls Coverage "Facts covered" (renamed 2026-12-27), because the content score has a Coverage of its own that
   counts terms. The API keeps the name `coverage`. The app calls the last part "easier to read and quote". It never promises
   quality, ranking or being cited. It says "Microsoft recommends", not "AI search engines recommend", because

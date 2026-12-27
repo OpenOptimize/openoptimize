@@ -908,6 +908,9 @@ class _Claim:
     # under a camera's name), and the remark without it.
     thing: str = ""
     remark: str = ""
+    # The name of what it is about, less any side of it, whether the text was given
+    # it or opens with it. Kept for the scorer; no two claims are matched by it.
+    named: str = ""
 
 
 @dataclass(frozen=True)
@@ -1400,6 +1403,36 @@ def _finite(text: str) -> bool:
     return any(tag in {"VBZ", "VBP", "MD", "VBD"} for _, tag, _ in _tagged(text))
 
 
+def _whole_name(thing: str, parents: tuple[str, ...]) -> str:
+    """A thing without the side of it that was added: "Acme Two" for "Acme Two, battery life"."""
+    if any(_picked(_NUMBERED_PART.sub("", p)) == thing for p in parents):
+        return thing
+    return thing.rpartition(", ")[0] or thing
+
+
+def _opens_with(said: str, thing: str) -> bool:
+    """Whether a sentence opens with this name and no other: "Acme A1 has ..." under
+    "Acme A1", but not "Acme B2 has ...", "Acme has ..." or "Acme A1 and B2 have ..."."""
+    name = {w.lower() for w in re.findall(r"\w+", thing)}
+    run: list[str] = []
+    end = 0
+    for m in re.finditer(r"\w+", said):
+        if m[0].lower() not in name and not (m[0][0].isupper() or _DIGIT.search(m[0])):
+            break
+        run.append(m[0])
+        end = m.end()
+    if (
+        not run
+        or not {w.lower() for w in run} <= name
+        or re.match(r"\s*(?:,|&|\+|/|and\b|or\b|vs\b)", said[end:])
+    ):
+        return False
+    if any(_DIGIT.search(w) for w in name - {w.lower() for w in run}):
+        return False
+    # "Humidity slows drying" under "Humidity" names no product.
+    return any(w[0].isupper() or _DIGIT.search(w) for w in run[1:]) or _tagged(said)[0][1] in {"NNP", "NNPS"}
+
+
 def _names_itself(said: str, thing: str) -> bool:
     """Whether a remark opens with the thing's own name: "Acme includes ..."."""
     first, name = (
@@ -1536,7 +1569,11 @@ def _read(text: str) -> list[_Claim]:
                 continue
             if not s.endswith((".", "!")):
                 s += "."
-            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark))
+            named = about or (_whole_name(thing, line.parents) if thing else "")
+            if not named and label is None:
+                over = _thing(line.parents, shared)
+                named = over if over and _opens_with(s, over) else ""
+            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark, named))
     return out
 
 
@@ -2880,8 +2917,8 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             # The same words read with a heading and without one: readable once is enough.
             readable[claim.text] = readable.get(claim.text, False) or _stands(claim)
             said.setdefault(claim.text, set()).add(sample["id"])
-            if claim.thing or claim.about:
-                things.setdefault(claim.text, claim.thing or claim.about)
+            if claim.named:
+                things.setdefault(claim.text, claim.named)
             entry = (sample["id"], claim.text, words)
             if best >= SAME_FACT:
                 groups[best_at].append(entry)

@@ -11,8 +11,9 @@ import { contentStems, quantities, splitSentences } from './words.ts'
 /** The points each part is worth. They add up to 100. */
 export type AiWeights = { coverage: number; opening: number; quotable: number }
 export const AI_WEIGHTS: AiWeights = { coverage: 70, opening: 20, quotable: 10 }
-/** A brief with fewer points than this, or fewer that answer the question, shows its facts with no score. */
+/** A brief with fewer points than this shows its facts with no score. */
 export const MIN_POINTS = 8
+/** So does one with fewer points that answer the question than this. */
 export const MIN_DIRECT = 2
 /** For a question that asks for no amount: there, a point answers it only because many answers give it. */
 export const MIN_DIRECT_OTHER = 1

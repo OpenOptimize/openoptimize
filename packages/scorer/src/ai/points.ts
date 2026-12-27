@@ -89,8 +89,14 @@ export function holds(kind: Exclude<Asks, 'other'>, line: string): boolean {
   }
 }
 
-/** The words and numbers of a product's name. "C660" and "C615G" are what tell two products apart, so none is left out. */
-const nameOf = (about: string | undefined) => new Set(fold(about ?? '').match(/[\p{L}\p{N}]+/gu) ?? [])
+/**
+ * The words and numbers of a product's name. "C660" and "C615G", or "One" and "Five", are what tell two products
+ * apart, so none is left out but joining words. Plain words are stemmed: "paints" and "paint" are one thing.
+ */
+function nameOf(about: string | undefined): Set<string> {
+  const words = fold(about ?? '').replace(/'/g, '').replace(/^\s*(the|this|an?)\s+/, '').match(/[\p{L}\p{N}]+/gu) ?? []
+  return new Set(words.filter((w) => !/^(the|and|or)$/.test(w)).map((w) => (/^[a-z]+$/.test(w) ? (contentStems(w)[0] ?? w) : w)))
+}
 
 /** Whether two names are one product: all of the shorter is in the longer, as "Acme S340" is in "Acme SoloCam S340". */
 function sameName(a: Set<string>, b: Set<string>): boolean {
@@ -112,8 +118,12 @@ export function pointsOf(keyword: string, facts: AiFact[], answers: number): AiP
   })
   const groups: (typeof read)[] = []
   for (const mine of read) {
-    const group = groups.find(([lead]) => {
-      if (!sameName(mine.name, lead!.name)) return false
+    const group = groups.find((all) => {
+      const [lead] = all
+      // Every one of them, not just the first: "Acme" is in both "Acme A1" and "Acme B2", which are not one product.
+      if (!all.every((x) => sameName(mine.name, x.name))) return false
+      // "Oil-based paint: 6 to 8 hours" is its name and the amount, with no other word to share.
+      if (mine.name.size > 0 && mine.direct && lead!.direct && kind !== 'other' && !mine.stems.size && !lead!.stems.size) return true
       const shared = [...mine.stems].filter((w) => lead!.stems.has(w))
       const own = shared.filter((w) => !topic.has(w)).length
       // Facts that answer an amount question are short and mostly the amount ("Men: 2.6 litres"), so one shared word is enough for them.
