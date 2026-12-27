@@ -200,6 +200,59 @@ def test_an_imported_page_keeps_its_title_as_the_only_h1(page, title):
         assert kept.text_content().casefold().count(title.casefold()) == 1
 
 
+@pytest.mark.parametrize(
+    ("name", "h1s", "title"),
+    [
+        # Which end of a <title> is the site is not known.
+        (
+            "Bread Site | How to feed a starter",
+            ["Bread Site", "How to feed a starter"],
+            "How to feed a starter",
+        ),
+        ("Sourdough - A beginner's guide", ["A beginner's guide"], "A beginner's guide"),
+        ("Bacon | Good Food", ["Bacon"], "Bacon"),
+        ("Sourdough | Sourdough", ["Sourdough"], "Sourdough"),
+        # The best match, not the first.
+        ("How to bake bread at home", ["Bread", "How to bake bread at home"], "How to bake bread at home"),
+        ("Feed a starter | The Bread Site", ["Bread Site", "Feed a starter"], "Feed a starter"),
+        ("Wedding menu ideas | Site", ["Menu", "50 weddings to try"], None),
+        ("サワードウの育て方｜パンの店", ["パンの店", "サワードウの育て方"], "サワードウの育て方"),
+        ("Cafe\u0301 guide | Site", ["Menu", "Caf\u00e9 guide"], "Caf\u00e9 guide"),
+        ("!!!", ["Privacy notice", "Menu"], None),
+        ("Something else", ["Feeding your starter"], "Feeding your starter"),
+    ],
+)
+def test_the_h1_that_names_the_page_is_the_title(name, h1s, title):
+    from engine import extract
+
+    page = "".join(f"<div><h1>{h}</h1></div>" for h in h1s)
+    doc = f"<html><head><title>{name}</title></head><body>{page}</body></html>"
+    assert extract._article_title(doc) == (title or "")
+    assert extract._article_title(f'<?xml version="1.0" encoding="UTF-8"?>{doc}') == (title or "")
+
+
+def test_a_page_of_huge_titles_is_read_quickly():
+    from engine import extract
+
+    long = "word " * 40_000
+    doc = f"<html><head><title>{long}</title></head><body>{'<h1>word</h1>' * 5_000}</body></html>"
+    started = monotonic()
+    extract._article_title(doc)
+    assert monotonic() - started < 5
+
+
+def test_an_image_in_a_repeated_title_is_kept():
+    from engine import extract
+
+    page = (
+        f'{BANNER}<article><h2>{TITLE} <img src="https://a.example/k.jpg" alt="Jar"></h2>{ARTICLE}</article>'
+    )
+    kept = html.fromstring(
+        extract.extract_draft_html(f"<html><body>{page}</body></html>", "https://a.example/")
+    )
+    assert len(kept.findall(".//img")) == 1 and kept.find(".//h2") is None
+
+
 def test_an_imported_title_never_lands_inside_a_list_or_table():
     from engine import extract
 
