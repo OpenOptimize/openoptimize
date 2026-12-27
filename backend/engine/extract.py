@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from itertools import chain, islice
 from urllib.parse import urljoin, urlsplit
 
 import trafilatura
@@ -277,6 +278,7 @@ _TITLE_PARTS = re.compile(r"\s+[|\-–—·:»]\s+|\s*｜\s*")
 _XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 # Far more than any real page has, so a broken one cannot hold the worker.
 _MOST_H1S = 40
+_MOST_LINKS = 20
 _LONGEST_TITLE = 400
 # A repeat of the title is looked for in this many blocks from the top. Further down it is a section.
 _TITLE_REPEATS = 3
@@ -308,15 +310,24 @@ def _seen_text(el: lxml_html.HtmlElement) -> str:
     return _clean(_CONTROL.sub("", "".join(parts)))
 
 
-def _links_home(el: lxml_html.HtmlElement) -> bool:
-    """Whether a link around or inside this goes to the site's home page, as a logo's does."""
-    links = [*el.iterancestors("a"), *el.iter("a")]
-    return any(
-        urlsplit(_clean(a.get("href")).split("#")[0]).path in ("", "/") for a in links if a.get("href")
-    )
+def _links_home(el: lxml_html.HtmlElement, url: str) -> bool:
+    """Whether a link around or inside this goes to the site's home page, as a logo's does.
+
+    A link to a place on the same page does not: many sites put one in every heading.
+    """
+    for a in islice(chain(el.iterancestors("a"), el.iter("a")), _MOST_LINKS):
+        try:
+            here, link = urlsplit(url), urlsplit(_clean(a.get("href")))
+        except ValueError:
+            continue
+        if link.netloc and link.netloc.removeprefix("www.") != here.netloc.removeprefix("www."):
+            continue
+        if not link.query and (link.path == "/" or (link.netloc and not link.path)):
+            return True
+    return False
 
 
-def _article_title(doc_html: str) -> str:
+def _article_title(doc_html: str, url: str) -> str:
     """The H1 that names the page's article, or "" when none clearly does.
 
     A page can have others: a logo, a menu, a cookie notice. They are told apart by how
@@ -354,7 +365,7 @@ def _article_title(doc_html: str) -> str:
         said = _same(text)
         rank = agrees(said)
         # A home page has its site's name as its title. On any other page that is the logo.
-        if not said or (rank < 3 and (said == site or _links_home(h1))):
+        if not said or (rank < 3 and (said == site or _links_home(h1, url))):
             continue
         # The end of a <title> is usually the site, and shorter than the page's own name.
         if rank == 2 and said == parts[-1] and said != parts[0] and len(said) < len("".join(parts[:-1])):
@@ -363,6 +374,9 @@ def _article_title(doc_html: str) -> str:
     if not seen:
         return ""
     best = max(seen, key=lambda one: one[:2])
+    # Two that are each a part of the <title>: a logo and the article, and nothing says which is which.
+    if best[0] == 2 and len({_same(text) for rank, _, text in seen if rank == 2}) > 1:
+        return ""
     # Nothing agrees with the page's name. One H1 alone is still its title; of several, none is clearly it.
     return best[2] if best[0] or len(seen) == 1 else ""
 
@@ -431,5 +445,5 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
     etree.strip_tags(body, _UNWRAPPED)
     if not _clean(body.text_content()):
         return None
-    _keep_title(body, _article_title(doc_html))
+    _keep_title(body, _article_title(doc_html, url))
     return lxml_html.tostring(body, encoding="unicode", method="html")

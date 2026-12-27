@@ -204,19 +204,29 @@ def test_an_imported_page_keeps_its_title_as_the_only_h1(page, title):
     ("name", "h1s", "title"),
     [
         # Which end of a <title> is the site is not known.
-        (
-            "Bread Site | How to feed a starter",
-            ["Bread Site", "How to feed a starter"],
-            "How to feed a starter",
-        ),
+        ("Bread Site | How to feed a starter", ["How to feed a starter"], "How to feed a starter"),
         ("Sourdough - A beginner's guide", ["A beginner's guide"], "A beginner's guide"),
         ("Bacon | Good Food", ["Bacon"], "Bacon"),
         ("Sourdough | Sourdough", ["Sourdough"], "Sourdough"),
+        ("Bacon | Good Food Magazine", ["Good Food Magazine", "Bacon"], None),
+        ("Good Food | Bacon and egg pie", ["Good Food", "Bacon and egg pie"], None),
+        (
+            "Good Food | Bacon pie",
+            ["<a href='https://www.a.example/'>Good Food</a>", "Bacon pie"],
+            "Bacon pie",
+        ),
+        # A link in a heading to itself is not a logo, and one no browser could read is not a crash.
+        ("Feed it | Bread", ["Feed it<a href='#feed-it'></a>", "Join our newsletter"], "Feed it"),
+        ("Feed it | Bread", ["<a href='http://[bad'>Feed it</a>"], "Feed it"),
         # The best match, not the first.
         ("How to bake bread at home", ["Bread", "How to bake bread at home"], "How to bake bread at home"),
         ("Feed a starter | The Bread Site", ["Bread Site", "Feed a starter"], "Feed a starter"),
         ("Wedding menu ideas | Site", ["Menu", "50 weddings to try"], None),
-        ("サワードウの育て方｜パンの店", ["パンの店", "サワードウの育て方"], "サワードウの育て方"),
+        (
+            "サワードウの育て方｜パンの店",
+            ["<a href='/'>パンの店</a>", "サワードウの育て方"],
+            "サワードウの育て方",
+        ),
         ("Cafe\u0301 guide | Site", ["Menu", "Caf\u00e9 guide"], "Caf\u00e9 guide"),
         ("!!!", ["Privacy notice", "Menu"], None),
         ("Something else", ["Feeding your starter"], "Feeding your starter"),
@@ -227,8 +237,10 @@ def test_the_h1_that_names_the_page_is_the_title(name, h1s, title):
 
     page = "".join(f"<div><h1>{h}</h1></div>" for h in h1s)
     doc = f"<html><head><title>{name}</title></head><body>{page}</body></html>"
-    assert extract._article_title(doc) == (title or "")
-    assert extract._article_title(f'<?xml version="1.0" encoding="UTF-8"?>{doc}') == (title or "")
+    assert extract._article_title(doc, "https://a.example/x") == (title or "")
+    assert extract._article_title(f'<?xml version="1.0" encoding="UTF-8"?>{doc}', "https://a.example/x") == (
+        title or ""
+    )
 
 
 def test_a_page_of_huge_titles_is_read_quickly():
@@ -237,7 +249,7 @@ def test_a_page_of_huge_titles_is_read_quickly():
     long = "word " * 40_000
     doc = f"<html><head><title>{long}</title></head><body>{'<h1>word</h1>' * 5_000}</body></html>"
     started = monotonic()
-    extract._article_title(doc)
+    extract._article_title(doc, "https://a.example/x")
     assert monotonic() - started < 5
 
 
