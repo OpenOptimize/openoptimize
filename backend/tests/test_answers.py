@@ -3834,7 +3834,9 @@ def test_a_sentence_that_opens_with_its_products_name_is_about_it():
     [
         ("Acme Link A1 has pan and tilt.", "Acme Link A1", True),
         ("Acme Link B2 has pan and tilt.", "Acme Link A1", False),
+        ("The Acme Link A1 has pan and tilt.", "Acme Link A1", True),
         ("Acme has pan and tilt.", "Acme A1", False),
+        ("Acme has a five year warranty.", "Acme Two", False),
         ("Acme A1 and Acme B2 have pan and tilt.", "Acme A1", False),
         ("Humidity slows the drying.", "Humidity", False),
         ("It has pan and tilt.", "Acme A1", False),
@@ -3842,6 +3844,29 @@ def test_a_sentence_that_opens_with_its_products_name_is_about_it():
 )
 def test_a_sentence_opens_with_one_whole_name(said, name, opens):
     assert answers._opens_with(said, name) is opens
+
+
+def test_a_labelled_line_can_open_with_its_products_name():
+    text = "## Acme Link A1\n\n- Drawback: Acme Link A1 has no local storage at all."
+    (got,) = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
+    assert got["about"] == "Acme Link A1"
+
+
+def test_a_stage_of_a_thing_is_not_part_of_its_name():
+    text = "\n\n".join(
+        f"## {name}\n\n- {dry}\n\n### Full cure\n\n- {cured}"
+        for name, dry, cured in (
+            ("Oil-based paint", "6 to 8 hours", "7 to 30 days"),
+            ("Water-based paint", "1 to 2 hours", "14 to 21 days"),
+        )
+    )
+    got = answers.facts([_sample("x-1", text), _sample("y-1", text)], "how long does paint take to dry")
+    assert {f["text"]: f.get("about") for f in got} == {
+        "Oil-based paint: 6 to 8 hours.": "Oil-based paint",
+        "Oil-based paint, full cure: 7 to 30 days.": "Oil-based paint",
+        "Water-based paint: 1 to 2 hours.": "Water-based paint",
+        "Water-based paint, full cure: 14 to 21 days.": "Water-based paint",
+    }
 
 
 def test_a_side_of_the_product_is_not_part_of_its_name():

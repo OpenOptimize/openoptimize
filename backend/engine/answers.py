@@ -1411,8 +1411,9 @@ def _whole_name(thing: str, parents: tuple[str, ...]) -> str:
 
 
 def _opens_with(said: str, thing: str) -> bool:
-    """Whether a sentence opens with this name and no other: "Acme A1 has ..." under
-    "Acme A1", but not "Acme B2 has ...", "Acme has ..." or "Acme A1 and B2 have ..."."""
+    """Whether a sentence opens with this whole name and no other: "The Acme A1 has ..."
+    under "Acme A1", but not "Acme B2 has ...", "Acme has ..." or "Acme A1 and B2 have ..."."""
+    said, thing = (re.sub(r"^(?:the|this)\s+", "", x, flags=re.I) for x in (said, thing))
     name = {w.lower() for w in re.findall(r"\w+", thing)}
     run: list[str] = []
     end = 0
@@ -1421,13 +1422,9 @@ def _opens_with(said: str, thing: str) -> bool:
             break
         run.append(m[0])
         end = m.end()
-    if (
-        not run
-        or not {w.lower() for w in run} <= name
-        or re.match(r"\s*(?:,|&|\+|/|and\b|or\b|vs\b)", said[end:])
-    ):
+    if not run or {w.lower() for w in run} != name:
         return False
-    if any(_DIGIT.search(w) for w in name - {w.lower() for w in run}):
+    if re.match(r"\s*(?:,|&|\+|/|and\b|or\b|vs\b)", said[end:]):
         return False
     # "Humidity slows drying" under "Humidity" names no product.
     return any(w[0].isupper() or _DIGIT.search(w) for w in run[1:]) or _tagged(said)[0][1] in {"NNP", "NNPS"}
@@ -1507,6 +1504,7 @@ def _read(text: str) -> list[_Claim]:
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False
+            named = ""
             places = under.get(label.group(1).lower() if label else "", set())
             bare = label is None and _STARTS_WITH_AMOUNT.match(s) is not None
             if (
@@ -1516,6 +1514,8 @@ def _read(text: str) -> list[_Claim]:
             ):
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
+                # What comes after the first is a side of it: "Oil-based paint, full cure".
+                named = needed[0] if needed else ""
                 name = ", ".join([*needed[:1], *map(_lower, needed[1:])])
             # "Storage: card slot" twice under the same heading, or under none:
             # each is for a thing no heading named.
@@ -1569,10 +1569,11 @@ def _read(text: str) -> list[_Claim]:
                 continue
             if not s.endswith((".", "!")):
                 s += "."
-            named = about or (_whole_name(thing, line.parents) if thing else "")
-            if not named and label is None:
-                over = _thing(line.parents, shared)
-                named = over if over and _opens_with(s, over) else ""
+            if thing:
+                named = _whole_name(thing, line.parents)
+            elif not about and (heading := _thing(line.parents, shared)):
+                heading = _whole_name(heading, line.parents)
+                named = heading if _opens_with(s[label.end() :] if label else s, heading) else ""
             out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark, named))
     return out
 

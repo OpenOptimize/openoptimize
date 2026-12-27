@@ -62,13 +62,15 @@ describe('points', () => {
     const best = 'best garden camera'
     for (const [a, b] of [['Oil-Based Paints', 'Oil-based / alkyd paint'], ['The Acme A1', 'Acme Link A1'], ["De'Longhi", 'DeLonghi'], ['Black & Decker', 'Black and Decker']] as const)
       expect(groups(best, on(a), on(b)), a).toEqual([2])
-    for (const [a, b] of [['Acme One', 'Acme Five'], ['Model S', 'Model Y'], ['Acme 3', 'Acme 4']] as const) expect(groups(best, on(a), on(b)), a).toEqual([1, 1])
+    for (const [a, b] of [['Acme One', 'Acme Five'], ['Model S', 'Model Y'], ['A Series', 'S Series'], ['Acme 3', 'Acme 4']] as const) expect(groups(best, on(a), on(b)), a).toEqual([1, 1])
     // "Acme" could be either, so it joins the first and never brings the two together.
     expect(groups(best, on('Acme'), on('Acme A1'), on('Acme B2'))).toEqual([2, 1])
     expect(groups(best, on('Acme A1'), on('Acme'), on('Acme B2'))).toEqual([2, 1])
     // A name and an amount leave no word to share.
     const dry = 'how long does paint take to dry'
     expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), on('Oil-based / alkyd paint', '6 to 24 hours.'), on('Water-based paint', '1 to 2 hours.'))).toEqual([2, 1])
+    const cured: AiFact = { text: 'Oil-based paint, full cure: 7 to 30 days.', about: 'Oil-based paint', samples: ['a', 'b'] }
+    expect(groups(dry, on('Oil-based paint', '6 to 8 hours.'), cured)).toEqual([1, 1])
   })
   it('needs one point that many answers give, or two that give the amount asked for', () => {
     const listed = GUTTERS.map((f, i) => ({ ...f, samples: f.samples.slice(0, i ? 2 : 8) }))

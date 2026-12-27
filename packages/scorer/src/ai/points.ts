@@ -94,8 +94,8 @@ export function holds(kind: Exclude<Asks, 'other'>, line: string): boolean {
  * apart, so none is left out but joining words. Plain words are stemmed: "paints" and "paint" are one thing.
  */
 function nameOf(about: string | undefined): Set<string> {
-  const words = fold(about ?? '').replace(/'/g, '').replace(/^\s*(the|this|an?)\s+/, '').match(/[\p{L}\p{N}]+/gu) ?? []
-  return new Set(words.filter((w) => !/^(the|and|or)$/.test(w)).map((w) => (/^[a-z]+$/.test(w) ? (contentStems(w)[0] ?? w) : w)))
+  const words = fold(about ?? '').replace(/'/g, '').match(/[\p{L}\p{N}]+/gu) ?? []
+  return new Set(words.filter((w) => !/^(the|this|and|or)$/.test(w)).map((w) => (/^[a-z]+$/.test(w) ? (contentStems(w)[0] ?? w) : w)))
 }
 
 /** Whether two names are one product: all of the shorter is in the longer, as "Acme S340" is in "Acme SoloCam S340". */
