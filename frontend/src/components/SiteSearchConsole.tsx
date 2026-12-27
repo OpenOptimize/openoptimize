@@ -157,7 +157,7 @@ function PropertyRow({ property: p, busy, onAutomatic }: { property: SearchPrope
       )}
       {p.partial > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
-          {days(p.partial)} came in without rare searches, so clicks and impressions are too low. The next import that covers those days reads them again, if Google still has them.
+          {days(p.partial)} came in without rare searches, so clicks and impressions are too low. Import again, going back far enough, to replace the ones Google still has.
         </p>
       )}
       {p.short > 0 && (

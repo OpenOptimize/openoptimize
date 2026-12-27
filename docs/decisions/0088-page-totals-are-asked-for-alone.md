@@ -38,8 +38,8 @@ mention countries or devices beside a page.
   has keeps the part we have, and the window counts it as one without rare searches. New days are
   read first, then these, oldest first, as Google drops those next.
 - **An answer with clearly less than we hold never replaces it.** Google can answer with nothing for a
-  moment. The day stays as it was and the next import asks again. An automatic one stops after
-  three tries, and an import someone starts always asks. Pages and searches are judged apart, so a
+  moment. The day stays as it was and the next import asks again. For a day imported the old
+  way, automatic imports stop after three tries, and an import someone starts always asks. Pages and searches are judged apart, so a
   day with fewer searches than before still gets its pages' whole figures.
 - **A whole day beats part of one.** The narrowest property still wins a page's day (0071), unless its
   copy of that day was imported the old way and a broader one has all of it. Otherwise a property that can't be read any

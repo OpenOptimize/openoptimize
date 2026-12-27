@@ -276,7 +276,7 @@ test('days that leave clicks out are said, and what becomes of them', async ({ p
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/^120 days came in without rare searches.*reads them again/)).toBeVisible()
+  await expect(dialog.getByText(/^120 days came in without rare searches.*Import again/)).toBeVisible()
   await expect(dialog.getByText(/^On 1 day the pages Google gave add up to far less than its own total/)).toBeVisible()
   await dialog.getByText('What else is imported').click()
   await expect(dialog.getByText('Pages: far below Google’s own total on 2 days')).toBeVisible()

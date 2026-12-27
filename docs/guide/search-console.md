@@ -106,8 +106,8 @@ Once it's fixed, the next automatic import fetches the days that were missed. Go
 - Each day's pages are checked against Google's own total for the day. If they come to far
   less, the window says on how many days. For web search, the next two imports ask for them again.
 - Days imported before version 1.7.0 can lack rare searches, so clicks and impressions
-  are too low. The window says how many there are. The next import that covers those days reads them
-  again. For days older than 16 months, what you have is kept as it is.
+  are too low. The window says how many there are. Press **Import**, going back far enough, and they
+  are read again. For days older than 16 months, what you have is kept as it is.
 - Google gives out up to 50,000 rows a day for each kind of search. On a bigger
   site the smallest rows are missing, and the window says on how many days. Adding a
   property for just a section in Search Console gets more of them.

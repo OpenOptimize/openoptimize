@@ -500,6 +500,26 @@ def test_a_day_that_comes_far_short_is_asked_for_a_few_times(owner, fake):
     assert fetch(owner, site)["properties"][0]["short"] == 0 and total(site) == (100, 1000)
 
 
+def test_tries_at_an_old_day_do_not_count_once_its_pages_are_asked_for_alone(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 100, 1000, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    as_before(day=D1, clicks=5, impressions=50)
+    SearchDay.objects.update(short=importing.SHORT_TRIES)
+
+    def some(body: dict) -> httpx.Response | None:
+        if body["dimensions"] != ["page"] or body["dataState"] != "final":
+            return None
+        row = {"keys": [WWW], "clicks": 20, "impressions": 200, "position": 1.0}
+        return httpx.Response(200, json={} if body["startRow"] else {"rows": [row]})
+
+    fake.on_query = some
+    assert fetch(owner, site)["properties"][0]["short"] == 1
+    assert SearchDay.objects.get().short == 1 and total(site) == (20, 200)
+
+
 def test_a_source_whose_pages_are_not_in_yet_is_partial(owner, fake):
     connect(owner, fake)
     fake.add(DOMAIN, {})

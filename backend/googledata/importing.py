@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta
 from typing import NoReturn
 
 from django.db.models import F, Q, Sum
+from django.db.models.functions import Least
 from django.utils import timezone
 
 from accounts import access
@@ -270,7 +271,7 @@ def _check_connected(workspace: Workspace, level: str) -> connections.Connection
 
 
 def _forget(job: Job) -> None:
-    for what in ("later", "days_later", "refused", "waits"):
+    for what in ("later", "days_later", "days_kept", "refused", "waits"):
         job.payload.pop(what, None)
 
 
@@ -866,6 +867,15 @@ def _write_day(
 ) -> None:
     with _holding(job) as found:
         workspace_id = job.workspace_id
+        held = SearchDay.objects.in_workspace(workspace_id).filter(property=found, day=day)
+        if held.exists() and _less(PageDay, found, day, pages):
+            # What is held stays as it was, and the next import asks again.
+            held.update(short=Least(F("short") + 1, SHORT_TRIES))
+            _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
+            job.payload["days_kept"] = [*job.payload.get("days_kept", []), day.isoformat()]
+            return
+        # Tries at a day of the old kind say nothing of one of this kind.
+        tried = held.filter(by_page=True).values_list("short", flat=True).first() or 0
         own = {"workspace_id": workspace_id, "property_id": found.id}
         texts = {_clean(r.keys[0]) for r in (*pages, *queries)}
         address_ids = _numbers(SearchAddress, found.id, workspace_id, texts, _address)
@@ -883,14 +893,6 @@ def _write_day(
                 "position": row.position,
             }
 
-        held = SearchDay.objects.in_workspace(workspace_id).filter(property=found, day=day)
-        before = held.values_list("short", flat=True).first()
-        if before is not None and _less(PageDay, found, day, pages):
-            # What is held stays as it was, and the next import asks again.
-            held.update(short=min(before + 1, SHORT_TRIES))
-            _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
-            job.payload["days_kept"] = [*job.payload.get("days_kept", []), day.isoformat()]
-            return
         # Judged apart: fewer searches are no reason to go without the pages' whole figures.
         fewer = _less(QueryDay, found, day, queries)
         # What there is of a day read again.
@@ -914,7 +916,7 @@ def _write_day(
             imported=timezone.now(),
             capped=capped,
             by_page=True,
-            short=(before or 0) + 1 if short else 0,
+            short=tried + 1 if short else 0,
         )
         _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
 
