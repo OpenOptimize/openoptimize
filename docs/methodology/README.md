@@ -676,12 +676,12 @@ never either score, and neither score reads it.
 
 | Tip | Passes when |
 | --- | --- |
-| Lists or tables | At least one list item or table. |
-| Short paragraphs | No paragraph is over 120 words. |
-| Facts, not vague claims | None of a short list of phrases, such as "cutting-edge" or "studies show" (English only). |
-| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
-| Headings in order | One H1 at most, before any subheading, and an H2 before any H3. |
-| Title and description | Both lengths are in the brief's own ranges, or the general guides when it has none. |
+| There is a list or table | At least one list item or table. |
+| Paragraphs are 120 words or fewer | No paragraph is over 120 words. |
+| There are no vague claims | None of a short list of phrases, such as "cutting-edge" or "studies show" (English only). |
+| A quarter of the subheadings are questions | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
+| The headings are in order | One H1, before any subheading, and an H2 before any H3. |
+| The SEO title and meta description are the right length | Both lengths are in the brief's own ranges, or the general guides when it has none. |
 
 Words are counted as everywhere else in the scorer. Tables and list items are
 counted from the editor document, since the blocks alone cannot always tell

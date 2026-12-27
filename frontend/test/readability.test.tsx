@@ -45,6 +45,11 @@ describe('the readability guide', () => {
     expect(renderToStaticMarkup(<ReadabilityEvidence brief={ungraded} reading={r} />)).toContain('The grade is a general goal')
   })
 
+  it('never says no sentence is long when one is', () => {
+    const none: Brief = { ...guided, reading: { ...guided.reading!, long: { min: 0, max: 0 } } }
+    expect(readingChecks({ sentences: 250, words: 2500, long: 1, average: 10, longShare: 1 / 250, grade: 5 }, none)[2]).toMatchObject({ name: 'No sentence is over 25 words', pass: false })
+  })
+
   it('gives no grade in another language', () => {
     const german: Brief = { ...guided, locale: { ...guided.locale, language: 'de' } }
     expect(readingChecks(r, german).map((c) => c.id)).toEqual(['average', 'long'])

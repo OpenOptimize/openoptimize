@@ -269,6 +269,74 @@ def _draft_address(base: str, value: str) -> str | None:
     return None
 
 
+# Characters XML does not allow, which lxml refuses to write.
+_CONTROL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+# What splits a page's name from its site's in a <title>: "How to feed a starter | Bread Site".
+_TITLE_PARTS = re.compile(r"\s+[|\-–—·:»]\s+")
+# An H1 in one of these is never the title of the page's article.
+_NOT_ARTICLE = ("footer", "nav", "aside", "dialog", "noscript", "template", "svg", "head")
+
+
+def _same(text: str) -> str:
+    """Text as compared: letters and digits only, so case, spaces and punctuation do not matter."""
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+def _seen_text(el: lxml_html.HtmlElement) -> str:
+    """An element's text as read on the page: no scripts, styles or drawings, and a space between blocks."""
+    parts: list[str] = []
+
+    def walk(node) -> None:
+        parts.append(node.text or "")
+        for child in node:
+            if isinstance(child.tag, str) and child.tag not in _UNSEEN and not _hidden(child):
+                block = child.tag in ("div", "p", "br", "section")
+                parts.append(" " if block else "")
+                walk(child)
+                parts.append(" " if block else "")
+            parts.append(child.tail or "")
+
+    walk(el)
+    return _clean(_CONTROL.sub("", "".join(parts)))
+
+
+def _article_title(doc_html: str) -> str:
+    """The H1 that names the page's article, or "" when none clearly does.
+
+    A page can have others: a logo, a menu, a cookie notice. One that agrees with the
+    page's own <title> or og:title is taken first. The site's name is never taken.
+    """
+    try:
+        tree = lxml_html.document_fromstring(doc_html)
+    except (etree.ParserError, ValueError):
+        return ""
+
+    def meta(name: str) -> str:
+        found = tree.xpath("//meta[@property=$name]/@content", name=name)
+        return _clean(found[0]) if found else ""
+
+    title_tag = _clean(tree.findtext(".//title"))
+    names = [part for part in (meta("og:title"), title_tag) if part]
+    parts = _TITLE_PARTS.split(title_tag)
+    site = {_same(meta("og:site_name"))} | ({_same(parts[-1])} if len(parts) > 1 else set())
+    # A page named only for its site, such as a home page, has its site's name as its title.
+    site -= {_same(name) for name in names[:1]}
+
+    seen: list[str] = []
+    for h1 in tree.iter("h1"):
+        around = [h1, *h1.iterancestors()]
+        if any(el.tag in _NOT_ARTICLE or el.get("role") == "dialog" or _hidden(el) for el in around):
+            continue
+        text = _seen_text(h1)
+        if _same(text) and _same(text) not in site:
+            seen.append(text)
+    for text in seen:
+        if any(_same(text) in _same(name) or _same(name) in _same(text) for name in names):
+            return text
+    # Nothing agrees with the page's name. One H1 alone is still its title; of several, none is clearly it.
+    return seen[0] if len(seen) == 1 else ""
+
+
 def _keep_title(body: lxml_html.HtmlElement, title: str) -> None:
     """Put the page's H1 at the top when the extractor left it out.
 
@@ -276,10 +344,12 @@ def _keep_title(body: lxml_html.HtmlElement, title: str) -> None:
     """
     if not title or body.find(".//h1") is not None:
         return
-    first = next((el for el in body.iter("h2", "h3", "p") if _clean(el.text_content())), None)
-    if first is not None and _clean(first.text_content()).lower() == title.lower():
-        first.tag = "h1"
-        return
+    # The extractor may have kept it as something else: a lower heading, or the first line.
+    said = [el for el in body if isinstance(el.tag, str) and _clean(el.text_content())]
+    for i, el in enumerate(said):
+        if (el.tag in ("h2", "h3", "h4", "h5", "h6") or i == 0) and _same(el.text_content()) == _same(title):
+            el.drop_tree()
+            break
     h1 = body.makeelement("h1")
     h1.text = title
     # Text set straight in the body stays after the title.
@@ -323,5 +393,5 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
     etree.strip_tags(body, _UNWRAPPED)
     if not _clean(body.text_content()):
         return None
-    _keep_title(body, _html_title(doc_html)[0])
+    _keep_title(body, _article_title(doc_html))
     return lxml_html.tostring(body, encoding="unicode", method="html")

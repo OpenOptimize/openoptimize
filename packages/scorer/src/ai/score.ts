@@ -157,14 +157,14 @@ function quotableChecks(f: Form, worth: number): AiCheckResult[] {
     ),
     check(
       'sections',
-      `Sections are ${SECTION_WORDS} words or fewer`,
+      `Most of the text is in sections of ${SECTION_WORDS} words or fewer`,
       'Search systems often split a page into pieces of about this size, so a short section stays whole.',
       f.subheadings < 2 ? 'The draft needs at least two subheadings to have sections.' : `${percent(f.inShortSections, f.words)}% of the words sit in one (aim for ${Math.round(100 * TARGETS.sections)}%).`,
       f.subheadings < 2 ? 'Break the draft up with at least two subheadings' : f.long.length ? `Split the section under ${short(f.long[0]!)}${f.long.length > 1 ? `, and ${f.long.length - 1} more` : ''}` : 'Put more of the text under subheadings',
     ),
     check(
       'sentences',
-      'Sentences make sense on their own',
+      'Most sentences make sense on their own',
       `Sentences of ${QUOTE_WORDS} words or fewer that do not open with a word such as "this" or "they". A sentence quoted alone loses what those point to.`,
       f.sentences ? `${percent(f.alone, f.sentences)}% of sentences do (aim for ${Math.round(100 * TARGETS.sentences)}%).` : 'There are no sentences yet.',
       f.leaning.length ? `Name the subject, or shorten: ${short(f.leaning[0]!)}` : 'Write some full sentences',

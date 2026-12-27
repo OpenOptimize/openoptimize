@@ -193,7 +193,10 @@ _COMPETITOR = {
     "headings": ([{"level": int, "text": str}], _OPTIONAL),
     "keyword": (str, _OPTIONAL),
     "thin": (bool, _OPTIONAL),
-    "reading": ({"sentences": _NUMBER, "average": _NUMBER, "long": _NUMBER}, _OPTIONAL),
+    "reading": (
+        {"sentences": _NUMBER, "average": _NUMBER, "long": _NUMBER, "grade": (_NUMBER, _OPTIONAL)},
+        _OPTIONAL,
+    ),
 }
 _SPAN = {"min": _NUMBER, "max": _NUMBER}
 _BRIEF = {
@@ -210,7 +213,7 @@ _BRIEF = {
     "competitors": [_COMPETITOR],
     "questions": [str],
     "also": ([str], _OPTIONAL),
-    "reading": ({"average": _SPAN, "long": _SPAN}, _OPTIONAL),
+    "reading": ({"average": _SPAN, "long": _SPAN, "grade": (_SPAN, _OPTIONAL)}, _OPTIONAL),
 }
 
 

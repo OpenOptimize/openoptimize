@@ -44,7 +44,7 @@ export function aiSummary(ai: AiScore, tips: Readiness | null, ignored: string[]
   if (ai.why === 'language') return 'English only for now'
   if (ai.why === 'no_facts') return 'No facts for this brief'
   if (ai.why === 'few_facts') return 'Too few facts to score'
-  if (ai.warnings.length) return `${ai.warnings.length} ${ai.warnings.length === 1 ? 'line disagrees' : 'lines disagree'} with AI answers`
+  if (ai.warnings.length) return `${ai.warnings.length} ${ai.warnings.length === 1 ? 'line' : 'lines'} to check`
   const open = ai.points.filter((p) => p.gain > 0 && !isIgnored(p, ignored)).length + ai.checks.filter((c) => c.fix).length + (tips?.checks.filter((c) => !c.pass).length ?? 0)
   return open ? `${open} ${open === 1 ? 'suggestion' : 'suggestions'}` : 'Nothing to change'
 }

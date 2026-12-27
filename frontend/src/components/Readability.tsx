@@ -29,7 +29,8 @@ export function readingChecks(r: Reading, brief: Guide): ReadingCheck[] {
   const check = (id: ReadingCheck['id'], yours: number, name: (max: number) => string, unit: string, found: string, fix: string, summary: string): ReadingCheck => {
     const range = brief.reading?.[id]
     const max = range?.max ?? GENERAL[id]
-    const pass = yours <= max
+    // One long sentence in hundreds rounds to 0%, which is still not none.
+    const pass = id === 'long' && max === 0 ? r.long === 0 : yours <= max
     return { id, name: name(max), found: range ? `${found} Ranking pages: ${span(range, unit)}.` : found, fix: pass ? '' : fix, pass, summary }
   }
   const [average, long, grade] = [averageOf(r), longOf(r), gradeOf(r)]

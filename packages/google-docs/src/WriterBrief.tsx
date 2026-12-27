@@ -87,7 +87,7 @@ export function WriterBrief({ doc }: { doc: TiptapNode | null | undefined }) {
   const [open, setOpen] = useState(true)
   if (!doc || !draftHasContent(doc)) return null
   return (
-    <section aria-label="Writer’s brief" className="mx-2 mt-2 flex-none rounded-[10px] border">
+    <section aria-label="Instructions" className="mx-2 mt-2 flex-none rounded-[10px] border">
       <button
         type="button"
         aria-expanded={open}
@@ -95,7 +95,7 @@ export function WriterBrief({ doc }: { doc: TiptapNode | null | undefined }) {
         className="flex h-8 w-full items-center gap-1.5 px-2.5 text-left"
       >
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        <span className="text-[12px] font-medium">Writer’s brief</span>
+        <span className="text-[12px] font-medium">Instructions</span>
         <span className="ml-auto text-[11px] text-(--muted-foreground)">Not scored</span>
       </button>
       {open && (

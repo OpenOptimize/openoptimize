@@ -152,7 +152,7 @@ describe('the AI search score', () => {
     expect(score(brief, blocks)).toEqual(score(plain, blocks))
     const c = control(brief, checked)
     const html = renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} readiness={readiness(brief, blocks)} ai={c} target={80} />)
-    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line disagrees with AI answers"`)
+    expect(html).toContain(`aria-label="AI search score: ${c.score!.score} of 100. 1 line to check"`)
     expect(renderToStaticMarkup(<BriefPanel brief={brief} result={score(brief, blocks)} target={80} />)).not.toContain('AI search score')
   })
 
@@ -168,7 +168,7 @@ describe('the AI search score', () => {
     // A share link cannot run a check, so it keeps what the last one found.
     const seen = card(brief, control(brief, checked, { stale: true, run: undefined }))
     expect(seen).not.toContain('Needs a new check')
-    expect(seen).toContain('1 line disagrees with AI answers')
+    expect(seen).toContain('1 line to check')
     const few = withAi({ facts: FACTS.slice(0, 2) })
     const html = card(few, control(few, checked, { stale: true }))
     expect(html).not.toContain('Needs a new check')

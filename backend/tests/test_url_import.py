@@ -153,29 +153,65 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
 ARTICLE = "<p>" + "Feed the starter twice a day and keep it somewhere warm. " * 40 + "</p>"
 
 
+TITLE = "How to feed a starter"
+BANNER = f"<header><h1>{TITLE}</h1></header>"
+
+
 @pytest.mark.parametrize(
-    ("page", "start"),
+    ("page", "title"),
     [
         # Above the article, where the extractor does not look.
-        (f"<header><h1>Rye &amp; wheat</h1></header><article>{ARTICLE}</article>", "Rye & wheat"),
-        (f"<article><h1>Rye starters</h1>{ARTICLE}</article>", "Rye starters"),
+        (f"{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<article><h1>{TITLE}</h1>{ARTICLE}</article>", TITLE),
+        # Other H1s on the page are not the article's title.
+        (f"<h1><a href='/'>Bread Site</a></h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<h1><a href='/'>Bread Site</a></h1><article>{ARTICLE}</article>", None),
+        (f"<h1 style='display:none'>Popup</h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<div><h1>We value your privacy</h1></div>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<noscript><h1>Enable JavaScript</h1></noscript><article>{ARTICLE}</article>", None),
+        (f"<h1><img src='/logo.png'></h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<article>{ARTICLE}</article><footer><h1>Join our newsletter</h1></footer>", None),
+        # Only the words a reader sees, with a space between lines.
+        (
+            f"<header><h1><style>.a{{}}</style><div>How to feed</div><div>a starter</div></h1></header>"
+            f"<article>{ARTICLE}</article>",
+            TITLE,
+        ),
+        # A character XML does not allow never fails the import.
+        (f"<header><h1>How to feed&#1; a starter</h1></header><article>{ARTICLE}</article>", TITLE),
+        # Said again in the article: kept once.
+        (f"{BANNER}<article><p>3 May</p><h2>How to Feed a Starter?</h2>{ARTICLE}</article>", TITLE),
         # No title on the page, so none is made up from its <title>.
         (f"<article><h2>Feeding</h2>{ARTICLE}</article>", None),
     ],
 )
-def test_an_imported_page_keeps_its_title_as_the_only_h1(page, start):
+def test_an_imported_page_keeps_its_title_as_the_only_h1(page, title):
     from engine import extract
 
     kept = html.fromstring(
         extract.extract_draft_html(
-            f"<html><head><title>Rye | A site</title></head><body>{page}</body></html>", "https://a.example/"
+            f"<html><head><title>{TITLE} | Bread Site</title></head><body>{page}</body></html>",
+            "https://a.example/",
         )
     )
-    titles = [h.text_content() for h in kept.iter("h1")]
-    assert titles == ([start] if start else [])
-    text = kept.text_content()
-    assert text.strip().startswith(start or "Feeding")
-    assert not start or text.count(start) == 1
+    assert [h.text_content() for h in kept.iter("h1")] == ([title] if title else [])
+    if title:
+        assert kept.text_content().strip().startswith(title)
+        assert kept.text_content().casefold().count(title.casefold()) == 1
+
+
+def test_an_imported_title_never_lands_inside_a_list_or_table():
+    from engine import extract
+
+    page = (
+        f"<header><h1>Rye</h1></header><article><ul><li><p>Rye</p></li><li>Wheat</li></ul>{ARTICLE}</article>"
+    )
+    kept = html.fromstring(
+        extract.extract_draft_html(f"<html><body>{page}</body></html>", "https://a.example/")
+    )
+    h1 = kept.find(".//h1")
+    assert h1.text == "Rye"
+    assert not [el.tag for el in h1.iterancestors() if el.tag in ("ul", "li", "table")]
 
 
 def test_imported_draft_uses_normal_revision_and_score_on_save(owner, blank_draft, web):

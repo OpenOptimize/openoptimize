@@ -154,7 +154,7 @@ export const aiScoreOut: AiScoreOut = {
     { ...point, text: 'Use a slicker brush.', state: 'missing', gain: 12.34 },
   ],
   checks: [
-    { id: 'answer', name: 'Answers the question', found: 'Found: "Brush weekly."', fix: '', gain: 0 },
+    { id: 'answer', name: 'The first 100 words answer the question', found: 'Found: "Brush weekly."', fix: '', gain: 0 },
     { id: 'sections', name: 'Sections are short', found: '1 long section', fix: 'Split the long section', gain: 3.33 },
   ],
   warnings: [{ fact: 'Brush weekly.', quote: 'Brush once a year.' }],

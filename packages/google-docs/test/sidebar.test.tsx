@@ -1147,7 +1147,7 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     vi.stubGlobal('fetch', () => serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } }))
     const { container } = await mountSidebar()
 
-    const section = container.querySelector('[aria-label="Writer’s brief"]')
+    const section = container.querySelector('[aria-label="Instructions"]')
     expect(section?.textContent).toContain('Home bakers starting their first loaf.')
     expect(section?.compareDocumentPosition(container.querySelector('[aria-label^="Score "]')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1179,7 +1179,7 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
       serverBrief({ ...makeResponse(), writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 } }),
     )
     const { container } = await mountSidebar()
-    expect(container.querySelector('[aria-label="Writer’s brief"]')).toBeNull()
+    expect(container.querySelector('[aria-label="Instructions"]')).toBeNull()
   })
 
   it('says which tab it scores when the Doc has several', async () => {

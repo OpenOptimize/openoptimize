@@ -590,7 +590,7 @@ README = """OpenOptimize workspace export
 workspace.json     The workspace's name and its score split.
 people.json        Everyone in the workspace: name, email and role.
 invites.json       Invites made, without their links.
-briefs.json        Every brief, as built, with its writer's brief, its folder and
+briefs.json        Every brief, as built, with its instructions, its folder and
                    its site.
 folders.json       The folders briefs are grouped in.
 tags.json          The tags briefs carry.
@@ -616,7 +616,7 @@ published-images.json     Which images are already in a website's media library.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.
-writers-briefs/    Each writer's brief as Markdown.
+writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.

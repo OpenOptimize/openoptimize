@@ -30,7 +30,9 @@ inside it.
 - **"Ignore" is called "Skip".** The API keeps `ignored`. What it does is unchanged
   ([0090](0090-ignoring-a-fact-keeps-the-score.md)): a skipped fact still counts.
 - **An imported page's H1 is put back at the top** when the extractor leaves it out.
-  With no H1 on the page none is made up: `<title>` often carries the site's name.
+  A page can have several, so one that agrees with the page's `<title>` or `og:title` is
+  taken first, and a logo, menu, hidden or footer H1 is not. When none is clearly the
+  title, none is added: a wrong title is worse than a tip that one is missing.
 
 ## Consequences
 
