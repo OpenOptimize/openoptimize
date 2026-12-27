@@ -14,9 +14,6 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Ignore an AI fact that is not for the draft.** It moves to an **Ignored** list at the bottom of the AI
-  search score and can be brought back. The score does not change: it still counts as not covered. The API
-  gives each fact's `ignored`. See decision 0090.
 - **AI search score.** A second score out of 100 beside the content score in the brief panel:
   70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
   being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
@@ -25,6 +22,9 @@ A brief keeps the builder version it was built with until you rebuild it.
   DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
   **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
   kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0084.
+- **Ignore an AI fact that is not for the draft.** It moves to an **Ignored** list at the bottom of the AI
+  search score and can be brought back. The score does not change: it still counts as not covered. The API
+  gives each fact's `ignored`. See decision 0090.
 - Scorer 0.7.0 adds the AI search score. Content scores do not change.
 - **A new layout for the brief panel.** Target keywords are always listed, above the terms.
   With Google's language data the terms have **All**, **NLP** and **Other** tabs, and **To do

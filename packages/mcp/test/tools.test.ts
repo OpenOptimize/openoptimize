@@ -291,10 +291,12 @@ describe('the tools', () => {
 
   it('get_brief marks an ignored fact, and takes one from an older server as not ignored', async () => {
     const facts = brief.facts!.map((f, i) => (i === 1 ? { ...f, ignored: true } : f))
-    const { call } = await connect([{ body: { ...brief, facts } }])
+    const { call } = await connect([{ body: { ...brief, facts } }, { body: { ...brief, facts: facts.map((f) => ({ ...f, ticked: true })) } }])
     const r = await call('get_brief', { id: 'b1' })
     expect(text(r).match(/ignored: not for this draft/g)).toHaveLength(1)
     expect(r.structuredContent).toMatchObject({ facts: [{ ignored: false }, { ignored: true }] })
+    // Covered anyway, so nothing asks an agent to take it out.
+    expect(text(await call('get_brief', { id: 'b1' }))).not.toContain('not for this draft')
   })
 
   it('get_ai_score says why there is no score', async () => {

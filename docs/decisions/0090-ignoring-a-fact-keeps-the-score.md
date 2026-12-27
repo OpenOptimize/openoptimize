@@ -26,7 +26,7 @@ considered.
   the covered ones.
 - **The scorer never sees it**, so no version changes.
 - The public API gives `ignored` on each fact and each point of the AI search
-  score, and the MCP tools list ignored facts apart, so an AI agent leaves them out.
+  score, and the MCP tools mark them or list them apart, so an AI agent leaves them out.
 - A line of the draft that disagrees with an ignored fact is still shown to
   check, because the line is in the draft either way.
 

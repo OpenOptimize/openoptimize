@@ -133,7 +133,7 @@ export function formatBrief(d: BriefDigest): string {
   if (d.facts.length) {
     const ticked = d.facts.filter((f) => f.ticked).length
     out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; not part of the content score):`)
-    for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'}${f.ignored ? '; ignored: not for this draft' : ''})`)
+    for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'}${f.ignored && !f.ticked ? '; ignored: not for this draft' : ''})`)
   } else if (d.status === 'ready') {
     // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
     const why = d.unanswered_engines.length ? '' : ' Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.'
