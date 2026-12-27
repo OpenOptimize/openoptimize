@@ -129,6 +129,8 @@ class Property(WorkspaceOwned):
     # it hasn't got. And when anyone first did.
     since = models.DateField(null=True, blank=True)
     first_asked_at = models.DateTimeField(null=True, blank=True)
+    # The furthest back an import that finished has looked. `since` moves as soon as someone asks.
+    looked_since = models.DateField(null=True, blank=True)
     # Whether the import under way is an automatic one, or somebody's.
     by_itself = models.BooleanField(default=False)
     # The import now under way. Stopping clears it, so a job for an older one ends unheard.

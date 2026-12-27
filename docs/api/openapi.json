@@ -1018,6 +1018,103 @@
         "title": "BudgetStandingOut",
         "type": "object"
       },
+      "ChangeOut": {
+        "properties": {
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Below zero is better: nearer the top.",
+            "title": "Position"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "position"
+        ],
+        "title": "ChangeOut",
+        "type": "object"
+      },
+      "ComparedOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiguresOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position",
+          "previous",
+          "change"
+        ],
+        "title": "ComparedOut",
+        "type": "object"
+      },
       "ConflictOut": {
         "properties": {
           "choices": {
@@ -1202,6 +1299,86 @@
           "cached"
         ],
         "title": "CostOut",
+        "type": "object"
+      },
+      "DataOut": {
+        "properties": {
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PropertyRow"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRow"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "properties",
+          "sources"
+        ],
+        "title": "DataOut",
+        "type": "object"
+      },
+      "DaysOut": {
+        "properties": {
+          "cut_short": {
+            "description": "Days Google gave less than all of.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Cut Short",
+            "type": "array"
+          },
+          "held": {
+            "description": "How many of the days asked for have this split.",
+            "title": "Held",
+            "type": "integer"
+          },
+          "last_final": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Final"
+          },
+          "missing": {
+            "description": "Days there are figures for that lack some or all of it here.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "still_changing": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Still Changing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "held",
+          "missing",
+          "cut_short",
+          "last_final",
+          "still_changing"
+        ],
+        "title": "DaysOut",
         "type": "object"
       },
       "DoneIn": {
@@ -1566,6 +1743,98 @@
         "title": "FeaturedOut",
         "type": "object"
       },
+      "FiguresOut": {
+        "properties": {
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position"
+        ],
+        "title": "FiguresOut",
+        "type": "object"
+      },
+      "FilterIn": {
+        "properties": {
+          "dimension": {
+            "enum": [
+              "page",
+              "query",
+              "country",
+              "device",
+              "appearance",
+              "brand"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "operator": {
+            "default": "equals",
+            "description": "`matches` takes a regular expression. Only `equals` minds capitals.",
+            "enum": [
+              "equals",
+              "not_equals",
+              "contains",
+              "not_contains",
+              "starts_with",
+              "not_starts_with",
+              "matches",
+              "not_matches"
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "values": {
+            "description": "Any one of these, or with a `not_` operator, none of them. Countries are three letters (`aus`), devices `mobile`, `desktop` or `tablet`, brand `branded` or `non_branded`.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dimension",
+          "values"
+        ],
+        "title": "FilterIn",
+        "type": "object"
+      },
       "GroupOut": {
         "properties": {
           "id": {
@@ -1631,6 +1900,59 @@
           "pages"
         ],
         "title": "KindsOut",
+        "type": "object"
+      },
+      "LimitIn": {
+        "properties": {
+          "at_least": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Least"
+          },
+          "at_most": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Most"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "enum": [
+                  "clicks",
+                  "impressions",
+                  "ctr",
+                  "position"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "clicks_change",
+                  "impressions_change",
+                  "position_change"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Metric"
+          }
+        },
+        "required": [
+          "metric"
+        ],
+        "title": "LimitIn",
         "type": "object"
       },
       "MarketOut": {
@@ -1724,6 +2046,46 @@
           "urls"
         ],
         "title": "PagesIn",
+        "type": "object"
+      },
+      "PeriodIn": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PeriodIn",
+        "type": "object"
+      },
+      "PeriodOut": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "PeriodOut",
         "type": "object"
       },
       "PostOut": {
@@ -1824,6 +2186,51 @@
           "featured"
         ],
         "title": "PropertiesOut",
+        "type": "object"
+      },
+      "PropertyRow": {
+        "properties": {
+          "counts_as_site": {
+            "description": "Whether it covers exactly what the site does, so its own totals can be the site's.",
+            "title": "Counts As Site",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "site_url": {
+            "description": "As Search Console names it. `sc-domain:` is a whole domain.",
+            "title": "Site Url",
+            "type": "string"
+          },
+          "status": {
+            "description": "Where its import stands: `done`, or what it is doing.",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site_url",
+          "status",
+          "imported_at",
+          "counts_as_site"
+        ],
+        "title": "PropertyRow",
         "type": "object"
       },
       "PublicationOut": {
@@ -2093,6 +2500,301 @@
         "title": "PublicationWithAttempts",
         "type": "object"
       },
+      "QueryIn": {
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/PeriodIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when left out, but for days, weeks, months and hours in order.",
+            "title": "Descending"
+          },
+          "dimensions": {
+            "default": [],
+            "description": "What to split by. With none, only `matched` is given.",
+            "items": {
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "hour",
+                "page",
+                "query",
+                "country",
+                "device",
+                "appearance",
+                "brand"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest final day when left out.",
+            "title": "End"
+          },
+          "filters": {
+            "default": [],
+            "description": "A row has to pass them all.",
+            "items": {
+              "$ref": "#/components/schemas/FilterIn"
+            },
+            "maxItems": 20,
+            "title": "Filters",
+            "type": "array"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 5000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "limits": {
+            "default": [],
+            "description": "Only rows with figures between these.",
+            "items": {
+              "$ref": "#/components/schemas/LimitIn"
+            },
+            "maxItems": 10,
+            "title": "Limits",
+            "type": "array"
+          },
+          "newest": {
+            "default": false,
+            "description": "The days after the last final one, which Google is still counting: by day and page.",
+            "title": "Newest",
+            "type": "boolean"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "property_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ask for one of the site's properties whole, instead of the site.",
+            "title": "Property Id"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "clicks",
+                  "impressions",
+                  "ctr",
+                  "position"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "clicks_change",
+                  "impressions_change",
+                  "position_change"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "hour",
+                  "page",
+                  "query",
+                  "country",
+                  "device",
+                  "appearance",
+                  "brand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most clicks first when left out, or oldest first by day.",
+            "title": "Sort"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              }
+            ],
+            "default": "web",
+            "description": "Which kind of search. Those ending `-ai` are part of the others."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "QueryIn",
+        "type": "object"
+      },
+      "QueryOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted": {
+            "description": "How impressions are counted. Never compare one with the other.",
+            "enum": [
+              "property",
+              "page"
+            ],
+            "title": "Counted",
+            "type": "string"
+          },
+          "days": {
+            "$ref": "#/components/schemas/DaysOut"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "final": {
+            "description": "False for `newest`: these can still change.",
+            "title": "Final",
+            "type": "boolean"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparedOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every row that matches added up, not only those given. Null by appearance."
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "partial": {
+            "description": "Whether these can fall short of everything the site had: rare searches or days left out.",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "whole": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WholeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The total for the same days, with no split or filter."
+          }
+        },
+        "required": [
+          "source",
+          "start",
+          "end",
+          "compared_with",
+          "final",
+          "counted",
+          "partial",
+          "days",
+          "whole",
+          "matched",
+          "total_rows",
+          "rows",
+          "notes"
+        ],
+        "title": "QueryOut",
+        "type": "object"
+      },
       "ResolvedImage": {
         "properties": {
           "alt": {
@@ -2122,6 +2824,184 @@
           "alt"
         ],
         "title": "ResolvedImage",
+        "type": "object"
+      },
+      "RowOut": {
+        "properties": {
+          "appearance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appearance"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "hour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its first day.",
+            "title": "Month"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiguresOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "week": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its Monday.",
+            "title": "Week"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position",
+          "previous",
+          "change"
+        ],
+        "title": "RowOut",
         "type": "object"
       },
       "SavedOut": {
@@ -2380,6 +3260,156 @@
         "title": "SendIn",
         "type": "object"
       },
+      "SiteRow": {
+        "properties": {
+          "home": {
+            "description": "The address of its home page.",
+            "title": "Home",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "search_console": {
+            "description": "Whether it has a Search Console property to ask about.",
+            "title": "Search Console",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "home",
+          "is_default",
+          "search_console"
+        ],
+        "title": "SiteRow",
+        "type": "object"
+      },
+      "Source": {
+        "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
+        "enum": [
+          "web",
+          "web-ai",
+          "multimodal",
+          "multimodal-ai",
+          "image",
+          "video",
+          "news",
+          "discover",
+          "discover-ai",
+          "google-news"
+        ],
+        "title": "Source",
+        "type": "string"
+      },
+      "SourceRow": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "description": "The newest final day.",
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitRow"
+            },
+            "title": "Splits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "name",
+          "first",
+          "last",
+          "days",
+          "splits"
+        ],
+        "title": "SourceRow",
+        "type": "object"
+      },
+      "SplitRow": {
+        "properties": {
+          "by_page": {
+            "description": "Whether it is counted by page. If not, by property.",
+            "title": "By Page",
+            "type": "boolean"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dimensions": {
+            "description": "What it is split by, besides the day. Empty for totals.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          }
+        },
+        "required": [
+          "dimensions",
+          "by_page",
+          "days",
+          "first",
+          "last"
+        ],
+        "title": "SplitRow",
+        "type": "object"
+      },
       "TermIn": {
         "properties": {
           "id": {
@@ -2534,6 +3564,87 @@
         "title": "WeightsOut",
         "type": "object"
       },
+      "WholeOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "counted": {
+            "enum": [
+              "property",
+              "page"
+            ],
+            "title": "Counted",
+            "type": "string"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "Whether days or pages are missing from the total too.",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiguresOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position",
+          "previous",
+          "change",
+          "counted",
+          "partial"
+        ],
+        "title": "WholeOut",
+        "type": "object"
+      },
       "WorkspaceOut": {
         "properties": {
           "id": {
@@ -2562,7 +3673,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them, score drafts against them and send drafts to WordPress. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress and query the Search Console figures of your sites. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -3309,6 +4420,116 @@
           }
         ],
         "summary": "Read a publication and its attempts"
+      }
+    },
+    "/api/v1/sites": {
+      "get": {
+        "operationId": "publicapi_searchdata_list_sites",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SiteRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the workspace's sites"
+      }
+    },
+    "/api/v1/sites/{site_id}/search-console": {
+      "get": {
+        "description": "Its properties, and for each kind of search the days and splits there are to query.",
+        "operationId": "publicapi_searchdata_search_console",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "What Search Console data a site has"
+      }
+    },
+    "/api/v1/sites/{site_id}/search-console/query": {
+      "post": {
+        "description": "Clicks, impressions, click rate and average position, split and filtered as you like, and\ncompared with another period. It only reads what has been imported, so it never calls Google.\n\nA split leaves out searches Google won't name, so it adds up to less than the total: `partial`\nsays so and `whole` gives the total. Read `notes` before using the figures.",
+        "operationId": "publicapi_searchdata_ask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Query a site's Search Console figures"
       }
     },
     "/api/v1/tags": {

@@ -199,6 +199,58 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
+export type SiteSummary = { id: string; name: string; home: string; is_default: boolean; search_console: boolean }
+
+/** What is stored of Search Console for a site: each kind of search, and the splits there are of it. */
+export type SearchSources = {
+  properties: { id: string; site_url: string; status: string; imported_at: string | null; counts_as_site: boolean }[]
+  sources: {
+    source: string
+    name: string
+    first: string
+    last: string
+    days: number
+    splits: { dimensions: string[]; by_page: boolean; days: number; first: string | null; last: string | null }[]
+  }[]
+}
+
+export type SearchQuestion = {
+  source?: string
+  start?: string
+  end?: string
+  compare?: 'previous' | 'last_year' | { start: string; end: string }
+  dimensions?: string[]
+  filters?: { dimension: string; operator?: string; values: string[] }[]
+  limits?: { metric: string; at_least?: number; at_most?: number }[]
+  sort?: string
+  descending?: boolean
+  limit?: number
+  offset?: number
+  property_id?: string
+  newest?: boolean
+}
+
+type SearchCounts = { clicks: number; impressions: number; ctr: number | null; position: number | null }
+export type SearchFigures = SearchCounts & { previous: SearchCounts | null; change: { clicks: number; impressions: number; position: number | null } | null }
+export type SearchRow = SearchFigures & Partial<Record<'day' | 'week' | 'month' | 'hour' | 'page' | 'query' | 'country' | 'device' | 'appearance' | 'brand', string>>
+
+/** `partial` means the rows can add up to less than `whole`, the total. `notes` say why in words. */
+export type SearchAnswer = {
+  source: string
+  start: string
+  end: string
+  compared_with: { start: string; end: string } | null
+  final: boolean
+  counted: 'property' | 'page'
+  partial: boolean
+  days: { held: number; missing: string[]; cut_short: string[]; last_final: string | null; still_changing: string[] }
+  whole: (SearchFigures & { counted: 'property' | 'page'; partial: boolean }) | null
+  matched: SearchFigures | null
+  total_rows: number
+  rows: SearchRow[]
+  notes: string[]
+}
+
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
   readonly status: number
@@ -251,6 +303,19 @@ function checkedBaseUrl(value: string): string {
     throw new Error('OPENOPTIMIZE_URL must use HTTPS, except on localhost.')
   }
   return normaliseBaseUrl(url.href)
+}
+
+/** The server's own message. One about the request's fields comes as a list, each with where it is. */
+function detailOf(body: unknown): string {
+  if (!body || typeof body !== 'object' || !('detail' in body)) return ''
+  if (typeof body.detail === 'string') return body.detail
+  if (!Array.isArray(body.detail)) return ''
+  return body.detail
+    .map((e: { loc?: unknown[]; msg?: unknown }) => {
+      const at = (e.loc ?? []).filter((part) => part !== 'body' && part !== 'payload').join('.')
+      return at ? `${at}: ${String(e.msg)}` : String(e.msg)
+    })
+    .join('; ')
 }
 
 export class OpenOptimizeApi {
@@ -318,6 +383,18 @@ export class OpenOptimizeApi {
     return this.#request('GET', `/publications/${encodeURIComponent(id)}`)
   }
 
+  listSites(): Promise<SiteSummary[]> {
+    return this.#request('GET', '/sites')
+  }
+
+  searchConsoleData(siteId: string): Promise<SearchSources> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/search-console`)
+  }
+
+  querySearchConsole(siteId: string, question: SearchQuestion): Promise<SearchAnswer> {
+    return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/search-console/query`, question)
+  }
+
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${this.#token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -344,11 +421,7 @@ export class OpenOptimizeApi {
       }
     }
     if (!res.ok) {
-      const detail =
-        parsed && typeof parsed === 'object' && 'detail' in parsed && typeof parsed.detail === 'string'
-          ? parsed.detail
-          : res.statusText || 'The request failed.'
-      throw new ApiError(res.status, detail)
+      throw new ApiError(res.status, detailOf(parsed) || res.statusText || 'The request failed.')
     }
     return parsed as T
   }

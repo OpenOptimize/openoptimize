@@ -15,7 +15,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.db.models import Exists, Max, Min, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, Max, Min, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from sites.models import SiteScope
@@ -37,13 +37,14 @@ from .models import (
     QueryDeviceDay,
     SearchAddress,
     SearchDay,
+    SearchGap,
     SearchPart,
     Source,
     SourceFigures,
     SourcePageDay,
     SourceQueryDay,
 )
-from .properties import STALE, domain_of, in_use, narrowness, of_site
+from .properties import GOOGLE_ZONE, STALE, covers, domain_of, in_use, narrowness, of_site
 
 
 def _within(scope: SiteScope, at: str) -> Q:
@@ -253,66 +254,105 @@ class SiteFigures:
     # Whether the rows can add up to less than the site's total: a split without rare searches, or
     # days whose pages aren't all there. A screen that shows them says so.
     partial: bool
+    # Whose own they are, when counted by property.
+    property_id: UUID | None = None
 
 
-# Of each split: the property's own table, and the table by page to fall back to.
-_OWN: dict[By, tuple[type[SourceFigures], type[SourceFigures]]] = {
-    By.NOTHING: (PropertyTotal, SourcePageDay),
-    By.COUNTRY_DEVICE: (PropertyDay, PageDeviceDay),
-    By.QUERY_COUNTRY: (OwnQueryDay, SourceQueryDay),
-    By.QUERY_DEVICE: (OwnQueryDeviceDay, QueryDeviceDay),
+# Of each split: the property's own kind, and the kind by page to fall back to.
+_KINDS: dict[By, tuple[Kind, Kind]] = {
+    By.NOTHING: (Kind.TOTAL, Kind.PAGE_TOTAL),
+    By.COUNTRY_DEVICE: (Kind.PROPERTY, Kind.PAGE),
+    By.QUERY_COUNTRY: (Kind.OWN_QUERY, Kind.QUERY),
+    By.QUERY_DEVICE: (Kind.OWN_QUERY_DEVICE, Kind.QUERY_DEVICE),
 }
 # Web search by page, and by search and country, is kept apart, and is what everything else shows.
-_WEB = {By.NOTHING: PageDay, By.QUERY_COUNTRY: QueryDay}
+_WEB = {Kind.PAGE_TOTAL: PageDay, Kind.QUERY: QueryDay}
+# The rest leave out rare searches, or what Google couldn't put on either side.
+WHOLE = (Kind.TOTAL, Kind.PROPERTY, Kind.HOUR)
+# From one day to another, both included.
+Period = tuple[date, date]
+
+
+def table(source: Source, kind: Kind) -> type[PageDay] | type[QueryDay] | type[SourceFigures]:
+    if source == Source.WEB and kind in _WEB:
+        return _WEB[kind]
+    return PropertyTotal if kind == Kind.TOTAL else kinds.TABLES[kind][0]
+
+
+def _in(periods: list[Period]) -> Q:
+    found = Q(pk__in=[])
+    for first, last in periods:
+        found |= Q(day__gte=first, day__lte=last)
+    return found
 
 
 def site_figures(workspace, site_id, source: Source, by: By, first: date, last: date) -> SiteFigures:
     """The site's figures between two days, all counted in one way. The property's own when one
     of its properties covers exactly what the site does and has every day, or else by page.
-    Totals of two properties are never added up: they can overlap, and don't say where.
+    Totals of two properties are never added up: they can overlap, and don't say where."""
+    own, paged = _KINDS[by]
+    found = kind_figures(workspace, site_id, source, own, paged, [(first, last)])
+    assert found is not None
+    return found
 
-    There is no such choice for search appearance, which is only had by page (`source_days`)."""
-    own, paged = _OWN[by]
+
+def own_figures(
+    workspace, property_id: UUID, source: Source, kind: Kind, periods: list[Period]
+) -> SiteFigures:
+    """One property's own figures of a kind (`property_totals`)."""
+    rows = property_totals(table(source, kind), workspace, property_id, source).filter(_in(periods))
+    return SiteFigures(Counted.PROPERTY, rows, kind not in WHOLE, property_id)
+
+
+def kind_figures(
+    workspace, site_id, source: Source, own: Kind | None, paged: Kind | None, periods: list[Period]
+) -> SiteFigures | None:
+    """The site's figures of one kind in some periods, all counted in one way so they compare: `own`
+    as `site_figures` says, or else `paged`. None when neither can be had."""
     properties = of_site(workspace, site_id)
     scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
-    within = {"day__gte": first, "day__lte": last}
-
-    def by_page(model: type[PageDay] | type[QueryDay] | type[SourceFigures]) -> QuerySet:
+    within = _in(periods)
+    by_page = None
+    if paged is not None:
+        model = table(source, paged)
         named = None if model in (PageDay, QueryDay) else source
-        return _of(model, workspace, properties, source=named).filter(in_scopes(scopes), **within)
-
-    rows = by_page(_WEB[by] if source == Source.WEB and by in _WEB else paged)
-    partial = by != By.NOTHING or _lacking(workspace, properties, source, within)
+        rows = _of(model, workspace, properties, source=named).filter(in_scopes(scopes) & within)
+        partial = paged != Kind.PAGE_TOTAL or _lacking(workspace, properties, source, within)
+        by_page = SiteFigures(Counted.PAGE, rows, partial)
     likely = [p for p in properties if _same_folder(p.site_url, scopes)]
-    if not likely:
-        return SiteFigures(Counted.PAGE, rows, partial)
-    kind = next((k for k, (table, _split) in kinds.TABLES.items() if table is own), Kind.TOTAL)
-    stored = {"property_id__in": [p.id for p in properties], **within}
-    parts = SearchPart.objects.in_workspace(workspace).filter(source=source, **stored)
+    if own is None or not likely:
+        return by_page
+    ids = [p.id for p in properties]
+    parts = SearchPart.objects.in_workspace(workspace).filter(within, source=source, property_id__in=ids)
     # Which days each has, read before anything else is: what an import adds meanwhile then only
     # ever leads to counting by page.
     held: dict[UUID, tuple[set[date], set[date]]] = {
         p.id: tuple(
-            set(parts.filter(property=p, kind=k).values_list("day", flat=True)) for k in (Kind.TOTAL, kind)
+            set(parts.filter(property=p, kind=k).values_list("day", flat=True)) for k in (Kind.TOTAL, own)
         )
         for p in likely
     }
     # Every stored row of this source that names a page, whichever property has it. What is counted
     # leaves out what a narrower property holds, and Google can cut that short or refuse it.
-    named_by = [table for table, _split in kinds.TABLES.values() if hasattr(table, "address")]
-    seen = [m.objects.in_workspace(workspace).filter(source=source, **stored) for m in named_by]
+    stored = within & Q(property_id__in=ids)
+    seen = [rows.filter(stored) for rows in _naming_pages(workspace, source)]
     known = set(parts.values_list("day", flat=True).distinct())
     if source == Source.WEB:
-        seen += [m.objects.in_workspace(workspace).filter(**stored) for m in (PageDay, QueryDay)]
-        known |= set(
-            SearchDay.objects.in_workspace(workspace)
-            .filter(**stored)
-            .values_list("day", flat=True)
-            .distinct()
-        )
+        days = SearchDay.objects.in_workspace(workspace).filter(stored)
+        known |= set(days.values_list("day", flat=True).distinct())
+    # Google has some kinds for fewer days, and a day without one is then no reason against it.
+    could = None
+    if own in kinds.BRAND:
+        could = {day for day in known if day >= kinds.BRAND_SINCE}
+    elif own in kinds.HOURS:
+        could = set(parts.filter(kind__in=kinds.HOURS).values_list("day", flat=True))
+    if could is not None:
+        known &= could
     here = in_scopes(scopes)
     for prop in likely:
         listed, have = held[prop.id]
+        if could is not None:
+            listed = listed & could
         if not listed or not listed <= have:
             continue
         # A day it hasn't is only one the site had nothing on if no other property has any of it.
@@ -328,12 +368,218 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
             .values_list("id", flat=True)
         )
         if not outside or not any(found.filter(address__in=outside).exists() for found in seen):
-            named = property_totals(own, workspace, prop.id, source)
-            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have), hasattr(own, "query"))
-    return SiteFigures(Counted.PAGE, rows, partial)
+            found = own_figures(workspace, prop.id, source, own, periods)
+            return SiteFigures(found.counted, found.rows.filter(day__in=have), found.partial, prop.id)
+    return by_page
 
 
-def _lacking(workspace, properties: list[Property], source: Source, within: dict) -> bool:
+def exact(workspace, site_id, properties: list[Property]) -> set[UUID]:
+    """Those that cover exactly what the site does, so that their own figures can be its own."""
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    return {p.id for p in properties if _same_folder(p.site_url, scopes)}
+
+
+def days_of(workspace, properties: list[Property], source: Source) -> dict[UUID, set[date]]:
+    """The final days each of the properties has figures for, whichever kinds of them are in."""
+    found: dict[UUID, set[date]] = {p.id: set() for p in properties}
+    parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties, source=source)
+    rows = list(parts.filter(kind=Kind.TOTAL).values_list("property_id", "day"))
+    if source == Source.WEB:
+        days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+        rows += days.values_list("property_id", "day")
+    for property_id, day in rows:
+        found[property_id].add(day)
+    return found
+
+
+# Google has made a day final by this many days later: two or three, and now and then more.
+SETTLED = 5
+
+
+@dataclass(frozen=True)
+class Absent:
+    """Days others of a site's properties have, and this one has none of though it could."""
+
+    property: Property
+    period: Period
+    # It was never asked for these, or not since they were final.
+    gone: list[date]
+    # It may have had nothing on these, or not be up to them yet.
+    unsure: list[date]
+
+
+def absent(
+    workspace,
+    site_id,
+    properties: list[Property],
+    source: Source,
+    days: dict[UUID, set[date]],
+    periods: list[Period],
+) -> list[Absent]:
+    """The properties whose figures don't reach all the days that others have: one was added later, or
+    has stopped coming in. Google only lists days with figures, so whether a property was only
+    quiet is told by when it was imported. A day that others have for all of its pages is no loss."""
+    scopes = [
+        s
+        for s in SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)
+        if s.kind == SiteScope.Kind.INCLUDE
+    ]
+    # Google wouldn't say which days these have, so having none says nothing.
+    gaps = SearchGap.objects.in_workspace(workspace).filter(property__in=properties, source=source, kind="")
+    refused = set(gaps.values_list("property_id", flat=True))
+    held = set().union(*days.values())
+    every = {day for day in held if any(first <= day <= last for first, last in periods)}
+    found = []
+    for prop in properties:
+        own = days[prop.id]
+        gone, unsure = set(), set()
+        for day in every - own:
+            if own and min(own) < day < max(own):
+                continue
+            others = [p for p in properties if day in days[p.id]]
+            if _made_up(prop, others, scopes):
+                continue
+            looked = None if prop.id in refused else _looked(prop, day)
+            if looked is None:
+                gone.add(day)
+            elif not looked:
+                unsure.add(day)
+        for period in periods:
+            first, last = period
+            within = [sorted(d for d in some if first <= d <= last) for some in (gone, unsure)]
+            if any(within):
+                found.append(Absent(prop, period, *within))
+    return found
+
+
+def _looked(prop: Property, day: date) -> bool | None:
+    """Whether an import has asked Google for the day once it was final. False when it may have,
+    and None when it hasn't."""
+    since = prop.looked_since
+    if prop.imported_at is None or since is None or day < since:
+        return None
+    age = (prop.imported_at.astimezone(GOOGLE_ZONE).date() - day).days
+    return True if age >= SETTLED else False if age > 0 else None
+
+
+def _made_up(prop: Property, others: list[Property], scopes: list[SiteScope]) -> bool:
+    """Whether the others have every page the property could have for the site."""
+
+    def has(other: Property, scope: SiteScope) -> bool:
+        domain = domain_of(other.site_url)
+        if domain is not None:
+            return scope.host == domain or scope.host.endswith("." + domain)
+        parts, own = urlsplit(other.site_url), urlsplit(prop.site_url)
+        # Another scheme is another address. A domain has both, and what counts of it is on `https`.
+        if parts.scheme != ("https" if domain_of(prop.site_url) is not None else own.scheme):
+            return False
+        under = scope.path if scope.path.endswith("/") else scope.path + "/"
+        return parts.hostname == scope.host and under.startswith(parts.path)
+
+    if any(_overlap(prop.site_url, o.site_url) for o in others):
+        return True
+    return all(any(has(o, s) for o in others) for s in scopes if covers(prop.site_url, [s]))
+
+
+def unknown(workspace, properties: list[Property], source: Source, kind: Kind, held: set[date]) -> set[date]:
+    """The days of branded searches held with none told apart: Google didn't say, which isn't none."""
+    own = {"property__in": properties, "source": source, "day__in": held}
+    parts = SearchPart.objects.in_workspace(workspace).filter(**own, kind=kind)
+    # By search or page there can be none only because all were rare. The plain split says.
+    said = set()
+    for each in {kind, Kind.BRAND}:
+        rows = table(source, each).objects.in_workspace(workspace).filter(**own)
+        said |= set(rows.values_list("property_id", "day").distinct())
+    return {
+        day for property_id, day in parts.values_list("property_id", "day") if (property_id, day) not in said
+    }
+
+
+def days_with_any(workspace, site_id, properties: list[Property], source: Source, days: set[date]) -> set:
+    """Those of the days on which the site itself had figures, by any of the properties. A broader one
+    has days on which only another part of its domain did."""
+    if not days:
+        return set()
+    here = scopes_of(workspace, site_id) & Q(property__in=properties, day__in=days)
+    found = set()
+    for rows in _naming_pages(workspace, source):
+        found |= set(rows.filter(here).values_list("day", flat=True).distinct())
+    return found
+
+
+def _naming_pages(workspace, source: Source) -> list[QuerySet]:
+    """Every stored row of this source that names a page."""
+    models = [model for model, _split in kinds.TABLES.values() if hasattr(model, "address")]
+    found = [m.objects.in_workspace(workspace).filter(source=source) for m in models]
+    if source == Source.WEB:
+        found += [m.objects.in_workspace(workspace) for m in (PageDay, QueryDay)]
+    return found
+
+
+@dataclass(frozen=True)
+class Span:
+    first: date
+    last: date
+    days: int
+
+
+def spans(workspace, properties: list[Property]) -> dict[tuple[Source, Kind], Span]:
+    """From when to when each kind is held, by any of the properties."""
+    counted = {"first": Min("day"), "last": Max("day"), "count": Count("day", distinct=True)}
+    parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties)
+    found = {
+        (Source(row["source"]), Kind(row["kind"])): Span(row["first"], row["last"], row["count"])
+        for row in parts.order_by().values("source", "kind").annotate(**counted)
+    }
+    web = SearchDay.objects.in_workspace(workspace).filter(property__in=properties).aggregate(**counted)
+    for kind in _WEB:
+        found.pop((Source.WEB, kind), None)
+        if web["count"]:
+            found[Source.WEB, kind] = Span(web["first"], web["last"], web["count"])
+    return found
+
+
+def listed_days(workspace, properties: list[Property], source: Source) -> set[date]:
+    """The final days any of the properties has figures for."""
+    return set().union(*days_of(workspace, properties, source).values())
+
+
+@dataclass(frozen=True)
+class Coverage:
+    held: set[date]
+    # Those one of the properties has figures for, and not this kind of them. Another can have the
+    # same pages, so this can say so once too often, and never too seldom.
+    missing: set[date]
+    # Those with less than there was: Google gave no more, or gave far less than its own total.
+    cut: set[date]
+
+
+def coverage(
+    workspace, properties: list[Property], source: Source, kind: Kind, periods: list[Period]
+) -> Coverage:
+    """How whole the figures of a kind are in those periods."""
+    within = _in(periods)
+    parts = SearchPart.objects.in_workspace(workspace).filter(within, property__in=properties, source=source)
+    listed = set(parts.filter(kind=Kind.TOTAL).values_list("property_id", "day"))
+    if source == Source.WEB:
+        days = SearchDay.objects.in_workspace(workspace).filter(within, property__in=properties)
+        listed |= set(days.values_list("property_id", "day"))
+    if source == Source.WEB and kind in _WEB:
+        rows = days
+        less = Q(capped=True)
+        if kind == Kind.PAGE_TOTAL:
+            less |= Q(by_page=False) | Q(short__gt=0)
+    else:
+        rows, less = parts.filter(kind=kind), Q(capped=True) | Q(short=True)
+    held = set(rows.values_list("property_id", "day"))
+    return Coverage(
+        {day for _p, day in held},
+        {day for _p, day in listed - held},
+        set(rows.filter(less).values_list("day", flat=True)),
+    )
+
+
+def _lacking(workspace, properties: list[Property], source: Source, within: Q) -> bool:
     """Whether any of the properties has a day whose pages aren't all there. Another may have it
     whole, so this can say so once too often, and never too seldom."""
     parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties, source=source)
@@ -345,7 +591,7 @@ def _lacking(workspace, properties: list[Property], source: Source, within: dict
         short = days.filter(Q(short=True) | Q(capped=True))
     has = days.filter(property=OuterRef("property"), day=OuterRef("day"))
     without = parts.filter(~Exists(has), kind=Kind.TOTAL)
-    return short.filter(**within).exists() or without.filter(**within).exists()
+    return short.filter(within).exists() or without.filter(within).exists()
 
 
 # --- days Google hasn't finished with (docs/decisions/0085) ---------------------------------
@@ -379,9 +625,10 @@ def provisional_span(workspace, property_ids: list[UUID]) -> dict[UUID, dict]:
     return {row["property_id"]: {"first": row["first"], "last": row["last"]} for row in spans}
 
 
-def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigures:
+def provisional_figures(workspace, site_id, source: Source, *, pages: bool = False) -> ProvisionalFigures:
     """A site's figures for those days, all counted in one way, chosen as `site_figures` does. An
-    address's day is never here while any of the site's properties has it final."""
+    address's day is never here while any of the site's properties has it final. With `pages`, by page
+    whatever it would choose."""
     properties = of_site(workspace, site_id)
     scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
     ids = [p.id for p in properties]
@@ -416,9 +663,9 @@ def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigure
             if taken and (_overlap(other.site_url, prop.site_url) or _overlap(prop.site_url, other.site_url)):
                 mine &= ~(_held_by(other.site_url) & Q(day__in=taken))
         counted |= mine
-    pages = kept.filter(counted & Q(address__workspace=workspace)).filter(in_scopes(scopes))
-    shown = set(pages.values_list("day", flat=True).distinct())
-    for prop in properties:
+    paged = kept.filter(counted & Q(address__workspace=workspace)).filter(in_scopes(scopes))
+    shown = set(paged.values_list("day", flat=True).distinct())
+    for prop in () if pages else properties:
         if not _same_folder(prop.site_url, scopes):
             continue
         own = provisional_totals(workspace, prop.id, source)
@@ -431,9 +678,9 @@ def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigure
         }
         if settled & set(own.days):
             continue
-        if own.days and shown <= set(own.days) and not pages.exclude(_held_by(prop.site_url)).exists():
+        if own.days and shown <= set(own.days) and not paged.exclude(_held_by(prop.site_url)).exists():
             return own
-    return _provisional(workspace, Counted.PAGE, pages, ids, source)
+    return _provisional(workspace, Counted.PAGE, paged, ids, source)
 
 
 def _early(model: type[ProvisionalDay] | type[ProvisionalPage], workspace, source: Source) -> QuerySet:

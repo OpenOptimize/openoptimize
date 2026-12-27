@@ -68,6 +68,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Send a draft to WordPress | `POST /api/v1/briefs/{id}/publications/{connection}/send` |
 | Read where a brief is sent | `GET /api/v1/briefs/{id}/publications` |
 | Read one of those and its sends | `GET /api/v1/publications/{id}` |
+| List the sites | `GET /api/v1/sites` |
+| See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
+| Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -343,12 +346,64 @@ other proxy settings, so the address check covers the connection that is made.
 If your server reaches the internet only through a proxy, it can't send
 webhooks.
 
+## Query Search Console
+
+Ask anything of the [Search Console figures](search-console.md) stored for a site. Nothing is
+asked of Google, so it is free and can go back further than Google's 16 months. The token
+has to be made by an owner or admin.
+
+```json
+{
+  "start": "2026-11-01",
+  "end": "2026-11-28",
+  "compare": "previous",
+  "dimensions": ["query", "page"],
+  "filters": [
+    { "dimension": "country", "values": ["aus"] },
+    { "dimension": "device", "values": ["mobile"] },
+    { "dimension": "query", "operator": "contains", "values": ["gutter"] }
+  ],
+  "limits": [{ "metric": "impressions", "at_least": 50 }],
+  "sort": "clicks_change",
+  "descending": false,
+  "limit": 100
+}
+```
+
+| Field | What it takes |
+| --- | --- |
+| `source` | `web` (the default), `image`, `video`, `news`, `discover`, `google-news`, `multimodal`, or `web-ai`, `multimodal-ai` and `discover-ai` for generative AI |
+| `start`, `end` | Days. Left out, the newest 28 final days |
+| `compare` | `previous` for as many days just before, `last_year` for 364 days earlier, or `{"start", "end"}` |
+| `dimensions` | Any of `page`, `query`, `country`, `device`, `appearance`, `brand`, and one of `day`, `week`, `month`, `hour`. With none, you get the total |
+| `filters` | All must hold. `operator` is `equals` (the default), `contains`, `starts_with` or `matches` (a regular expression), or one of those after `not_` |
+| `limits` | Only rows with a figure `at_least` or `at_most` so much |
+| `sort`, `descending` | A figure, a change such as `clicks_change`, or a dimension |
+| `limit`, `offset` | Up to 5,000 rows at a time |
+| `property_id` | One of the site's properties whole, instead of the site |
+| `newest` | `true` for the days Google is still counting, by day and page only |
+
+**Read what comes with the rows before using them:**
+
+- `whole` is the total, counted in the same way as the rows. When `partial` is true, the rows can add up to less than it. Google leaves
+  rare searches out of most splits, and days can be missing. `whole` has a `partial` of its own.
+- `counted` says whether impressions are counted by `property`, as in Search Console's chart, or by
+  `page`, which gives more. Never compare one with the other.
+- `days` has the days that are missing or that Google cut short. When one of the site's properties has
+  nothing for some of the days, `notes` names it: its pages can look as if they gained or lost clicks.
+- `notes` says all of this in words.
+- `matched` adds up every row that matches, not only those given. It is empty by `appearance`, because one
+  result can have several.
+
+Google doesn't give every combination: hours go with pages and nothing else, for example. A question
+with no answer gets a 400 that lists the splits there are.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
-excerpt and featured image, mark a draft done, and send one to a connected
-WordPress site, with a token. It is in
+excerpt and featured image, mark a draft done, send one to a connected
+WordPress site, and answer questions from your Search Console figures, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -370,6 +425,12 @@ MCP settings:
 ```
 
 The agent can then score a draft written in Markdown against a brief, and
-see which terms are missing.
+see which terms are missing. With a site's Search Console imported, ask it things like:
+
+- "Which pages lost the most clicks compared with last year?"
+- "What do people in New Zealand search for on mobile before landing on /pricing?"
+- "Which searches are we just off the first page for?"
+
+It is told what the figures leave out, so that it can pass that on.
 
 Next: [How the score works](score.md).
