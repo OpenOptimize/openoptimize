@@ -48,40 +48,6 @@ A brief keeps the builder version it was built with until you rebuild it.
   four signals. **Why this term** shows both figures. Existing briefs keep their weights until
   you rebuild them. On 62 saved ranking pages a rebuild moved the score by 1 point
   typically and 6 at most, and some terms changed group. See decision 0075.
-- **About twice as many facts from AI answers** (builder 0.14.0). ChatGPT and Gemini are each
-  asked the main keyword 6 times instead of 3. On ten test keywords a brief went from about
-  12 facts to about 27, and the shortest list from about 6 to 14. A brief's AI answers cost
-  about US$0.05 instead of US$0.03. Rebuild a brief to get them. See decision 0043.
-- **More prices and times in the facts from AI answers** (builder 0.13.0). Answers that
-  give nearly the same amount ("$300 to $900" and "$350 to $900") now back each other, and
-  amounts in tables and headings are read. On ten test keywords the shortest list went from
-  about 2 facts to about 6. Rebuild a brief to get them. See decision 0073.
-- **AI answers are collected as people see them** (builder 0.12.0). ChatGPT and
-  Gemini are now asked on their own websites, through DataForSEO, instead of through their
-  models' APIs. Claude and Perplexity are no longer asked, as they can only be reached
-  through an API. DataForSEO does not say which kind of account or exactly which model
-  answers. A brief gets fewer facts, about 11 instead of 25 on ten test
-  keywords, and its AI answers cost about US$0.03 instead of about US$0.22. A place a website
-  guessed its reader is in does not become a fact. Existing briefs do not change, and still show
-  Claude and Perplexity, until you rebuild them. OpenAI shuts down the model that ChatGPT's
-  answers came from on 14 January 2027, so upgrade before then to keep ChatGPT
-  in new briefs. `OPENOPTIMIZE_AI_WEB_SEARCH` no longer does anything: remove it. See decision 0043.
-- **What AI answers say** names an engine that gave no usable answer when the brief
-  was built.
-- **Cleaner facts from AI answers** (builder 0.10.0). A fact now says what it is
-  about: "Oil-Based Paints, touch dry: 6-8 hours" instead of "Touch Dry: 6-8
-  hours". Page titles, bare list entries and sentences that only make sense
-  after another are left out, and no two facts contradict each other. Rebuild a
-  brief to get them. A tick on a fact whose wording changes is dropped. See
-  decision 0067.
-- **Connect Google Search Console** in Settings, Sites, for the whole
-  organisation or for one workspace. OpenOptimize asks for read-only access and
-  nothing else. It needs Google keys of your own, which the new guide page
-  explains.
-- **Import Search Console figures for a site.** Choose its properties and how far
-  back to go. The import runs in the background, keeps to Google's limits, and
-  can be stopped and carried on. A whole-domain property is cut down to what the
-  site covers, and a page in two properties is counted once.
 - **Import everything else Search Console has**: devices, the property's own daily
   totals, search appearance, image, video, news, Discover and Google News, and
   Google's generative AI figures. Nothing shows them yet, but Google deletes each day
@@ -102,15 +68,15 @@ A brief keeps the builder version it was built with until you rebuild it.
   in Settings, Sites for any site to use again. Deleting them names what is lost and needs the
   property's name typed. Reconnecting with another Google account carries on with the same
   history. See decision 0086.
-- **Search Console clicks and impressions no longer leave out rare searches.** Pages were asked for
-  by country, and Google drops rare searches from those, so totals were too low. Pages are now asked
-  for alone. Days already imported are read again by the next import that covers them. Each day is also
-  checked against Google's own total, and the window says if one falls well short. See decision 0088.
-- **See what Search Console says about a site**: its last 28 days, and every
-  address Google shows that matches none of its pages, with why. A page that gets
-  clicks but is missing from the sitemap joins the site's pages. Page profiles gain
-  their searches as anchor phrases, and their clicks and impressions, ready for
-  internal link suggestions. Content scores don't change.
+
+## 1.6.0
+
+**Upgrade before 14 January 2027** to keep ChatGPT in new briefs. OpenAI shuts down the
+model that ChatGPT's answers came from on that day.
+
+**Before you upgrade:** take a database backup, as always. Existing briefs and scores do not
+change until you rebuild a brief. `OPENOPTIMIZE_AI_WEB_SEARCH` no longer does anything, so
+remove it if you set it.
 
 ### Publishing to WordPress
 
@@ -133,6 +99,53 @@ A brief keeps the builder version it was built with until you rebuild it.
   and posts for review unless the site allows it to publish live.
 - `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` allows a WordPress inside your own
   network. It is off by default.
+
+### Google Search Console
+
+- **Connect Google Search Console** in Settings, Sites, for the whole
+  organisation or for one workspace. OpenOptimize asks for read-only access and
+  nothing else. It needs Google keys of your own, which the new guide page
+  explains.
+- **Import Search Console figures for a site.** Choose its properties and how far
+  back to go. The import runs in the background, keeps to Google's limits, and
+  can be stopped and carried on. A whole-domain property is cut down to what the
+  site covers, and a page in two properties is counted once. Figures are added up
+  page by page, so impressions can be a little higher than the total Google shows.
+- **See what Search Console says about a site**: its last 28 days, and every
+  address Google shows that matches none of its pages, with why. A page that gets
+  clicks but is missing from the sitemap joins the site's pages. Page profiles gain
+  their searches as anchor phrases, and their clicks and impressions, ready for
+  internal link suggestions. Content scores don't change.
+
+### What AI answers say
+
+Rebuild a brief to get these. The builder goes from 0.9.0 to 0.14.0.
+
+- **AI answers are collected as people see them.** ChatGPT and Gemini are now asked on
+  their own websites, through DataForSEO, instead of through their models' APIs. Each is
+  asked the main keyword 6 times. Claude and Perplexity are no longer asked, as they can
+  only be reached through an API. DataForSEO does not say which kind of account or exactly
+  which model answers. A brief's AI answers cost about US$0.05 instead of about US$0.22,
+  and ten test keywords gave about 27 facts each. Existing briefs still show Claude and
+  Perplexity until you rebuild them. See decision 0043.
+- **Cleaner facts.** A fact now says what it is about: "Oil-Based Paints, touch dry: 6-8
+  hours" instead of "Touch Dry: 6-8 hours". Page titles, bare list entries and sentences
+  that only make sense after another are left out, and no two facts contradict each other.
+  A place a website guessed its reader is in does not become a fact. A tick on a fact whose
+  wording changes is dropped. See decision 0067.
+- **More prices and times.** Answers that give nearly the same amount ("$300 to $900" and
+  "$350 to $900") now back each other, and amounts in tables and headings are read. See
+  decision 0073.
+- **An engine that gave no usable answer is named**, in the brief and in the API and MCP.
+
+### Fixes
+
+- An image that can't load keeps its place, so its label no longer covers the text.
+- The score panel keeps keyboard focus when you move between its views.
+- A brief or shared link that no longer exists is not asked for again every 2 seconds.
+- Saving a budget no longer puts another month's figures under the month showing.
+
+The scorer version is the same as in 1.5.1.
 
 ## 1.5.1
 
