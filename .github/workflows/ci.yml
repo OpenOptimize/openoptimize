@@ -186,6 +186,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Amazon's registry sometimes refuses a runner ("Data limit exceeded"), so ask Docker Hub for
+      # the same image then. Under Amazon's name, the build and Compose take it as if it were
+      # Amazon's, so neither file needs to know (decision 0088).
+      - name: Get the official images
+        run: |
+          amazon=public.ecr.aws/docker/library/
+          images=$(grep -hoE "${amazon}[^ ]+" compose.yaml Dockerfile | sort -u)
+          for image in $images; do
+            if docker pull --quiet "$image"; then continue; fi
+            echo "::warning::Amazon would not give us $image, so asking Docker Hub"
+            hub=docker.io/library/${image#"$amazon"}
+            docker pull --quiet "$hub"
+            docker tag "$hub" "$image"
+          done
       - name: Build and start the stack
         run: docker compose up -d --build --wait --wait-timeout 300
       - name: The app answers
