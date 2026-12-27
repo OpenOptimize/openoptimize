@@ -12,6 +12,14 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+- **Import every split Search Console gives**: a page's searches by country and device together,
+  search appearance by country, device and search, branded searches where Google tells them apart,
+  and figures by hour. Google keeps hours for about 10 days, so they build up from now on. After
+  upgrading, the automatic import fills in the rest for the days you have. That can take many hours,
+  and a busy site needs nearly twice the room. See decision 0093.
+
 ## 1.7.0
 
 **Before you upgrade:** take a database backup, as always. If you have imported Search Console,

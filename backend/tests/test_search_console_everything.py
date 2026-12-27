@@ -17,9 +17,18 @@ from googledata.figures import By, Counted
 from googledata.models import (
     SOURCE_FIGURES,
     AppearanceDay,
+    AppearanceQueryDay,
+    AppearanceSplitDay,
+    AppearanceTotal,
+    BrandDay,
+    BrandPageDay,
+    BrandQueryDay,
+    HourPage,
+    HourTotal,
     Kind,
     OwnQueryDay,
     OwnQueryDeviceDay,
+    OwnQuerySplitDay,
     PageDay,
     PageDeviceDay,
     Property,
@@ -27,6 +36,7 @@ from googledata.models import (
     PropertyTotal,
     QueryDay,
     QueryDeviceDay,
+    QuerySplitDay,
     SearchAddress,
     SearchDay,
     SearchGap,
@@ -91,9 +101,21 @@ def sums(rows) -> tuple:
     return found["c"], found["i"]
 
 
+def shown(body: dict) -> list[str]:
+    """The appearance a request is filtered to, if it is."""
+    return [f["expression"] for g in body.get("dimensionFilterGroups", []) for f in g["filters"]]
+
+
 def kinds_asked(fake, day=D1) -> list[tuple]:  # noqa: F811
     return [
-        (b["type"], b.get("scope"), tuple(b["dimensions"]))
+        (
+            b["type"],
+            b.get("scope"),
+            (
+                *b["dimensions"],
+                *(f["expression"] for g in b.get("dimensionFilterGroups", []) for f in g["filters"]),
+            ),
+        )
         for _s, b in fake.asked
         if b["dimensions"] != ["date"] and b["startDate"] == str(day)
     ]
@@ -125,8 +147,182 @@ def test_web_search_is_split_every_way_google_gives(owner, fake, site):  # noqa:
     }
     # Web search by country is read once, and stays where it was.
     assert not SourceQueryDay.objects.exists()
-    # The pages of two appearances, asked for as all pages are but filtered.
-    assert len(kinds_asked(fake)) == len(set(kinds_asked(fake))) + 2
+    assert len(kinds_asked(fake)) == len(set(kinds_asked(fake)))
+
+
+def test_everything_at_once_adds_up_to_the_splits_it_is_finer_than(owner, fake, site):  # noqa: F811
+    fetch(owner, site)
+    whole = set(QuerySplitDay.objects.values_list("address__address", "country", "device", "impressions"))
+    assert whole == {(GUIDE, "aus", "mobile", 40), (GUIDE, "aus", "desktop", 10), (WWW, "aus", "mobile", 40)}
+    assert sums(QuerySplitDay.objects) == sums(QueryDay.objects) == sums(QueryDeviceDay.objects)
+    assert set(OwnQuerySplitDay.objects.values_list("query__query", "country", "device", "impressions")) == {
+        ("gutter guard", "aus", "mobile", 80),
+        ("gutter guard", "aus", "desktop", 10),
+    }
+
+
+def test_how_results_looked_is_split_as_far_as_google_goes(owner, fake, site):  # noqa: F811
+    fake.more[(WWW, "discover", False)] = {D1: [WEB_ROWS[0]]}
+    fetch(owner, site)
+    web = AppearanceTotal.objects.filter(source="web")
+    assert dict(web.values_list("appearance", "impressions")) == {"VIDEO": 50, "REVIEW_SNIPPET": 40}
+    split = AppearanceSplitDay.objects.filter(source="web", appearance="VIDEO")
+    assert set(split.values_list("country", "device", "impressions")) == {
+        ("aus", "mobile", 40),
+        ("aus", "desktop", 10),
+    }
+    asked = AppearanceQueryDay.objects.filter(appearance="VIDEO", query__query="gutter guard")
+    assert dict(asked.values_list("device", "impressions")) == {"mobile": 40, "desktop": 10}
+    # Discover has no searches and no devices.
+    discover = AppearanceSplitDay.objects.filter(source="discover")
+    assert set(discover.values_list("country", "device")) == {("aus", "")}
+    assert not AppearanceQueryDay.objects.filter(source="discover").exists()
+
+
+def test_branded_searches_are_told_apart_where_google_does(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(kinds, "BRAND_SINCE", D2)
+    fake.rows[WWW][D2] = [ROW, (GUIDE, "acme", "aus", 5, 9, 1.0)]
+    fake.brands = {"acme": "BRANDED"}
+    row = fetch(owner, site)["properties"][0]
+    # None from before Google began, and that isn't a day missing.
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "brand")]
+    assert (part["days"], part["of"], part["why"]) == (1, 1, "")
+    for model in (BrandDay, BrandPageDay):
+        assert dict(model.objects.values_list("brand", "clicks")) == {"branded": 5, "non_branded": 1}
+    assert dict(BrandQueryDay.objects.values_list("query__query", "brand")) == {
+        "acme": "branded",
+        "a": "non_branded",
+    }
+
+
+def test_hours_are_kept_for_the_days_google_has_them(owner, fake, site):  # noqa: F811
+    old = properties.google_today() - timedelta(days=20)
+    fake.rows[WWW][old] = [ROW]
+    row = fetch(owner, site)["properties"][0]
+    assert not {d for *_, d in kinds_asked(fake, old)} & {("hour",), ("page", "hour")}
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour")]
+    assert (part["days"], part["of"], part["short"], part["why"]) == (1, 1, 0, "")
+    assert sums(HourTotal.objects) == (5, 140)
+    # Stored as the moment it was, under Google's own day.
+    hour = HourTotal.objects.earliest("hour")
+    assert hour.day == D1 and hour.hour.utcoffset() == timedelta(0) and hour.hour.hour in (17, 18, 19)
+    # Rare searches go missing beside a page, as ever.
+    assert sums(HourPage.objects) == (4, 90)
+
+
+def test_hours_come_before_older_days_as_google_drops_them_first(owner, fake, site):  # noqa: F811
+    fake.rows[WWW] = {d: [ROW] for d in (properties.google_today() - timedelta(days=90), D1, D2)}
+    fetch(owner, site, months=4)
+    first = (["date"], ["page"], ["page", "query", "country"])
+    hours = ["hour" in b["dimensions"] for _s, b in fake.asked if b["dimensions"] not in first]
+    assert sum(hours) == 4 and all(hours[:4])
+
+
+@pytest.mark.parametrize("status", [400, 503])
+def test_old_hours_google_never_gives_dont_hold_back_the_newer_ones(
+    owner,
+    fake,  # noqa: F811
+    site,
+    monkeypatch,
+    status,
+):
+    monkeypatch.setattr(console, "RETRIES", ())
+    recent = [properties.google_today() - timedelta(days=n) for n in (8, 7, 6, 5, 4, 3)]
+    fake.rows[WWW] = {d: [ROW] for d in recent}
+    bad = {str(d) for d in recent[:3]}
+    no = error("invalidParameter", 400) if status == 400 else httpx.Response(status)
+    fake.on_query = lambda b: no if b["dimensions"] == ["hour"] and b["startDate"] in bad else None
+    row = fetch(owner, site)["properties"][0]
+    held = SearchPart.objects.filter(kind="hour", source="web")
+    assert set(held.values_list("day", flat=True)) == set(recent[3:])
+    # The ones missing are said to be, though a later day came in since.
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour")]
+    assert (part["days"], part["of"], bool(part["why"])) == (3, 6, True)
+
+
+def test_hours_without_an_answer_are_asked_for_again_by_the_next_job(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    older = [properties.google_today() - timedelta(days=n) for n in (60, 50, 40)]
+    fake.rows[WWW] = {d: [ROW] for d in (*older, D1)}
+    failed = []
+
+    def answer(body: dict) -> httpx.Response | None:
+        if body["dimensions"] == ["hour"] and not failed:
+            failed.append(1)
+            return httpx.Response(503)
+        return None
+
+    fake.on_query = answer
+    row = fetch(owner, site, months=4)["properties"][0]
+    asked = [b["dimensions"] for _s, b in fake.asked]
+    again = asked.index(["hour"], asked.index(["hour"]) + 1)
+    # Not left until all the older days are in.
+    assert again < max(n for n, d in enumerate(asked) if d == ["query", "device"])
+    assert (row["status"], sums(HourTotal.objects)) == ("done", (1, 2))
+
+
+def test_one_bad_day_of_hours_never_comes_first_in_every_job(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    # Every job hands over as soon as it can: between the bad day failing and the next one, too.
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    recent = [properties.google_today() - timedelta(days=n) for n in (8, 7, 6, 5, 4, 3)]
+    fake.rows[WWW] = {d: [ROW] for d in recent}
+    fake.on_query = lambda b: (
+        httpx.Response(503) if b["dimensions"] == ["hour"] and b["startDate"] == str(recent[0]) else None
+    )
+    fetch(owner, site)
+    held = SearchPart.objects.filter(kind="hour", source="web")
+    assert set(held.values_list("day", flat=True)) == set(recent[1:])
+
+
+def test_an_hour_too_old_by_now_is_not_waited_for(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    today = properties.google_today()
+    old = today - timedelta(days=8)
+    fake.rows[WWW] = {old: [ROW], D1: [ROW]}
+
+    def answer(body: dict) -> httpx.Response | None:
+        if body["dimensions"] == ["hour"] and body["startDate"] == str(old):
+            # Google's day turns before the next job.
+            monkeypatch.setattr(importing, "google_today", lambda: today + timedelta(days=1))
+            return httpx.Response(503)
+        return None
+
+    fake.on_query = answer
+    assert fetch(owner, site)["properties"][0]["status"] == "done"
+
+
+def test_hours_are_never_left_alone_for_longer_than_google_keeps_them(owner, fake, site):  # noqa: F811
+    fake.on_query = lambda b: error("invalidParameter", 400) if "hour" in b["dimensions"] else None
+    fake.rows[WWW] = {properties.google_today() - timedelta(days=n): [ROW] for n in (6, 5, 4)}
+    fetch(owner, site)
+    gaps = SearchGap.objects.filter(kind__in=("hour", "hour-page"), until__isnull=False)
+    assert gaps.exists()
+    assert all(g.until - timezone.now() <= importing.GAP_SHORT for g in gaps)
+
+
+def test_no_pages_by_hour_for_a_day_that_had_searches_is_said(owner, fake, site):  # noqa: F811
+    empty = httpx.Response(200, json={"rows": []})
+    fake.on_query = lambda b: empty if b["dimensions"] == ["page", "hour"] else None
+    row = fetch(owner, site)["properties"][0]
+    [part] = [p for p in row["parts"] if (p["source"], p["kind"]) == ("web", "hour-page")]
+    assert (part["days"], part["short"]) == (1, 1)
+    # Too few to tell: every search could have been a rare one.
+    fake.rows[WWW][D2] = [(GUIDE, None, "aus", 0, 50, 4.0)]
+    fetch(owner, site)
+    assert not SearchPart.objects.get(kind="hour-page", source="web", day=D2).short
+
+
+@pytest.mark.parametrize("hour", ["2026-12-01T09:00:00", "nine"])
+def test_an_hour_that_could_be_any_is_no_answer(owner, fake, site, hour):  # noqa: F811
+    said = httpx.Response(
+        200, json={"rows": [{"keys": [hour], "clicks": 1, "impressions": 2, "position": 1}]}
+    )
+    fake.on_query = lambda b: said if b["dimensions"] == ["hour"] else None
+    fetch(owner, site)
+    assert not HourTotal.objects.exists() and HourPage.objects.exists()
 
 
 def test_the_property_is_counted_as_search_consoles_chart_counts_it(owner, fake, site):  # noqa: F811
@@ -167,7 +363,7 @@ def test_each_other_source_is_kept_apart_and_has_no_made_up_position(owner, fake
     assert {(p["source"], p["kind"], p["why"]) for p in row["parts"] if p["why"]} == {
         (source, kind, "refused")
         for source in ("web-ai", "multimodal-ai")
-        for kind in ("query", "own-query", "own-query-device")
+        for kind in ("query", "own-query", "own-query-device", "query-split", "own-query-split")
     }
 
 
@@ -207,12 +403,20 @@ def test_a_kind_added_later_is_filled_in_alone(owner, fake, site, monkeypatch): 
         fetch(owner, site)
     fake.asked.clear()
     fetch(owner, site)
+    by_appearance = (("page",), ("page", "country", "device"), ("page", "query", "country", "device"))
     assert {d for *_, d in kinds_asked(fake)} == {
         ("query", "country"),
         ("query", "device"),
         ("page", "query", "device"),
+        ("page", "query", "country", "device"),
+        ("query", "country", "device"),
         ("searchAppearance",),
-        ("page",),
+        *((*dims, shown) for shown in ("VIDEO", "REVIEW_SNIPPET") for dims in by_appearance),
+        ("hour",),
+        ("page", "hour"),
+        ("brandedClassification", "country", "device"),
+        ("page", "brandedClassification", "country", "device"),
+        ("query", "brandedClassification"),
     }
 
 
@@ -222,7 +426,7 @@ def test_the_rest_comes_after_web_search_with_the_day_google_drops_next_first(ow
     order = [
         (b["dimensions"] in (["page"], ["page", "query", "country"]), b["startDate"])
         for _s, b in fake.asked
-        if b["dimensions"] != ["date"]
+        if b["dimensions"] != ["date"] and "hour" not in b["dimensions"]
     ]
     web = [day for first, day in order if first]
     rest = [day for first, day in order if not first]
@@ -260,7 +464,7 @@ def test_one_bad_day_of_a_kind_costs_only_that_day(owner, fake, site):  # noqa: 
     assert set(SearchPart.objects.filter(kind="property").values_list("day", flat=True)) == {D1, D3}
     # The day after it came, and why this one is missing is still said.
     why = {p["kind"]: p["why"] for p in row["parts"]}
-    assert why == {**dict.fromkeys(why, ""), "property": "refused"} and len(why) == 7
+    assert why == {**dict.fromkeys(why, ""), "property": "refused"} and len(why) == 17
     fake.on_query = lambda b: None
     row = fetch(owner, site)["properties"][0]
     assert not any(p["why"] for p in row["parts"])
@@ -312,8 +516,10 @@ def test_one_day_without_a_usable_answer_waits_for_the_rest_then_a_day(owner, fa
     Property.objects.update(misses=importing.UNREACHABLE_MAX - 1)
     for status in ("waiting", "waiting", "done"):
         assert again(owner, site)["status"] == status
-    gap = SearchGap.objects.get()
-    assert gap.why == "no-answer" and gap.until <= timezone.now() + importing.GAP_SHORT
+    gaps = SearchGap.objects.all()
+    # Every kind that starts from the list of appearances.
+    assert {g.kind for g in gaps} == {k.value for k in kinds.TABLES if kinds.by_appearance(k)}
+    assert all(g.why == "no-answer" and g.until <= timezone.now() + importing.GAP_SHORT for g in gaps)
 
 
 def test_a_kind_that_never_answers_is_left_for_a_day(owner, fake, site):  # noqa: F811
@@ -321,7 +527,8 @@ def test_a_kind_that_never_answers_is_left_for_a_day(owner, fake, site):  # noqa
     fake.on_query = lambda b: httpx.Response(503) if b["dimensions"] == ["searchAppearance"] else None
     row = fetch(owner, site)["properties"][0]
     # Its newest day left is asked for once more, in case only the old ones have trouble.
-    assert row["status"] == "done" and SearchGap.objects.get().times == importing.GAP_TIMES + 1
+    assert row["status"] == "done"
+    assert set(SearchGap.objects.values_list("times", flat=True)) == {importing.GAP_TIMES + 1}
     held = {(p["source"], p["kind"]): p["days"] for p in row["parts"]}
     assert (held["web", "query-device"], held["web", "appearance"]) == (5, 0)
 
@@ -334,12 +541,7 @@ def test_daily_totals_are_kept_even_when_a_later_question_uses_up_the_quota(owne
     # What isn't in yet is said, not left out.
     assert {p["kind"]: p["days"] for p in row["parts"]} == {
         "total": 1,
-        "property": 0,
-        "own-query": 0,
-        "own-query-device": 0,
-        "page": 0,
-        "query-device": 0,
-        "appearance": 0,
+        **dict.fromkeys(kinds.SOURCES[Source.WEB].kinds, 0),
     }
 
 
@@ -415,7 +617,7 @@ def test_a_day_put_off_stays_put_off_when_another_job_carries_on(owner, fake, si
     missed, gap = [], importing._gap
     monkeypatch.setattr(importing, "_gap", lambda *args: (missed.append(args), gap(*args)))
     row = fetch(owner, site)["properties"][0]
-    assert row["status"] == "waiting" and len(missed) == 1
+    assert row["status"] == "waiting" and len(missed) == len({kind for *_, kind, _why, _when in missed}) == 4
     held = {(p["source"], p["kind"]): p["days"] for p in row["parts"]}
     assert (held["web", "query-device"], held["web", "appearance"]) == (3, 2)
 
@@ -542,14 +744,16 @@ def test_a_day_google_lets_go_of_part_way_is_not_asked_for_again(owner, fake, si
     fake.on_query = answer
     assert fetch(owner, site, months=16)["properties"][0]["status"] == "done"
     asked = [b["startDate"] for _s, b in fake.asked if b["type"] == "image" and b["dimensions"] != ["date"]]
-    assert asked.count(str(old)) == 1 and asked.count(str(D1)) >= len(kinds.SOURCES[Source.IMAGE].kinds)
+    # Those by appearance start from one list, and it is empty.
+    asked_once = [k for k in kinds.SOURCES[Source.IMAGE].kinds if not kinds.by_appearance(k)] + ["the list"]
+    assert asked.count(str(old)) == 1 and asked.count(str(D1)) >= len(asked_once)
 
 
 def test_a_day_google_lets_go_of_is_not_waited_for_either(owner, fake, site):  # noqa: F811
     old = properties.first_day(properties.google_today(), 16)
     days = {old: [ROW], D1: [ROW]}
     fake.more[WWW, "image", False] = days
-    first = kinds.dimensions(Source.IMAGE, kinds.SOURCES[Source.IMAGE].kinds[0])
+    first = kinds.split(Source.IMAGE, kinds.SOURCES[Source.IMAGE].kinds[0])
 
     def answer(body: dict):
         if body["type"] != "image" or body["dimensions"] == ["date"] or body["startDate"] != str(old):
@@ -622,6 +826,8 @@ def test_stopping_in_the_rest_keeps_each_kind_whole_and_carries_on(owner, fake, 
         "own-query",
         "own-query-device",
         "page",
+        "hour",
+        "hour-page",
     }
     fake.asked.clear()
     assert fetch(owner, site)["properties"][0]["status"] == "done"
@@ -638,7 +844,7 @@ def test_what_google_cuts_short_is_marked_for_that_kind_alone(owner, fake, site,
     row = fetch(owner, site)["properties"][0]
     assert row["capped"] == 0
     capped = {(p["source"], p["kind"]) for p in row["parts"] if p["capped"]}
-    assert capped == {("web", "page"), ("web", "query-device")}
+    assert capped == {("web", "page"), ("web", "query-device"), ("web", "query-split")}
 
 
 def test_generative_ai_is_never_asked_for_before_it_began(owner, fake, site):  # noqa: F811
@@ -871,7 +1077,8 @@ def test_an_http_page_only_search_appearance_names_is_still_a_sign_of_one(owner,
     use(owner, site, DOMAIN, AU)
     fetch(owner, site)
     # As when Google refused the domain's pages and searches and gave the rest.
-    for model in (PageDay, QueryDay, SourcePageDay, PageDeviceDay, SourceQueryDay, QueryDeviceDay):
+    given = (PageDay, QueryDay, SourcePageDay, PageDeviceDay, SourceQueryDay, QueryDeviceDay)
+    for model in (*given, QuerySplitDay, HourPage):
         model.objects.filter(address__address__startswith="http://").delete()
     assert chosen(site, source=source) == (Counted.PAGE, (2, 20))
     # Nor does a property for them change that, when Google left the page out of what it gave.
@@ -882,7 +1089,8 @@ def test_an_http_page_only_search_appearance_names_is_still_a_sign_of_one(owner,
         part.pk, part.property = None, narrow
         part.save(force_insert=True)
     assert chosen(site, source=source) == (Counted.PAGE, (2, 20))
-    AppearanceDay.objects.filter(address__address__startswith="http://").delete()
+    for model in (AppearanceDay, AppearanceSplitDay, AppearanceQueryDay):
+        model.objects.filter(address__address__startswith="http://").delete()
     assert chosen(site, source=source) == (Counted.PROPERTY, (1, 10))
 
 

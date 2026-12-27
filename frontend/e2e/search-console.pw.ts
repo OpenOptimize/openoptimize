@@ -250,13 +250,14 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await expect(list.getByRole('listitem')).toHaveCount(30)
 })
 
-const part = (over: Partial<SearchPart>): SearchPart => ({ source: 'web', kind: 'page', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, short: 0, why: '', ...over })
+const part = (over: Partial<SearchPart>): SearchPart => ({ source: 'web', kind: 'page', days: 480, of: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, short: 0, why: '', ...over })
 const parts = [
   part({ kind: 'total' }), part({ kind: 'property' }), part({ kind: 'own-query' }), part({ kind: 'own-query-device' }), part({ kind: 'page-total' }), part({}), part({ kind: 'query-device', days: 478, capped: 3 }), part({ kind: 'appearance' }),
-  part({ source: 'web-ai', kind: 'total', days: 217 }), part({ source: 'web-ai', kind: 'page', days: 217 }), part({ source: 'web-ai', kind: 'query', days: 0, why: 'refused' }),
-  part({ source: 'multimodal', kind: '', days: 0, why: 'no-answer' }),
+  part({ kind: 'brand', days: 300, of: 303 }), part({ kind: 'hour', days: 9, of: 9 }),
+  part({ source: 'web-ai', kind: 'total', days: 217, of: 217 }), part({ source: 'web-ai', kind: 'page', days: 217, of: 217 }), part({ source: 'web-ai', kind: 'query', days: 0, of: 217, why: 'refused' }),
+  part({ source: 'multimodal', kind: '', days: 0, of: 0, why: 'no-answer' }),
   part({ source: 'image' }), part({ source: 'image', kind: 'query' }),
-  part({ source: 'discover', days: 31 }),
+  part({ source: 'discover', days: 31, of: 31 }),
 ]
 
 test('the site’s figures show while everything else comes in', async ({ page, api }) => {
@@ -291,6 +292,9 @@ test('what else is imported says what Google cut short or wouldn’t give', asyn
   const items = dialog.getByRole('list', { name: 'What else is imported from example.com (whole domain)' }).getByRole('listitem')
   await expect(items).toHaveCount(5)
   await expect(items.nth(0)).toContainText('Searches by page and device: 478 of 480 days, cut short by Google on 3 days')
+  // Not of 480: Google hasn't had these for longer.
+  await expect(items.nth(0)).toContainText('Branded and other searches: 300 of 303 days')
+  await expect(items.nth(0)).not.toContainText('Totals by hour')
   await expect(items.nth(1)).toContainText('217 days')
   await expect(items.nth(1)).toContainText('Searches by page: 0 of 217 days, Google refused some or all of it')
   await expect(items.nth(2)).toContainText('All of it: Google gave no usable answer')

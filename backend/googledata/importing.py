@@ -93,6 +93,8 @@ BATCH = 2000
 # least so many, means Google left some out.
 SHORT = 0.9
 SHORT_LEAST = 10
+# On a quiet day every search can be a rare one, so having no pages by hour is only odd from here.
+NONE_LEAST = 100
 # How many imports ask for such a day before it is taken as all there is.
 SHORT_TRIES = 3
 # How long an automatic import stands aside for each time, so it never goes round and round when
@@ -297,6 +299,8 @@ class _Run:
         self.refused: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("refused", [])}
         # The days of a source Google let go of since it listed them.
         self.gone: set[tuple[str, str]] = {tuple(x) for x in job.payload.get("gone", [])}
+        # The last list of appearances read, and what for: several kinds of a day start from it.
+        self.shown: tuple[tuple[Source, date], tuple[list[console.Row], bool]] | None = None
 
     def alive(self) -> None:
         jobs.heartbeat(self.job)
@@ -335,6 +339,11 @@ class _Run:
         what.add((source, kind, day.isoformat() if day else ""))
         self.job.payload["refused" if refused else "later"] = sorted(what)
         self.moved = True
+
+    def ask_again(self, what: tuple[str, str, str]) -> None:
+        """Take back that this has to wait."""
+        self.later.discard(what)
+        self.job.payload["later"] = sorted(self.later)
 
     def let_go(self, source: str, day: date | None) -> None:
         """Google dropped this day of the source, so there is nothing of it left to wait for."""
@@ -535,9 +544,16 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
         for kind in kinds.SOURCES[source].kinds:
             if (source, kind) in resting:
                 continue
+            first = kinds.first_day(kind, share.today)
             for day in days:
-                if (source, kind, day) not in held:
+                if day >= first and (source, kind, day) not in held:
                     todo[day].append((source, kind))
+    # Hours too old to ask for by now, or held after all, are not worth waiting for either.
+    share.later = {
+        (source, kind, day)
+        for source, kind, day in share.later
+        if kind not in kinds.HOURS or (source, kind) in todo.get(date.fromisoformat(day), ())
+    }
     share.begin(Stage.REST, len(todo))
     done: set[tuple[Source, Kind, date]] = set()
     # The kinds whose newest day was refused too.
@@ -563,6 +579,40 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
                 return day
         return None
 
+    def attempt(source: Source, kind: Kind, day: date) -> bool:
+        """Whether the day is dealt with: taken, or not to be waited for."""
+        nonlocal resting
+        if take(source, kind, day):
+            return True
+        settled = (source, kind, day.isoformat()) not in share.later
+        # Old days Google never gives come first every time, and enough of them would have
+        # the kind left alone before its newer days were asked for.
+        asked = (source, day.isoformat()) not in share.gone and (source, kind) not in hopeless
+        if asked and (last := newest(source, kind)):
+            share.share()
+            # Without an answer to that one, the next newest is still worth asking for.
+            if not take(source, kind, last) and (source, kind, last.isoformat()) in share.refused:
+                hopeless.add((source, kind))
+        resting = _resting(found)
+        return settled
+
+    # Google keeps hours for days and everything else for months, and the rest of a first import can
+    # take longer than that. Those an earlier job got no answer for are asked for again, after the
+    # ones not asked for yet: a bad day that came first in every job would keep the others out.
+    hours = [(source, kind, day) for day in sorted(todo) for source, kind in todo[day] if kind in kinds.HOURS]
+    unanswered = [x for x in hours if (x[0], x[1], x[2].isoformat()) in share.later]
+    for source, kind, day in [x for x in hours if x not in unanswered] + unanswered:
+        what = (source, kind, day.isoformat())
+        again = (source, kind, day) in unanswered
+        if (source, kind) in resting or what in share.refused or (what in share.later and not again):
+            continue
+        if (source, day.isoformat()) in share.gone or (source, kind, day) in done:
+            continue
+        share.share()
+        if again:
+            share.ask_again(what)
+        attempt(source, kind, day)
+
     for day in sorted(todo):
         whole = True
         for source, kind in todo[day]:
@@ -574,18 +624,7 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
                 continue
             if (source, kind) in resting or (source, kind, day.isoformat()) in share.refused:
                 continue
-            if take(source, kind, day):
-                continue
-            whole = whole and (source, kind, day.isoformat()) not in share.later
-            # Old days Google never gives come first every time, and enough of them would have
-            # the kind left alone before its newer days were asked for.
-            asked = (source, day.isoformat()) not in share.gone and (source, kind) not in hopeless
-            if asked and (last := newest(source, kind)):
-                share.share()
-                # Without an answer to that one, the next newest is still worth asking for.
-                if not take(source, kind, last) and (source, kind, last.isoformat()) in share.refused:
-                    hopeless.add((source, kind))
-            resting = _resting(found)
+            whole = attempt(source, kind, day) and whole
         if whole:
             _update(job, days_done=F("days_done") + 1)
     resting = _resting(found)
@@ -633,16 +672,34 @@ def _read_part(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list
 
 def _read_rows(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list[console.Row], bool]:
     feed = kinds.SOURCES[source].feed
-    if kind != Kind.APPEARANCE:
-        return share.read(day, kinds.dimensions(source, kind), feed)
-    # Google won't split by appearance and page at once: which there are, then the pages of each.
-    shown, capped = share.read(day, ["searchAppearance"], feed)
+    names = kinds.split(source, kind)
+    if kind in kinds.HOURS:
+        return _hours(*share.read(day, names, feed))
+    if not kinds.by_appearance(kind):
+        return share.read(day, names, feed)
+    # Google won't split by appearance and anything else at once: which there are, then the rest
+    # of each.
+    if share.shown is None or share.shown[0] != (source, day):
+        share.shown = (source, day), share.read(day, ["searchAppearance"], feed)
+    shown, capped = share.shown[1]
+    if kind == Kind.APPEARANCE_TOTAL:
+        return shown, capped
     rows: list[console.Row] = []
     for appearance in sorted(row.keys[0] for row in shown):
-        pages, cut = share.read(day, ["page"], feed, appearance)
-        rows += [console.Row((r.keys[0], appearance), r.clicks, r.impressions, r.position) for r in pages]
+        found, cut = share.read(day, names[:-1], feed, appearance)
+        rows += [console.Row((*r.keys, appearance), r.clicks, r.impressions, r.position) for r in found]
         capped = capped or cut
     return rows, capped
+
+
+def _hours(rows: list[console.Row], capped: bool) -> tuple[list[console.Row], bool]:
+    """The same, once each hour is known to be one. An hour without its offset could be any."""
+    try:
+        if all(datetime.fromisoformat(r.keys[-1]).tzinfo for r in rows):
+            return rows, capped
+    except ValueError:
+        pass
+    raise google.Unreachable
 
 
 def _try(share: _Run, source: Source, kind: str, ask, day: date | None = None):
@@ -695,7 +752,8 @@ def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None =
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
             given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
             given = given.filter(kind=kind) if kind else given
-            brief = why == SearchGap.Why.NO_ANSWER or given.exists()
+            # A month is longer than Google keeps hours, so those are never left for one.
+            brief = why == SearchGap.Why.NO_ANSWER or kind in kinds.HOURS or given.exists()
             gap.until = timezone.now() + (GAP_SHORT if brief else GAP_LONG)
         gap.save()
 
@@ -730,15 +788,19 @@ def _write_part(
 ) -> None:
     """One kind of a source's figures for a day, whole."""
     model, _split = kinds.TABLES[kind]
-    names = ["page", "appearance"] if kind == Kind.APPEARANCE else kinds.dimensions(source, kind)
+    names = kinds.split(source, kind)
     with _holding(job) as found:
         own = {"workspace_id": job.workspace_id, "property_id": found.id}
         figures = {**own, "day": day, "source": source}
         short = False
-        if kind == Kind.PAGE_TOTAL and not capped:
+        whole = kind in (Kind.PAGE_TOTAL, Kind.HOUR)
+        # Pages by hour leave rare searches out, so only none at all, on a day with many, says something.
+        none = kind == Kind.HOUR_PAGE and not rows
+        if (whole or none) and not capped:
             totals = PropertyTotal.objects.in_workspace(job.workspace_id)
             total = totals.filter(property=found, source=source, day=day).first()
-            short = _falls_short(found, source, day, rows, total)
+            if whole or (total and total.impressions >= NONE_LEAST):
+                short = _falls_short(found, source, day, rows, total)
         columns = [_column(name, [r.keys[n] for r in rows], own) for n, name in enumerate(names)]
         model.objects.bulk_create(
             (
@@ -778,6 +840,10 @@ def _column(name: str, said: list[str], own: dict) -> tuple[str, list]:
         return name, [s[:3].lower() for s in said]
     if name == "device":
         return name, [s[:8].lower() for s in said]
+    if name == "brandedClassification":
+        return "brand", [_clean(s)[:20].lower() for s in said]
+    if name == "hour":
+        return name, [datetime.fromisoformat(s) for s in said]
     return name, [_clean(s)[:100] for s in said]
 
 

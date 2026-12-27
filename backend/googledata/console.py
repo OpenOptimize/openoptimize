@@ -171,7 +171,8 @@ def _query(
             "dimensions": dimensions,
             "type": feed.type,
             # Figures Google may still change are only asked for by name (docs/decisions/0085).
-            "dataState": "all" if fresh else "final",
+            # Nor does it give hours without this name, even of a day that is final.
+            "dataState": "hourly_all" if "hour" in dimensions else "all" if fresh else "final",
             "rowLimit": PAGE_ROWS,
             "startRow": row,
             **more,

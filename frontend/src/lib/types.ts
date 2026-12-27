@@ -70,7 +70,10 @@ export type SearchPart = {
   source: 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
   /** `total` has every day the source has. Empty when Google wouldn't say which those are. */
   kind: '' | 'total' | 'property' | 'own-query' | 'own-query-device' | 'page-total' | 'page' | 'query' | 'query-device' | 'appearance'
+    | 'query-split' | 'own-query-split' | 'appearance-total' | 'appearance-split' | 'appearance-query' | 'brand' | 'brand-page' | 'brand-query' | 'hour' | 'hour-page'
   days: number
+  /** How many it would have if none were missing: Google gives some kinds for fewer days. */
+  of: number
   first: string | null
   last: string | null
   capped: number

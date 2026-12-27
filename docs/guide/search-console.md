@@ -120,20 +120,25 @@ imported** in the window to see how many days there are of each.
 
 | Kind | What is kept |
 | --- | --- |
-| Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by country and device. Searches for each page by device. How a page appeared, such as with a review snippet. |
+| Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by country and device. Searches for each page by device, and by country and device together. How a page appeared, such as with a review snippet, by country, device and search. Branded and other searches. Totals and pages by hour. |
 | Generative AI in web search, multimodal search and Discover | Daily totals, pages, and pages by country and device where Google has them, from 18 May 2026. Searches too, if Google gives them. |
-| Multimodal, image and video search, and the News tab | The same as web search |
-| Discover | Daily totals, pages, pages by country, and how a page appeared |
-| Google News | Daily totals, pages, pages by country and device, and how a page appeared |
+| Image and video search, and the News tab | The same as web search |
+| Multimodal search | The same, without branded and other searches |
+| Discover | Daily totals, pages, pages by country, how a page appeared, and hours |
+| Google News | Daily totals, pages, pages by country and device, how a page appeared, and hours |
 
 - The property's own totals are the ones that match the chart in Search Console.
   Adding up pages gives more impressions, because two pages in one result
   count twice. Searches of the whole property match its list of queries the same way.
-- Pages split by country, device or search leave out rare searches, so they add up to less than
+- Pages split by country, device, hour or search leave out rare searches, so they add up to less than
   the page's total. How a page appeared can too.
 - Totals of two properties are never added together, as they can hold the same pages. A
   property's own totals stand for a site only when it covers exactly what the site covers.
   Otherwise the site's figures are added up from its pages.
+- Google keeps hours for about 10 days, so they build up from the day you first import. They
+  can't be filled in for earlier days.
+- Google tells branded searches apart only for whole sites with enough searches, from
+  21 February 2026. For other properties there are none.
 - Google gives no position for Discover, Google News or generative AI.
 - Google's generative AI figures are already part of its overall ones, so don't add
   them together.
@@ -144,7 +149,7 @@ imported** in the window to see how many days there are of each.
   you have. The first one can take hours. To go further back, press **Import** with
   **16 months**.
 
-It takes room: a site with 5,000 pages can need about 12 GB for 16 months of each
+It takes room: a busy site with 5,000 pages can need 20 GB or more for 16 months of each
 property. A small site needs far less.
 
 ### How the figures are used

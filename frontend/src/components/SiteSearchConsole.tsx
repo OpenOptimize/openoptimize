@@ -46,7 +46,7 @@ function progress(p: SearchProperty): string {
 }
 
 const SOURCES: Record<SearchPart['source'], string> = {
-  web: 'Web search, by device and appearance',
+  web: 'Web search, in every split',
   'web-ai': 'Generative AI in web search',
   multimodal: 'Multimodal web search',
   'multimodal-ai': 'Generative AI in multimodal search',
@@ -67,12 +67,22 @@ const KINDS: Record<SearchPart['kind'], string> = {
   page: 'Pages by country and device',
   query: 'Searches by page',
   'query-device': 'Searches by page and device',
-  appearance: 'Search appearance',
+  'query-split': 'Searches by page, country and device',
+  'own-query-split': 'Searches of the whole property by country and device',
+  'appearance-total': 'Search appearance totals',
+  appearance: 'Search appearance by page',
+  'appearance-split': 'Search appearance by country and device',
+  'appearance-query': 'Search appearance by search',
+  brand: 'Branded and other searches',
+  'brand-page': 'Branded and other searches by page',
+  'brand-query': 'Which searches are branded',
+  hour: 'Totals by hour',
+  'hour-page': 'Pages by hour',
 }
 
 /** What isn't whole: kinds with fewer days than the source has, or that Google cut short or didn't give. */
-function short(part: SearchPart, all: number): string[] {
-  const held = part.days < all && part.kind ? [`${number(part.days)} of ${days(all)}`] : []
+function short(part: SearchPart): string[] {
+  const held = part.days < part.of && part.kind ? [`${number(part.days)} of ${days(part.of)}`] : []
   const cut = part.capped > 0 ? [`cut short by Google on ${days(part.capped)}`] : []
   const low = part.short > 0 ? [`far below Google’s own total on ${days(part.short)}`] : []
   const why = { '': [], refused: ['Google refused some or all of it'], 'no-answer': ['Google gave no usable answer for some or all of it, so a later import tries again'] }[part.why]
@@ -95,13 +105,13 @@ function Rest({ property: p }: { property: SearchProperty }) {
           return (
             <li key={source}>
               <span className="text-foreground">{SOURCES[source]}</span> · {held > 0 ? days(held) : 'none yet'}
-              {parts.flatMap((part) => short(part, held)).map((line) => <span key={line} className="block pl-3">{line}</span>)}
+              {parts.flatMap((part) => short(part)).map((line) => <span key={line} className="block pl-3">{line}</span>)}
             </li>
           )
         })}
       </ul>
       {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No figures at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
-      <p className="mt-1">Kept for later reports. The totals here are web search only. Pages split by country, device or search leave out rare searches, so they add up to less.</p>
+      <p className="mt-1">Kept for later reports. The totals here are web search only. Pages split by country, device, hour or search leave out rare searches, so they add up to less.</p>
     </details>
   )
 }
