@@ -548,6 +548,12 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
             for day in days:
                 if day >= first and (source, kind, day) not in held:
                     todo[day].append((source, kind))
+    # Hours too old to ask for by now, or held after all, are not worth waiting for either.
+    share.later = {
+        (source, kind, day)
+        for source, kind, day in share.later
+        if kind not in kinds.HOURS or (source, kind) in todo.get(date.fromisoformat(day), ())
+    }
     share.begin(Stage.REST, len(todo))
     done: set[tuple[Source, Kind, date]] = set()
     # The kinds whose newest day was refused too.

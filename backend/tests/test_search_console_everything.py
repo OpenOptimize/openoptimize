@@ -276,6 +276,24 @@ def test_one_bad_day_of_hours_never_comes_first_in_every_job(owner, fake, site, 
     assert set(held.values_list("day", flat=True)) == set(recent[1:])
 
 
+def test_an_hour_too_old_by_now_is_not_waited_for(owner, fake, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(console, "RETRIES", ())
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 0)
+    today = properties.google_today()
+    old = today - timedelta(days=8)
+    fake.rows[WWW] = {old: [ROW], D1: [ROW]}
+
+    def answer(body: dict) -> httpx.Response | None:
+        if body["dimensions"] == ["hour"] and body["startDate"] == str(old):
+            # Google's day turns before the next job.
+            monkeypatch.setattr(importing, "google_today", lambda: today + timedelta(days=1))
+            return httpx.Response(503)
+        return None
+
+    fake.on_query = answer
+    assert fetch(owner, site)["properties"][0]["status"] == "done"
+
+
 def test_hours_are_never_left_alone_for_longer_than_google_keeps_them(owner, fake, site):  # noqa: F811
     fake.on_query = lambda b: error("invalidParameter", 400) if "hour" in b["dimensions"] else None
     fake.rows[WWW] = {properties.google_today() - timedelta(days=n): [ROW] for n in (6, 5, 4)}

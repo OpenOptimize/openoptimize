@@ -120,7 +120,7 @@ What Google's documentation says, read on 26 December 2026:
   devices.
 
 Left out: hourly and unfinished figures, branded queries, and one table of every
-split at once. [0085](0085-provisional-search-console-days.md) and [0091](0091-every-split-search-console-gives.md)
+split at once. [0085](0085-provisional-search-console-days.md) and [0093](0093-every-split-search-console-gives.md)
 brought these in later.
 
 ## Consequences

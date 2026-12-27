@@ -101,7 +101,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
   search appearance by country, device and search, branded searches where Google tells them apart,
   and figures by hour. Google keeps hours for about 10 days, so they build up from now on. After
   upgrading, the automatic import fills in the rest for the days you have. That can take many hours,
-  and a busy site needs nearly twice the room. See decision 0091.
+  and a busy site needs nearly twice the room. See decision 0093.
 - **New days of Search Console come in by themselves**, looked for about every six hours once
   a first import has been started. It can be turned off for each property. Settings, Sites warns when Google is
   disconnected, access is lost or nothing has finished for three days. Upgrading turns it

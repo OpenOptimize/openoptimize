@@ -1,4 +1,4 @@
-# 0091: Every split Search Console gives is kept, hours and branded searches included
+# 0093: Every split Search Console gives is kept, hours and branded searches included
 
 **Status:** accepted (2026-12-28). Refs #429. Changes
 [0081](0081-everything-search-console-has.md), which left these out. Builds on
