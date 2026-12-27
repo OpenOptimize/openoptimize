@@ -931,7 +931,7 @@ def _only_links(text: str) -> bool:
 _PRICE = (
     r"(?:A|AU|US|NZ|CA)?[$€£¥]\s?\d[\d,.]*"
     r"(?:\s?(?:[-–—]|to)\s?(?:A|AU|US|NZ|CA)?[$€£¥]?\s?\d[\d,.]*)?\+?"
-    r"(?:\s?(?:AUD|USD|NZD|CAD|GBP|EUR|approx\.?|rrp|each|inc\.? gst|(?:/|per |a )(?:month|year)))*"
+    r"(?:\s?(?:AUD|USD|NZD|CAD|GBP|EUR|approx\.?|rrp|each|inc\.? gst|(?:/|per |a )(?:month|mo|year|yr)))*"
 )
 # "Best overall: " or "Best budget pick - " before the name of what was picked.
 _AWARD = re.compile(
@@ -1131,7 +1131,7 @@ def _lines(text: str) -> list[_Line]:
     # Headings still open: (level, subject). A bold line is a level below any
     # "#" heading, and a lead-in ("You will need:") a level below that.
     sections: list[tuple[int, str]] = []
-    listed = False  # whether a list item has come since the last heading
+    listed = False  # whether a list item or a sentence has come since the last heading
     timed = False  # whether that heading gives an amount other than a price
 
     def under(level: int, subject: str) -> None:
@@ -1258,7 +1258,8 @@ def _lines(text: str) -> list[_Line]:
         ):
             open_items.append((indent, numbered, _subject(line)))
         out.append(_Line(line, tuple(parents_of(above)), bool(mark), timed=timed))
-        listed = listed or bool(mark)
+        # "Brooks Australia" or "4.4/5 (5600 reviews)" can stand between a name and its price.
+        listed = listed or bool(mark) or (line.endswith((".", "!")) and len(line.split()) > 4)
     return out
 
 
@@ -1359,11 +1360,11 @@ def _tone(remark: str) -> str:
         return "~tone-"
     if label and _FOR_IT.fullmatch(label.group(1)):
         return "~tone+"
-    for word in re.findall(r"[a-z-]+", remark.lower()):
-        if word in _PRAISE:
-            return "~tone+"
-        if word in _BLAME:
-            return "~tone-"
+    said = re.findall(r"[a-z'’-]+", remark.lower())
+    for before, word in zip(["", *said], said, strict=False):
+        if word in _PRAISE or word in _BLAME:
+            against = before in {"not", "never", "no", "less"} or before.endswith(("n't", "n’t"))
+            return "~tone-" if (word in _BLAME) != against else "~tone+"
     return ""
 
 
@@ -1394,6 +1395,11 @@ def _thing(parents: tuple[str, ...], shared: frozenset[str]) -> str:
     return ""
 
 
+def _finite(text: str) -> bool:
+    """Whether a text has a verb that makes it a sentence."""
+    return any(tag in {"VBZ", "VBP", "MD", "VBD"} for _, tag, _ in _tagged(text))
+
+
 def _names_itself(said: str, thing: str) -> bool:
     """Whether a remark opens with the thing's own name: "Acme includes ..."."""
     first, name = (
@@ -1410,8 +1416,9 @@ def _nameless(label: str, said: str) -> bool:
     found = _tagged(said)
     return (
         label.lower().endswith(" for")
+        or not found
         or found[0][0] in _LEANING
-        or not any(tag in {"VBZ", "VBP", "MD", "VBD"} for _, tag, _ in found)
+        or not _finite(said)
         or _remark(said)
     )
 
@@ -1433,7 +1440,13 @@ def _read(text: str) -> list[_Claim]:
             under.setdefault(label.group(1).lower() if label else "", set()).add(line.parents)
         # Once a line: "Equifax: 661 to 734 is good; 735 to 852 is very good".
         # A list that gives a table's rows again is not a second use.
-        for used in {label.group(1).lower() for label in labels if label and not line.row}:
+        # Nor is a sentence, which says what it is about.
+        bare = [
+            label.group(1).lower()
+            for label, s in zip(labels, pieces, strict=False)
+            if label and not line.row and not _finite(s[label.end() :])
+        ]
+        for used in set(bare):
             times[used, line.parents] = times.get((used, line.parents), 0) + 1
     # Two labels that both come round again are the same details of two things.
     # One alone can be two steps with one thing.
@@ -1442,7 +1455,13 @@ def _read(text: str) -> list[_Claim]:
     for line, _ in lines:
         if len(line.parents) > 1:
             over.setdefault(line.parents[0], set()).add(line.parents[1:])
-    shared = frozenset(parent for parent, above in over.items() if len(above) > 1)
+    # "Battery life" under each of two products, but not a product under both
+    # "Top picks" and "Price comparison".
+    shared = frozenset(
+        parent
+        for parent, above in over.items()
+        if len({name for up in above if (name := _thing(up, frozenset()))}) > 1
+    )
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
@@ -2629,7 +2648,8 @@ def _disagreement(a: tuple[str, frozenset[str]], b: tuple[str, frozenset[str]]) 
     named = [m.group(1).lower() for m in (_LABEL.match(text_a), _LABEL.match(text_b)) if m]
     if len(named) == 2 and named[0] != named[1]:
         return None
-    sides_a, sides_b = _sides(words_a), _sides(words_b)
+    # Not the tone: "not suitable" is already against for its "not".
+    sides_a, sides_b = ({k: v for k, v in _sides(w).items() if k != "tone"} for w in (words_a, words_b))
     opposite = any(not sides_a[p] & sides_b[p] for p in sides_a.keys() & sides_b.keys())
     pa, pb = _said(text_a), _said(text_b)
     if opposite:

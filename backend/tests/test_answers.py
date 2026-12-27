@@ -3954,3 +3954,41 @@ def test_a_remark_is_not_given_to_the_product_before_it(after):
 def test_a_line_that_stands_alone_is_not_given_its_heading(line):
     text = f"**Baking soda**\n\n- {line}"
     assert _product_facts(text, text, keyword="household chores") == [line]
+
+
+def test_a_product_under_two_sections_is_still_the_product():
+    text = (
+        "## Top picks\n\n### Acme Two\n- Excellent for driveways and backyards.\n\n"
+        "### Bolt Five\n- Ideal for sheds.\n\n## Price comparison\n\n### Acme Two\n- $399 at most shops.\n\n"
+        "### Bolt Five\n- $299 at most shops."
+    )
+    assert "Acme Two: excellent for driveways and backyards." in _product_facts(text, text)
+
+
+def test_a_complaint_matches_itself_with_or_without_a_label():
+    said = "Not ideal for large farms with sheds."
+    assert len(_product_facts(f"### Acme Two\n- **Cons:** {said}", f"### Acme Two\n- {said}")) == 1
+
+
+def test_a_label_with_nothing_after_it_is_passed_over():
+    text = "- **Pros:** …\n- Cameras need sunlight to charge."
+    assert _product_facts(text, text) == ["Cameras need sunlight to charge."]
+
+
+def test_a_price_band_after_prose_is_not_the_price_of_the_product_above():
+    text = "### Acme Two\n\nThe Acme Two records 4K video.\n\n### $200 – $400\n\n- Good for renters."
+    assert _product_facts(text, text) == ["The Acme Two records 4K video."]
+
+
+def test_two_lists_that_use_the_same_labels_keep_their_sentences():
+    text = (
+        "- **Adults:** 7 to 9 hours a night\n- **Teens:** 8 to 10 hours a night\n\nHabits matter as well.\n\n"
+        "- **Adults:** Caffeine after lunch delays sleep.\n- **Teens:** Late screens delay sleep."
+    )
+    assert len([f for f in _product_facts(text, text, keyword="household chores") if f[0] in "AT"]) == 4
+
+
+def test_as_many_for_as_against_is_neither():
+    texts = [f"### Acme Two\n- {x} for outdoor use in heavy rain." for x in ("Suitable", "Not suitable")]
+    samples = [_sample(f"{e}-{n}", t) for t, e in zip(texts, "xy", strict=True) for n in (1, 2)]
+    assert answers.facts(samples, "best garden camera") == []
