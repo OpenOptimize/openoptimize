@@ -135,7 +135,7 @@ export type AiControl = {
 }
 
 const PARTS = [
-  { key: 'coverage', name: 'Coverage', note: 'How much of what AI answers say the draft covers. Facts that answer the question count three times.' },
+  { key: 'coverage', name: 'Facts covered', note: 'How much of what AI answers say the draft covers. Facts that answer the question count three times.' },
   { key: 'opening', name: 'Answer up front', note: 'Whether the first 100 words answer the question.' },
   { key: 'quotable', name: 'Clear and quotable', note: 'Whether the draft is easier to read and quote.' },
 ] as const

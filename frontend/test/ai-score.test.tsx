@@ -38,7 +38,7 @@ describe('the AI search score', () => {
     const c = control(brief, checked)
     const html = show(brief, c)
     expect(html).toContain(`AI search score ${c.score!.score} of 100`)
-    for (const part of ['Coverage', 'Answer up front', 'Clear and quotable']) expect(html).toContain(part)
+    for (const part of ['Facts covered', 'Answer up front', 'Clear and quotable']) expect(html).toContain(part)
     for (const f of FACTS) expect(html).toContain(f.text)
     expect(html).toContain('answers the question')
     expect(html).toMatch(/\+\d/)

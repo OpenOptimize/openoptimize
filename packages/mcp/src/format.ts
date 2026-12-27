@@ -186,7 +186,7 @@ const NO_AI_SCORE = {
 
 export function formatAiScore(s: AiScoreOut): string {
   const { coverage, opening, quotable } = s.parts
-  const parts = `what AI answers say ${coverage === null ? 'not checked' : percent(coverage)} of ${s.weights.coverage}, answer up front ${percent(opening)} of ${s.weights.opening}, easier to read and quote ${percent(quotable)} of ${s.weights.quotable}`
+  const parts = `facts covered ${coverage === null ? 'not checked' : percent(coverage)} of ${s.weights.coverage}, answer up front ${percent(opening)} of ${s.weights.opening}, easier to read and quote ${percent(quotable)} of ${s.weights.quotable}`
   const out = [s.score === null ? `${NO_AI_SCORE[s.why ?? 'unchecked']} Parts: ${parts}.` : `AI search score ${s.score}/100 (${parts}). Separate from the content score.`]
   if (s.ranking_pages) out.push(`The ranking pages average ${s.ranking_pages.score} (${s.ranking_pages.pages} pages).`)
   if (s.out_of_date) out.push('The draft or its brief changed after the last check, so the facts below may be out of date.')
