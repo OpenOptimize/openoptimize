@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LONG_SENTENCE, reading, score, sentencesOf, type Block, type Brief } from '../src/index.ts'
+import { syllables } from '../src/reading.ts'
 import { brief } from './fixture.ts'
 
 const p = (text: string): Block => ({ type: 'p', text })
@@ -90,7 +91,7 @@ describe('reading', () => {
       p('One two three. Four five.'),
       { type: 'quote', text: 'Patience is the main ingredient.' },
     ])
-    expect(r).toEqual({ sentences: 2, words: 5, long: 0, average: 2.5, longShare: 0 })
+    expect(r).toEqual({ sentences: 2, words: 5, long: 0, average: 2.5, longShare: 0, grade: expect.any(Number) })
   })
   it('counts a sentence of more than the mark as long, and one at the mark as not', () => {
     const r = reading([p(`${words(LONG_SENTENCE)}. ${words(LONG_SENTENCE + 1)}.`)])
@@ -98,12 +99,12 @@ describe('reading', () => {
     expect(r.longShare).toBe(0.5)
   })
   it('skips pieces with no words and gives zeros for no sentences', () => {
-    expect(reading([p('... !!')])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+    expect(reading([p('... !!')])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0, grade: expect.any(Number) })
     expect(reading([p('。')]).sentences).toBe(0)
     expect(reading([p('«…»')]).sentences).toBe(0)
     expect(reading([p('“Isn’t it?”')]).words).toBe(2)
     expect(reading([p('Wait… Then stir。')])).toMatchObject({ sentences: 2, words: 3 })
-    expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+    expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0, grade: expect.any(Number) })
     expect(reading([{ type: 'p', text: null as unknown as string }]).sentences).toBe(0)
     expect(reading([null as unknown as Block]).sentences).toBe(0)
   })
@@ -115,6 +116,18 @@ describe('reading', () => {
 
 // Pinned from scorer 0.5.0, before sentence length was measured: the same
 // brief and draft must score exactly as they did then.
+describe('the reading grade', () => {
+  it('counts syllables by rule', () => {
+    const said = { the: 1, camera: 3, charged: 1, needed: 2, houses: 2, table: 2, area: 3, idea: 3, station: 2, radio: 3, being: 2, create: 2, something: 2, every: 2, movement: 2, element: 3, wireless: 2, video: 3, quiet: 2, australia: 4, great: 1, '240V': 1 }
+    expect(Object.fromEntries(Object.keys(said).map((w) => [w, syllables(w)]))).toEqual(said)
+  })
+  it('is Flesch-Kincaid, and never under 0', () => {
+    // 6 words in one sentence. By syllable: 1 + 3 + 2 + 2 + 2 + 3.
+    expect(reading([p('The camera needed something every idea.')]).grade).toBeCloseTo(0.39 * 6 + (11.8 * 13) / 6 - 15.59, 5)
+    expect(reading([p('The cat sat.')]).grade).toBe(0)
+  })
+})
+
 describe('the content score is unchanged', () => {
   const draft: Block[] = [
     { type: 'h1', text: 'How to make a sourdough starter at home' },
@@ -139,7 +152,7 @@ describe('the content score is unchanged', () => {
   })
 
   it('measures the draft without the brief having a guide', () => {
-    expect(score(brief, draft).reading).toEqual({ sentences: 7, words: 87, long: 1, average: 87 / 7, longShare: 1 / 7 })
+    expect(score(brief, draft).reading).toEqual({ sentences: 7, words: 87, long: 1, average: 87 / 7, longShare: 1 / 7, grade: expect.any(Number) })
   })
 
   it('scores the same whether or not the brief has a reading guide', () => {

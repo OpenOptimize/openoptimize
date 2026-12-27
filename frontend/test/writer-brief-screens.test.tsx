@@ -78,7 +78,7 @@ afterEach(() => {
 
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 const editorOf = (label: string) => (host.querySelector(`.ProseMirror[aria-label="${label}"]`) as (HTMLElement & { editor: Editor }) | null)?.editor
-const writerEditor = () => editorOf('Writer’s brief')
+const writerEditor = () => editorOf('Instructions')
 const draftEditor = () => editorOf('Draft')
 const header = () => host.querySelector('[role="status"]')?.textContent ?? ''
 const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text || b.getAttribute('aria-label') === text) as HTMLButtonElement | undefined
@@ -172,7 +172,7 @@ describe('a writer’s brief changed somewhere else, with the side panel hidden'
     expect(puts.at(-1)?.path).toBe('/briefs/a/writer-brief')
 
     expect(header()).not.toMatch(/^Saved/)
-    expect(header()).toMatch(/writer’s brief/i)
+    expect(header()).toMatch(/instructions/i)
     const leaving = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(leaving)
     expect(leaving.defaultPrevented).toBe(true)
@@ -184,14 +184,14 @@ describe('moving a pasted brief table while the save is on its way', () => {
     vi.spyOn(api, 'get').mockImplementation(async () => full('a', 'Instructions A') as never)
     await mount([{ path: '/briefs/:id', element: <BriefEditor /> }], ['/briefs/a'])
     pasteBriefTable(draftEditor()!)
-    expect(button('Move to writer’s brief')).toBeDefined()
+    expect(button('Move to instructions')).toBeDefined()
   }
 
   it('takes the table out of the draft and leaves both editors editable once it is saved', async () => {
     await open()
     const gate = later<void>()
     hold = (path) => (path.endsWith('/writer-brief') ? gate.promise : null)
-    click('Move to writer’s brief')
+    click('Move to instructions')
     await wait()
     expect(button('Moving…')).toBeDefined()
     await act(async () => { gate.settle(); await vi.advanceTimersByTimeAsync(0) })
@@ -206,7 +206,7 @@ describe('moving a pasted brief table while the save is on its way', () => {
     const gate = later<void>()
     hold = (path) => (path.endsWith('/writer-brief') ? gate.promise : null)
     refuse = (path) => (path.endsWith('/writer-brief') ? 413 : false)
-    click('Move to writer’s brief')
+    click('Move to instructions')
     await wait()
     await act(async () => { gate.settle(); await vi.advanceTimersByTimeAsync(0) })
     expect(tablesIn(draftEditor()!)).toBe(1)
@@ -220,7 +220,7 @@ describe('moving a pasted brief table while the save is on its way', () => {
     const gate = later<void>()
     hold = (path) => (path.endsWith('/writer-brief') ? gate.promise : null)
     refuse = (path) => path.endsWith('/draft')
-    click('Move to writer’s brief')
+    click('Move to instructions')
     await wait(SAVE_AFTER * 2)
     expect(header()).toMatch(/changed somewhere else/i)
     await act(async () => { gate.settle(); await vi.advanceTimersByTimeAsync(0) })
@@ -239,7 +239,7 @@ describe('moving a pasted brief table while the save is on its way', () => {
     act(() => { uploadImages(draft, [new File(['x'], 'loaf.png', { type: 'image/png' })]) })
     const gate = later<void>()
     hold = (path) => (path.endsWith('/writer-brief') ? gate.promise : null)
-    click('Move to writer’s brief')
+    click('Move to instructions')
     await wait()
     await act(async () => { sent.settle({ url: '/media/loaf.png' }); await vi.advanceTimersByTimeAsync(0) })
     await act(async () => { gate.settle(); await vi.advanceTimersByTimeAsync(0) })
@@ -273,7 +273,7 @@ describe('leaving a brief whose writer’s brief was not kept', () => {
     vi.stubGlobal('confirm', (message: string) => { asked.push(message); return false })
     const router = await edited()
     await wait(SAVE_AFTER * 2)
-    expect(header()).toMatch(/writer’s brief changed somewhere else/i)
+    expect(header()).toMatch(/instructions changed somewhere else/i)
     await act(async () => { void router.navigate(-1); await vi.advanceTimersByTimeAsync(0) })
     await settle()
     expect(asked).toHaveLength(1)
@@ -351,7 +351,7 @@ describe('a writer’s brief changed somewhere else', () => {
     act(() => { button('Hide brief')!.click() })
     await wait(SAVE_AFTER * 2)
     expect(header()).toMatch(/draft/i)
-    expect(header()).toMatch(/writer’s brief/i)
+    expect(header()).toMatch(/instructions/i)
   })
 })
 

@@ -15,10 +15,10 @@ are in **Settings → Workspace**.
 
 The download is a zip file. It holds:
 
-- every brief, as built, with its writer's brief;
+- every brief, as built, with its instructions;
 - every draft, as the editor stores it (JSON) and as Markdown with its SEO
   title and description;
-- each writer's brief as Markdown;
+- each brief's instructions as Markdown;
 - the images uploaded into drafts, which the Markdown drafts point to;
 - share links, with their label and what they allow, but not the part of the
   address that opens them;
@@ -38,7 +38,7 @@ The download is a zip file. It holds:
 It never holds passwords (yours or your websites'), sign-in sessions, access tokens, webhooks or their
 secrets, Google connections, reset links, or the install's search provider and
 Google keys. Make new tokens, webhooks and connections wherever you take the
-data. If a draft or writer's brief has a
+data. If a draft or its instructions has a
 share link, invite link or key pasted into it, that part of the text is
 replaced with `redacted`.
 

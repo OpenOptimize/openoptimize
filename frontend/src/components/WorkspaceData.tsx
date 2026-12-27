@@ -157,7 +157,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
       <section className="mt-10" aria-labelledby="export-heading">
         <h2 id="export-heading" className="font-semibold">Export this workspace</h2>
         <p className="mt-1 text-muted-foreground">
-          One zip file with every brief, every draft as JSON and Markdown, writer's briefs, uploaded images, share links (without their addresses), the people in the workspace and its settings. Passwords, access tokens and webhook secrets are never included. The download is for you only and works for {hours} hours.
+          One zip file with every brief, every draft as JSON and Markdown, instructions for writers, uploaded images, share links (without their addresses), the people in the workspace and its settings. Passwords, access tokens and webhook secrets are never included. The download is for you only and works for {hours} hours.
         </p>
         {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
         {/* A stale page lists another workspace's exports: none are offered from it. */}

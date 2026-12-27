@@ -76,7 +76,7 @@ export type Competitor = {
   /** The page's readable text is under a tenth of what it shows, so its counts may miss much of it. Evidence only. */
   thin?: boolean
   /** How long the page's sentences run: average words, and the share over the long-sentence mark as a whole percent. Evidence only. Absent on older briefs and on pages that were not read. */
-  reading?: { sentences: number; average: number; long: number }
+  reading?: { sentences: number; average: number; long: number; /** From builder 0.20.0, on English pages. */ grade?: number }
 }
 
 /** A from-to range the ranking pages fall in. */
@@ -87,7 +87,7 @@ export type Span = { min: number; max: number }
  * average words a sentence, and for the share of long sentences as a whole
  * percent. A guide only, never scored.
  */
-export type ReadingGuide = { average: Span; long: Span }
+export type ReadingGuide = { average: Span; long: Span; /** Flesch-Kincaid grade. From builder 0.20.0, on English briefs. */ grade?: Span }
 
 export type Weights = { coverage: number; usage: number; structure: number }
 
@@ -135,7 +135,7 @@ export type Block = { type: BlockType; text: string }
  * words, how many are long, the average words a sentence and the share that
  * are long (0 to 1). Both are 0 when there are no sentences.
  */
-export type Reading = { sentences: number; words: number; long: number; average: number; longShare: number }
+export type Reading = { sentences: number; words: number; long: number; average: number; longShare: number; /** Flesch-Kincaid grade. It means something for English only. */ grade?: number }
 
 /** The block counts the structure checks look at. */
 export type Shape = { subheadings: number; paragraphs: number; images: number }

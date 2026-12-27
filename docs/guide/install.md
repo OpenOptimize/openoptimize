@@ -58,6 +58,11 @@ draft is never sent to this service.
    the Cloud Natural Language API.
 3. Put it in `.env` as `GOOGLE_LANGUAGE_API_KEY` and restart.
 
+Google charges by units of 1,000 characters and gives 5,000 units a month free, as
+read in December 2026. A brief from ten pages used 142. See
+[Google's prices](https://cloud.google.com/natural-language/pricing) for what a unit costs
+after that. **Usage** shows the units each brief used, not a price.
+
 **Settings → Scoring** shows whether it is on. The key covers every workspace on
 the install and is never shown.
 

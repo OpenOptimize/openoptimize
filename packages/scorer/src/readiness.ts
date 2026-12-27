@@ -9,7 +9,7 @@ export type ReadinessCheckId = 'lists_or_tables' | 'long_paragraphs' | 'vague_cl
 
 export type ReadinessCheck = {
   id: ReadinessCheckId
-  /** Short name, such as "Short paragraphs". */
+  /** The goal, as a sentence that is true once it is met: "Paragraphs are 120 words or fewer". */
   name: string
   /** What the check asks for and why, in a sentence or two. The same for every draft. */
   about: string
@@ -77,8 +77,8 @@ function longParagraphs(blocks: Block[]): ReadinessCheck {
   const most = Math.max(0, ...long.map((b) => countWords(b.text)))
   return {
     id: 'long_paragraphs',
-    name: 'Short paragraphs',
-    about: `No paragraph over ${LONG_PARAGRAPH} words. Microsoft advises against walls of text, which blur separate ideas together.`,
+    name: `Paragraphs are ${LONG_PARAGRAPH} words or fewer`,
+    about: `Microsoft advises against walls of text, which blur separate ideas together.`,
     found: long.length ? `${long.length} ${plural(long.length, 'paragraph is', 'paragraphs are')} over ${LONG_PARAGRAPH} words; the longest has ${most}.` : `No paragraph is over ${LONG_PARAGRAPH} words.`,
     fix: long.length ? `Split the paragraph that starts ${quoted(long[0]!.text)}` : '',
     pass: !long.length,
@@ -88,11 +88,12 @@ function longParagraphs(blocks: Block[]): ReadinessCheck {
 // The editor's H4 to H6 read as H3 (blocksFromDoc), so a jump from H3 to H5 is not seen.
 function headingOrder(blocks: Block[]): ReadinessCheck {
   const heads = blocks.filter(isHeading)
-  const base = { id: 'heading_order' as const, name: 'Headings in order', about: 'One title at the top, then H2s, with H3s inside them. The order tells a reader, and a search engine, which part belongs to which.' }
+  const base = { id: 'heading_order' as const, name: 'The headings are in order', about: 'One title (H1) at the top, then H2s, with H3s inside them. The order tells a reader, and a search engine, which part belongs to which.' }
   const wrong = (found: string, fix: string): ReadinessCheck => ({ ...base, found, fix, pass: false })
   const titles = heads.filter((b) => b.type === 'h1')
   if (titles.length > 1) return wrong(`The draft has ${titles.length} titles (H1).`, `Make ${quoted(titles[1]!.text)} an H2`)
   if (titles.length && heads[0]!.type !== 'h1') return wrong(`The subheading ${quoted(heads[0]!.text)} comes before the title.`, 'Move the title to the top')
+  if (!titles.length && blocks.length) return wrong('The draft has no title (H1).', 'Add a title at the top, as a Heading 1')
   const subs = heads.filter((b) => b.type !== 'h1')
   if (subs[0]?.type === 'h3') return wrong(`The first subheading, ${quoted(subs[0].text)}, is an H3.`, 'Make it an H2')
   return { ...base, found: subs.length ? 'The headings are in order.' : 'There are no subheadings to put in order.', fix: '', pass: true }
@@ -102,7 +103,7 @@ function vagueClaims(blocks: Block[]): ReadinessCheck {
   const found = blocks.flatMap((b) => (isText(b) ? [...b.text.matchAll(VAGUE)].map((m) => m[0]) : []))
   return {
     id: 'vague_claims',
-    name: 'Facts, not vague claims',
+    name: 'There are no vague claims',
     about: 'Words such as "cutting-edge" or "studies show" say nothing a reader can check. Microsoft recommends facts instead. English only.',
     found: found.length ? `The draft says ${quoted(found[0]!)}${found.length > 1 ? ` and ${found.length - 1} more like it` : ''}.` : 'None found.',
     fix: found.length ? 'Say what it does, by how much, or who found it' : '',
@@ -118,8 +119,8 @@ function questionHeadings(blocks: Block[], english: boolean): ReadinessCheck {
   const short = need - asked
   return {
     id: 'question_headings',
-    name: 'Question headings',
-    about: 'Some subheadings are phrased the way people ask: a quarter of them, and at least one. A heading that matches a question points straight to its answer.',
+    name: 'A quarter of the subheadings are questions',
+    about: 'Phrased the way people ask, and at least one. A heading that matches a question points straight to its answer.',
     found: subs.length === 0 ? 'The draft has no subheadings yet.' : `${asked} of ${subs.length} ${plural(subs.length, 'subheading')} ${asked === 1 ? 'is a question' : 'are questions'} (aim for ${need}).`,
     fix: short > 0 ? (subs.length === 0 ? 'Add a subheading phrased as a question' : `Phrase ${short} more ${plural(short, 'subheading')} as ${plural(short, 'a question', 'questions')}`) : '',
     pass: short <= 0,
@@ -133,8 +134,8 @@ function listsOrTables(blocks: Block[], tables: number, lists: number): Readines
   const has = [list ? 'a list' : '', tables ? `${tables} ${plural(tables, 'table')}` : ''].filter(Boolean).join(' and ')
   return {
     id: 'lists_or_tables',
-    name: 'Lists or tables',
-    about: 'At least one list or table. Steps, options and comparisons laid out this way are easy to lift whole.',
+    name: 'There is a list or table',
+    about: 'Steps, options and comparisons laid out this way are easy to lift whole.',
     found: pass ? `The draft has ${has}.` : 'The draft has no list or table.',
     fix: pass ? '' : 'Turn steps, options or a comparison into a list or table',
     pass,
@@ -160,8 +161,8 @@ function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Read
   const fix = fixes.join(' and ')
   return {
     id: 'title_and_description',
-    name: 'Title and description',
-    about: `The SEO title is ${range(g.title)} characters and the meta description ${range(g.description)}. Answer engines read both to decide what a page is about.`,
+    name: 'The SEO title and meta description are the right length',
+    about: `${range(g.title)} characters for the title and ${range(g.description)} for the description. Answer engines read both to decide what a page is about.`,
     found: `The SEO title has ${fields[0]!.have} ${plural(fields[0]!.have, 'character')} and the meta description ${fields[1]!.have}.`,
     fix: fix ? fix.charAt(0).toUpperCase() + fix.slice(1) : '',
     pass: !fix,

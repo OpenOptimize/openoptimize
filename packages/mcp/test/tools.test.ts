@@ -282,7 +282,7 @@ describe('the tools', () => {
     const points = aiScoreOut.points.map((p) => (p.text === 'Use a slicker brush.' ? { ...p, ignored: true } : p))
     const { call } = await connect([{ body: { ...aiScoreOut, points } }])
     const said = text(await call('get_ai_score', { id: 'b1' }))
-    const [todo, ignored] = said.split('Ignored, so leave these out of the draft.')
+    const [todo, ignored] = said.split('Skipped, so leave these out of the draft.')
     expect(todo).toContain('- Brush weekly.')
     expect(todo).not.toContain('Use a slicker brush.')
     expect(ignored).toContain('- Use a slicker brush.')
@@ -293,7 +293,7 @@ describe('the tools', () => {
     const facts = brief.facts!.map((f, i) => (i === 1 ? { ...f, ignored: true } : f))
     const { call } = await connect([{ body: { ...brief, facts } }, { body: { ...brief, facts: facts.map((f) => ({ ...f, ticked: true })) } }])
     const r = await call('get_brief', { id: 'b1' })
-    expect(text(r).match(/ignored: not for this draft/g)).toHaveLength(1)
+    expect(text(r).match(/skipped: not for this draft/g)).toHaveLength(1)
     expect(r.structuredContent).toMatchObject({ facts: [{ ignored: false }, { ignored: true }] })
     // Covered anyway, so nothing asks an agent to take it out.
     expect(text(await call('get_brief', { id: 'b1' }))).not.toContain('not for this draft')

@@ -24,7 +24,7 @@ for (const size of SIZES) {
     await expect(brief.getByText(/^AI search score \d+ of 100$/)).toBeVisible()
     expect(api.checks).toEqual([{ revision: 3 }])
     await expect(brief.getByText('Ranking pages average 50, from 3 of them.')).toBeVisible()
-    await expect(brief.getByText('Your draft: “Start at the downpipe', { exact: false })).toBeVisible()
+    await expect(brief.getByText('“Start at the downpipe', { exact: false })).toBeVisible()
     for (const fact of FACTS) expect(await sidewaysShown(brief.getByRole('list', { name: /^Facts/ }).getByText(fact.text))).toBe(true)
     await expectControlsUnclipped(brief)
     await expectNoPageOverflow(page)
@@ -50,8 +50,8 @@ for (const size of SIZES) {
     const title = brief.getByText(/^AI search score \d+ of 100$/)
     const before = await title.textContent()
     const fact = FACTS[4]!.text
-    await brief.getByRole('button', { name: `Ignore: ${fact}` }).click()
-    await expect(brief.getByRole('list', { name: 'Facts ignored' }).getByText(fact)).toBeVisible()
+    await brief.getByRole('button', { name: `Skip: ${fact}` }).click()
+    await expect(brief.getByRole('list', { name: 'Facts skipped' }).getByText(fact)).toBeVisible()
     await expect(brief.getByRole('list', { name: 'Facts to cover' }).getByText(fact)).toHaveCount(0)
     await expect(brief.getByRole('button', { name: `Bring back: ${fact}` })).toBeFocused()
     await expect(title).toHaveText(before!)
@@ -63,7 +63,7 @@ for (const size of SIZES) {
     await open(page, /^AI search score: \d+ of 100/)
     await brief.getByRole('button', { name: `Bring back: ${fact}` }).click()
     await expect(brief.getByRole('list', { name: 'Facts to cover' }).getByText(fact)).toBeVisible()
-    await expect(brief.getByRole('list', { name: 'Facts ignored' })).toHaveCount(0)
+    await expect(brief.getByRole('list', { name: 'Facts skipped' })).toHaveCount(0)
     await expect.poll(() => api.ignored).toEqual([])
   })
 }

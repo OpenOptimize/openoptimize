@@ -36,6 +36,7 @@ dist/
 
 # Browser test output
 /frontend/test-results/
+/test-results/
 /frontend/playwright-report/
 /frontend/test-results-backend/
 /frontend/playwright-report-backend/

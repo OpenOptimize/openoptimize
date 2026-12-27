@@ -11,7 +11,7 @@ const back = (page: Page) => panel(page).getByRole('button', { name: 'Back', exa
 
 /** Each view: the row that opens it and the heading it opens under. */
 const VIEWS: [string, (page: Page) => Locator, string][] = [
-  ['the writer’s brief', (p) => panel(p).locator('[data-opens="writer"]'), 'Writer’s brief'],
+  ['the writer’s brief', (p) => panel(p).locator('[data-opens="writer"]'), 'Instructions'],
   ['the score', (p) => panel(p).locator('[data-opens="score"]'), 'Content score'],
   ['the AI search score', (p) => panel(p).locator('[data-opens="ai"]'), 'AI search score'],
   ['Readability', (p) => panel(p).locator('[data-opens="readability"]'), 'Readability'],

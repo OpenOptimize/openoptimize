@@ -150,6 +150,135 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["final_url"] == DESTINATION
 
 
+ARTICLE = "<p>" + "Feed the starter twice a day and keep it somewhere warm. " * 40 + "</p>"
+
+
+TITLE = "How to feed a starter"
+BANNER = f"<header><h1>{TITLE}</h1></header>"
+
+
+@pytest.mark.parametrize(
+    ("page", "title"),
+    [
+        # Above the article, where the extractor does not look.
+        (f"{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<article><h1>{TITLE}</h1>{ARTICLE}</article>", TITLE),
+        # Other H1s on the page are not the article's title.
+        (f"<h1><a href='/'>Bread Site</a></h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<h1><a href='/'>Bread Site</a></h1><article>{ARTICLE}</article>", None),
+        (f"<h1 style='display:none'>Popup</h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<div><h1>We value your privacy</h1></div>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<noscript><h1>Enable JavaScript</h1></noscript><article>{ARTICLE}</article>", None),
+        (f"<h1><img src='/logo.png'></h1>{BANNER}<article>{ARTICLE}</article>", TITLE),
+        (f"<article>{ARTICLE}</article><footer><h1>Join our newsletter</h1></footer>", None),
+        # Only the words a reader sees, with a space between lines.
+        (
+            f"<header><h1><style>.a{{}}</style><div>How to feed</div><div>a starter</div></h1></header>"
+            f"<article>{ARTICLE}</article>",
+            TITLE,
+        ),
+        # A character XML does not allow never fails the import.
+        (f"<header><h1>How to feed&#1; a starter</h1></header><article>{ARTICLE}</article>", TITLE),
+        # Said again in the article: kept once.
+        (f"{BANNER}<article><p>3 May</p><h2>How to Feed a Starter?</h2>{ARTICLE}</article>", TITLE),
+        # No title on the page, so none is made up from its <title>.
+        (f"<article><h2>Feeding</h2>{ARTICLE}</article>", None),
+    ],
+)
+def test_an_imported_page_keeps_its_title_as_the_only_h1(page, title):
+    from engine import extract
+
+    kept = html.fromstring(
+        extract.extract_draft_html(
+            f"<html><head><title>{TITLE} | Bread Site</title></head><body>{page}</body></html>",
+            "https://a.example/",
+        )
+    )
+    assert [h.text_content() for h in kept.iter("h1")] == ([title] if title else [])
+    if title:
+        assert kept.text_content().strip().startswith(title)
+        assert kept.text_content().casefold().count(title.casefold()) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "h1s", "title"),
+    [
+        # Which end of a <title> is the site is not known.
+        ("Bread Site | How to feed a starter", ["How to feed a starter"], "How to feed a starter"),
+        ("Sourdough - A beginner's guide", ["A beginner's guide"], "A beginner's guide"),
+        ("Bacon | Good Food", ["Bacon"], "Bacon"),
+        ("Sourdough | Sourdough", ["Sourdough"], "Sourdough"),
+        ("Bacon | Good Food Magazine", ["Good Food Magazine", "Bacon"], None),
+        ("Good Food | Bacon and egg pie", ["Good Food", "Bacon and egg pie"], None),
+        (
+            "Good Food | Bacon pie",
+            ["<a href='https://www.a.example/'>Good Food</a>", "Bacon pie"],
+            "Bacon pie",
+        ),
+        # A link in a heading to itself is not a logo, and one no browser could read is not a crash.
+        ("Feed it | Bread", ["Feed it<a href='#feed-it'></a>", "Join our newsletter"], "Feed it"),
+        ("Feed it | Bread", ["<a href='http://[bad'>Feed it</a>"], "Feed it"),
+        # The best match, not the first.
+        ("How to bake bread at home", ["Bread", "How to bake bread at home"], "How to bake bread at home"),
+        ("Feed a starter | The Bread Site", ["Bread Site", "Feed a starter"], "Feed a starter"),
+        ("Wedding menu ideas | Site", ["Menu", "50 weddings to try"], None),
+        (
+            "サワードウの育て方｜パンの店",
+            ["<a href='/'>パンの店</a>", "サワードウの育て方"],
+            "サワードウの育て方",
+        ),
+        ("Cafe\u0301 guide | Site", ["Menu", "Caf\u00e9 guide"], "Caf\u00e9 guide"),
+        ("!!!", ["Privacy notice", "Menu"], None),
+        ("Something else", ["Feeding your starter"], "Feeding your starter"),
+    ],
+)
+def test_the_h1_that_names_the_page_is_the_title(name, h1s, title):
+    from engine import extract
+
+    page = "".join(f"<div><h1>{h}</h1></div>" for h in h1s)
+    doc = f"<html><head><title>{name}</title></head><body>{page}</body></html>"
+    assert extract._article_title(doc, "https://a.example/x") == (title or "")
+    assert extract._article_title(f'<?xml version="1.0" encoding="UTF-8"?>{doc}', "https://a.example/x") == (
+        title or ""
+    )
+
+
+def test_a_page_of_huge_titles_is_read_quickly():
+    from engine import extract
+
+    long = "word " * 40_000
+    doc = f"<html><head><title>{long}</title></head><body>{'<h1>word</h1>' * 5_000}</body></html>"
+    started = monotonic()
+    extract._article_title(doc, "https://a.example/x")
+    assert monotonic() - started < 5
+
+
+def test_an_image_in_a_repeated_title_is_kept():
+    from engine import extract
+
+    page = (
+        f'{BANNER}<article><h2>{TITLE} <img src="https://a.example/k.jpg" alt="Jar"></h2>{ARTICLE}</article>'
+    )
+    kept = html.fromstring(
+        extract.extract_draft_html(f"<html><body>{page}</body></html>", "https://a.example/")
+    )
+    assert len(kept.findall(".//img")) == 1 and kept.find(".//h2") is None
+
+
+def test_an_imported_title_never_lands_inside_a_list_or_table():
+    from engine import extract
+
+    page = (
+        f"<header><h1>Rye</h1></header><article><ul><li><p>Rye</p></li><li>Wheat</li></ul>{ARTICLE}</article>"
+    )
+    kept = html.fromstring(
+        extract.extract_draft_html(f"<html><body>{page}</body></html>", "https://a.example/")
+    )
+    h1 = kept.find(".//h1")
+    assert h1.text == "Rye"
+    assert not [el.tag for el in h1.iterancestors() if el.tag in ("ul", "li", "table")]
+
+
 def test_imported_draft_uses_normal_revision_and_score_on_save(owner, blank_draft, web):
     _, _, replies = web
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)

@@ -114,13 +114,14 @@ quote. What each check rests on is in
    into points.
 3. Work down **What AI answers say**. Each open fact shows the points it is worth.
 
-- **Check this.** If a line in your draft disagrees with the AI answers, it is
-  shown at the top. Either could be wrong, so check before you change it.
+- **A line that disagrees.** If a line in your draft says something different from
+  the AI answers, both are shown at the top. Find out which is right. If yours is,
+  leave it.
 - **Change a tick** the check got wrong. Your tick is kept, even after another
   check.
-- **Ignore** a fact that is not for this draft, such as a product you do not sell.
-  It moves to **Ignored** at the bottom, where **Bring back** returns it. The
-  score does not change: an ignored fact still counts as not covered.
+- **Skip** a fact that is not for this draft, such as a product you do not sell.
+  It moves to **Skipped** at the bottom, where **Bring back** returns it. The
+  score does not change: a skipped fact still counts as not covered.
 - **Check again** after you edit. Until then the view says the ticks are from an
   earlier version. The other two parts update as you type.
 - **Say it in your own words.** Facts pasted from the list word for word do not
@@ -131,7 +132,7 @@ quote. What each check rests on is in
 
 The first check on a brief costs about 4 US cents and later ones about 1. It
 needs a DataForSEO login. Owners, admins and members can start a check. Guests
-and people with a share link see the result, and can change ticks and ignore facts
+and people with a share link see the result, and can change ticks and skip facts
 if they can edit the draft.
 
 There is no score when the draft is not in English, or when AI answers agreed
@@ -147,22 +148,28 @@ and, with the draft, the lines each tick rests on. The next check replaces them.
 
 Under the score are tips with no points: use a list or table, split very long
 paragraphs, replace vague claims with facts, phrase some subheadings as
-questions, keep headings in order, and keep the SEO title and description to
+questions, start with one title (H1) and keep headings in order, and keep the SEO title and description to
 length. Only the ones worth changing are shown.
 
 ## Readability
 
-Under it is **Readability**: how long your sentences run beside the
-ranking pages. For example, "Your sentences average 24 words; ranking pages
-14 to 19". It also gives the share of long sentences, those over 25 words. It
-is a guide only and never changes the score.
+**Readability**, under the scores, gives three goals. Each has a dot, filled in when
+your draft meets it.
 
-The range is where the middle half of the ranking pages sit, so a few run
-shorter or longer. A dot that is not filled in means your draft is outside
-it. Click the row to see each ranking page's own figures. Only paragraphs are read:
-headings, lists, quotes and tables are left out. A brief built before this
-guide was added shows your figures with no range until you rebuild it from
-**Pages**.
+- **Reading grade.** The US school year that would find the draft easy to read,
+  by the Flesch-Kincaid formula. It uses words a sentence and syllables a word.
+  Syllables are counted by rule, so it can be out by a grade. English only.
+- **Average sentence length**, in words.
+- **Long sentences**: the share over 25 words.
+
+Each goal is the top of the range the middle half of the ranking pages sit in.
+Being easier to read than they are is never marked down. It is a guide only and
+never changes a score. Click the row to see each ranking page's own figures. Only
+paragraphs are read: headings, lists, quotes and tables are left out.
+
+A brief built before 1.7.0 has no grade from its ranking pages, so that goal is a
+general one, grade 9, until you rebuild the brief. A brief with no figures from its
+pages at all uses general goals for all three.
 
 ## Use it well
 

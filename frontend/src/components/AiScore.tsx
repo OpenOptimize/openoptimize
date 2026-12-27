@@ -218,9 +218,9 @@ function Point({ p, control, onPress, aside }: { p: AiPointResult; control: AiCo
         <button
           className="absolute right-0 bottom-0 text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           data-ignore={p.lead}
-          aria-label={`${aside === 'ignore' ? 'Ignore' : 'Bring back'}: ${p.lead}`}
+          aria-label={`${aside === 'ignore' ? 'Skip' : 'Bring back'}: ${p.lead}`}
           onClick={() => { onPress({ lead: p.lead, on: 'ignore' }); ignore(p.facts, aside === 'ignore') }}
-        >{aside === 'ignore' ? 'Ignore' : 'Bring back'}</button>
+        >{aside === 'ignore' ? 'Skip' : 'Bring back'}</button>
       )}
     </li>
   )
@@ -291,9 +291,10 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
       {ai.warnings.length > 0 && (
         <div className="mt-4">
           <Notice tone="low">
-            <span className="font-medium">Check {ai.warnings.length === 1 ? 'this line' : 'these lines'}. AI answers say something else, and either could be wrong.</span>
+            <span className="font-medium">{ai.warnings.length === 1 ? 'A line in your draft disagrees' : `${ai.warnings.length} lines in your draft disagree`} with AI answers</span>
+            <div>Find out which is right. If yours is, leave it.</div>
             <ul className="mt-2 grid gap-2">
-              {ai.warnings.map((w) => <li key={w.fact}>Your draft: “{w.quote}”<br />AI answers: “{w.fact}”</li>)}
+              {ai.warnings.map((w) => <li key={w.fact}><span className="font-medium">You say</span> “{w.quote}”<br /><span className="font-medium">AI answers say</span> “{w.fact}”</li>)}
             </ul>
           </Notice>
         </div>
@@ -322,7 +323,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
         <>
           <h3 className="mt-5 font-medium">What AI answers say</h3>
           <p className="ev-part-note">
-            {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept. Ignore one that is not for this draft.' : 'You can see the ticks but not change them here.'}
+            {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept. Skip one that is not for this draft.' : 'You can see the ticks but not change them here.'}
           </p>
           {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
           {covered.length > 0 && (
@@ -333,9 +334,9 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
           )}
           {ignored.length > 0 && (
             <>
-              <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Ignored</h4>
+              <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Skipped</h4>
               <p className="ev-part-note">Set aside for this draft. They still count in the score as not covered.</p>
-              <ul className="ev-parts mt-2!" aria-label="Facts ignored">{ignored.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
+              <ul className="ev-parts mt-2!" aria-label="Facts skipped">{ignored.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
             </>
           )}
         </>

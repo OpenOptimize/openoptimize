@@ -23,7 +23,7 @@ export function CopyLink({ token, className = 'btn' }: { token: string | null; c
   return <button type="button" className={className} onClick={() => void copy()}>{copied ? <><Check className="size-4 text-good" />Copied</> : <><Copy className="size-4" />Copy link</>}</button>
 }
 
-const access = (l: ShareLink) => (!l.can_edit ? 'View only' : l.can_edit_brief ? 'Can write and change the writer’s brief' : 'Can write')
+const access = (l: ShareLink) => (!l.can_edit ? 'View only' : l.can_edit_brief ? 'Can write and change the instructions' : 'Can write')
 
 function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }) {
   const { data, reload } = useLoad(() => api.get<ShareLink[]>(`/briefs/${briefId}/links`), [briefId])
@@ -68,7 +68,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
         {canEdit && (
           <label className="flex items-center gap-2">
             <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={canEditBrief} onChange={(e) => setCanEditBrief(e.target.checked)} />
-            Can also change the writer’s brief
+            Can also change the instructions
           </label>
         )}
       </form>

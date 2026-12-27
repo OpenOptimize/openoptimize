@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
+from itertools import chain, islice
 from urllib.parse import urljoin, urlsplit
 
 import trafilatura
@@ -269,6 +271,144 @@ def _draft_address(base: str, value: str) -> str | None:
     return None
 
 
+# Characters XML does not allow, which lxml refuses to write.
+_CONTROL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+# What splits a page's name from its site's in a <title>: "How to feed a starter | Bread Site".
+_TITLE_PARTS = re.compile(r"\s+[|\-–—·:»]\s+|\s*｜\s*")
+_XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
+# Far more than any real page has, so a broken one cannot hold the worker.
+_MOST_H1S = 40
+_MOST_LINKS = 20
+_LONGEST_TITLE = 400
+# A repeat of the title is looked for in this many blocks from the top. Further down it is a section.
+_TITLE_REPEATS = 3
+# An H1 in one of these is never the title of the page's article.
+_NOT_ARTICLE = ("footer", "nav", "aside", "dialog", "noscript", "template", "svg", "head")
+
+
+def _same(text: str) -> str:
+    """Text as compared: letters, their marks and digits, so case, spaces and punctuation do not matter."""
+    folded = unicodedata.normalize("NFC", text[:_LONGEST_TITLE].casefold())
+    return "".join(ch for ch in folded if ch.isalnum() or unicodedata.category(ch).startswith("M"))
+
+
+def _seen_text(el: lxml_html.HtmlElement) -> str:
+    """An element's text as read on the page: no scripts, styles or drawings, and a space between blocks."""
+    parts: list[str] = []
+
+    def walk(node) -> None:
+        parts.append(node.text or "")
+        for child in node:
+            if isinstance(child.tag, str) and child.tag not in _UNSEEN and not _hidden(child):
+                block = child.tag in ("div", "p", "br", "section")
+                parts.append(" " if block else "")
+                walk(child)
+                parts.append(" " if block else "")
+            parts.append(child.tail or "")
+
+    walk(el)
+    return _clean(_CONTROL.sub("", "".join(parts)))
+
+
+def _links_home(el: lxml_html.HtmlElement, url: str) -> bool:
+    """Whether a link around or inside this goes to the site's home page, as a logo's does.
+
+    A link to a place on the same page does not: many sites put one in every heading.
+    """
+    for a in islice(chain(el.iterancestors("a"), el.iter("a")), _MOST_LINKS):
+        try:
+            here, link = urlsplit(url), urlsplit(_clean(a.get("href")))
+        except ValueError:
+            continue
+        if link.netloc and link.netloc.removeprefix("www.") != here.netloc.removeprefix("www."):
+            continue
+        if not link.query and (link.path == "/" or (link.netloc and not link.path)):
+            return True
+    return False
+
+
+def _article_title(doc_html: str, url: str) -> str:
+    """The H1 that names the page's article, or "" when none clearly does.
+
+    A page can have others: a logo, a menu, a cookie notice. They are told apart by how
+    well each agrees with the page's own og:title and <title>.
+    """
+    try:
+        # lxml refuses text that names its own encoding, as an XHTML page does.
+        tree = lxml_html.document_fromstring(_XML_DECLARATION.sub("", doc_html, count=1))
+    except (etree.ParserError, ValueError):
+        return ""
+
+    def meta(name: str) -> str:
+        found = tree.xpath("//meta[@property=$name]/@content", name=name)
+        return _clean(found[0][:_LONGEST_TITLE]) if found else ""
+
+    title_tag = _clean((tree.findtext(".//title") or "")[:_LONGEST_TITLE])
+    site = _same(meta("og:site_name"))
+    parts = [_same(part) for part in _TITLE_PARTS.split(title_tag)]
+    names = [name for name in (_same(meta("og:title")), _same(title_tag)) if name]
+
+    def agrees(said: str) -> int:
+        """3: is the page's name. 2: is one part of it. 1: shares most of it. 0: does not."""
+        if said in names:
+            return 3
+        if said in parts:
+            return 2
+        return int(any((said in n or n in said) and 2 * min(len(said), len(n)) >= len(n) for n in names))
+
+    seen: list[tuple[int, int, str]] = []
+    for h1 in list(tree.iter("h1"))[:_MOST_H1S]:
+        around = [h1, *h1.iterancestors()]
+        if any(el.tag in _NOT_ARTICLE or el.get("role") == "dialog" or _hidden(el) for el in around):
+            continue
+        text = _seen_text(h1)
+        said = _same(text)
+        rank = agrees(said)
+        # A home page has its site's name as its title. On any other page that is the logo.
+        if not said or (rank < 3 and (said == site or _links_home(h1, url))):
+            continue
+        # The end of a <title> is usually the site, and shorter than the page's own name.
+        if rank == 2 and said == parts[-1] and said != parts[0] and len(said) < len("".join(parts[:-1])):
+            continue
+        seen.append((rank, len(said), text))
+    if not seen:
+        return ""
+    best = max(seen, key=lambda one: one[:2])
+    # Two that are each a part of the <title>: a logo and the article, and nothing says which is which.
+    if best[0] == 2 and len({_same(text) for rank, _, text in seen if rank == 2}) > 1:
+        return ""
+    # Nothing agrees with the page's name. One H1 alone is still its title; of several, none is clearly it.
+    return best[2] if best[0] or len(seen) == 1 else ""
+
+
+def _keep_title(body: lxml_html.HtmlElement, title: str) -> None:
+    """Put the page's H1 at the top when the extractor left it out.
+
+    Many sites set it in a banner above the article, where the extractor does not look.
+    """
+    if not title or body.find(".//h1") is not None:
+        return
+    # The extractor may have kept it as something else: a lower heading, or the first line.
+    said = [el for el in body if isinstance(el.tag, str) and _clean(el.text_content())][:_TITLE_REPEATS]
+    for i, el in enumerate(said):
+        if (el.tag in ("h2", "h3", "h4", "h5", "h6") or i == 0) and _same(el.text_content()) == _same(title):
+            images = list(el.iter("img"))
+            if images:
+                # Only its words are a repeat.
+                kept = body.makeelement("p")
+                for image in images:
+                    image.tail = None
+                    kept.append(image)
+                el.addprevious(kept)
+            el.drop_tree()
+            break
+    h1 = body.makeelement("h1")
+    h1.text = title
+    # Text set straight in the body stays after the title.
+    h1.tail, body.text = body.text, None
+    body.insert(0, h1)
+
+
 def extract_draft_html(doc_html: str, url: str) -> str | None:
     """Readable main content for the editor's HTML parser."""
     html = _main_content(doc_html, url, images=True, rich=True)
@@ -305,4 +445,5 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
     etree.strip_tags(body, _UNWRAPPED)
     if not _clean(body.text_content()):
         return None
+    _keep_title(body, _article_title(doc_html, url))
     return lxml_html.tostring(body, encoding="unicode", method="html")

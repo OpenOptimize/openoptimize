@@ -56,14 +56,14 @@ const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
 function headerSave(draft: SaveState, writer: SaveState, why = ''): { text: string; alarm: boolean } {
   const what = (state: SaveState) => (state === 'conflict' ? 'changed somewhere else' : 'not saved')
   if (trouble(draft) && trouble(writer)) {
-    return { text: what(draft) === what(writer) ? `Draft and writer’s brief ${what(draft)}` : `Draft ${what(draft)}. Writer’s brief ${what(writer)}`, alarm: true }
+    return { text: what(draft) === what(writer) ? `Draft and instructions ${what(draft)}` : `Draft ${what(draft)}. Instructions ${what(writer)}`, alarm: true }
   }
   // A refusal says why, in the server's words: the same save would be refused again, so it isn't retried.
   if (draft === 'refused') return { text: why ? `Not saved: ${why}` : 'Not saved', alarm: true }
   if (trouble(draft)) return { text: saveText[draft], alarm: true }
-  if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
-  if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
-  if (writer === 'refused') return { text: 'Writer’s brief not saved', alarm: true }
+  if (writer === 'conflict') return { text: 'Instructions changed somewhere else', alarm: true }
+  if (writer === 'failed') return { text: 'Instructions not saved. Trying again…', alarm: true }
+  if (writer === 'refused') return { text: 'Instructions not saved', alarm: true }
   return { text: saveText[draft === 'saved' ? writer : draft], alarm: false }
 }
 
@@ -410,7 +410,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       setScoreFirst(true)
       show(true)
     } else if (result && result.status !== 409) {
-      setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
+      setMoveError(result.status === 413 ? 'The instructions would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
   }
   const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal, hold: () => void) => {
@@ -657,12 +657,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-muted px-4 py-2.5" role="status">
             {/* On a phone the question takes a line of its own and the buttons sit under it. */}
             <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-              This paste starts with a brief table. Move it to the writer’s brief, where it is not scored or exported?
+              This paste starts with a brief table. Move it to the instructions, where it is not scored or exported?
               {moveError && <span className="mt-1 block text-over" role="alert">{moveError}</span>}
             </span>
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" disabled={moving} onClick={() => editor && keepBriefTable(editor)}>Keep in draft</button>
-              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to writer’s brief'}</button>
+              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to instructions'}</button>
             </span>
           </div>
         )}

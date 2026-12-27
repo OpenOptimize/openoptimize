@@ -628,7 +628,7 @@ def _check_doc(doc: dict, what: str) -> None:
     if doc.get("type") != "doc":
         raise HttpError(400, "That is not a document")
     if len(json.dumps(doc, separators=(",", ":")).encode()) > settings.MAX_DRAFT_BYTES:
-        raise HttpError(413, f"The {what} is too long to save")
+        raise HttpError(413, f"{what} too long to save")
 
 
 def _save_draft(
@@ -646,7 +646,7 @@ def _save_draft(
     asked again inside the write once the brief is held: a token revoked while the request
     waited changes nothing.
     """
-    _check_doc(payload.doc, "draft")
+    _check_doc(payload.doc, "The draft is")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
@@ -816,12 +816,12 @@ def _save_writer_brief(
 
     A save through a share link holds the link for the whole write (see `_lock`).
     """
-    _check_doc(payload.doc, "writer's brief")
+    _check_doc(payload.doc, "The instructions are")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
         locked = _lock(brief, link, by)
         if payload.revision != locked.writer_brief_revision:
-            raise HttpError(409, "The writer's brief was changed somewhere else. Reload to get the latest.")
+            raise HttpError(409, "The instructions were changed somewhere else. Reload to get the latest.")
         locked.writer_brief = payload.doc
         locked.writer_brief_revision += 1
         locked.save(update_fields=["writer_brief", "writer_brief_revision", "updated"])
@@ -1859,7 +1859,7 @@ def set_shared_done(request: HttpRequest, token: str, payload: DoneIn):
 def save_shared_writer_brief(request: HttpRequest, token: str, payload: DraftIn):
     link = _link(request, token, "save")
     if not (link.can_edit and link.can_edit_brief):
-        raise HttpError(403, "This link cannot change the writer's brief")
+        raise HttpError(403, "This link cannot change the instructions")
     saved = _save_writer_brief(_linked_brief(link), payload, link, host=request.get_host())
     return {**saved, "images": _shown_through(link, request, payload.doc)}
 

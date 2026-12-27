@@ -137,7 +137,7 @@ for (const width of WIDTHS) {
     // Escape typed in the writer's brief, an editor in the drawer, goes back to the scores, then closes it.
     await chip.click()
     await drawer.locator('[data-opens="writer"]').click()
-    await page.getByRole('textbox', { name: 'Writer’s brief' }).click()
+    await page.getByRole('textbox', { name: 'Instructions' }).click()
     await page.keyboard.press('Escape')
     await expect(drawer.locator('[data-opens="writer"]')).toBeFocused()
     await page.keyboard.press('Escape')
@@ -359,7 +359,7 @@ for (const width of [390, 1366]) {
     // The caret in the writer's brief, an editor in the drawer.
     await drawer.locator('[data-opens="writer"]').click()
     await expect(back).toBeVisible()
-    await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
+    await drawer.getByRole('textbox', { name: 'Instructions' }).click()
     await page.keyboard.press('Escape')
     await expect(back).toHaveCount(0)
     await expect(drawer).toBeVisible()
@@ -455,7 +455,7 @@ test('at 390 px outside focus mode, Escape in the writer’s brief goes back, th
   await bar(page).getByRole('button', { name: CHIP }).click()
   const drawer = page.getByRole('complementary', { name: 'Brief' })
   await drawer.locator('[data-opens="writer"]').click()
-  await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
+  await drawer.getByRole('textbox', { name: 'Instructions' }).click()
   await page.keyboard.press('Escape')
   await expect(drawer.locator('[data-opens="writer"]')).toBeFocused()
   await page.keyboard.press('Escape')

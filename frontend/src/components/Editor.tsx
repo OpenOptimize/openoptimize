@@ -62,7 +62,7 @@ export function useWriterBriefEditor(opts: { doc: JSONContent; editable: boolean
     content: opts.doc,
     editable: opts.editable,
     onUpdate: ({ editor }) => opts.onChange(editor.getJSON()),
-    editorProps: { attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Writer’s brief' }, transformPastedHTML: cleanPaste },
+    editorProps: { attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Instructions' }, transformPastedHTML: cleanPaste },
   })
 }
 

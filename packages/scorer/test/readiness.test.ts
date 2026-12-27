@@ -67,7 +67,7 @@ describe('short paragraphs', () => {
 describe('headings in order', () => {
   it('wants one title, first, and an H2 before any H3', () => {
     expect(check('heading_order', [h(1, 'Starter'), h(2, 'Feeding'), h(3, 'Rye'), h(2, 'Storing')]).pass).toBe(true)
-    expect(check('heading_order', [h(2, 'Feeding'), h(3, 'Rye')]).pass).toBe(true)
+    expect(check('heading_order', [h(2, 'Feeding'), h(3, 'Rye')])).toMatchObject({ pass: false, found: 'The draft has no title (H1).' })
     expect(check('heading_order', [h(1, 'Starter'), h(1, 'Feeding')]).fix).toBe('Make "Feeding" an H2')
     expect(check('heading_order', [h(2, 'Feeding'), h(1, 'Starter')]).fix).toBe('Move the title to the top')
     expect(check('heading_order', [h(1, 'Starter'), h(3, 'Rye'), h(2, 'Feeding')]).fix).toBe('Make it an H2')
