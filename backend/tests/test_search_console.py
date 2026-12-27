@@ -1,9 +1,11 @@
 """Importing Search Console figures for a site: docs/decisions/0071. Every address, query and
 number here is made up. Google is a stand-in on httpx's own transport."""
 
+import itertools
 import json
 from datetime import date, timedelta
 from importlib import import_module
+from types import SimpleNamespace
 from urllib.parse import unquote
 
 import httpx
@@ -393,6 +395,58 @@ def test_a_day_google_drops_while_it_is_read_again_keeps_what_there_was(owner, f
     fake.on_query = drop
     assert fetch(owner, site, months=16)["properties"][0]["status"] == "done"
     assert total(site) == (30, 300) and total(site, figures.query_days) == (40, 400)
+
+
+def test_fewer_searches_do_not_hold_back_a_days_pages(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 40, 400, 1.0), (WWW, None, "aus", 60, 600, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    as_before(day=D1, clicks=40, impressions=400)
+
+    def fewer(body: dict) -> httpx.Response | None:
+        if body["dimensions"] != ["page", "query", "country"]:
+            return None
+        row = {"keys": [WWW, "a", "aus"], "clicks": 5, "impressions": 50, "position": 1.0}
+        return httpx.Response(200, json={} if body["startRow"] else {"rows": [row]})
+
+    fake.on_query = fewer
+    fetch(owner, site)
+    assert total(site) == (100, 1000) and total(site, figures.query_days) == (40, 400)
+
+
+def test_a_day_that_is_kept_is_asked_for_once_in_an_import_of_many_jobs(owner, fake, monkeypatch):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 40, 400, 1.0)] for d in (D1, D2, D3)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    as_before(clicks=40, impressions=400)
+    fake.on_query = lambda b: httpx.Response(200, json={}) if "page" in b["dimensions"] else None
+    fake.asked.clear()
+    # A second passes at each look at the clock, so every job reads one day.
+    clock = SimpleNamespace(monotonic=itertools.count().__next__, sleep=lambda _seconds: None)
+    monkeypatch.setattr(importing, "time", clock)
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 1)
+    assert fetch(owner, site)["properties"][0]["status"] == "done"
+    alone = [b for _s, b in fake.asked if b["dimensions"] == ["page"] and b["dataState"] == "final"]
+    assert len([b for b in alone if b.get("type", "web") == "web"]) == 3
+    assert total(site) == (120, 1200)
+
+
+def test_an_import_queued_by_an_older_version_carries_on(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 20, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    send(owner, "post", path(site, "/import"), {"months": 1})
+    job = Job.objects.get(kind=properties.IMPORT_JOB)
+    # What 1.6.0 wrote.
+    job.payload = {k: job.payload[k] for k in ("property_id", "run", "since", "requested_by")}
+    job.save()
+    work()
+    assert Property.objects.get().status == "done" and total(site) == (1, 20)
 
 
 def test_a_whole_day_of_a_broader_property_beats_part_of_one(owner, fake):

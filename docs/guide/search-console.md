@@ -104,7 +104,7 @@ Once it's fixed, the next automatic import fetches the days that were missed. Go
   include them, so a page's searches add up to less than its total. So do its figures by
   country or device: Google leaves rare searches out of those too.
 - Each day's pages are checked against Google's own total for the day. If they come to far
-  less, the window says on how many days, and the next two imports ask for them again.
+  less, the window says on how many days. For web search, the next two imports ask for them again.
 - Days imported before version 1.7.0 can lack rare searches, so clicks and impressions
   are too low. The window says how many there are. The next import that covers those days reads them
   again. For days older than 16 months, what you have is kept as it is.

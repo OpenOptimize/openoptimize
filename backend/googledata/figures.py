@@ -100,6 +100,12 @@ def _giving_way(
     """The days of web search a property has only part of (docs/decisions/0088) while a
     broader one has the whole. Those are the broader one's, or pages would stay short for as long as
     the narrower can't be read again. `properties` has the most specific first."""
+    broader = {
+        p.id: [b for b in properties[n + 1 :] if _overlap(p.site_url, b.site_url)]
+        for n, p in enumerate(properties)
+    }
+    if not any(broader.values()):
+        return {}
     days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
     part = list(days.filter(by_page=False).values_list("property_id", "day"))
     if not part:
@@ -110,10 +116,6 @@ def _giving_way(
     def has(prop: Property, day: date) -> bool:
         return (prop.id, day) in whole and (held is None or day in held.get(prop.id, []))
 
-    broader = {
-        p.id: [b for b in properties[n + 1 :] if _overlap(p.site_url, b.site_url)]
-        for n, p in enumerate(properties)
-    }
     found: dict[UUID, set[date]] = {}
     for property_id, day in part:
         if any(has(b, day) for b in broader[property_id]):

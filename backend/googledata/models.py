@@ -180,7 +180,8 @@ class SearchDay(WorkspaceOwned):
     # Whether `PageDay` was asked for by page alone. Older days were asked for by country too, which
     # leaves out rare searches, so an import reads them again (docs/decisions/0088).
     by_page = models.BooleanField(default=False)
-    # How many times in a row its pages added up to far less than Google's own total for the day.
+    # How many times in a row its pages came far short: of Google's own total for the day, or of
+    # what was held already.
     short = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
