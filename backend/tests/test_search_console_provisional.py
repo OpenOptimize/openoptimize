@@ -127,7 +127,9 @@ def test_a_final_day_takes_the_place_of_the_copy(owner, fake, site):  # noqa: F8
     final_by(fake, D2)
     fake.asked.clear()
     next_look()
-    assert {b["startDate"] for _s, b in fake.asked if b["dimensions"] == ["page", "country"]} == {str(D2)}
+    assert {b["startDate"] for _s, b in fake.asked if b["dimensions"] == ["page", "query", "country"]} == {
+        str(D2)
+    }
     assert sums(PageDay.objects.filter(day=D2)) == (3, 30)
     assert set(ProvisionalDay.objects.values_list("day", flat=True)) == {D3}
     assert set(ProvisionalPage.objects.values_list("day", flat=True)) == {D3}

@@ -33,6 +33,7 @@ from googledata.models import (
     SearchPart,
     SiteProperty,
     Source,
+    SourcePageDay,
     SourceQueryDay,
 )
 from sites.models import Page, PageUrl, SiteScope
@@ -105,10 +106,10 @@ def test_web_search_is_split_every_way_google_gives(owner, fake, site):  # noqa:
     assert set(guide.values_list("source", "country", "device", "clicks", "impressions", "position")) == {
         ("web", "aus", "mobile", 3, 40, 4.0),
         ("web", "aus", "desktop", 1, 10, 2.0),
-        ("web", "nzl", "tablet", 1, 50, 9.0),
     }
-    # The same clicks as before, split further: the totals shown are made of `PageDay` alone.
-    assert sums(PageDeviceDay.objects) == sums(PageDay.objects) == total(site) == (5, 140)
+    # Without the search Google wouldn't name: the totals shown are made of `PageDay` alone.
+    assert sums(PageDeviceDay.objects) == (4, 90) and sums(PageDay.objects) == total(site) == (5, 140)
+    assert not SourcePageDay.objects.exists()
     asked = QueryDeviceDay.objects.filter(address__address=GUIDE, query__query="gutter guard")
     assert dict(asked.values_list("device", "impressions")) == {"mobile": 40, "desktop": 10}
     day = PropertyTotal.objects.get()
@@ -124,7 +125,8 @@ def test_web_search_is_split_every_way_google_gives(owner, fake, site):  # noqa:
     }
     # Web search by country is read once, and stays where it was.
     assert not SourceQueryDay.objects.exists()
-    assert len(kinds_asked(fake)) == len(set(kinds_asked(fake))) + 1  # the pages of two appearances
+    # The pages of two appearances, asked for as all pages are but filtered.
+    assert len(kinds_asked(fake)) == len(set(kinds_asked(fake))) + 2
 
 
 def test_the_property_is_counted_as_search_consoles_chart_counts_it(owner, fake, site):  # noqa: F811
@@ -137,10 +139,11 @@ def test_the_property_is_counted_as_search_consoles_chart_counts_it(owner, fake,
 
 def test_each_other_source_is_kept_apart_and_has_no_made_up_position(owner, fake, site):  # noqa: F811
     seen = (GUIDE, "x", "aus", 7, 70, 5.0, "MOBILE", ("VIDEO",))
+    rare = (f"{WWW}rare", None, "aus", 2, 30, 5.0, "MOBILE", ())
     for name in kinds.SOURCES:
         feed = kinds.SOURCES[name].feed
         if name != Source.WEB:
-            fake.more[(WWW, feed.type, feed.ai)] = {D1: [seen]}
+            fake.more[(WWW, feed.type, feed.ai)] = {D1: [seen, rare]}
     row = fetch(owner, site)["properties"][0]
     assert row["status"] == "done"
     assert total(site) == (5, 140) and total(site, figures.query_days) == (4, 90)
@@ -148,12 +151,15 @@ def test_each_other_source_is_kept_apart_and_has_no_made_up_position(owner, fake
     for name, spec in kinds.SOURCES.items():
         if name == Source.WEB:
             continue
-        found = figures.source_days(PageDeviceDay, ws, site, name)
-        assert sums(found) == (7, 70), name
+        found = figures.source_days(SourcePageDay, ws, site, name)
+        assert sums(found) == (9, 100), name
+        # Split, they lack the page with no search Google would name.
+        assert sums(figures.source_days(PageDeviceDay, ws, site, name)) == (7, 70), name
         split = figures.property_totals(PropertyDay, ws, row["id"], name).get()
         assert split.device == ("mobile" if spec.devices else ""), name
         chart = figures.property_totals(PropertyTotal, ws, row["id"], name).get()
-        for figure in (found.get(), split, chart):
+        assert (split.clicks, chart.clicks) == (9, 9), name
+        for figure in (*found, split, chart):
             assert figure.position == (5.0 if spec.feed.position else None), name
     searched = set(SourceQueryDay.objects.values_list("source", flat=True))
     assert searched == {"image", "video", "news", "multimodal"}
@@ -191,7 +197,7 @@ def test_days_imported_before_gain_the_rest_and_ones_google_dropped_are_kept(own
     assert after == before and total(site) == shown
     assert set(SearchPart.objects.values_list("day", flat=True)) == {D2}
     # What was held is not read again.
-    assert not {d for *_, d in kinds_asked(fake, D2)} & {("page", "country"), ("page", "query", "country")}
+    assert not {d for *_, d in kinds_asked(fake, D2)} & {("page",), ("page", "query", "country")}
 
 
 def test_a_kind_added_later_is_filled_in_alone(owner, fake, site, monkeypatch):  # noqa: F811
@@ -214,7 +220,7 @@ def test_the_rest_comes_after_web_search_with_the_day_google_drops_next_first(ow
     fake.rows[WWW] = {d: [ROW] for d in (D1, D2, D3)}
     fetch(owner, site)
     order = [
-        (b["dimensions"] in (["page", "country"], ["page", "query", "country"]), b["startDate"])
+        (b["dimensions"] in (["page"], ["page", "query", "country"]), b["startDate"])
         for _s, b in fake.asked
         if b["dimensions"] != ["date"]
     ]
@@ -321,7 +327,7 @@ def test_a_kind_that_never_answers_is_left_for_a_day(owner, fake, site):  # noqa
 
 
 def test_daily_totals_are_kept_even_when_a_later_question_uses_up_the_quota(owner, fake, site):  # noqa: F811
-    fake.on_query = lambda b: error("quotaExceeded") if b["dimensions"] == ["page", "country"] else None
+    fake.on_query = lambda b: error("quotaExceeded") if b["dimensions"] == ["page"] else None
     row = fetch(owner, site)["properties"][0]
     assert (row["status"], row["days"]) == ("waiting", 0)
     assert PropertyTotal.objects.get().impressions == 140
@@ -582,7 +588,7 @@ def test_a_pause_while_the_other_sources_are_listed_is_part_of_the_rest(owner, f
     assert (row["status"], row["stage"], row["days"]) == ("waiting", "rest", 1)
 
 
-@pytest.mark.parametrize("split", [["page", "country"], ["country", "device"]])
+@pytest.mark.parametrize("split", [["page"], ["country", "device"]])
 def test_a_day_google_drops_while_it_is_read_never_passes_for_whole(owner, fake, site, split):  # noqa: F811
     old = properties.first_day(properties.google_today(), 16)
     fake.rows[WWW][old] = [ROW]
@@ -658,7 +664,7 @@ def test_other_sources_count_an_address_once_across_properties(owner, fake):  # 
     use(owner, site, DOMAIN, AU)
     fetch(owner, site)
     ws = Workspace.objects.get()
-    for model in (PageDeviceDay, SourceQueryDay, QueryDeviceDay):
+    for model in (SourcePageDay, PageDeviceDay, SourceQueryDay, QueryDeviceDay):
         assert sums(figures.source_days(model, ws, site, Source.IMAGE)) == (12, 120), model
 
 
@@ -698,6 +704,25 @@ def test_a_property_goes_with_days_that_only_other_sources_had(owner, fake, site
 def chosen(site: str, by: By = By.NOTHING, source: Source = Source.WEB, first=D1, last=D3):
     found = figures.site_figures(Workspace.objects.get(), site, source, by, first, last)
     return found.counted, sums(found.rows)
+
+
+def test_a_split_says_when_it_leaves_rare_searches_out(owner, fake):  # noqa: F811
+    site = overlapping(owner, fake)
+    ws = Workspace.objects.get()
+
+    def said() -> dict:
+        found = {by: figures.site_figures(ws, site, Source.WEB, by, D1, D3) for by in By}
+        return {by: (f.counted, f.partial) for by, f in found.items()}
+
+    use(owner, site, DOMAIN)
+    fetch(owner, site)
+    page = Counted.PAGE
+    assert said() == {by: (page, by != By.NOTHING) for by in By}
+    # The property's own by country and device names no page, so it is whole.
+    use(owner, site, DOMAIN, AU)
+    fetch(owner, site)
+    own = Counted.PROPERTY
+    assert said() == {by: (own, by in (By.QUERY_COUNTRY, By.QUERY_DEVICE)) for by in By}
 
 
 TWO = [
@@ -846,7 +871,7 @@ def test_an_http_page_only_search_appearance_names_is_still_a_sign_of_one(owner,
     use(owner, site, DOMAIN, AU)
     fetch(owner, site)
     # As when Google refused the domain's pages and searches and gave the rest.
-    for model in (PageDay, QueryDay, PageDeviceDay, SourceQueryDay, QueryDeviceDay):
+    for model in (PageDay, QueryDay, SourcePageDay, PageDeviceDay, SourceQueryDay, QueryDeviceDay):
         model.objects.filter(address__address__startswith="http://").delete()
     assert chosen(site, source=source) == (Counted.PAGE, (2, 20))
     # Nor does a property for them change that, when Google left the page out of what it gave.

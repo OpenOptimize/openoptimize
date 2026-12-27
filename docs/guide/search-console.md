@@ -95,13 +95,19 @@ Once it's fixed, the next automatic import fetches the days that were missed. Go
 
 ### What is counted
 
-- For each page, day and country: clicks, impressions and average position. The
-  same again for each search.
+- For each page and day: clicks, impressions and average position. The same again
+  for each search, by country.
 - A **whole-domain** property is cut down to what the site covers, so one can feed
   several sites. It is imported once.
 - A page in two of the site's properties is counted once, from the narrower one.
 - Google leaves out searches that very few people make. Page totals still
-  include them, so a page's searches add up to less than its total.
+  include them, so a page's searches add up to less than its total. So do its figures by
+  country or device: Google leaves rare searches out of those too.
+- Each day's pages are checked against Google's own total for the day. If they come to far
+  less, the window says on how many days.
+- Days imported before version 1.7.0 can lack rare searches, so clicks and impressions
+  are too low. The window says how many there are. The next import that covers those days reads them
+  again. For days older than 16 months, what you have is kept as it is.
 - Google gives out up to 50,000 rows a day for each kind of search. On a bigger
   site the smallest rows are missing, and the window says on how many days. Adding a
   property for just a section in Search Console gets more of them.
@@ -114,15 +120,17 @@ imported** in the window to see how many days there are of each.
 
 | Kind | What is kept |
 | --- | --- |
-| Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by device. Searches for each page by device. How a page appeared, such as with a review snippet. |
-| Generative AI in web search, multimodal search and Discover | Daily totals and pages, from 18 May 2026. Searches too, if Google gives them. |
+| Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by country and device. Searches for each page by device. How a page appeared, such as with a review snippet. |
+| Generative AI in web search, multimodal search and Discover | Daily totals, pages, and pages by country and device where Google has them, from 18 May 2026. Searches too, if Google gives them. |
 | Multimodal, image and video search, and the News tab | The same as web search |
-| Discover | Daily totals, pages by country, and how a page appeared |
-| Google News | Daily totals, pages by country and device, and how a page appeared |
+| Discover | Daily totals, pages, pages by country, and how a page appeared |
+| Google News | Daily totals, pages, pages by country and device, and how a page appeared |
 
 - The property's own totals are the ones that match the chart in Search Console.
   Adding up pages gives more impressions, because two pages in one result
   count twice. Searches of the whole property match its list of queries the same way.
+- Pages split by country, device or search leave out rare searches, so they add up to less than
+  the page's total. How a page appeared can too.
 - Totals of two properties are never added together, as they can hold the same pages. A
   property's own totals stand for a site only when it covers exactly what the site covers.
   Otherwise the site's figures are added up from its pages.

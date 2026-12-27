@@ -102,6 +102,10 @@ A brief keeps the builder version it was built with until you rebuild it.
   in Settings, Sites for any site to use again. Deleting them names what is lost and needs the
   property's name typed. Reconnecting with another Google account carries on with the same
   history. See decision 0086.
+- **Search Console clicks and impressions no longer leave out rare searches.** Pages were asked for
+  by country, and Google drops rare searches from those, so totals were too low. Pages are now asked
+  for alone. Days already imported are read again by the next import that covers them. Each day is also
+  checked against Google's own total, and the window says if one falls well short. See decision 0088.
 - **See what Search Console says about a site**: its last 28 days, and every
   address Google shows that matches none of its pages, with why. A page that gets
   clicks but is missing from the sitemap joins the site's pages. Page profiles gain

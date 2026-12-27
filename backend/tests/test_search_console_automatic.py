@@ -372,7 +372,11 @@ def test_google_connected_again_part_way_through_a_day_reads_it_from_the_start(
     pages = []
 
     def answer(body):
-        if body["dimensions"] == ["page", "country"] and body.get("type", "web") == "web":
+        if (
+            body["dimensions"] == ["page"]
+            and body["dataState"] == "final"
+            and body.get("type", "web") == "web"
+        ):
             pages.append(body["startRow"])
             if len(pages) == 1:
                 row = WorkspaceConnection.objects.get()

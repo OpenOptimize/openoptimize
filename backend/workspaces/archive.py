@@ -52,6 +52,7 @@ from googledata.models import (
     SearchPart,
     SearchQuery,
     SiteProperty,
+    SourcePageDay,
     SourceQueryDay,
     WorkspaceConnection,
 )
@@ -98,6 +99,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PropertyDay: "search-property-days.json",
     OwnQueryDay: "search-property-query-days.json",
     OwnQueryDeviceDay: "search-property-query-device-days.json",
+    SourcePageDay: "search-source-page-days.json",
     PageDeviceDay: "search-page-device-days.json",
     SourceQueryDay: "search-source-query-days.json",
     QueryDeviceDay: "search-query-device-days.json",
@@ -493,6 +495,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (PropertyDay, ("property",), ("country", "device")),
             (OwnQueryDay, ("property", "query"), ("country",)),
             (OwnQueryDeviceDay, ("property", "query"), ("device",)),
+            (SourcePageDay, ("property", "address"), ()),
             (PageDeviceDay, ("property", "address"), ("country", "device")),
             (SourceQueryDay, ("property", "address", "query"), ("country",)),
             (QueryDeviceDay, ("property", "address", "query"), ("device",)),

@@ -63,7 +63,8 @@ const KINDS: Record<SearchPart['kind'], string> = {
   property: 'Totals by country and device',
   'own-query': 'Searches of the whole property',
   'own-query-device': 'Searches of the whole property by device',
-  page: 'Pages',
+  'page-total': 'Pages',
+  page: 'Pages by country and device',
   query: 'Searches by page',
   'query-device': 'Searches by page and device',
   appearance: 'Search appearance',
@@ -73,8 +74,9 @@ const KINDS: Record<SearchPart['kind'], string> = {
 function short(part: SearchPart, all: number): string[] {
   const held = part.days < all && part.kind ? [`${number(part.days)} of ${days(all)}`] : []
   const cut = part.capped > 0 ? [`cut short by Google on ${days(part.capped)}`] : []
+  const low = part.short > 0 ? [`far below Google’s own total on ${days(part.short)}`] : []
   const why = { '': [], refused: ['Google refused some or all of it'], 'no-answer': ['Google gave no usable answer for some or all of it, so a later import tries again'] }[part.why]
-  const said = [...held, ...cut, ...why]
+  const said = [...held, ...cut, ...low, ...why]
   return said.length > 0 ? [`${KINDS[part.kind]}: ${said.join(', ')}`] : []
 }
 
@@ -99,7 +101,7 @@ function Rest({ property: p }: { property: SearchProperty }) {
         })}
       </ul>
       {p.status === 'done' && quiet.length > 0 && <p className="mt-1">No figures at Google: {quiet.map((s) => SOURCES[s.source]).join(', ')}.</p>}
-      <p className="mt-1">Kept for later reports. The totals here are web search only.</p>
+      <p className="mt-1">Kept for later reports. The totals here are web search only. Splits by country, device or search leave out rare searches, so they add up to less.</p>
     </details>
   )
 }
@@ -151,6 +153,16 @@ function PropertyRow({ property: p, busy, onAutomatic }: { property: SearchPrope
       {p.capped > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
           On {days(p.capped)} Google had more rows than it gives out, so the smallest are missing. Adding a property for just a section of the site gets more of them.
+        </p>
+      )}
+      {p.partial > 0 && (
+        <p className="text-[12.5px] text-muted-foreground">
+          {days(p.partial)} came in without rare searches, so clicks and impressions are too low. The next import that covers those days reads them again, if Google still has them.
+        </p>
+      )}
+      {p.short > 0 && (
+        <p className="text-[12.5px] text-(--over-fg)">
+          On {days(p.short)} the pages Google gave add up to far less than its own total, so clicks or impressions are too low.
         </p>
       )}
       <Rest property={p} />

@@ -13,7 +13,7 @@ const site: Site = {
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
   id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
-  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, provisional: null, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }, ...over,
+  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, short: 0, partial: 0, provisional: null, history: { days: 480, first: '2025-08-23', last: '2026-12-20', parts: 25000 }, ...over,
 })
 const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
 
@@ -250,9 +250,9 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await expect(list.getByRole('listitem')).toHaveCount(30)
 })
 
-const part = (over: Partial<SearchPart>): SearchPart => ({ source: 'web', kind: 'page', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, why: '', ...over })
+const part = (over: Partial<SearchPart>): SearchPart => ({ source: 'web', kind: 'page', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, short: 0, why: '', ...over })
 const parts = [
-  part({ kind: 'total' }), part({ kind: 'property' }), part({ kind: 'own-query' }), part({ kind: 'own-query-device' }), part({}), part({ kind: 'query-device', days: 478, capped: 3 }), part({ kind: 'appearance' }),
+  part({ kind: 'total' }), part({ kind: 'property' }), part({ kind: 'own-query' }), part({ kind: 'own-query-device' }), part({ kind: 'page-total' }), part({}), part({ kind: 'query-device', days: 478, capped: 3 }), part({ kind: 'appearance' }),
   part({ source: 'web-ai', kind: 'total', days: 217 }), part({ source: 'web-ai', kind: 'page', days: 217 }), part({ source: 'web-ai', kind: 'query', days: 0, why: 'refused' }),
   part({ source: 'multimodal', kind: '', days: 0, why: 'no-answer' }),
   part({ source: 'image' }), part({ source: 'image', kind: 'query' }),
@@ -269,6 +269,17 @@ test('the site’s figures show while everything else comes in', async ({ page, 
   await expect(dialog.getByText('1,234 clicks · 56,789 impressions')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Stop' })).toBeVisible()
   await expect(dialog.getByText('What else is imported')).toHaveCount(0)
+})
+
+test('days that leave clicks out are said, and what becomes of them', async ({ page, api }) => {
+  api.searchConsole.au = [property({ partial: 120, short: 1, stage: 'rest', parts: [part({ source: 'image', kind: 'page-total', short: 2 })] })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/^120 days came in without rare searches.*reads them again/)).toBeVisible()
+  await expect(dialog.getByText(/^On 1 day the pages Google gave add up to far less than its own total/)).toBeVisible()
+  await dialog.getByText('What else is imported').click()
+  await expect(dialog.getByText('Pages: far below Google’s own total on 2 days')).toBeVisible()
 })
 
 test('what else is imported says what Google cut short or wouldn’t give', async ({ page, api }) => {
@@ -475,7 +486,7 @@ for (const width of [390, 1440]) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
       api.searchConsole.au = [
         property({ status: 'waiting', waiting_until: '2026-12-22T04:15:00Z', days_done: 200, days: 200, first: '2026-06-04', provisional: { first: '2026-12-21', last: '2026-12-22' } }),
-        property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3, shared: 1 }),
+        property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3, partial: 120, short: 2, shared: 1 }),
       ]
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width, height: 900 })

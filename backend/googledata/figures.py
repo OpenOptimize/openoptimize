@@ -3,7 +3,8 @@ that shows or ranks by Search Console reads it here. See docs/decisions/0071 and
 
 Never add up what two of these functions give, or one of them for two sources: generative AI
 is part of the source it is named for, and pages, searches and devices are the same clicks
-split in different ways.
+split in different ways. A split of pages is never a total either: Google leaves rare searches
+out of it (docs/decisions/0088).
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from .models import (
     SearchPart,
     Source,
     SourceFigures,
+    SourcePageDay,
     SourceQueryDay,
 )
 from .properties import STALE, domain_of, in_use, narrowness, of_site
@@ -132,7 +134,7 @@ def scopes_of(workspace, site_id) -> Q:
 
 
 def page_days(workspace, site_id) -> QuerySet[PageDay]:
-    """The site's figures by page, day and country: what its totals are made of."""
+    """The site's figures by page and day: what its totals are made of."""
     return property_days(workspace, site_id).filter(scopes_of(workspace, site_id))
 
 
@@ -158,12 +160,17 @@ def workspace_days(
 
 
 def source_days(
-    model: type[PageDeviceDay] | type[SourceQueryDay] | type[QueryDeviceDay] | type[AppearanceDay],
+    model: type[SourcePageDay]
+    | type[PageDeviceDay]
+    | type[SourceQueryDay]
+    | type[QueryDeviceDay]
+    | type[AppearanceDay],
     workspace,
     site_id,
     source: Source,
 ) -> QuerySet:
-    """The site's figures of one kind from one source, with nothing counted twice. Those of
+    """The site's figures of one kind from one source, with nothing counted twice. Only those of
+    `SourcePageDay` are whole, and web search has its own in `page_days`. Those of
     `AppearanceDay` are only ever added up for one appearance: a result can have several."""
     found = _of(model, workspace, of_site(workspace, site_id), source=source)
     return found.filter(scopes_of(workspace, site_id))
@@ -210,16 +217,19 @@ class SiteFigures:
 
     counted: Counted
     rows: QuerySet
+    # Whether rare searches are left out, so the rows add up to less than the site's total. A
+    # screen that shows them says so.
+    partial: bool
 
 
 # Of each split: the property's own table, and the table by page to fall back to.
 _OWN: dict[By, tuple[type[SourceFigures], type[SourceFigures]]] = {
-    By.NOTHING: (PropertyTotal, PageDeviceDay),
+    By.NOTHING: (PropertyTotal, SourcePageDay),
     By.COUNTRY_DEVICE: (PropertyDay, PageDeviceDay),
     By.QUERY_COUNTRY: (OwnQueryDay, SourceQueryDay),
     By.QUERY_DEVICE: (OwnQueryDeviceDay, QueryDeviceDay),
 }
-# Web search by page and country is kept apart, and is what everything else shows.
+# Web search by page, and by search and country, is kept apart, and is what everything else shows.
 _WEB = {By.NOTHING: PageDay, By.QUERY_COUNTRY: QueryDay}
 
 
@@ -239,9 +249,10 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
         return _of(model, workspace, properties, source=named).filter(in_scopes(scopes), **within)
 
     rows = by_page(_WEB[by] if source == Source.WEB and by in _WEB else paged)
+    partial = by != By.NOTHING or (source == Source.WEB and _by_country(workspace, properties, within))
     likely = [p for p in properties if _same_folder(p.site_url, scopes)]
     if not likely:
-        return SiteFigures(Counted.PAGE, rows)
+        return SiteFigures(Counted.PAGE, rows, partial)
     kind = next((k for k, (table, _split) in kinds.TABLES.items() if table is own), Kind.TOTAL)
     stored = {"property_id__in": [p.id for p in properties], **within}
     parts = SearchPart.objects.in_workspace(workspace).filter(source=source, **stored)
@@ -285,8 +296,14 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
         )
         if not outside or not any(found.filter(address__in=outside).exists() for found in seen):
             named = property_totals(own, workspace, prop.id, source)
-            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have))
-    return SiteFigures(Counted.PAGE, rows)
+            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have), hasattr(own, "query"))
+    return SiteFigures(Counted.PAGE, rows, partial)
+
+
+def _by_country(workspace, properties: list[Property], within: dict) -> bool:
+    """Whether any of the days was imported when pages were asked for by country."""
+    days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties, **within)
+    return days.filter(by_page=False).exists()
 
 
 # --- days Google hasn't finished with (docs/decisions/0085) ---------------------------------
@@ -332,7 +349,7 @@ def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigure
     for property_id, day in kept.values_list("property_id", "day").distinct():
         early[property_id].add(day)
     held = (
-        _days(PageDay, workspace, None) if source == Source.WEB else _days(PageDeviceDay, workspace, source)
+        _days(PageDay, workspace, None) if source == Source.WEB else _days(SourcePageDay, workspace, source)
     )
     asked = {day for days in early.values() for day in days}
     # A day can have a total and no pages.

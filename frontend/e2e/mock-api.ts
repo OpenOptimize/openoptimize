@@ -567,7 +567,7 @@ export class MockApi {
         const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
         rows.filter((r) => r.history && r.shared === 0 && !properties.some((p) => p.site_url === r.site_url)).forEach((r) => this.keep(r))
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
-          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, provisional: null, history: null,
+          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, short: 0, partial: 0, provisional: null, history: null,
         })
       }
       if (tail === '/import') rows.forEach((r) => { Object.assign(r, { status: 'queued', by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z' }) })
