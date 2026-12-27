@@ -1,6 +1,10 @@
 """What is imported besides web pages and searches by country: which sources Google has, and
 which kinds of figures it gives for each. See docs/decisions/0081.
 
+Google leaves rare searches out as soon as a query, a country or a device is asked for beside
+the page. So a total is only ever `Kind.TOTAL`, or `Kind.PAGE_TOTAL` added up, and the rest are
+splits that fall short of it. `Kind.PROPERTY` names no page and is whole. See docs/decisions/0088.
+
 Adding a kind or a source here is all an import needs to fill it in for every day Google still
 has: days are held by kind (`SearchPart`), so nothing already imported is read again.
 """
@@ -22,6 +26,7 @@ from .models import (
     QueryDeviceDay,
     Source,
     SourceFigures,
+    SourcePageDay,
     SourceQueryDay,
 )
 
@@ -40,9 +45,10 @@ class Spec:
 
 
 OWN = (Kind.PROPERTY, Kind.OWN_QUERY, Kind.OWN_QUERY_DEVICE)
-ALL = (*OWN, Kind.PAGE, Kind.QUERY, Kind.QUERY_DEVICE, Kind.APPEARANCE)
-AI = (*OWN, Kind.PAGE, Kind.QUERY)
-WITHOUT_QUERIES = (Kind.PROPERTY, Kind.PAGE, Kind.APPEARANCE)
+PAGES = (Kind.PAGE_TOTAL, Kind.PAGE)
+ALL = (*OWN, *PAGES, Kind.QUERY, Kind.QUERY_DEVICE, Kind.APPEARANCE)
+AI = (*OWN, *PAGES, Kind.QUERY)
+WITHOUT_QUERIES = (Kind.PROPERTY, *PAGES, Kind.APPEARANCE)
 
 
 def _ai(type_: str) -> Feed:
@@ -53,7 +59,7 @@ def _ai(type_: str) -> Feed:
 # refuses. Its report leaves searches out of generative AI, but nothing says the API does, so
 # they are asked for: a refusal costs three requests a month for each kind.
 SOURCES: dict[Source, Spec] = {
-    # Searches by country are in `QueryDay`.
+    # Pages are in `PageDay` and searches by country in `QueryDay`.
     Source.WEB: Spec(console.WEB, (*OWN, Kind.PAGE, Kind.QUERY_DEVICE, Kind.APPEARANCE)),
     Source.WEB_AI: Spec(_ai("web"), AI, since=AI_SINCE),
     Source.MULTIMODAL: Spec(Feed("webMultimodal"), ALL),
@@ -64,7 +70,7 @@ SOURCES: dict[Source, Spec] = {
     Source.DISCOVER: Spec(
         Feed("discover", position=False, by_property=False), WITHOUT_QUERIES, devices=False
     ),
-    Source.DISCOVER_AI: Spec(_ai("discover"), (Kind.PROPERTY, Kind.PAGE), devices=False, since=AI_SINCE),
+    Source.DISCOVER_AI: Spec(_ai("discover"), (Kind.PROPERTY, *PAGES), devices=False, since=AI_SINCE),
     Source.GOOGLE_NEWS: Spec(Feed("googleNews", position=False, by_property=False), WITHOUT_QUERIES),
 }
 
@@ -74,6 +80,7 @@ TABLES: dict[Kind, tuple[type[SourceFigures], tuple[str, ...]]] = {
     Kind.PROPERTY: (PropertyDay, ("country", "device")),
     Kind.OWN_QUERY: (OwnQueryDay, ("query", "country")),
     Kind.OWN_QUERY_DEVICE: (OwnQueryDeviceDay, ("query", "device")),
+    Kind.PAGE_TOTAL: (SourcePageDay, ("page",)),
     Kind.PAGE: (PageDeviceDay, ("page", "country", "device")),
     Kind.QUERY: (SourceQueryDay, ("page", "query", "country")),
     Kind.QUERY_DEVICE: (QueryDeviceDay, ("page", "query", "device")),

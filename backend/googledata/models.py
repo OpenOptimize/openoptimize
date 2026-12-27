@@ -177,6 +177,12 @@ class SearchDay(WorkspaceOwned):
     imported = models.DateTimeField()
     # Google had more rows than it gives out for one day, so its smallest are missing.
     capped = models.BooleanField(default=False)
+    # Whether `PageDay` was asked for by page alone. Older days were asked for by country too, which
+    # leaves out rare searches, so an import reads them again (docs/decisions/0088).
+    by_page = models.BooleanField(default=False)
+    # How many times in a row its pages came far short: of Google's own total for the day, or of
+    # what was held already.
+    short = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["property", "day"], name="google_searchday_unique")]
@@ -224,7 +230,7 @@ class Figures(WorkspaceOwned):
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+", db_index=False)
     address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
     day = models.DateField()
-    # Google's three-letter code in lower case; zzz when it doesn't know.
+    # Google's three-letter code in lower case; zzz when it doesn't know. Empty in `PageDay`.
     country = models.CharField(max_length=3)
     clicks = models.IntegerField()
     impressions = models.IntegerField()
@@ -236,7 +242,9 @@ class Figures(WorkspaceOwned):
 
 
 class PageDay(Figures):
-    """A page's figures for a day and country, as Google totals them."""
+    """A page's figures for a day, as Google totals them, rare searches included. Never asked for with
+    anything beside the page: Google then leaves those out, and pages with nothing else. A
+    country here means the day was imported before that was known (`SearchDay.by_page`)."""
 
     class Meta:
         indexes = [
@@ -246,7 +254,7 @@ class PageDay(Figures):
 
 
 class QueryDay(Figures):
-    """The same for one query. Google leaves rare queries out, so these never add up to
+    """The same for one query and country. Google leaves rare queries out, so these never add up to
     `PageDay` and are never used for a page's totals."""
 
     query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
@@ -284,7 +292,9 @@ class Kind(models.TextChoices):
     # the ones the other kinds could have.
     TOTAL = "total", "Daily totals"
     PROPERTY = "property", "Totals by country and device"
-    PAGE = "page", "Pages"
+    PAGE_TOTAL = "page-total", "Pages"
+    # Without rare searches, so only ever a split and never a total (docs/decisions/0088).
+    PAGE = "page", "Pages by country and device"
     # No page named: a search that shows two of the property's pages counts once.
     OWN_QUERY = "own-query", "Searches of the whole property by country"
     OWN_QUERY_DEVICE = "own-query-device", "Searches of the whole property by device"
@@ -304,6 +314,8 @@ class SearchPart(WorkspaceOwned):
     imported = models.DateTimeField()
     # Google had more rows than it gives out.
     capped = models.BooleanField(default=False)
+    # Whether the pages add up to far less than Google's own total, for `Kind.PAGE_TOTAL`.
+    short = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -404,9 +416,21 @@ class OwnQueryDeviceDay(SourceFigures):
         indexes = [models.Index(fields=["property", "day", "source"], name="google_ownquerydevice_day")]
 
 
+class SourcePageDay(SourceFigures):
+    """`PageDay` for every source but web search: what a site's totals are made of."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_sourcepage_day"),
+            models.Index(fields=["address", "day", "source"], name="google_sourcepage_address"),
+        ]
+
+
 class PageDeviceDay(SourceFigures):
-    """A page's figures by country and device. For web search these are the figures of `PageDay`
-    split further, so only one of the two is ever counted."""
+    """A page's figures by country and device. Only part of them: Google leaves rare searches out,
+    so they never add up to `PageDay` or `SourcePageDay` and are never used for a total."""
 
     address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
     country = models.CharField(max_length=3)
@@ -451,7 +475,8 @@ class QueryDeviceDay(SourceFigures):
 
 class AppearanceDay(SourceFigures):
     """A page's figures in one kind of search result, such as a video or a review snippet. A
-    result can be of several kinds at once, so they are never added up."""
+    result can be of several kinds at once, so they are never added up. Google says it leaves rare
+    searches out of anything filtered, so they can be only part."""
 
     address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
     # As Google names it, such as REVIEW_SNIPPET.
@@ -503,6 +528,7 @@ SOURCE_FIGURES = (
     PropertyDay,
     OwnQueryDay,
     OwnQueryDeviceDay,
+    SourcePageDay,
     PageDeviceDay,
     SourceQueryDay,
     QueryDeviceDay,

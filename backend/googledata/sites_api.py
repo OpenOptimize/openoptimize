@@ -70,6 +70,8 @@ class PartOut(Schema):
     first: date | None
     last: date | None
     capped: int
+    # On how many days its pages add up to far less than Google's own total.
+    short: int
     # Why Google gave none when last asked, or empty.
     why: Literal["", "refused", "no-answer"]
 
@@ -135,6 +137,10 @@ class PropertyOut(Schema):
     first: date | None
     last: date | None
     capped: int
+    # On how many its pages add up to far less than Google's own total, and how many were imported
+    # when pages were asked for by country, which leaves out rare searches (docs/decisions/0088).
+    short: int
+    partial: int
     # The newest days, with figures Google can still change. In none of the counts above.
     provisional: ProvisionalOut | None
     # Everything held for it, web search or not.
@@ -222,7 +228,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     history = properties.history(workspace, [p.id for p in rows])
     early = figures.provisional_span(workspace, [p.id for p in rows])
     users = properties.user_counts(workspace, [p.id for p in rows])
-    empty = {"n": 0, "first": None, "last": None, "capped": 0}
+    empty = {"n": 0, "first": None, "last": None, "capped": 0, "short": 0, "partial": 0}
     return {
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
         "joining": properties.joining(workspace),
@@ -250,6 +256,8 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
                 "first": h["first"],
                 "last": h["last"],
                 "capped": h["capped"],
+                "short": h["short"],
+                "partial": h["partial"],
                 "provisional": early.get(p.id),
                 "history": history.get(p.id),
             }

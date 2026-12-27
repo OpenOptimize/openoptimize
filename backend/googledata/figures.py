@@ -3,7 +3,8 @@ that shows or ranks by Search Console reads it here. See docs/decisions/0071 and
 
 Never add up what two of these functions give, or one of them for two sources: generative AI
 is part of the source it is named for, and pages, searches and devices are the same clicks
-split in different ways.
+split in different ways. A split of pages is never a total either: Google leaves rare searches
+out of it (docs/decisions/0088).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.db.models import Max, Min, Q, QuerySet
+from django.db.models import Exists, Max, Min, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from sites.models import SiteScope
@@ -39,6 +40,7 @@ from .models import (
     SearchPart,
     Source,
     SourceFigures,
+    SourcePageDay,
     SourceQueryDay,
 )
 from .properties import STALE, domain_of, in_use, narrowness, of_site
@@ -92,6 +94,35 @@ def _days(model, workspace, source: Source | None) -> QuerySet:
     return SearchPart.objects.in_workspace(workspace).filter(source=source, kind=kind)
 
 
+def _giving_way(
+    workspace, properties: list[Property], held: dict[UUID, list[date]] | None
+) -> dict[UUID, set[date]]:
+    """The days of web search a property has only part of (docs/decisions/0088) while a
+    broader one has the whole. Those are the broader one's, or pages would stay short for as long as
+    the narrower can't be read again. `properties` has the most specific first."""
+    broader = {
+        p.id: [b for b in properties[n + 1 :] if _overlap(p.site_url, b.site_url)]
+        for n, p in enumerate(properties)
+    }
+    if not any(broader.values()):
+        return {}
+    days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+    part = list(days.filter(by_page=False).values_list("property_id", "day"))
+    if not part:
+        return {}
+    whole = days.filter(by_page=True, short=0, capped=False, day__in={day for _p, day in part})
+    whole = set(whole.values_list("property_id", "day"))
+
+    def has(prop: Property, day: date) -> bool:
+        return (prop.id, day) in whole and (held is None or day in held.get(prop.id, []))
+
+    found: dict[UUID, set[date]] = {}
+    for property_id, day in part:
+        if any(has(b, day) for b in broader[property_id]):
+            found.setdefault(property_id, set()).add(day)
+    return found
+
+
 def _of(
     model: type[PageDay] | type[QueryDay] | type[SourceFigures],
     workspace,
@@ -101,21 +132,25 @@ def _of(
 ) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't. With `held`,
-    each property has only those days, whatever is imported meanwhile. Tables that hold several
+    each property has only those days, whatever is imported meanwhile. A day of web search held in
+    part gives way to a whole one (`_giving_way`). Tables that hold several
     sources are always read for one `source`, by the days that kind of it is held."""
     properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
+    part = _giving_way(workspace, properties, held) if source is None else {}
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
-        mine = Q(property_id=prop.id)
+        mine = Q(property_id=prop.id) & ~Q(day__in=part.get(prop.id, ()))
         if held is not None:
             mine &= Q(day__in=held.get(prop.id, []))
         for narrower in properties[:n]:
             if not _overlap(narrower.site_url, prop.site_url):
                 continue
+            gone = part.get(narrower.id, set())
             if held is None:
-                days = _days(model, workspace, source).filter(property_id=narrower.id).values("day")
+                days = _days(model, workspace, source).filter(property_id=narrower.id)
+                days = days.exclude(day__in=gone).values("day")
             else:
-                days = held.get(narrower.id, [])
+                days = [day for day in held.get(narrower.id, []) if day not in gone]
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
@@ -132,7 +167,7 @@ def scopes_of(workspace, site_id) -> Q:
 
 
 def page_days(workspace, site_id) -> QuerySet[PageDay]:
-    """The site's figures by page, day and country: what its totals are made of."""
+    """The site's figures by page and day: what its totals are made of."""
     return property_days(workspace, site_id).filter(scopes_of(workspace, site_id))
 
 
@@ -158,12 +193,17 @@ def workspace_days(
 
 
 def source_days(
-    model: type[PageDeviceDay] | type[SourceQueryDay] | type[QueryDeviceDay] | type[AppearanceDay],
+    model: type[SourcePageDay]
+    | type[PageDeviceDay]
+    | type[SourceQueryDay]
+    | type[QueryDeviceDay]
+    | type[AppearanceDay],
     workspace,
     site_id,
     source: Source,
 ) -> QuerySet:
-    """The site's figures of one kind from one source, with nothing counted twice. Those of
+    """The site's figures of one kind from one source, with nothing counted twice. Only those of
+    `SourcePageDay` are whole, and web search has its own in `page_days`. Those of
     `AppearanceDay` are only ever added up for one appearance: a result can have several."""
     found = _of(model, workspace, of_site(workspace, site_id), source=source)
     return found.filter(scopes_of(workspace, site_id))
@@ -210,16 +250,19 @@ class SiteFigures:
 
     counted: Counted
     rows: QuerySet
+    # Whether the rows can add up to less than the site's total: a split without rare searches, or
+    # days whose pages aren't all there. A screen that shows them says so.
+    partial: bool
 
 
 # Of each split: the property's own table, and the table by page to fall back to.
 _OWN: dict[By, tuple[type[SourceFigures], type[SourceFigures]]] = {
-    By.NOTHING: (PropertyTotal, PageDeviceDay),
+    By.NOTHING: (PropertyTotal, SourcePageDay),
     By.COUNTRY_DEVICE: (PropertyDay, PageDeviceDay),
     By.QUERY_COUNTRY: (OwnQueryDay, SourceQueryDay),
     By.QUERY_DEVICE: (OwnQueryDeviceDay, QueryDeviceDay),
 }
-# Web search by page and country is kept apart, and is what everything else shows.
+# Web search by page, and by search and country, is kept apart, and is what everything else shows.
 _WEB = {By.NOTHING: PageDay, By.QUERY_COUNTRY: QueryDay}
 
 
@@ -239,9 +282,10 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
         return _of(model, workspace, properties, source=named).filter(in_scopes(scopes), **within)
 
     rows = by_page(_WEB[by] if source == Source.WEB and by in _WEB else paged)
+    partial = by != By.NOTHING or _lacking(workspace, properties, source, within)
     likely = [p for p in properties if _same_folder(p.site_url, scopes)]
     if not likely:
-        return SiteFigures(Counted.PAGE, rows)
+        return SiteFigures(Counted.PAGE, rows, partial)
     kind = next((k for k, (table, _split) in kinds.TABLES.items() if table is own), Kind.TOTAL)
     stored = {"property_id__in": [p.id for p in properties], **within}
     parts = SearchPart.objects.in_workspace(workspace).filter(source=source, **stored)
@@ -285,8 +329,23 @@ def site_figures(workspace, site_id, source: Source, by: By, first: date, last: 
         )
         if not outside or not any(found.filter(address__in=outside).exists() for found in seen):
             named = property_totals(own, workspace, prop.id, source)
-            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have))
-    return SiteFigures(Counted.PAGE, rows)
+            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have), hasattr(own, "query"))
+    return SiteFigures(Counted.PAGE, rows, partial)
+
+
+def _lacking(workspace, properties: list[Property], source: Source, within: dict) -> bool:
+    """Whether any of the properties has a day whose pages aren't all there. Another may have it
+    whole, so this can say so once too often, and never too seldom."""
+    parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties, source=source)
+    if source == Source.WEB:
+        days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+        short = days.filter(Q(by_page=False) | Q(short__gt=0) | Q(capped=True))
+    else:
+        days = parts.filter(kind=Kind.PAGE_TOTAL)
+        short = days.filter(Q(short=True) | Q(capped=True))
+    has = days.filter(property=OuterRef("property"), day=OuterRef("day"))
+    without = parts.filter(~Exists(has), kind=Kind.TOTAL)
+    return short.filter(**within).exists() or without.filter(**within).exists()
 
 
 # --- days Google hasn't finished with (docs/decisions/0085) ---------------------------------
@@ -332,7 +391,7 @@ def provisional_figures(workspace, site_id, source: Source) -> ProvisionalFigure
     for property_id, day in kept.values_list("property_id", "day").distinct():
         early[property_id].add(day)
     held = (
-        _days(PageDay, workspace, None) if source == Source.WEB else _days(PageDeviceDay, workspace, source)
+        _days(PageDay, workspace, None) if source == Source.WEB else _days(SourcePageDay, workspace, source)
     )
     asked = {day for days in early.values() for day in days}
     # A day can have a total and no pages.

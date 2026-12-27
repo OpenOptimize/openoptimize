@@ -24,9 +24,10 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   `SiteProperty`). Rows are stored whole, with the address as Google gave it.
   Which site a row belongs to is worked out when it is read, so changing a site's
   scopes needs no new import, and a row that matches no page is still there.
-- **By day and country, twice.** `PageDay` is Google's own total for a page.
-  `QueryDay` is the same for each query. Rare queries are missing from the second,
-  so a page's totals only ever come from the first. These two are web search only.
+- **By day, twice.** `PageDay` is Google's own total for a page, asked for by page and nothing
+  else ([0088](0088-page-totals-are-asked-for-alone.md)). `QueryDay` is by page, query and country.
+  Rare queries are missing from the second, so a page's totals only ever come from the first. These
+  two are web search only.
 - **Addresses and queries are written once** per property and pointed at by
   number. These are the largest tables in the app.
 - **Nothing counts twice.** For each page and day, a site takes the figures of

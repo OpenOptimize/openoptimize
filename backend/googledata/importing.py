@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import logging
 import time
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
@@ -23,7 +24,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import NoReturn
 
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
+from django.db.models.functions import Least
 from django.utils import timezone
 
 from accounts import access
@@ -65,6 +67,8 @@ from .properties import (
     users_of,
 )
 
+log = logging.getLogger(__name__)
+
 # How often an import waits for what it had to put off, before it ends without it.
 WAITS_MAX = 5
 
@@ -85,6 +89,12 @@ GAP_LONG = timedelta(days=30)
 # How near the oldest day Google keeps a day has to be to be looked for again once it is read.
 EDGE = timedelta(days=3)
 BATCH = 2000
+# A day's pages add up to the property's own total or a little more. This much less, and by at
+# least so many, means Google left some out.
+SHORT = 0.9
+SHORT_LEAST = 10
+# How many imports ask for such a day before it is taken as all there is.
+SHORT_TRIES = 3
 # How long an automatic import stands aside for each time, so it never goes round and round when
 # no worker is free for the other job.
 ASIDE = timedelta(minutes=1)
@@ -136,6 +146,12 @@ def _mine(job: Job):
     return Property.objects.in_workspace(job.workspace_id).filter(
         id=job.payload.get("property_id"), run=job.payload.get("run"), status__in=BUSY
     )
+
+
+def _began(job: Job) -> datetime:
+    """When the import began. One queued by a version that didn't say begins with the first job that
+    asks, and those that carry it on are told."""
+    return datetime.fromisoformat(job.payload.setdefault("began", timezone.now().isoformat()))
 
 
 def _by_itself(job: Job) -> bool:
@@ -255,7 +271,7 @@ def _check_connected(workspace: Workspace, level: str) -> connections.Connection
 
 
 def _forget(job: Job) -> None:
-    for what in ("later", "days_later", "refused", "waits"):
+    for what in ("later", "days_later", "days_kept", "refused", "waits"):
         job.payload.pop(what, None)
 
 
@@ -384,7 +400,15 @@ def _web(share: _Run, listed: dict[date, console.Row]) -> None:
     job, found = share.job, share.found
     days = SearchDay.objects.in_workspace(job.workspace_id).filter(property=found)
     held = set(days.values_list("day", flat=True))
-    lacking = sorted(set(listed) - held, reverse=True)
+    # A day whose pages were asked for by country is read again, as Google left some out. So is
+    # one that came far short, a few times. Once in an import, whatever comes of it.
+    tries = Q(short__lt=SHORT_TRIES)
+    part = Q(by_page=False) & tries if _by_itself(job) else Q(by_page=False)
+    old = days.filter(part | Q(by_page=True, short__gt=0) & tries, imported__lt=_began(job))
+    kept = set(job.payload.get("days_kept", []))
+    again = {day for day in old.values_list("day", flat=True) if day.isoformat() not in kept}
+    # New days first. Then the oldest, which Google drops next.
+    lacking = sorted(set(listed) - held, reverse=True) + sorted(set(listed) & again)
     # One put off that Google has let go of since is not worth waiting for.
     put_off = set(job.payload.get("days_later", [])) & {d.isoformat() for d in lacking}
     job.payload["days_later"] = sorted(put_off)
@@ -397,7 +421,8 @@ def _web(share: _Run, listed: dict[date, console.Row]) -> None:
     for day in missing:
         share.share()
         try:
-            pages, pages_cut = share.read(day, ["page", "country"])
+            # By page and nothing else, or rare searches are left out, and whole pages with them.
+            pages, pages_cut = share.read(day, ["page"])
             queries, queries_cut = share.read(day, ["page", "query", "country"])
             dropped = share.dropped(day)
         except google.Unreachable:
@@ -410,7 +435,8 @@ def _web(share: _Run, listed: dict[date, console.Row]) -> None:
             continue
         if dropped:
             continue
-        _write_day(job, day, pages, queries, capped=pages_cut or queries_cut)
+        short = not pages_cut and _falls_short(found, Source.WEB, day, pages, listed[day])
+        _write_day(job, day, pages, queries, capped=pages_cut or queries_cut, short=short)
         share.moved = True
     if found.stage == Stage.WEB and _by_itself(job) and not _brought(job, found):
         # A look that finds nothing new, as most do, leaves everybody's pages as they are.
@@ -428,9 +454,52 @@ def _web(share: _Run, listed: dict[date, console.Row]) -> None:
         share.hand_over()
 
 
+def _falls_short(
+    found: Property,
+    source: Source,
+    day: date,
+    pages: list[console.Row],
+    total: console.Row | PropertyTotal | None,
+) -> bool:
+    """Whether a day's pages come to far less than Google's own total for it. They never should, and
+    nothing else would show it (docs/decisions/0088)."""
+    if total is None:
+        return False
+
+    def short(some: int, all_: int) -> bool:
+        return some < all_ * SHORT and all_ - some >= SHORT_LEAST
+
+    said = short(sum(r.clicks for r in pages), total.clicks) or short(
+        sum(r.impressions for r in pages), total.impressions
+    )
+    if said:
+        # Never the address or the figures: a log is not the workspace's.
+        log.warning(
+            "Search Console: the %s pages of %s in property %s add up to far less than its total",
+            source,
+            day,
+            found.id,
+        )
+    return said
+
+
+def _less(model, found: Property, day: date, rows: list[console.Row]) -> bool:
+    """Whether Google now gives clearly less of a day than is held. It can answer with nothing, or
+    part, for a moment, and that never takes the place of figures it gave before."""
+    held = model.objects.in_workspace(found.workspace_id).filter(property=found, day=day)
+    had = held.aggregate(clicks=Sum("clicks"), impressions=Sum("impressions"))
+
+    def less(some: int, had: int) -> bool:
+        return some < had * SHORT and (not rows or had - some >= SHORT_LEAST)
+
+    return less(sum(r.clicks for r in rows), had["clicks"] or 0) or less(
+        sum(r.impressions for r in rows), had["impressions"] or 0
+    )
+
+
 def _brought(job: Job, found: Property) -> bool:
     """Whether this import has written a day of web search, in this job or an earlier one."""
-    began = datetime.fromisoformat(job.payload["began"])
+    began = _began(job)
     days = SearchDay.objects.in_workspace(job.workspace_id).filter(property=found, imported__gte=began)
     return days.exists()
 
@@ -665,6 +734,11 @@ def _write_part(
     with _holding(job) as found:
         own = {"workspace_id": job.workspace_id, "property_id": found.id}
         figures = {**own, "day": day, "source": source}
+        short = False
+        if kind == Kind.PAGE_TOTAL and not capped:
+            totals = PropertyTotal.objects.in_workspace(job.workspace_id)
+            total = totals.filter(property=found, source=source, day=day).first()
+            short = _falls_short(found, source, day, rows, total)
         columns = [_column(name, [r.keys[n] for r in rows], own) for n, name in enumerate(names)]
         model.objects.bulk_create(
             (
@@ -680,7 +754,7 @@ def _write_part(
             batch_size=BATCH,
         )
         SearchPart.objects.create(
-            **own, source=source, kind=kind, day=day, imported=timezone.now(), capped=capped
+            **own, source=source, kind=kind, day=day, imported=timezone.now(), capped=capped, short=short
         )
         # Not in a row any more. What an earlier day was refused for is still why it is missing.
         gaps = SearchGap.objects.in_workspace(job.workspace_id).filter(property=found)
@@ -789,10 +863,19 @@ def _holding(job: Job) -> Iterator[Property]:
 
 
 def _write_day(
-    job: Job, day: date, pages: list[console.Row], queries: list[console.Row], *, capped: bool
+    job: Job, day: date, pages: list[console.Row], queries: list[console.Row], *, capped: bool, short: bool
 ) -> None:
     with _holding(job) as found:
         workspace_id = job.workspace_id
+        held = SearchDay.objects.in_workspace(workspace_id).filter(property=found, day=day)
+        if held.exists() and _less(PageDay, found, day, pages):
+            # What is held stays as it was, and the next import asks again.
+            held.update(short=Least(F("short") + 1, SHORT_TRIES))
+            _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
+            job.payload["days_kept"] = [*job.payload.get("days_kept", []), day.isoformat()]
+            return
+        # Tries at a day of the old kind say nothing of one of this kind.
+        tried = held.filter(by_page=True).values_list("short", flat=True).first() or 0
         own = {"workspace_id": workspace_id, "property_id": found.id}
         texts = {_clean(r.keys[0]) for r in (*pages, *queries)}
         address_ids = _numbers(SearchAddress, found.id, workspace_id, texts, _address)
@@ -805,18 +888,36 @@ def _write_day(
                 **own,
                 "address_id": address_ids[_clean(row.keys[0])],
                 "day": day,
-                "country": row.keys[-1][:3].lower(),
                 "clicks": row.clicks,
                 "impressions": row.impressions,
                 "position": row.position,
             }
 
-        PageDay.objects.bulk_create([PageDay(**figures(r)) for r in pages], batch_size=BATCH)
-        QueryDay.objects.bulk_create(
-            [QueryDay(**figures(r), query_id=query_ids[_clean(r.keys[1])]) for r in queries],
-            batch_size=BATCH,
+        # Judged apart: fewer searches are no reason to go without the pages' whole figures.
+        fewer = _less(QueryDay, found, day, queries)
+        # What there is of a day read again.
+        for model in (PageDay, SearchDay):
+            _delete(model, workspace_id, property_id=found.id, day=day)
+        PageDay.objects.bulk_create([PageDay(**figures(r), country="") for r in pages], batch_size=BATCH)
+        if not fewer:
+            _delete(QueryDay, workspace_id, property_id=found.id, day=day)
+            QueryDay.objects.bulk_create(
+                [
+                    QueryDay(
+                        **figures(r), query_id=query_ids[_clean(r.keys[1])], country=r.keys[2][:3].lower()
+                    )
+                    for r in queries
+                ],
+                batch_size=BATCH,
+            )
+        SearchDay.objects.create(
+            **own,
+            day=day,
+            imported=timezone.now(),
+            capped=capped,
+            by_page=True,
+            short=tried + 1 if short else 0,
         )
-        SearchDay.objects.create(**own, day=day, imported=timezone.now(), capped=capped)
         _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
 
 

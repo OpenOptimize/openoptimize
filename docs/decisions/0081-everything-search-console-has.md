@@ -1,6 +1,8 @@
 # 0081: Everything else Search Console has is kept apart, by source and by kind
 
-**Status:** accepted (2026-12-26). Refs #383. Builds on
+**Status:** accepted (2026-12-26), corrected by
+[0088](0088-page-totals-are-asked-for-alone.md): pages by country and device lack rare
+searches, so pages are also asked for alone. Refs #383. Builds on
 [0071](0071-search-console-figures.md) and
 [0072](0072-search-console-and-pages.md).
 
@@ -31,15 +33,15 @@ What Google's documentation says, read on 26 December 2026:
 ## Decision
 
 - **The figures the app reads are not touched.** `PageDay` and `QueryDay` stay as
-  they are, web search by country. Everything new has its own table with a `source`:
-  `PropertyTotal`, `PropertyDay`, `OwnQueryDay`, `OwnQueryDeviceDay`, `PageDeviceDay`,
-  `SourceQueryDay`, `QueryDeviceDay` and `AppearanceDay`. A reader of the first two can't pick up a
+  they are, web search by page and by search. Everything new has its own table with a `source`:
+  `PropertyTotal`, `PropertyDay`, `OwnQueryDay`, `OwnQueryDeviceDay`, `SourcePageDay`,
+  `PageDeviceDay`, `SourceQueryDay`, `QueryDeviceDay` and `AppearanceDay`. A reader of the first two can't pick up a
   device split, images or generative AI by mistake.
 - **Pages by device are a second request, not a column on `PageDay`.** Splitting by
   device makes up to three times the rows, so a big property would reach Google's
   limit sooner and today's totals would lose detail. Queries by device are a
-  request of their own for the same reason. The price is that the same clicks are
-  stored twice, split in different ways.
+  request of their own for the same reason. The price is that many of the same clicks are
+  stored twice, split in different ways. The split also lacks rare searches (0088).
 - **Searches are also kept for the whole property, with no page named**, by country and by
   device. This is Search Console's own list of queries. It can't be worked out
   from the searches of each page: one that shows two of the property's pages counts once

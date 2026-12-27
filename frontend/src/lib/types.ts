@@ -69,11 +69,13 @@ export type GoogleStatus = {
 export type SearchPart = {
   source: 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
   /** `total` has every day the source has. Empty when Google wouldn't say which those are. */
-  kind: '' | 'total' | 'property' | 'own-query' | 'own-query-device' | 'page' | 'query' | 'query-device' | 'appearance'
+  kind: '' | 'total' | 'property' | 'own-query' | 'own-query-device' | 'page-total' | 'page' | 'query' | 'query-device' | 'appearance'
   days: number
   first: string | null
   last: string | null
   capped: number
+  /** On how many days its pages add up to far less than Google's own total. */
+  short: number
   /** Why Google gave none when last asked. */
   why: '' | 'refused' | 'no-answer'
 }
@@ -102,6 +104,9 @@ export type SearchProperty = {
   first: string | null
   last: string | null
   capped: number
+  /** On how many its pages add up to far less than Google's own total, and how many were imported a way that leaves out rare searches (decision 0088). */
+  short: number
+  partial: number
   /** The newest days of web search, which Google can still change (decision 0085). In none of the counts above. */
   provisional: { first: string; last: string } | null
   /** Every day with figures of any kind, which is what deleting would lose. */

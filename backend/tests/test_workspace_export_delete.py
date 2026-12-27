@@ -55,6 +55,7 @@ from googledata.models import (
     SearchPart,
     SearchQuery,
     SiteProperty,
+    SourcePageDay,
     SourceQueryDay,
     WorkspaceConnection,
 )
@@ -356,6 +357,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     PropertyDay.objects.create(**split, country="aus", device="mobile")
     OwnQueryDay.objects.create(**split, query=query, country="aus")
     OwnQueryDeviceDay.objects.create(**split, query=query, device="mobile")
+    SourcePageDay.objects.create(**split, address=address)
     PageDeviceDay.objects.create(**split, address=address, country="aus", device="mobile")
     SourceQueryDay.objects.create(**split, address=address, query=query, country="aus")
     QueryDeviceDay.objects.create(**split, address=address, query=query, device="mobile")

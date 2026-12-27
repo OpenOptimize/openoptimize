@@ -176,12 +176,20 @@ def refreshing(workspace, ids) -> bool:
 
 
 def stored(workspace, ids) -> dict:
-    """Per property: how many days are held, the first and last, and how many Google cut short."""
+    """Per property: how many days are held, the first and last, how many Google cut short, how many
+    fall short of its own total, and how many are from before pages were asked for alone."""
     rows = (
         SearchDay.objects.in_workspace(workspace)
         .filter(property_id__in=ids)
         .values("property_id")
-        .annotate(n=Count("id"), first=Min("day"), last=Max("day"), capped=Count("id", filter=Q(capped=True)))
+        .annotate(
+            n=Count("id"),
+            first=Min("day"),
+            last=Max("day"),
+            capped=Count("id", filter=Q(capped=True)),
+            short=Count("id", filter=Q(short__gt=0, by_page=True)),
+            partial=Count("id", filter=Q(by_page=False)),
+        )
         .order_by()
     )
     return {row["property_id"]: row for row in rows}
@@ -223,6 +231,9 @@ def kept(workspace) -> list[dict]:
     ]
 
 
+_NO_DAYS = {"days": 0, "first": None, "last": None, "capped": 0, "short": 0}
+
+
 def parts(workspace, ids) -> dict:
     """Per property: how each kind of the other figures stands, as `stored` gives it, with why
     for one with days Google wouldn't give. A source it wouldn't list has no kind."""
@@ -232,14 +243,18 @@ def parts(workspace, ids) -> dict:
         .filter(property_id__in=ids)
         .values("property_id", "source", "kind")
         .annotate(
-            days=Count("id"), first=Min("day"), last=Max("day"), capped=Count("id", filter=Q(capped=True))
+            days=Count("id"),
+            first=Min("day"),
+            last=Max("day"),
+            capped=Count("id", filter=Q(capped=True)),
+            short=Count("id", filter=Q(short=True)),
         )
         .order_by()
     )
     for row in rows:
         found.setdefault(row.pop("property_id"), {})[row["source"], row["kind"]] = {**row, "why": ""}
     for gap in SearchGap.objects.in_workspace(workspace).filter(property_id__in=ids):
-        none = {"source": gap.source, "kind": gap.kind, "days": 0, "first": None, "last": None, "capped": 0}
+        none = {"source": gap.source, "kind": gap.kind, **_NO_DAYS}
         rows = found.setdefault(gap.property_id, {})
         row = rows.setdefault((gap.source, gap.kind), none)
         # The days missing then may have come in since.
@@ -250,8 +265,8 @@ def parts(workspace, ids) -> dict:
     for rows in found.values():
         for source, kind in list(rows):
             for other in kinds.SOURCES[source].kinds if kind == Kind.TOTAL else ():
-                none = {"source": source, "kind": other, "days": 0, "first": None, "last": None, "capped": 0}
-                rows.setdefault((source, other), {**none, "why": ""})
+                none = {"source": source, "kind": other, **_NO_DAYS, "why": ""}
+                rows.setdefault((source, other), none)
     # In the order they are imported in.
     order = [(s, k) for s, spec in kinds.SOURCES.items() for k in ("", Kind.TOTAL, *spec.kinds)]
     return {p: [rows[k] for k in order if k in rows] for p, rows in found.items()}
