@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server for OpenOptimize. It lets an
 AI agent (Claude Code, Claude Desktop or any other MCP client) list and build
-briefs and score drafts through the public API, using an API token.
+briefs, score drafts and query your Search Console figures through the public API, using an API token.
 
 It talks to your OpenOptimize over HTTP and does no scoring itself: drafts are
 scored on the server by `packages/scorer`, the same as in the editor.
@@ -67,6 +67,11 @@ editing. Use the full path to `node` if the client cannot find it.
 | `get_ai_score` | Reads a saved draft's AI search score (`id`), out of 100, apart from the content score: the facts AI answers share that it covers or misses, lines that disagree with them, and checks to fix. It reads the last check made in the app and never starts one, so it costs nothing. |
 | `list_wordpress_connections` | Lists the WordPress sites a draft can be sent to: id, name, address, time zone, whether it can be used now, and whether this token may publish live there. |
 | `send_to_wordpress` | Sends a brief's saved draft (`id`) to a site (`connection_id`) and waits until it is there, or until `timeout_seconds` (default 300) runs out. The first send makes a post and later ones update it. Optional `status` (`draft`, `pending`, `future`, `publish`, `private`), `date` (for `future`, by the site's clock) and `post_type`. Anything that is or becomes live needs `live` true, and a connection that lets API tokens publish live; give `revision` with it, so nothing saved since goes live. If the post was changed in WordPress, nothing is written: the answer lists the choices, and a second call carries `overwrite` or `as_new`. |
+| `list_sites` | Lists the workspace's sites: id, name, home page, and whether each has a Search Console property. |
+| `get_search_console_data` | What is stored for a site (`site_id`): its properties, and for each kind of search the first and last day and every split that can be queried. |
+| `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
+| `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
+| `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

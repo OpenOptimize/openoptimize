@@ -14,6 +14,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Ask an AI agent about your Search Console figures.** The MCP server has five new tools: list your sites,
+  see what is stored, query it by any mix of page, search, country, device, search appearance, brand, day or
+  hour with filters and a period to compare with, and find pages losing clicks and searches close to
+  the top. The same is in the API. It reads what is stored, so it costs nothing and can go back further
+  than Google does, and each answer says what it leaves out. Only an owner's or admin's token can. See
+  decision 0094.
 - **Import every split Search Console gives**: a page's searches by country and device together,
   search appearance by country, device and search, branded searches where Google tells them apart,
   and figures by hour. Google keeps hours for about 10 days, so they build up from now on. After

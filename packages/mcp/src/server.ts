@@ -3,12 +3,12 @@
 // this package only shapes the draft and the answers.
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
-import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { ApiError, type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
+import { type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
 import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
 import { markdownToBlocks } from './markdown.ts'
+import { fail, guarded, ok } from './results.ts'
+import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
 export const SERVER_VERSION = '0.1.0'
@@ -38,37 +38,6 @@ const sleepFor = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener('abort', onAbort, { once: true })
   })
 
-const ok = (text: string, structured: Record<string, unknown>): CallToolResult => ({
-  content: [{ type: 'text', text }],
-  structuredContent: structured,
-})
-
-const fail = (text: string): CallToolResult => ({ content: [{ type: 'text', text }], isError: true })
-
-/** Every tool reports API and network errors the same way, as a tool error the agent can read. */
-const guarded =
-  <A>(run: (args: A, signal: AbortSignal, progress: Progress) => Promise<CallToolResult>) =>
-  async (args: A, extra: Extra): Promise<CallToolResult> => {
-    try {
-      return await run(args, extra.signal, progressFor(extra))
-    } catch (err) {
-      if (err instanceof ApiError) return fail(`OpenOptimize said: ${err.detail} (HTTP ${err.status})`)
-      return fail(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-type Extra = RequestHandlerExtra<ServerRequest, ServerNotification>
-
-type Progress = (progress: number, total: number, message: string) => Promise<void>
-
-// Progress notifications let a client that asked for them keep a long wait alive.
-const progressFor = (extra: Extra): Progress => {
-  const token = extra._meta?.progressToken
-  if (token === undefined) return async () => {}
-  return (progress, total, message) =>
-    extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress, total, message } })
-}
-
 export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}): McpServer {
   const pollMs = options.pollMs ?? 5000
   const sleep = options.sleep ?? sleepFor
@@ -81,7 +50,8 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Typical flow: create_brief, then wait_for_brief, then get_brief for the terms and word count, write the draft, and score_draft it. ' +
         'save_draft stores a draft with its slug, excerpt and featured image, and get_draft reads it back. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
-        'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits.',
+        'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
+        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start.',
     },
   )
 
@@ -430,6 +400,8 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       },
     ),
   )
+
+  registerSearchConsole(server, api)
 
   return server
 }

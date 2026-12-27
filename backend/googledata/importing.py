@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import NoReturn
 
-from django.db.models import F, Q, Sum
+from django.db.models import F, Q, Sum, Value
 from django.db.models.functions import Least
 from django.utils import timezone
 
@@ -398,7 +398,10 @@ def _import(job: Job) -> None:
     _rest(share, listed)
     # Held as for a write: one connected anew by now may give what the last account was refused.
     with _holding(job):
-        _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
+        looked = Least("looked_since", Value(share.since))
+        _mine(job).update(
+            status=Status.DONE, run=None, error="", imported_at=timezone.now(), looked_since=looked
+        )
         # Last, and as a job of its own, so it can neither fail nor hold up what is final.
         provisional.queue(job.workspace, found.id)
         jobs.finish(job)
