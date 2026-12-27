@@ -3788,3 +3788,83 @@ def test_a_briefs_requests_seldom_wait_for_each_other():
         ]
         waiting += len({answers._lock_path(k) for k in keys}) < len(keys)
     assert waiting <= 15
+
+
+def _product_facts(*texts, keyword="best garden camera"):
+    samples = [_sample(f"{'xyz'[i]}-1", text) for i, text in enumerate(texts)]
+    return [f["text"] for f in answers.facts(samples, keyword)]
+
+
+def test_a_remark_names_the_product_in_the_heading_above_it():
+    one = "## Cameras\n\n**1. Acme Two**\n\n- Excellent for driveways and backyards.\n- 360° pan and tilt."
+    two = "**Acme Two**\n\n- Great for backyards and driveways.\n- 360° pan and tilt."
+    assert _product_facts(one, two) == [
+        "Acme Two: great for backyards and driveways.",
+        "Acme Two: 360° pan and tilt.",
+    ]
+
+
+def test_remarks_on_different_products_do_not_back_each_other():
+    said = "- Excellent for driveways and backyards."
+    assert _product_facts(f"**Acme Two**\n{said}", f"**Bolt Five**\n{said}") == []
+    # A model is not its neighbour in the range.
+    assert _product_facts(f"**Acme Cam S340**\n{said}", f"**Acme Cam S350**\n{said}") == []
+
+
+@pytest.mark.parametrize("heading", ["", "## My top picks\n", "**Best cameras compared**\n"])
+def test_a_remark_no_heading_names_a_product_for_is_not_a_fact(heading):
+    text = f"{heading}- Excellent for driveways and backyards."
+    assert _product_facts(text, text) == []
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "### 1. Best Overall: **Acme Two** (or the newer and larger Acme Three Plus model)",
+        "### **Acme Two** — Best Overall",
+        "**Acme Two**\n\n# \\$519.00\n\nShop + others",
+        "**Acme Two**\n\n**Premium price range**",
+        "**Acme Two**\n\n**Pros:**",
+    ],
+)
+def test_an_award_or_a_price_is_not_part_of_the_name(heading):
+    text = f"{heading}\n\n- Excellent for driveways and backyards."
+    assert _product_facts(text, text) == ["Acme Two: excellent for driveways and backyards."]
+
+
+def test_a_labelled_remark_names_its_product_unless_it_does_already():
+    text = (
+        "### Acme Books\n\n* **Best for:** Sole traders who bill by the hour.\n"
+        "* **Why choose it:** Acme includes unlimited users on every plan."
+    )
+    assert _product_facts(text, text, keyword="best accounting software") == [
+        "Acme Books, best for: Sole traders who bill by the hour.",
+        "Why choose it: Acme includes unlimited users on every plan.",
+    ]
+
+
+def test_one_drawback_in_two_wordings_is_one_fact():
+    said = "It is not built for {} product inventory, and extra team members cost more."
+    one = f"### Acme Books\n\n* **The drawback:** {said.format('heavy')}"
+    two = f"### Acme Books\n\n* **The downside:** {said.format('complex')}"
+    samples = [_sample(f"{engine}-{n}", t) for t, engine in ((one, "x"), (two, "y")) for n in (1, 2)]
+    assert len(answers.facts(samples, "best accounting software")) == 1
+
+
+def test_a_label_used_twice_with_no_product_named_is_not_a_fact():
+    text = "- Storage: MicroSD card slot, no plan.\n- Weight: 300 grams.\n- Storage: Cloud only, with a plan."
+    assert _product_facts(text, text) == ["Weight: 300 grams."]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Hot water works best on greasy drains.",
+        "Flush with hot water after each clean.",
+        "Clean the pan while it is still warm.",
+        "Flat stones don't always mean a dry path.",
+    ],
+)
+def test_a_line_that_stands_alone_is_not_given_its_heading(line):
+    text = f"**Baking soda**\n\n- {line}"
+    assert _product_facts(text, text, keyword="household chores") == [line]

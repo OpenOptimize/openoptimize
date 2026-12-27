@@ -903,6 +903,10 @@ class _Claim:
     unclear: bool = False
     # Every heading and parent item it sits under.
     parents: tuple[str, ...] = ()
+    # The product or other thing a remark is about ("Excellent for driveways"
+    # under a camera's name), and the remark without it.
+    thing: str = ""
+    remark: str = ""
 
 
 @dataclass(frozen=True)
@@ -919,6 +923,24 @@ def _only_links(text: str) -> bool:
     return rest != text and not re.search(r"\w", rest)
 
 
+# "Best overall: " before the name of what was picked.
+_AWARD = re.compile(
+    r"^(?:(?:the|our) )?(?:best|top|runner[- ]up|budget|premium|value|most|great|good|also)\b[^:]{0,60}:\s+",
+    re.I,
+)
+# The same after it: "Xero — best overall".
+_AWARD_AFTER = re.compile(
+    r"\s+[-–—]\s+(?:the )?(?:best|top|runner[- ]up|budget|premium|great|good|most)\b.*$", re.I
+)
+
+
+def _picked(heading: str) -> str:
+    """The thing a heading names, less the award it gives it: "Best Overall:
+    Acme Two (or Acme Three)" is about the Acme Two."""
+    name = _AWARD_AFTER.sub("", _AWARD.sub("", heading))
+    return re.sub(r"\s*\([^()]*\)\s*$", "", name).strip(" :")
+
+
 def _subject(text: str) -> str:
     """A heading or parent item as the name of a thing, or "" when it is not one."""
     text = re.sub(r"^(?:\W*\d{1,2}[.)]\s+|\W+)", "", text).rstrip(" :")
@@ -926,7 +948,17 @@ def _subject(text: str) -> str:
     # cooker – high" is not about every slow cooker.
     name, _, remark = (x.strip() for x in re.sub(r"\s[-–—]\s", "\x00", text, count=1).partition("\x00"))
     text = name if len(remark.split()) > 2 else text.strip()
+    if len(text.split()) > MAX_SUBJECT_WORDS:
+        text = _picked(text)
     return text if 0 < len(text.split()) <= MAX_SUBJECT_WORDS and not text.endswith("?") else ""
+
+
+_PRICE_HEADING = re.compile(
+    r"(?:(?:around|about|from|approx(?:imately|\.)?|rrp|price)\s*:?\s*)?(?:A|AU|US|NZ|CA)?[$€£¥]\s?\d[\d,.]*"
+    r"(?:\s?[-–—]\s?(?:A|AU|US|NZ|CA)?[$€£¥]?\s?\d[\d,.]*)?\+?"
+    r"|(?:premium|mid(?:dle)?|budget|lower|higher|entry)[\w -]{0,12} (?:price|pricing)(?: range)?",
+    re.I,
+)
 
 
 # Units an amount can have. A letter after a number is not enough: "2024 update",
@@ -1108,6 +1140,11 @@ def _lines(text: str) -> list[_Line]:
             found.append(subject)
         return found
 
+    def only_price(heading: str) -> bool:
+        # "Acme Two", then "$519.00" as a heading of its own: what follows is
+        # still about the Acme Two.
+        return bool(sections and sections[-1][1] and _PRICE_HEADING.fullmatch(heading.strip(" :")))
+
     heads: list[str] = []  # the open table's columns
     lead_in = False  # whether the line just above calls what follows an example
     example_level = 0  # the level of the open heading that does
@@ -1142,6 +1179,8 @@ def _lines(text: str) -> list[_Line]:
             continue
         if raw.lstrip().startswith("#"):
             marks = raw.lstrip()
+            if only_price(_plain(marks.lstrip(" #"))):
+                continue
             if given := _amount_heading(_plain(marks.lstrip(" #"))):
                 out.append(_Line(given, tuple(parents_of(())), True))
             under(len(marks) - len(marks.lstrip("#")), _subject(_plain(marks.lstrip(" #"))))
@@ -1171,13 +1210,17 @@ def _lines(text: str) -> list[_Line]:
         if mark and bold and _LABEL.match(line):
             bold = False
         if bold or (line.endswith(":") and len(_sentences(line)) == 1):
+            if bold and not mark and only_price(line):
+                continue
             subject = "" if _FILLER.match(line) else _subject(line)
             if bold and (given := _amount_heading(line)):
                 out.append(_Line(given, tuple(parents_of(tuple(open_items))), True))
             if mark:
                 open_items.append((indent, numbered, subject))
             elif bold or subject:
-                under(7 if bold else 8, subject)
+                # "**Pros**" under "**Acme Two**" is part of what is said of it.
+                part = bold and _REMARK_LABEL.fullmatch(line.strip(" :")) is not None
+                under(7 if bold and not part else 8, subject)
             continue
         if not mark:
             open_items.clear()
@@ -1195,6 +1238,75 @@ def _lines(text: str) -> list[_Line]:
     return out
 
 
+# A label for a remark about the thing in the heading above it.
+_REMARK_LABEL = re.compile(
+    r"(?:best|ideal|great|good|perfect|suitable|not ideal|not) for|why\b.*"
+    r"|(?:the |key |main |potential |possible )*"
+    r"(?:features?|drawbacks?|drawdowns?|downsides?|catch|trade-?offs?|pros?|cons?|strengths?"
+    r"|weakness(?:es)?|highlights?|standouts?|verdict)"
+    r"|(?:(?:indicative|starting|current|typical|approx(?:imate)?) )*(?:price|pricing)",
+    re.I,
+)
+# A heading over several things, or over a remark, which is not the name of one.
+_NOT_A_THING = re.compile(
+    r"(?:best|top|my|our|other|key|quick|final|how|what|why|when|which|if|things|also|more|bottom|before|consider"
+    r"|important|general|good|great)\b.*|.*\b(?:picks|recommendations?|options|choices|compared|comparison|summary"
+    r"|overview|features|tips|guide|considerations|verdict|factors|notes?)",
+    re.I,
+)
+# Where a remark's own clause ends: "good if you overpronate" has no verb of its own.
+_CLAUSE = re.compile(
+    r"\b(?:if|when|where|who|that|which|because|while|unless|without|for (?:those|people|anyone))\b", re.I
+)
+
+
+def _remark(text: str) -> bool:
+    """Whether a line says something of a thing it does not name: "Excellent for
+    driveways", "Good if you overpronate", "360° pan and tilt", but not "Hot
+    water works best" or "Clean the pan while warm"."""
+    own = _CLAUSE.split(text, maxsplit=1)[0]
+    found = _tagged(own)
+    if not found or text.startswith("(") or any(tag in {"VBZ", "MD", "VBD"} for _, tag, _ in found):
+        return False
+    if _TOLD_TO.match(own):  # "Flush with hot water", though the model takes "flush" for how it is
+        return False
+    first = 1 if len(found) > 1 and found[0][1] == "RB" else 0  # "Particularly good for"
+    if re.match(r"\W*\d", text):
+        # "360° pan and tilt": the model takes "tilt" for a verb.
+        return not any(pos == "AUX" or word in _LEANING for word, _, pos in found)
+    if found[first][1] not in {"JJ", "JJR", "JJS", "RBS", "RBR", "VBN"} and found[first][0] not in _PRAISE:
+        return False
+    if any(tag == "VBP" for _, tag, _ in found):
+        return False
+    told = _tagged("you should " + own)
+    return found[first][0] in _PRAISE or not (
+        len(told) > 2 and told[2 + first :] and told[2 + first][1] == "VB"
+    )
+
+
+# How well a thing suits something. Two answers can say it in different words.
+_PRAISE = frozenset(
+    {
+        "best", "better", "excellent", "good", "great", "handy", "ideal", "perfect", "strong", "suitable",
+        "suited", "superb", "useful", "well-suited", "worth",
+    }
+)  # fmt: skip
+_PRAISES = _PRAISE | {"choice", "option", "pick", "particularly", "appealing", "trying", "considering"}
+
+
+_NUMBERED_PART = re.compile(r"^(?:option|method|step|way|part|phase)\s+\w{1,2}\s*:\s+", re.I)
+
+
+def _thing(parents: tuple[str, ...]) -> str:
+    """The thing a remark under these headings is about, or "" when none names one."""
+    for parent in parents:
+        if _REMARK_LABEL.fullmatch(parent) or _amount(parent):
+            continue
+        name = _picked(_NUMBERED_PART.sub("", parent))
+        return "" if not name or _NOT_A_THING.fullmatch(name) else name
+    return ""
+
+
 def _read(text: str) -> list[_Claim]:
     """The answer's claims, each saying what it is about.
 
@@ -1205,10 +1317,14 @@ def _read(text: str) -> list[_Claim]:
     # Where each label is used. One used under more than one heading does not
     # say what it is about. An amount alone never does.
     under: dict[str, set[tuple[str, ...]]] = {}
+    times: dict[tuple[str, tuple[str, ...]], int] = {}
     for line, pieces in lines:
-        for s in pieces if line.item else ():
-            label = _LABEL.match(s)
+        labels = [_LABEL.match(s) for s in pieces if line.item]
+        for label in labels:
             under.setdefault(label.group(1).lower() if label else "", set()).add(line.parents)
+        # Once a line: "Equifax: 661 to 734 is good; 735 to 852 is very good".
+        for used in {label.group(1).lower() for label in labels if label}:
+            times[used, line.parents] = times.get((used, line.parents), 0) + 1
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
@@ -1231,6 +1347,27 @@ def _read(text: str) -> list[_Claim]:
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
                 name = ", ".join([*needed[:1], *map(_lower, needed[1:])])
+            # "Storage: card slot" twice under the same heading, or under none:
+            # each is for a thing no heading named.
+            elif label and line.item and times.get((label.group(1).lower(), line.parents), 0) > 1:
+                unclear = True
+            thing = remark = ""
+            if not about:
+                said = s[label.end() :] if label else s
+                labelled = label is not None and _REMARK_LABEL.fullmatch(label.group(1)) is not None
+                # Prose that opens with a number ("Two thin coats last longer") is
+                # a sentence, and what is under an amount describes the amount.
+                loose = label is None and (line.item or not _STARTS_WITH_AMOUNT.match(s))
+                described = bool(line.parents) and bool(_amount_heading(line.parents[0]))
+                if labelled or (loose and not described and _remark(s)):
+                    thing = _thing(line.parents)
+                    brand = thing.split()[0].lower() if thing else ""
+                    if brand and brand in [w.lower() for w in re.findall(r"[\w'’]+", said)[:4]]:
+                        thing = ""  # it names the thing itself
+                    elif thing:
+                        remark = s
+                    else:
+                        unclear = True
             # "35 minutes – Small potatoes" over "Crisp edges": what is under the
             # amount only describes it.
             # An instruction there ("Cover the tray with foil") still stands.
@@ -1244,6 +1381,8 @@ def _read(text: str) -> list[_Claim]:
                 unclear = True
             if about:
                 s = f"{name}, {_lower(label.group(1))}: {s[label.end() :]}" if label else f"{name}: {s}"
+            elif thing:
+                s = f"{thing}, {_lower(label.group(1))}: {said}" if label else f"{thing}: {_uncapital(s)}"
             elif label and re.match(r"means?\b", s[label.end() :], re.I):
                 s = f"{label.group(1)} {s[label.end()].lower()}{s[label.end() + 1 :]}"
             # "Interior walls: $400–$900" is short and says everything.
@@ -1254,7 +1393,7 @@ def _read(text: str) -> list[_Claim]:
                 continue
             if not s.endswith((".", "!")):
                 s += "."
-            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents))
+            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark))
     return out
 
 
@@ -1281,6 +1420,10 @@ def _telling(parents: tuple[str, ...], places: set[tuple[str, ...]]) -> list[str
 def _lower(label: str) -> str:
     """A label in the middle of a line: "Touch Dry" as "touch dry", "UV light" as it is."""
     return " ".join(w.lower() if w[1:].islower() or len(w) == 1 else w for w in label.split())
+
+
+def _uncapital(text: str) -> str:
+    return text[0].lower() + text[1:] if text[1:2].islower() else text
 
 
 def claims(text: str) -> list[str]:
@@ -1386,7 +1529,7 @@ def _stands(claim: _Claim) -> bool:
         return False
     if _POINTS_ELSEWHERE.search(claim.text):
         return False
-    if claim.about:
+    if claim.about or claim.thing:
         return True
     label = _LABEL.match(claim.text)
     said = claim.text[label.end() :] if label else claim.text
@@ -1678,6 +1821,11 @@ class _Words(frozenset[str]):
         out.text, out.skip = self.text, self.skip
         return out
 
+    def less(self, words: frozenset[str]) -> _Words:
+        out = _Words(self - words)
+        out.text, out.skip = self.text, self.skip
+        return out
+
     @cached_property
     def amounts(self) -> dict[str, list[list[_Span]]]:
         return _measures(_same_units(self.text))
@@ -1816,7 +1964,7 @@ def _scopes(words: frozenset[str]) -> frozenset[str]:
 
 
 def _marks(words: frozenset[str]) -> frozenset[str]:
-    return frozenset(w for w in words if w.startswith(("#", "@", "~", "!", "^")))
+    return frozenset(w for w in words if w.startswith(("#", "@", "~", "!", "^", "&")))
 
 
 def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
@@ -1845,9 +1993,26 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
 SAME_SUBJECT = 2 / 3
 
 
+def _things(words: frozenset[str]) -> frozenset[str]:
+    """The words that name the thing a remark is about."""
+    return frozenset(w[1:] for w in words if w.startswith("&"))
+
+
+def _all_words(words: frozenset[str]) -> frozenset[str]:
+    return _plain_words(words) | {w[1:] for w in words if w.startswith("^")}
+
+
 def _about_apart(a: frozenset[str], b: frozenset[str]) -> bool:
     """Whether a claim that was given its heading is about something the other
     is not: the same hours for oil-based and for water-based paint."""
+    ta, tb = _things(a), _things(b)
+    if ta or tb:
+        # A model is not its neighbour in the range, so every word counts.
+        if ta and tb:
+            return not (ta <= tb or tb <= ta)
+        named, said = (ta, _all_words(b)) if ta else (tb, _all_words(a))
+        missing = named - said
+        return any(_DIGIT.search(w) for w in missing) or len(missing) > (1 - SAME_SUBJECT) * len(named)
     sa, sb = ({w[1:] for w in x if w.startswith("^")} for x in (a, b))
     if (sa and sb) and (sa <= sb or sb <= sa):
         return False
@@ -2368,12 +2533,25 @@ def _named(text: str) -> frozenset[str]:
     return _naming(_BRACKETS.sub(" ", label.group(1)), frozenset())
 
 
+# Two remarks on one product are one fact when they share this much of their words.
+SAME_REMARK = 0.6
+
+
 def _again(fact: _Kept, better: _Kept, said: dict[str, set[str]]) -> bool:
     """Whether a fact gives a better-backed one again, with the same or a close
     amount. Two that one answer gives side by side are two things."""
     a, b = fact.words, better.words
     if not isinstance(a, _Words) or not isinstance(b, _Words) or said[fact.text] & said[better.text]:
         return False
+    if _things(a) and _things(b):
+        # The same drawback of one product in other words. What each "not" is
+        # tied to may differ ("not built for heavy", "not built for complex").
+        same = (
+            not _about_apart(a, b) and (_NEGATED in a) == (_NEGATED in b) and _quantities(a) == _quantities(b)
+        )
+        ours, theirs = _plain_words(a), _plain_words(b)
+        if same and 2 * len(ours & theirs) >= SAME_REMARK * (len(ours) + len(theirs)):
+            return True
     ours, theirs = _quantities(a), _quantities(b)
     if not ours or not theirs or not (ours == theirs or _close(a, b)):
         return False
@@ -2509,9 +2687,16 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
                 continue  # the title of a page the answers cite
             if (sample["id"], at) in guesses:
                 continue
-            words = _content(claim.text, skip)
+            words = _content(claim.remark or claim.text, skip)
+            if claim.thing:
+                # What is said is compared apart from what it is said of: two
+                # remarks on one product are not alike for naming it.
+                words = words.less(_PRAISES)
             if not words:
                 continue  # says nothing beyond the keyword
+            if claim.thing:
+                named = _content(claim.thing, frozenset())
+                words = words.having({f"&{w}" for w in named - _marks(named)})
             if claim.about:
                 named = _content(claim.about, skip)
                 words = words.having({f"^{w}" for w in named - _marks(named)})
