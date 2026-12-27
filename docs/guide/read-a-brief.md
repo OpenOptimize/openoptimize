@@ -43,7 +43,7 @@ The keywords count towards the score like any term. They are listed apart, so
 **Terms** holds only the coverage terms.
 
 A keyword with no count says why. A brief built before keywords were kept as
-terms needs a rebuild: change its pages or add a term. A keyword you left out
+terms needs a [rebuild](#rebuild-a-brief). A keyword you left out
 can be used again from **Left out**. Either way, the main keyword's checks
 still apply.
 
@@ -145,8 +145,8 @@ or state to keep local facts.
 A brief built before December 2026 may also list Perplexity and Claude. They
 are no longer asked, so a rebuild leaves them out.
 
-A brief built before AI answers were collected has no facts. Rebuild it from
-**Pages**, or add a term, to get them. If no two answers said the same thing,
+A brief built before AI answers were collected has no facts.
+[Rebuild it](#rebuild-a-brief) to get them. If no two answers said the same thing,
 the list says so. If an engine gave no usable answer when the brief was built, the
 list names it, and the facts come from the others.
 
@@ -162,6 +162,16 @@ two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
 three must stay ticked. If a rebuild fails, the brief stays as it was.
 
 ![The Pages panel listing five ranking pages with checkboxes, word counts, scores, Top 10, Top 20 and All selection buttons, and a Rebuild brief button.](./images/brief-pages.webp)
+
+## Rebuild a brief
+
+Choose **Rebuild brief** in the brief's **More** menu (the three dots) to build
+it again from the same pages. Do this after an upgrade to get the current terms
+and AI facts in an older brief. **Pages** says when an older version built it.
+
+A rebuild makes no new search and keeps your draft, but the scores can change. AI
+answers that are already saved are used again. If none are saved, the AI engines
+are asked, which costs a few US cents.
 
 ## Outline
 

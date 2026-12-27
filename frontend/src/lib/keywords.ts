@@ -64,6 +64,12 @@ export function builtBefore(version: string | undefined, than: number[]): boolea
   return false
 }
 
+/** Whether this server would build the brief with newer rules than it was built with. */
+export function outdated(built: string, current: string | undefined): boolean {
+  const now = /^(\d+)\.(\d+)\.(\d+)/.exec(current ?? '')?.slice(1).map(Number)
+  return now !== undefined && builtBefore(built, now)
+}
+
 /** The IDs of the terms that stand for a target keyword, so the terms list can leave them to their own tab. */
 export const keywordTermIds = (keywords: TargetKeyword[]) => new Set(keywords.flatMap((k) => k.terms.map((t) => t.id)))
 

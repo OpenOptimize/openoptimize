@@ -186,7 +186,7 @@ function Point({ p, control, onPress }: { p: AiPointResult; control: AiControl; 
   )
 }
 
-const NOTHING = (control: AiControl) => (control.canRebuild ? 'Rebuild the brief to get them: change its pages or add a term.' : 'Ask the person who shared this brief to rebuild it.')
+const NOTHING = (control: AiControl) => (control.canRebuild ? 'Choose Rebuild brief in the More menu to get them.' : 'Ask the person who shared this brief to rebuild it.')
 
 function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
   const { collected, answered } = factsOf(brief)

@@ -15,7 +15,7 @@ const pagesText = (k: TargetKeyword) => {
 /** Why a keyword shows no count, in plain words, and what gets one. Empty when it has a count. */
 function noCount(k: TargetKeyword, canEdit: boolean): string {
   if (k.off) return `No count: it was left out of the terms, so its uses are not scored.${canEdit ? ' Use it again from Left out, under Terms.' : ''}`
-  if (k.old) return `No count: this brief was built before keywords were kept as terms.${canEdit ? ' Rebuilding it, by changing its pages or adding a term, adds the count.' : ' A rebuild adds the count.'}`
+  if (k.old) return `No count: this brief was built before keywords were kept as terms.${canEdit ? ' Choose Rebuild brief in the More menu to add it.' : ' A rebuild adds the count.'}`
   if (!k.term) return 'No count: it is not a term in this brief.'
   return ''
 }

@@ -42,3 +42,19 @@ test('the brief’s cost shows in its More menu', async ({ page }) => {
   await expect(cost).toContainText('US$0.022')
   await expect(cost).toContainText('Search US$0.002 · AI answers US$0.017 · Pages US$0.003')
 })
+
+test('the More menu rebuilds the brief from the pages it reads now', async ({ page }) => {
+  await page.setViewportSize(DESKTOPS[0])
+  // Refused, so the brief stays on screen and the menu has to say why.
+  let sent: { urls: string[] } | null = null
+  await page.route(`**/api/briefs/${BRIEF_ID}/pages`, async (route) => {
+    sent = route.request().postDataJSON() as { urls: string[] }
+    await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'This brief is already being built.' }) })
+  })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.locator('[data-slot="popover-trigger"][title="More"]').click()
+  await page.getByRole('button', { name: 'Rebuild brief' }).click()
+  await expect(page.getByRole('alert')).toHaveText('This brief is already being built.')
+  expect(sent!.urls.length).toBeGreaterThanOrEqual(3)
+  await expect(page.getByRole('button', { name: 'Rebuild brief' })).toBeEnabled()
+})
