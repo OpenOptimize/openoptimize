@@ -67,6 +67,8 @@ class PartOut(Schema):
     # Empty when Google wouldn't say which days the source has.
     kind: str
     days: int
+    # How many it would have if none were missing: Google gives some kinds for fewer days.
+    of: int
     first: date | None
     last: date | None
     capped: int

@@ -300,7 +300,19 @@ class Kind(models.TextChoices):
     OWN_QUERY_DEVICE = "own-query-device", "Searches of the whole property by device"
     QUERY = "query", "Searches by country"
     QUERY_DEVICE = "query-device", "Searches by device"
+    # Everything at once, so any question about a search can be answered. The most rows of all, so
+    # Google cuts these short first: the coarser kinds above stay for that.
+    QUERY_SPLIT = "query-split", "Searches by page, country and device"
+    OWN_QUERY_SPLIT = "own-query-split", "Searches of the whole property by country and device"
     APPEARANCE = "appearance", "Search appearance"
+    APPEARANCE_TOTAL = "appearance-total", "Search appearance totals"
+    APPEARANCE_SPLIT = "appearance-split", "Search appearance by country and device"
+    APPEARANCE_QUERY = "appearance-query", "Search appearance by search"
+    BRAND = "brand", "Branded and other searches by country and device"
+    BRAND_PAGE = "brand-page", "Branded and other searches by page"
+    BRAND_QUERY = "brand-query", "Which searches are branded"
+    HOUR = "hour", "Totals by hour"
+    HOUR_PAGE = "hour-page", "Pages by hour"
 
 
 class SearchPart(WorkspaceOwned):
@@ -489,6 +501,142 @@ class AppearanceDay(SourceFigures):
         ]
 
 
+class QuerySplitDay(SourceFigures):
+    """A page and search by country and device at once. The same figures as `QueryDay`,
+    `SourceQueryDay` and `QueryDeviceDay`, split finer, so never added to them."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    country = models.CharField(max_length=3)
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_querysplit_day"),
+            models.Index(fields=["address", "day", "source"], name="google_querysplit_address"),
+        ]
+
+
+class OwnQuerySplitDay(SourceFigures):
+    """The property's own figures for a search by country and device at once."""
+
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    country = models.CharField(max_length=3)
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_ownquerysplit_day")]
+
+
+class AppearanceTotal(SourceFigures):
+    """All of a property's figures in one kind of search result. No page is named or asked for, so
+    this is the most of it Google gives. Never added up: a result can be of several kinds."""
+
+    appearance = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["property", "day", "source", "appearance"], name="google_appearancetotal_unique"
+            )
+        ]
+
+
+class AppearanceSplitDay(SourceFigures):
+    """`AppearanceDay` by country and device."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    appearance = models.CharField(max_length=100)
+    country = models.CharField(max_length=3)
+    # Empty where Google doesn't split by device.
+    device = models.CharField(max_length=8, blank=True, default="")
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_appearancesplit_day"),
+            models.Index(fields=["address", "day", "source"], name="google_appearancesplit_address"),
+        ]
+
+
+class AppearanceQueryDay(SourceFigures):
+    """The same by search as well."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    appearance = models.CharField(max_length=100)
+    country = models.CharField(max_length=3)
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_appearancequery_day"),
+            models.Index(fields=["address", "day", "source"], name="google_appearancequery_address"),
+        ]
+
+
+class BrandDay(SourceFigures):
+    """The property's own figures for searches Google takes to be for its brand, and for the rest.
+    Google only tells them apart for whole sites with enough searches."""
+
+    # Google's word for it: `branded` or `non_branded`.
+    brand = models.CharField(max_length=20)
+    country = models.CharField(max_length=3)
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_brand_day")]
+
+
+class BrandPageDay(SourceFigures):
+    """The same for each page."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    brand = models.CharField(max_length=20)
+    country = models.CharField(max_length=3)
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_brandpage_day"),
+            models.Index(fields=["address", "day", "source"], name="google_brandpage_address"),
+        ]
+
+
+class BrandQueryDay(SourceFigures):
+    """Which side of that each of the property's searches is on."""
+
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    brand = models.CharField(max_length=20)
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_brandquery_day")]
+
+
+class HourTotal(SourceFigures):
+    """The property's own figures for an hour. `day` is Google's, which follows Pacific time."""
+
+    hour = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["property", "source", "hour"], name="google_hourtotal_unique")
+        ]
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_hourtotal_day")]
+
+
+class HourPage(SourceFigures):
+    """A page's figures for an hour."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    hour = models.DateTimeField()
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_hourpage_day"),
+            models.Index(fields=["address", "day", "source"], name="google_hourpage_address"),
+        ]
+
+
 class Provisional(SourceFigures):
     """Figures Google may still change (docs/decisions/0085). Never days held: they are only for
     a reader that asks for them by name, and gone once the day is final or the copy is old."""
@@ -533,4 +681,14 @@ SOURCE_FIGURES = (
     SourceQueryDay,
     QueryDeviceDay,
     AppearanceDay,
+    QuerySplitDay,
+    OwnQuerySplitDay,
+    AppearanceTotal,
+    AppearanceSplitDay,
+    AppearanceQueryDay,
+    BrandDay,
+    BrandPageDay,
+    BrandQueryDay,
+    HourTotal,
+    HourPage,
 )

@@ -36,10 +36,19 @@ from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLi
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
+    AppearanceQueryDay,
+    AppearanceSplitDay,
+    AppearanceTotal,
+    BrandDay,
+    BrandPageDay,
+    BrandQueryDay,
     ConnectAttempt,
+    HourPage,
+    HourTotal,
     OrganisationConnection,
     OwnQueryDay,
     OwnQueryDeviceDay,
+    OwnQuerySplitDay,
     PageDay,
     PageDeviceDay,
     Property,
@@ -49,6 +58,7 @@ from googledata.models import (
     ProvisionalPage,
     QueryDay,
     QueryDeviceDay,
+    QuerySplitDay,
     SearchAddress,
     SearchDay,
     SearchGap,
@@ -365,6 +375,17 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     ProvisionalDay.objects.create(**early, changing=True)
     ProvisionalPage.objects.create(**early, address=address)
     AppearanceDay.objects.create(**split, address=address, appearance="VIDEO")
+    whole = {**split, "country": "aus", "device": "mobile"}
+    QuerySplitDay.objects.create(**whole, address=address, query=query)
+    OwnQuerySplitDay.objects.create(**whole, query=query)
+    AppearanceTotal.objects.create(**split, appearance="VIDEO")
+    AppearanceSplitDay.objects.create(**whole, address=address, appearance="VIDEO")
+    AppearanceQueryDay.objects.create(**whole, address=address, query=query, appearance="VIDEO")
+    BrandDay.objects.create(**whole, brand="branded")
+    BrandPageDay.objects.create(**whole, address=address, brand="branded")
+    BrandQueryDay.objects.create(**split, query=query, brand="branded")
+    HourTotal.objects.create(**split, hour=when)
+    HourPage.objects.create(**split, address=address, hour=when)
     return {
         "brief": brief,
         "upload": upload,

@@ -297,6 +297,8 @@ class _Run:
         self.refused: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("refused", [])}
         # The days of a source Google let go of since it listed them.
         self.gone: set[tuple[str, str]] = {tuple(x) for x in job.payload.get("gone", [])}
+        # The last list of appearances read, and what for: several kinds of a day start from it.
+        self.shown: tuple[tuple[Source, date], tuple[list[console.Row], bool]] | None = None
 
     def alive(self) -> None:
         jobs.heartbeat(self.job)
@@ -535,8 +537,9 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
         for kind in kinds.SOURCES[source].kinds:
             if (source, kind) in resting:
                 continue
+            first = kinds.first_day(kind, share.today)
             for day in days:
-                if (source, kind, day) not in held:
+                if day >= first and (source, kind, day) not in held:
                     todo[day].append((source, kind))
     share.begin(Stage.REST, len(todo))
     done: set[tuple[Source, Kind, date]] = set()
@@ -562,6 +565,19 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
             if (source, kind) in todo[day] and not asked:
                 return day
         return None
+
+    # Google keeps hours for days and everything else for months, and the rest of a first import can
+    # take longer than that. One it won't give is gone over again below, like any other.
+    for day in sorted(todo):
+        for source, kind in todo[day]:
+            what = (source, kind, day.isoformat())
+            if kind not in kinds.HOURS or (source, kind) in resting or what in share.refused | share.later:
+                continue
+            if (source, day.isoformat()) in share.gone:
+                continue
+            share.share()
+            if not take(source, kind, day):
+                resting = _resting(found)
 
     for day in sorted(todo):
         whole = True
@@ -633,16 +649,34 @@ def _read_part(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list
 
 def _read_rows(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list[console.Row], bool]:
     feed = kinds.SOURCES[source].feed
-    if kind != Kind.APPEARANCE:
-        return share.read(day, kinds.dimensions(source, kind), feed)
-    # Google won't split by appearance and page at once: which there are, then the pages of each.
-    shown, capped = share.read(day, ["searchAppearance"], feed)
+    names = kinds.split(source, kind)
+    if kind in kinds.HOURS:
+        return _hours(*share.read(day, names, feed))
+    if not kinds.by_appearance(kind):
+        return share.read(day, names, feed)
+    # Google won't split by appearance and anything else at once: which there are, then the rest
+    # of each.
+    if share.shown is None or share.shown[0] != (source, day):
+        share.shown = (source, day), share.read(day, ["searchAppearance"], feed)
+    shown, capped = share.shown[1]
+    if kind == Kind.APPEARANCE_TOTAL:
+        return shown, capped
     rows: list[console.Row] = []
     for appearance in sorted(row.keys[0] for row in shown):
-        pages, cut = share.read(day, ["page"], feed, appearance)
-        rows += [console.Row((r.keys[0], appearance), r.clicks, r.impressions, r.position) for r in pages]
+        found, cut = share.read(day, names[:-1], feed, appearance)
+        rows += [console.Row((*r.keys, appearance), r.clicks, r.impressions, r.position) for r in found]
         capped = capped or cut
     return rows, capped
+
+
+def _hours(rows: list[console.Row], capped: bool) -> tuple[list[console.Row], bool]:
+    """The same, once each hour is known to be one. An hour without its offset could be any."""
+    try:
+        if all(datetime.fromisoformat(r.keys[-1]).tzinfo for r in rows):
+            return rows, capped
+    except ValueError:
+        pass
+    raise google.Unreachable
 
 
 def _try(share: _Run, source: Source, kind: str, ask, day: date | None = None):
@@ -730,12 +764,12 @@ def _write_part(
 ) -> None:
     """One kind of a source's figures for a day, whole."""
     model, _split = kinds.TABLES[kind]
-    names = ["page", "appearance"] if kind == Kind.APPEARANCE else kinds.dimensions(source, kind)
+    names = kinds.split(source, kind)
     with _holding(job) as found:
         own = {"workspace_id": job.workspace_id, "property_id": found.id}
         figures = {**own, "day": day, "source": source}
         short = False
-        if kind == Kind.PAGE_TOTAL and not capped:
+        if kind in (Kind.PAGE_TOTAL, Kind.HOUR) and not capped:
             totals = PropertyTotal.objects.in_workspace(job.workspace_id)
             total = totals.filter(property=found, source=source, day=day).first()
             short = _falls_short(found, source, day, rows, total)
@@ -778,6 +812,10 @@ def _column(name: str, said: list[str], own: dict) -> tuple[str, list]:
         return name, [s[:3].lower() for s in said]
     if name == "device":
         return name, [s[:8].lower() for s in said]
+    if name == "brandedClassification":
+        return "brand", [_clean(s)[:20].lower() for s in said]
+    if name == "hour":
+        return name, [datetime.fromisoformat(s) for s in said]
     return name, [_clean(s)[:100] for s in said]
 
 

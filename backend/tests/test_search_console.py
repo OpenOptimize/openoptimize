@@ -61,6 +61,8 @@ class FakeConsole(FakeGoogle):
         self.more: dict[tuple, dict[date, list[tuple]]] = {}
         self.asked: list[tuple[str, dict]] = []
         self.on_query = lambda body: None
+        # Google's word for each search, for a property it tells branded ones apart for.
+        self.brands: dict[str, str] = {}
         # The last day whose figures are final. Later ones are only for a reader that asks for all.
         self.final_until = date.today()
 
@@ -83,7 +85,8 @@ class FakeConsole(FakeGoogle):
         if refused is not None:
             return refused
         fresh = body["dataState"] == "all"
-        assert fresh or body["dataState"] == "final"
+        hourly = body["dataState"] == "hourly_all"
+        assert fresh or hourly or body["dataState"] == "final"
         ai = body.get("scope") == "generativeAi"
         if refuses(body["type"], ai, body):
             return error("invalidParameter", 400)
@@ -93,6 +96,9 @@ class FakeConsole(FakeGoogle):
             days = {d: rows for d, rows in days.items() if d <= self.final_until}
         dims = body["dimensions"]
         only = [f["expression"] for g in body.get("dimensionFilterGroups", []) for f in g["filters"]]
+        assert hourly == ("hour" in dims)
+        if hourly:
+            days = {d: rows for d, rows in days.items() if d >= properties.google_today() - timedelta(days=9)}
         assert dims == ["date"] or body["startDate"] == body["endDate"]
         totals: dict[tuple, list] = {}
         for day in sorted(days):
@@ -106,6 +112,10 @@ class FakeConsole(FakeGoogle):
                 if (query is None and beside) or not set(only) <= set(shown):
                     continue
                 named = {"date": str(day), "page": page, "query": query, "country": country, "device": device}
+                named["hour"] = f"{day}T{9 + len(page) % 3:02}:00:00-08:00"
+                named["brandedClassification"] = self.brands.get(query or "", "NON_BRANDED")
+                if "brandedClassification" in dims and not self.brands:
+                    continue
                 for appearance in shown if "searchAppearance" in dims else [""]:
                     named["searchAppearance"] = appearance
                     total = totals.setdefault(tuple(named[d] for d in dims), [0, 0, 0.0])

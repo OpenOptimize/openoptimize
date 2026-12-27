@@ -253,13 +253,30 @@ def parts(workspace, ids) -> dict:
     )
     for row in rows:
         found.setdefault(row.pop("property_id"), {})[row["source"], row["kind"]] = {**row, "why": ""}
+    branded = {
+        (row["property_id"], row["source"]): row["n"]
+        for row in SearchPart.objects.in_workspace(workspace)
+        .filter(property_id__in=ids, kind=Kind.TOTAL, day__gte=kinds.BRAND_SINCE)
+        .values("property_id", "source")
+        .annotate(n=Count("id"))
+        .order_by()
+    }
+
+    def full(property_id, row: dict) -> int:
+        """How many days there would be of it with none missing."""
+        if row["kind"] in kinds.HOURS:
+            # Google keeps so few that an older day isn't missing, only gone.
+            return row["days"]
+        if row["kind"] in kinds.BRAND:
+            return branded.get((property_id, row["source"]), 0)
+        return found[property_id].get((row["source"], Kind.TOTAL), row)["days"]
+
     for gap in SearchGap.objects.in_workspace(workspace).filter(property_id__in=ids):
         none = {"source": gap.source, "kind": gap.kind, **_NO_DAYS}
         rows = found.setdefault(gap.property_id, {})
         row = rows.setdefault((gap.source, gap.kind), none)
         # The days missing then may have come in since.
-        total = rows.get((gap.source, Kind.TOTAL), none)["days"]
-        if gap.times or row["days"] < total:
+        if gap.times or row["days"] < full(gap.property_id, row):
             row["why"] = gap.why
     # The other kinds of a source whose days are known, with none of them in yet.
     for rows in found.values():
@@ -267,6 +284,9 @@ def parts(workspace, ids) -> dict:
             for other in kinds.SOURCES[source].kinds if kind == Kind.TOTAL else ():
                 none = {"source": source, "kind": other, **_NO_DAYS, "why": ""}
                 rows.setdefault((source, other), none)
+    for property_id, rows in found.items():
+        for row in rows.values():
+            row["of"] = full(property_id, row)
     # In the order they are imported in.
     order = [(s, k) for s, spec in kinds.SOURCES.items() for k in ("", Kind.TOTAL, *spec.kinds)]
     return {p: [rows[k] for k in order if k in rows] for p, rows in found.items()}
