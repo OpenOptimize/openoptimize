@@ -205,7 +205,7 @@ class Figures(WorkspaceOwned):
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+", db_index=False)
     address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
     day = models.DateField()
-    # Google's three-letter code in lower case; zzz when it doesn't know.
+    # Google's three-letter code in lower case; zzz when it doesn't know. Empty in `PageDay`.
     country = models.CharField(max_length=3)
     clicks = models.IntegerField()
     impressions = models.IntegerField()
@@ -217,7 +217,9 @@ class Figures(WorkspaceOwned):
 
 
 class PageDay(Figures):
-    """A page's figures for a day and country, as Google totals them."""
+    """A page's figures for a day, as Google totals them: rare searches included, which it leaves
+    out as soon as anything is named beside the page. So `country` is empty. A row with one is
+    from a day imported before that was known, which the next import reads again."""
 
     class Meta:
         indexes = [
@@ -227,7 +229,7 @@ class PageDay(Figures):
 
 
 class QueryDay(Figures):
-    """The same for one query. Google leaves rare queries out, so these never add up to
+    """The same for one query and country. Google leaves rare queries out, so these never add up to
     `PageDay` and are never used for a page's totals."""
 
     query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")

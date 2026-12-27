@@ -49,13 +49,16 @@ says which days you have. Google's final figures run two or three days behind.
 
 ### What is counted
 
-- For each page, day and country: clicks, impressions and average position. The
-  same again for each search.
+- For each page and day: clicks, impressions and average position. The same
+  again for each search, by country.
 - A **whole-domain** property is cut down to what the site covers, so one can feed
   several sites. It is imported once.
 - A page in two of the site's properties is counted once, from the narrower one.
 - Google leaves out searches that very few people make. Page totals still
   include them, so a page's searches add up to less than its total.
+- If you imported figures before this was fixed, clicks and impressions are too low: Google had
+  left those searches out. Press **Import** again with the same period or a longer one, and
+  those days are fetched again. Days Google no longer has stay as they are.
 - Google gives out up to 50,000 rows a day for a property. On a bigger site the
   smallest rows are missing, and the window says on how many days. Adding a
   property for just a section in Search Console gets more of them.

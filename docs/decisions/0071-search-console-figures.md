@@ -20,9 +20,18 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   `SiteProperty`). Rows are stored whole, with the address as Google gave it.
   Which site a row belongs to is worked out when it is read, so changing a site's
   scopes needs no new import, and a row that matches no page is still there.
-- **By day and country, twice.** `PageDay` is Google's own total for a page.
-  `QueryDay` is the same for each query. Rare queries are missing from the second,
-  so a page's totals only ever come from the first. Search type is web only.
+- **By day, twice.** `PageDay` is Google's own total for a page, asked for by page and
+  nothing else. `QueryDay` is by page, query and country. Rare queries are missing from
+  the second, so a page's totals only ever come from the first. Search type is web only.
+- **A page's total is never split.** We first asked for pages by country. On a real property
+  that left out every page and click that had no query Google would name, the same as asking by
+  query. Google's documentation only says that it may drop rows when grouping by page. Days
+  imported that way are read again by the next import that covers them. `PageDay.country` is empty
+  on the new rows, which is how they are told apart. An answer with clearly less than is held never
+  replaces it. Until a day is read again, a broader property's whole copy of it is used first.
+- **Each day's pages are checked against the property's own total** for that day. Adding up
+  pages gives the same or a little more. More than a tenth less, on a day Google didn't cut
+  short, is logged.
 - **Addresses and queries are written once** per property and pointed at by
   number. These are the largest tables in the app.
 - **Nothing counts twice.** For each page and day, a site takes the figures of

@@ -157,11 +157,12 @@ def _query(
     return rows
 
 
-def days(token: str, site_url: str, start: date, end: date, alive: Callable[[], None]) -> list[date]:
-    """The days in the range Google has final figures for. It leaves out a day with none."""
+def days(token: str, site_url: str, start: date, end: date, alive: Callable[[], None]) -> dict[date, Row]:
+    """The days in the range Google has final figures for, oldest first, each with the property's
+    own total. It leaves out a day with none."""
     try:
         rows = _query(token, site_url, start, end, ["date"], 0, alive)
-        return sorted(date.fromisoformat(r.keys[0]) for r in rows)
+        return dict(sorted(((date.fromisoformat(r.keys[0]), r) for r in rows), key=lambda found: found[0]))
     except ValueError:
         raise Unreachable from None
 

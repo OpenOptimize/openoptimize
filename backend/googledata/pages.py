@@ -238,8 +238,11 @@ def _held(workspace, property_ids: list, last: date) -> dict:
 def _figures(workspace, page_of: dict, ids: dict, last: date, held: dict) -> dict:
     first = last - timedelta(days=RANKED_DAYS - 1)
 
+    # Worked out once: it reads the days of every property.
+    counted = {model: figures.workspace_days(model, workspace, held) for model in (PageDay, QueryDay)}
+
     def rows(model, address_ids: list, by: str) -> QuerySet:
-        days = figures.workspace_days(model, workspace, held).filter(address_id__in=address_ids)
+        days = counted[model].filter(address_id__in=address_ids)
         return days.values(by).annotate(**_TOTALS).order_by()
 
     found: dict = {}

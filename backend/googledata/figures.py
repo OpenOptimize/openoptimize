@@ -8,7 +8,7 @@ from datetime import date
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import OuterRef, Q, QuerySet, Subquery
 
 from sites.models import SiteScope
 
@@ -55,6 +55,40 @@ def _overlap(narrower: str, broader: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
+def _giving_way(
+    workspace, properties: list[Property], held: dict[UUID, list[date]] | None
+) -> dict[UUID, set[date]]:
+    """The days of web search a property has only part of (its pages were asked for by country) while a
+    broader one has the whole. Those are the broader one's, or pages would stay short for as long as
+    the narrower can't be read again. `properties` has the most specific first."""
+    broader = {
+        p.id: [b for b in properties[n + 1 :] if _overlap(p.site_url, b.site_url)]
+        for n, p in enumerate(properties)
+    }
+    if not any(broader.values()):
+        return {}
+    days = SearchDay.objects.in_workspace(workspace).filter(property__in=properties)
+    rows = PageDay.objects.in_workspace(workspace).filter(property=OuterRef("property"), day=OuterRef("day"))
+    # Any one row tells, as a day is replaced whole. With none there is nothing to give way.
+    days = days.annotate(country=Subquery(rows.values("country")[:1]))
+    part: list = []
+    whole: set = set()
+    for property_id, day, capped, country in days.values_list("property_id", "day", "capped", "country"):
+        if country:
+            part.append((property_id, day))
+        elif country == "" and not capped:
+            whole.add((property_id, day))
+
+    def has(prop: Property, day: date) -> bool:
+        return (prop.id, day) in whole and (held is None or day in held.get(prop.id, []))
+
+    found: dict[UUID, set[date]] = {}
+    for property_id, day in part:
+        if any(has(b, day) for b in broader[property_id]):
+            found.setdefault(property_id, set()).add(day)
+    return found
+
+
 def _of(
     model: type[PageDay] | type[QueryDay],
     workspace,
@@ -63,20 +97,24 @@ def _of(
 ) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't. With `held`,
-    each property has only those days, whatever is imported meanwhile."""
+    each property has only those days, whatever is imported meanwhile. A day held in part gives way
+    to a whole one (`_giving_way`)."""
     properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
+    part = _giving_way(workspace, properties, held)
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
-        mine = Q(property_id=prop.id)
+        mine = Q(property_id=prop.id) & ~Q(day__in=part.get(prop.id, ()))
         if held is not None:
             mine &= Q(day__in=held.get(prop.id, []))
         for narrower in properties[:n]:
             if not _overlap(narrower.site_url, prop.site_url):
                 continue
+            gone = part.get(narrower.id, set())
             if held is None:
-                days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id).values("day")
+                days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id)
+                days = days.exclude(day__in=gone).values("day")
             else:
-                days = held.get(narrower.id, [])
+                days = [day for day in held.get(narrower.id, []) if day not in gone]
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
@@ -91,7 +129,7 @@ def scopes_of(workspace, site_id) -> Q:
 
 
 def page_days(workspace, site_id) -> QuerySet[PageDay]:
-    """The site's figures by page, day and country: what its totals are made of."""
+    """The site's figures by page and day: what its totals are made of."""
     return property_days(workspace, site_id).filter(scopes_of(workspace, site_id))
 
 
