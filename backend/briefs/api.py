@@ -62,7 +62,7 @@ from .models import (
     Upload,
 )
 
-api = NinjaAPI(title="OpenOptimize", version="1.6.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.7.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 

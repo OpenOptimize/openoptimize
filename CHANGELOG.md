@@ -12,12 +12,17 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.7.0
 
-- **Rebuild a brief from the same pages.** **Rebuild brief** is now in the brief's **More** menu, and works in
-  **Pages** without changing a tick. Use it after an upgrade to get the current terms and AI facts in an
-  older brief. **Pages** says when an older version built the brief. A rebuild uses the saved search,
-  pages and AI answers, and keeps the draft.
+**Before you upgrade:** take a database backup, as always. If you have imported Search Console,
+the first run after upgrading fetches much more and can take hours in the background.
+
+**Existing briefs keep their terms and content scores until you rebuild them.** Choose **Rebuild
+brief** in a brief's **More** menu to get the new term weights, AI facts and reading grades. A
+rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
+
+### AI search score
+
 - **AI search score.** A second score out of 100 beside the content score in the brief panel:
   70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
   being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
@@ -32,7 +37,32 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Skip an AI fact that is not for the draft.** It moves to a **Skipped** list at the bottom of the AI
   search score and can be brought back. The score does not change: it still counts as not covered. The API
   gives each fact's `ignored`. See decision 0090.
+- **Facts name the product they are about** (builder 0.18.0). "Excellent for driveways and backyards"
+  under a camera's name now reads "Acme Two: excellent for driveways and backyards", and one that no
+  heading names is left out. The same remark on two products is two facts, so a "best ..." keyword
+  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A tick on
+  a fact whose wording changes is dropped. See decision 0089.
+- **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
+  the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
+  brief to drop them. See decision 0077.
 - Scorer 0.7.0 adds the AI search score. Content scores do not change.
+
+### Terms and Google's language data
+
+- **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
+  briefs also use the words Google's Natural Language service finds on at least three ranking
+  pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
+  sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
+  62 saved ranking pages the move was 1.5 points typically and 6 at most. Without a key nothing
+  changes. See decision 0078.
+- **Terms are weighed by TF-IDF** (builder 0.15.0). A term's weight now comes from how often
+  the ranking pages use it, against how rare it is in everyday English, instead of a mix of
+  four signals. **Why this term** shows both figures. Existing briefs keep their weights until
+  you rebuild them. On 62 saved ranking pages a rebuild moved the score by 1 point
+  typically and 6 at most, and some terms changed group. See decision 0075.
+
+### The brief panel
+
 - **A new layout for the brief panel.** Target keywords are always listed, above the terms.
   With Google's language data the terms have **All**, **NLP** and **Other** tabs, and **To do
   only** is its own switch. A term's view shows Google's salience and type beside the counts
@@ -48,27 +78,18 @@ A brief keeps the builder version it was built with until you rebuild it.
   checks, its tips and Readability. See decision 0092.
 - **Readability has a reading grade** (builder 0.20.0, scorer 0.10.0): Flesch-Kincaid, beside the ranking
   pages' own. It never changes a score. Rebuild a brief to get the pages' grades.
+- **Rebuild a brief from the same pages.** **Rebuild brief** is now in the brief's **More** menu, and works in
+  **Pages** without changing a tick. Use it after an upgrade to get the current terms and AI facts in an
+  older brief. **Pages** says when an older version built the brief. A rebuild uses the saved search,
+  pages and AI answers, and keeps the draft.
+
+### Importing a page
+
 - **An imported page keeps its title.** Many sites put the H1 in a banner above the article, and the import
   left it out. A tip now says when a draft has no H1.
-- **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
-  briefs also use the words Google's Natural Language service finds on at least three ranking
-  pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
-  sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
-  62 saved ranking pages the move was 1.5 points typically and 6 at most. Without a key nothing
-  changes. See decision 0078.
-- **Facts name the product they are about** (builder 0.18.0). "Excellent for driveways and backyards"
-  under a camera's name now reads "Acme Two: excellent for driveways and backyards", and one that no
-  heading names is left out. The same remark on two products is two facts, so a "best ..." keyword
-  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A tick on
-  a fact whose wording changes is dropped. See decision 0089.
-- **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
-  the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
-  brief to drop them. See decision 0077.
-- **Terms are weighed by TF-IDF** (builder 0.15.0). A term's weight now comes from how often
-  the ranking pages use it, against how rare it is in everyday English, instead of a mix of
-  four signals. **Why this term** shows both figures. Existing briefs keep their weights until
-  you rebuild them. On 62 saved ranking pages a rebuild moved the score by 1 point
-  typically and 6 at most, and some terms changed group. See decision 0075.
+
+### Google Search Console
+
 - **Import everything else Search Console has**: devices, the property's own daily
   totals, search appearance, image, video, news, Discover and Google News, and
   Google's generative AI figures. Nothing shows them yet, but Google deletes each day
