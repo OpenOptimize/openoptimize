@@ -112,7 +112,7 @@ describe('a keyword with no count', () => {
   it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and that the checks still apply', () => {
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), also: undefined } as Brief
     expect(targetKeywords(old)[0]).toMatchObject({ term: null, old: true })
-    expect(view(old, 0)).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The checks below still apply.')
+    expect(view(old, 0)).toContain('No count: this brief was built before keywords were kept as terms. Choose Rebuild brief in the More menu to add it. The checks below still apply.')
     expect(rows(old)).toContain('No count</span>')
   })
 

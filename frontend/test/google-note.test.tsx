@@ -50,10 +50,10 @@ describe('PagesPanel with Google language data', () => {
     expect(disabled(html)).toBe(false)
   })
 
-  it('is as before when there is no key', () => {
+  it('says nothing of Google when there is no key', () => {
     signedIn(false)
     const html = panel(brief())
     expect(html).not.toContain('Google')
-    expect(disabled(html)).toBe(true)
+    expect(disabled(html)).toBe(false)
   })
 })
