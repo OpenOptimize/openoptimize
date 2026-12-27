@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
+import { pagesRead } from '@/components/Pages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
@@ -29,10 +30,22 @@ function BriefCost({ cost }: { cost: Cost | null | 'hidden' }) {
   )
 }
 
-function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
+function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onRebuild: () => Promise<void>; onDelete: () => void }) {
+  const [starting, setStarting] = useState(false)
+  const [failed, setFailed] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [cost, setCost] = useState<Cost | null | 'hidden'>(null)
   const step = (by: number) => onTarget(Math.max(1, Math.min(100, brief.target + by)))
+  const rebuild = async () => {
+    setStarting(true)
+    setFailed('')
+    try {
+      await onRebuild()
+    } catch (err) {
+      setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setStarting(false)
+    }
+  }
   const loadCost = async () => {
     try {
       const got = await api.get<Cost>(`/briefs/${brief.id}/cost`)
@@ -44,7 +57,7 @@ function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (targ
     }
   }
   return (
-    <Popover onOpenChange={(open) => { if (open) void loadCost(); else setConfirm(false) }}>
+    <Popover onOpenChange={(open) => { if (open) void loadCost(); else { setConfirm(false); setFailed('') } }}>
       <PopoverTrigger render={<button aria-label="More" title="More" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground" />}><Ellipsis className="size-[18px]" /></PopoverTrigger>
       <PopoverContent align="end" className="w-72 gap-3 p-3 text-[13.5px]">
         <div className="flex items-center justify-between">
@@ -56,6 +69,12 @@ function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (targ
           </span>
         </div>
         <BriefCost cost={cost} />
+        <div className="grid gap-1.5">
+          <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
+          {failed
+            ? <span className="text-[12.5px] text-over" role="alert">{failed}</span>
+            : <span className="text-[12.5px] text-muted-foreground">Uses the same pages and the saved search. Your draft is kept, but its scores can change.</span>}
+        </div>
         {confirm && <p className="text-[12.5px] text-muted-foreground">{DELETE_IMAGES}</p>}
         {confirm
           ? <button className="btn justify-center bg-(--over-bg) text-(--over-fg)" onClick={onDelete}>Delete brief and draft for good</button>
@@ -124,6 +143,8 @@ export function BriefEditor() {
     )
   }
 
+  const rebuild = async (urls: string[]) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) }
+  const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     const html = await runImport(brief.id, url, onProgress, undefined, signal)
     return generateJSON(html, draftExtensions())
@@ -151,7 +172,7 @@ export function BriefEditor() {
       ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}
       wordpress={can('see_all') ? { briefId: brief.id, manages: can('manage') } : undefined}
-      pages={changes ? { error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } } : undefined}
+      pages={changes ? { error: brief.error, rebuild } : undefined}
       edit={changes ? {
         added: brief.terms_added,
         set: async (off, added) => {
@@ -162,7 +183,7 @@ export function BriefEditor() {
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>
-        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onDelete={() => void remove()} />
+        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
       </> : undefined}
     />
