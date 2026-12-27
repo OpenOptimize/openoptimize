@@ -360,6 +360,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/publishing/connections/{connection_id}/terms"): 502,
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): 409,  # nor is this one
+    ("PUT", "/api/briefs/{brief_id}/draft/facts/ignored"): 409,  # nor this one
     ("POST", "/api/briefs/{brief_id}/draft/check"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
