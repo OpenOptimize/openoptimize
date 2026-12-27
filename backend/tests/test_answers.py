@@ -3851,9 +3851,95 @@ def test_one_drawback_in_two_wordings_is_one_fact():
     assert len(answers.facts(samples, "best accounting software")) == 1
 
 
-def test_a_label_used_twice_with_no_product_named_is_not_a_fact():
-    text = "- Storage: MicroSD card slot, no plan.\n- Weight: 300 grams.\n- Storage: Cloud only, with a plan."
-    assert _product_facts(text, text) == ["Weight: 300 grams."]
+def test_details_given_twice_with_no_product_named_are_not_facts():
+    text = (
+        "- Storage: MicroSD card slot, no plan.\n- Weight: 300 grams.\n- Lens: Dual, with zoom.\n"
+        "- Storage: Cloud only, with a plan.\n- Weight: 450 grams."
+    )
+    assert _product_facts(text, text) == ["Lens: Dual, with zoom."]
+
+
+@pytest.mark.parametrize(
+    ("text", "wanted"),
+    [
+        (
+            "## How much does a fence cost?\n\n- **Price:** $80 to $120 per metre installed.",
+            ["Price: $80 to $120 per metre installed."],
+        ),
+        ("Typical price: $80 to $120 per metre.", ["Typical price: $80 to $120 per metre."]),
+        (
+            "## Tips\n\n- **Why use primer:** Primer helps paint stick to bare plaster.",
+            ["Why use primer: Primer helps paint stick to bare plaster."],
+        ),
+        (
+            "## Steps\n\n- **Baking soda:** Spread a paste over the oven floor.\n"
+            "- **Baking soda:** Wipe out all the white residue.",
+            [
+                "Baking soda: Spread a paste over the oven floor.",
+                "Baking soda: Wipe out all the white residue.",
+            ],
+        ),
+        (
+            "## Sleep\n\n| Age | Hours |\n|---|---|\n| Adults | 7 to 9 hours |\n| Teens | 8 to 10 hours |\n\n"
+            "- **Adults:** 7 to 9 hours\n- **Teens:** 8 to 10 hours",
+            ["Adults: 7 to 9 hours.", "Teens: 8 to 10 hours."],
+        ),
+    ],
+)
+def test_a_labelled_line_that_stands_alone_needs_no_product(text, wanted):
+    assert _product_facts(text, text, keyword="household chores") == wanted
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("- Strong night vision and motion alerts.", "- Poor night vision and motion alerts."),
+        ("- **Best for:** large farms and remote sheds.", "- **Weakness:** large farms and remote sheds."),
+        ("- **Pros:** Battery life and app design.", "- **Cons:** Battery life and app design."),
+    ],
+)
+def test_praise_never_backs_a_complaint(one, other):
+    assert _product_facts(f"**Acme Two**\n{one}", f"**Acme Two**\n{other}") == []
+
+
+def test_opposite_verdicts_are_not_merged():
+    texts = [
+        f"**Acme Spray**\n- **Verdict:** It is {x} for daily use on copper pipes." for x in ("safe", "unsafe")
+    ]
+    samples = [_sample(f"{e}-{n}", t) for t, e in zip(texts, "xy", strict=True) for n in (1, 2)]
+    assert answers.facts(samples, "pipe cleaner") == []
+
+
+@pytest.mark.parametrize(
+    ("heading", "other"),
+    [
+        ("### 1. {} – $399", "### 1. {} – $299"),
+        ("**{}**\n\n**$175 AUD**", "**{}**\n\n**$175 AUD**"),
+        ("## {}\n\n### Battery life", "## {}\n\n### Battery life"),
+        ("### Google Nest {}", "### Google Nest {}"),
+    ],
+)
+def test_the_product_is_kept_through_prices_and_details(heading, other):
+    said = "\n\n- Good for Google Home users with speakers."
+    assert _product_facts(heading.format("Cam") + said, other.format("Bell") + said) == []
+    (fact,) = [f for f in _product_facts(*[heading.format("Cam") + said] * 2) if "speakers" in f]
+    assert "Cam" in fact and "$" not in fact
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "### $200 to $400",
+        "### Premium price range",
+        "**The verdict**",
+        "**Why choose a solar camera**",
+        "## Monday",
+    ],
+)
+def test_a_remark_is_not_given_to_the_product_before_it(after):
+    level = "**Acme Two**" if after.startswith("**") else "### Acme Two"
+    text = f"{level}\n\n- 4K video.\n\n{after}\n\n- Good for renters and small gardens."
+    assert _product_facts(text, text) == ["Acme Two: 4K video."]
 
 
 @pytest.mark.parametrize(

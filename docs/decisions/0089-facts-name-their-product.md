@@ -16,17 +16,22 @@ cameras also backed each other, which made a fact no answer had given. Facts are
   with an amount and no verb, or has a label that only makes sense under a name ("Best for", "Why choose it",
   "Drawback"). One that already opens with the thing's name is left alone.
 - **An award is not part of the name.** "Best overall: Acme Two (or Acme Three)" and "Acme Two — best overall" are both
-  the Acme Two. A price as a heading of its own does not close the name above it.
-- **No name, no fact.** Under "My top picks", or under no heading, a remark is dropped. So is a line whose label is used
-  twice under one heading.
+  the Acme Two. So is "Acme Two – $399". A price as a heading straight under the name does not close it; one further
+  down opens a price band, which names nothing.
+- **A side of the thing keeps the thing.** "Battery life" under "Acme Two" gives "Acme Two, battery life: ...".
+- **No name, no fact.** Under "My top picks", or under no heading, a remark is dropped. A labelled line
+  that says something whole ("Typical price: $80 to $120 per metre", "Why it matters: Primer helps paint stick") stays.
+  When two or more labels come round again under one heading, they are the details of things no heading named, and go.
 - **Remarks match only on the same thing.** Every word of one name must be in the other: "S340" and "S340 Pro" can match,
   "S340" and "E340" cannot. The name is then set aside, so two remarks are not alike for naming one product.
+- **Praise never backs a complaint.** "Strong night vision" and "poor night vision", or the same words under "Pros"
+  and "Cons", are two different things to say.
 - **Two remarks on one thing that share 60% of their words are one fact.**
 - Builder version `0.18.0`.
 
 ## Consequences
 
-- On four product keywords the facts went from 76 to 104. More of them, because a remark on each product is its own
+- On four product keywords the facts went from 76 to 108. More of them, because a remark on each product is its own
   fact, and because remarks that used to blur together are now told apart. On ten how-to keywords 358 became 359.
 - A sentence with no heading of its own that says "it" after another noun is still kept ("Nearly every bookkeeper works
   with it").
