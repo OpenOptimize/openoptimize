@@ -64,6 +64,19 @@ test('dates, country and device are asked of the chart and the table', async ({ 
   await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject(wanted)
 })
 
+test('filters changed faster than the screen can draw all stick', async ({ page, api, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
+  await page.goto('/sites/s1/search-console')
+  await expect(page.getByLabel('Country')).toBeVisible()
+  const slow = await page.context().newCDPSession(page)
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 20 })
+  await page.getByLabel('Dates', { exact: true }).selectOption('Last 16 months')
+  await page.getByLabel('Compare with').selectOption('No comparison')
+  await page.getByLabel('Country').selectOption('New Zealand')
+  await page.getByLabel('Device').selectOption('Mobile')
+  await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '487', compare: 'none', country: 'nzl', device: 'mobile' })
+})
+
 test('a country leads to its queries', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console?by=countries')
   await expect(page.getByRole('button', { name: 'Unknown' })).toBeVisible()

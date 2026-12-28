@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
@@ -14,7 +14,7 @@ import { SearchTypePick } from '@/components/site/SearchType'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
 import { countryName } from '@/lib/keywords'
-import { useNarrow } from '@/lib/page'
+import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, MEASURES, plural, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
@@ -38,20 +38,12 @@ export function SearchConsole() {
 }
 
 function Console({ site }: { site: Site }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
   const [optimising, setOptimising] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
-  const change = (next: Record<string, string>) => setParams((p) => {
-    for (const [key, value] of Object.entries(next)) {
-      if (value) p.set(key, value)
-      else p.delete(key)
-    }
-    if (!('page' in next) && !('open' in next)) p.delete('page')
-    return p
-  }, { replace: true })
   const changing = useRef(change)
   changing.current = change
   const q = get('q')

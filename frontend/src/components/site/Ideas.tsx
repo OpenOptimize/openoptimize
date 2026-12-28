@@ -1,12 +1,12 @@
 // Searches the site is shown for that none of its pages is about: the second list of Opportunities.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
-import { useNarrow } from '@/lib/page'
+import { useAddress, useNarrow } from '@/lib/page'
 import { count, plural, shortAddress, shown } from '@/lib/sites'
 import type { BriefFull, Idea, IdeaList, Site, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -25,7 +25,7 @@ export function unready(site: Site, { pages, search }: { pages: number; search: 
 }
 
 export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
@@ -33,14 +33,6 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [batch, setBatch] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const change = (next: Record<string, string>) => setParams((p) => {
-    for (const [key, value] of Object.entries(next)) {
-      if (value) p.set(key, value)
-      else p.delete(key)
-    }
-    if (!('page' in next)) p.delete('page')
-    return p
-  }, { replace: true })
   const changing = useRef(change)
   changing.current = change
   const q = get('q')
