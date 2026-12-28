@@ -16,7 +16,7 @@ const SECTIONS = [
   { slug: 'scoring', label: 'Scoring', heading: 'Scoring' },
   { slug: 'sites', label: 'Sites', heading: 'Sites' },
   { slug: 'people', label: 'People', heading: 'People' },
-  { slug: 'publishing', label: 'Publishing', heading: 'Publishing' },
+  { slug: 'integrations', label: 'Integrations', heading: 'Integrations' },
   { slug: 'api', label: 'API and webhooks', heading: 'API and webhooks' },
   { slug: 'usage', label: 'Usage and budget', heading: 'Usage and budget' },
 ] as const

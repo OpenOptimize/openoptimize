@@ -43,6 +43,7 @@ const router = createBrowserRouter([
       { path: 'my-briefs', element: <MyBriefs /> },
       { path: 'links', element: <SharedLinks /> },
       { path: 'how-scores-work', element: <HowScoresWork /> },
+      { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },
       { path: 'people', element: <Moved to="/settings/people" /> },

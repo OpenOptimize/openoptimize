@@ -319,7 +319,7 @@ copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
 start the app, so links, webhooks and connected websites keep working. Without it,
-reconnect each website under **Settings → Publishing**. See "The link key" below.
+reconnect each website under **Settings → Integrations**. See "The link key" below.
 
 Back up your `.env` file whenever you back up the database. It holds
 `DJANGO_SECRET_KEY` and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on
@@ -425,7 +425,7 @@ the change. Set the old key back to copy them again. Webhooks are harder hit:
 one made before the change can't sign its deliveries, so they fail until you
 set the old key back or make the webhook again. A delivery that failed in the
 meantime is not sent again. A connected website stops working until you set the old
-key back or reconnect it under **Settings → Publishing**. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
+key back or reconnect it under **Settings → Integrations**. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
 counts as a change, so give it the key already in use. If you rely on the
 generated key, read it with `docker compose exec web cat /data/secret_key` and
 put that value in `.env` before you change anything else. Google connections
@@ -473,7 +473,7 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 - **Settings → API and webhooks**: revoke any access token you don't recognise, and any
   webhook you didn't add.
-- **Settings → Publishing**: disconnect any website you didn't connect. If the link key
+- **Settings → Integrations**: disconnect any website you didn't connect. If the link key
   got out with the backup, also revoke each website's OpenOptimize password in
   WordPress, under **Users → Profile → Application Passwords**, then reconnect it.
 - **Settings → People**: remove anyone you don't recognise, and cancel any invite you

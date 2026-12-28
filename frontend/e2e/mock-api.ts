@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody } from '../src/lib/types.ts'
+import type { PropertiesBody, WorkspaceProperties } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -296,6 +296,7 @@ export class MockApi {
   }
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
+  workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
   /** Whether Google could be told a connection ended. */
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
@@ -552,6 +553,7 @@ export class MockApi {
       this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
       return json({ ...this.google, revoked: this.googleRevoked })
     }
+    if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
     if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))
@@ -680,7 +682,7 @@ export class MockApi {
       if (/^\/publishing\/connections\/[^/]+\/terms$/.test(path)) return json({ id: 99, name: String(body?.name) }, 201)
       if (path === '/publishing/start') {
         if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
-        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, approval_needs_https: this.approvalNeedsHttps, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
+        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/integrations?connected=1` : null, approval_needs_https: this.approvalNeedsHttps, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
       }
       if (path === '/publishing/finish') {
         this.connections.push(connection())

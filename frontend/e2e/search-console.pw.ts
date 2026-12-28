@@ -166,7 +166,7 @@ test('what is wrong is said, and a chosen property stays listed while Google can
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Google no longer accepts the connection.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Choose properties' }).click()
-  await expect(dialog.getByText(/Reconnect it under Google Search Console/)).toBeVisible()
+  await expect(dialog.getByText(/Reconnect it in Settings → Integrations/)).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: 'example.com (whole domain)' })).toBeChecked()
   await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
   await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
@@ -348,7 +348,7 @@ test('with the install’s keys gone, a site with trouble can still be opened to
 })
 
 const warnings = [
-  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect under Google Search Console.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect in Settings → Integrations.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
   { site_id: 'au', site_url: 'https://www.example.com/a-long-section-name/', message: 'The connected Google account can’t read this property. Give it access in Search Console, or connect an account that has it.', imported_at: null, under_way: false, next_due: null },
 ]
 

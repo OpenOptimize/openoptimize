@@ -136,6 +136,11 @@ export type SearchProperties = {
   properties: { level: GoogleLevel; site_url: string; covers: boolean; history: SearchHistory | null }[]
   problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>
 }
+/** Every property the workspace can read or uses, and the sites that use each. */
+export type WorkspaceProperties = {
+  properties: { level: GoogleLevel; site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: SearchProperties['problems']
+}
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'

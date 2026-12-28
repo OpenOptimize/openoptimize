@@ -170,7 +170,7 @@ usually empty.
 
 ### Send a draft to WordPress
 
-An owner or admin connects the site first, in **Settings → Publishing**. A
+An owner or admin connects the site first, in **Settings → Integrations**. A
 token can't connect one, and never sees its password.
 
 ```bash
