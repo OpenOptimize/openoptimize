@@ -740,7 +740,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>
-          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
+          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], frozen: writerConflict, revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
             score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,

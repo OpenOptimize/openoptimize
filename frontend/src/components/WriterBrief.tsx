@@ -27,6 +27,8 @@ export type WriterBriefPanel = {
   editor: TEditor | null
   canEdit: boolean
   saving: string
+  /** Changed somewhere else, so this copy takes no more changes. */
+  frozen: boolean
   revision: number
   readAs: string
   /** Set to open it without a click: the first time in this browser, or when a pasted table has just moved into it. */
