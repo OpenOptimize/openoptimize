@@ -47,6 +47,25 @@ for (const width of [375, 1280]) {
   })
 }
 
+test('ticks wait while the search is being asked for, so none is lost', async ({ page, api }) => {
+  api.choosing = [1, 2, 3, 4].map((n) => found(MAIN, n))
+  api.choosingWith = { related: RELATED }
+  let answer = () => {}
+  const held = new Promise<void>((done) => { answer = done })
+  await page.route(`**/api/briefs/${BRIEF_ID}/also`, async (route) => {
+    await held
+    await route.fulfill({ status: 409, json: { detail: 'The brief is being built.' } })
+  })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'gutter guard' }).click()
+  await page.getByRole('button', { name: 'Search for 1 more keyword' }).click()
+  await expect(page.getByRole('checkbox', { name: /page 4/ })).toBeDisabled()
+  answer()
+  await expect(page.getByText('The brief is being built.')).toBeVisible()
+  await page.getByRole('checkbox', { name: /page 4/ }).check()
+  await expect(page.getByRole('checkbox', { name: /page 4/ })).toBeChecked()
+})
+
 test('a search that failed says so above the pages that were there', async ({ page, api }) => {
   api.choosing = [1, 2, 3].map((n) => found(MAIN, n, { ticked: n < 3 }))
   api.choosingWith = { related: RELATED, error: 'The search service did not answer.' }

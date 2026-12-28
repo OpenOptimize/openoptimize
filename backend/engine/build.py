@@ -318,6 +318,11 @@ def _keywords(keyword: str, also: list[str] | None) -> list[str]:
     return [keyword, *terms.clean_also(also, keyword)]
 
 
+def searches_to_buy(keywords: list[str], country: str, language: str, device: str) -> int:
+    """How many of these keywords' first searches the cache does not already answer."""
+    return sum(serp.may_cost(k, country, language, device, FIRST_DEPTH) for k in keywords)
+
+
 def _search_all(
     keywords: list[str],
     country: str,
