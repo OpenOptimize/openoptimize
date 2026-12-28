@@ -978,6 +978,18 @@ def guest_membership(workspace: Workspace, user_id) -> Membership | None:
     return membership
 
 
+def give(workspace: Workspace, membership: Membership, briefs: list[UUID]) -> None:
+    """Assign each of `briefs` to a guest, whoever has it already. The caller holds the membership and
+    the briefs, and has checked that they may."""
+    theirs = BriefAssignment.objects.filter(workspace=workspace, membership=membership)
+    have = set(theirs.filter(brief_id__in=briefs).values_list("brief_id", flat=True))
+    BriefAssignment.objects.bulk_create(
+        BriefAssignment(workspace=workspace, brief_id=id_, membership=membership)
+        for id_ in briefs
+        if id_ not in have
+    )
+
+
 def _hold_both(workspace: Workspace, requester_id, guest_id) -> None:
     """Hold the workspace, then the requester's and the guest's memberships in id order
     (decision 0040, rule 1), and check the requester may still change briefs here."""
