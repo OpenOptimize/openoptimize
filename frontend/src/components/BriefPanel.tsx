@@ -202,7 +202,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
-    if (!edit || busy) return
+    if (!edit || busy) return false
     const from = open
     setBusy(true)
     setFailed('')
@@ -211,8 +211,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       // Closes the view that asked, not one opened while the answer was on its way: someone may be typing in it.
       if (openNow.current === from) setOpen(null)
       setAdding('')
+      return true
     } catch (err) {
       setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -307,7 +309,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   return frame(
     <>
-      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)} />
+      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)}
+        leftOut={edit && { busy, error: failed, note: google?.text, add: async (words) => { const done = await change(off, [...edit.added, ...words]); if (done) setTable(false); return done }, useAgain: (t) => change(off.filter((o) => o !== t), edit.added) }} />
       {open ? (
         <>
           {bar(title)}

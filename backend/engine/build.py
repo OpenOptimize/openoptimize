@@ -703,6 +703,7 @@ def _build(
         progress("Reading Google's language data")
         google = nlp.ask(pages, still_wanted)
     progress("Choosing terms")
+    looked = terms.Looked()
     chosen = terms.choose(
         pages,
         [s.url for s in used],
@@ -711,6 +712,7 @@ def _build(
         also=also,
         add=add,
         google=google.words if google else None,
+        looked=looked,
     )
     if not chosen:
         raise BuildError("No shared terms were found across the ranking pages")
@@ -821,6 +823,10 @@ def _build(
             }
         )
 
+    # Evidence only: the words let go, and why (docs/decisions/0095).
+    # A term dropped just above needs no reason: it is on too few pages to be listed.
+    dropped = terms.left_out(looked, [chosen[i] for i in kept], pages, google.words if google else None)
+
     structure_from = main_pages or list(range(len(pages)))
     shapes = scorer.shapes(docs)
     terms_in_heads = [
@@ -876,6 +882,7 @@ def _build(
         "questions": questions,
         **({"also": also} if also else {}),
         **({"reading": guide} if guide else {}),
+        "dropped": dropped,
     }
     brief["competitors"] = [
         {

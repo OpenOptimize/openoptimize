@@ -212,6 +212,8 @@ export class MockApi {
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
   /** Held back this long before a change of terms is answered. */
+  /** Each change of terms asked for. */
+  termsSent: { off: string[]; added: string[] }[] = []
   termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
@@ -426,7 +428,8 @@ export class MockApi {
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
-      const { off } = request.postDataJSON() as { off: string[] }
+      const { off, added } = request.postDataJSON() as { off: string[]; added: string[] }
+      this.termsSent.push({ off, added })
       const shape = this.shapeBrief
       this.shapeBrief = (b) => {
         const was = shape(b)

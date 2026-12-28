@@ -37,7 +37,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.19.0`.
+`backend/engine`, in Python. Builder version `0.21.0`.
 
 ### 1. Find the pages
 
@@ -359,6 +359,39 @@ found on one page are counted but not listed.
 
 If Google refuses the key, is over its limit or cannot be reached, the brief is
 built without it and says so.
+
+### 5b. Keep the words that were left out
+
+From builder `0.21.0` a brief also keeps, in `dropped`, the words it did not
+make terms ([decision 0095](../decisions/0095-left-out-words-are-kept.md)). It
+is a record only. It is written after the terms are chosen, it changes no term,
+weight or range, and the scorer is never given it.
+
+A word is kept when the scorer finds it on at least **three of the pages read**,
+counted with the spellings it would have as a term, so the figure is the one it
+would show if someone added it. A word that is in the brief under any spelling,
+one the person added and one they left out are not listed.
+
+Each has one reason, the first it was dropped for:
+
+| Reason | What it means |
+| --- | --- |
+| `limit` | It passed every check, and ranked below the limit of 60, or of 20 for the long tail. |
+| `repeat` | A shorter or longer term already covers it (step 4). |
+| `piece` | The pages nearly always use it inside a longer phrase. |
+| `joined` | A phrase with a function word in the middle that fewer than half the pages write. |
+| `few` | On enough pages, but as a term of its own on too few of them. "Rest" is often a verb. |
+| `brand` | It matches a ranking site's name. |
+| `place` | It is a place that is not in the keyword. |
+| `keyword` | A describing or doing word that the keyword already has. |
+| `common` | An everyday word or phrase. |
+| `shape` | Not a noun or a phrase ending in one, so never a candidate. |
+
+A phrase that never had the shape of a term (step 3) is not listed: every pair
+of neighbouring words would be one. Google's words keep the reason from step 5a.
+
+Words below the limit come first, then the rest, then everyday words and words
+that are not nouns. Within each, they are in order of TF × IDF, as terms are.
 
 ### 6. Set target ranges
 

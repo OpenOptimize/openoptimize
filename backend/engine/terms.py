@@ -50,6 +50,8 @@ MIN_ALONE = 0.3
 # the lowest weight, so they prompt without steering the score.
 LONG_TAIL_PAGES = 2
 LONG_TAIL_LIMIT = 20
+# A dropped word is kept, with its reason, when the scorer finds it on this many pages.
+LEFT_OUT_PAGES = 3
 # A word Google recognises is added when it finds the word on this many pages.
 GOOGLE_PAGES = 3
 # Per-page cap on counted uses, so one page that repeats a word cannot carry it.
@@ -147,6 +149,23 @@ class Candidate:
     @property
     def df(self) -> int:
         return len(self.pages)
+
+
+@dataclass
+class Looked:
+    """What `choose` looked at, and why it let each word go (decision 0095).
+
+    Only ever written to while terms are chosen, so keeping it cannot change which are.
+    """
+
+    candidates: dict[tuple[str, ...], Candidate] = field(default_factory=dict)
+    # Words that were never candidates on their own, by lemma, with how the pages write them.
+    others: dict[str, Counter] = field(default_factory=lambda: defaultdict(Counter))
+    why: dict[tuple[str, ...], str] = field(default_factory=dict)
+
+    def drop(self, key: tuple[str, ...], why: str) -> None:
+        """A word dropped for two reasons keeps the first."""
+        self.why.setdefault(key, why)
 
 
 def _tokens(doc) -> list[Tok | None]:
@@ -253,7 +272,9 @@ def _keyword_lemmas(keyword: str) -> set[str]:
     )
 
 
-def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[Counter]]:
+def collect(
+    pages: list[Page], looked: Looked | None = None
+) -> tuple[dict[tuple[str, ...], Candidate], list[Counter]]:
     """All candidate terms across the pages, and each page's word (lemma) counts."""
     nlp = _nlp()
     # Pass one: tag everything. The tagger makes mistakes on short text such
@@ -288,6 +309,13 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
             for t in toks:
                 if t is not None:
                     words[t.lemma] += 1
+                    if (
+                        looked is not None
+                        and not t.stop
+                        and len(t.text) > 1
+                        and any(map(str.isalpha, t.text))
+                    ):
+                        looked.others[t.lemma][t.text] += 1
             heading = block["type"] in ("h1", "h2", "h3")
             for span, before, after in _spans(toks):
                 key = tuple(t.lemma for t in span)
@@ -740,6 +768,7 @@ def choose(
     also: list[str] | None = None,
     add: list[str] | None = None,
     google: list[nlp.Word] | None = None,
+    looked: Looked | None = None,
 ) -> list[Chosen]:
     """The brief's terms, best first.
 
@@ -748,11 +777,15 @@ def choose(
 
     Words in `google` that pass the tests are added after the limit, so they never take
     another term's place. The rest are told why, in `Word.out`.
+
+    `looked` is filled in with every word considered and why the others went.
     """
+    looked = looked or Looked()
     n_pages = len(pages)
     min_df = 3 if n_pages >= 6 else 2
-    cands, word_counts = collect(pages)
+    cands, word_counts = collect(pages, looked)
     _merge_inflections(cands)
+    looked.candidates = cands
 
     # Short pages count as at least this long when working out how often a
     # word is used, so a single mention on a 300-word page does not look dense.
@@ -794,6 +827,7 @@ def choose(
             and any(joined in b or b in joined for b in brands)
         ):
             del kept[key]
+            looked.drop(key, "brand")
 
     scored: list[Chosen] = []
     for key, c in kept.items():
@@ -807,25 +841,31 @@ def choose(
         if overlap < 1 and " ".join(key) in _places():
             # Local pages each name the area they serve. On its own that is
             # not something to cover; inside a phrase it still counts.
+            looked.drop(key, "place")
             continue
         if len(key) == 1 and not noun:
             # A lone verb or adjective is rarely something to "cover", even
             # when it is a word of the keyword ("rid", "hot").
             everyday = _background()[0].get(key[0], 0.0) > EVERYDAY_PER_MILLION
             if overlap == 1 or everyday or spec < MIN_SINGLE_OTHER:
+                looked.drop(key, "keyword" if overlap == 1 else "common")
                 continue
         elif len(key) > 1 and _is_fragment(c) and not _stands_alone(key, c):
+            looked.drop(key, "piece")
             continue
         elif overlap < 1:
             if len(key) == 1:
                 everyday = _background()[0].get(key[0], 0.0) > EVERYDAY_PER_MILLION
                 if spec < (MIN_SINGLE_EVERYDAY if everyday else MIN_SINGLE_NOUN):
+                    looked.drop(key, "common")
                     continue
             elif spec < MIN_SPECIFICITY:
+                looked.drop(key, "common")
                 continue
             elif c.linked and c.df < n_pages / 2:
                 # "cup of flour" is two terms joined by a function word unless
                 # most pages write it as a set phrase ("cost of living").
+                looked.drop(key, "joined")
                 continue
         signals = {
             "prevalence": c.df / n_pages,
@@ -854,6 +894,9 @@ def choose(
     shared = min(GOOGLE_PAGES, n_pages)
 
     by_key = _without_repeats(ours, kept, word_totals, word_spec, kw_lemmas, min_df)
+    for s in ours:
+        if s.key not in by_key:
+            looked.drop(s.key, "repeat")
 
     def with_added(picked: list[Chosen]) -> list[Chosen]:
         # A term the person asked for is kept whatever the pages say. When the
@@ -954,7 +997,10 @@ def choose(
             added.append(chosen)
         return _merge_equivalent(added + picked, match_keys)
 
-    ranked = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))[:limit]
+    in_order = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))
+    ranked = in_order[:limit]
+    for s in in_order[limit:]:
+        looked.drop(s.key, "limit")
     joining: list[Chosen] = []
     if recognised:
         have = {s.key for s in ranked}
@@ -1008,20 +1054,27 @@ def choose(
     main = [c.key for c in ranked]
     tail: dict[tuple[str, ...], Chosen] = {}
     for key, c in cands.items():
-        if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+        if c.df != LONG_TAIL_PAGES or len(key) < 2:
+            continue
+        if c.linked or _is_fragment(c):
+            looked.drop(key, "joined" if c.linked else "piece")
             continue
         if " ".join(key) in _places():
+            looked.drop(key, "place")
             continue
         if c.pos.most_common(1)[0][0] not in HEAD_POS:
             continue
         content = [w for w in key if w not in _STOPISH]
         if not any(everyday.get(w, 0.0) <= EVERYDAY_PER_MILLION and w not in kw_lemmas for w in content):
+            looked.drop(key, "common")
             continue
         joined = "".join(key)
         if len(joined) >= 5 and any(joined in b or b in joined for b in brands):
+            looked.drop(key, "brand")
             continue
         # Not a piece of a main term, and not a main term with a word added.
         if any(_contains(m, key) or _contains(key, m) for m in main if len(m) > 1):
+            looked.drop(key, "repeat")
             continue
         signals = {
             "prevalence": c.df / n_pages,
@@ -1035,8 +1088,91 @@ def choose(
     for a in list(tail):
         if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
             del tail[a]
+            looked.drop(a, "repeat")
     tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.idf, s.key))
+    for s in tail_ranked[LONG_TAIL_LIMIT:]:
+        looked.drop(s.key, "limit")
     return with_google(with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT]))
+
+
+def left_out(
+    looked: Looked, terms: list[Chosen], pages: list[Page], google: list[nlp.Word] | None = None
+) -> list[dict]:
+    """The words on enough pages that are not among the brief's `terms`, each with its pages and
+    one reason, most useful first.
+
+    The scorer counts the pages, with the spellings the word would have as a term, so the
+    figure is the one a person sees if they add it.
+    """
+    cands = looked.candidates
+    have = {t.key for t in terms}
+
+    def by_use(forms: Counter) -> list[str]:
+        return [f for f, _ in sorted(forms.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+    # (key, how the pages write it, reason), our own candidates first: their reason came first.
+    rows = [
+        (c.key, by_use(c.forms), looked.why.get(c.key, "few"))
+        for c in sorted(cands.values(), key=lambda c: (-c.uses, c.key))
+        if c.key not in have
+    ]
+    # A word folded into its base form ("feeding" into "feed") is one of that candidate's forms.
+    spelled = {form for c in cands.values() for form in c.forms}
+    rows += [
+        ((word,), by_use(forms), "shape")
+        for word, forms in sorted(looked.others.items())
+        if (word,) not in cands and spelled.isdisjoint(forms)
+    ]
+    for word in google or []:
+        # "On too few pages" is what Google found. One listed here is on enough by the scorer's count.
+        why = "few" if word.out == "pages" else word.out or "repeat"
+        rows.append((tuple(word.name.lower().split()), [word.name.lower()], why))
+    if not rows:
+        return []
+
+    texts = [v for t in terms for v in t.variants] + [f for c in cands.values() for f in c.forms]
+    texts = list(dict.fromkeys([*texts, *(forms[0] for _, forms, _ in rows)]))
+    match = dict(zip(texts, scorer.keys(texts), strict=True))
+    taken = {match[v] for t in terms for v in t.variants}
+    matched: dict[str, dict[tuple[str, ...], Candidate]] = defaultdict(dict)
+    for c in cands.values():
+        for form in c.forms:
+            matched[match[form]][c.key] = c
+    seen: set[str] = set()
+    found: list[tuple[tuple[str, ...], list[str], str]] = []
+    for key, forms, why in rows:
+        name = forms[0]
+        if not match[name] or match[name] in seen:
+            continue
+        # Spelled as `choose` spells a term someone adds: with every candidate the scorer
+        # matches it with, or its plural guessed when there is none.
+        alike: Counter = Counter()
+        for c in matched[match[name]].values():
+            alike.update(c.forms)
+        others = [f for f in by_use(alike) if f != name][:7] if alike else _other_number(name)
+        # One that shares a spelling with a term is that term.
+        if not taken.isdisjoint(match[v] for v in [name, *others] if v in match):
+            continue
+        seen.add(match[name])
+        found.append((key, [name, *others], why))
+    if not found:
+        return []
+
+    counts, words = scorer.count([{"variants": v} for _, v, _ in found], [p.blocks for p in pages])
+    out: list[tuple[int, float, dict]] = []
+    for i, (key, variants, why) in enumerate(found):
+        uses = [page[i] for page in counts]
+        on = sum(1 for n in uses if n)
+        if on < LEFT_OUT_PAGES:
+            continue
+        # What it repeats can have been dropped in turn, so there is no such term to point to.
+        if why == "repeat" and not any(_contains(t, key) or _contains(key, t) for t in have):
+            why = "piece"
+        # The nearest misses first, and words that are rarely a topic last. Within each, the
+        # measure terms are ranked on.
+        group = 0 if why == "limit" else 2 if why in ("common", "shape") else 1
+        out.append((group, -tf(uses, words) * idf(key), {"term": variants[0], "pages": on, "out": why}))
+    return [row for *_, row in sorted(out, key=lambda r: (r[0], r[1], r[2]["term"]))]
 
 
 _STOPISH = {

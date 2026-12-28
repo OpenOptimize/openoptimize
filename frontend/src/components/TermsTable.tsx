@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Check, Copy } from 'lucide-react'
 import { copyText } from '@/lib/clipboard'
 import { cell, columns, finds, firstDirection, foundAs, sorted, termsTsv, type Column, type Order } from '@/lib/terms-table'
 import type { ScoredTerm } from './Evidence'
+import { LeftOut, leftOutOf, type LeftOutControl } from './LeftOut'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 
@@ -16,10 +17,13 @@ type Props = {
   openTerm: (id: string) => void
   /** Where focus goes once the table closes: into the term it opened, or back to its button. */
   focusAfter: (openedTerm: boolean) => HTMLElement | null
+  leftOut?: LeftOutControl
 }
 
 /** The search and order are kept while the brief is open, so coming back from a term finds the table as it was. */
-export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusAfter }: Props) {
+export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusAfter, leftOut }: Props) {
+  const [view, setView] = useState<'terms' | 'left'>('terms')
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<Order>({ by: 'weight', direction: 'descending' })
   const [copied, setCopied] = useState('')
@@ -47,8 +51,13 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
       >
         <DialogHeader className="flex-none pr-8">
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
-          <DialogDescription className="text-[12.5px]">Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term. Target is that range adjusted for page length.</DialogDescription>
+          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : <>Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term. Target is that range adjusted for page length.</>}</DialogDescription>
         </DialogHeader>
+        <div className="seg flex-none self-start" role="group" aria-label="Which words">
+          <button type="button" aria-pressed={view === 'terms'} onClick={() => setView('terms')}>In the brief</button>
+          <button type="button" aria-pressed={view === 'left'} onClick={() => setView('left')}>Left out{brief.dropped || brief.off?.length ? ` ${leftOutOf(brief).length}` : ''}</button>
+        </div>
+        {view === 'left' ? <LeftOut brief={brief} search={search} onSearch={setSearch} ticked={ticked} onTick={setTicked} control={leftOut} /> : <>
         <div className="flex flex-none flex-wrap items-center gap-2">
           <Input ref={box} type="search" aria-label="Search terms" placeholder="Search terms" value={search} onChange={(e) => { setSearch(e.target.value); setCopied('') }} className="h-8 min-w-0 flex-1 sm:max-w-72" />
           <span className="text-[12.5px] tabular-nums text-muted-foreground" role="status">{copied || (search.trim() ? `${rows.length} of ${terms.length} terms` : `${terms.length} ${terms.length === 1 ? 'term' : 'terms'}`)}</span>
@@ -90,6 +99,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
           </table>
           {rows.length === 0 && <p className="py-4 text-muted-foreground">{terms.length ? `No term matches "${search.trim()}".` : 'No terms here.'}</p>}
         </div>
+        </>}
       </DialogContent>
     </Dialog>
   )
