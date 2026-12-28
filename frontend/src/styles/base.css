@@ -113,6 +113,8 @@
 /* The name stays put as the rest of the row scrolls sideways. */
 .wide-table tr > :first-child { position: sticky; left: 0; min-width: 132px; max-width: 320px; background: var(--popover); }
 .wide-table thead tr > :first-child { z-index: 2; }
+/* Leaves a phone room beside it for the column being read. */
+@media (max-width: 640px) { .wide-table tr > :first-child { max-width: 150px; } }
 .wide-table tbody th button { color: var(--foreground); font-weight: 500; text-decoration: none; }
 .wide-table tbody th button:hover { text-decoration: underline; }
 .wide-table tbody tr:first-child > * { border-top: 0; }

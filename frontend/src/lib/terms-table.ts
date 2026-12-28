@@ -21,6 +21,9 @@ export const columns: { key: Column; label: string; numeric: boolean }[] = [
 export const statusLabel: Record<Status, string> = { missing: 'Not used', low: 'Below target', ok: 'In range', over: 'Over target' }
 const statuses: Status[] = ['missing', 'low', 'ok', 'over']
 
+/** Halves go to the even number, as the builder rounds a target: 2.5 is 2 and 3.5 is 4. */
+const halfEven = (n: number) => (n % 1 === 0.5 && Math.round(n) % 2 ? Math.floor(n) : Math.round(n))
+
 /**
  * How often the pages that use a term use it, as counted: the target's own rule (lower quartile to
  * second highest page) before it is adjusted for page length. Null when no page uses it.
@@ -30,7 +33,7 @@ export function usualUses(uses: number[]): { min: number; max: number } | null {
   if (!used.length) return null
   const at = (used.length - 1) * 0.25
   const low = used[Math.floor(at)]!
-  const min = Math.round(low + (used[Math.ceil(at)]! - low) * (at - Math.floor(at)))
+  const min = halfEven(low + (used[Math.ceil(at)]! - low) * (at - Math.floor(at)))
   // With only one or two pages there is no outlier to set aside, so the range runs up to the highest.
   return { min, max: Math.max(min, used.length >= 3 ? used.at(-2)! : used.at(-1)!) }
 }
