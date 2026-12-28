@@ -87,10 +87,12 @@ test('an icon that will not load leaves the letters', async ({ page, api }) => {
   await expect(first.locator('img')).toHaveCount(0)
 })
 
-test('a shared brief asks for icons through its link, and no page asks anyone else', async ({ page, api }) => {
+test('a shared brief asks for icons through its link, and no page asks anyone else', async ({ page, api, baseURL }) => {
   api.icons = [SITE(1)]
   const asked: string[] = []
-  page.on('request', (r) => { if (/icon/i.test(r.url()) && !r.url().includes('/src/')) asked.push(new URL(r.url()).pathname) })
+  // The app's own tab icon, which some browsers ask for and others do not.
+  const tab = new URL('/favicon.svg', baseURL).href
+  page.on('request', (r) => { if (/icon/i.test(r.url()) && r.url() !== tab && !r.url().includes('/src/')) asked.push(new URL(r.url()).pathname) })
   await page.goto(`/s/${VIEW_TOKEN}`)
   await panel(page).locator('[data-opens="score"]').click()
   await expect(panel(page).getByRole('listitem').filter({ hasText: SITE(1) }).locator('img')).toBeVisible()
