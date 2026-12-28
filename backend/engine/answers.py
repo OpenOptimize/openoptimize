@@ -25,6 +25,7 @@ from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import cached_property, lru_cache
 
 import httpx
@@ -511,6 +512,17 @@ def _citations(annotations: list | None, seen: dict[str, dict]) -> None:
             seen[url] = {"title": a.get("title") or "", "url": url}
 
 
+def _asked_at(result: dict) -> dict:
+    """When DataForSEO got the answer, as `{"asked": ...}`, or nothing when it does not say.
+
+    A brief can be built from answers cached weeks before, so its own date is not theirs."""
+    try:
+        at = datetime.strptime(result.get("datetime") or "", "%Y-%m-%d %H:%M:%S %z")
+    except (TypeError, ValueError):
+        return {}
+    return {"asked": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 # A link whose text is only a site's address: "[www.example.com](https://...)".
 _SITE_LINK = re.compile(r"\[(?:[\w-]+\.)+[a-z]{2,}(?:\s*\+\d+)?\]\((?:[^()]|\([^)]*\))*\)", re.I)
 _ONLY_SOURCES = re.compile(rf"\s*\(\s*(?:{_SITE_LINK.pattern}[\s,;]*)+\)", re.I)
@@ -692,6 +704,7 @@ def _website_sample(sample_id: str, engine: Engine, task: dict) -> dict | None:
         "text": text,
         "citations": list(cited.values()),
         "cost": float(task.get("cost") or 0),
+        **_asked_at(result),
     }
 
 
@@ -746,7 +759,8 @@ def overview_sample(item: dict | None) -> dict | None:
 
 
 def _ai_mode_sample(task: dict) -> dict | None:
-    items = ((task.get("result") or [None])[0] or {}).get("items") or []
+    result = (task.get("result") or [None])[0] or {}
+    items = result.get("items") or []
     item = next((i for i in items if i.get("type") == "ai_overview"), None)
     if item is None:
         return None
@@ -762,6 +776,7 @@ def _ai_mode_sample(task: dict) -> dict | None:
         "text": text,
         "citations": cited,
         "cost": float(task.get("cost") or 0),
+        **_asked_at(result),
     }
 
 
@@ -2505,6 +2520,15 @@ def _best_supported(
     return best[1], best[2]
 
 
+def _quote(
+    sample_id: str, text: str, claim: frozenset[str], group: list[tuple[str, str, frozenset[str]]]
+) -> str:
+    """The sentence of one answer that says a fact: the fact itself where the answer
+    gives it word for word, else the one most like it, and the first on a tie."""
+    said = [m for m in group if m[0] == sample_id and _backs(m[2], claim)]
+    return max(said, key=lambda m: (m[1] == text, _same(m[2], claim)))[1]
+
+
 # How long each unit of time is, in minutes, so "an hour" and "30 to 60 minutes" compare.
 _MINUTES = {
     "second": 1 / 60, "sec": 1 / 60, "minute": 1, "min": 1, "hour": 60, "hr": 60,
@@ -2713,6 +2737,8 @@ class _Kept:
     words: frozenset[str]
     seen: list[str]
     at: int
+    # What each of those answers said, in its own words.
+    quotes: dict[str, str]
 
 
 def _named(text: str) -> frozenset[str]:
@@ -2940,7 +2966,10 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
                 break
             text, backing = found
             chosen = next(w for _, t, w in candidates if t == text)
-            kept.append(_Kept(text, chosen, sorted(backing, key=order.__getitem__), at))
+            seen = sorted(backing, key=order.__getitem__)
+            kept.append(
+                _Kept(text, chosen, seen, at, {sid: _quote(sid, text, chosen, group) for sid in seen})
+            )
             candidates = [c for c in candidates if not _backs(c[2], chosen) and not _backs(chosen, c[2])]
     kept = _settled(_folded(kept, said))
     kept.sort(key=lambda k: (-len(k.seen), k.at))
@@ -2950,6 +2979,8 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             "text": k.text,
             "samples": k.seen,
             "sources": list(dict.fromkeys(source[s] for s in k.seen)),
+            # Evidence for a reader to check the fact by. Nothing scores against it.
+            "quotes": k.quotes,
             # Kept apart from the text so the scorer need not guess which words are a name.
             **({"about": things[k.text]} if k.text in things else {}),
         }

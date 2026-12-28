@@ -42,7 +42,7 @@ export function factsOf(brief: Brief): Facts {
 
 const idsOf = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((x) => (isRecord(x) && typeof x.id === 'string' ? [x.id] : []))
 // "chat_gpt-2" is ChatGPT's second answer.
-const engineOf = (id: string) => id.replace(/-\d+$/, '')
+export const engineOf = (id: string) => id.replace(/-\d+$/, '')
 
 function missingEngines(ai: Record<string, unknown>): string[] {
   const answered = new Set(idsOf(ai.samples).map(engineOf))

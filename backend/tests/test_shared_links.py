@@ -257,6 +257,16 @@ def test_a_shared_read_is_never_cached_and_always_varies_on_origin(owner, origin
     assert "Origin" in vary_of(got)
 
 
+def test_a_view_only_link_reads_the_ai_answers_behind_the_facts(owner):
+    """On purpose: a writer without an account can check a fact against what the answers said."""
+    link = make_link(owner, can_edit=False)
+    page = {"title": "Starters", "url": "https://bakery.example/starter"}
+    answer = {"id": "ai_mode", "source": "ai_mode", "text": "Feed it daily.", "citations": [page]}
+    fact = {"id": "fact-1", "text": "Feed it daily.", "samples": ["ai_mode"], "sources": ["ai_mode"]}
+    Brief.objects.filter(id=link["brief"]).update(data={"ai": {"facts": [fact], "samples": [answer]}})
+    assert Client().get(f"/api/shared/{link['token']}").json()["data"]["ai"]["samples"] == [answer]
+
+
 @pytest.mark.parametrize("origin", [SIDEBAR, REFUSED_ORIGIN, None])
 def test_a_shared_save_is_never_cached_and_always_varies_on_origin(owner, origin):
     link = make_link(owner)

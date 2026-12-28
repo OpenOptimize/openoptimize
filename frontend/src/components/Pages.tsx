@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api'
 import { useGoogleNote } from '@/lib/google'
 import { outdated } from '@/lib/keywords'
 import { useSignedIn } from '@/lib/session'
+import { CitedBy } from './FactSources'
 import { Notice } from './Head'
 
 const MIN = 3
@@ -73,6 +74,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
                       <span className="block truncate text-[12.5px] text-muted-foreground">
                         {c.excluded ?? `${c.words.toLocaleString('en-AU')} words · scores ${c.score ?? 0}`}
                       </span>
+                      <CitedBy brief={brief} url={c.url} />
                       {!c.excluded && c.thin && <span className="block text-[12.5px] text-muted-foreground">Most of the page could not be read</span>}
                     </span>
                   </label>

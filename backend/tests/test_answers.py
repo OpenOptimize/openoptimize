@@ -132,6 +132,42 @@ def test_a_fact_needs_two_samples_and_lists_them():
     assert found[0]["id"] == "fact-1" and "once a day" in found[0]["text"]
 
 
+def test_a_fact_keeps_the_sentence_each_answer_said_it_in():
+    samples = [
+        _sample("chat_gpt-1", "Feed the starter once a day with flour and water. Keep it in a warm spot."),
+        _sample("chat_gpt-2", "Use a jar. Give the starter flour and water once a day."),
+        _sample("perplexity-1", "Feed your starter flour and water once a day. Use a glass jar always."),
+    ]
+    [fact] = answers.facts(samples, KEYWORD)
+    assert fact["quotes"] == {
+        "chat_gpt-1": "Feed the starter once a day with flour and water.",
+        "chat_gpt-2": "Give the starter flour and water once a day.",
+        "perplexity-1": "Feed your starter flour and water once a day.",
+    }
+    assert fact["text"] in fact["quotes"].values()
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ("2026-12-20 04:11:05 +00:00", {"asked": "2026-12-20T04:11:05Z"}),
+        ("2026-12-20 04:11:05 +10:00", {"asked": "2026-12-19T18:11:05Z"}),
+        ("soon", {}),
+        (17, {}),
+        (None, {}),
+    ],
+)
+def test_an_answer_keeps_when_it_was_given(given, kept):
+    chat = {"items": [{"type": "chat_gpt_text", "markdown": "Feed it daily."}], "datetime": given}
+    mode = {
+        "items": [{"type": "ai_overview", "items": [{"type": "x", "text": "Feed it."}]}],
+        "datetime": given,
+    }
+    for sample_id, result in (("chat_gpt-1", chat), ("ai_mode", mode)):
+        sample = answers.sample_from_task(sample_id, {"result": [result]})
+        assert {k: v for k, v in sample.items() if k == "asked"} == kept
+
+
 def test_different_quantities_are_different_facts():
     samples = [
         _sample("a-1", "Most homes need their gutters cleaned twice a year."),
