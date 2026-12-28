@@ -117,3 +117,21 @@ test('at 375 px the words scroll inside their own box', async ({ page, api }) =>
   expect(await table(page).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   await expectNoPageOverflow(page)
 })
+
+test('a checkbox that takes focus comes out from under the pinned head', async ({ page, api }) => {
+  api.shapeBrief = withDropped
+  await openTable(page, 375)
+  await tab(page).click()
+  const above = table(page).getByRole('checkbox', { name: 'ordinary 9', exact: true })
+  const seen = () => above.evaluate((el) => {
+    const { left, top, width } = el.getBoundingClientRect()
+    return document.elementFromPoint(left + width / 2, top + 2) === el
+  })
+  await table(page).getByRole('checkbox', { name: 'ordinary 10', exact: true }).focus()
+  // Its row sits at the very top of the box, where the head covers it.
+  await above.evaluate((el) => { const box = el.closest('[role=region]')!; box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 4 })
+  expect(await seen()).toBe(false)
+  await page.keyboard.press('Shift+Tab')
+  await expect(above).toBeFocused()
+  await expect.poll(seen).toBe(true)
+})
