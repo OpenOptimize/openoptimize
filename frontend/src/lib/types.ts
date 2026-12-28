@@ -45,6 +45,17 @@ export type Site = {
   /** The end page titles share, left off when a title names a page. Found unless set. */
   title_suffix: string
   title_suffix_set: boolean
+  limits: SiteLimits
+}
+/** What counts as worth working on, for Opportunities (decision 0114). */
+export type SiteLimits = {
+  losing_percent: number
+  losing_share: number
+  losing_least: number
+  losing_most: number
+  close_from: number
+  close_to: number
+  close_impressions: number
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type GoogleLevel = 'organisation' | 'workspace'
@@ -484,6 +495,28 @@ export type SitePageList = {
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
 }
+export type Reason = 'losing' | 'close'
+/** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
+export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
+/** A page worth working on. No estimate until the site has enough figures for one. */
+export type Opportunity = SitePageRow & { why: Reason[]; estimate: ClickEstimate | null }
+export type OpportunityList = {
+  rows: Opportunity[]
+  total: number
+  all: number
+  dismissed: number
+  /** How many pages the site has at all. */
+  pages: number
+  page: number
+  page_size: number
+  /** The share of people who click on this site at position 3. */
+  rate: number | null
+  cost: number
+  cost_paid: number
+  search: SiteSearch
+}
+/** What a brief for each of some pages could cost at most. */
+export type OptimiseCost = { to_build: number; have_brief: number; without_keyword: number; cost: number }
 /** A day or a week of figures, beside the one it is compared with. */
 export type ChartPoint = DayRange & {
   now: Numbers | null

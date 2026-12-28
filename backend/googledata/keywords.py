@@ -108,8 +108,17 @@ def searches(workspace, site_id, period: Period) -> dict[UUID, list[Searched]]:
     return dict(by_page)
 
 
-def positions(workspace, site_id, period: Period, wanted: dict[UUID, str]) -> dict[UUID, float]:
-    """Where each page came for its own keyword. A page is left out when it never showed for it."""
+@dataclass(frozen=True)
+class Placed:
+    """How a page did for its own keyword."""
+
+    clicks: int
+    impressions: int
+    position: float
+
+
+def placed(workspace, site_id, period: Period, wanted: dict[UUID, str]) -> dict[UUID, Placed]:
+    """A page is left out when it never showed for it."""
     texts = {spelled(k) for k in wanted.values() if k}
     if not texts:
         return {}
@@ -118,15 +127,19 @@ def positions(workspace, site_id, period: Period, wanted: dict[UUID, str]) -> di
     rows = found.rows.order_by().filter(query__query__in=texts, impressions__gt=0, position__isnull=False)
     page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
     sums: dict[UUID, list[float]] = {}
-    for key, text, impressions, position in rows.values_list(
-        "address__key", "query__query", "impressions", "position"
+    for key, text, clicks, impressions, position in rows.values_list(
+        "address__key", "query__query", "clicks", "impressions", "position"
     ).iterator():
         page_id = page_of.get(key)
         if page_id is not None and spelled(wanted.get(page_id, "")) == text:
-            have = sums.setdefault(page_id, [0.0, 0.0])
-            have[0] += impressions
-            have[1] += impressions * position
-    return {page_id: round(total / shown, 2) for page_id, (shown, total) in sums.items()}
+            have = sums.setdefault(page_id, [0, 0, 0.0])
+            have[0] += clicks
+            have[1] += impressions
+            have[2] += impressions * position
+    return {
+        page_id: Placed(int(clicks), int(shown), round(total / shown, 2))
+        for page_id, (clicks, shown, total) in sums.items()
+    }
 
 
 def fits(query: str, title: str, address: str) -> bool:
