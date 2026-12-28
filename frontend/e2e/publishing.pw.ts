@@ -53,7 +53,11 @@ test('each site to connect to shows its icon, or letters', async ({ page, api })
   await expect(pick.locator('img')).toBeVisible()
   await pick.click()
   await expect(page.getByRole('option', { name: 'Example AU' }).locator('img')).toBeVisible()
-  await page.getByRole('option', { name: other.name }).click()
+  const long = page.getByRole('option', { name: other.name })
+  // Cut short with an ellipsis inside its row, not by the edge of the list.
+  const [name, row] = [await long.getByText(other.name).boundingBox(), await long.boundingBox()]
+  expect(name!.x + name!.width).toBeLessThanOrEqual(row!.x + row!.width)
+  await long.click()
   await expect(pick).toContainText('OT')
   await expect(pick).toContainText(other.name)
   await expectNoPageOverflow(page)

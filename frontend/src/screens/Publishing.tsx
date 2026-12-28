@@ -89,7 +89,7 @@ function SitePicker({ sites, value, onChange }: { sites: Site[]; value: string; 
       <SiteIcons from="/site-icons">
         <Select value={value} onValueChange={(v) => v && onChange(v)} items={sites.map((s) => ({ value: s.id, label: s.name }))}>
           <SelectTrigger aria-labelledby={id} className="h-9! w-full min-w-0 text-[13.5px]"><SelectValue className="min-w-0">{(v: string) => row(sites.find((s) => s.id === v))}</SelectValue></SelectTrigger>
-          <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{row(s)}</SelectItem>)}</SelectContent>
+          <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id} className="*:first:min-w-0 *:first:shrink">{row(s)}</SelectItem>)}</SelectContent>
         </Select>
       </SiteIcons>
     </div>
