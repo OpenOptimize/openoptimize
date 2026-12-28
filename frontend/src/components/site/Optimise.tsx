@@ -5,8 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Notice } from '@/components/Head'
 import { api, ApiError } from '@/lib/api'
 import { useCan } from '@/lib/session'
-import type { BriefFull, Site, SitePageDetail, SitePageRow } from '@/lib/types'
-import { useLoad } from '@/lib/useLoad'
+import type { BriefFull, Site, SitePageRow } from '@/lib/types'
 import { primary } from './bits'
 
 export const titleOf = (row: SitePageRow, address: string) => row.title || address
@@ -21,12 +20,9 @@ export function NextStep({ row, title, onOptimise, wide = false }: { row: SitePa
 
 export function OptimiseDialog({ site, row, title, cost, close }: { site: Site; row: SitePageRow; title: string; cost: number; close: () => void }) {
   const navigate = useNavigate()
-  // The query it gets the most clicks from is a start, and theirs to change.
-  const { data, loading } = useLoad(() => (row.now?.impressions ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}`) : Promise.resolve(null)), [site.id, row.id])
-  const [typed, setTyped] = useState<string | null>(null)
+  const [keyword, setKeyword] = useState(row.keyword)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const keyword = typed ?? data?.searches[0]?.query ?? ''
   const market = site.markets.find((m) => m.is_primary) ?? site.markets[0]
 
   const build = async (e: FormEvent) => {
@@ -36,6 +32,10 @@ export function OptimiseDialog({ site, row, title, cost, close }: { site: Site; 
     setError('')
     try {
       const brief = await api.post<BriefFull>('/briefs', { keyword: keyword.trim(), ...(market && { country: market.country, language: market.language }), site: site.id, page: row.id })
+      // A brief's keyword is its page's, unless a person chose another: this is the newer choice.
+      if (row.keyword_source === 'chosen' && keyword.trim() !== row.keyword) {
+        await api.put(`/sites/${site.id}/pages/${row.id}/keyword`, { keyword: keyword.trim() }).catch(() => undefined)
+      }
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -51,8 +51,8 @@ export function OptimiseDialog({ site, row, title, cost, close }: { site: Site; 
             <DialogDescription className="wrap-anywhere">{title}</DialogDescription>
           </DialogHeader>
           <label className="grid gap-1.5">
-            <span className="font-medium">Keyword to rank for</span>
-            <input value={keyword} onChange={(e) => setTyped(e.target.value)} autoFocus maxLength={120} disabled={busy} placeholder={loading ? 'Loading…' : undefined} className="h-9 w-full rounded-lg border bg-background px-3 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring max-sm:h-10" />
+            <span className="font-medium">Target keyword</span>
+            <input value={keyword} onChange={(e) => setKeyword(e.target.value)} autoFocus maxLength={120} disabled={busy} className="h-9 w-full rounded-lg border bg-background px-3 outline-none focus:ring-2 focus:ring-ring max-sm:h-10" />
           </label>
           <p className="text-muted-foreground">Up to US${cost.toFixed(2)}. Your live page won’t change.</p>
           {error && <Notice tone="over">{error}</Notice>}

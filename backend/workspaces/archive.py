@@ -68,7 +68,17 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
+from sites.models import (
+    Page,
+    PageKeyword,
+    PageLink,
+    PageUrl,
+    Site,
+    SiteMarket,
+    SitePage,
+    SiteScope,
+    SiteSource,
+)
 from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
@@ -128,6 +138,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Page: "pages.json",
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
+    PageKeyword: "page-keywords.json",
     PageLink: "page-links.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
@@ -489,6 +500,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             site_pages.add(_row(row), _named(SitePage))
         site_pages.close()
+        # The target keywords people chose (issue #441).
+        keywords = _JsonList(archive, path("page-keywords.json"), redactor)
+        for row in (
+            PageKeyword.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, page__workspace=workspace)
+            .order_by("site_id", "page_id")
+            .iterator(chunk_size=500)
+        ):
+            keywords.add(_row(row), _named(PageKeyword))
+        keywords.close()
         # The links on each page as last read (issue #259).
         page_links = _JsonList(archive, path("page-links.json"), redactor)
         for row in (

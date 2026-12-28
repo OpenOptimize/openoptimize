@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
+import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
 import { PagePanel } from '@/components/site/PagePanel'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -16,17 +17,17 @@ import { count, loadSites, plural, shortAddress, shown, valueOf, type Measure } 
 import type { Site, SitePageList, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-type Sort = 'title' | Measure | 'queries'
-type Column = Measure | 'queries'
-const COLUMNS: [Column, string, number][] = [['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['queries', 'Queries', 96]]
-const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['queries', 'Queries'], ['title', 'Title']]
+type Column = Measure | 'queries' | 'keyword_position'
+type Sort = 'title' | 'keyword' | Column
+const COLUMNS: [Column, string, number][] = [['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['queries', 'Queries', 96], ['keyword_position', 'Keyword position', 148]]
+const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['queries', 'Queries'], ['keyword_position', 'Keyword position'], ['title', 'Title'], ['keyword', 'Target keyword']]
 /** The way each is read first: most clicks, best position, A to Z. */
-const first = (sort: Sort) => (sort === 'title' || sort === 'position' ? 'asc' : 'desc')
+const first = (sort: Sort) => (['title', 'keyword', 'position', 'keyword_position'].includes(sort) ? 'asc' : 'desc')
 const HIDDEN = 'openoptimize.pages.hidden'
 
 function readHidden(): Column[] {
   try {
-    const kept = (localStorage.getItem(HIDDEN) ?? '').split(',')
+    const kept = (localStorage.getItem(HIDDEN) ?? 'keyword_position').split(',')
     return COLUMNS.map(([c]) => c).filter((c) => kept.includes(c))
   } catch {
     return []
@@ -45,6 +46,7 @@ function Pages({ site }: { site: Site }) {
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
   const [hidden, setHidden] = useState(readHidden)
   const [optimising, setOptimising] = useState<SitePageRow | null>(null)
+  const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const [problem, setProblem] = useState('')
   const change = (next: Record<string, string>) => setParams((p) => {
     for (const [key, value] of Object.entries(next)) {
@@ -90,6 +92,8 @@ function Pages({ site }: { site: Site }) {
 
   const phone = useNarrow(1000)
   const over = useNarrow(1280)
+  // Without room for a column, the keyword sits under the title.
+  const tight = useNarrow(1400)
   const search = data?.search ?? null
   const figures = !!search?.period
   const compared = !!search?.before
@@ -97,6 +101,7 @@ function Pages({ site }: { site: Site }) {
   const direction = params.get('direction') === 'asc' || params.get('direction') === 'desc' ? params.get('direction')! : first(sort)
   const open = data?.rows.find((r) => r.id === params.get('open'))
   const beside = !!open && !over
+  const apart = !tight && !beside
   const columns = figures ? COLUMNS.filter(([c]) => !hidden.includes(c) && (!beside || c === 'clicks' || c === 'impressions' || c === 'position')) : []
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: SitePageRow, from: HTMLElement) => {
@@ -198,7 +203,7 @@ function Pages({ site }: { site: Site }) {
                     const title = titleOf(row, address)
                     return (
                       <li key={row.id} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
-                        <button className="block min-w-0 flex-1 text-left" onClick={(e) => show(row, e.currentTarget)}>
+                        <div className="min-w-0 flex-1"><button className="block w-full text-left" onClick={(e) => show(row, e.currentTarget)}>
                           <span className="line-clamp-2 wrap-anywhere font-medium">{title}</span>
                           {row.title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
                           {row.now && row.now.impressions > 0 && (
@@ -209,7 +214,7 @@ function Pages({ site }: { site: Site }) {
                               <span>position {shown(row.now.position, 'position')}</span>
                             </span>
                           )}
-                        </button>
+                        </button><div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div></div>
                         <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
                       </li>
                     )
@@ -217,10 +222,10 @@ function Pages({ site }: { site: Site }) {
                 </ul>
               ) : (
                 <div className="px-3 pb-4">
-                  <table className="w-full table-fixed text-left" style={{ minWidth: 330 + columns.reduce((n, c) => n + c[2], 0) }}>
-                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map(([c, , width]) => <col key={c} style={{ width }} />)}</colgroup>
+                  <table className="w-full table-fixed text-left" style={{ minWidth: 330 + (apart ? 190 : 0) + columns.reduce((n, c) => n + c[2], 0) }}>
+                    <colgroup><col />{apart && <col style={{ width: 190 }} />}{!beside && <col style={{ width: 116 }} />}{columns.map(([c, , width]) => <col key={c} style={{ width }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
-                      <tr>{sorter('title', 'Page')}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map(([c, label]) => sorter(c, label, true))}</tr>
+                      <tr>{sorter('title', 'Page')}{apart && sorter('keyword', 'Target keyword')}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map(([c, label]) => sorter(c, label, true))}</tr>
                     </thead>
                     <tbody>
                       {data.rows.map((row) => {
@@ -231,11 +236,13 @@ function Pages({ site }: { site: Site }) {
                             <td className="px-3 py-2.5">
                               <button className="block w-full truncate text-left font-medium hover:underline" title={title} aria-expanded={row.id === open?.id} onClick={(e) => show(row, e.currentTarget)}>{title}</button>
                               {row.title && <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">{address}</a>}
+                              {!apart && <div className="mt-0.5 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>}
                             </td>
+                            {apart && <td className="px-3 py-2"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></td>}
                             {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimise={() => setOptimising(row)} /></td>}
                             {columns.map(([c]) => (
                               <td key={c} className="px-3 py-2.5 text-right tabular-nums">
-                                {c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
+                                {c === 'keyword_position' ? shown(row.keyword_position, 'position') : c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
                               </td>
                             ))}
                           </tr>
@@ -246,11 +253,12 @@ function Pages({ site }: { site: Site }) {
                 </div>
               )}
             </div>
-            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} />}
+            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
         </>
       )}
+      {choosing && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
       {optimising && data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={data.cost} close={() => setOptimising(null)} />}
     </div>
   )

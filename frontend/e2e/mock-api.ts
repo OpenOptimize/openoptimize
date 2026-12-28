@@ -614,6 +614,12 @@ export class MockApi {
       return json(this.sitePages)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/pages\/[^/]+\/keyword$/.test(path)) {
+      const { keyword } = request.postDataJSON() as { keyword: string }
+      const row = this.sitePages.rows.find((r) => r.id === path.split('/')[4])!
+      Object.assign(row, { keyword: keyword || 'gutter cleaning', keyword_source: keyword ? 'chosen' : 'suggested', keyword_position: this.sitePage.searches.find((s) => s.query === keyword.toLowerCase())?.position ?? null })
+      return route.fulfill({ status: 204 })
+    }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }

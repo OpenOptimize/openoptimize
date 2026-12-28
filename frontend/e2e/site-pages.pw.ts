@@ -7,6 +7,7 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 const numbers = (clicks: number, impressions: number, position: number | null) => ({ clicks, impressions, ctr: impressions ? clicks / impressions : null, position })
 const page = (n: number, more: Partial<SitePageRow> = {}): SitePageRow => ({
   id: `page-${n}`, address: `https://www.example.com/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, brief: null,
+  keyword: `gutter care ${n}`, keyword_source: 'suggested', keyword_better: '', keyword_position: 4, keyword_shared: false,
   now: numbers(120 - n * 9, 4000 - n * 300, 3.4 + n), before: numbers(100, 3500, 5), queries: 40 - n, ...more,
 })
 const day = (n: number) => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10)
@@ -121,10 +122,36 @@ test('Optimise says the cost and asks for a brief for the page', async ({ page, 
   await expect(page.getByRole('link', { name: /^Continue/ })).toHaveAttribute('href', `/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: /^Optimise .*part 1/ }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Keyword to rank for')).toHaveValue('gutter cleaning')
+  await expect(dialog.getByLabel('Target keyword')).toHaveValue('gutter care 1')
   await expect(dialog.getByText('Up to US$0.03')).toBeVisible()
   await dialog.getByRole('button', { name: 'Build brief' }).click()
-  await expect.poll(() => api.briefsAsked).toEqual([{ keyword: 'gutter cleaning', country: 'AU', language: 'en', site: 's1', page: 'page-1' }])
+  await expect.poll(() => api.briefsAsked).toEqual([{ keyword: 'gutter care 1', country: 'AU', language: 'en', site: 's1', page: 'page-1' }])
+})
+
+test('a target keyword is picked from the queries or typed, and can be let go', async ({ page, api }) => {
+  api.sitePages.rows[1]!.keyword_shared = true
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByText('Used on another page')).toHaveCount(1)
+  const button = page.getByRole('button', { name: /^(Change|Add a) target keyword for .*part 1/ })
+  const dialog = page.getByRole('dialog')
+  await button.click()
+  await dialog.getByRole('radio', { name: 'how to clean gutters' }).check()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(button).toHaveAccessibleName(/how to clean gutters, chosen by a person$/)
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('checkbox', { name: 'Keyword position' }).check()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('row', { name: /part 1/ }).getByRole('cell').last()).toHaveText('6.0')
+  await button.click()
+  await expect(dialog.getByRole('radio', { name: 'how to clean gutters' })).toBeChecked()
+  await dialog.getByLabel('Type a keyword').fill('clean my gutters')
+  await page.keyboard.press('Enter')
+  await expect(button).toHaveAccessibleName(/: clean my gutters, chosen by a person$/)
+  await button.click()
+  await dialog.getByRole('button', { name: 'Remove my choice' }).click()
+  await expect(button).toHaveAccessibleName(/: gutter cleaning$/)
 })
 
 test('without Search Console the pages are listed, with a way to connect', async ({ page, api }) => {

@@ -447,6 +447,13 @@ export type SitePageRow = {
   /** Empty until the page is read. */
   title: string
   brief: string | null
+  /** Empty with none chosen and nothing to suggest one from. */
+  keyword: string
+  keyword_source: 'chosen' | 'brief' | 'suggested' | ''
+  /** A query that does clearly better than the one a person chose. */
+  keyword_better: string
+  keyword_position: number | null
+  keyword_shared: boolean
   now: Numbers | null
   before: Numbers | null
   queries: number | null

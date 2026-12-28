@@ -2,20 +2,20 @@
 import { ListFilter, Plus, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export type Field = 'address' | 'title' | 'step' | 'clicks' | 'clicks_change' | 'impressions' | 'ctr' | 'position' | 'queries'
+export type Field = 'address' | 'title' | 'keyword' | 'keyword_position' | 'step' | 'clicks' | 'clicks_change' | 'impressions' | 'ctr' | 'position' | 'queries'
 export type Operator = 'contains' | 'not_contains' | 'is' | 'at_least' | 'at_most' | 'between'
 export type Filter = { on: Field; operator: Operator; value: string; to: string }
 
 /** What each is called, and whether it needs Search Console. */
 const FIELDS: [Field, string, boolean][] = [
-  ['address', 'URL', false], ['title', 'Title', false], ['step', 'Next step', false],
+  ['address', 'URL', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['step', 'Next step', false],
   ['clicks', 'Clicks', true], ['clicks_change', 'Change in clicks', true], ['impressions', 'Impressions', true],
-  ['ctr', 'CTR %', true], ['position', 'Position', true], ['queries', 'Queries', true],
+  ['ctr', 'CTR %', true], ['position', 'Position', true], ['keyword_position', 'Keyword position', true], ['queries', 'Queries', true],
 ]
 const WORDS: [Operator, string][] = [['contains', 'contains'], ['not_contains', 'doesn’t contain']]
 const NUMBERS: [Operator, string][] = [['at_least', 'is at least'], ['at_most', 'is at most'], ['between', 'is between']]
 const STEPS: [string, string][] = [['optimise', 'Optimise'], ['continue', 'Continue']]
-const operators = (on: Field): [Operator, string][] => (on === 'step' ? [['is', 'is']] : on === 'address' || on === 'title' ? WORDS : NUMBERS)
+const operators = (on: Field): [Operator, string][] => (on === 'step' ? [['is', 'is']] : on === 'address' || on === 'title' || on === 'keyword' ? WORDS : NUMBERS)
 const nameOf = (on: Field) => FIELDS.find(([f]) => f === on)![1]
 
 export const make = (on: Field, operator = operators(on)[0]![0], value = on === 'step' ? 'optimise' : '', to = ''): Filter => ({ on, operator, value, to })

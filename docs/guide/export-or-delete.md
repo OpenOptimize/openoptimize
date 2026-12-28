@@ -26,7 +26,8 @@ The download is a zip file. It holds:
 - the people in the workspace: name, email and role;
 - the workspace's name and score split;
 - its sites, their pages and what was read from each (`sites.json`,
-  `pages.json`), and the links on each page (`page-links.json`);
+  `pages.json`), and the links on each page (`page-links.json`), and the target
+  keywords people chose (`page-keywords.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);
 - the Search Console figures imported for its sites (the files that start with

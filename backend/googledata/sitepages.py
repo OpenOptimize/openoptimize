@@ -7,7 +7,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -18,9 +18,9 @@ from django.db import connection
 from django.db.models import QuerySet
 
 from briefs.models import Brief
-from sites.models import Page, PageUrl, SitePage
+from sites.models import Page, PageUrl, Site, SitePage
 
-from . import figures, query, upkeep
+from . import figures, keywords, query, upkeep
 from .models import Kind, Source
 from .properties import BUSY, of_site
 
@@ -31,7 +31,7 @@ POINTS_MAX = 100
 SEARCHES_SHOWN = 100
 FIGURES = ("clicks", "impressions", "ctr", "position", "queries")
 CHANGES = ("clicks_change", "impressions_change", "position_change")
-TEXTS = ("title", "address")
+TEXTS = ("title", "address", "keyword")
 
 
 # --- dates --------------------------------------------------------------------------------
@@ -128,12 +128,21 @@ class Row:
     # As `query.answers` gives them. None without Search Console.
     found: dict | None = None
     queries: int = 0
+    target: keywords.Target = keywords.Target()
+    # Where it came for its target keyword, on the dates shown.
+    keyword_position: float | None = None
+    # Another page of the site has the same target keyword.
+    shared: bool = False
 
     def value(self, name: str) -> Any:
         if name == "title":
             return (self.title or self.address).casefold()
         if name == "address":
             return self.address.casefold()
+        if name == "keyword":
+            return self.target.keyword.casefold()
+        if name == "keyword_position":
+            return self.keyword_position
         if name == "step":
             return "continue" if self.brief else "optimise"
         if self.found is None:
@@ -184,8 +193,9 @@ def _test(f: Filter) -> Callable[[Row], bool]:
     return lambda row: (v := row.value(f.on)) is not None and test(v * scale)
 
 
-def everything(workspace, site_id, periods: list[Period] | None) -> list[Row]:
-    """Every page of the site, with its figures when there are periods to give them for."""
+def everything(workspace, site_id, periods: list[Period] | None, last: date | None = None) -> list[Row]:
+    """Every page of the site, with its figures when there are periods to give them for. `last` is
+    the newest day held, which keywords are suggested from."""
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id).values("page_id")
     pages = Page.objects.in_workspace(workspace).filter(id__in=listed, excluded=False)
     rows = {
@@ -194,15 +204,26 @@ def everything(workspace, site_id, periods: list[Period] | None) -> list[Row]:
     }
     # The one worked on last, when a page has several.
     briefs = Brief.objects.in_workspace(workspace).filter(page_id__in=listed).order_by("updated", "id")
-    for page_id, brief_id in briefs.values_list("page_id", "id"):
+    of_brief: dict[UUID, str] = {}
+    for page_id, brief_id, keyword in briefs.values_list("page_id", "id", "keyword"):
         if page_id in rows:
-            rows[page_id].brief = brief_id
+            rows[page_id].brief, of_brief[page_id] = brief_id, keyword
+    site = Site.objects.in_workspace(workspace).get(id=site_id)
+    asked = [(row.id, row.title, row.address) for row in rows.values()]
+    targets = keywords.targets(workspace, site, asked, of_brief, last)
+    used = Counter(keywords.spelled(t.keyword) for t in targets.values() if t.keyword)
+    for row in rows.values():
+        row.target = targets[row.id]
+        row.shared = used[keywords.spelled(row.target.keyword)] > 1
     if periods:
         found = _figures(workspace, site_id, periods)
         counts = _queries(workspace, site_id, periods[0])
+        wanted = {row.id: row.target.keyword for row in rows.values()}
+        placed = keywords.positions(workspace, site_id, periods[0], wanted)
         none = query.answers(defaultdict(lambda: None), periods)
         for row in rows.values():
             row.found, row.queries = found.get(row.id, none), counts.get(row.id, 0)
+            row.keyword_position = placed.get(row.id)
     return list(rows.values())
 
 
@@ -256,7 +277,7 @@ def narrowed(rows: list[Row], search: str, filters: list[Filter]) -> list[Row]:
     return [
         row
         for row in rows
-        if all(w in row.title.casefold() or w in row.address.casefold() for w in words)
+        if all(any(w in row.value(text) for text in TEXTS) for w in words)
         and all(test(row) for test in tests)
     ]
 
@@ -265,9 +286,9 @@ def ordered(rows: list[Row], sort: str, descending: bool) -> list[Row]:
     """Those with nothing to sort by come last either way, and ties are settled the same way
     each time, so a page is never on two pages of the list."""
     rows = sorted(rows, key=lambda row: (-(row.value("impressions") or 0), row.address))
-    have = [row for row in rows if row.value(sort) is not None]
+    have = [row for row in rows if row.value(sort) not in (None, "")]
     have.sort(key=lambda row: row.value(sort), reverse=descending)
-    return have + [row for row in rows if row.value(sort) is None]
+    return have + [row for row in rows if row.value(sort) in (None, "")]
 
 
 # --- one page -----------------------------------------------------------------------------

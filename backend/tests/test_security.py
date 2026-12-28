@@ -160,6 +160,7 @@ BODIES = {
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
     ("POST", "/api/google/connect"): {"level": "workspace"},
     ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
