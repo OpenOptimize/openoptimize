@@ -1123,9 +1123,11 @@ def left_out(
         for word, forms in sorted(looked.others.items())
         if (word,) not in cands and spelled.isdisjoint(forms)
     ]
+    google_said: set[str] = set()
     for word in google or []:
         # "On too few pages" is what Google found. One listed here is on enough by the scorer's count.
         why = "few" if word.out == "pages" else word.out or "repeat"
+        google_said.add(word.name.lower())
         rows.append((tuple(word.name.lower().split()), [word.name.lower()], why))
     if not rows:
         return []
@@ -1144,6 +1146,9 @@ def left_out(
         name = forms[0]
         if not match[name] or match[name] in seen:
             continue
+        # A phrase of Google's that was never a candidate was refused for its shape, whatever it repeats.
+        if why == "repeat" and name in google_said and len(key) > 1 and not matched[match[name]]:
+            why = "phrase"
         # Spelled as `choose` spells a term someone adds: with every candidate the scorer
         # matches it with, or its plural guessed when there is none.
         alike: Counter = Counter()

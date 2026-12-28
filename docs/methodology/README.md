@@ -385,6 +385,7 @@ Each has one reason, the first it was dropped for:
 | `place` | It is a place that is not in the keyword. |
 | `keyword` | A describing or doing word that the keyword already has. |
 | `common` | An everyday word or phrase. |
+| `phrase` | A phrase Google recognised that is longer than a term can be, or has no shape of a name. |
 | `shape` | Not a noun or a phrase ending in one, so never a candidate. |
 
 A phrase that never had the shape of a term (step 3) is not listed: every pair

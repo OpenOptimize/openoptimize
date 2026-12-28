@@ -14,7 +14,7 @@ describe('words left out', () => {
     expect(leftOutOf(brief({}))).toEqual([])
   })
   // The reasons the builder gives, in `Looked` and `left_out` (backend/engine/terms.py).
-  it.each(['few', 'limit', 'piece', 'joined', 'keyword', 'shape', 'common', 'place', 'brand', 'repeat'])('has its own words for "%s"', (out) => {
+  it.each(['few', 'limit', 'piece', 'joined', 'keyword', 'shape', 'common', 'place', 'brand', 'repeat', 'phrase'])('has its own words for "%s"', (out) => {
     expect(outReason(out)).not.toEqual(outReason('no such reason'))
   })
 })

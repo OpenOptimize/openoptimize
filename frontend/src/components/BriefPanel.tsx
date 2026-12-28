@@ -19,6 +19,7 @@ import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
 import { EntityEvidence, EntityList, type Sort } from './Entities'
+import { MAX_TERM } from './LeftOut'
 import { TermsDialog } from './TermsTable'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
@@ -454,7 +455,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 )}
                 <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) void change(off, [...edit.added, adding]) }}>
                   <div className="box flex items-center gap-2 px-3 py-1.5">
-                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={120} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={MAX_TERM} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
                     <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
                   </div>
                   <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}{google && ` ${google.text}`}</p>

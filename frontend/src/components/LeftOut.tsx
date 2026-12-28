@@ -17,6 +17,10 @@ export type LeftOutControl = {
   note?: string
 }
 
+/** The longest term the server takes. The pages can hold a longer word, such as a web address. */
+export const MAX_TERM = 120
+const tooLong = (term: string) => [...term].length > MAX_TERM
+
 type Row = { term: string; pages: number; out: string }
 
 /** Everything left out: the person's own first, then the builder's in the order it saved, most useful first. */
@@ -38,11 +42,12 @@ type Props = {
 export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Props) {
   const [failed, setFailed] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLInputElement>(null)
   const all = leftOutOf(brief)
   const words = search.toLowerCase().replace(/\s+/g, ' ').trim()
   const rows = all.filter((r) => r.term.toLowerCase().includes(words) || outReason(r.out)[0].toLowerCase().includes(words))
   // Ticks stay while a search hides them, and go once the word is no longer left out.
-  const picked = (brief.dropped ?? []).filter((r) => ticked.has(r.term)).map((r) => r.term)
+  const picked = (brief.dropped ?? []).filter((r) => ticked.has(r.term) && !tooLong(r.term)).map((r) => r.term)
   const reasons = [...new Set(all.map((r) => r.out))]
 
   const flip = (term: string) => {
@@ -55,12 +60,13 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
     const done = await control!.useAgain(term)
     setFailed(!done)
     // The row goes, and the button that had focus with it.
-    if (done) scroller.current?.focus()
+    // With the last one the list goes too, which leaves the search box.
+    if (done) requestAnimationFrame(() => (scroller.current ?? box.current)?.focus())
   }
   return (
     <>
       <div className="flex flex-none flex-wrap items-center gap-2">
-        <Input type="search" aria-label="Search words left out" placeholder="Search words or reasons" value={search} onChange={(e) => onSearch(e.target.value)} className="h-8 min-w-0 flex-1 max-sm:basis-full sm:max-w-72" />
+        <Input ref={box} type="search" aria-label="Search words left out" placeholder="Search words or reasons" value={search} onChange={(e) => onSearch(e.target.value)} className="h-8 min-w-0 flex-1 max-sm:basis-full sm:max-w-72" />
         <span className="text-[12.5px] tabular-nums text-muted-foreground" role="status">{words ? `${rows.length} of ${all.length} words` : `${all.length} ${all.length === 1 ? 'word' : 'words'}`}{picked.length > 0 && `, ${picked.length} ticked`}</span>
         {control && brief.dropped && (
           <button type="button" className="btn ml-auto" disabled={control.busy || picked.length === 0} aria-describedby="left-out-note" onClick={() => void add()}>
@@ -98,13 +104,14 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
                 return (
                   <tr key={`${r.out} ${r.term}`}>
                     <th scope="row" className="[overflow-wrap:anywhere]">
-                      {control && !own
+                      {control && !own && !tooLong(r.term)
                         ? <label className="flex cursor-pointer items-start gap-2 font-medium text-foreground"><input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={ticked.has(r.term)} disabled={control.busy} onChange={() => flip(r.term)} />{r.term}</label>
                         : <span className="font-medium text-foreground">{r.term}</span>}
                     </th>
                     <td className="n">{r.pages}</td>
                     <td>
                       <span className="mr-2">{outReason(r.out)[0]}</span>
+                      {control && !own && tooLong(r.term) && <span className="text-muted-foreground">Too long to add</span>}
                       {control && own && <button type="button" className="whitespace-nowrap font-medium text-foreground underline underline-offset-2" disabled={control.busy} aria-label={`Use ${r.term} again`} onClick={() => void useAgain(r.term)}>Use again</button>}
                     </td>
                   </tr>

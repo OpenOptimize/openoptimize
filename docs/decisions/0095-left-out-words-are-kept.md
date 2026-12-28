@@ -18,7 +18,8 @@ limit, and could only type it in and see. Only Google's words had a reason
 - **On at least three pages, by the scorer's count**, with the spellings the word would have as a term.
   The builder's own count of a word is lower when some pages use it as a verb, and a figure that
   changed once the word was added would look wrong.
-- **One reason, the first.** Rules run in order, and the first is the one that decided.
+- **One reason, the first.** Rules run in order, and the first is the one that decided. A phrase of
+  Google's refused for its shape says so here, though Google's own list calls it `repeat`.
 - **A word in the brief under any spelling is not listed**, nor is one the person added or left out.
   The scorer decides what is the same word.
 - **No limit on how many.** The list is ordered instead: words that only missed the limit, then the
@@ -26,6 +27,10 @@ limit, and could only type it in and see. Only Google's words had a reason
 - **Words that are never a candidate alone are listed, phrases are not.** "Deionised" is worth
   explaining. Every run of neighbouring words on three pages is not.
 - **Ticked words are added in one rebuild**, through the same request as typing one in.
+- **A change of terms never searches again.** The rebuild reads the pages the brief already reads. A
+  search that is not saved, as for the sample brief, is taken from the brief itself, and so are its AI
+  answers when that is the main keyword's. This covers a term typed in too
+  ([0013](0013-term-controls.md)). **Rebuild brief** is unchanged: it buys what is no longer saved.
 - **Everyone who can see the brief can see the list**, share links and the API's `data` included. It
   holds nothing the pages do not say. Only people who can change the brief get ticks.
 - **The scorer is not sent it**, like the AI answers and Google's words.

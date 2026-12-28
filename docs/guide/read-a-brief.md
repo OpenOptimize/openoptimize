@@ -107,6 +107,7 @@ likely to be useful come first, and everyday words last.
 
 - Tick the words you want and choose **Add terms**. They are all added in one
   rebuild, from the same pages, with no new search.
+- A word of more than 120 characters is too long to be a term, so it has no tick.
 - Terms you left out yourself are at the top. **Use again** brings one back at
   once, with no rebuild.
 - Search finds a word or a reason, so "limit" lists the near misses.

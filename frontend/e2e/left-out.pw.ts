@@ -69,6 +69,29 @@ test('uses a term the person left out again, and keeps focus in the table', asyn
   await table(page).getByRole('button', { name: 'Use gutter term 1 again' }).click()
   await expect.poll(() => api.termsSent).toEqual([{ off: [], added: [] }])
   await expect(table(page).getByRole('region', { name: 'Words left out' })).toBeFocused()
+  await expect(names(page)).toHaveCount(63)
+  await table(page).getByRole('button', { name: 'In the brief' }).click()
+  await expect(table(page).getByRole('rowheader', { name: 'gutter term 1', exact: true })).toHaveCount(1)
+})
+
+test('using the last word again leaves focus on the search box', async ({ page, api }) => {
+  api.shapeBrief = (b) => ({ ...withOwn(b), dropped: [] })
+  await openTable(page)
+  await tab(page).click()
+  await table(page).getByRole('button', { name: 'Use gutter term 1 again' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(table(page).getByRole('status')).toHaveText('0 words')
+  await expect(table(page).getByRole('searchbox')).toBeFocused()
+})
+
+test('a word too long to be a term is listed with nothing to tick', async ({ page, api }) => {
+  const long = 'a'.repeat(121)
+  api.shapeBrief = (b) => ({ ...b, dropped: [{ term: long, pages: 3, out: 'few' }, { term: 'b'.repeat(120), pages: 3, out: 'few' }] })
+  await openTable(page, 375)
+  await tab(page).click()
+  await expect(table(page).getByRole('checkbox')).toHaveCount(1)
+  await expect(table(page).getByRole('row', { name: long })).toContainText('Too long to add')
+  await expectNoPageOverflow(page)
 })
 
 test('says what went wrong and keeps the ticks', async ({ page, api }) => {

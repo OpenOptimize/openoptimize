@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import scorer, terms
+from engine import nlp, scorer, terms
 from engine.build import leave_out
 
 from . import test_nlp
@@ -119,3 +119,17 @@ def test_leaving_a_term_out_keeps_the_list_and_the_scorer_is_not_sent_it(monkeyp
     page = pages_from(test_nlp.BODIES)[0].blocks
     without = {k: v for k, v in brief.items() if k != "dropped"}
     assert scorer.score_blocks(brief, page) == scorer.score_blocks(without, page)
+
+
+def test_a_phrase_google_joined_that_no_term_can_be_says_so(monkeypatch):
+    """It repeats nothing and the pages do not use it inside a longer phrase: its shape is why."""
+    heading = "keep moss off north facing rooftops"
+    read = pages_from(SOLAR_BODIES, [heading] * len(SOLAR_BODIES))
+    google = [nlp.Word(heading, set(scorer.keys([heading])))]
+    google[0].types["OTHER"] = 1
+    google[0].forms[heading] = google[0].mentions = len(read)
+    google[0].pages = {i: [0.1, 1] for i in range(len(read))}
+    looked = terms.Looked()
+    chosen = terms.choose(read, SOLAR_URLS, SOLAR, google=google, looked=looked)
+    why = {d["term"]: d["out"] for d in terms.left_out(looked, chosen, read, google)}
+    assert google[0].out == "repeat" and why[heading] == "phrase"

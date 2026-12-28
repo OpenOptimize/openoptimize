@@ -211,9 +211,9 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
-  /** Held back this long before a change of terms is answered. */
   /** Each change of terms asked for. */
   termsSent: { off: string[]; added: string[] }[] = []
+  /** Held back this long before a change of terms is answered. */
   termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
@@ -433,7 +433,10 @@ export class MockApi {
       const shape = this.shapeBrief
       this.shapeBrief = (b) => {
         const was = shape(b)
-        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+        // As the server does: every term back in its place, then the ones asked for taken out.
+        const all = [...was.terms]
+        for (const { at, ...t } of was.off ?? []) all.splice(at, 0, t)
+        return { ...was, terms: all.filter((t) => !off.includes(t.term)), off: all.flatMap((t, at) => (off.includes(t.term) ? [{ ...t, at }] : [])) }
       }
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
       return json(fullBrief(this, this.shapeBrief))
