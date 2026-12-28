@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server'
-import { blocksFromDoc, score } from '@openoptimize/scorer'
+import { blocksFromDoc, score, type Brief } from '@openoptimize/scorer'
 import { describe, expect, it } from 'vitest'
 import { ScoreEvidence } from '../src/Evidence'
 import { brief as fixtureBrief } from '../../scorer/test/fixture'
@@ -21,5 +21,18 @@ describe('ScoreEvidence weights line', () => {
     const html = renderToStaticMarkup(<ScoreEvidence brief={brief} result={score(brief, draft)} target={70} />)
     expect(html).not.toContain('This brief weights')
     expect(html).not.toMatch(/custom/i)
+    expect(html).not.toContain('Set for this brief')
+  })
+
+  it('marks a range someone set, with what the ranking pages gave', () => {
+    const brief: Brief = {
+      ...fixtureBrief,
+      words: { ...fixtureBrief.words, goal: 900 },
+      checks: [{ id: 'paragraphs', kind: 'paragraph_range', min: 1, max: 3, original: { min: 18, max: 41 } }, { id: 'images', kind: 'image_range', min: 1, max: 2, original: null }],
+    }
+    const html = renderToStaticMarkup(<ScoreEvidence brief={brief} result={score(brief, draft)} target={70} />)
+    expect(html).toContain('Set for this brief. Ranking pages: 18 to 41')
+    expect(html).toContain('Set for this brief. The ranking pages gave no range')
+    expect(html).toContain('Word goal set for this brief: 900.')
   })
 })

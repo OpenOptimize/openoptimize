@@ -180,6 +180,7 @@ export function BriefEditor() {
           set(next)
           if (next.status !== 'ready') setWaiting(true)
         },
+        setTargets: async (change) => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change)),
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>

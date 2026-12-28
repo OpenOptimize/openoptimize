@@ -27,6 +27,7 @@ from engine import ai_check, scorer
 from engine import build as engine_build
 from engine.extract import extract_draft_html
 from engine.fetch import fetch
+from engine.targets import set_targets, targets_of
 
 from . import aicheck, signals
 from .models import Brief, Draft, Job, WorkspaceQuerySet
@@ -524,6 +525,8 @@ def build_brief(job: Job) -> None:
         current = Brief.objects.in_workspace(job.workspace).select_for_update().filter(id=brief.id).first()
         if current is None:
             return  # deleted while it was built
+        # Targets someone set are kept, now beside what the new pages gave (decision 0097).
+        data = set_targets(data, targets_of(current.data))
         Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
             status=Brief.Status.READY,
             data=data,

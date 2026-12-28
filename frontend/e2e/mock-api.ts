@@ -107,6 +107,23 @@ function row(i: number): BriefRow {
   }
 }
 
+/** Sets or puts back targets as the server does, keeping what the pages gave beside each. */
+function withTargets(b: Brief, change: Record<string, number | { min: number; max: number } | null>): Brief {
+  const { goal, ...words } = b.words
+  const kinds = { subheadings: 'subheading_range', paragraphs: 'paragraph_range', images: 'image_range' } as const
+  let checks = b.checks
+  for (const [id, kind] of Object.entries(kinds)) {
+    const wanted = change[id] as { min: number; max: number } | null | undefined
+    if (wanted === undefined) continue
+    const had = checks.find((c) => c.id === id) as { min: number; max: number; original?: { min: number; max: number } | null } | undefined
+    const original = had ? (had.original === undefined ? { min: had.min, max: had.max } : had.original) : null
+    const next = wanted ? { id, kind, ...wanted, original } : original && { id, kind, ...original }
+    checks = [...checks.filter((c) => c.id !== id), ...(next ? [next] : [])]
+  }
+  const nextGoal = 'words' in change ? (change.words as number | null) : goal
+  return { ...b, checks, words: { ...words, ...(nextGoal ? { goal: nextGoal } : {}) } }
+}
+
 function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
@@ -213,6 +230,8 @@ export class MockApi {
   failSaves = false
   /** Held back this long before a change of terms is answered. */
   termsDelay = 0
+  /** Set to have the server refuse a change to the brief's own targets, with this message. */
+  targetsRefused = ''
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -433,6 +452,13 @@ export class MockApi {
         return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
       }
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
+      return json(fullBrief(this, this.shapeBrief))
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}/targets`) {
+      if (this.targetsRefused) return json({ detail: this.targetsRefused }, 400)
+      const change = request.postDataJSON() as Record<string, number | { min: number; max: number } | null>
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => withTargets(shape(b), change)
       return json(fullBrief(this, this.shapeBrief))
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {

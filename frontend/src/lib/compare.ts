@@ -1,6 +1,7 @@
 // The draft beside the ranking pages. The scorer counts the draft and the brief holds the ranges:
 // this only lines them up, and leaves out what an older brief never measured.
 import type { Brief, Competitor, Result } from '@openoptimize/scorer'
+import { originalOf, rangeText, type Original, type TargetId } from './targets'
 
 export type MeasureId = 'words' | 'headings' | 'paragraphs' | 'images' | 'grade'
 /** `max` is absent on a brief from before ranges, which asks for a least number of subheadings only. */
@@ -16,9 +17,16 @@ export type Measure = {
   /** Null when the brief holds no range for it. */
   range: UsualRange | null
   sits: Sits | null
+  /** The target it answers to. None for the reading grade, which nobody can set. */
+  target: TargetId | null
+  /** What the ranking pages gave, when someone set their own target: null when they gave nothing. */
+  original?: Original | null
 }
+/** The figures someone can set a target for, whether or not the brief has a range for them yet. */
+type Options = { settable?: boolean }
 
 const CHECKS = { headings: 'subheading_range', paragraphs: 'paragraph_range', images: 'image_range' } as const
+const TARGETS = { words: 'words', headings: 'subheadings', paragraphs: 'paragraphs', images: 'images', grade: null } as const
 
 /** A page's figure, or undefined where the brief never measured it. */
 export function pageFigure(c: Competitor, id: MeasureId): number | undefined {
@@ -44,19 +52,23 @@ function checkRange(brief: Brief, id: keyof typeof CHECKS): UsualRange | null {
 }
 
 /** One row for each figure the brief can say something about. */
-export function measuresOf(brief: Brief, result: Result): Measure[] {
+export function measuresOf(brief: Brief, result: Result, { settable = false }: Options = {}): Measure[] {
   const pages = pagesOf(brief)
-  const row = (id: MeasureId, name: string, yours: number | null, range: UsualRange | null, scored: boolean): Measure[] =>
-    range || pages.some((c) => pageFigure(c, id) !== undefined) ? [{ id, name, scored, yours, range, sits: sitsIn(yours, range) }] : []
+  const row = (id: MeasureId, name: string, yours: number | null, range: UsualRange | null, scored: boolean, original?: Original | null): Measure[] =>
+    range || (settable && TARGETS[id]) || pages.some((c) => pageFigure(c, id) !== undefined)
+      ? [{ id, name, scored, yours, range, sits: sitsIn(yours, range), target: TARGETS[id], ...(original !== undefined && { original }) }]
+      : []
   const counted = (id: keyof typeof CHECKS, name: string, yours: number) => {
     const range = checkRange(brief, id)
-    return row(id, name, yours, range, range !== null)
+    return row(id, name, yours, range, range !== null, originalOf(brief.checks.find((c) => c.kind === CHECKS[id])))
   }
   const { reading } = result
+  const goal = brief.words?.goal
   // The grade's formula was fitted to English.
   const graded = Boolean(reading) && brief.locale.language.toLowerCase().split('-')[0] === 'en'
   return [
-    ...row('words', 'Words', result.words, brief.words, false),
+    // A goal is reached, not kept under: more words than it asks for is no miss.
+    ...(goal ? row('words', 'Words', result.words, { min: goal }, false, { min: brief.words.min, max: brief.words.max }) : row('words', 'Words', result.words, brief.words, false)),
     ...counted('headings', 'Headings', result.subheadings),
     ...counted('paragraphs', 'Paragraphs', result.paragraphs),
     ...counted('images', 'Images', result.images),
@@ -64,25 +76,19 @@ export function measuresOf(brief: Brief, result: Result): Measure[] {
   ]
 }
 
-const figure = (n: number) => n.toLocaleString('en-AU')
-
-export function usualText(range: UsualRange): string {
-  if (range.max === undefined) return `${figure(range.min)} or more`
-  if (range.min === range.max) return figure(range.min)
-  return range.min <= 0 ? `Up to ${figure(range.max)}` : `${figure(range.min)} to ${figure(range.max)}`
-}
+export const usualText = rangeText
 
 /** Where the draft sits, in words. A grade under the pages' is easier to read, which is no fault (decision 0092). */
 export function sitsText(m: Measure): string {
-  if (m.sits === null) return m.yours === null ? 'Nothing to measure yet' : 'Few pages have any'
-  if (m.sits === 'in') return 'In range'
+  if (m.sits === null) return m.yours === null ? 'Nothing to measure yet' : 'No range from the pages'
+  if (m.sits === 'in') return m.id === 'words' && m.original ? 'Goal reached' : 'In range'
   if (m.id === 'grade') return m.sits === 'below' ? 'Easier' : 'Harder'
   return m.sits === 'below' ? 'Below' : 'Above'
 }
 
 export function compareSummary(brief: Brief, result: Result): string {
   const ranged = measuresOf(brief, result).filter((m) => m.range)
-  return `${ranged.filter((m) => m.sits === 'in').length} of ${ranged.length} in the usual range`
+  return `${ranged.filter((m) => m.sits === 'in').length} of ${ranged.length} in ${ranged.some((m) => m.original !== undefined) ? 'range' : 'the usual range'}`
 }
 
 export type PageSort = { by: 'rank' | 'score' | MeasureId; down: boolean }

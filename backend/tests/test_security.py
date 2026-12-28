@@ -123,6 +123,8 @@ PRIVATE = [route for route in routes() if route not in OPEN and route not in BEA
 BODIES = {
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
+    ("PATCH", "/api/briefs/{brief_id}/targets"): {"words": 900},
+    ("PATCH", "/api/v1/briefs/{brief_id}/targets"): {"words": 900},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): {"fact": "a fact", "ticked": True},
@@ -668,6 +670,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("PUT", "/api/v1/briefs/{brief_id}/draft"),
         ("POST", "/api/v1/briefs/{brief_id}/score"),
         ("GET", "/api/v1/briefs/{brief_id}/ai-score"),
+        ("PATCH", "/api/v1/briefs/{brief_id}/targets"),
         ("PUT", "/api/v1/briefs/{brief_id}/done"),
         ("GET", "/api/v1/connections"),
         ("GET", "/api/v1/briefs/{brief_id}/publications"),

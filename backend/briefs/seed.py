@@ -22,6 +22,7 @@ from accounts import access
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
 from engine.serp import LOCATIONS
+from engine.targets import RANGES, problem_with, targets_of
 from publishing import holds as publish_holds
 
 from . import facts, uploads
@@ -230,6 +231,20 @@ def _terms_ok(data: dict) -> bool:
     return len(set(places)) == len(places) and all(0 <= at < size for at in places)
 
 
+def _targets_ok(data: dict) -> bool:
+    """Targets someone set (decision 0097): each must be one the app would take, with the ranking
+    pages' own beside it to go back to."""
+    if "goal" in data["words"] and not data["words"]["goal"]:
+        return False
+    changed = [c for c in data["checks"] if "original" in c]
+    return all(
+        RANGES.get(c["id"]) == c["kind"]
+        and _fits(c, _SPAN)
+        and (c["original"] is None or _fits(c["original"], {"min": _NUMBER, "max": (_NUMBER, _OPTIONAL)}))
+        for c in changed
+    ) and not problem_with(targets_of(data))
+
+
 def _when(done: dict, keyword: str) -> datetime:
     at = done.get("at")
     if at is None:
@@ -277,7 +292,7 @@ def _entry(raw) -> _Entry:
     if not keyword:
         raise SeedError("a brief has no keyword")
     data = raw.get("data")
-    if not isinstance(data, dict) or not _terms_ok(data):
+    if not isinstance(data, dict) or not _terms_ok(data) or not _targets_ok(data):
         raise SeedError(
             f"{keyword}: the brief has no built data, or it is not in the shape the builder writes"
         )

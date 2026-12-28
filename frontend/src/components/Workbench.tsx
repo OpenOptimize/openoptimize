@@ -611,7 +611,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             {canEdit ? header.text : 'View only'}
             {/* On a phone there is room for the save state or the count, and the save state matters more.
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
-            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
+            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.goal ? `${edit ? 'your' : 'the'} ${brief.words.goal.toLocaleString('en-AU')}-word goal` : `${brief.words.min.toLocaleString('en-AU')}+ words`}</span>
           </span>
           {/* A status region of its own: the save state's is read whole whenever it changes, so the
               message there would be said again with every save. */}
