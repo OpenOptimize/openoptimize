@@ -10,9 +10,11 @@ const HEADING = 'Cover these'
 /** A line from another site as it goes into the list: on one line, with no control characters. */
 export const tidy = (text: string) => text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim()
 const same = (text: string) => tidy(text).toLowerCase()
+// A line break in a line reads as a space, where textContent would run the words together.
+const lineOf = (node: PMNode) => same(node.textBetween(0, node.content.size, ' ', ' '))
 
 const isList = (node: PMNode) => node.type.name === 'bulletList' || node.type.name === 'orderedList'
-const isCover = (node: PMNode) => node.type.name === 'heading' && same(node.textContent).replace(/ ?:$/, '') === same(HEADING)
+const isCover = (node: PMNode) => node.type.name === 'heading' && lineOf(node).replace(/ ?:$/, '') === same(HEADING)
 
 type Found = { node: PMNode; pos: number }
 type Section = { heading: Found; list: Found | null; rest: PMNode[] }
@@ -25,13 +27,14 @@ function sections(doc: PMNode): Section[] {
     const $pos = doc.resolve(pos)
     const section: Section = { heading: { node, pos }, list: null, rest: [] }
     let at = pos + node.nodeSize
-    // The list is the first one there, with nothing but the person's own paragraphs before it.
+    // The list is the first one there, past the person's own notes but not past a subheading or a
+    // divider, so what is picked later still goes after what was picked first.
     let listCanFollow = true
     for (let i = $pos.index() + 1; i < $pos.parent.childCount; i++) {
       const next = $pos.parent.child(i)
       if (next.type.name === 'heading' && next.attrs.level <= node.attrs.level) break
       if (listCanFollow && isList(next)) section.list = { node: next, pos: at }
-      if (next.type.name !== 'paragraph') listCanFollow = false
+      if (next.type.name === 'heading' || next.type.name === 'horizontalRule') listCanFollow = false
       section.rest.push(next)
       at += next.nodeSize
     }
@@ -45,8 +48,8 @@ export function covered(doc: PMNode): Set<string> {
   const lines = new Set<string>()
   for (const { rest } of sections(doc)) {
     for (const node of rest) {
-      if (node.isTextblock) lines.add(same(node.textContent))
-      else node.descendants((child) => { if (child.isTextblock) lines.add(same(child.textContent)) })
+      if (node.isTextblock) lines.add(lineOf(node))
+      else node.descendants((child) => { if (child.isTextblock) lines.add(lineOf(child)) })
     }
   }
   lines.delete('')
@@ -83,7 +86,9 @@ export function addToCover(editor: Editor, text: string): Added {
   } else {
     const made = [schema.nodes.heading!.create({ level: 2 }, schema.text(HEADING)), list()]
     const last = doc.lastChild
-    if (isBlank(doc.toJSON())) tr.replaceWith(0, doc.content.size, made)
+    // Blank means empty paragraphs only: a divider or an empty list holds no words but was put there.
+    const blank = isBlank(doc.toJSON()) && doc.content.content.every((node) => node.type.name === 'paragraph')
+    if (blank) tr.replaceWith(0, doc.content.size, made)
     // Above the empty line at the end, where the person would carry on writing.
     else tr.insert(doc.content.size - (last && last.type.name === 'paragraph' && !last.content.size ? last.nodeSize : 0), made)
   }

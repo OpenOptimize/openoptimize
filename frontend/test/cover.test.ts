@@ -54,10 +54,30 @@ describe('addToCover', () => {
     expect(lines(editor)).toEqual(['## Cover these', '- Tools', '## Tone', '- Plain'])
   })
 
-  it('does not take a list further down, past something else, for its own', () => {
-    const editor = make(h('Cover these'), { type: 'blockquote', content: [p('Note')] }, ul('https://example.com/link'))
+  it('keeps the order picked when a note sits between the heading and the list', () => {
+    const editor = make(h('Cover these'), { type: 'blockquote', content: [p('Note')] }, ul('First'))
+    addToCover(editor, 'Second')
+    expect(lines(editor)).toEqual(['## Cover these', 'Note', '- First', '- Second'])
+  })
+
+  it('does not take a list past a subheading or a divider for its own', () => {
+    for (const between of [h('Links', 3), { type: 'horizontalRule' }]) {
+      const editor = make(h('Cover these'), between, ul('Theirs'))
+      addToCover(editor, 'Tools')
+      expect(lines(editor).filter((line) => line !== '### Links')).toEqual(['## Cover these', '- Tools', '- Theirs'])
+    }
+  })
+
+  it('keeps a divider in instructions that hold no words', () => {
+    const editor = make({ type: 'horizontalRule' }, p())
     addToCover(editor, 'Tools')
-    expect(lines(editor)).toEqual(['## Cover these', '- Tools', 'Note', '- https://example.com/link'])
+    expect(editor.state.doc.firstChild!.type.name).toBe('horizontalRule')
+    expect(lines(editor)).toEqual(['## Cover these', '- Tools'])
+  })
+
+  it('knows a line the person broke in two', () => {
+    const editor = make(h('Cover these'), { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [...text('Ladder'), { type: 'hardBreak' }, ...text('safety')] }] }] })
+    expect(addToCover(editor, 'Ladder safety')).toBe('there')
   })
 
   it('does not add the same line twice, however it is spaced or cased', () => {

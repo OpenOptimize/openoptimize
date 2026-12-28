@@ -30,6 +30,9 @@ test('lines go under one heading, save, and undo one at a time', async ({ page }
   await toOutline(page)
   // The instructions view is not open: the lines go in all the same.
   const first = saved(page)
+  // What each save holds, so that the picks and the undo are seen to reach the server.
+  const sent: string[] = []
+  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().endsWith('/writer-brief')) sent.push(JSON.stringify((r.postDataJSON() as { doc: unknown }).doc)) })
   await addButton(page, 'How often should gutters be cleaned?').click()
   await expect(said(page)).toHaveText('Added to the instructions: How often should gutters be cleaned?')
   await expect(thereButton(page, 'How often should gutters be cleaned?')).toBeFocused()
@@ -37,6 +40,8 @@ test('lines go under one heading, save, and undo one at a time', async ({ page }
   const body = (await first).request().postDataJSON() as { doc: unknown; revision: number }
   expect(body.revision).toBe(1)
   expect(JSON.stringify(body.doc)).toContain('Cover these')
+  await expect.poll(() => sent.at(-1)).toContain('Ladder safety')
+  expect(sent.at(-1)).toContain('How often should gutters be cleaned?')
   await thereButton(page, 'Ladder safety').press('Enter')
   await expect(said(page)).toHaveText('Already in the instructions: Ladder safety')
   await page.screenshot({ path: 'test-results/cover-these/outline-1280.png' })
@@ -52,6 +57,8 @@ test('lines go under one heading, save, and undo one at a time', async ({ page }
   await instructions(page).click()
   await page.keyboard.press('ControlOrMeta+Z')
   await expect(instructions(page).getByRole('listitem')).toHaveText(['How often should gutters be cleaned?'])
+  await expect.poll(() => sent.at(-1)).not.toContain('Ladder safety')
+  expect(sent.at(-1)).toContain('How often should gutters be cleaned?')
   await back(page).click()
   await toOutline(page)
   await expect(addButton(page, 'Ladder safety')).toBeEnabled()
@@ -93,6 +100,13 @@ test('someone who cannot change the instructions is not offered it', async ({ pa
   await page.goto(`/s/${VIEW_TOKEN}`)
   await toOutline(page)
   await expect(panel(page).getByText('Ladder safety')).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: /instructions/i })).toHaveCount(0)
+
+  // A link that writes the draft but may not change the instructions.
+  api.linkWrites = true
+  await page.goto(`/s/${VIEW_TOKEN}`)
+  await toOutline(page)
+  await expect(panel(page).getByRole('button', { name: 'Add to the end of the draft: Ladder safety' })).toBeVisible()
   await expect(panel(page).getByRole('button', { name: /instructions/i })).toHaveCount(0)
 
   api.role = 'viewer'

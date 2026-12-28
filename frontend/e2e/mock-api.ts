@@ -243,6 +243,8 @@ export class MockApi {
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
   /** The draft as last saved, with the revision it was saved over; served again on reload. */
+  /** The shared link writes the draft, but never the instructions. */
+  linkWrites = false
   savedDraft: { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody } | null = null
   /** When set, a draft save carrying a slug keeps the draft's old one and says why, as the server does for a slug it won't take. */
   slugRefusal: string | null = null
@@ -471,7 +473,7 @@ export class MockApi {
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: this.linkWrites, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
