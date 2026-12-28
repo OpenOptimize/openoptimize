@@ -526,7 +526,8 @@ def build_brief(job: Job) -> None:
         if current is None:
             return  # deleted while it was built
         # Targets someone set are kept, now beside what the new pages gave (decision 0097).
-        data = set_targets(data, targets_of(current.data))
+        if targets := targets_of(current.data):
+            data = set_targets(data, targets)
         Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
             status=Brief.Status.READY,
             data=data,
