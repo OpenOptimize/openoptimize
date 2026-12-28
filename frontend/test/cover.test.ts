@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Editor, type JSONContent } from '@tiptap/react'
 import { Plugin } from '@tiptap/pm/state'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { addToCover, covered } from '../src/lib/cover'
 import { draftExtensions } from '../src/lib/draft-schema'
 
@@ -9,7 +9,14 @@ const text = (value: string): JSONContent[] => (value ? [{ type: 'text', text: v
 const p = (value = ''): JSONContent => ({ type: 'paragraph', content: text(value) })
 const h = (value: string, level = 2): JSONContent => ({ type: 'heading', attrs: { level }, content: text(value) })
 const ul = (...items: string[]): JSONContent => ({ type: 'bulletList', content: items.map((i) => ({ type: 'listItem', content: [p(i)] })) })
-const make = (...content: JSONContent[]) => new Editor({ extensions: draftExtensions(), content: { type: 'doc', content: content.length ? content : [p()] } })
+// Destroyed after each test: an editor left running reads the page after the test's page has gone.
+const editors: Editor[] = []
+afterEach(() => editors.splice(0).forEach((editor) => editor.destroy()))
+const make = (...content: JSONContent[]) => {
+  const editor = new Editor({ extensions: draftExtensions(), content: { type: 'doc', content: content.length ? content : [p()] } })
+  editors.push(editor)
+  return editor
+}
 
 /** The document as one line per block, list items marked, trailing empty lines left off. */
 function lines(editor: Editor): string[] {
