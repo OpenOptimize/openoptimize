@@ -186,4 +186,16 @@ Use the **+** beside a line to add it to the end of your draft as a
 subheading. Nothing in the outline is scored. It is there to help you plan.
 A brief built before headings were kept asks you to rebuild it from **Pages**.
 
+## Copy or download the brief
+
+In the **More** menu (the three dots), **Copy brief** puts the brief on your
+clipboard as Markdown, and **Download brief (.md)** saves it as a file. Use it
+to put the brief in a ticket, an email or another tool. Anyone who can see the
+brief can do this, with a share link too.
+
+It has the keyword and market, your instructions, the target keywords, the
+terms and their ranges, the length and structure targets, the questions from the
+search and what AI answers say. Terms you left out and facts you marked
+**Ignore** are not in it. It does not include the draft or any score.
+
 Next: [Find and manage briefs](manage-briefs.md).

@@ -35,8 +35,9 @@ export type WriterBriefPanel = {
 }
 
 /**
- * Instructions for the writer, a view in the brief panel. Never scored and never exported: it is a
- * separate document, so nothing has to be stripped from the draft on the way out.
+ * Instructions for the writer, a view in the brief panel. Never scored and never part of a draft
+ * export: it is a separate document, so nothing has to be stripped from the draft on the way out.
+ * Only the brief's own export carries it (decision 0103).
  */
 export function WriterBriefView({ editor, canEdit }: { editor: TEditor; canEdit: boolean }) {
   return (

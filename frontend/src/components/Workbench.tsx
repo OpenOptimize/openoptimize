@@ -22,6 +22,8 @@ import { useSignedIn } from '@/lib/session'
 import { isBlank, keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { carryRead, readRevision } from '@/lib/brief-read'
 import { useScore } from '@/score/useScore'
+import { briefFileName, briefMarkdown } from '@/lib/brief-markdown'
+import { BriefExportContext, BriefMore, type MakeBrief } from './BriefExport'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
@@ -154,7 +156,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
   edit?: TermsControl
-  /** Instructions for the writer, shown beside the draft. Never scored, never exported. */
+  /** Instructions for the writer, shown beside the draft. Never scored, never part of a draft export. */
   writerBrief?: WriterBriefControl
   /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
   chooseFacts?: ChooseFacts
@@ -286,6 +288,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       setExported('failed')
       window.setTimeout(() => setExported(null), 2500)
     }
+  }
+  // The brief as a document, with the instructions as they are on screen, unsaved words included.
+  const makeBrief: MakeBrief = async () => {
+    // An image put back in the instructions waits for the save that gives it an address, as in a draft export.
+    if (writer && unknownImages(writer.getJSON(), addresses).length) await writerSave.settle()
+    return { name: briefFileName(brief.keyword), markdown: briefMarkdown({ brief, instructions: writer?.getJSON(), ignored: ignoredFacts.ignored, outside: addressesNow.current.outside }) }
   }
   // Why the server did not keep the slug it was sent, while the rest was saved: shown under the slug field.
   const [slugNote, setSlugNote] = useState<string | null>(null)
@@ -725,7 +733,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             ) : <span className="font-semibold">Brief</span>}
             {side === 'brief' && <span className="ml-1 rounded-full border px-1.5 text-[11.5px] leading-5 whitespace-nowrap text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
-            {actions}
+            <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
             ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>

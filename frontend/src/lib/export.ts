@@ -13,9 +13,9 @@ export function safeLink(href: string): boolean {
   return !scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme[1].toLowerCase())
 }
 
-const escapeText = (text: string) => text.replace(/([\\`*_[\]])/g, '\\$1')
+export const escapeText = (text: string) => text.replace(/([\\`*_[\]])/g, '\\$1')
 // A line that starts like a heading, quote, list or rule would turn into one; escape the first character.
-const escapeLineStart = (line: string) =>
+export const escapeLineStart = (line: string) =>
   line
     .replace(/^(\s*)(\d+)([.)]\s)/, '$1$2\\$3')
     .replace(/^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}\s*$)/, '$1\\$2')
@@ -198,7 +198,7 @@ export function download(name: string, data: string | Blob, type: string): void 
 
 /**
  * Everything the export menu hands out, read from the draft's editor and nothing else. The
- * writer's brief lives in its own editor beside the draft, so it cannot end up in an export.
+ * writer's brief lives in its own editor beside the draft, so it cannot end up in one of the draft's exports.
  */
 export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, to: Outside, head: Page = { title: '', description: '' }) {
   const json = editor.getJSON()
