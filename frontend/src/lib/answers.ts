@@ -6,8 +6,11 @@ import { engineName, engineOf } from './facts'
 
 export type Cited = { url: string; title: string }
 export type Answer = { id: string; engine: string; /** Which of the engine's answers it is, when it gave more than one. */ n: number | null; text: string; asked: string | null; cited: Cited[] }
-/** One answer behind a fact: the sentences it said it in, when the brief kept them. */
-export type Said = Answer & { quotes: string[] }
+/** What an answer said. Only words the answer holds are `exact`; the rest were put together from it, and must not be shown as its words. */
+export type Quote = { text: string; exact: boolean; /** The headings the words were under, where they need them to make sense. */ under: string[] }
+/** One answer behind a fact, with what it said when the brief kept that. */
+export type Said = Answer & { quote: Quote | null }
+export type SaidFact = { fact: string; said: Said[] }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const records = (v: unknown) => (Array.isArray(v) ? v : []).filter(isRecord)
@@ -43,20 +46,27 @@ export function answersOf(brief: Brief): Answer[] {
 }
 
 /** The answers that said any of these facts, in the brief's order. Empty for a brief that did not keep them. */
-export function saidBy(brief: Brief, facts: string[]): Said[] {
-  const mine = records(aiOf(brief).facts).filter((f) => facts.includes(text(f.text)))
-  return answersOf(brief).flatMap((answer) => {
-    const from = mine.filter((f) => Array.isArray(f.samples) && f.samples.includes(answer.id))
-    if (from.length === 0) return []
-    const quotes = from.flatMap((f) => (isRecord(f.quotes) && Object.hasOwn(f.quotes, answer.id) ? [text(f.quotes[answer.id])] : [])).filter(Boolean)
-    return [{ ...answer, quotes: [...new Set(quotes)] }]
+function quoteOf(v: unknown): Quote | null {
+  if (!isRecord(v) || !text(v.text)) return null
+  return { text: text(v.text), exact: v.exact === true, under: (Array.isArray(v.under) ? v.under : []).map(text).filter(Boolean) }
+}
+
+/** Each fact with its own answers: a point can group facts that differ, so an answer to one may not say another. */
+export function saidBy(brief: Brief, facts: string[]): SaidFact[] {
+  const all = answersOf(brief)
+  return facts.flatMap((fact) => {
+    const from = records(aiOf(brief).facts).find((f) => text(f.text) === fact)
+    const ids: unknown[] = Array.isArray(from?.samples) ? from.samples : []
+    const quotes = isRecord(from?.quotes) ? from.quotes : {}
+    const said = all.filter((a) => ids.includes(a.id)).map((a) => ({ ...a, quote: Object.hasOwn(quotes, a.id) ? quoteOf(quotes[a.id]) : null }))
+    return said.length > 0 ? [{ fact, said }] : []
   })
 }
 
 export type Asking = { engine: string; /** Null where the brief cannot say: the AI Overview comes with the search. */ asked: number | null; answered: number }
 export type HowFound = { engines: Asking[]; answers: number; /** The first and last day an answer was given, where the brief kept it. */ from: string | null; to: string | null }
 
-/** What the build asked and what came back. A request that failed was still asked. */
+/** What the build asked and what came back. A request that failed or had no answer was still asked, and one listed twice (answered, but not saved) was asked once. */
 export function howFound(brief: Brief): HowFound {
   const answers = answersOf(brief)
   const engines = new Map<string, Asking>()
@@ -70,9 +80,10 @@ export function howFound(brief: Brief): HowFound {
     if (r.asked !== null) r.asked += 1
     r.answered += 1
   }
-  for (const f of records(aiOf(brief).failed)) {
-    const id = text(f.id)
-    if (!id) continue
+  const { failed, unanswered } = aiOf(brief)
+  const silent = new Set([...records(failed).map((f) => text(f.id)), ...(Array.isArray(unanswered) ? unanswered : []).map(text)])
+  for (const id of silent) {
+    if (!id || answers.some((a) => a.id === id)) continue
     const r = row(engineName(engineOf(id)), id === 'ai_overview')
     if (r.asked !== null) r.asked += 1
   }
@@ -83,12 +94,16 @@ export function howFound(brief: Brief): HowFound {
 // What sites and engines add to an address to follow a visit. None of it picks the page.
 const TRACKING = /^(utm_.+|gclid|gbraid|wbraid|gad_source|gad_campaignid|gclsrc|dclid|srsltid|fbclid|msclkid|yclid|ttclid|twclid|igshid|mc_cid|mc_eid|_hsenc|_hsmi|_ga|_gl)$/i
 
+const nameOf = (parameter: string) => parameter.split('=')[0]!
+
 /** An address less what does not change the page: http or https, `www`, a trailing slash, a fragment and tracking. Null when it is no web page. */
 export function pageKey(url: string): string | null {
   const at = webAddress(url)
   if (at === null) return null
   // Read as text: writing the parameters back would change how the others are spelt.
-  const kept = at.search.slice(1).split('&').filter((p) => p && !TRACKING.test(p.split('=')[0]!)).sort()
+  const kept = at.search.slice(1).split('&').filter((p) => p && !TRACKING.test(nameOf(p)))
+    // By name alone: the order of one name given twice can pick the page.
+    .sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0))
   return `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${kept.length ? `?${kept.join('&')}` : ''}`
 }
 

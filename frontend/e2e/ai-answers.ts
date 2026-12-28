@@ -19,10 +19,10 @@ export const ANSWERS = [
   { id: 'perplexity-1' },
 ]
 
-/** What each answer behind fact 5 said. The other facts have none, as in a brief built before they were kept. */
+/** What each answer behind fact 5 said, one of them put together from a heading and its bullet. The other facts have none, as in a brief built before they were kept. */
 export const QUOTES = {
-  'chat_gpt-1': 'Scoop the leaves out by hand.',
-  'chat_gpt-3': 'Use a small trowel to scoop out leaves.',
-  'gemini-1': '<b>Scoop</b> leaves out with a trowel.',
-  ai_mode: 'Scoop the leaves out of the gutters by hand or with a small trowel.',
+  'chat_gpt-1': { text: 'Scoop the leaves out by hand.', exact: true, under: ['Cleaning gutters'] },
+  'chat_gpt-3': { text: 'Use a small trowel to scoop out leaves.', exact: true },
+  'gemini-1': { text: '<b>Scoop</b> leaves out with a trowel.', exact: true },
+  ai_mode: { text: 'Leaves, tool: by hand or with a small trowel.', exact: false },
 }
