@@ -5,6 +5,7 @@ import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
+import { SiteIcons } from '@/components/SiteIcon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
@@ -131,7 +132,7 @@ export function BriefEditor() {
 
   if (brief.status === 'choosing') {
     if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
-    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
+    return <SiteIcons from={`/briefs/${brief.id}/site-icons`}><ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} /></SiteIcons>
   }
 
   if (brief.status !== 'ready' || !brief.data) {
@@ -154,8 +155,7 @@ export function BriefEditor() {
   )
 
   return (
-    <Workbench
-      key={brief.id}
+    <SiteIcons key={brief.id} from={`/briefs/${brief.id}/site-icons`}><Workbench
       keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
@@ -186,6 +186,6 @@ export function BriefEditor() {
         <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
       </> : undefined}
-    />
+    /></SiteIcons>
   )
 }

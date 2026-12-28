@@ -47,6 +47,9 @@ CHECK_KINDS = ("check_draft",)
 # Sends to a website. Threads of their own: a slow site can hold one for minutes, and neither an
 # import nor a brief build should wait for that.
 SEND_KINDS = ("publish",)
+# Looking up the icons of websites. A thread of its own: a brief that has just opened shows them within
+# seconds, and a slow answer holds up nothing else.
+ICON_KINDS = ("site_icons",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
@@ -118,7 +121,9 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     now = timezone.now()
     stale = Job.objects.filter(
         Q(locked__lt=now - STALE_AFTER)
-        | Q(kind__in=QUICK_KINDS + CHECK_KINDS + SEND_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
+        | Q(
+            kind__in=QUICK_KINDS + CHECK_KINDS + SEND_KINDS + ICON_KINDS, locked__lt=now - IMPORT_STALE_AFTER
+        ),
         status=Job.Status.RUNNING,
     )
     if kinds is not None:

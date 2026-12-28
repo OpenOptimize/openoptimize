@@ -237,6 +237,10 @@ def _limit(name: str, default: int) -> int:
     return max(0, int(os.environ.get(name) or default))
 
 
+# Whether to ask Google for the icons of websites a brief lists (docs/decisions/0098). Off, each
+# shows two letters of its name instead.
+SITE_ICONS = _flag("OPENOPTIMIZE_SITE_ICONS", True)
+
 # Requests one share link may make in each window. 0 turns a limit off. See
 # docs/decisions/0031.
 SHARED_LIMIT_WINDOW_SECONDS = 60

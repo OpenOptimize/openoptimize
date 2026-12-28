@@ -41,6 +41,7 @@ from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
+from sites import icons as site_icons
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -1783,6 +1784,18 @@ def _linked_brief(link: ShareLink) -> Brief:
         raise HttpError(404, "This link is no longer active")
     brief.workspace = link.workspace
     return brief
+
+
+@private.get("/briefs/{brief_id}/site-icons", response=sites_api.IconsOut)
+def brief_site_icons(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id)
+    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief))
+
+
+@shared.get("/{token}/site-icons", response=sites_api.IconsOut)
+def shared_site_icons(request: HttpRequest, token: str):
+    brief = _linked_brief(_link(request, token, "read"))
+    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief))
 
 
 @shared.get("/{token}", response=SharedOut)

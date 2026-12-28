@@ -1,0 +1,60 @@
+import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
+import { DESKTOPS, expect, expectNoPageOverflow, test, wheelUntilVisible } from './fixtures.ts'
+import type { Page } from '@playwright/test'
+
+const SITE = (n: number) => `site${n}.example`
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Brief' })
+
+async function openPages(page: Page) {
+  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+  const row = panel(page).getByRole('button', { name: /^Pages/ })
+  await wheelUntilVisible(page, panel(page).locator('.brief-panel'), row)
+  await row.click()
+}
+
+for (const size of [{ width: 375, height: 700 }, ...DESKTOPS]) {
+  test(`ranking pages show icons, and letters where there is none, at ${size.width} × ${size.height}`, async ({ page, api }) => {
+    api.icons = [SITE(1)]
+    // Still being looked up when the brief opens.
+    api.iconsLater = 1
+    await page.setViewportSize(size)
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await openPages(page)
+    const rows = panel(page).getByRole('listitem')
+    const link = rows.first().getByRole('link')
+    await expect(link).toBeVisible()
+    const before = await link.boundingBox()
+
+    const icon = rows.first().locator('img')
+    await expect(icon).toBeVisible()
+    expect(await icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    // The name has not moved to make room for it.
+    expect((await link.boundingBox())!.x).toBe(before!.x)
+    await expect(rows.nth(1).locator('img')).toHaveCount(0)
+    await expect(rows.nth(1).locator('span[aria-hidden]').filter({ hasText: /^[A-Z0-9]{2}$/ })).toBeVisible()
+    // Screen readers hear the name alone.
+    await expect(link).toHaveAccessibleName(SITE(1))
+    await expectNoPageOverflow(page)
+  })
+}
+
+test('an icon that will not load leaves the letters', async ({ page, api }) => {
+  api.icons = [SITE(1)]
+  await page.route('**/api/site-icons/*', (route) => route.fulfill({ status: 404, json: { detail: 'Icon not found' } }))
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await openPages(page)
+  const first = panel(page).getByRole('listitem').first()
+  await expect(first.locator('span[aria-hidden]').filter({ hasText: /^[A-Z0-9]{2}$/ })).toBeVisible()
+  await expect(first.locator('img')).toHaveCount(0)
+})
+
+test('a shared brief asks for icons through its link, and no page asks anyone else', async ({ page, api }) => {
+  api.icons = [SITE(1)]
+  const asked: string[] = []
+  page.on('request', (r) => { if (/icon/i.test(r.url()) && !r.url().includes('/src/')) asked.push(new URL(r.url()).pathname) })
+  await page.goto(`/s/${VIEW_TOKEN}`)
+  await panel(page).locator('[data-opens="score"]').click()
+  await expect(panel(page).getByRole('listitem').filter({ hasText: SITE(1) }).locator('img')).toBeVisible()
+  expect(asked).toContain(`/api/shared/${VIEW_TOKEN}/site-icons`)
+  expect(asked.filter((p) => !p.startsWith('/api/shared/') && !p.startsWith('/api/site-icons/'))).toEqual([])
+})

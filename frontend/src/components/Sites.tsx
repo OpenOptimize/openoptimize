@@ -15,6 +15,7 @@ import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, Si
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
+import { SiteIcon, SiteIcons } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -350,7 +351,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 font-medium wrap-anywhere">{site.name}</span>
+          <span className="min-w-0 font-medium wrap-anywhere"><SiteIcon site={site.home} className="mr-2" /><span>{site.name}</span></span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
         <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>
@@ -528,11 +529,11 @@ export function Sites() {
             No sites yet.{manage ? ' Add one to say which website briefs are written for.' : ''}
           </div>
         ) : (
-          <div className="box mt-4 divide-y">
+          <SiteIcons from="/site-icons" sites={sites.map((s) => s.home).join(' ')}><div className="box mt-4 divide-y">
             {sites.map((site) => (
               <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
-          </div>
+          </div></SiteIcons>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />

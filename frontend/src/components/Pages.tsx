@@ -6,6 +6,7 @@ import { outdated } from '@/lib/keywords'
 import { useSignedIn } from '@/lib/session'
 import { CitedBy } from './FactSources'
 import { Notice } from './Head'
+import { SiteIcon } from './SiteIcon'
 
 const MIN = 3
 // A result whose address the search could not give cannot be read at all.
@@ -69,6 +70,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
                   <label className={`flex items-center gap-3 px-3 py-2 ${can ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
                     <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(c.url)} disabled={!can} onChange={() => flip(c.url)} />
                     <span className="w-4 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{c.rank}</span>
+                    <SiteIcon site={c.url} />
                     <span className="min-w-0 flex-1">
                       <a className="block truncate font-medium hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title} onClick={(e) => e.stopPropagation()}>{c.domain}</a>
                       <span className="block truncate text-[12.5px] text-muted-foreground">

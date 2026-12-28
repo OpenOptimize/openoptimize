@@ -77,7 +77,8 @@
 .ev-stats dd[data-status='ok'] { color: var(--good); }
 .ev-stats dd[data-status='over'] { color: var(--over); }
 .ev-list { margin-top: 12px; display: grid; gap: var(--ev-row-gap, 5px); }
-.ev-list li { display: grid; grid-template-columns: 1.4em minmax(0, 9.5em) 1fr 2em; align-items: center; gap: 8px; }
+/* The name has room for the site icon before it (24px), so the icon never shortens it. */
+.ev-list li { display: grid; grid-template-columns: 1.4em minmax(0, calc(9.5em + 24px)) 1fr 2em; align-items: center; gap: 8px; }
 .ev-list li[data-zero='true'] { color: var(--muted-foreground); }
 .ev-rank { font-family: var(--num-font, var(--font-code)); font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .ev-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

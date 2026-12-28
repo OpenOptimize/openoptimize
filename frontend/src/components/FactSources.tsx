@@ -5,6 +5,7 @@ import { ChevronDown, ExternalLink } from 'lucide-react'
 import { citedBy, howFound, plainAnswer, shownAddress, type Asking, type Said } from '@/lib/answers'
 import { shortDate } from '@/lib/format'
 import { countryName } from '@/lib/keywords'
+import { SiteIcon } from './SiteIcon'
 
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -56,7 +57,7 @@ export function FactAnswers({ id, said }: { id: string; said: Said[] }) {
                 {a.cited.map((c) => (
                   <li key={c.url}>
                     <a className="block" href={c.url} target="_blank" rel="noreferrer noopener">
-                      <span className="underline underline-offset-2">{c.title || shownAddress(c.url)}</span><ExternalLink className="ml-1 inline size-3 align-[-1px]" aria-hidden />
+                      <SiteIcon site={c.url} className="mr-1.5" /><span className="underline underline-offset-2">{c.title || shownAddress(c.url)}</span><ExternalLink className="ml-1 inline size-3 align-[-1px]" aria-hidden />
                       {c.title && <span className="block text-[12px] text-muted-foreground">{shownAddress(c.url)}</span>}
                     </a>
                   </li>

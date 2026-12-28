@@ -7,9 +7,12 @@ class SitesConfig(AppConfig):
     def ready(self) -> None:
         from briefs import jobs
 
-        from . import finding, indexing
+        from . import finding, icons, indexing
 
         jobs.HANDLERS[finding.JOB_KIND] = finding.run
         jobs.FAILURE_HANDLERS[finding.JOB_KIND] = finding.failed
         jobs.HANDLERS[indexing.JOB_KIND] = indexing.run
         jobs.FAILURE_HANDLERS[indexing.JOB_KIND] = indexing.failed
+        jobs.HANDLERS[icons.JOB_KIND] = icons.run
+        if icons.forget not in jobs.HOUSEKEEPING:
+            jobs.HOUSEKEEPING.append(icons.forget)
