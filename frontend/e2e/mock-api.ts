@@ -232,6 +232,8 @@ export class MockApi {
   termsDelay = 0
   /** Set to have the server refuse a change to the brief's own targets, with this message. */
   targetsRefused = ''
+  /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
+  targetsDelays: number[] = []
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -459,7 +461,10 @@ export class MockApi {
       const change = request.postDataJSON() as Record<string, number | { min: number; max: number } | null>
       const shape = this.shapeBrief
       this.shapeBrief = (b) => withTargets(shape(b), change)
-      return json(fullBrief(this, this.shapeBrief))
+      const answer = fullBrief(this, this.shapeBrief)
+      const delay = this.targetsDelays.shift()
+      if (delay) await new Promise((r) => setTimeout(r, delay))
+      return json(answer)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }

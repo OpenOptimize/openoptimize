@@ -24,7 +24,7 @@ from ninja import NinjaAPI, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from ninja.utils import check_csrf
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from accounts import access, throttle
 from accounts import api as people_api
@@ -273,15 +273,16 @@ class TermsIn(Schema):
     added: list[str]
 
 
+# Strict, so true and false are refused and not read as 1 and 0.
 class RangeIn(Schema):
-    min: int
-    max: int
+    min: StrictInt
+    max: StrictInt
 
 
 class TargetsIn(Schema):
     """Your own targets. One left out stays as it is. Null puts the ranking pages' own back."""
 
-    words: int | None = Field(
+    words: StrictInt | None = Field(
         default=None, description="A word goal. A guide only: it never moves the score."
     )
     subheadings: RangeIn | None = None

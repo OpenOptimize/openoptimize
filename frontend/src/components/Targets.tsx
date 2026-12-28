@@ -27,6 +27,8 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
   const returning = useRef(false)
   const error = useId()
   const goal = id === 'words'
+  // The button's name starts with the words on it, so it answers to them by voice.
+  const opens = isSet ? 'Change' : 'Set your own'
 
   useEffect(() => {
     if (editing) first.current?.select()
@@ -95,7 +97,7 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
-          <button ref={opener} type="button" className="font-medium underline underline-offset-2 hover:text-foreground" aria-label={`Set your ${LABELS[id]}`} disabled={busy} onClick={open}>{isSet ? 'Change' : 'Set your own'}</button>
+          <button ref={opener} type="button" className="font-medium underline underline-offset-2 hover:text-foreground" aria-label={`${opens} ${LABELS[id]}`} disabled={busy} onClick={open}>{opens}</button>
           {isSet && <button type="button" className="text-left text-muted-foreground underline underline-offset-2 hover:text-foreground" disabled={busy} onClick={() => void send({ [id]: null })}>Use the ranking pages’ range</button>}
         </div>
       )}

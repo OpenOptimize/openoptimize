@@ -21,7 +21,7 @@ describe('ScoreEvidence weights line', () => {
     const html = renderToStaticMarkup(<ScoreEvidence brief={brief} result={score(brief, draft)} target={70} />)
     expect(html).not.toContain('This brief weights')
     expect(html).not.toMatch(/custom/i)
-    expect(html).not.toContain('Set for this brief')
+    expect(html).not.toMatch(/Set for this brief|do not compare/)
   })
 
   it('marks a range someone set, with what the ranking pages gave', () => {
@@ -34,5 +34,6 @@ describe('ScoreEvidence weights line', () => {
     expect(html).toContain('Set for this brief. Ranking pages: 18 to 41')
     expect(html).toContain('Set for this brief. The ranking pages gave no range')
     expect(html).toContain('Word goal set for this brief: 900.')
+    expect(html).toContain('they do not compare')
   })
 })

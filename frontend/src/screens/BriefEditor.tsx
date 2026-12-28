@@ -106,6 +106,15 @@ export function BriefEditor() {
   here.current = id
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
 
+  // Changes to the brief's terms and targets go one at a time. Each answer is the whole brief, so
+  // one that arrived late would undo a newer change on screen.
+  const lastChange = useRef<Promise<unknown>>(Promise.resolve())
+  const inTurn = useCallback((change: () => Promise<void>) => {
+    const next = lastChange.current.then(change, change)
+    lastChange.current = next
+    return next
+  }, [])
+
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
   const ignoreFacts = useCallback((facts: string[], ignored: boolean) => api.put<{ facts_ignored: string[] }>(`/briefs/${id}/draft/facts/ignored`, { facts, ignored }), [id])
@@ -175,12 +184,12 @@ export function BriefEditor() {
       pages={changes ? { error: brief.error, rebuild } : undefined}
       edit={changes ? {
         added: brief.terms_added,
-        set: async (off, added) => {
+        set: (off, added) => inTurn(async () => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
           if (next.status !== 'ready') setWaiting(true)
-        },
-        setTargets: async (change) => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change)),
+        }),
+        setTargets: (change) => inTurn(async () => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change))),
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>

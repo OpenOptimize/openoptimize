@@ -15,6 +15,8 @@ from engine import scorer
 from engine.targets import problem_with, set_targets, targets_of, targets_out
 from publicapi.models import ApiToken
 
+from .pages import URLS
+from .pages import pages as all_pages
 from .test_api import DOC, make_ready_brief, offline_builder, send  # noqa: F401  (a fixture)
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("offline_builder")]
@@ -65,6 +67,11 @@ def test_a_check_the_pages_gave_nothing_for_is_added_in_its_place_and_taken_out_
     assert set_targets(brief, {}) == built
 
 
+def test_no_targets_leaves_a_brief_alone_whatever_it_holds():
+    assert set_targets({"terms": []}, {}) == {"terms": []}
+    assert set_targets({"terms": []}, {"words": None, "images": None}) == {"terms": []}
+
+
 def test_a_brief_from_before_ranges_keeps_its_least_number():
     old = {"id": "subheadings", "kind": "min_subheadings", "min": 5}
     built = _brief({"id": "title", "kind": "keyword_in_title", "weight": 3}, {**INTRO}, old)
@@ -102,6 +109,14 @@ def test_a_target_that_makes_no_sense_is_refused(owner, bad):
     before = Brief.objects.get(id=brief_id).data
     out = send(owner, "patch", f"/api/briefs/{brief_id}/targets", bad)
     assert out.status_code == 400 and out.json()["detail"] == problem_with(bad)
+    assert Brief.objects.get(id=brief_id).data == before
+
+
+def test_true_and_false_are_not_counts(owner):
+    brief_id = make_ready_brief(owner)
+    before = Brief.objects.get(id=brief_id).data
+    for bad in ({"images": {"min": False, "max": True}}, {"words": True}):
+        assert send(owner, "patch", f"/api/briefs/{brief_id}/targets", bad).status_code == 422
     assert Brief.objects.get(id=brief_id).data == before
 
 
@@ -157,13 +172,23 @@ def test_targets_survive_a_rebuild_with_the_new_originals(owner, monkeypatch):
         call_command("runworker", "--once")
         return owner.get(f"/api/briefs/{brief_id}").json()
 
+    # The pages have grown since, so what they give now is not what they gave before.
+    longer = dict(zip(URLS, all_pages(), strict=True))
+    for page in longer.values():
+        page.blocks += 3 * [{"type": "h2", "text": "Keep it going"}, {"type": "p", "text": "Feed it again."}]
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: longer[html])
+    fresh = build_mod.build("sourdough starter", "AU", "en", "desktop", lambda *_: None)
+    for old, new in zip(before["data"]["checks"], fresh["checks"], strict=True):
+        assert (old == new) == (old["id"] not in ("subheadings", "paragraphs")), old["id"]
+    assert fresh["words"] != before["data"]["words"]
+
     after = rebuild()
     assert after["status"] == "ready" and not after["error"]
     assert targets_of(after["data"]) == mine
-    assert after["data"]["competitors"] == before["data"]["competitors"]
+    assert after["data"]["competitors"] == fresh["competitors"]
     assert after["draft"]["score"] == scorer.score_doc(after["data"], DOC, "", "")["score"]
     plain = set_targets(copy.deepcopy(after["data"]), {})
-    assert plain["checks"] == before["data"]["checks"] and plain["words"] == before["data"]["words"]
+    assert plain["checks"] == fresh["checks"] and plain["words"] == fresh["words"]
 
     def broken(*args, **kwargs):
         raise build_mod.BuildError("The pages could not be read.")

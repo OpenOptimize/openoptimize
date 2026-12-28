@@ -31,7 +31,7 @@ for (const width of [375, 1280]) {
     await open(page, width, /^Compare: /)
     const paragraphs = row(page, 'paragraphs')
     await expect(paragraphs).toContainText(/18 to 41.*Below/)
-    await paragraphs.getByRole('button', { name: 'Set your paragraphs range' }).press('Enter')
+    await paragraphs.getByRole('button', { name: 'Set your own paragraphs range' }).press('Enter')
     await expect(paragraphs.getByLabel('From')).toBeFocused()
     await expect(paragraphs.getByLabel('From')).toHaveValue('18')
     await expectControlsUnclipped(panel(page))
@@ -40,7 +40,7 @@ for (const width of [375, 1280]) {
     // Escape leaves the form and nothing else.
     await page.keyboard.press('Escape')
     await expect(paragraphs.getByLabel('From')).toHaveCount(0)
-    await expect(paragraphs.getByRole('button', { name: 'Set your paragraphs range' })).toBeFocused()
+    await expect(paragraphs.getByRole('button', { name: 'Set your own paragraphs range' })).toBeFocused()
 
     await page.keyboard.press('Enter')
     await page.keyboard.type('9')
@@ -51,14 +51,14 @@ for (const width of [375, 1280]) {
     await paragraphs.getByLabel('From').fill('1')
     await page.keyboard.press('Enter')
     await expect(paragraphs).toContainText(/1 to 3.*In range.*Set by you\. Ranking pages: 18 to 41/)
-    await expect(paragraphs.getByRole('button', { name: 'Set your paragraphs range' })).toBeFocused()
+    await expect(paragraphs.getByRole('button', { name: 'Change paragraphs range' })).toBeFocused()
     await expectControlsUnclipped(panel(page))
     await expectNoPageOverflow(page)
 
     await paragraphs.getByRole('button', { name: 'Use the ranking pages’ range' }).press('Enter')
     await expect(paragraphs).toContainText(/18 to 41.*Below/)
     await expect(paragraphs).not.toContainText('Set by you')
-    await expect(paragraphs.getByRole('button', { name: 'Set your paragraphs range' })).toBeFocused()
+    await expect(paragraphs.getByRole('button', { name: 'Set your own paragraphs range' })).toBeFocused()
   })
 }
 
@@ -66,14 +66,14 @@ test('a word goal shows by the word count, and images can be asked for when the 
   api.shapeBrief = ranged
   await open(page, 1280, /^Compare: /)
   await expect(page.getByText(/ words$/).first()).toContainText('of 900+ words')
-  await row(page, 'words').getByRole('button', { name: 'Set your word goal' }).click()
+  await row(page, 'words').getByRole('button', { name: 'Set your own word goal' }).click()
   await page.keyboard.type('1200')
   await page.keyboard.press('Enter')
   await expect(row(page, 'words')).toContainText(/1,200 or more.*Set by you\. Ranking pages: 900 to 3,000/)
   await expect(page.getByText('of your 1,200-word goal')).toBeVisible()
 
   await expect(row(page, 'images')).toContainText(/Guide.*No range from the pages/)
-  await row(page, 'images').getByRole('button', { name: 'Set your images range' }).click()
+  await row(page, 'images').getByRole('button', { name: 'Set your own images range' }).click()
   await row(page, 'images').getByLabel('From').fill('1')
   await row(page, 'images').getByLabel('to').fill('4')
   await row(page, 'images').getByRole('button', { name: 'Save' }).click()
@@ -84,11 +84,27 @@ test('a word goal shows by the word count, and images can be asked for when the 
   await expect(panel(page)).toContainText(/Images: 1 to 4 \(this draft has 0\)Set by you\. The ranking pages gave no range/)
 })
 
+test('two targets set at once both stay, whichever answer comes last', async ({ page, api }) => {
+  api.shapeBrief = ranged
+  api.targetsDelays = [600]
+  await open(page, 1280, /^Compare: /)
+  await row(page, 'words').getByRole('button', { name: 'Set your own word goal' }).click()
+  await page.keyboard.type('1200')
+  await page.keyboard.press('Enter')
+  await row(page, 'paragraphs').getByRole('button', { name: 'Set your own paragraphs range' }).click()
+  await row(page, 'paragraphs').getByLabel('From').fill('1')
+  await row(page, 'paragraphs').getByLabel('to').fill('3')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'words')).toContainText('Set by you')
+  await expect(row(page, 'words').getByRole('button', { name: 'Change word goal' })).toBeEnabled()
+  await expect(row(page, 'paragraphs')).toContainText(/1 to 3.*Set by you/)
+})
+
 test('a refusal is said beside the form, which stays open', async ({ page, api }) => {
   api.shapeBrief = ranged
   api.targetsRefused = 'This brief is not ready for its targets to be changed'
   await open(page, 1280, /^Compare: /)
-  await row(page, 'words').getByRole('button', { name: 'Set your word goal' }).click()
+  await row(page, 'words').getByRole('button', { name: 'Set your own word goal' }).click()
   await page.keyboard.press('Enter')
   await expect(row(page, 'words').getByRole('alert')).toHaveText(api.targetsRefused)
   await expect(row(page, 'words').getByRole('textbox', { name: 'Goal' })).toBeVisible()
@@ -102,5 +118,5 @@ test('a shared link shows a changed target and cannot change it', async ({ page,
   await open(page, 1280, /^Compare: /, `/s/${VIEW_TOKEN}`)
   await expect(row(page, 'paragraphs')).toContainText('Set for this brief. Ranking pages: 18 to 41')
   await expect(page.getByText('of the 1,200-word goal')).toBeVisible()
-  await expect(panel(page).getByRole('button', { name: /Set your|Use the ranking/ })).toHaveCount(0)
+  await expect(panel(page).getByRole('button', { name: /Set your own|Change|Use the ranking/ })).toHaveCount(0)
 })

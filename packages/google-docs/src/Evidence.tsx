@@ -226,6 +226,11 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
             </li>
           ))}
         </ol>
+        {brief.checks.some((c) => 'original' in c && c.original !== undefined) && (
+          <div className="ev-part-note">
+            Against their own ranges, so they do not compare with a score against a range set for this brief.
+          </div>
+        )}
       </div>
       <p className="ev-note">
         Built from {read.length} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device},

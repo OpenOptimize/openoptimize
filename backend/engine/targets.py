@@ -50,6 +50,8 @@ def set_targets(brief: dict, targets: dict) -> dict:
 
     `targets` may hold `words`, a number, and a `{"min", "max"}` for each of `RANGES`.
     """
+    if not any(targets.values()) and not targets_of(brief):
+        return brief
     brief["words"].pop("goal", None)
     if targets.get("words"):
         brief["words"]["goal"] = targets["words"]
