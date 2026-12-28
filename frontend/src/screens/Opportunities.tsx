@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
@@ -13,7 +13,7 @@ import { Score } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
-import { useNarrow } from '@/lib/page'
+import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, plural, shortAddress, shown } from '@/lib/sites'
 import type { Opportunity, OpportunityList, People, Site } from '@/lib/types'
@@ -32,7 +32,7 @@ export function Opportunities() {
 }
 
 function Best({ site }: { site: Site }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
@@ -44,14 +44,6 @@ function Best({ site }: { site: Site }) {
   const [problem, setProblem] = useState('')
   const people = useLoad(() => api.get<People>('/people'), [])
   const writers = (people.data?.members ?? []).filter((m) => m.role === 'guest')
-  const change = (next: Record<string, string>) => setParams((p) => {
-    for (const [key, value] of Object.entries(next)) {
-      if (value) p.set(key, value)
-      else p.delete(key)
-    }
-    if (!('page' in next) && !('open' in next)) p.delete('page')
-    return p
-  }, { replace: true })
   const changing = useRef(change)
   changing.current = change
   const q = get('q')
