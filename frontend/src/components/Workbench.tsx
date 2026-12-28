@@ -46,8 +46,8 @@ const SIDE_KEY = 'openoptimize.side-panel'
 /** What a save sent, as the screen holds it. */
 const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt })
 
-const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else', refused: 'Not saved' }
-const trouble = (state: SaveState) => state === 'failed' || state === 'conflict' || state === 'refused'
+export const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else', refused: 'Not saved' }
+export const trouble = (state: SaveState) => state === 'failed' || state === 'conflict' || state === 'refused'
 
 /**
  * The header's save state, for the draft and the writer's brief together: the writer's brief is out
@@ -72,7 +72,7 @@ function headerSave(draft: SaveState, writer: SaveState, why = ''): { text: stri
  * The saver keeps the save it was made with, so it only ever writes to the brief or link it was made
  * for: a screen showing another one is a new Workbench with savers of its own.
  */
-function useAutosave<T>(initialRevision: number, save: Save<T>) {
+export function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
   const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
   useEffect(() => {
@@ -103,7 +103,7 @@ function freeze(editor: Editor) {
  * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
  * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
  */
-function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[]) {
+export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[]) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
   const leaving = blocker.state === 'blocked'
   const answer = useRef(blocker)
@@ -747,12 +747,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
 }
 
 /** What the editor's place shows while a brief is still being built, or could not be. */
-export function BuildState({ keyword, status, progress, error, children }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode }) {
+export function BuildState({ keyword, status, progress, error, children, below }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode; /** What can be set meanwhile, under the progress. */ below?: ReactNode }) {
   const failed = status === 'failed'
   useTitle(keyword)
   return (
-    <div className="card grid h-full place-items-center overflow-y-auto p-8">
-      <div className="w-full max-w-[460px] text-center">
+    <div className={`card h-full overflow-y-auto p-8 max-sm:px-4 ${below ? '' : 'grid place-items-center'}`}>
+      <div className={`mx-auto w-full max-w-[460px] text-center ${below ? 'pt-6 max-sm:pt-2' : ''}`}>
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">{keyword}</h1>
         {failed ? (
           <>
@@ -761,12 +761,18 @@ export function BuildState({ keyword, status, progress, error, children }: { key
           </>
         ) : (
           <>
-            <p className="mt-2 text-muted-foreground">Building the brief from the pages that rank. This takes about two minutes, and you can leave this screen.</p>
-            <div className="mx-auto mt-6 h-1.5 w-56 overflow-hidden rounded-full bg-track"><div className="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-(--brand)" /></div>
-            <p className="mt-4 font-medium" role="status">{progress || 'Waiting to start'}…</p>
+            {/* Built, but still waiting for something typed here to be saved. */}
+            {status !== 'ready' && (
+              <>
+                <p className="mt-2 text-muted-foreground">Building the brief from the pages that rank. This takes about two minutes, and you can leave this screen.</p>
+                <div className="mx-auto mt-6 h-1.5 w-56 overflow-hidden rounded-full bg-track"><div className="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-(--brand)" /></div>
+              </>
+            )}
+            <p className="mt-4 break-words font-medium" role="status">{progress || 'Waiting to start'}…</p>
           </>
         )}
       </div>
+      {below}
     </div>
   )
 }

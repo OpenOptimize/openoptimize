@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
@@ -6,6 +6,7 @@ import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Building } from '@/components/Building'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
@@ -101,6 +102,11 @@ export function BriefEditor() {
   // under the new address, where its saves, uploads and actions would go to the other brief, nor
   // when coming back to it, when a newer copy is on its way.
   const brief = loaded && fresh && loaded.id.toLowerCase() === id.toLowerCase() ? loaded : null
+  // The brief whose building screen is up. It stays up once the build is done until what was typed
+  // there is saved, and only it takes it down.
+  const [setUp, setSetUp] = useState<string | null>(null)
+  const unbuilt = brief !== null && (brief.status === 'queued' || brief.status === 'building' || brief.status === 'failed')
+  useEffect(() => { if (unbuilt && writes) setSetUp(id) }, [unbuilt, writes, id])
   // An answer to something done on a brief that has since been left is not for this one.
   const here = useRef(id)
   here.current = id
@@ -129,18 +135,24 @@ export function BriefEditor() {
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
 
+  if (writes && (unbuilt || setUp === id)) {
+    return (
+      <Building
+        key={brief.id} brief={brief} changes={changes} addresses={addresses} saveInstructions={saveWriterBrief}
+        onOpen={(b) => { setSetUp(null); set(b); setWaiting(b.status === 'queued' || b.status === 'building') }} onDelete={remove}
+      >
+        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
+      </Building>
+    )
+  }
+
   if (brief.status === 'choosing') {
     if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
     return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
   }
 
   if (brief.status !== 'ready' || !brief.data) {
-    return (
-      <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error}>
-        {changes && <><button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
-        <button className="btn" onClick={() => void remove()}>Delete</button></>}
-      </BuildState>
-    )
+    return <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error} />
   }
 
   const rebuild = async (urls: string[], added: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added })); setWaiting(true) }

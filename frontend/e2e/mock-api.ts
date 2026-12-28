@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
+import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, WriterBrief, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -278,6 +278,15 @@ export class MockApi {
   choices: { to: string; body: Record<string, unknown> }[] = []
   /** While true the first brief, and its share link, are still being built. */
   building = false
+  /** What a building brief says it is doing. */
+  progress = 'Reading the ranking pages'
+  /** Why the first brief's build failed, when it did. */
+  buildError = ''
+  /** What was set on the first brief here: its instructions, folder and target. */
+  setOnBrief: Partial<BriefFull> = {}
+  /** The answer to a save of the instructions, when it is not to be kept. */
+  refuseInstructions: { status: number; detail: string } | null = null
+  folders: Group[] = []
   /** When true the first brief, and its share link, are gone. */
   missing = false
   /** The signed-in workspace's name. */
@@ -405,12 +414,13 @@ export class MockApi {
       }
       return json(page)
     }
-    if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
+    if (method === 'GET' && (path === '/folders' || path === '/tags')) return json(path === '/folders' ? this.folders : [])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.
-      if (this.building) return json({ ...fullBrief(this), status: 'building', progress: 'Reading the ranking pages', data: null })
-      const full = fullBrief(this, this.shapeBrief)
+      if (this.building) return json({ ...fullBrief(this), ...this.setOnBrief, status: 'building', progress: this.progress, data: null })
+      if (this.buildError) return json({ ...fullBrief(this), ...this.setOnBrief, status: 'failed', error: this.buildError, data: null })
+      const full = { ...fullBrief(this, this.shapeBrief), ...this.setOnBrief }
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
       if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
@@ -502,8 +512,16 @@ export class MockApi {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
-      const { revision } = request.postDataJSON() as { revision: number }
+      const { doc, revision } = request.postDataJSON() as WriterBrief
+      if (this.refuseInstructions) return json({ detail: this.refuseInstructions.detail }, this.refuseInstructions.status)
+      this.setOnBrief.writer_brief = { doc, revision: revision + 1 }
       return json({ revision: revision + 1 })
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}`) {
+      const { folder, target } = request.postDataJSON() as { folder?: string | null; target?: number }
+      if (folder !== undefined) this.setOnBrief.folder = this.folders.find((f) => f.id === folder) ?? null
+      if (target !== undefined) this.setOnBrief.target = target
+      return json({ ...fullBrief(this), ...this.setOnBrief, status: this.building ? 'building' : 'ready' })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)

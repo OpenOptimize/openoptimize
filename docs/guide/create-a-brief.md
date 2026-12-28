@@ -69,11 +69,19 @@ the reason. With no related searches, the list is not shown.
 
 ## While it builds
 
-A build takes about two minutes, longer with more keywords. You can leave the
-screen. The **Briefs** list shows the progress, and the brief opens when it is
-ready.
+A build takes about two minutes, longer with more keywords. The screen names the
+page being read and how far along it is, such as "Reading example.com, page 3 of
+10". You can leave the screen. The **Briefs** list shows the progress, and the
+brief opens when it is ready.
 
-If a build fails, the screen says why. Choose **Try again**, or delete the brief.
+Under **Set up this brief** you can put the brief in a folder, set its target
+score and write instructions for the writer while you wait. All of it is
+optional and saved as you go. The brief opens once your last words are saved. If
+they cannot be, the screen says so and keeps them there. People who can only read
+the brief see the progress and none of these.
+
+If a build fails, the screen says why, and what you set is kept. Choose **Try
+again**, or delete the brief.
 
 ## The Briefs list
 
