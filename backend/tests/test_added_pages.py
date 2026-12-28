@@ -124,6 +124,48 @@ def test_a_typed_page_is_read_once_and_kept(monkeypatch):
     assert sent == [1]
 
 
+ELSEWHERE = ["http://inside.example/admin", "http://127.0.0.1/", "https://ok.example:8443/"]
+
+
+@pytest.mark.parametrize("landed", ELSEWHERE)
+def test_a_copy_kept_under_the_looser_rules_is_checked_too(monkeypatch, landed):
+    sent = []
+    _web(monkeypatch, lambda request: sent.append(1))
+    kept = {"html": "<p>hi</p>", "via": "direct", "error": None, "final_url": landed}
+    cache.put("page", fetch.cache_key(OWN), kept)
+    got = fetch.fetch(OWN, strict=True)
+    assert got.html is None and got.error in ("Address is not public", "Only standard web ports are allowed")
+    assert sent == []
+    # As a search result it is read as before, and the copy is still there.
+    assert fetch.fetch(OWN).html == "<p>hi</p>"
+
+
+def test_a_kept_copy_of_a_name_that_now_leads_inside_is_not_used(monkeypatch):
+    _web(monkeypatch, lambda request: None, private=("mine.example",))
+    kept = {"html": "<p>hi</p>", "via": "direct", "error": None, "final_url": "https://ok.example/"}
+    cache.put("page", fetch.cache_key(OWN), kept)
+    assert fetch.fetch(OWN, strict=True).error == "Address is not public"
+
+
+@pytest.mark.parametrize("landed", [*ELSEWHERE, "https://ok.example/"])
+def test_where_a_paid_read_landed_is_checked_and_paid_for_once(monkeypatch, landed):
+    paid = []
+
+    def handler(request):
+        if request.headers["host"] != "api.firecrawl.dev":
+            return httpx.Response(403)
+        paid.append(1)
+        page = {"rawHtml": "<p>hi</p>", "metadata": {"url": landed, "creditsUsed": 1}}
+        return httpx.Response(200, json={"success": True, "data": page})
+
+    _web(monkeypatch, handler)
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test")
+    for _ in range(2):  # and again on a rebuild
+        got = fetch.fetch(OWN, strict=True, before_paying=lambda: None)
+        assert got.html == ("<p>hi</p>" if landed == "https://ok.example/" else None)
+    assert paid == [1]
+
+
 def test_a_pages_own_title_and_description():
     html = (
         '<html><head><title> Feed  it </title><meta name="Description" content="How to feed."></head></html>'
@@ -245,6 +287,62 @@ def test_added_pages_are_built_from_and_survive_a_rebuild(owner, choosing):
     brief.refresh_from_db()
     rows = {c["url"]: c["excluded"] for c in brief.data["competitors"] if c.get("added")}
     assert rows == {OWN: "Not chosen", OTHER: None} and brief.pages_added == [OWN, OTHER]
+
+
+def test_an_address_unticked_before_it_was_sent_stays_listed(owner, choosing):
+    listed = [url(KEYWORD, r) for r in (1, 2, 3)]
+    # Through an extra search first, then a build, then a rebuild with another.
+    body = {"also": ["rye starter"], "urls": listed, "unticked": [OWN, listed[0]]}
+    assert send(owner, "post", f"/api/briefs/{choosing}/also", body).status_code == 200
+    call_command("runworker", "--once")
+    found = owner.get(f"/api/briefs/{choosing}").json()["found"]
+    assert [(f["url"], f["ticked"]) for f in found if f.get("added")] == [(OWN, False)]
+    assert [f["ticked"] for f in found if f["url"] == listed[0]] == [True]
+
+    path = f"/api/briefs/{choosing}/pages"
+    assert send(owner, "post", path, {"urls": listed, "unticked": [OTHER]}).status_code == 200
+    call_command("runworker", "--once")
+    brief = Brief.objects.get(id=choosing)
+    assert brief.pages == listed and brief.pages_added == [OWN, OTHER]
+    rows = {c["url"]: c["excluded"] for c in brief.data["competitors"] if c.get("added")}
+    assert rows == {OWN: "Not chosen", OTHER: "Not chosen"}
+
+    third = "https://third.example/"
+    assert send(owner, "post", path, {"urls": listed, "unticked": [third]}).status_code == 200
+    call_command("runworker", "--once")
+    brief.refresh_from_db()
+    assert (
+        brief.pages_added == [OWN, OTHER, third] and brief.data["competitors"][-1]["excluded"] == "Not chosen"
+    )
+    # They are held to the same rules.
+    refused = send(owner, "post", path, {"urls": listed, "unticked": ["http://10.0.0.1/"]})
+    assert refused.status_code == 400
+
+
+@pytest.mark.parametrize("listed", [0, 2])
+def test_a_search_with_too_few_results_still_lets_pages_be_added(owner, searches, monkeypatch, listed):  # noqa: F811
+    _pages_only(monkeypatch)
+    everything = build_mod.serp.search
+
+    def few(*args, **kwargs):
+        found = everything(*args, **kwargs)
+        found.results = found.results[:listed]
+        return found
+
+    monkeypatch.setattr(build_mod.serp, "search", few)
+    made = send(owner, "post", "/api/briefs", {"keyword": KEYWORD, "choose_pages": True}).json()["id"]
+    call_command("runworker", "--once")
+    brief = owner.get(f"/api/briefs/{made}").json()
+    assert (brief["status"], brief["error"], len(brief["found"])) == ("choosing", "", listed)
+    own = [OWN, OTHER, "https://third.example/"]
+    sent = send(
+        owner, "post", f"/api/briefs/{made}/pages", {"urls": [f["url"] for f in brief["found"]], "added": own}
+    )
+    assert sent.status_code == 200, sent.content
+    call_command("runworker", "--once")
+    built = Brief.objects.get(id=made)
+    assert built.status == "ready", built.error
+    assert len([c for c in built.data["competitors"] if c["excluded"] is None]) == listed + 3
 
 
 def test_a_failed_rebuild_puts_the_added_pages_back(owner, choosing, monkeypatch):

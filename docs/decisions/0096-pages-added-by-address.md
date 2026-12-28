@@ -29,13 +29,17 @@ rank, such as their own best page or a new competitor.
   private names or addresses. What a name resolves to is checked when it is read, at each redirect,
   and the request goes to the address that was checked. A search result's own rules are looser, so
   the builder is told which pages were typed in. A refusal under these rules is not cached, so it
-  cannot stand in the way of the same page as a search result.
+  cannot stand in the way of the same page as a search result. A cached copy, and a page the paid
+  service read, are held to the same rules: the address and where the read ended up. A paid page
+  that is refused stays in the cache, so a rebuild does not pay for it again.
 - **It goes through the page cache like the others**, so a rebuild reads the copy it has.
 - **One that cannot be read is listed with the reason.** It stays ticked when the pages are changed,
   so a rebuild says so again. If too few pages could be read to build at all, the error names the
   added ones and why.
 - **Every added address is kept on the brief** (`pages_added`), ticked or not, so it can be ticked
-  again. A rebuild that fails puts them back as they were.
+  again. That includes one unticked before it was first sent (`unticked` in the request). A rebuild that fails puts them back as they were.
+- **A search with too few results still opens Choose pages**, with a line that says to add pages. It
+  used to fail the brief, which kept people from adding the ones it needed.
 - There is no limit on how many. The budget is asked about the number of pages chosen when that is
   more than a build would read by itself.
 

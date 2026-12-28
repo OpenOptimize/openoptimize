@@ -484,11 +484,7 @@ def find_pages(job: Job) -> None:
             finish(job)
         return
     pages = _keep_ticks(found.pages, brief.found) if _adds_keywords(job) else found.pages
-    if sum(1 for f in pages if f["choosable"]) < MIN_PAGES:
-        with leased(job):
-            _keep_or_fail(mine, job, f"The search found too few pages. A brief needs at least {MIN_PAGES}.")
-            finish(job)
-        return
+    # With too few to build from, the person can still add pages of their own.
     with leased(job):
         mine.update(
             status=Brief.Status.CHOOSING,

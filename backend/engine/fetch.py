@@ -725,8 +725,8 @@ def fetch(
     loop so it can use the database. It raises to stop the read: the brief it was for
     may have been deleted since the build began.
 
-    `strict` is for an address a person typed. A builder's direct read then follows an
-    import's rules at every redirect: public addresses and standard ports only.
+    `strict` is for an address a person typed. A builder's read then follows an import's
+    rules, for the address and wherever it leads: public addresses and standard ports only.
     """
     paid = [False]
     token = _paid_now.set(paid)
@@ -734,6 +734,15 @@ def fetch(
         got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying, strict=strict)
     finally:
         _paid_now.reset(token)
+    if strict and got.html and (got.cached or got.via != "direct"):
+        # A direct read is checked at each hop as it goes. A cached copy may have been read
+        # under the looser rules, and the page-fetch service follows redirects itself. What it
+        # was paid for stays in the cache, so a rebuild is refused again without paying again.
+        try:
+            for address in dict.fromkeys((url, got.final_url or url)):
+                check_public(address, standard_ports=True)
+        except Blocked as e:
+            return Fetched(url, None, "none", str(e), cached=got.cached)
     if got.via == "firecrawl" and got.html and not paid[0]:
         # A page paid for before, read again for nothing (decision 0050).
         meter.hit(meter.PAGES, providers.choice("page_fallback"), f"scrape: {url}")

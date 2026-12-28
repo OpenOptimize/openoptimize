@@ -42,7 +42,7 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
           {pages.map((p) => (
             <li key={p.url}>
               <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent">
-                <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(p.url)} onChange={() => onFlip(p.url)} />
+                <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(p.url)} disabled={busy} onChange={() => onFlip(p.url)} />
                 <span className="min-w-0 flex-1">
                   <a className="block truncate font-medium hover:underline" href={p.url} target="_blank" rel="noreferrer noopener" title={p.title || p.url} onClick={(e) => e.stopPropagation()}>{p.title || p.url.replace(/^https?:\/\//, '')}</a>
                   <span className="block break-words text-[12.5px] text-muted-foreground">{p.domain} · Added by you{p.note && <> · {p.note}</>}</span>

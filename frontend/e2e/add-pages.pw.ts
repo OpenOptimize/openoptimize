@@ -34,7 +34,7 @@ for (const width of [375, 1280]) {
     await box.fill('')
     await page.getByRole('checkbox', { name: /Page 1/ }).uncheck()
     await build.press('Enter')
-    await expect.poll(() => api.choices).toEqual([{ to: 'pages', body: { urls: [2, 3].map((n) => found(n).url), added: [LONG] } }])
+    await expect.poll(() => api.choices).toEqual([{ to: 'pages', body: { urls: [2, 3].map((n) => found(n).url), added: [LONG], unticked: [] } }])
   })
 
   test(`at ${width} px a built brief shows its added pages and takes more`, async ({ page, api }) => {
@@ -52,16 +52,48 @@ for (const width of [375, 1280]) {
     await expect(section.getByText(/Could not be read \(HTTP 403\)/)).toBeVisible()
 
     await section.getByRole('checkbox', { name: /mine\.example/ }).press('Space')
-    await section.getByRole('textbox', { name: 'Page addresses' }).fill('new.example/guide')
+    await section.getByRole('textbox', { name: 'Page addresses' }).fill('new.example/guide spare.example')
     await section.getByRole('button', { name: 'Add', exact: true }).press('Enter')
-    await expect(section.getByRole('status')).toHaveText('1 added.')
+    await expect(section.getByRole('status')).toHaveText('2 added.')
+    // Added, then unticked: it is still sent, so it stays in the list.
+    await section.getByRole('checkbox', { name: /spare\.example/ }).uncheck()
     await expectControlsUnclipped(section)
     await expectNoPageOverflow(page)
     // The presets are for results: what is added keeps its tick.
     await page.getByRole('button', { name: 'Top 10' }).click()
     await page.getByRole('button', { name: 'Rebuild brief' }).press('Enter')
     await expect.poll(() => api.choices).toEqual([{ to: 'pages', body: {
-      urls: [...[1, 2, 3].map((n) => `https://site${n}.example/`), 'https://closed.example/b'], added: ['https://new.example/guide'],
+      urls: [...[1, 2, 3].map((n) => `https://site${n}.example/`), 'https://closed.example/b'], added: ['https://new.example/guide'], unticked: ['https://spare.example/'],
     } }])
   })
 }
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px a search with too few results asks for pages of your own`, async ({ page, api }) => {
+    api.choosing = [found(1)]
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    const few = page.getByText('The search found only 1 page to read. A brief needs at least 3, so add pages of your own below.')
+    await expect(few).toBeVisible()
+    await page.getByRole('textbox', { name: 'Page addresses' }).fill('one.example two.example')
+    await page.getByRole('button', { name: 'Add', exact: true }).press('Enter')
+    await expect(few).toHaveCount(0)
+    await expectNoPageOverflow(page)
+    await expect(page.getByRole('button', { name: 'Build brief' })).toBeEnabled()
+  })
+}
+
+test('an extra search waits for an address still in the box', async ({ page, api }) => {
+  api.choosing = [1, 2, 3].map((n) => found(n))
+  api.choosingWith = { related: ['gutter guard'] }
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const box = page.getByRole('textbox', { name: 'Page addresses' })
+  await box.fill('mine.example')
+  await page.getByRole('button', { name: 'gutter guard' }).click()
+  const search = page.getByRole('button', { name: 'Search for 1 more keyword' })
+  await expect(search).toBeDisabled()
+  await expect(page.getByText('Add the address you typed below first, or clear it.')).toBeVisible()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await search.click()
+  await expect.poll(() => api.choices.map((c) => c.body.added)).toEqual([['https://mine.example/']])
+})

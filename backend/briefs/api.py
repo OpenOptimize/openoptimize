@@ -160,6 +160,8 @@ class PagesIn(Schema):
     urls: list[str]
     # Addresses of your own to read as well, for pages that are not in the list.
     added: list[str] = []
+    # Addresses of your own to list without reading them, so they can be ticked later.
+    unticked: list[str] = []
 
 
 class MoreKeywordsIn(Schema):
@@ -170,6 +172,8 @@ class MoreKeywordsIn(Schema):
     urls: list[str] | None = None
     # Addresses of your own typed in so far, ticked. They come back in the list.
     added: list[str] = []
+    # The same, not ticked.
+    unticked: list[str] = []
 
 
 class WeightsOut(Schema):
@@ -1370,7 +1374,12 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(
-            brief, payload.urls, request.user.pk, added=payload.added, over_budget=over_budget
+            brief,
+            payload.urls,
+            request.user.pk,
+            added=payload.added,
+            unticked=payload.unticked,
+            over_budget=over_budget,
         )
         return _full(brief, request.get_host())
 
@@ -1401,7 +1410,7 @@ def _picked_pages(offered: list[str], urls: list[str], added: list[str]) -> tupl
     return list(dict.fromkeys(picked)), new
 
 
-def _added_page(url: str, keyword: str) -> dict:
+def _added_page(url: str, keyword: str, *, ticked: bool = True) -> dict:
     """An added address as a row of `found`. It has no place in the results, so its rank is 0."""
     return {
         "keyword": keyword,
@@ -1412,7 +1421,7 @@ def _added_page(url: str, keyword: str) -> dict:
         "note": None,
         "suggested": True,
         "choosable": True,
-        "ticked": True,
+        "ticked": ticked,
         "added": True,
     }
 
@@ -1423,6 +1432,7 @@ def _queue_selected_pages(
     user_id: UUID,
     *,
     added: list[str] | None = None,
+    unticked: list[str] | None = None,
     over_budget: bool = False,
     token_id: UUID | None = None,
 ) -> None:
@@ -1432,7 +1442,9 @@ def _queue_selected_pages(
         rows = [c for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED]
     else:
         raise HttpError(409, "This brief is not ready for its pages to be chosen")
-    urls, typed = _picked_pages([r["url"] for r in rows], selected_urls, added or [])
+    offered = [r["url"] for r in rows]
+    urls, typed = _picked_pages(offered, selected_urls, added or [])
+    _, spare = _picked_pages([*offered, *typed], [], unticked or [])
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
     _room_to_build(brief.workspace)
@@ -1441,7 +1453,7 @@ def _queue_selected_pages(
     # If the rebuild fails, the brief keeps what it had and these go back.
     previous = {"pages": brief.pages, "pages_added": brief.pages_added}
     # Those no longer ticked stay listed, to be ticked again.
-    brief.pages_added = [r["url"] for r in rows if r.get("added")] + typed
+    brief.pages_added = [r["url"] for r in rows if r.get("added")] + typed + spare
     brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
     brief.related = []
     brief.save(update_fields=["pages", "pages_added", "status", "found", "related", "error", "updated"])
@@ -1491,13 +1503,15 @@ def _queue_more_keywords(
         raise HttpError(400, "Choose at least one related search")
     if any(k not in brief.related for k in more):
         raise HttpError(400, "Choose from the related searches in the list")
-    if payload.urls is not None or payload.added:
+    if payload.urls is not None or payload.added or payload.unticked:
         offered = [f["url"] for f in brief.found if f["choosable"]]
         kept = [f["url"] for f in brief.found if f["choosable"] and f.get("ticked", f["suggested"])]
         urls, typed = _picked_pages(offered, kept if payload.urls is None else payload.urls, payload.added)
+        _, spare = _picked_pages([*offered, *typed], [], payload.unticked)
         # Kept with the results, so they are there after the search, a failed one or a reload.
         brief.found = [{**f, "ticked": f["choosable"] and f["url"] in urls} for f in brief.found]
         brief.found += [_added_page(url, brief.keyword) for url in typed]
+        brief.found += [_added_page(url, brief.keyword, ticked=False) for url in spare]
     _room_to_build(brief.workspace)
     budget.guard(brief.workspace, user_id, budget.estimate_searches(to_buy), over_budget)
     previous = {"also": brief.also}

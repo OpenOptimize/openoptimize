@@ -286,6 +286,9 @@ class PagesIn(Schema):
     added: list[str] = Field(
         default=[], description="Addresses of your own to read as well, for pages `found` does not list."
     )
+    unticked: list[str] = Field(
+        default=[], description="Addresses of your own to list without reading them, to pick later."
+    )
 
 
 class BlockIn(Schema):
@@ -511,6 +514,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
             payload.urls,
             token.created_by_id,
             added=payload.added,
+            unticked=payload.unticked,
             over_budget=over_budget,
             token_id=token.id,
         )

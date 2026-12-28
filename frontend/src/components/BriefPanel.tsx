@@ -42,7 +42,8 @@ type Tab = (typeof TABS)[number][0]
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
 /** The score, what to do next and every term, each one click from its working. */
-export type PagesControl = { error: string; rebuild: (urls: string[], added: string[]) => Promise<void> }
+/** `added` and `unticked` are new addresses: those to read, and those only to list. */
+export type PagesControl = { error: string; rebuild: (urls: string[], added: string[], unticked: string[]) => Promise<void> }
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
 export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
 

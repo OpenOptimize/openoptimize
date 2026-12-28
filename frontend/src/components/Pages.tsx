@@ -5,6 +5,7 @@ import { useGoogleNote } from '@/lib/google'
 import { outdated } from '@/lib/keywords'
 import { useSignedIn } from '@/lib/session'
 import { AddPages, domainOf } from './AddPages'
+import type { PagesControl } from './BriefPanel'
 import { Notice } from './Head'
 
 const MIN = 3
@@ -17,7 +18,7 @@ const presets = [['Top 10', 10], ['Top 20', 20], ['All', Infinity]] as const
 export const pagesRead = (brief: Brief) => brief.competitors.filter((c) => !c.excluded || (c.added && c.excluded !== NOT_CHOSEN)).map((c) => c.url)
 
 /** Every result the brief lists, with a tick for the ones it reads. A rebuild reads the ticked ones. */
-export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: string; rebuild: (urls: string[], added: string[]) => Promise<void> }) {
+export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: string; rebuild: PagesControl['rebuild'] }) {
   const all = brief.competitors
   const keywordOf = (c: Brief['competitors'][number]) => c.keyword ?? brief.keyword
   const mine = all.filter((c) => c.added)
@@ -49,7 +50,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
     setBusy(true)
     setFailed('')
     try {
-      await rebuild(all.filter((c) => picked.has(c.url)).map((c) => c.url), added.filter((url) => picked.has(url)))
+      await rebuild(all.filter((c) => picked.has(c.url)).map((c) => c.url), added.filter((url) => picked.has(url)), added.filter((url) => !picked.has(url)))
     } catch (err) {
       setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)

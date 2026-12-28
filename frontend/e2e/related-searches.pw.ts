@@ -34,7 +34,7 @@ for (const width of [375, 1280]) {
     await expectNoPageOverflow(page)
     await section.getByRole('button', { name: 'Search for 1 more keyword' }).press('Enter')
 
-    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url), added: [] } }])
+    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url), added: [], unticked: [] } }])
 
     api.choosing = [...[1, 2, 3, 4].map((n) => found(MAIN, n, { ticked: n > 1 })), ...[1, 2].map((n) => found('gutter cleaning cost', n, { ticked: true }))]
     api.choosingWith = { related: [RELATED[0]!, 'gutter guard'], also: ['gutter cleaning cost'] }
