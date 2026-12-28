@@ -218,7 +218,7 @@ function Pages({ site }: { site: Site }) {
             <Chips list={filters} set={putFilters} />
           </div>
           <div className="flex min-h-0 flex-1">
-            <div className={`min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+            <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
               {none ? (
                 <Blank title={finding ? 'Finding your pages' : 'No pages yet'}>{can('manage') && !finding && <button className={primary} onClick={() => void find()}>Find pages</button>}</Blank>
               ) : data.rows.length === 0 ? (
