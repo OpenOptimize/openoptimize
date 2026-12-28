@@ -14,12 +14,14 @@ A copy of the brief without them would leave out what the writer was asked for.
 - **Copy brief** and **Download brief (.md)** are in the More menu, for
   everyone who can see the brief, share links included.
 - It carries the instructions as they are on screen, unsaved words included,
-  with the keyword, market, target keywords, terms and ranges, length and
-  structure targets, the search's questions and what AI answers say.
+  with the keyword, market, target keywords, terms and ranges, length,
+  structure and keyword placement targets, the search's questions and what AI
+  answers say.
 - **It never carries the draft**, a score or the ranking pages' own text, and
   the draft's exports still never carry the instructions.
-- **What a person set aside is left out**: terms left out of the score, and AI
-  facts marked Ignore. Both say "don't ask the writer for this".
+- **What a person set aside is left out**: terms and target keywords left out of
+  the score, and AI facts marked Ignore. Both say "don't ask the writer for
+  this".
 - AI facts say how many answers said each, under a line that says they are not
   checked.
 - Text from other sites and from AI answers is escaped, so it can't turn into
