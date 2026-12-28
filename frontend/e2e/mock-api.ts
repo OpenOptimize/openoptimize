@@ -486,11 +486,11 @@ export class MockApi {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       if (this.building) {
         const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this)
-        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
+        return json({ keyword, country: 'AU', status: 'building', progress: this.progress, target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', progress: '', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }

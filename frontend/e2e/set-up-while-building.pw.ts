@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { BRIEF_ID } from './mock-api.ts'
+import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
 import { expect, expectControlsUnclipped, expectNoPageOverflow, test } from './fixtures.ts'
 
 // Setting a brief up while it is built (issue #452).
@@ -35,8 +35,52 @@ for (const width of [375, 1280]) {
     await page.keyboard.type(' Keep it short.')
     await expect(editor(page)).toBeVisible({ timeout: 10_000 })
     expect(JSON.stringify(api.setOnBrief.writer_brief)).toContain('Write for renters. Keep it short.')
+    // What the finished brief opened with, not only what the server kept.
+    if (width >= 1024) {
+      await page.getByRole('button', { name: 'More', exact: true }).click()
+      await expect(page.getByRole('dialog').getByText('80', { exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+    }
+    if (width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+    await page.getByRole('button', { name: /^Instructions:/ }).click()
+    await expect(page.getByRole('region', { name: 'Instructions' })).toContainText('Write for renters. Keep it short.')
+    expect(api.setOnBrief.folder).toMatchObject({ id: 'f2' })
   })
 }
+
+test('a folder and target changed somewhere else show here once this screen has saved its own', async ({ page, api }) => {
+  const folders = [{ id: 'f1', name: 'Guides' }, { id: 'f2', name: 'Costs' }]
+  Object.assign(api, { building: true, folders, setOnBrief: { writer_brief: NOTHING } })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await setUp(page).getByLabel('Folder').selectOption('Costs')
+  await setUp(page).getByRole('button', { name: 'Raise target' }).click()
+  await expect.poll(() => api.setOnBrief.target).toBe(75)
+  await expect(setUp(page).getByText('Saved', { exact: true })).toBeVisible()
+  Object.assign(api.setOnBrief, { folder: folders[0], target: 60 })
+  await expect(setUp(page).getByLabel('Target score', { exact: true })).toHaveText('60', { timeout: 9000 })
+  await expect(setUp(page).getByLabel('Folder')).toHaveValue('f1')
+})
+
+test('a delete that fails leaves the brief taking and saving words', async ({ page, api }) => {
+  Object.assign(api, { buildError: 'No.', setOnBrief: { writer_brief: NOTHING }, refuseInstructions: { status: 503, detail: 'Down' } })
+  await page.route(`**/api/briefs/${BRIEF_ID}`, (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 503, json: { detail: 'Down' } }) : route.fallback()))
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await instructions(page).focus()
+  await page.keyboard.type('Before.')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByText('The brief could not be deleted. Try again.')).toBeVisible()
+  api.refuseInstructions = null
+  await instructions(page).focus()
+  await page.keyboard.type(' After.')
+  await expect.poll(() => JSON.stringify(api.setOnBrief.writer_brief), { timeout: 9000 }).toContain('Before. After.')
+})
+
+test('a share link shows the progress a viewer sees, and nothing to set', async ({ page, api }) => {
+  Object.assign(api, { building: true, progress: READING })
+  await page.goto(`/s/${VIEW_TOKEN}`)
+  await expect(page.getByText(`${READING}…`)).toBeVisible()
+  await expect(setUp(page)).toHaveCount(0)
+})
 
 test('when the last words cannot be saved the screen stays, says so, and opens once they are', async ({ page, api }) => {
   Object.assign(api, { building: true, setOnBrief: { writer_brief: NOTHING }, refuseInstructions: { status: 503, detail: 'Down' } })

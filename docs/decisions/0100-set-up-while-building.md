@@ -17,6 +17,8 @@ write the instructions, choose a folder and set the target after it finished.
   writes only the fields that are its own (status, progress, error and what it built), and these
   requests write only theirs, each with the brief's row locked, so neither undoes the other. There is
   no new lock, and the order in [0038](0038-workspace-score-split.md) stands.
+- **A folder or target changed somewhere else shows here** once this screen has nothing of its own
+  waiting to be saved, as instructions do.
 - **The screen changes only once everything typed is saved.** Until then it says the brief is ready
   and what it is waiting for. It then loads the brief again, so it opens with the last words. If a
   save keeps failing, or the instructions were changed somewhere else, it says so and offers **Open
@@ -24,7 +26,7 @@ write the instructions, choose a folder and set the target after it finished.
   ready to choose.
 - **A failed build keeps the controls**, with what was typed, beside **Try again** and **Delete**.
 - **People see what they may change.** A guest who can write gets the instructions. A viewer, and
-  anyone with a share link, sees the progress alone.
+  anyone with a share link, sees the progress alone, in the same words.
 - **Progress names the page and how far along it is**: "Reading example.com, page 3 of 10".
   - Where the person chose the pages, it counts through exactly those.
   - Otherwise it counts the pages the brief will have. One that cannot be read is made up for by the

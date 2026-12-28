@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { useParams } from 'react-router'
 import { Logo } from '@/components/Shell'
-import { BuildState, Workbench } from '@/components/Workbench'
+import { BuildState, CHOOSING, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { useFocusFrame, useFocusing, useFocusMode } from '@/lib/focus'
 import { linkAddresses } from '@/lib/image-address'
@@ -69,7 +69,7 @@ export function Shared() {
       <main data-frame-main className={`min-h-0 flex-1 ${focusing ? 'p-2' : 'px-2 pb-2'}`}>
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
-          : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
+          : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress={data.status === 'choosing' ? CHOOSING : data.progress} error="This brief is not ready. Ask the person who sent it to check it." />
           : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief, readAs: token.slice(0, 8) }} chooseFacts={chooseFacts} ignoreFacts={ignoreFacts} ai={{ weights: data.ai_weights, pages: data.ai_pages }} done={data.can_edit ? { set: setDone } : undefined} />}
       </main>
     </div>

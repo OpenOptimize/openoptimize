@@ -746,6 +746,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   )
 }
 
+/** What someone who can only read sees while the pages are chosen. */
+export const CHOOSING = 'The pages for this brief are still being chosen'
+
 /** What the editor's place shows while a brief is still being built, or could not be. */
 export function BuildState({ keyword, status, progress, error, children, below }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode; /** What can be set meanwhile, under the progress. */ below?: ReactNode }) {
   const failed = status === 'failed'

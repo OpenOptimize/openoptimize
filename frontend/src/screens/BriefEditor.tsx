@@ -7,7 +7,7 @@ import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Building } from '@/components/Building'
-import { BuildState, Workbench } from '@/components/Workbench'
+import { BuildState, CHOOSING, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { draftExtensions } from '@/lib/draft-schema'
@@ -130,7 +130,7 @@ export function BriefEditor() {
   }, [id, learn])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
-  const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }
+  const remove = async (gone?: () => void) => { await api.delete(`/briefs/${id}`); gone?.(); navigate('/briefs') }
 
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
@@ -147,7 +147,7 @@ export function BriefEditor() {
   }
 
   if (brief.status === 'choosing') {
-    if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
+    if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress={CHOOSING} error={brief.error} />
     return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
   }
 

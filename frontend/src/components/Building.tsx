@@ -50,7 +50,8 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
   addresses: ImageAddresses
   saveInstructions: (doc: JSONContent, revision: number) => Promise<{ revision: number }>
   onOpen: (brief: BriefFull) => void
-  onDelete: () => Promise<void>
+  /** Deletes the brief and leaves. `gone` is called in between: from then on there is nothing to save to. */
+  onDelete: (gone: () => void) => Promise<void>
   /** What a failed build offers, beside Delete. */
   children?: ReactNode
 }) {
@@ -75,8 +76,18 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
   const targetNow = target ?? brief.target
   // The brief's own folder is offered before the list has loaded, or the box would say it has none.
   const offered = brief.folder && !folders.some((f) => f.id === brief.folder!.id) ? [brief.folder, ...folders] : folders
-  const file = (id: string) => { setFolder(id); folderSave.changed({ folder: id || null }); void folderSave.settle() }
-  const aim = (to: number) => { const next = Math.max(1, Math.min(100, to)); setTarget(next); targetSave.changed({ target: next }) }
+  // Once saved, each is given back to the brief, so a later change made somewhere else shows. The
+  // first answer after a save may have been asked for before it, so the second is the one to trust.
+  const answers = useRef(0)
+  useEffect(() => {
+    if (folderSave.pending() || targetSave.pending()) { answers.current = 0; return }
+    answers.current += 1
+    if (answers.current < 2) return
+    setFolder(null)
+    setTarget(null)
+  }, [brief]) // eslint-disable-line react-hooks/exhaustive-deps
+  const file = (id: string) => { answers.current = 0; setFolder(id); folderSave.changed({ folder: id || null }); void folderSave.settle() }
+  const aim = (to: number) => { answers.current = 0; const next = Math.max(1, Math.min(100, to)); setTarget(next); targetSave.changed({ target: next }) }
 
   const [savers] = useState(() => [
     { settle: async () => writer.current?.settle(), pending: () => writer.current?.pending() ?? false, discard: () => writer.current?.discard() },
@@ -119,11 +130,17 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
       setOpening(false)
     }
   }
+  const [notDeleted, setNotDeleted] = useState(false)
   const remove = async () => {
+    setNotDeleted(false)
     // Settled first: a save sent after the brief is gone would fail and ask about losing it.
     await Promise.all(savers.map((s) => s.settle()))
-    savers.filter((s) => s.pending()).forEach((s) => s.discard())
-    await onDelete()
+    try {
+      // Dropped only once it is deleted. If that fails the brief is still here to be written in.
+      await onDelete(() => savers.forEach((s) => s.discard()))
+    } catch {
+      setNotDeleted(true)
+    }
   }
 
   const wrong = states.some(trouble)
@@ -176,7 +193,12 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
         </section>
       )}
     >
-      {failed && changes && <>{children}<button className="btn" onClick={() => void remove()}>Delete</button></>}
+      {failed && changes && (
+        <div>
+          <div className="flex justify-center gap-2">{children}<button className="btn" onClick={() => void remove()}>Delete</button></div>
+          {notDeleted && <p role="alert" className="mt-2 text-[12.5px] text-over">The brief could not be deleted. Try again.</p>}
+        </div>
+      )}
     </BuildState>
   )
 }

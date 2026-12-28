@@ -2,6 +2,7 @@
 
 import pytest
 from django.core.management import call_command
+from django.test import Client
 
 from briefs.models import Brief, Folder
 from engine import build as build_mod
@@ -42,6 +43,16 @@ def test_what_is_set_during_a_build_is_kept_however_it_ends(owner, offline_build
     assert brief.status == ("failed" if fails else "ready"), brief.error
     assert (brief.target, brief.folder, brief.writer_brief) == (85, Folder.objects.get(), WORDS)
     assert brief.writer_brief_revision == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_share_link_gives_the_progress_and_no_other_setting(owner):
+    brief_id = send(owner, "post", "/api/briefs", {"keyword": MAIN}).json()["id"]
+    Brief.objects.filter(id=brief_id).update(status="building", progress="Reading a.example, page 1 of 10")
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"can_edit": False}).json()
+    shared = Client().get(f"/api/shared/{link['token']}").json()
+    assert (shared["status"], shared["progress"]) == ("building", "Reading a.example, page 1 of 10")
+    assert not {"folder", "error", "found", "related", "pages", "pages_added"} & set(shared)
 
 
 def _said(**kwargs) -> list[str]:
