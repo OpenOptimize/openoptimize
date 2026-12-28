@@ -12,6 +12,8 @@ import { isBlank } from '@/lib/writer-brief'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
+import { CompareView } from './Compare'
+import { compareSummary } from '@/lib/compare'
 import { AiScoreEvidence, type AiControl } from './AiScore'
 import { aiSummary } from '@/lib/ai-score'
 import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
@@ -28,7 +30,7 @@ const TERM = 'term:'
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'readability']
+const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'compare', 'readability']
 // What sits over a view and closes before it on Escape.
 const OVER = '[data-explains], [data-closes-first]'
 const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -290,7 +292,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   )
   const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
   const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'compare' ? 'Compare' : 'Content score'
 
   return frame(
       open ? (
@@ -312,6 +314,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'compare' ? <CompareView brief={brief} result={result} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
@@ -345,6 +348,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
+                { key: 'compare', label: 'Compare', summary: compareSummary(brief, result) },
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (
                 <Tooltip key={link.key}>

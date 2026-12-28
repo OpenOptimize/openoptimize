@@ -119,6 +119,21 @@ opening, subheadings, paragraphs and images, and each says its target and
 where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
 A check passes or fails. Word count is shown but never scored.
 
+## Compare
+
+**Compare** puts your draft beside the ranking pages: words, headings,
+paragraphs, images and reading grade, each with your figure, the usual range and
+whether yours is below, in or above it. **Scored** marks the figures the content
+score checks. **Guide** marks the ones that never change it. A reading grade
+under the range says "Easier", which is no fault.
+
+Under that is every page the brief read, with the same figures and its own
+score. Choose a column heading to sort by it, and again to turn the order round.
+
+Reading grade shows on English briefs only. A figure an older brief never
+measured is left out until you [rebuild it](#rebuild-a-brief). When few of the
+pages have any images there is no range for them, and they are not scored.
+
 ## What AI answers say
 
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
