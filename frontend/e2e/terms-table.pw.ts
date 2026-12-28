@@ -19,12 +19,19 @@ const rank = (text: string) => {
   return low! * 1000 + (high ?? low!)
 }
 
-/** Terms that differ, so an order can be told from another. */
+/** Words the draft uses: one below its target, one in it and one over, with the fewest uses in the middle. */
+const USED: Record<number, Partial<Brief['terms'][number]>> = {
+  4: { term: 'downpipe', variants: ['downpipe', 'drainpipe'] },
+  5: { term: 'gutter', variants: ['gutter', 'gutters'], min: 3, max: 5 },
+  7: { term: 'work', variants: ['work'], min: 1, max: 4 },
+  8: { term: 'the', variants: ['the'], min: 1, max: 1 },
+}
+/** Terms that differ, so an order can be told from another: no two columns rise and fall together. */
 const varied = (b: Brief): Brief => ({
   ...b,
   terms: b.terms.map((t, i) => ({
-    ...t, min: 1 + (i % 4), max: 4 + (i % 9), weight: Math.round(30 - i / 4) / 10, usedBy: (i % 3) + 1, uses: [1, i % 3 > 0 ? 2 : 0, i % 3 > 1 ? 5 : 0], inHeadings: i % 2,
-    ...(i === 4 ? { term: 'downpipe', variants: ['downpipe', 'drainpipe'] } : {}),
+    ...t, min: 1 + (i % 5), max: 5 + (i % 9), weight: Math.round(30 - i / 4) / 10, usedBy: (i % 3) + 1, uses: [0, 1, 2].map((page) => (page <= i % 3 ? 1 + (i % 7) + page : 0)), inHeadings: i % 2,
+    ...USED[i],
   })),
 })
 
@@ -64,10 +71,14 @@ test('sorts on every column and says which way', async ({ page, api }) => {
     for (const way of [first, other]) {
       if (way === other) await head.getByRole('button').click()
       await expect(head).toHaveAttribute('aria-sort', way!)
-      const shown = await table(page).locator('tbody tr').evaluateAll((rows, n) => rows.map((r) => r.children[n]!.textContent!), i)
-      expect(new Set(shown).size, `column ${i} has something to sort`).toBeGreaterThan(1)
-      const up = [...shown].sort((a, b) => (i === 0 ? a.localeCompare(b, 'en') : rank(a) - rank(b)))
-      expect(shown, `column ${i} ${way}`).toEqual(way === 'ascending' ? up : up.reverse())
+      const rows = await table(page).locator('tbody tr').evaluateAll((trs) => trs.map((r) => [...r.children].map((c) => c.textContent!)))
+      // Only the column asked for is in order, so sorting by any other one would fail here.
+      const inOrder = rows[0]!.flatMap((_, n) => {
+        const shown = rows.map((r) => r[n]!)
+        const up = [...shown].sort((a, b) => (n === 0 ? a.localeCompare(b, 'en') : rank(a) - rank(b)))
+        return shown.join() === (way === 'ascending' ? up : up.reverse()).join() ? [n] : []
+      })
+      expect(inOrder, `sorted by column ${i}, ${way}`).toEqual([i])
     }
   }
   await heads.nth(0).getByRole('button').click()

@@ -52,7 +52,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
       >
         <DialogHeader className="flex-none pr-8">
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
-          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : <>Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term, or to the highest when only one or two do. Target is that range adjusted for page length.</>}</DialogDescription>
+          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : <>Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term, or to the highest when only one or two do. Target is that range adjusted for page length, and starts at 1 for the main keyword.</>}</DialogDescription>
         </DialogHeader>
         <div className="seg flex-none self-start" role="group" aria-label="Which words">
           <button type="button" aria-pressed={view === 'terms'} onClick={() => setView('terms')}>In the brief</button>
