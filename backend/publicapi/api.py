@@ -48,7 +48,6 @@ from briefs.api import (
     _queue_selected_pages,
     _room_to_build,
     _save_draft,
-    _searches_to_buy,
     _set_done,
     _workspace_brief,
     in_groups,
@@ -521,19 +520,11 @@ def cover_more(request: HttpRequest, brief_id: UUID, payload: MoreKeywordsIn, ov
     _may(request, Action.CHANGE, brief_id)
     token = _token(request)
     workspace = token.workspace
-    to_buy = _searches_to_buy(workspace, brief_id, payload)
     with transaction.atomic():
         _still(request, Action.CHANGE, brief_id)
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_more_keywords(
-            brief,
-            payload,
-            token.created_by_id,
-            to_buy=to_buy,
-            over_budget=over_budget,
-            token_id=token.id,
-        )
+        _queue_more_keywords(brief, payload, token.created_by_id, over_budget=over_budget, token_id=token.id)
         return _full(brief, token, request.get_host())
 
 

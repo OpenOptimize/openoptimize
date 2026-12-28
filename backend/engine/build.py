@@ -318,11 +318,6 @@ def _keywords(keyword: str, also: list[str] | None) -> list[str]:
     return [keyword, *terms.clean_also(also, keyword)]
 
 
-def searches_to_buy(keywords: list[str], country: str, language: str, device: str) -> int:
-    """How many of these keywords' first searches the cache does not already answer."""
-    return sum(serp.may_cost(k, country, language, device, FIRST_DEPTH) for k in keywords)
-
-
 def _search_all(
     keywords: list[str],
     country: str,
@@ -330,8 +325,10 @@ def _search_all(
     device: str,
     still_wanted: Callable[[], None] = lambda: None,
     on_failure: Callable[[], None] = lambda: None,
+    main_first: bool = True,
 ) -> list[serp.Serp]:
     """One search per keyword, side by side: each takes a minute or more when it is not cached.
+    The first is the main keyword, unless `main_first` is off.
 
     A search starts only once there is room for it and `still_wanted` has passed, so a
     brief deleted part way through pays for no search not already under way.
@@ -367,7 +364,7 @@ def _search_all(
                 device,
                 depth=FIRST_DEPTH,
                 # Only the main keyword's AI Overview goes into the brief.
-                ai_overview=i == 0,
+                ai_overview=main_first and i == 0,
                 before_paying=search_wanted,
             )
         except BaseException as e:
@@ -419,7 +416,7 @@ def _search_all(
                     i, e = first_failure[0] if first_failure else failures[0]
                 if isinstance(e, serp.SerpError):
                     k = keywords[i]
-                    raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
+                    raise BuildError(str(e) if main_first and i == 0 else f'{e} (searching for "{k}")') from e
                 raise e
             for _ in done:
                 start_next()
@@ -478,13 +475,38 @@ def find_pages(
 ) -> Found:
     """The search step on its own: each keyword's results, and which of them a build would read by default."""
     keywords = _keywords(keyword, also)
+    found = _search_all(keywords, country, language, device, still_wanted)
+    related = [r for r in terms.clean_also(found[0].related, keywords[0]) if r not in keywords]
+    return Found(_offer(keywords, found, [], keywords[0]), related)
+
+
+def find_more_pages(
+    more: list[str],
+    before: list[dict],
+    country: str,
+    language: str,
+    device: str,
+    still_wanted: Callable[[], None] = lambda: None,
+) -> list[dict]:
+    """The results of more "also cover" keywords, to list after those the search step gave `before`.
+
+    Only these are searched, so nothing already found is bought again or changes."""
+    found = _search_all(more, country, language, device, still_wanted, main_first=False)
+    return _offer(more, found, before)
+
+
+def _offer(
+    keywords: list[str], found_all: list[serp.Serp], before: list[dict], main: str | None = None
+) -> list[dict]:
+    """Each keyword's results as rows to pick from, given the rows listed `before` them."""
     out: list[dict] = []
     first_under: dict[str, str] = {}
-    suggested: set[str] = set()
-    seen: set[str] = set()
-    found_all = _search_all(keywords, country, language, device, still_wanted)
+    for f in before:
+        first_under.setdefault(f["url"], f["keyword"])
+    suggested = {f["url"] for f in before if f["suggested"]}
+    seen = {f["domain"] for f in before if f["note"] is None}
     for k, found in zip(keywords, found_all, strict=True):
-        wanted = PAGES_WANTED if k == keywords[0] else EXTRA_PAGES_WANTED
+        wanted = PAGES_WANTED if k == main else EXTRA_PAGES_WANTED
         left = wanted - sum(1 for r in found.results if r.url in suggested)
         for r in found.results:
             note = None
@@ -515,8 +537,7 @@ def find_pages(
                 }
             )
             first_under.setdefault(r.url, k)
-    related = [r for r in terms.clean_also(found_all[0].related, keywords[0]) if r not in keywords]
-    return Found(out, related)
+    return out
 
 
 def leave_out(brief: dict, off: list[str]) -> dict:

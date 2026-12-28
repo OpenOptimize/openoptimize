@@ -361,16 +361,9 @@ def _adds_keywords(job: Job) -> bool:
     return job.kind == "find_pages" and "previous" in job.payload
 
 
-def _keep_ticks(found: list[dict], before: list[dict]) -> list[dict]:
-    """The results after more keywords were searched, with the choice made before it kept.
-
-    A page listed before stays ticked or unticked as it was. A new one starts ticked if a build
-    would read it by default. A ticked page the searches no longer list stays, as it was chosen.
-    """
-    ticked = {f["url"]: f.get("ticked", f["suggested"]) for f in before if f["choosable"]}
-    pages = [{**f, "ticked": f["choosable"] and ticked.get(f["url"], f["suggested"])} for f in found]
-    listed = {f["url"] for f in found}
-    return pages + [f for f in before if ticked.get(f["url"]) and f["choosable"] and f["url"] not in listed]
+def _with_ticks(rows: list[dict]) -> list[dict]:
+    """The rows with the choice written on each: the one made, or a build's own default."""
+    return [{**f, "ticked": f["choosable"] and f.get("ticked", f["suggested"])} for f in rows]
 
 
 def rescore(brief: Brief) -> None:
@@ -457,26 +450,29 @@ def find_pages(job: Job) -> None:
     if brief is None:
         return  # deleted while it waited
     # Every write checks first that no newer attempt has taken the job.
-    more = len(brief.also) - len(job.payload["previous"]["also"]) if _adds_keywords(job) else 0
-    searching = f"Searching for {more} more keyword{'' if more == 1 else 's'}" if more else "Searching"
+    more = [k for k in brief.also if k not in job.payload["previous"]["also"]] if _adds_keywords(job) else []
+    searching = (
+        f"Searching for {len(more)} more keyword{'' if len(more) == 1 else 's'}" if more else "Searching"
+    )
     with leased(job):
         if not mine.update(status=Brief.Status.BUILDING, progress=searching, error=""):
             return  # deleted since it was read
     try:
-        found = engine_build.find_pages(
-            brief.keyword,
-            brief.country,
-            brief.language,
-            brief.device,
-            also=brief.also,
-            still_wanted=_still_wanted(mine),
-        )
+        where = (brief.country, brief.language, brief.device)
+        wanted = _still_wanted(mine)
+        if more:
+            # The brief holds what the earlier searches found, with the ticks: only these are new.
+            new = engine_build.find_more_pages(more, brief.found, *where, still_wanted=wanted)
+            pages = _with_ticks(brief.found + new)
+            related = [r for r in brief.related if r not in more]
+        else:
+            found = engine_build.find_pages(brief.keyword, *where, also=brief.also, still_wanted=wanted)
+            pages, related = found.pages, [r for r in found.related if len(r) <= KEYWORD_MAX]
     except engine_build.BuildError as e:
         with leased(job):
             _keep_or_fail(mine, job, str(e))
             finish(job)
         return
-    pages = _keep_ticks(found.pages, brief.found) if _adds_keywords(job) else found.pages
     if sum(1 for f in pages if f["choosable"]) < MIN_PAGES:
         with leased(job):
             _keep_or_fail(mine, job, f"The search found too few pages. A brief needs at least {MIN_PAGES}.")
@@ -486,7 +482,7 @@ def find_pages(job: Job) -> None:
         mine.update(
             status=Brief.Status.CHOOSING,
             found=pages,
-            related=[r for r in found.related if len(r) <= KEYWORD_MAX],
+            related=related,
             progress="",
             updated=timezone.now(),
         )
