@@ -1788,6 +1788,7 @@
         "type": "object"
       },
       "FilterIn": {
+        "additionalProperties": false,
         "properties": {
           "dimension": {
             "enum": [
@@ -1903,6 +1904,7 @@
         "type": "object"
       },
       "LimitIn": {
+        "additionalProperties": false,
         "properties": {
           "at_least": {
             "anyOf": [
@@ -2049,6 +2051,7 @@
         "type": "object"
       },
       "PeriodIn": {
+        "additionalProperties": false,
         "properties": {
           "end": {
             "format": "date",
@@ -2501,6 +2504,7 @@
         "type": "object"
       },
       "QueryIn": {
+        "additionalProperties": false,
         "properties": {
           "compare": {
             "anyOf": [

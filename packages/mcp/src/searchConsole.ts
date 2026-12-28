@@ -12,17 +12,19 @@ const FILTERED = ['page', 'query', 'country', 'device', 'appearance', 'brand'] a
 const OPERATORS = ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'not_starts_with', 'matches', 'not_matches'] as const
 const METRICS = ['clicks', 'impressions', 'ctr', 'position', 'clicks_change', 'impressions_change', 'position_change'] as const
 
+// Every object here is strict. A field an agent misspelt would otherwise be dropped, and the figures
+// would answer another question than the one it asked.
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
 const site = z.string().min(1).describe('The site ID, from list_sites')
 const source = z.enum(SOURCES).optional().describe('Which kind of search (default web). Those ending -ai are Google’s AI features, already counted in the kind they are named for')
 const start = day.optional().describe('First day, YYYY-MM-DD (default 28 days up to `end`)')
 const end = day.optional().describe('Last day, YYYY-MM-DD (default the newest final day)')
 const compare = z
-  .union([z.enum(['previous', 'last_year']), z.object({ start: day, end: day })])
+  .union([z.enum(['previous', 'last_year']), z.strictObject({ start: day, end: day })])
   .optional()
   .describe('Compare with the same number of days just before (previous), 364 days earlier (last_year), or your own dates')
 const filters = z
-  .array(z.object({ dimension: z.enum(FILTERED), operator: z.enum(OPERATORS).optional(), values: z.array(z.string().min(1)).min(1).max(1000) }))
+  .array(z.strictObject({ dimension: z.enum(FILTERED), operator: z.enum(OPERATORS).optional(), values: z.array(z.string().min(1)).min(1).max(1000) }))
   .max(20)
   .optional()
   .describe('All must hold. Any one of `values` is enough, or none of them for a not_ operator. `matches` takes a regular expression. Countries are three letters (aus), devices mobile, desktop or tablet, brand branded or non_branded')
@@ -50,7 +52,7 @@ export function formatAnswer(a: SearchAnswer, offset = 0): string {
   // First, so they are read before the numbers they are about.
   lines.push(...a.notes.map((n) => `Note: ${n}`))
   if (a.whole) lines.push(`Total for these days${a.whole.partial ? ' (SHORT: see the notes)' : ''}, counted by ${a.whole.counted}: ${figures(a.whole)}`)
-  if (a.matched) lines.push(`${a.whole ? 'All that matches' : 'Total'}: ${figures(a.matched)}`)
+  if (a.matched) lines.push(`${a.whole ? 'All that matches' : a.final && a.partial ? 'Total (SHORT: see the notes)' : 'Total'}: ${figures(a.matched)}`)
   if (a.rows.length > 0) {
     const last = offset + a.rows.length
     lines.push('', `Rows ${count(offset + 1)}–${count(last)} of ${count(a.total_rows)}:`, ...a.rows.map((r) => `- ${named(r)}: ${figures(r)}`))
@@ -93,7 +95,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     {
       title: 'List sites',
       description: 'List the workspace’s websites with their IDs, and whether each has Search Console data to ask about.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
       annotations: READS,
     },
     guarded(async () => {
@@ -107,7 +109,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     {
       title: 'See what Search Console data a site has',
       description: 'What is stored for a site: its properties, and for each kind of search the first and last day and every split that can be queried. Use it before an unusual query_search_console.',
-      inputSchema: { site_id: site },
+      inputSchema: z.strictObject({ site_id: site }),
       annotations: READS,
     },
     guarded(async ({ site_id }: { site_id: string }) => {
@@ -124,7 +126,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         'Ask anything of a site’s stored Search Console figures: clicks, impressions, CTR and average position, split by any of day, week, month, hour, page, query, country, device, search appearance and branded or not, with filters and a period to compare with. ' +
         'Reads stored data, which can go back further than Google’s 16 months, and never calls Google. ' +
         'Splits leave out rare searches, so never present the sum of rows as the total: `whole` is the total. Read the notes in the answer and pass on any that matter.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         site_id: site,
         dimensions: z.array(z.enum(DIMENSIONS)).max(6).optional().describe('What to split by. Leave out for the total'),
         source,
@@ -133,7 +135,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         compare,
         filters,
         limits: z
-          .array(z.object({ metric: z.enum(METRICS), at_least: z.number().optional(), at_most: z.number().optional() }))
+          .array(z.strictObject({ metric: z.enum(METRICS), at_least: z.number().optional(), at_most: z.number().optional() }))
           .max(10)
           .optional()
           .describe('Only rows with figures between these. A ctr of 0.05 is 5%'),
@@ -143,7 +145,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         offset: z.number().int().min(0).optional().describe('Rows to skip'),
         property_id: z.string().min(1).optional().describe('Ask for one of the site’s properties whole (from get_search_console_data) instead of the site. Not with page'),
         newest: z.boolean().optional().describe('The last few days Google is still counting, by day and page only. Never compare them with final days'),
-      },
+      }),
       annotations: READS,
     },
     guarded(async ({ site_id, limit, ...question }: { site_id: string } & SearchQuestion) => answer(site_id, { ...question, limit: limit ?? 50 })),
@@ -154,7 +156,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     {
       title: 'Find pages losing clicks',
       description: 'The pages that lost the most clicks between two periods, worst first: every page with at least `min_clicks_lost` fewer clicks. Compares with the period just before unless told otherwise; use last_year for seasonal sites.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         site_id: site,
         source,
         start,
@@ -163,7 +165,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         filters,
         min_clicks_lost: z.number().int().min(1).optional().describe('Default 1'),
         limit: z.number().int().min(1).max(5000).optional().describe('Default 25'),
-      },
+      }),
       annotations: READS,
     },
     guarded(async ({ site_id, min_clicks_lost, limit, compare, ...rest }: { site_id: string; min_clicks_lost?: number } & SearchQuestion) =>
@@ -184,7 +186,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
     {
       title: 'Find searches close to the top',
       description: 'Searches a page nearly ranks well for: an average position from 4 to 20 with at least `min_impressions` impressions, most impressions first. Each row is one search and the page shown for it.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         site_id: site,
         source,
         start,
@@ -194,7 +196,7 @@ export function registerSearchConsole(server: McpServer, api: OpenOptimizeApi): 
         worst_position: z.number().min(1).optional().describe('Default 20'),
         min_impressions: z.number().int().min(1).optional().describe('Default 50'),
         limit: z.number().int().min(1).max(5000).optional().describe('Default 25'),
-      },
+      }),
       annotations: READS,
     },
     guarded(async ({ site_id, best_position, worst_position, min_impressions, limit, ...rest }: { site_id: string; best_position?: number; worst_position?: number; min_impressions?: number } & SearchQuestion) =>

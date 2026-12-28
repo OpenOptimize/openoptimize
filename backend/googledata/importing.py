@@ -36,6 +36,7 @@ from briefs.models import Job
 from sites import addresses
 
 from . import connections, console, google, kinds, provisional
+from .figures import SETTLED
 from .models import (
     SOURCE_FIGURES,
     Kind,
@@ -559,16 +560,31 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
     }
     share.begin(Stage.REST, len(todo))
     done: set[tuple[Source, Kind, date]] = set()
+    empty = _empty(share, listed)
+    # The kinds Google is known to give, by having given one. A refusal has to be heard from Google.
+    answers = {(source, kind) for source, kind, _day in held}
+
+    def quiet(source: Source, kind: Kind, day: date) -> bool:
+        # Hours come from another set of Google's than the list of days, so that says nothing of them.
+        return (source, day) in empty and (source, kind) in answers and kind not in kinds.HOURS
+
     # The kinds whose newest day was refused too.
     hopeless: set[tuple[Source, Kind]] = set()
 
     def take(source: Source, kind: Kind, day: date) -> bool:
+        if quiet(source, kind, day):
+            # Held with no rows, exactly as if Google had been asked and given none.
+            _write_part(job, source, kind, day, [], capped=False, asked=False)
+            done.add((source, kind, day))
+            share.moved = True
+            return True
         read = _try(share, source, kind, lambda: _read_part(share, source, kind, day), day)
         if read is None:
             return False
         rows, capped = read
         _write_part(job, source, kind, day, rows, capped=capped)
         done.add((source, kind, day))
+        answers.add((source, kind))
         share.moved = True
         return True
 
@@ -578,7 +594,7 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
             text = day.isoformat()
             asked = (source, kind, day) in done or (source, text) in share.gone
             asked = asked or (source, kind, text) in share.refused | share.later
-            if (source, kind) in todo[day] and not asked:
+            if (source, kind) in todo[day] and not asked and not quiet(source, kind, day):
                 return day
         return None
 
@@ -646,6 +662,25 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
     if days_left:
         # Web search is what the app shows, so an import without all of it hasn't finished.
         raise jobs.JobFailed(UNREACHABLE)
+
+
+def _empty(share: _Run, listed: dict[Source, dict[date, console.Row]]) -> set[tuple[str, date]]:
+    """The days Google lists with no clicks and no impressions, so that no split of them can have any
+    (docs/decisions/0117). Only where nothing could be lost by taking its word:
+
+    - not while the day is new, as Google now and then still adds to one;
+    - not at the edge of what it keeps, where it answers with part of a day before letting go of it;
+    - not when the total stored earlier says otherwise, as it can answer with nothing for a moment."""
+    totals = PropertyTotal.objects.in_workspace(share.job.workspace_id).filter(property=share.found)
+    stored = set(totals.filter(clicks=0, impressions=0).values_list("source", "day"))
+    first = first_day(share.today, MONTHS_MAX) + EDGE
+    last = share.today - timedelta(days=SETTLED)
+    return {
+        (source, day)
+        for source, days in listed.items()
+        for day, row in days.items()
+        if not row.clicks and not row.impressions and first < day <= last and (source, day) in stored
+    }
 
 
 def _connection(found: Property) -> connections.Connection:
@@ -787,9 +822,16 @@ def _write_totals(job: Job, source: Source, days: dict[date, console.Row]) -> bo
 
 
 def _write_part(
-    job: Job, source: Source, kind: Kind, day: date, rows: list[console.Row], *, capped: bool
+    job: Job,
+    source: Source,
+    kind: Kind,
+    day: date,
+    rows: list[console.Row],
+    *,
+    capped: bool,
+    asked: bool = True,
 ) -> None:
-    """One kind of a source's figures for a day, whole."""
+    """One kind of a source's figures for a day, whole. Not `asked` when Google didn't have to be."""
     model, _split = kinds.TABLES[kind]
     names = kinds.split(source, kind)
     with _holding(job) as found:
@@ -821,6 +863,9 @@ def _write_part(
         SearchPart.objects.create(
             **own, source=source, kind=kind, day=day, imported=timezone.now(), capped=capped, short=short
         )
+        if not asked:
+            # Google said nothing, so what it refused or didn't answer before still counts.
+            return
         # Not in a row any more. What an earlier day was refused for is still why it is missing.
         gaps = SearchGap.objects.in_workspace(job.workspace_id).filter(property=found)
         gaps.filter(source=source, kind=kind).update(times=0, until=None)
