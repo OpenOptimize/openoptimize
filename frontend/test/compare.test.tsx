@@ -85,6 +85,10 @@ describe('the compare view', () => {
     const also = { ...brief, competitors: [...brief.competitors, page(5, { keyword: 'rye starter' })] }
     expect(html(also)).toContain('Found for “rye starter”')
     expect(html(also)).toContain('Only the pages found for “sourdough starter” set the ranges.')
+    expect(html(also)).toContain('to the second-highest page')
+    // Two pages of its own are enough to set the ranges, and then the top is the higher of them.
+    const two = { ...also, competitors: [page(1, { keyword: brief.keyword }), page(2, { keyword: brief.keyword }), page(5, { keyword: 'rye starter' })] }
+    expect(html(two)).toContain('to the highest page')
     // Rebuilt from another keyword's pages alone, those set the ranges.
     expect(html({ ...brief, competitors: [1, 2, 3].map((n) => page(n, { keyword: 'rye starter' })) })).not.toContain('set the ranges')
   })

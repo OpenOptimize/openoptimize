@@ -31,13 +31,16 @@ export function CompareView({ brief, result }: { brief: Brief; result: Result })
   // With pages of both kinds, the main keyword's set the ranges. With none of its own, the rest do.
   const isOther = (c: (typeof read)[number]) => Boolean(c.keyword) && c.keyword !== brief.keyword
   const mainSets = read.some(isOther) && !read.every(isOther)
+  // With one or two pages to go by, the builder's range runs to the highest of them.
+  const few = (mainSets ? read.filter((c) => !isOther(c)) : read).length < 3
   const ranged = measures.some((m) => m.scored && m.range?.max !== undefined)
   const least = measures.some((m) => m.range && m.range.max === undefined)
   const wide = columns.length + 1
   // The highest first, which is what someone comparing looks for; the results' own order starts from the top.
   const press = (by: PageSort['by']) => setSort((old) => (old.by === by ? { by, down: !old.down } : { by, down: by !== 'rank' }))
+  // The name holds the word on the button as well as the full one, so it answers to both by voice.
   const button = (by: PageSort['by'], label: string, full = label) => (
-    <button type="button" aria-label={`Sort by ${full.toLowerCase()}${by === 'rank' && sort.by === by ? (sort.down ? ', last first' : ', first to last') : ''}`} className="underline underline-offset-2 aria-pressed:font-medium aria-pressed:text-foreground" aria-pressed={sort.by === by} title={full} onClick={() => press(by)}>
+    <button type="button" aria-label={`Sort by ${full.toLowerCase()}${full.toLowerCase().includes(label.toLowerCase()) ? '' : ` (${label})`}${by === 'rank' && sort.by === by ? (sort.down ? ', last first' : ', first to last') : ''}`} className="underline underline-offset-2 aria-pressed:font-medium aria-pressed:text-foreground" aria-pressed={sort.by === by} title={full} onClick={() => press(by)}>
       {label}{sort.by === by && (sort.down ? <ArrowDown className="ml-px inline size-2.5 align-[-1px]" aria-hidden /> : <ArrowUp className="ml-px inline size-2.5 align-[-1px]" aria-hidden />)}
     </button>
   )
@@ -102,7 +105,7 @@ export function CompareView({ brief, result }: { brief: Brief; result: Result })
         ))}
       </table>
       <p className="ev-note">
-        The usual range for words{measures.some((m) => m.id === 'grade' && m.range) && ' and reading grade'} is the middle half of the ranking pages.{ranged && ' For the scored figures it runs from the lower quarter to the second-highest page.'}
+        The usual range for words{measures.some((m) => m.id === 'grade' && m.range) && ' and reading grade'} is the middle half of the ranking pages.{ranged && ` For the scored figures it runs from the lower quarter to the ${few ? 'highest' : 'second-highest'} page.`}
         {least && ' This older brief asks for a least number of headings only.'}
         {mainSets && ` Only the pages found for “${brief.keyword}” set the ranges.`} Headings are the subheadings, without the title.
       </p>

@@ -43,6 +43,12 @@ for (const width of [375, 1280]) {
     await expectNoPageOverflow(page)
 
     expect(await order(page)).toEqual(['1', '2', '3'])
+    const figures = panel(page).locator('.compare-pages tbody tr:last-child')
+    expect(await figures.evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)))).toEqual([
+      ['1,500', '5', '100', '0', '8', '72'], ['12,400', '18', '101', '10', '9', '41'], ['900', '3', '102', '20', '10', '60'],
+    ])
+    await expect(panel(page).getByRole('button', { name: 'Sort by headings (Heads)' })).toBeVisible()
+    await expect(panel(page).getByRole('button', { name: 'Sort by paragraphs (Paras)' })).toBeVisible()
     const words = panel(page).getByRole('button', { name: 'Sort by words' })
     await words.press('Enter')
     expect(await order(page)).toEqual(['2', '1', '3'])
