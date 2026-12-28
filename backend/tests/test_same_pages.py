@@ -96,3 +96,16 @@ def test_saved_searches_are_used_and_a_missing_one_comes_from_the_brief(monkeypa
         cached.update(kept)
         again = build_mod.build("sourdough starter", **asked, only=only, saved=first)
         assert {**again, "fetchedAt": ""} == {**first, "fetchedAt": ""}, kept
+
+
+def test_a_page_added_by_address_is_not_taken_for_a_search_result(monkeypatch):
+    monkeypatch.setattr(serp, "search", lambda *a, **k: None)
+    listed = {"domain": "site.example", "title": "A page", "description": "Shown.", "excluded": None}
+    saved = {
+        "competitors": [
+            {**listed, "rank": 1, "url": "https://site.example/found"},
+            {**listed, "rank": 0, "url": "https://site.example/mine", "added": True},
+        ]
+    }
+    found, from_brief = build_mod._searched_before(["sourdough starter"], "AU", "en", "desktop", saved)
+    assert from_brief and [r.url for r in found[0].results] == ["https://site.example/found"]

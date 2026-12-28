@@ -454,7 +454,8 @@ def _searched_before(
                     unresolved=c["excluded"] == UNRESOLVED,
                 )
                 for c in saved["competitors"]
-                if c.get("keyword", keywords[0]) == k
+                # A page the person added by address was never a search result.
+                if c.get("keyword", keywords[0]) == k and not c.get("added")
             ]
             questions = saved.get("questions", []) if i == 0 else []
             kept = serp.Serp(k, country, language, device, results, questions, [], cached=True)
