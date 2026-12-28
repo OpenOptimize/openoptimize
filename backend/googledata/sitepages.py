@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -25,10 +25,17 @@ from .models import Kind, Source
 from .properties import BUSY, of_site
 
 Period = tuple[date, date]
-MONTH, QUARTER = 28, 91
+# The last is as long as Google itself keeps figures: 16 months.
+MONTH, QUARTER, LONGEST = 28, 91, 487
 # A line of more points than this can't be read, so it is drawn by the week.
 POINTS_MAX = 100
 SEARCHES_SHOWN = 100
+# Google's reports name no queries for these (docs/decisions/0113).
+UNNAMED = frozenset(s for s in Source if s.endswith("-ai")) | {
+    Source.MULTIMODAL,
+    Source.DISCOVER,
+    Source.GOOGLE_NEWS,
+}
 FIGURES = ("clicks", "impressions", "ctr", "position", "queries")
 CHANGES = ("clicks_change", "impressions_change", "position_change")
 TEXTS = ("title", "address", "keyword")
@@ -50,12 +57,10 @@ class Dates:
 
 def dates(first: date, last: date, wanted: str, compare: str) -> Dates:
     """Only choices with every day held are offered: a comparison with half its days would look
-    like a gain."""
+    like a gain. `none` compares with nothing."""
     held = (last - first).days + 1
-    ranges = [str(MONTH)]
-    if held >= QUARTER:
-        ranges.append(str(QUARTER))
-    if held > MONTH and held != QUARTER:
+    ranges = [str(MONTH), *(str(days) for days in (QUARTER, LONGEST) if held >= days)]
+    if held > MONTH and str(held) not in ranges:
         ranges.append("all")
     chosen = wanted if wanted in ranges else ranges[0]
     start = first if chosen == "all" else last - timedelta(days=int(chosen) - 1)
@@ -64,9 +69,9 @@ def dates(first: date, last: date, wanted: str, compare: str) -> Dates:
         "last_year": query.YEAR,
     }
     compares = [name for name, back in could.items() if start - back >= first]
-    against = compare if compare in compares else next(iter(compares), "")
+    against = compare if compare in (*compares, "none") else next(iter(compares), "")
     periods = [(start, last)]
-    if against:
+    if against in could:
         periods.append((start - could[against], last - could[against]))
     return Dates(chosen, against, periods, ranges, compares)
 
@@ -247,11 +252,23 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
     return list(rows.values())
 
 
-def _figures(workspace, site_id, periods: list[Period]) -> dict[UUID, dict]:
+def _figures(
+    workspace,
+    site_id,
+    periods: list[Period],
+    source: Source = Source.WEB,
+    only: Collection[UUID] | None = None,
+) -> dict[UUID, dict]:
     """By page. One known by several addresses has the figures of all of them."""
-    page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
+    urls = PageUrl.objects.in_workspace(workspace)
+    found = _of_pages(workspace, site_id, periods, source)
+    if only is not None:
+        urls = urls.filter(page_id__in=only)
+    page_of = dict(urls.values_list("key", "page_id"))
+    if only is not None:
+        found = found.filter(address__key__in=list(page_of))
     sums: dict[UUID, dict] = {}
-    for row in query.summed(_of_pages(workspace, site_id, periods), periods, "address__key").iterator():
+    for row in query.summed(found, periods, "address__key").iterator():
         page_id = page_of.get(row.pop("address__key"))
         if page_id is None:
             continue
@@ -264,14 +281,26 @@ def _figures(workspace, site_id, periods: list[Period]) -> dict[UUID, dict]:
     }
 
 
-def _of_pages(workspace, site_id, periods: list[Period]) -> QuerySet:
-    found = figures.kind_figures(workspace, site_id, Source.WEB, None, Kind.PAGE_TOTAL, periods)
+def some(
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date, source: Source
+) -> dict[UUID, Row]:
+    """Those of the pages the site has, with their figures from one kind of search."""
+    rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
+    found = _figures(workspace, site_id, periods, source, list(rows))
+    none = query.answers(defaultdict(lambda: None), periods)
+    for row in rows.values():
+        row.found = found.get(row.id, none)
+    return rows
+
+
+def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> QuerySet:
+    found = figures.kind_figures(workspace, site_id, source, None, Kind.PAGE_TOTAL, periods)
     assert found is not None
     return found.rows
 
 
-def _of_queries(workspace, site_id, period: Period) -> QuerySet:
-    found = figures.kind_figures(workspace, site_id, Source.WEB, None, Kind.QUERY, [period])
+def _of_queries(workspace, site_id, period: Period, source: Source = Source.WEB) -> QuerySet:
+    found = figures.kind_figures(workspace, site_id, source, None, Kind.QUERY, [period])
     assert found is not None
     return found.rows
 
@@ -327,12 +356,13 @@ class Point:
     part: bool = field(default=False)
 
 
-def points(rows: QuerySet, periods: list[Period], held: set[date]) -> list[Point]:
-    """The figures over time, by day or by week, each beside the one it is compared with."""
+def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
+    """The figures over time, each beside the one it is compared with: by day, or by week when there
+    are too many days to draw and `daily` isn't asked for."""
     (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
     by_day = {row["day"]: row for row in query.summed(rows, [(date.min, date.max)], "day")}
     count = (last - first).days + 1
-    step = 1 if count <= POINTS_MAX else 7
+    step = 1 if daily or count <= POINTS_MAX else 7
 
     def of(start: date, end: date) -> tuple[dict | None, int]:
         days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
@@ -363,15 +393,23 @@ def points(rows: QuerySet, periods: list[Period], held: set[date]) -> list[Point
     return found[::-1]
 
 
-def one(workspace, site_id, page_id, periods: list[Period]) -> dict:
+def days_in(periods: list[Period]) -> set[date]:
+    """Every day of them."""
+    return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
+
+
+def one(workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB) -> dict:
     """A page's figures over time, and the searches that showed it, most clicked first."""
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
     keys = list(urls.values_list("key", flat=True))
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
-    whole = figures.coverage(workspace, of_site(workspace, site_id), Source.WEB, Kind.PAGE_TOTAL, periods)
-    held = whole.held
-    rows = _of_pages(workspace, site_id, periods).filter(address__key__in=keys)
-    asked = _of_queries(workspace, site_id, periods[0]).filter(address__key__in=keys)
+    whole = figures.coverage(workspace, of_site(workspace, site_id), source, Kind.PAGE_TOTAL, periods)
+    # Outside web search a day Google doesn't list is one with nothing on it, not a gap.
+    held = whole.held if source == Source.WEB else days_in(periods) - whole.missing
+    rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
+    if source in UNNAMED:
+        return {"points": points(rows, periods, held), "searches": []}
+    asked = _of_queries(workspace, site_id, periods[0], source).filter(address__key__in=keys)
     searches = query.summed(asked, periods[:1], "query__query").order_by(
         "-clicks_0", "-impressions_0", "query__query"
     )

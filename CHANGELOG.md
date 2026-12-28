@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
+  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
+  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
+  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
 - **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
   from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
   and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many

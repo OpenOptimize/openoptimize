@@ -30,6 +30,7 @@ from sites.models import KEYWORD_MAX, Page, PageKeyword, SiteMarket, SitePage
 from usage import budget
 
 from . import keywords, properties, query, sitepages
+from .models import Source
 from .sites_api import GONE
 
 router = Router(auth=django_auth)
@@ -38,6 +39,8 @@ PAGE_SIZE = 50
 # Read best from the lowest: A to Z, and the highest position.
 FIRST_UP = ("title", "address", "keyword", "keyword_position", "position")
 PAGE_GONE = "That page is no longer in the site."
+Range = Literal["28", "91", "487", "all"]
+Compare = Literal["previous", "last_year", "none"]
 Sort = Literal[
     "title",
     "address",
@@ -78,8 +81,8 @@ class FilterIn(Schema):
 
 
 class AskedIn(Schema):
-    range: Literal["28", "91", "all"] = "28"
-    compare: Literal["previous", "last_year"] = "previous"
+    range: Range = "28"
+    compare: Compare = "previous"
     q: str = ""
     # A list of `FilterIn`, as JSON.
     filters: str = "[]"
@@ -383,8 +386,9 @@ def get_page(
     request: HttpRequest,
     site_id: UUID,
     page_id: UUID,
-    range: Literal["28", "91", "all"] = "28",
-    compare: Literal["previous", "last_year"] = "previous",
+    range: Range = "28",
+    compare: Compare = "previous",
+    type: Source = Source.WEB,
 ):
     """A page's figures over time and its searches. Both empty without figures."""
     try:
@@ -395,7 +399,7 @@ def get_page(
                 raise HttpError(404, PAGE_GONE)
             if asked.periods is None:
                 return {"points": [], "searches": []}
-            return sitepages.one(asked.workspace, site_id, page_id, asked.periods)
+            return sitepages.one(asked.workspace, site_id, page_id, asked.periods, type)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
 

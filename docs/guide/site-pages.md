@@ -58,8 +58,8 @@ A score doesn't change when you edit the page on your site. Score it again after
 
 ## Choose the dates
 
-Pick the last 28 days, the last 3 months or all dates, compared with the period before or
-the same time last year. You're only offered what your stored figures can answer, so
+Pick the last 28 days, 3 months, 16 months or all dates, compared with the period before,
+the same time last year or nothing. You're only offered what your stored figures can answer, so
 **vs last year** appears once there is a year to compare with.
 
 If any days are missing, a note above the list says which.

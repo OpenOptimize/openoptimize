@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
-import type { Numbers, Site, Sites } from './types'
+import type { Numbers, SearchType, Site, Sites } from './types'
 
 // The workspace's sites, held once: the menu, the site screens and Settings all show them, and one
 // added in Settings is in the menu at once. The menu asks for them; the rest only read.
@@ -85,6 +85,20 @@ export function shortAddress(address: string, home: string): string {
 
 export type Measure = 'clicks' | 'impressions' | 'ctr' | 'position'
 export const MEASURES: Record<Measure, string> = { clicks: 'Clicks', impressions: 'Impressions', ctr: 'CTR', position: 'Position' }
+
+/** Search Console's own names, so a figure can be looked for there. The short one is for beside the type it is a part of. */
+export const TYPES: Record<SearchType, { name: string; short: string }> = {
+  web: { name: 'Web: text-based', short: 'Web: text-based' },
+  'web-ai': { name: 'Web: Generative AI', short: 'Generative AI' },
+  multimodal: { name: 'Web: multimodal', short: 'Web: multimodal' },
+  'multimodal-ai': { name: 'Multimodal: Generative AI', short: 'Generative AI' },
+  image: { name: 'Image', short: 'Image' },
+  video: { name: 'Video', short: 'Video' },
+  news: { name: 'News', short: 'News' },
+  discover: { name: 'Discover', short: 'Discover' },
+  'discover-ai': { name: 'Discover: Generative AI', short: 'Generative AI' },
+  'google-news': { name: 'Google News', short: 'Google News' },
+}
 
 export const count = (n: number) => n.toLocaleString('en-AU')
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`

@@ -101,6 +101,8 @@ class Limit:
     metric: str
     at_least: float | None = None
     at_most: float | None = None
+    # Up to and not including it.
+    below: float | None = None
 
 
 @dataclass(frozen=True)
@@ -345,6 +347,32 @@ def _final(workspace, site_id, q: Question) -> dict:
     }
 
 
+def rows_of(workspace, site_id, q: Question) -> QuerySet:
+    """The rows an answer to the question adds up, for one that has to be split another way and still
+    come to the same."""
+    needed = _checked(q)
+    listed = figures.listed_days(workspace, of_site(workspace, site_id), q.source)
+    if not listed:
+        raise Refused(f"There are no figures for {q.source.label} yet.")
+    found, _kind = _rows(workspace, site_id, q, needed, _periods(q, listed))
+    return found.rows.filter(_where(q))
+
+
+def spread(workspace, site_id, q: Question, metric: str, edges: list[tuple[float, float]]) -> list[int]:
+    """How many of the answer's rows have a figure from each lower edge up to, and not including, the
+    upper one."""
+    with answering():
+        rows = rows_of(workspace, site_id, q)
+        periods = _periods(q, figures.listed_days(workspace, of_site(workspace, site_id), q.source))
+        groups = _groups(rows, q, periods).annotate(spread=Cast(_sortable(periods)[metric], FloatField()))
+        counts = {
+            f"n_{n}": Count("spread", filter=Q(spread__gte=low, spread__lt=high))
+            for n, (low, high) in enumerate(edges)
+        }
+        found = groups.aggregate(**counts)
+    return [found[name] for name in counts]
+
+
 def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[SiteFigures, Kind]:
     own = None if "page" in needed else _pick(q.source, needed, _OWN)
     if q.property_id is not None:
@@ -465,9 +493,8 @@ def _sortable(periods) -> dict[str, Any]:
     return found
 
 
-def _grouped(rows: QuerySet, q: Question, periods) -> dict:
-    if not q.by:
-        return {"matched": _answers(_sum(rows, periods), periods), "total_rows": 0, "rows": []}
+def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
+    """A row for each of what is asked for, that is within the limits."""
     names = {f"by_{d}": _FIELDS[d] for d in q.by}
     groups = rows.order_by().values(**names).annotate(**_measures(periods))
     sorts = _sortable(periods)
@@ -479,6 +506,16 @@ def _grouped(rows: QuerySet, q: Question, periods) -> dict:
             groups = groups.filter(**{f"at_{limit.metric}__gte": limit.at_least})
         if limit.at_most is not None:
             groups = groups.filter(**{f"at_{limit.metric}__lte": limit.at_most})
+        if limit.below is not None:
+            groups = groups.filter(**{f"at_{limit.metric}__lt": limit.below})
+    return groups
+
+
+def _grouped(rows: QuerySet, q: Question, periods) -> dict:
+    if not q.by:
+        return {"matched": _answers(_sum(rows, periods), periods), "total_rows": 0, "rows": []}
+    names = {f"by_{d}": _FIELDS[d] for d in q.by}
+    groups, sorts = _groups(rows, q, periods), _sortable(periods)
     sums = {name: Sum(name) for name in _measures(periods)}
     all_ = groups.aggregate(**{f"all_{k}": v for k, v in sums.items()}, count=Count("*"))
     time_ = next((d for d in q.by if d in TIMES), None)

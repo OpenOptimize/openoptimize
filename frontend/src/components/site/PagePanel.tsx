@@ -4,7 +4,7 @@ import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
-import type { Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { Keyword } from './Keyword'
@@ -12,13 +12,13 @@ import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimise'
 import { Score } from './Scoring'
 
-export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, type = 'web', named = true, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
   const { data, error, fresh, reload } = useLoad(
-    () => (has ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}?${new URLSearchParams({ range: search!.range, compare: search!.compare || 'previous' })}`) : Promise.resolve(null)),
-    [row.id, has, search?.range, search?.compare],
+    () => (has ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}?${new URLSearchParams({ range: search!.range, compare: search!.compare || 'previous', ...(type !== 'web' && { type }) })}`) : Promise.resolve(null)),
+    [row.id, has, search?.range, search?.compare, type],
   )
   const address = shortAddress(row.address, site.home)
   const title = titleOf(row, address)
@@ -65,7 +65,7 @@ export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onSc
                   </section>
                 ))}
               </div>
-              <section>
+              {named && <section>
                 <h3 className="mb-1 font-medium">Queries</h3>
                 {data.searches.length > 0 ? (
                   <table className="ev-table mt-0!">
@@ -73,7 +73,7 @@ export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onSc
                     <tbody>{data.searches.map((s) => <tr key={s.query}><td className="wrap-anywhere">{s.query}</td><td className="n">{count(s.clicks)}</td><td className="n">{count(s.impressions)}</td><td className="n">{shown(s.position, 'position')}</td></tr>)}</tbody>
                   </table>
                 ) : <p className="text-muted-foreground">Google hides the queries for this page.</p>}
-              </section>
+              </section>}
             </>
           )}
         </div>
