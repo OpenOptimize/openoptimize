@@ -7,13 +7,13 @@ nothing is kept or served that we did not make.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import struct
 import time
 import uuid
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -46,7 +46,7 @@ SIZE = 64
 MAX_BYTES = 100_000
 # The widest picture worth decoding. A small file can unpack to a very large one.
 MAX_SIDE = 1024
-# One lookup, and one job's lookups together.
+# One lookup from start to finish, and one job's lookups together.
 LOOKUP_SECONDS = 5.0
 JOB_SECONDS = 60.0
 AT_ONCE = 6
@@ -85,14 +85,18 @@ def host_of(address: object) -> str | None:
         return None
 
 
-def of_brief(brief: Brief) -> list[str]:
-    """The sites a brief lists: the pages found, the pages read, and the pages AI answers cited."""
+def of_brief(brief: Brief, *, shared: bool = False) -> list[str]:
+    """The sites a brief lists: the pages found, the pages read, and the pages AI answers cited.
+
+    A share link's reader is never sent the pages found, which are for choosing from, so their
+    sites are left out for one.
+    """
     data = brief.data if isinstance(brief.data, dict) else {}
     ai = data.get("ai") if isinstance(data.get("ai"), dict) else {}
     samples = [s for s in ai.get("samples") or [] if isinstance(s, dict)]
     rows = [
         *(data.get("competitors") or []),
-        *(brief.found or []),
+        *([] if shared else brief.found or []),
         *(c for s in samples for c in s.get("citations") or []),
     ]
     hosts = (host_of(row.get("url")) for row in rows if isinstance(row, dict))
@@ -167,30 +171,34 @@ def run(job: Job) -> None:
     if not settings.SITE_ICONS:
         return
     ends = time.monotonic() + JOB_SECONDS
-    with (
-        httpx.Client(timeout=LOOKUP_SECONDS, follow_redirects=False) as client,
-        ThreadPoolExecutor(AT_ONCE, thread_name_prefix="icons") as pool,
-    ):
-        for start in range(0, len(hosts), AT_ONCE):
-            if time.monotonic() > ends:
-                log.info("Out of time for site icons: %s left", len(hosts) - start)
-                break
-            some = hosts[start : start + AT_ONCE]
-            for host, answer in zip(some, pool.map(lambda h: _look_up(client, h), some), strict=True):
-                if not isinstance(answer, Unsure):
-                    _keep(host, answer)
+    for start in range(0, len(hosts), AT_ONCE):
+        if time.monotonic() > ends:
+            log.info("Out of time for site icons: %s left", len(hosts) - start)
+            break
+        some = hosts[start : start + AT_ONCE]
+        for host, answer in zip(some, asyncio.run(_look_up(some)), strict=True):
+            if not isinstance(answer, Unsure):
+                _keep(host, None if answer is None else picture(answer))
 
 
-def _look_up(client: httpx.Client, host: str) -> bytes | None | Unsure:
+async def _look_up(hosts: list[str]) -> list[bytes | None | Unsure]:
+    async with httpx.AsyncClient(timeout=LOOKUP_SECONDS, follow_redirects=False) as client:
+        return await asyncio.gather(*(_answer(client, host) for host in hosts))
+
+
+async def _answer(client: httpx.AsyncClient, host: str) -> bytes | None | Unsure:
     try:
-        raw = fetch(client, host)
-    except (httpx.HTTPError, Refused, Unsure) as e:
+        # The client's own timeout starts again with every read, so a server that sends a byte at a
+        # time, in its headers or its body, would never reach it. This one ends the lookup wherever
+        # it has got to, which only async code can do.
+        async with asyncio.timeout(LOOKUP_SECONDS):
+            return await fetch(client, host)
+    except (httpx.HTTPError, Refused, TimeoutError, Unsure) as e:
         log.info("No answer about the icon of %s: %s", host, type(e).__name__)
         return Unsure()
-    return None if raw is None else picture(raw)
 
 
-def fetch(client: httpx.Client, host: str) -> bytes | None:
+async def fetch(client: httpx.AsyncClient, host: str) -> bytes | None:
     """What Google has for a site, or None when it says it has nothing. Raises when it can't say."""
     asked = {
         "client": "SOCIAL",
@@ -199,21 +207,17 @@ def fetch(client: httpx.Client, host: str) -> bytes | None:
         "url": f"http://{public_host(host)}",
         "size": str(SIZE),
     }
-    ends = time.monotonic() + LOOKUP_SECONDS
-    with client.stream("GET", GOOGLE, params=asked, headers=HEADERS) as response:
+    async with client.stream("GET", GOOGLE, params=asked, headers=HEADERS) as response:
         # A site Google does not know is a 404 with a picture of a globe in it. That is not its icon.
         if response.status_code in (400, 404):
             return None
         if response.status_code != 200:
             raise Unsure(response.status_code)
         body = bytearray()
-        for chunk in response.iter_raw(16_384):
+        async for chunk in response.aiter_raw():
             body += chunk
             if len(body) > MAX_BYTES:
                 return None
-            # The client's own timeout is for each read, so a slow trickle would never reach it.
-            if time.monotonic() > ends:
-                raise Unsure("slow")
     return bytes(body)
 
 

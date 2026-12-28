@@ -41,6 +41,27 @@ for (const [host, said] of [
   })
 }
 
+test('each site to connect to shows its icon, or letters', async ({ page, api }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  const other = { ...site, id: 's2', name: 'A second site with a name far too long for a phone to show on one line', home: 'https://www.other.example/', is_default: false }
+  api.sites = [site, other] as unknown as typeof api.sites
+  api.icons = ['example.com']
+  await page.goto('/settings/publishing')
+  await page.getByRole('button', { name: 'Connect a site' }).click()
+  const pick = page.getByRole('combobox', { name: 'Site' })
+  await expect(pick).toContainText('Example AU')
+  await expect(pick.locator('img')).toBeVisible()
+  await pick.click()
+  await expect(page.getByRole('option', { name: 'Example AU' }).locator('img')).toBeVisible()
+  await page.getByRole('option', { name: other.name }).click()
+  await expect(pick).toContainText('OT')
+  await expect(pick).toContainText(other.name)
+  await expectNoPageOverflow(page)
+  await page.getByLabel('WordPress address').fill('example.com')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect.poll(() => api.publishing.at(-1)?.body).toMatchObject({ site: 's2' })
+})
+
 for (const width of [390, 1366]) {
   test.describe(`at ${width} px`, () => {
     test.beforeEach(async ({ page, api }) => {

@@ -5,6 +5,8 @@ import { ExternalLink, Pencil, Plug, RefreshCw, Trash2 } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SiteIcon, SiteIcons } from '@/components/SiteIcon'
 import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import type { FoundWordPress, PublishConnection, PublishConnections, SeoPlugin, Site, Sites } from '@/lib/types'
@@ -77,6 +79,23 @@ function NoApproval() {
   )
 }
 
+/** A list the browser draws can hold no pictures, so this one is ours: each site with its icon. */
+function SitePicker({ sites, value, onChange }: { sites: Site[]; value: string; onChange: (id: string) => void }) {
+  const id = useId()
+  const row = (s: Site | undefined) => s && <span className="flex min-w-0 items-center gap-2"><SiteIcon site={s.home} /><span className="truncate">{s.name}</span></span>
+  return (
+    <div className="grid gap-1.5">
+      <span id={id} className="font-medium">Site</span>
+      <SiteIcons from="/site-icons">
+        <Select value={value} onValueChange={(v) => v && onChange(v)} items={sites.map((s) => ({ value: s.id, label: s.name }))}>
+          <SelectTrigger aria-labelledby={id} className="h-9! w-full min-w-0 text-[13.5px]"><SelectValue className="min-w-0">{(v: string) => row(sites.find((s) => s.id === v))}</SelectValue></SelectTrigger>
+          <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{row(s)}</SelectItem>)}</SelectContent>
+        </Select>
+      </SiteIcons>
+    </div>
+  )
+}
+
 /** Connect a site, or sign in again to one that is connected. */
 function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again: PublishConnection | null; onClose: () => void; onDone: () => void }) {
   const [address, setAddress] = useState(again?.address ?? '')
@@ -131,12 +150,7 @@ function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again
             </label>
             {!again && (
               <>
-                <label className="grid gap-1.5">
-                  <span className="font-medium">Site</span>
-                  <select required value={site} onChange={(e) => setSite(e.target.value)} className={select}>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </label>
+                <SitePicker sites={sites} value={site} onChange={setSite} />
                 <label className="grid gap-1.5">
                   <span className="font-medium">Name <span className="font-normal text-muted-foreground">(optional)</span></span>
                   <Input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Live site" className="h-9" />

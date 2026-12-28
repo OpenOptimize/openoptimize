@@ -39,8 +39,12 @@ class Google:
             raise answer
         # What it does for a site it does not know: a 404 with a globe in it.
         answer = answer or httpx.Response(404, content=drawn())
+
         # Sent as it would arrive, a piece at a time.
-        return httpx.Response(answer.status_code, content=iter([answer.content]))
+        async def pieces():
+            yield answer.content
+
+        return httpx.Response(answer.status_code, content=pieces())
 
     @property
     def hosts(self) -> list[str]:
@@ -49,9 +53,9 @@ class Google:
 
 @pytest.fixture
 def google(monkeypatch) -> Google:
-    fake, real = Google(), httpx.Client
+    fake, real = Google(), httpx.AsyncClient
     monkeypatch.setattr(
-        icons.httpx, "Client", lambda **options: real(transport=httpx.MockTransport(fake), **options)
+        icons.httpx, "AsyncClient", lambda **options: real(transport=httpx.MockTransport(fake), **options)
     )
     return fake
 
@@ -229,6 +233,9 @@ def test_a_share_link_can_have_only_its_own_briefs_sites_looked_up(owner, google
     link = make_link(owner, can_edit=False)
     listing(link["brief"], "https://example.com/")
     listing(make_link(owner, keyword="rye")["brief"], "https://example.org/")
+    # The pages to choose from are not in what a link shows, so neither are their sites.
+    choosing = Brief.Status.CHOOSING
+    Brief.objects.filter(id=link["brief"]).update(found=[{"url": "https://example.net/"}], status=choosing)
     google.answers["example.com"] = httpx.Response(200, content=drawn())
 
     reader = Client()
@@ -237,10 +244,27 @@ def test_a_share_link_can_have_only_its_own_briefs_sites_looked_up(owner, google
     work()
     assert google.hosts == ["example.com"]
     got = reader.get(path).json()
+    assert list(got["icons"]) == ["example.com"]
     assert reader.get(got["icons"]["example.com"]).status_code == 200
+
+    # Nor when someone signed in, who does see them, has had them looked up.
+    google.answers["example.net"] = httpx.Response(200, content=drawn())
+    ask(owner, link["brief"])
+    work()
+    assert "example.net" in ask(owner, link["brief"])["icons"]
+    assert list(reader.get(path).json()["icons"]) == ["example.com"]
 
     send(owner, "delete", f"/api/links/{link['id']}")
     assert reader.get(path).status_code == 404
+
+
+def test_a_share_links_icons_have_a_limit_of_their_own(owner, google, settings):
+    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "read": 1, "icons": 2}
+    settings.SHARED_LIMIT_WINDOW_SECONDS = 86_400
+    path = f"/api/shared/{make_link(owner, can_edit=False)['token']}"
+    reader = Client()
+    assert [reader.get(f"{path}/site-icons").status_code for _ in range(3)] == [200, 200, 429]
+    assert [reader.get(path).status_code for _ in range(2)] == [200, 429]
 
 
 def test_no_request_can_name_a_site_of_its_own(owner, brief, google):

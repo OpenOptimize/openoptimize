@@ -250,6 +250,8 @@ SHARED_LIMITS = {
     "upload": _limit("OPENOPTIMIZE_SHARED_UPLOADS_PER_LINK", 30),
     # Each image in a draft is its own request, and a page can hold many.
     "image": _limit("OPENOPTIMIZE_SHARED_IMAGES_PER_LINK", 600),
+    # The list of site icons is asked for up to six times each time a brief is opened.
+    "icons": _limit("OPENOPTIMIZE_SHARED_ICONS_PER_LINK", 600),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a

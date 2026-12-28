@@ -1794,8 +1794,9 @@ def brief_site_icons(request: HttpRequest, brief_id: UUID):
 
 @shared.get("/{token}/site-icons", response=sites_api.IconsOut)
 def shared_site_icons(request: HttpRequest, token: str):
-    brief = _linked_brief(_link(request, token, "read"))
-    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief))
+    # A count of its own: opening a brief asks for icons several times while they are looked up.
+    brief = _linked_brief(_link(request, token, "icons"))
+    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief, shared=True))
 
 
 @shared.get("/{token}", response=SharedOut)

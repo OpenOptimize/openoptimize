@@ -19,11 +19,15 @@ must not slow a screen.
   brief and for the workspace's sites. Each works out the hosts itself, from pages the brief found,
   read or saw cited, or from the sites' home pages. Hosts are checked as a site's own are: public
   names only, never an IP address. A brief can have 200, and a workspace 1,000 new lookups an hour.
+- **A share link gives away no more than it shows.** It leaves out the sites of pages found but not yet
+  chosen from, which its reader never sees. It has a limit of its own, 600 requests a minute, so
+  asking for icons never uses up the link's reads.
 - **The worker does the asking.** The route answers from Postgres, queues what is missing and says
   whether more may be coming. A short timeout in the request was the other choice, but a page holds
   dozens of sites and the web process has few threads: a slow Google would have stopped the whole
   app. Lookups have a worker thread of their own (`WORKER_ICON_THREADS`), so they neither wait for a
-  brief build nor hold one up. Each has five seconds and 100 KB.
+  brief build nor hold one up. Each has five seconds from start to finish, however slowly the
+  answer comes, and 100 KB.
 - **What is kept is a PNG we drew.** The bytes must begin as a PNG, ICO, JPEG, GIF or WebP does, and
   are then opened as that and drawn again at 64 px. SVG is never taken. So one type is served, and
   nothing hidden in a file survives.

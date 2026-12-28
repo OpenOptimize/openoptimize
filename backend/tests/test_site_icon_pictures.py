@@ -1,9 +1,10 @@
 """What is taken for a website's icon, and which addresses are taken for a website. See
 docs/decisions/0098. Nothing here needs the database."""
 
+import asyncio
 import io
 import struct
-from types import SimpleNamespace
+import time
 
 import httpx
 import pytest
@@ -64,12 +65,32 @@ def test_what_follows_a_picture_in_its_file_is_not_kept():
     assert b"script" not in icons.picture(drawn() + SVG)
 
 
-def test_a_trickle_is_given_up_on(monkeypatch):
-    clock = iter([0.0, 1.0, 99.0])
-    monkeypatch.setattr(icons, "time", SimpleNamespace(monotonic=lambda: next(clock)))
-    slow = httpx.MockTransport(lambda _: httpx.Response(200, content=iter([b"a" * 20_000, b"b" * 20_000])))
-    with httpx.Client(transport=slow) as client, pytest.raises(icons.Unsure):
-        icons.fetch(client, "example.com")
+async def slow_body(_: httpx.Request) -> httpx.Response:
+    async def bytes_one_at_a_time():
+        while True:
+            await asyncio.sleep(0.02)
+            yield b"a"
+
+    return httpx.Response(200, content=bytes_one_at_a_time())
+
+
+async def slow_headers(_: httpx.Request) -> httpx.Response:
+    while True:
+        await asyncio.sleep(0.02)
+
+
+@pytest.mark.parametrize("server", [slow_body, slow_headers])
+def test_a_lookup_ends_on_time_however_slowly_the_answer_comes(monkeypatch, server):
+    # Each byte arrives well inside the limit, so only a limit on the whole lookup ends it.
+    monkeypatch.setattr(icons, "LOOKUP_SECONDS", 0.5)
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        icons.httpx, "AsyncClient", lambda **options: real(transport=httpx.MockTransport(server), **options)
+    )
+    began = time.monotonic()
+    [answer] = asyncio.run(icons._look_up(["example.com"]))
+    assert isinstance(answer, icons.Unsure)
+    assert 0.4 < time.monotonic() - began < 5
 
 
 @pytest.mark.parametrize(

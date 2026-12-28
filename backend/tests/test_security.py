@@ -52,6 +52,7 @@ OPEN = {
     # Checks the session itself, and answers someone signed out with a redirect (0070).
     ("GET", "/api/google/callback"),
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
+    ("GET", "/api/shared/{token}/site-icons"),
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/draft/facts/choice"),
