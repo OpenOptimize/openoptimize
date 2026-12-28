@@ -61,7 +61,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
               {brief.found.filter((f) => f.keyword === keyword && !f.added).map((f) => (
                 <li key={f.url}>
                   <label className={`flex items-center gap-4 px-4 py-2.5 max-sm:gap-2.5 max-sm:px-3 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
-                    <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
+                    <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable || busy} onChange={() => flip(f.url)} />
                     <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
                     <span className="min-w-0 flex-1">
                       {/* On a phone a title gets up to three lines, so pages can be told apart. A note too long to sit

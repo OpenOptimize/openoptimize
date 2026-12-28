@@ -33,7 +33,7 @@ from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
-from engine.build import UNRESOLVED, leave_out
+from engine.build import UNRESOLVED, leave_out, searches_to_buy
 from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
@@ -1457,12 +1457,22 @@ def cover_more(request: HttpRequest, brief_id: UUID, payload: MoreKeywordsIn, ov
     """While the pages are being chosen, also cover some of the related searches. Each is
     searched, then the brief is back to choosing with their results added."""
     workspace = _allowed_on(request, brief_id, Action.CHANGE)
+    to_buy = _searches_to_buy(workspace, brief_id, payload)
     with transaction.atomic():
         _still((request.user.pk, Action.CHANGE), workspace, brief_id)
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_more_keywords(brief, payload, request.user.pk, over_budget=over_budget)
+        _queue_more_keywords(brief, payload, request.user.pk, to_buy=to_buy, over_budget=over_budget)
         return _full(brief, request.get_host())
+
+
+def _searches_to_buy(workspace: Workspace, brief_id: UUID, payload: MoreKeywordsIn) -> int:
+    """How many searches covering these would pay for. The search step runs every keyword again,
+    so one whose results have gone from the cache is bought again too. Asked before the locks
+    are taken, because the cache can be on another machine."""
+    brief = _workspace_brief(workspace, brief_id)
+    keywords = [brief.keyword, *brief.also, *clean_also(payload.also, brief.keyword)]
+    return searches_to_buy(list(dict.fromkeys(keywords)), brief.country, brief.language, brief.device)
 
 
 def _queue_more_keywords(
@@ -1470,6 +1480,7 @@ def _queue_more_keywords(
     payload: MoreKeywordsIn,
     user_id: UUID,
     *,
+    to_buy: int,
     over_budget: bool = False,
     token_id: UUID | None = None,
 ) -> None:
@@ -1488,7 +1499,7 @@ def _queue_more_keywords(
         brief.found = [{**f, "ticked": f["choosable"] and f["url"] in urls} for f in brief.found]
         brief.found += [_added_page(url, brief.keyword) for url in typed]
     _room_to_build(brief.workspace)
-    budget.guard(brief.workspace, user_id, budget.estimate_searches(len(more)), over_budget)
+    budget.guard(brief.workspace, user_id, budget.estimate_searches(to_buy), over_budget)
     previous = {"also": brief.also}
     brief.also, brief.status, brief.error = [*brief.also, *more], Brief.Status.QUEUED, ""
     brief.save(update_fields=["also", "found", "status", "error", "updated"])
