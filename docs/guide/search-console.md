@@ -35,6 +35,8 @@ filled in from the property.
 
 ## Import figures for a site
 
+A site [added from a property](sites.md#add-a-site) is importing already. For any other:
+
 1. In **Settings → Sites**, press **Search Console** on the site's row, then
    **Choose properties**.
 2. Tick every property that holds the site's pages. Those that look like part of

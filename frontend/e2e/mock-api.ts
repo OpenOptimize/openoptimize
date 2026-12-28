@@ -3,8 +3,8 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, WorkspaceProperties } from '../src/lib/types.ts'
-import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties } from '../src/lib/types.ts'
+import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -288,7 +288,7 @@ export class MockApi {
   /** Addresses asked to read a site's pages, in order. */
   siteReads: string[] = []
   /** Bodies sent to add or change a site, in order. */
-  siteCreates: Record<string, unknown>[] = []
+  siteCreates: unknown[] = []
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
@@ -296,6 +296,7 @@ export class MockApi {
   }
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
+  aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
   workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
   /** Whether Google could be told a connection ended. */
   googleRevoked = true
@@ -591,18 +592,27 @@ export class MockApi {
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
-    if (method === 'POST' && path === '/sites') {
-      const sent = request.postDataJSON() as Omit<Site, 'id' | 'briefs' | 'created'>
-      this.siteCreates.push(sent as unknown as Record<string, unknown>)
-      const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
-      const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
-      const site: Site = {
-        ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN,
-        page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-        index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+    if (method === 'POST' && path === '/search-console/about') return json(this.aboutProperty)
+    if (method === 'POST' && path === '/new-sites') {
+      const sent = request.postDataJSON() as { sites: { name: string; home: string; country: string }[] }
+      this.siteCreates.push(sent)
+      const taken = sent.sites.find((n) => this.sites.some((s) => s.name === n.name))
+      if (taken) return json({ detail: `There is already a site called ${taken.name}` }, 409)
+      const made = sent.sites.map(({ name, home, country }): Site => {
+        const url = new URL(home.includes('://') ? home : `https://${home}`)
+        return {
+          name, home: url.href, scopes: [{ host: url.hostname, path: url.pathname, kind: 'include' }], markets: [{ country, language: 'en', is_primary: true }],
+          sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [],
+          id: '', is_default: false, briefs: 0, created: WHEN,
+          page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+        }
+      })
+      for (const site of made) {
+        Object.assign(site, { id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 })
+        this.sites.push(site)
       }
-      this.sites.push(site)
-      return json(site, 201)
+      return json(made, 201)
     }
     if (method === 'POST' && path.endsWith('/find-pages')) {
       const site = this.sites.find((s) => path === `/sites/${s.id}/find-pages`)

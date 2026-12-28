@@ -355,10 +355,15 @@ def _readable(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str]
         except google.GoogleError:
             problems[level] = "unreachable"
 
-    # Google may have taken its time, and the list names what the account can see.
+    still_allowed(workspace, user_id)
+    return list(found.values()), problems, asked
+
+
+def still_allowed(workspace: Workspace, user_id) -> None:
+    """Asked again after Google, which may have taken its time: its answer names what the
+    account can see."""
     if not access.can(user_id, Action.MANAGE, workspace):
         raise NotAllowed
-    return list(found.values()), problems, asked
 
 
 def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str]]:
@@ -426,6 +431,41 @@ def choose(
                 continue
             if readable.get(site_url) != level:
                 raise NotReadable
+    _put(workspace, user_id, site_id, names, seen, have, again, checked, asked)
+
+
+def readable(workspace: Workspace, user_id, level: str, site_url: str) -> dict[str, str] | None:
+    """Before sites are made with this property: which grants said it can be read, for `give`.
+    None when its history was kept here, which nobody has to be asked about."""
+    if any((p["site_url"], p["level"]) == (site_url, level) for p in kept(workspace) if not p["deleting"]):
+        return None
+    found, _problems, asked = _readable(workspace, user_id)
+    if not any((p["site_url"], p["level"]) == (site_url, level) for p in found):
+        raise NotReadable
+    return {level: asked[level]}
+
+
+def give(
+    workspace: Workspace, user_id, site_id, level: str, site_url: str, asked: dict[str, str] | None
+) -> None:
+    """Make this the one property of a site made in the same transaction, on the word of `readable`."""
+    again = {site_url} if asked is None else set()
+    _put(workspace, user_id, site_id, {site_url: level}, [], {}, again, set(asked or ()), asked or {})
+
+
+def _put(
+    workspace: Workspace,
+    user_id,
+    site_id,
+    names: dict[str, str],
+    seen: list[tuple[uuid.UUID, str]],
+    have: dict[str, str],
+    again: set[str],
+    checked: set[str],
+    asked: dict[str, str],
+) -> None:
+    """Write what `choose` or `give` worked out. `have` is what the site was thought to have,
+    `again` what was kept here, and `asked` the grants that Google answered for (`checked`)."""
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         linked = _linked(workspace, site)

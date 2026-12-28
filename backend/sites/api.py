@@ -11,7 +11,7 @@ brief, so a site being deleted either finishes first (and the brief is refused) 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
@@ -410,28 +410,51 @@ def create_site(request: HttpRequest, payload: SiteIn):
     cleaned = _clean(payload)
     with transaction.atomic():
         _begin(request, workspace)
-        sites = _lock_sites(workspace)
-        first = not sites
-        if cleaned["is_default"] and not first:
-            Site.objects.filter(id__in=[s.id for s in sites if s.is_default]).update(is_default=False)
-        extra = {} if cleaned["exclude"] is None else {"exclude": cleaned["exclude"]}
-        try:
-            with transaction.atomic():
-                site = Site.objects.create(
-                    workspace=workspace,
-                    name=cleaned["name"],
-                    home=cleaned["home"],
-                    is_default=first or cleaned["is_default"],
-                    respect_robots=cleaned["respect_robots"],
-                    rate=cleaned["rate"],
-                    include=cleaned["include"],
-                    **extra,
-                    **_suffix(cleaned),
-                )
-        except IntegrityError as e:
-            raise _taken(cleaned["name"]) from e
-        _write_children(site, cleaned)
+        site = _create(workspace, cleaned)
         return Status(201, _one(workspace.id, site.id))
+
+
+def _create(workspace: Workspace, cleaned: dict) -> Site:
+    """Inside a transaction that called `_begin`."""
+    sites = _lock_sites(workspace)
+    first = not sites
+    if cleaned["is_default"] and not first:
+        Site.objects.filter(id__in=[s.id for s in sites if s.is_default]).update(is_default=False)
+    extra = {} if cleaned["exclude"] is None else {"exclude": cleaned["exclude"]}
+    try:
+        with transaction.atomic():
+            site = Site.objects.create(
+                workspace=workspace,
+                name=cleaned["name"],
+                home=cleaned["home"],
+                is_default=first or cleaned["is_default"],
+                respect_robots=cleaned["respect_robots"],
+                rate=cleaned["rate"],
+                include=cleaned["include"],
+                **extra,
+                **_suffix(cleaned),
+            )
+    except IntegrityError as e:
+        raise _taken(cleaned["name"]) from e
+    _write_children(site, cleaned)
+    return site
+
+
+def add(
+    request: HttpRequest, workspace: Workspace, wanted: list[SiteIn], then: Callable[[list[Site]], None]
+) -> list[dict]:
+    """Make every one of these sites and start finding their pages, or make none. `then` runs
+    in the same transaction, before anything else can use them."""
+    cleaned = [_clean(site) for site in wanted]
+    with transaction.atomic():
+        _begin(request, workspace)
+        # Before the sites are held, as a delete takes them (decision 0071).
+        search_console.take_turns(workspace.id)
+        made = [_create(workspace, site) for site in cleaned]
+        then(made)
+        for site in made:
+            finding.start(workspace, request.user, site.id)
+        return [_one(workspace.id, site.id) for site in made]
 
 
 @router.put("/sites/{site_id}", response=SiteOut)

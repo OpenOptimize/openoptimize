@@ -5,6 +5,7 @@
 import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useSearchParams } from 'react-router'
+import { AddSite } from '@/components/AddSite'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
@@ -20,7 +21,6 @@ import { GUIDE } from '@/components/Shell'
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
 const area = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] leading-normal outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-const DEFAULT_EXCLUDE = ['/tag/', '/author/', '/page/', '/category/']
 
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
 
@@ -55,14 +55,7 @@ type Draft = {
   suffixWasSet: boolean
 }
 
-function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Draft {
-  if (!site) {
-    return {
-      name: '', home: '', covers: '', leavesOut: '', markets: [fallbackCountry], primaryMarket: fallbackCountry,
-      sitemaps: '', pages: '', rate: '2', respectRobots: true, include: '', exclude: DEFAULT_EXCLUDE.join('\n'), isDefault: first,
-      titleSuffix: '', suffixFound: true, suffixWasSet: false,
-    }
-  }
+function draftOf(site: Site, fallbackCountry: string): Draft {
   return {
     name: site.name,
     home: site.home,
@@ -81,13 +74,6 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     suffixFound: !site.title_suffix_set,
     suffixWasSet: site.title_suffix_set,
   }
-}
-
-/** What a Search Console property says about a site made from it. */
-export function fromProperty(siteUrl: string): Pick<Draft, 'name' | 'home' | 'covers'> {
-  const domain = siteUrl.startsWith('sc-domain:') ? siteUrl.slice('sc-domain:'.length) : null
-  const bare = siteUrl.replace(/^https?:\/\//, '')
-  return domain ? { name: domain, home: `https://${domain}/`, covers: '' } : { name: bare.replace(/\/$/, ''), home: siteUrl, covers: bare }
 }
 
 function bodyOf(d: Draft) {
@@ -124,16 +110,13 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
-  site: Site | null
-  /** The Search Console property a new site is being made from. */
-  property: string
-  first: boolean
+function SiteDialog({ site, markets, onClose, onSaved }: {
+  site: Site
   markets: Market[]
   onClose: () => void
   onSaved: () => void
 }) {
-  const [d, setD] = useState<Draft>(() => ({ ...draftOf(site, markets[0]?.code ?? 'AU', first), ...(property ? fromProperty(property) : {}) }))
+  const [d, setD] = useState<Draft>(() => draftOf(site, markets[0]?.code ?? 'AU'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((prev) => ({ ...prev, [key]: value }))
@@ -152,10 +135,7 @@ function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
     try {
       // Sent as true only when this edit makes the site the default: one that already was
       // when the dialog opened sends false, so a move made meanwhile by someone else stands.
-      if (site) await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
-      // The first site is the default whatever is sent. Sending true for it would, if another
-      // admin's first site landed meanwhile, take the default from theirs unasked.
-      else await api.post('/sites', { ...bodyOf(d), is_default: d.isDefault && !first })
+      await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
       onSaved()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -167,7 +147,7 @@ function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle className="text-[16px] font-semibold">{site ? `Edit ${site.name}` : 'Add a site'}</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold">Edit {site.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
             A site is the part of the web a brief is written for. Two sites can overlap, such as a whole domain and its /au/ section.
           </DialogDescription>
@@ -247,8 +227,8 @@ function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
             <input
               type="checkbox"
               className="size-4 flex-none accent-(--brand)"
-              checked={d.isDefault || first}
-              disabled={first || Boolean(site?.is_default)}
+              checked={d.isDefault}
+              disabled={site.is_default}
               onChange={(e) => set('isDefault', e.target.checked)}
             />
             Default site for new briefs
@@ -258,7 +238,7 @@ function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
             <button type="submit" className={primary} disabled={busy || d.markets.length === 0}>
-              {busy ? 'Saving…' : site ? 'Save changes' : 'Add site'}
+              {busy ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>
@@ -553,11 +533,12 @@ export function Sites() {
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
-      {(editing || (adding && manage)) && (
+      {(editing === 'new' || (adding !== null && manage)) && (
+        <AddSite start={adding ?? ''} markets={markets} onClose={closeForm} onAdded={() => { closeForm(); reloadRow() }} />
+      )}
+      {editing && editing !== 'new' && (
         <SiteDialog
-          site={editing === 'new' ? null : editing}
-          property={editing ? '' : adding ?? ''}
-          first={sites.length === 0}
+          site={editing}
           markets={markets}
           onClose={closeForm}
           onSaved={() => { closeForm(); void reload() }}

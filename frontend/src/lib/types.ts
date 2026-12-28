@@ -141,6 +141,13 @@ export type WorkspaceProperties = {
   properties: { level: GoogleLevel; site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
   problems: SearchProperties['problems']
 }
+/** What a property says about a site made from it, and a site for each country folder it has. */
+export type AboutProperty = {
+  home: string
+  name: string
+  country: string | null
+  folders: { home: string; name: string; country: string }[]
+}
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'
