@@ -20,13 +20,29 @@ export const escapeLineStart = (line: string) =>
     .replace(/^(\s*)(\d+)([.)]\s)/, '$1$2\\$3')
     .replace(/^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}\s*$)/, '$1\\$2')
 
+// Counted in a loop: a pasted block can hold more runs than a function call can take arguments.
+function longestBackticks(text: string): number {
+  let longest = 0
+  for (const run of text.match(/`+/g) ?? []) longest = Math.max(longest, run.length)
+  return longest
+}
+
+// A backslash means nothing inside a code span, so the fence is what has to be longer. A space
+// each side keeps a backtick at either end off the fence; a reader takes one such space from each
+// side, so code that really starts and ends with one is given another to lose.
+function codeSpan(code: string): string {
+  const fence = '`'.repeat(longestBackticks(code) + 1)
+  const pad = /^`|`$/.test(code) || (/^ [\s\S]* $/.test(code) && code.trim()) ? ' ' : ''
+  return `${fence}${pad}${code}${pad}${fence}`
+}
+
 function inline(nodes: JSONContent[] | undefined): string {
   return (nodes ?? [])
     .map((node) => {
       if (node.type === 'hardBreak') return '  \n'
       let text = node.type === 'text' ? node.text ?? '' : inline(node.content)
       const marks = node.marks ?? []
-      if (marks.some((m) => m.type === 'code')) return `\`${text.replace(/`/g, '\\`')}\``
+      if (marks.some((m) => m.type === 'code')) return codeSpan(text)
       text = escapeText(text)
       if (!text.trim()) return text
       // Markers must hug the words, so move any outer spaces outside them.
@@ -71,7 +87,7 @@ function block(node: JSONContent): string {
     case 'codeBlock': {
       const code = (node.content ?? []).map((n) => n.text ?? '').join('')
       // Longer than any run of backticks inside, so a line of them can't close the block early.
-      const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)))
+      const fence = '`'.repeat(Math.max(3, longestBackticks(code) + 1))
       // The language sits on the fence's own line, where a backtick or a line break would break it.
       const language = typeof node.attrs?.language === 'string' ? node.attrs.language.replace(/[`\s]/g, '') : ''
       return `${fence}${language}\n${code}\n${fence}`
@@ -79,8 +95,8 @@ function block(node: JSONContent): string {
     case 'horizontalRule':
       return '---'
     case 'table': {
-      // A cell is one line in Markdown: its paragraphs are joined with line breaks and its pipes escaped.
-      const cellText = (cell: JSONContent) => (cell.content ?? []).map((n) => (n.type === 'paragraph' || n.type === 'heading' ? inline(n.content) : block(n).replace(/\n+/g, ' '))).filter((t) => t.trim() !== '').join('<br>').replace(/\|/g, '\\|')
+      // A cell is one line in Markdown: its paragraphs and line breaks are written as <br>, its pipes escaped.
+      const cellText = (cell: JSONContent) => (cell.content ?? []).map((n) => (n.type === 'paragraph' || n.type === 'heading' ? inline(n.content).replace(/ {2}\n/g, '<br>') : block(n).replace(/\n+/g, ' '))).filter((t) => t.trim() !== '').join('<br>').replace(/\|/g, '\\|')
       const rows = (node.content ?? []).map((row) => (row.content ?? []).map(cellText))
       const width = Math.max(0, ...rows.map((r) => r.length))
       if (!width) return ''

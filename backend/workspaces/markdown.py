@@ -25,6 +25,23 @@ def _escape_text(text: str) -> str:
     return re.sub(r"([\\`*_\[\]])", r"\\\1", text)
 
 
+def _longest_backticks(text: str) -> int:
+    return max((len(run) for run in re.findall("`+", text)), default=0)
+
+
+def _code_span(code: str) -> str:
+    """A backslash means nothing inside a code span, so the fence is what has to be longer.
+
+    A space each side keeps a backtick at either end off the fence; a reader takes one such space
+    from each side, so code that really starts and ends with one is given another to lose.
+    """
+    fence = "`" * (_longest_backticks(code) + 1)
+    edged = code.startswith("`") or code.endswith("`")
+    spaced = code.startswith(" ") and code.endswith(" ") and code.strip() != ""
+    pad = " " if edged or spaced else ""
+    return f"{fence}{pad}{code}{pad}{fence}"
+
+
 def _escape_line_start(line: str) -> str:
     line = re.sub(r"^(\s*)(\d+)([.)]\s)", r"\1\2\\\3", line)
     return re.sub(r"^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}\s*$)", r"\1\\\2", line)
@@ -97,7 +114,7 @@ class _Writer:
                 # double every backslash at each level.
                 text = raw = self.inline(node.get("content"))
             if code:
-                out.append("`" + raw.replace("`", "\\`") + "`")
+                out.append(_code_span(raw))
                 continue
             if not text.strip():
                 out.append(text)
@@ -159,7 +176,9 @@ class _Writer:
         if kind == "codeBlock":
             language = attrs.get("language") if isinstance(attrs.get("language"), str) else ""
             body = "".join(str(n.get("text") or "") for n in content or [] if isinstance(n, dict))
-            return f"```{language}\n{body}\n```"
+            # Longer than any run of backticks inside, so a line of them can't close the block early.
+            fence = "`" * max(3, _longest_backticks(body) + 1)
+            return f"{fence}{re.sub(r'[`\\s]', '', language)}\n{body}\n{fence}"
         if kind == "horizontalRule":
             return "---"
         if kind == "table":
@@ -183,7 +202,7 @@ class _Writer:
             pieces = []
             for n in cell.get("content") or []:
                 if n.get("type") in ("paragraph", "heading"):
-                    pieces.append(self.inline(n.get("content")))
+                    pieces.append(self.inline(n.get("content")).replace("  \n", "<br>"))
                 else:
                     pieces.append(re.sub(r"\n+", " ", self.block(n)))
             return "<br>".join(p for p in pieces if p.strip()).replace("|", "\\|")
