@@ -54,7 +54,8 @@ already has is ticked there instead of being added again.
 
 Only public web pages work: not a page behind a sign-in, or one on your own
 network. If an added page cannot be read, the finished brief lists it with the
-reason. A brief still needs at least three pages it can read.
+reason. A brief still needs at least three pages it can read. If the search
+finds fewer than that, the screen says so, and you can add the rest here.
 
 ### Cover related searches too
 

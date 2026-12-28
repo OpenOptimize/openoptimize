@@ -2051,6 +2051,14 @@
             "title": "Also",
             "type": "array"
           },
+          "unticked": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unticked",
+            "type": "array"
+          },
           "urls": {
             "anyOf": [
               {
@@ -2098,6 +2106,15 @@
               "type": "string"
             },
             "title": "Added",
+            "type": "array"
+          },
+          "unticked": {
+            "default": [],
+            "description": "Addresses of your own to list without reading them, to pick later.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unticked",
             "type": "array"
           },
           "urls": {

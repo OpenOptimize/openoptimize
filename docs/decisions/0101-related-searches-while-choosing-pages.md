@@ -14,8 +14,9 @@ search. The search itself lists related ones, which were read and thrown away.
   from. Only the main keyword's are offered: those of an added keyword drift from the subject.
   Any the brief already covers, or longer than a keyword can be, are left out.
 - **Picking some searches again and comes back to Choose pages.** The searches already made come
-  from the cache, which keeps them for good, so only the new ones cost anything. The monthly
-  budget is asked about those alone.
+  from the cache, which keeps them for good, so only the new ones cost anything. If the cache has lost
+  one, the search step buys it again, so the monthly budget is asked about every search the cache
+  does not hold.
 - **Only the listed searches are taken.** Free text belongs on New brief.
 - **The ticks go with the request and are kept beside each result** (`ticked` in `found`). They
   survive a reload while the search runs. A page listed before stays as it was, ticked or not.

@@ -93,8 +93,10 @@ fails, the brief is `choosing` again with what it had, and `error` says why.
 
 To read pages that are not in the list, send their addresses as `added` beside
 `urls`, both when choosing pages and when covering related searches. They count
-like the others. `pages_added` lists every address added to a brief, and
-`pages` the ones it reads.
+like the others. Send any you only want listed, to pick later, as `unticked`.
+`pages_added` lists every address added to a brief, and `pages` the ones it
+reads. `found` can list fewer than the three pages a brief needs: add your own
+to make them up.
 
 A brief's answer includes `cost`: what its builds and imports have cost so
 far, in US dollars, split into search, AI answers and pages. It is `null`

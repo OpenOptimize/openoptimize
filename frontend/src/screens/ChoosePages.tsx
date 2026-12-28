@@ -21,6 +21,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const ready = picked.size >= MIN && !more.length && !typing
+  const readable = brief.found.filter((f) => f.choosable).length
   const keywords = [...new Set(brief.found.filter((f) => !f.added).map((f) => f.keyword))]
 
   const flip = (url: string) => setPicked((old) => {
@@ -37,7 +38,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
     setError('')
     try {
       const urls = [...new Set(brief.found.filter((f) => f.choosable && picked.has(f.url)).map((f) => f.url))]
-      onChosen(await api.post<BriefFull>(`/briefs/${brief.id}/${path}`, { urls, added: added.filter((url) => picked.has(url)), ...extra }))
+      onChosen(await api.post<BriefFull>(`/briefs/${brief.id}/${path}`, { urls, added: added.filter((url) => picked.has(url)), unticked: added.filter((url) => !picked.has(url)), ...extra }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)
@@ -52,7 +53,8 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         <p className="mt-1 text-muted-foreground">Tick the pages this brief should read. The ones already ticked are what a build reads by default.</p>
 
         {brief.error && !error && <div className="mt-4"><Notice tone="over">The extra search did not work, so no pages were added. {brief.error}</Notice></div>}
-        <RelatedSearches related={brief.related ?? []} picked={more} onPick={setMore} busy={busy} onSearch={() => void send('also', { also: more })} />
+        <RelatedSearches related={brief.related ?? []} picked={more} onPick={setMore} busy={busy} typing={typing} onSearch={() => void send('also', { also: more })} />
+        {readable + added.length < MIN && <div className="mt-4"><Notice>The search found {readable ? `only ${readable} page${readable === 1 ? '' : 's'}` : 'no pages'} to read. A brief needs at least {MIN}, so add pages of your own below.</Notice></div>}
 
         {keywords.map((keyword) => (
           <section key={keyword} className="mt-6">
@@ -61,7 +63,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
               {brief.found.filter((f) => f.keyword === keyword && !f.added).map((f) => (
                 <li key={f.url}>
                   <label className={`flex items-center gap-4 px-4 py-2.5 max-sm:gap-2.5 max-sm:px-3 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
-                    <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
+                    <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable || busy} onChange={() => flip(f.url)} />
                     <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
                     <span className="min-w-0 flex-1">
                       {/* On a phone a title gets up to three lines, so pages can be told apart. A note too long to sit
@@ -92,7 +94,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <button className="flex h-9 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void send('pages')}>{busy ? 'Starting…' : 'Build brief'}</button>
           <button className="btn" onClick={onDelete}>Delete</button>
-          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{more.length ? 'Search for the related searches you picked first, or unpick them.' : typing ? 'Add the address you typed first, or clear it.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
+          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{typing ? 'Add the address you typed first, or clear it.' : more.length ? 'Search for the related searches you picked first, or unpick them.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
         </div>
       </div>
     </div>

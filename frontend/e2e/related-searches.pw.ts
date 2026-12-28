@@ -34,7 +34,7 @@ for (const width of [375, 1280]) {
     await expectNoPageOverflow(page)
     await section.getByRole('button', { name: 'Search for 1 more keyword' }).press('Enter')
 
-    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url), added: [] } }])
+    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url), added: [], unticked: [] } }])
 
     api.choosing = [...[1, 2, 3, 4].map((n) => found(MAIN, n, { ticked: n > 1 })), ...[1, 2].map((n) => found('gutter cleaning cost', n, { ticked: true }))]
     api.choosingWith = { related: [RELATED[0]!, 'gutter guard'], also: ['gutter cleaning cost'] }
@@ -46,6 +46,25 @@ for (const width of [375, 1280]) {
     await expect(section.getByRole('button', { name: 'gutter cleaning cost' })).toHaveCount(0)
   })
 }
+
+test('ticks wait while the search is being asked for, so none is lost', async ({ page, api }) => {
+  api.choosing = [1, 2, 3, 4].map((n) => found(MAIN, n))
+  api.choosingWith = { related: RELATED }
+  let answer = () => {}
+  const held = new Promise<void>((done) => { answer = done })
+  await page.route(`**/api/briefs/${BRIEF_ID}/also`, async (route) => {
+    await held
+    await route.fulfill({ status: 409, json: { detail: 'The brief is being built.' } })
+  })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'gutter guard' }).click()
+  await page.getByRole('button', { name: 'Search for 1 more keyword' }).click()
+  await expect(page.getByRole('checkbox', { name: /page 4/ })).toBeDisabled()
+  answer()
+  await expect(page.getByText('The brief is being built.')).toBeVisible()
+  await page.getByRole('checkbox', { name: /page 4/ }).check()
+  await expect(page.getByRole('checkbox', { name: /page 4/ })).toBeChecked()
+})
 
 test('a search that failed says so above the pages that were there', async ({ page, api }) => {
   api.choosing = [1, 2, 3].map((n) => found(MAIN, n, { ticked: n < 3 }))
