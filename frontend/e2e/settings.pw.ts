@@ -115,8 +115,8 @@ for (const size of WIDTHS) {
 
     test('the main menu for each role', async ({ page, api }) => {
       const expected = {
-        owner: ['Briefs', 'Shared links', 'How scores work', 'Settings'],
-        admin: ['Briefs', 'Shared links', 'How scores work', 'Settings'],
+        owner: ['Briefs', 'Shared links', 'How scores work', 'Add site', 'Settings'],
+        admin: ['Briefs', 'Shared links', 'How scores work', 'Add site', 'Settings'],
         member: ['Briefs', 'Shared links', 'How scores work'],
         viewer: ['Briefs', 'How scores work'],
         guest: ['Briefs', 'My briefs'],
