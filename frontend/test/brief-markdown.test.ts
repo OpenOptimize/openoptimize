@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/react'
 import { describe, expect, it } from 'vitest'
 import type { Brief, Term } from '@openoptimize/scorer'
 import { briefFileName, briefMarkdown, plain } from '../src/lib/brief-markdown'
+import { toMarkdown } from '../src/lib/export'
 
 const term = (id: string, over: Partial<Term> = {}): Term => ({
   id, term: id, variants: [id], tier: 'essential', weight: 1, min: 2, max: 5, uses: [], usedBy: 0, inHeadings: 0,
@@ -78,6 +79,7 @@ Home bakers.
 ## Length and structure
 
 - Words: 1,200 to 1,800 (a guide, not scored)
+- Main keyword: in the title
 - Subheadings: 4 to 9
 - Paragraphs: 12 to 30
 - Images: 2
@@ -101,6 +103,36 @@ Not checked. Confirm each one before using it.
   it('never carries left out terms, the ranking pages’ own text or scores', () => {
     const out = briefMarkdown({ brief: full })
     expect(out).not.toMatch(/discard|Secret|score \d|60\)/)
+  })
+
+  it('asks for the main keyword wherever the brief checks for it', () => {
+    const checks = ['keyword_in_title', 'keyword_in_intro', 'keyword_in_seo_title', 'keyword_in_description'].map((kind) => ({ id: kind, kind }))
+    const out = briefMarkdown({ brief: { ...full, checks } as Brief })
+    for (const where of ['title', 'first 100 words', 'SEO title', 'meta description']) expect(out).toContain(`- Main keyword: in the ${where}\n`)
+  })
+
+  it('leaves out a target keyword whose term was left out', () => {
+    const brief = { ...full, also: ['discard'] } as Brief
+    const out = briefMarkdown({ brief })
+    expect(out).toContain('- sourdough starter (main): 3–6 uses')
+    expect(out).not.toContain('discard')
+  })
+
+  it('keeps a second term that counts as a keyword, with its range', () => {
+    const brief = { ...full, terms: [...full.terms, term('sourdough-starters', { term: 'sourdough starters', variants: ['sourdough starters'], min: 1, max: 2 })] } as Brief
+    const out = briefMarkdown({ brief })
+    expect(out).toContain('- sourdough starter (main): 3–6 uses')
+    expect(out).toContain('- sourdough starters: 1–2 uses')
+    expect(out).not.toContain('- sourdough starter: 3–6 uses')
+  })
+
+  it('keeps a code example with backticks inside its block', () => {
+    const code = 'Write:\n```js\n<b>\n````\ndone'
+    const instructions = doc({ type: 'codeBlock', content: [text(code)] }, para('After.'))
+    const fenced = `\`\`\`\`\`\n${code}\n\`\`\`\`\``
+    expect(briefMarkdown({ brief: full, instructions })).toContain(`${fenced}\n\nAfter.\n\n## Target keywords`)
+    // The draft's own Markdown export is made by the same code.
+    expect(toMarkdown(instructions)).toBe(`${fenced}\n\nAfter.\n`)
   })
 
   it('leaves out a fact the person set aside', () => {

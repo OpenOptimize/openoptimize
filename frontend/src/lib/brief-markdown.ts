@@ -6,7 +6,7 @@ import { rangeText, tierLabel, tiers } from '@/components/Evidence'
 import { escapeLineStart, escapeText, fileName, toMarkdown } from './export'
 import { factsOf } from './facts'
 import { keptAddresses, type ImageAddresses } from './image-address'
-import { countryName, keywordTermIds, targetKeywords } from './keywords'
+import { countryName, targetKeywords } from './keywords'
 import { isBlank } from './writer-brief'
 
 /**
@@ -43,12 +43,20 @@ const number = (n: number) => n.toLocaleString('en-AU')
 const span = (min: number, max: number) => (min === max ? number(min) : `${number(min)} to ${number(max)}`)
 const uses = (t: { min: number; max: number }) => `${rangeText(t)} ${t.min === 1 && t.max === 1 ? 'use' : 'uses'}`
 
-/** One line for each length or structure target the brief has. A mark on a target a person set belongs here. */
+/** One line for each length, structure or keyword placement target the brief has. A mark on a target a person set belongs here. */
 function targets(brief: Brief): string[] {
   const line = (label: string, value: string) => `- ${label}: ${value}`
   const words = brief.words?.max > 0 ? [line('Words', `${span(brief.words.min, brief.words.max)} (a guide, not scored)`)] : []
   const checks = (brief.checks ?? []).flatMap((c: Check): string[] => {
     switch (c.kind) {
+      case 'keyword_in_title':
+        return [line('Main keyword', 'in the title')]
+      case 'keyword_in_intro':
+        return [line('Main keyword', 'in the first 100 words')]
+      case 'keyword_in_seo_title':
+        return [line('Main keyword', 'in the SEO title')]
+      case 'keyword_in_description':
+        return [line('Main keyword', 'in the meta description')]
       case 'min_subheadings':
         return [line('Subheadings', `at least ${number(c.min)}`)]
       case 'subheading_range':
@@ -104,11 +112,14 @@ export function briefMarkdown({ brief, instructions, ignored = [], outside = kep
     ? toMarkdown(nested(instructions), outside).trim().replaceAll(ANGLE, '\\<')
     : ''
 
-  const keywords = targetKeywords(brief)
+  // A keyword whose term the person left out is left out here too.
+  const keywords = targetKeywords(brief).filter((k) => !k.off)
   const keywordLines = keywords.map((k) => `- ${plain(k.keyword)}${k.main ? ' (main)' : ''}${k.term ? `: ${uses(k.term)}` : ''}`)
 
   // Terms the person left out are kept apart in `off`, so none of them is here.
-  const listed = keywordTermIds(keywords)
+  // Only the term on a keyword's own line is skipped: an older brief can hold a second spelling with
+  // its own range, which is still counted.
+  const listed = new Set(keywords.map((k) => k.term?.id))
   const groups = tiers.flatMap((tier) => {
     const terms = brief.terms.filter((t) => t.tier === tier && !listed.has(t.id))
     return terms.length ? [`### ${tierLabel[tier]}\n\n${bullets(terms.map((t) => `- ${plain(t.term)}: ${uses(t)}`))}`] : []

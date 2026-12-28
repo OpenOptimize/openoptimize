@@ -199,8 +199,8 @@ to put the brief in a ticket, an email or another tool. Anyone who can see the
 brief can do this, with a share link too.
 
 It has the keyword and market, your instructions, the target keywords, the
-terms and their ranges, the length and structure targets, the questions from the
-search and what AI answers say. Terms you left out and facts you marked
-**Ignore** are not in it. It does not include the draft or any score.
+terms and their ranges, the length, structure and keyword placement targets, the
+questions from the search and what AI answers say. Terms and keywords you left
+out and facts you marked **Ignore** are not in it. It does not include the draft or any score.
 
 Next: [Find and manage briefs](manage-briefs.md).

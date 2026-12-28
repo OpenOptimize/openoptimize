@@ -68,8 +68,14 @@ function block(node: JSONContent): string {
     }
     case 'blockquote':
       return blocks(node.content).split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')
-    case 'codeBlock':
-      return `\`\`\`${typeof node.attrs?.language === 'string' ? node.attrs.language : ''}\n${(node.content ?? []).map((n) => n.text ?? '').join('')}\n\`\`\``
+    case 'codeBlock': {
+      const code = (node.content ?? []).map((n) => n.text ?? '').join('')
+      // Longer than any run of backticks inside, so a line of them can't close the block early.
+      const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)))
+      // The language sits on the fence's own line, where a backtick or a line break would break it.
+      const language = typeof node.attrs?.language === 'string' ? node.attrs.language.replace(/[`\s]/g, '') : ''
+      return `${fence}${language}\n${code}\n${fence}`
+    }
     case 'horizontalRule':
       return '---'
     case 'table': {
