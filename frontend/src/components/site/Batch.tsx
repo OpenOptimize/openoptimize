@@ -5,13 +5,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { plural } from '@/lib/sites'
-import type { OptimiseCost, Person, Site } from '@/lib/types'
+import type { OptimiseCost, Person } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Pick, primary } from './bits'
 
-/** With `writers`, the briefs are given to one of them, those the pages have already included. */
-export function BatchDialog({ site, pages, writers, close, started }: { site: Site; pages: string[]; writers?: Person[]; close: () => void; started: () => void }) {
-  const { data, error, reload } = useLoad(() => api.post<OptimiseCost>(`/sites/${site.id}/optimise/cost`, { pages }), [site.id])
+/**
+ * `body` says which, `cost` and `start` are where to ask. `page` is false for ideas, which have none
+ * yet. With `writers`, the briefs are given to one of them, those the pages have already included.
+ */
+export function BatchDialog({ body, cost, start: to, page = true, writers, close, started }: { body: object; cost: string; start: string; page?: boolean; writers?: Person[]; close: () => void; started: () => void }) {
+  const { data, error, reload } = useLoad(() => api.post<OptimiseCost>(cost, body), [cost])
+  const thing = page ? 'page' : 'idea'
   const [writer, setWriter] = useState(writers?.[0]?.id ?? '')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -20,7 +24,7 @@ export function BatchDialog({ site, pages, writers, close, started }: { site: Si
     setBusy(true)
     setProblem('')
     try {
-      await api.post(`/sites/${site.id}/optimise`, { pages, agreed: data.cost, ...(writers && { writer }) })
+      await api.post(to, { ...body, agreed: data.cost, ...(writers && { writer }) })
       started()
       close()
     } catch (e) {
@@ -30,8 +34,8 @@ export function BatchDialog({ site, pages, writers, close, started }: { site: Si
     }
   }
   const given = data ? data.to_build + (writers ? data.have_brief : 0) : 0
-  const title = !data ? (writers ? 'Assign pages' : 'Optimise pages')
-    : !given ? (data.without_keyword ? 'Add a target keyword first' : 'These pages have briefs already')
+  const title = !data ? (writers ? 'Assign pages' : 'Build briefs')
+    : !given ? (data.without_keyword ? 'Add a target keyword first' : `These ${thing}s have briefs already`)
       : writers ? `Assign ${plural(given, 'page')}?` : `Build ${plural(given, 'brief')}?`
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close() }}>
@@ -40,9 +44,9 @@ export function BatchDialog({ site, pages, writers, close, started }: { site: Si
           <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{title}</DialogTitle>
           <DialogDescription render={<div />} className="space-y-1 text-[13.5px]">
             {!data && !error && <p>Working out the cost…</p>}
-            {data && data.to_build > 0 && <p>{writers && `Builds ${plural(data.to_build, 'brief')}. `}Up to {usd(data.cost)}. Your live pages won’t change.</p>}
-            {data && given > 0 && data.without_keyword > 0 && <p>{plural(data.without_keyword, 'page')} without a target keyword will be skipped.</p>}
-            {data && given > 0 && !writers && data.have_brief > 0 && <p>{plural(data.have_brief, 'page')} with a brief already will be skipped.</p>}
+            {data && data.to_build > 0 && <p>{writers && `Builds ${plural(data.to_build, 'brief')}. `}Up to {usd(data.cost)}.{page && ' Your live pages won’t change.'}</p>}
+            {data && given > 0 && !!data.without_keyword && <p>{plural(data.without_keyword, 'page')} without a target keyword will be skipped.</p>}
+            {data && given > 0 && !writers && data.have_brief > 0 && <p>{plural(data.have_brief, thing)} with a brief already will be skipped.</p>}
           </DialogDescription>
         </DialogHeader>
         {writers && given > 0 && <Pick label="Writer" value={writer} set={setWriter} options={writers.map((w) => [w.id, w.name || w.email])} />}

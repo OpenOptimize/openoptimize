@@ -69,6 +69,7 @@ from googledata.models import (
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
+    DismissedIdea,
     DismissedPage,
     KeywordBrief,
     Page,
@@ -143,6 +144,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SitePage: "site-pages.json",
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
+    DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
@@ -526,6 +528,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             dismissed.add(_row(row), _named(DismissedPage))
         dismissed.close()
+
+        ideas = _JsonList(archive, path("dismissed-ideas.json"), redactor)
+        for row in (
+            DismissedIdea.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("site_id", "keyword")
+            .iterator(chunk_size=500)
+        ):
+            ideas.add(_row(row), _named(DismissedIdea))
+        ideas.close()
 
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)

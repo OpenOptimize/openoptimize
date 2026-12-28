@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
+import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
 import { PagePanel } from '@/components/site/PagePanel'
@@ -28,10 +29,22 @@ const FIELDS: Field[] = ['address', 'title', 'keyword', 'step', 'score', 'score_
 export function Opportunities() {
   const can = useCan()
   if (!can('manage')) return <div className="card h-full"><Blank title="Only owners and admins can see Opportunities"><Link to="/briefs" className="btn">Briefs</Link></Blank></div>
-  return <WithSite>{(site) => <Best key={site.id} site={site} />}</WithSite>
+  return <WithSite>{(site) => <Lists key={site.id} site={site} />}</WithSite>
 }
 
-function Best({ site }: { site: Site }) {
+function Lists({ site }: { site: Site }) {
+  const [params, setParams] = useSearchParams()
+  const ideas = params.get('tab') === 'ideas'
+  // Each list has its own search, order and page.
+  const tabs = (
+    <span className="seg mr-1" role="group" aria-label="List">
+      {([[false, 'Pages to optimise'], [true, 'Content ideas']] as const).map(([v, label]) => <button key={label} aria-pressed={ideas === v} className="max-sm:h-9!" onClick={() => setParams(v ? { tab: 'ideas' } : {})}>{label}</button>)}
+    </span>
+  )
+  return ideas ? <Ideas site={site} tabs={tabs} /> : <Best site={site} tabs={tabs} />
+}
+
+function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [params, setParams] = useSearchParams()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
@@ -136,10 +149,7 @@ function Best({ site }: { site: Site }) {
     </th>
   )
   const box = (row: Opportunity, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />
-  const blank = !data ? null
-    : data.pages === 0 ? <Blank title="No pages yet"><Link to={`/sites/${site.id}/pages`} className={primary}>Find pages</Link></Blank>
-      : data.search.state === 'connect' ? <Blank title="See what to work on next"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
-        : null
+  const blank = data && unready(site, data)
   const figures = !!data && !blank && !!data.search.period
 
   return (
@@ -165,6 +175,7 @@ function Best({ site }: { site: Site }) {
                 </>
               ) : (
                 <>
+                  {tabs}
                   <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                     <Search aria-hidden className="size-3.5 flex-none" />
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
@@ -250,7 +261,7 @@ function Best({ site }: { site: Site }) {
         </>
       ))}
       {choosing && <KeywordDialog site={site} row={choosing} title={names(choosing).title} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
-      {batch && <BatchDialog site={site} pages={[...ticked]} writers={batch === 'assign' ? writers : undefined} close={() => setBatch(null)} started={() => { setTicked(new Set()); void reload() }} />}
+      {batch && <BatchDialog body={{ pages: [...ticked] }} cost={`/sites/${site.id}/optimise/cost`} start={`/sites/${site.id}/optimise`} writers={batch === 'assign' ? writers : undefined} close={() => setBatch(null)} started={() => { setTicked(new Set()); void reload() }} />}
       {optimising && data && <OptimiseDialog site={site} row={optimising} title={names(optimising).title} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
     </div>
   )

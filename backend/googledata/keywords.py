@@ -46,6 +46,10 @@ _SMALL = frozenset(
 _OPERATORS = re.compile(r"""["{}]|\b(site|inurl|intitle|intext|filetype):""")
 
 
+def has_operators(query: str) -> bool:
+    return bool(_OPERATORS.search(query))
+
+
 @dataclass(frozen=True)
 class Searched:
     query: str

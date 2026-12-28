@@ -515,8 +515,22 @@ export type OpportunityList = {
   cost_paid: number
   search: SiteSearch
 }
-/** What a brief for each of some pages could cost at most. */
-export type OptimiseCost = { to_build: number; have_brief: number; without_keyword: number; cost: number }
+/** A search the site is shown for that none of its pages is about (decision 0115). */
+export type Idea = {
+  keyword: string
+  impressions: number
+  position: number
+  /** What Google shows for it now, and which of the site's pages that is, if it is one. */
+  address: string
+  page: string | null
+  title: string
+  brief: string | null
+  /** A brief for it costs nothing more. */
+  paid: boolean
+}
+export type IdeaList = { rows: Idea[]; total: number; all: number; dismissed: number; pages: number; page: number; page_size: number; cost: number; search: SiteSearch }
+/** What a brief for each of some pages or ideas could cost at most. */
+export type OptimiseCost = { to_build: number; have_brief: number; without_keyword?: number; cost: number }
 /** A day or a week of figures, beside the one it is compared with. */
 export type ChartPoint = DayRange & {
   now: Numbers | null

@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -311,6 +311,10 @@ export class MockApi {
   opportunities: OpportunityList | null = null
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
+  ideas: IdeaList | null = null
+  ideasAsked: Record<string, string>[] = []
+  /** What was sent about ideas, and where. */
+  ideasSent: [string, unknown][] = []
   optimised: { pages: string[]; agreed: number; writer?: string }[] = []
   optimiseCost: OptimiseCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
   guestPeople = 0
@@ -643,6 +647,15 @@ export class MockApi {
     if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
       this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.opportunities)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/ideas$/.test(path) && this.ideas) {
+      this.ideasAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.ideas)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\//.test(path)) {
+      this.ideasSent.push([path.split('/').at(-1)!, request.postDataJSON()])
+      return path.endsWith('dismiss') ? route.fulfill({ status: 204 }) : json({ built: 2 }, 202)
     }
     if (method === 'POST' && /^\/sites\/[^/]+\/opportunities\/dismiss$/.test(path)) {
       this.dismissed.push(request.postDataJSON())

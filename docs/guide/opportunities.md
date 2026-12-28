@@ -1,6 +1,6 @@
 ---
 title: Find what to work on next
-description: The pages of your site most worth your time, why each is there, and how to start on several at once.
+description: The pages of your site most worth your time, ideas for new ones, and how to start on several at once.
 ---
 
 **Opportunities**, under your site's name in the menu, lists the pages most worth working on. It uses the last 28 days
@@ -37,3 +37,17 @@ and the list starts with the most impressions.
 - **Dismiss** takes pages off the list. **Dismissed** shows them, and **Bring back** returns them.
 
 Search, filter and sort work as they do in **Pages**.
+
+## Ideas for new pages
+
+**Content ideas** lists queries Google already shows your site for, but below position 20 and with no page of yours about them.
+Those shown most come first, with the page Google shows now.
+
+- **Create brief** builds a brief for a new page, for this site and its main country. The most it can cost is shown first.
+  Tick several to build them together.
+- **Open brief** means the site has a brief for it already.
+- **Dismiss** takes an idea off the list, and you can bring it back.
+
+An idea is left out when a page's title, address or target keyword already has all its words. So are single words, queries
+that use search operators and queries shown fewer than 10 times. Google hides rare queries, so the list is
+never complete.
