@@ -11,7 +11,7 @@ from django.db import transaction
 
 from accounts import api as people
 from accounts.access import Action, held_can
-from accounts.models import BriefAssignment, User, Workspace, hold_workspace
+from accounts.models import User, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Draft
 from usage import budget
@@ -79,13 +79,7 @@ def start(
             return Started(len(made), 0)
         old = Brief.objects.in_workspace(workspace).filter(id__in=[*have, *already.values()])
         held = list(old.select_for_update().order_by("id").values_list("id", flat=True))
-        theirs = BriefAssignment.objects.filter(workspace=workspace, membership=membership)
-        have_it = set(theirs.filter(brief_id__in=held).values_list("brief_id", flat=True))
-        BriefAssignment.objects.bulk_create(
-            BriefAssignment(workspace=workspace, brief_id=id_, membership=membership)
-            for id_ in [*held, *made]
-            if id_ not in have_it
-        )
+        people.give(workspace, membership, [*held, *made])
         return Started(len(made), len(held) + len(made))
 
 
