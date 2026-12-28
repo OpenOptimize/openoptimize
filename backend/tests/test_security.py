@@ -340,7 +340,7 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
         "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "weights", "data",
-        "draft", "writer_brief", "max_upload_bytes", "images", "ai_weights", "ai_pages",
+        "draft", "writer_brief", "max_upload_bytes", "images", "ai_weights", "ai_pages", "progress",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])

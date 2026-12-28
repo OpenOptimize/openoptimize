@@ -55,6 +55,41 @@ def test_a_share_link_gives_the_progress_and_no_other_setting(owner):
     assert not {"folder", "error", "found", "related", "pages", "pages_added"} & set(shared)
 
 
+@pytest.mark.django_db(transaction=True)
+def test_a_share_link_gives_no_progress_once_a_build_is_over(owner, offline_builder, monkeypatch):  # noqa: F811
+    building = build_mod.build
+    brief_id = send(owner, "post", "/api/briefs", {"keyword": MAIN}).json()["id"]
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"can_edit": False}).json()
+
+    def seen() -> tuple[str, str]:
+        shared = Client().get(f"/api/shared/{link['token']}")
+        assert "secret detail" not in shared.content.decode()
+        return shared.json()["status"], shared.json()["progress"]
+
+    def fails(*args, progress, **kwargs):
+        progress("Reading a.example, page 1 of 10")
+        assert seen() == ("building", "Reading a.example, page 1 of 10")
+        raise build_mod.BuildError("secret detail")
+
+    monkeypatch.setattr(build_mod, "build", fails)
+    call_command("runworker", "--once")
+    assert seen() == ("failed", "")
+    send(owner, "post", f"/api/briefs/{brief_id}/retry")
+    assert seen() == ("queued", "")
+    monkeypatch.setattr(build_mod, "build", building)
+    call_command("runworker", "--once")
+    assert seen() == ("ready", "")
+    # A rebuild that fails leaves the brief ready, with its error kept from the link.
+    monkeypatch.setattr(build_mod, "build", fails)
+    send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["levain"]})
+    assert seen() == ("queued", "")
+    call_command("runworker", "--once")
+    assert seen() == ("ready", "") and Brief.objects.get(id=brief_id).error == "secret detail"
+    # Even if a row still held some, it would not go out.
+    Brief.objects.filter(id=brief_id).update(progress="left over")
+    assert seen() == ("ready", "")
+
+
 def _said(**kwargs) -> list[str]:
     said: list[str] = []
     build_mod.build(MAIN, progress=said.append, **kwargs)

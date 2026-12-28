@@ -1931,7 +1931,8 @@ def get_shared(request: HttpRequest, token: str):
         "keyword": brief.keyword,
         "country": brief.country,
         "status": brief.status,
-        "progress": brief.progress,
+        # Only of a build under way: nothing left from an earlier one goes out through a link.
+        "progress": brief.progress if brief.status in (Brief.Status.QUEUED, Brief.Status.BUILDING) else "",
         "target": brief.target,
         "can_edit": link.can_edit,
         "can_edit_brief": link.can_edit_brief,
