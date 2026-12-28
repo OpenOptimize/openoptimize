@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
 import { expect, expectNoPageOverflow, reachable, test } from './fixtures.ts'
 
@@ -8,6 +8,15 @@ import { expect, expectNoPageOverflow, reachable, test } from './fixtures.ts'
 const more = (page: Page) => page.getByRole('button', { name: 'More', exact: true })
 const copy = (page: Page) => page.getByRole('button', { name: /^(Copy brief|Copied)$/ })
 const save = (page: Page) => page.getByRole('button', { name: 'Download brief (.md)' })
+// Reached as a person reaches it: an action Tab passes over is one a keyboard can't use.
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 12; i++) {
+    // A menu opened from the keyboard already stands on its first action.
+    if (await target.evaluate((el) => el === document.activeElement)) return
+    await page.keyboard.press('Tab')
+  }
+  await expect(target).toBeFocused()
+}
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 
 test.beforeEach(async ({ context }) => { await context.grantPermissions(['clipboard-read', 'clipboard-write']) })
@@ -43,13 +52,13 @@ test('a view-only link takes it on a phone, from the keyboard', async ({ page })
   await expect(copy(page)).toBeVisible()
   expect(await reachable(save(page))).toBe(true)
   await expect(page.getByRole('button', { name: /Rebuild|Delete/ })).toHaveCount(0)
-  await copy(page).focus()
+  await tabTo(page, copy(page))
   await page.keyboard.press('Enter')
   await expect(copy(page)).toHaveText('Copied')
   await expect(copy(page)).toBeFocused()
   const copied = await clipboard(page)
   expect(copied).toContain('## Target keywords')
-  await save(page).focus()
+  await tabTo(page, save(page))
   const [file] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
   expect(file.suggestedFilename()).toBe('how-to-clean-gutters-brief.md')
   expect(readFileSync(await file.path(), 'utf8')).toBe(copied)
