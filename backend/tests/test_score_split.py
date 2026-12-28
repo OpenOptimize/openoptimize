@@ -47,6 +47,7 @@ def offline_builder(monkeypatch):
         also=None,
         add=None,
         off=None,
+        added=None,
         still_wanted=lambda: None,
     ):
         return real(

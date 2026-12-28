@@ -105,6 +105,38 @@ def web_url(url: str, *, standard_ports: bool = False) -> httpx.URL:
     return parsed
 
 
+def added_address(text: str) -> str:
+    """A page address a person typed, checked before it is kept, without its fragment.
+
+    The rules are those of a page import. What a name resolves to is checked when the
+    page is read (`check_public`), as it can change in between.
+    """
+    address = web_url(text.strip(), standard_ports=True)
+    host = address.raw_host.decode("ascii")
+    if address.userinfo:
+        raise Blocked("Address contains credentials")
+    try:
+        public = is_public(host)
+    except ValueError:
+        public = not private_name(host)
+    if not public:
+        raise Blocked("Address is not public")
+    return str(address.copy_with(fragment=None))
+
+
+def page_key(url: str) -> str:
+    """The same for addresses that almost always give the same page: with or without
+    `www.`, a slash at the end or a fragment, and over http or https."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, ValueError):
+        return url
+    path, _, query = parsed.raw_path.decode("ascii").partition("?")
+    port = f":{parsed.port}" if parsed.port not in (None, 80, 443) else ""
+    host = parsed.host.lower().removeprefix("www.")
+    return f"{host}{port}{path.rstrip('/')}{'?' if query else ''}{query}"
+
+
 PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
 
 
@@ -684,6 +716,7 @@ def fetch(
     *,
     for_import: bool = False,
     before_paying: Callable[[], None] | None = None,
+    strict: bool = False,
 ) -> Fetched:
     """Return the page HTML, cached. `usable` decides whether the direct fetch
     is good enough or Firecrawl should be tried (for example, too little text).
@@ -691,11 +724,14 @@ def fetch(
     `before_paying` runs before a builder's read turns to Firecrawl, outside the event
     loop so it can use the database. It raises to stop the read: the brief it was for
     may have been deleted since the build began.
+
+    `strict` is for an address a person typed. A builder's direct read then follows an
+    import's rules at every redirect: public addresses and standard ports only.
     """
     paid = [False]
     token = _paid_now.set(paid)
     try:
-        got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying)
+        got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying, strict=strict)
     finally:
         _paid_now.reset(token)
     if got.via == "firecrawl" and got.html and not paid[0]:
@@ -710,11 +746,12 @@ def _fetch_sync(
     *,
     for_import: bool,
     before_paying: Callable[[], None] | None,
+    strict: bool,
 ) -> Fetched:
     if before_paying is None:
-        got = asyncio.run(_fetch(url, usable, for_import=for_import))
+        got = asyncio.run(_fetch(url, usable, for_import=for_import, strict=strict))
     else:
-        got = asyncio.run(_fetch(url, usable, for_import=for_import, stop_before_paying=True))
+        got = asyncio.run(_fetch(url, usable, for_import=for_import, stop_before_paying=True, strict=strict))
         if isinstance(got, _Unpaid):
             # Checked holding this address's paying lock, right before the request: a
             # brief deleted while this read waited for the lock pays for nothing. An
@@ -939,6 +976,7 @@ async def _fetch(
     usable: Callable[[str, str], bool],
     *,
     for_import: bool,
+    strict: bool = False,
     stop_before_paying: bool = False,
     direct: _Unpaid | None = None,
     lock_held: bool = False,
@@ -964,16 +1002,18 @@ async def _fetch(
         final_url = url
         try:
             if not for_import:
-                await _resolve(url, False)
+                await _resolve(url, strict)
             async with asyncio.timeout_at(deadline if for_import else None):
                 with cache.missed(IMPORT_CACHE if for_import else "page", cache_key(url)):
-                    reply = await providers.get("page").read(url, for_import=for_import)
+                    reply = await providers.get("page").read(url, for_import=for_import or strict)
                 html, final_url = reply.data
             via = "direct"
             if not usable(html, final_url):
                 html, error = None, "Too little readable text"
         except Blocked as e:
-            if not for_import:
+            # A refusal under the stricter rules is not kept: the same page can be a search
+            # result, read under the usual ones. Asking again costs nothing.
+            if not for_import and not strict:
                 async with _holding(url):
                     _keep_page(url, {"html": None, "via": "none", "error": str(e)})
             return Fetched(url, None, "none", str(e))

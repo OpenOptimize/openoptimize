@@ -37,7 +37,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.19.0`.
+`backend/engine`, in Python. Builder version `0.21.0`.
 
 ### 1. Find the pages
 
@@ -85,6 +85,16 @@ further request. The main keyword's related searches are listed there too.
 Any that are picked become "Also cover" keywords and are searched in the same
 way, which costs one search each. The build then treats them as if they had
 been given at the start.
+
+**Adding your own pages.** Addresses can be added to the list, for a page the
+search did not give (builder `0.21.0`, decision
+[0096](../decisions/0096-pages-added-by-address.md)). An added page that is
+ticked counts like any other: its words join the term choice, the ranges, the
+word range and the structure checks, as a page for the main keyword. It has no
+place in the results, so its rank is 0, and it is marked as added. The goals
+for the length of the SEO title and meta description leave it out, since they
+come from what the search results show. For the added page's own score, its
+`<title>` and meta description stand in for what a search would have shown.
 
 **Changing the pages afterwards.** A built brief lists every result under
 "Pages", with the ones it read ticked, each with its word count and its own

@@ -221,6 +221,8 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
     { key: 'Structure', w: w.structure, v: result.structure, note: `${result.checks.filter((c) => c.pass).length} of ${result.checks.length} structure checks passed.` },
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
+  // Pages someone added by address: they count, but they were not found by the search.
+  const own = read.filter((c) => c.added).length
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
   // A shared link's writer has no account, so How scores work is not theirs to open.
   const showRecipe = useSignedIn() !== null
@@ -252,7 +254,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         <ol className="ev-list mt-0!">
           {read.map((c) => (
             <li key={c.url}>
-              <span className="ev-rank">{c.rank}</span>
+              <span className="ev-rank">{c.rank || '+'}</span>
               <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a>
               <span className="ev-bar"><i style={{ width: `${c.score ?? 0}%` }} /></span>
               <span className="ev-n">{c.score ?? ''}</span>
@@ -261,12 +263,12 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         </ol>
         {skipped.length > 0 && (
           <div className="ev-part-note">
-            Left out: {skipped.map((c) => `${c.rank}. ${c.domain} (${c.excluded!.toLowerCase()})`).join('; ')}.
+            Left out: {skipped.map((c) => `${c.added ? '' : `${c.rank}. `}${c.domain} (${c.excluded!.toLowerCase()})`).join('; ')}.
           </div>
         )}
       </div>
       <p className="ev-note">
-        Built from {read.length} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}, fetched {shortDate(brief.fetchedAt)}.
+        Built from {read.length - own} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by address (+)`}, fetched {shortDate(brief.fetchedAt)}.
         Builder {brief.builder}, scorer {result.scorer}. A typical page runs {brief.words.min.toLocaleString('en-AU')} to {brief.words.max.toLocaleString('en-AU')} words; word count is a guide and carries no weight.
       </p>
       {showRecipe && <p className="ev-note"><Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link></p>}

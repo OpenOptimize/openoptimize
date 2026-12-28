@@ -53,13 +53,15 @@ def budget_of(workspace: Workspace) -> Decimal | None:
     return Budget.objects.in_workspace(workspace).values_list("usd", flat=True).first()
 
 
-def estimate_build(job_kind: str, also: list[str] | None) -> Decimal:
-    """The most a build or page search can cost if nothing it needs is cached."""
+def estimate_build(job_kind: str, also: list[str] | None, chosen: int = 0) -> Decimal:
+    """The most a build or page search can cost if nothing it needs is cached.
+
+    `chosen` is how many pages were picked by hand, which has no upper limit."""
     extra = len(also or [])
     searches = SEARCH_USD * (1 + extra)
     if job_kind == "find_pages":
         return searches
-    pages = PAGE_USD * (engine_build.MAX_FETCHES + engine_build.EXTRA_PAGES_WANTED * extra)
+    pages = PAGE_USD * max(chosen, engine_build.MAX_FETCHES + engine_build.EXTRA_PAGES_WANTED * extra)
     return searches + ANSWERS_USD + pages
 
 

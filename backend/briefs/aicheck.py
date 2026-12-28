@@ -120,7 +120,8 @@ def check(brief: Brief, text: dict, before_send: Callable[[], None]) -> dict[str
 
 
 def _ranking(brief: Brief) -> list[str]:
-    """The main keyword's pages the brief was built from, best ranked first."""
+    """The main keyword's pages the brief was built from, best ranked first. Pages a person
+    added have no rank, so they come last."""
     rows = (brief.data or {}).get("competitors")
     read = [
         c
@@ -131,7 +132,7 @@ def _ranking(brief: Brief) -> list[str]:
         and not c.get("thin")
         and c.get("keyword", brief.keyword) == brief.keyword
     ]
-    return [c["url"] for c in sorted(read, key=lambda c: c.get("rank") or 0)]
+    return [c["url"] for c in sorted(read, key=lambda c: (bool(c.get("added")), c.get("rank") or 0))]
 
 
 def made_from(brief: Brief) -> str:
@@ -185,6 +186,7 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
                 url,
                 usable=lambda html, _, u=url: extract(html, u).words >= MIN_WORDS,
                 before_paying=never_pay,
+                strict=url in brief.pages_added,
             )
             page = extract(got.html, url) if got.html else None
         except (_NotPaidFor, OSError, ValueError):

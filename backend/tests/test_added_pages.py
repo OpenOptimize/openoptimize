@@ -1,0 +1,321 @@
+"""Pages added to a brief by address (decision 0096)."""
+
+import httpx
+import pytest
+from django.core.management import call_command
+from django.test import Client
+
+from accounts.models import User, Workspace
+from briefs import aicheck, jobs
+from briefs.models import Brief
+from engine import build as build_mod
+from engine import cache, extract, fetch
+from publicapi.models import ApiToken
+from usage import budget
+
+from .helpers import send
+from .test_engine import _stub_web, _two_searches
+from .test_related_searches import KEYWORD, searches, url  # noqa: F401 - a fixture, used by name
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+MAIN = "how to make sourdough starter"
+OWN = "https://mine.example/guide"
+OTHER = "https://other.example/new"
+
+
+# --- the address --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "example.com/page",
+        "ftp://example.com/",
+        "file:///etc/passwd",
+        "https://",
+        "https://user:secret@example.com/",
+        "https://example.com:8443/",
+        "http://localhost/",
+        "http://intranet/",
+        "http://printer.local/",
+        "http://db.internal/",
+        "http://127.0.0.1/",
+        "http://10.1.2.3/",
+        "http://169.254.169.254/latest/meta-data",
+        "http://168.63.129.16/",
+        "http://[::1]/",
+        "http://[::ffff:10.0.0.1]/",
+        "http://[fd00::1]/",
+    ],
+)
+def test_only_public_web_addresses_are_taken(text):
+    with pytest.raises(fetch.Blocked):
+        fetch.added_address(text)
+
+
+def test_an_address_is_kept_without_its_fragment():
+    assert fetch.added_address("  https://Mine.Example/Guide?a=1#top ") == "https://mine.example/Guide?a=1"
+
+
+def test_the_same_page_written_another_way_is_one_page():
+    same = [
+        "https://www.mine.example/guide/",
+        "http://mine.example/guide#top",
+        "https://MINE.example:443/guide",
+    ]
+    assert {fetch.page_key(u) for u in same} == {fetch.page_key(OWN)}
+    other = [
+        "https://mine.example/Guide",
+        "https://mine.example/guide?p=2",
+        "https://blog.mine.example/guide",
+    ]
+    assert fetch.page_key(OWN) not in {fetch.page_key(u) for u in other}
+
+
+def _web(monkeypatch, handler, private=("inside.example",)):
+    def getaddrinfo(host, port, **kwargs):
+        # An address that is already a number resolves to itself.
+        found = host if host[0].isdigit() else "10.0.0.5" if host in private else "93.184.216.34"
+        return [(None, None, None, "", (found, port))]
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(
+        fetch.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+
+@pytest.mark.parametrize(
+    "to", ["http://inside.example/admin", "http://127.0.0.1/", "https://ok.example:8443/"]
+)
+def test_a_typed_address_is_held_to_the_import_rules_at_each_redirect(monkeypatch, to):
+    sent = []
+
+    def handler(request):
+        sent.append(request.headers["host"])
+        return httpx.Response(302, headers={"location": to})
+
+    _web(monkeypatch, handler)
+    got = fetch.fetch(OWN, strict=True)
+    assert got.html is None and sent == ["mine.example"]
+    # Not kept: a search can list the same page, and is held to the usual rules.
+    assert cache.get("page", fetch.cache_key(OWN)) is None
+
+
+def test_a_typed_name_that_leads_inside_is_never_asked(monkeypatch):
+    sent = []
+    _web(monkeypatch, lambda request: sent.append(1), private=("mine.example",))
+    assert fetch.fetch(OWN, strict=True).error == "Address is not public" and sent == []
+
+
+def test_a_typed_page_is_read_once_and_kept(monkeypatch):
+    sent = []
+
+    def handler(request):
+        sent.append(1)
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<p>hi</p>")
+        )
+
+    _web(monkeypatch, handler)
+    assert fetch.fetch(OWN, strict=True).html == fetch.fetch(OWN, strict=True).html == "<p>hi</p>"
+    assert sent == [1]
+
+
+def test_a_pages_own_title_and_description():
+    html = (
+        '<html><head><title> Feed  it </title><meta name="Description" content="How to feed."></head></html>'
+    )
+    assert extract.shown_texts(html) == ("Feed it", "How to feed.")
+    assert extract.shown_texts("<p>nothing</p>") == extract.shown_texts("") == ("", "")
+
+
+# --- the build ----------------------------------------------------------------------
+
+
+def test_an_added_page_counts_and_is_marked(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    strict = {}
+    stub = build_mod.fetch
+
+    def spy(url, usable=None, **kwargs):
+        strict[url] = kwargs["strict"]
+        return stub(url, usable)
+
+    monkeypatch.setattr(build_mod, "fetch", spy)
+    chosen = [f"https://main{r}.example/p" for r in (1, 2, 3)]
+    brief = build_mod.build(MAIN, only=[*chosen, OWN], added=[OWN, OTHER])
+    read = [c for c in brief["competitors"] if c["excluded"] is None]
+    assert [c["url"] for c in read] == [*chosen, OWN]
+    assert all(len(t["uses"]) == 4 for t in brief["terms"])
+    mine, other = brief["competitors"][-2:]
+    assert (mine["added"], mine["rank"], mine["domain"]) == (True, 0, "mine.example")
+    assert mine["title"] and isinstance(mine["score"], int) and mine["words"] > 0
+    # Unticked, it stays in the list to be ticked again.
+    assert (other["url"], other["added"], other["excluded"]) == (OTHER, True, "Not chosen")
+    assert not any("added" in c for c in brief["competitors"][:-2])
+    assert strict == {**dict.fromkeys(chosen, False), OWN: True}
+
+
+def test_an_added_page_does_not_set_the_title_length(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    monkeypatch.setattr(build_mod, "shown_texts", lambda html: ("A title " * 30, "A description " * 40))
+    chosen = [f"https://main{r}.example/p" for r in range(1, 6)]
+    without = build_mod.build(MAIN, only=chosen)
+    with_it = build_mod.build(MAIN, only=[*chosen, OWN], added=[OWN])
+
+    def lengths(brief):
+        return [c for c in brief["checks"] if c["kind"] in ("seo_title_length", "description_length")]
+
+    assert lengths(without) == lengths(with_it)
+
+
+def test_an_added_page_that_a_search_lists_is_a_result(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    chosen = [f"https://main{r}.example/p" for r in (1, 2, 3)]
+    brief = build_mod.build(MAIN, only=chosen, added=[chosen[0]])
+    assert brief["competitors"][0]["rank"] == 1 and "added" not in brief["competitors"][0]
+    assert len(brief["competitors"]) == 12
+
+
+def test_an_unreadable_added_page_is_listed_with_its_reason(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    stub = build_mod.fetch
+    monkeypatch.setattr(
+        build_mod,
+        "fetch",
+        lambda url, usable=None, **_: (
+            fetch.Fetched(url, None, "none", "HTTP 403") if url == OWN else stub(url, usable)
+        ),
+    )
+    chosen = [f"https://main{r}.example/p" for r in (1, 2, 3)]
+    for _ in range(2):  # and again on a rebuild
+        brief = build_mod.build(MAIN, only=[*chosen, OWN], added=[OWN])
+        assert brief["competitors"][-1]["excluded"] == "Could not be read (HTTP 403)"
+    with pytest.raises(build_mod.BuildError, match=f"at least 3. {OWN}: Could not be read \\(HTTP 403\\)"):
+        build_mod.build(MAIN, only=[*chosen[:2], OWN], added=[OWN])
+
+
+# --- the API ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def choosing(owner, searches, monkeypatch) -> str:  # noqa: F811
+    _pages_only(monkeypatch)
+    made = send(owner, "post", "/api/briefs", {"keyword": KEYWORD, "choose_pages": True})
+    call_command("runworker", "--once")
+    return made.json()["id"]
+
+
+def _pages_only(monkeypatch) -> None:
+    """Canned pages for every address, with the searches of the `searches` fixture."""
+    _stub_web(monkeypatch)
+    monkeypatch.setattr(build_mod.answers, "ask", lambda *a, **k: build_mod.answers.Asked([], [], 0.0))
+
+
+def test_added_pages_are_built_from_and_survive_a_rebuild(owner, choosing):
+    path = f"/api/briefs/{choosing}/pages"
+    listed = [url(KEYWORD, 1), url(KEYWORD, 2)]
+    # One is new. The other is a listed page written another way: ticked there, not added.
+    again = "http://www.sourdough-starter3.example"
+    sent = send(owner, "post", path, {"urls": listed, "added": [f"{OWN}#top", OWN, again]})
+    assert sent.status_code == 200, sent.content
+    call_command("runworker", "--once")
+    brief = Brief.objects.get(id=choosing)
+    assert brief.status == "ready", brief.error
+    assert brief.pages == [*listed, OWN, url(KEYWORD, 3)] and brief.pages_added == [OWN]
+    assert [c["url"] for c in brief.data["competitors"] if c.get("added")] == [OWN]
+
+    # A rebuild for a new term reads it again.
+    send(owner, "put", f"/api/briefs/{choosing}/terms", {"off": [], "added": ["levain"]})
+    call_command("runworker", "--once")
+    brief.refresh_from_db()
+    assert brief.data["competitors"][-1]["added"] and brief.data["competitors"][-1]["excluded"] is None
+
+    # On the built brief, another is added and the first unticked. It stays listed.
+    sent = send(owner, "post", path, {"urls": [*listed, url(KEYWORD, 3)], "added": [OTHER]})
+    assert sent.status_code == 200, sent.content
+    call_command("runworker", "--once")
+    brief.refresh_from_db()
+    rows = {c["url"]: c["excluded"] for c in brief.data["competitors"] if c.get("added")}
+    assert rows == {OWN: "Not chosen", OTHER: None} and brief.pages_added == [OWN, OTHER]
+
+
+def test_a_failed_rebuild_puts_the_added_pages_back(owner, choosing, monkeypatch):
+    listed = [url(KEYWORD, r) for r in (1, 2, 3)]
+    send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": listed, "added": [OWN]})
+    call_command("runworker", "--once")
+
+    def fails(*args, **kwargs):
+        raise build_mod.BuildError("no")
+
+    monkeypatch.setattr(build_mod, "build", fails)
+    send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": listed, "added": [OTHER]})
+    call_command("runworker", "--once")
+    brief = Brief.objects.get(id=choosing)
+    assert brief.status == "ready" and brief.pages == [*listed, OWN] and brief.pages_added == [OWN]
+
+
+def test_a_refused_address_is_named_and_nothing_starts(owner, choosing):
+    listed = [url(KEYWORD, r) for r in (1, 2, 3)]
+    for bad in ("http://127.0.0.1/", "https://me:pw@mine.example/", "https://a.example/" + "x" * 2048):
+        sent = send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": listed, "added": [OWN, bad]})
+        assert sent.status_code == 400 and bad[:100] in sent.json()["detail"]
+    # An address that is not in the list still has to be sent as one of your own.
+    assert send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": [*listed, OWN]}).status_code == 400
+    brief = Brief.objects.get(id=choosing)
+    assert brief.status == "choosing" and brief.pages_added == []
+
+
+def test_added_pages_are_kept_through_an_extra_search(owner, choosing):
+    # The extra search lists one of them, so that one is a result from then on.
+    now_listed = url("rye starter", 2)
+    body = {"also": ["rye starter"], "urls": [url(KEYWORD, 1)], "added": [OWN, now_listed]}
+    sent = send(owner, "post", f"/api/briefs/{choosing}/also", body)
+    assert sent.status_code == 200, sent.content
+    call_command("runworker", "--once")
+    brief = owner.get(f"/api/briefs/{choosing}").json()
+    assert [(f["url"], f["ticked"]) for f in brief["found"] if f.get("added")] == [(OWN, True)]
+    assert [f["ticked"] for f in brief["found"] if f["url"] == now_listed] == [True]
+    # It is in the list now, so it is picked like any other.
+    picked = {"urls": [url(KEYWORD, 1), now_listed, OWN]}
+    assert send(owner, "post", f"/api/briefs/{choosing}/pages", picked).status_code == 200
+    assert Brief.objects.get(id=choosing).pages_added == [OWN]
+
+
+def test_an_added_page_listed_another_way_ticks_the_result():
+    row = {"suggested": False, "choosable": True}
+    before = [{**row, "url": "http://www.a.example/x/", "ticked": True, "added": True}]
+    kept = jobs._keep_ticks([{**row, "url": "https://a.example/x"}], before)
+    assert kept == [{**row, "url": "https://a.example/x", "ticked": True}]
+
+
+def test_the_public_api_takes_added_pages(owner, choosing):
+    _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get())
+    bearer = {"Authorization": f"Bearer {secret}"}
+    path = f"/api/v1/briefs/{choosing}"
+    body = {"urls": [url(KEYWORD, 1), url(KEYWORD, 2)], "added": [OWN]}
+    sent = Client().post(f"{path}/pages", body, content_type="application/json", headers=bearer)
+    assert sent.status_code == 200, sent.content
+    assert sent.json()["pages_added"] == [OWN] and OWN in sent.json()["pages"]
+
+
+def test_the_estimate_grows_with_the_pages_chosen():
+    usual = budget.estimate_build("build_brief", [])
+    assert budget.estimate_build("build_brief", [], 5) == usual
+    more = budget.estimate_build("build_brief", [], build_mod.MAX_FETCHES + 3)
+    assert more == usual + 3 * budget.PAGE_USD
+
+
+def test_an_added_page_is_last_among_the_ranking_pages():
+    def page(address, rank, **more):
+        return {"url": address, "rank": rank, "excluded": None, **more}
+
+    brief = Brief(keyword="k", data={"competitors": [page("own", 0, added=True), page("b", 2), page("a", 1)]})
+    assert aicheck._ranking(brief) == ["a", "b", "own"]

@@ -57,7 +57,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Create a brief | `POST /api/v1/briefs` with `{"keyword": "sourdough starter", "country": "AU"}`, and optionally `"folder"` and `"tags"` ids |
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
 | Also cover related searches, while choosing pages | `POST /api/v1/briefs/{id}/also` with `{"also": [...], "urls": [...]}` |
-| Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
+| Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}`, and optionally `"added": [...]` |
 | Read a draft and its page fields | `GET /api/v1/briefs/{id}/draft` |
 | Fetch an image of a draft | `GET /api/v1/uploads/{id}` |
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
@@ -90,6 +90,11 @@ Send some of them as `also` to have them searched as well. Each costs one more
 search. The brief goes back to `choosing` with their results in `found`. `urls`
 are the pages picked so far, which come back with `ticked` set. If a search
 fails, the brief is `choosing` again with what it had, and `error` says why.
+
+To read pages that are not in the list, send their addresses as `added` beside
+`urls`, both when choosing pages and when covering related searches. They count
+like the others. `pages_added` lists every address added to a brief, and
+`pages` the ones it reads.
 
 A brief's answer includes `cost`: what its builds and imports have cost so
 far, in US dollars, split into search, AI answers and pages. It is `null`

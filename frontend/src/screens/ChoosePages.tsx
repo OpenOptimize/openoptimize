@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
+import { AddPages, domainOf } from '@/components/AddPages'
 import { Notice } from '@/components/Head'
 import { RelatedSearches } from '@/components/RelatedSearches'
 import { api, ApiError } from '@/lib/api'
@@ -14,10 +15,13 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
   const [picked, setPicked] = useState(() => new Set(brief.found.filter((f) => f.ticked ?? f.suggested).map((f) => f.url)))
   // Related searches picked to also cover, not searched yet.
   const [more, setMore] = useState<string[]>([])
+  // Addresses added here and not sent yet. Those sent with an extra search come back in `found`.
+  const [added, setAdded] = useState<string[]>([])
+  const [typing, setTyping] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ready = picked.size >= MIN && !more.length
-  const keywords = [...new Set(brief.found.map((f) => f.keyword))]
+  const ready = picked.size >= MIN && !more.length && !typing
+  const keywords = [...new Set(brief.found.filter((f) => !f.added).map((f) => f.keyword))]
 
   const flip = (url: string) => setPicked((old) => {
     const next = new Set(old)
@@ -33,7 +37,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
     setError('')
     try {
       const urls = [...new Set(brief.found.filter((f) => f.choosable && picked.has(f.url)).map((f) => f.url))]
-      onChosen(await api.post<BriefFull>(`/briefs/${brief.id}/${path}`, { urls, ...extra }))
+      onChosen(await api.post<BriefFull>(`/briefs/${brief.id}/${path}`, { urls, added: added.filter((url) => picked.has(url)), ...extra }))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)
@@ -54,7 +58,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
           <section key={keyword} className="mt-6">
             {keywords.length > 1 && <h2 className="mb-2.5 font-semibold">{keyword}</h2>}
             <ol className="box divide-y">
-              {brief.found.filter((f) => f.keyword === keyword).map((f) => (
+              {brief.found.filter((f) => f.keyword === keyword && !f.added).map((f) => (
                 <li key={f.url}>
                   <label className={`flex items-center gap-4 px-4 py-2.5 max-sm:gap-2.5 max-sm:px-3 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
                     <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
@@ -76,11 +80,19 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
           </section>
         ))}
 
+        <AddPages
+          pages={[...brief.found.filter((f) => f.added), ...added.map((url) => ({ url, domain: domainOf(url) }))]}
+          onTyping={setTyping}
+          listed={[...brief.found.filter((f) => f.choosable).map((f) => f.url), ...added]}
+          picked={picked} onFlip={flip} busy={busy}
+          onAdd={(urls, tick) => { setAdded((old) => [...old, ...urls]); setPicked((old) => new Set([...old, ...tick])) }}
+        />
+
         {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <button className="flex h-9 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void send('pages')}>{busy ? 'Starting…' : 'Build brief'}</button>
           <button className="btn" onClick={onDelete}>Delete</button>
-          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{more.length ? 'Search for the related searches you picked first, or unpick them.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
+          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{more.length ? 'Search for the related searches you picked first, or unpick them.' : typing ? 'Add the address you typed first, or clear it.' : `${picked.size} chosen. Pick at least ${MIN}.`}</span>
         </div>
       </div>
     </div>

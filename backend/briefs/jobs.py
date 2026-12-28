@@ -26,7 +26,7 @@ from accounts.models import User, Workspace, hold_workspace
 from engine import ai_check, scorer
 from engine import build as engine_build
 from engine.extract import extract_draft_html
-from engine.fetch import fetch
+from engine.fetch import fetch, page_key
 
 from . import aicheck, signals
 from .models import Brief, Draft, Job, WorkspaceQuerySet
@@ -68,7 +68,7 @@ MIN_PAGES = 3
 # The longest keyword a brief takes, so a related search longer than this is not offered.
 KEYWORD_MAX = 120
 # What a rebuild can change, and so what a failed one puts back.
-REBUILD_SETTINGS = ("pages", "terms_added", "terms_off")
+REBUILD_SETTINGS = ("pages", "pages_added", "terms_added", "terms_off")
 
 
 class JobFailed(Exception):
@@ -366,11 +366,18 @@ def _keep_ticks(found: list[dict], before: list[dict]) -> list[dict]:
 
     A page listed before stays ticked or unticked as it was. A new one starts ticked if a build
     would read it by default. A ticked page the searches no longer list stays, as it was chosen.
+    So does one a person added, unless a search now lists the same page: that one is ticked instead.
     """
     ticked = {f["url"]: f.get("ticked", f["suggested"]) for f in before if f["choosable"]}
+    same = {page_key(f["url"]): f["url"] for f in reversed(found) if f["choosable"]}
+    added = [f for f in before if f.get("added")]
+    for f in added:
+        if ticked.get(f["url"]) and (url := same.get(page_key(f["url"]))):
+            ticked[url] = True
     pages = [{**f, "ticked": f["choosable"] and ticked.get(f["url"], f["suggested"])} for f in found]
     listed = {f["url"] for f in found}
-    return pages + [f for f in before if ticked.get(f["url"]) and f["choosable"] and f["url"] not in listed]
+    kept = [f for f in before if not f.get("added") and ticked.get(f["url"]) and f["url"] not in listed]
+    return pages + kept + [f for f in added if page_key(f["url"]) not in same]
 
 
 def rescore(brief: Brief) -> None:
@@ -539,6 +546,7 @@ def build_brief(job: Job) -> None:
             weights=brief.workspace.score_weights(),
             progress=progress,
             only=brief.pages or None,
+            added=brief.pages_added,
             also=brief.also,
             add=brief.terms_added,
             off=brief.terms_off,

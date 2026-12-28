@@ -349,8 +349,8 @@ export class OpenOptimizeApi {
     return this.#request('POST', '/briefs', input)
   }
 
-  choosePages(id: string, urls: string[]): Promise<Brief> {
-    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/pages`, { urls })
+  choosePages(id: string, urls: string[], added?: string[]): Promise<Brief> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/pages`, { urls, ...(added && { added }) })
   }
 
   coverRelated(id: string, also: string[], urls?: string[]): Promise<Brief> {

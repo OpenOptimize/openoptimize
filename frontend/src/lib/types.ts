@@ -188,7 +188,7 @@ export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed
 
 /** A search result offered for picking. `note` says why a build would skip it by default. */
 /** A search result to pick from. `ticked` is the choice kept with it, once there is one; until then `suggested` is the default. */
-export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean; ticked?: boolean }
+export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean; ticked?: boolean; /** Added by address, not found by a search. Its rank is 0. */ added?: boolean }
 
 export type BriefRow = {
   id: string

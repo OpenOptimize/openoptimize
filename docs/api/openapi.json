@@ -695,6 +695,14 @@
             "title": "Pages",
             "type": "array"
           },
+          "pages_added": {
+            "description": "Addresses people added to the list themselves. `pages` says which of them the brief reads.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Pages Added",
+            "type": "array"
+          },
           "progress": {
             "title": "Progress",
             "type": "string"
@@ -830,6 +838,7 @@
           "also",
           "pages",
           "found",
+          "pages_added",
           "related",
           "terms",
           "questions",
@@ -2027,6 +2036,14 @@
       },
       "MoreKeywordsIn": {
         "properties": {
+          "added": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
           "also": {
             "items": {
               "type": "string"
@@ -2074,6 +2091,15 @@
       },
       "PagesIn": {
         "properties": {
+          "added": {
+            "default": [],
+            "description": "Addresses of your own to read as well, for pages `found` does not list.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
           "urls": {
             "items": {
               "type": "string"

@@ -327,6 +327,16 @@ def _links_home(el: lxml_html.HtmlElement, url: str) -> bool:
     return False
 
 
+def shown_texts(doc_html: str) -> tuple[str, str]:
+    """A page's own <title> and meta description, for a page no search described."""
+    try:
+        tree = lxml_html.fromstring(doc_html)
+    except (ValueError, etree.LxmlError):
+        return "", ""
+    described = tree.xpath("//meta[translate(@name, 'DESCRIPTON', 'descripton') = 'description']/@content")
+    return _clean(tree.findtext(".//title")), _clean(described[0] if described else "")
+
+
 def _article_title(doc_html: str, url: str) -> str:
     """The H1 that names the page's article, or "" when none clearly does.
 
