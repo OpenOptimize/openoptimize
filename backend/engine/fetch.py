@@ -782,6 +782,7 @@ def _fetch_sync(
                             url,
                             usable,
                             for_import=for_import,
+                            strict=strict,
                             direct=got,
                             lock_held=True,
                             fallback_budget=left,
@@ -922,11 +923,20 @@ async def _read[T](read: Callable[..., T], *args: object, **kwargs: object) -> T
     return await asyncio.get_running_loop().run_in_executor(_CACHE_READS, partial(read, *args, **kwargs))
 
 
-def _keep_page(url: str, entry: dict) -> None:
+def _kept_page(url: str, strict: bool) -> dict | None:
+    """The builder's kept result. A failure under an added address's stricter rules only
+    answers for those: the usual rules may well read the same page as a search result."""
+    hit = cache.get("page", cache_key(url))
+    return None if hit is not None and hit.get("strict") and not strict else hit
+
+
+def _keep_page(url: str, entry: dict, strict: bool = False) -> None:
     """Keep the builder's result, unless another builder kept one first. Call it
     holding the address's lock: the entry never expires and may hold a paid page."""
-    if cache.get("page", cache_key(url)) is None:
-        cache.put("page", cache_key(url), entry)
+    if _kept_page(url, strict) is None:
+        cache.put(
+            "page", cache_key(url), {**entry, "strict": True} if strict and not entry["html"] else entry
+        )
 
 
 async def _cached_import(
@@ -1004,7 +1014,7 @@ async def _fetch(
             if imported is not None:
                 return imported
         else:
-            hit = cache.get("page", cache_key(url))
+            hit = _kept_page(url, strict)
             if hit is not None:
                 return _from_builder(url, hit)
         html, via, error = None, "none", None
@@ -1041,7 +1051,7 @@ async def _fetch(
                 # Held until the builder has kept its result, so no other builder or import
                 # pays for the page, or keeps a failure for it, in between.
                 async with nullcontext() if lock_held else _holding(url):
-                    if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
+                    if not for_import and (hit := _kept_page(url, strict)) is not None:
                         return _from_builder(url, hit)
                     paid = await _read(_paid, url, locked=True, read_since=True)
                     bought = paid is None
@@ -1076,7 +1086,7 @@ async def _fetch(
                         if html is None and candidate:
                             # A page this build paid for and rejected, kept for imports.
                             entry["fallback_html"], entry["fallback_url"] = candidate, destination
-                        _keep_page(url, entry)
+                        _keep_page(url, entry, strict)
                         return Fetched(url, html, via if html else "none", error, final_url=final_url)
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError) as e:
             if for_import:
@@ -1087,7 +1097,7 @@ async def _fetch(
     if not for_import:
         # A caller already holding the lock would wait on itself for good.
         async with nullcontext() if lock_held else _holding(url):
-            _keep_page(url, {"html": html, "via": via, "error": error, "final_url": final_url})
+            _keep_page(url, {"html": html, "via": via, "error": error, "final_url": final_url}, strict)
     elif html and via == "direct":
         _save_import(url, html, final_url)
     return Fetched(url, html, via, error, final_url=final_url)

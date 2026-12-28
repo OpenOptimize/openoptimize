@@ -62,7 +62,6 @@ finds fewer than that, the screen says so, and you can add the rest here.
 Above the pages is a list of searches Google shows as related to your keyword,
 without any the brief already covers. Pick the ones this page should answer as
 well, then choose **Search for more keywords**. Each one costs one more search.
-The searches already made are not paid for again.
 
 You come back to the same screen with the new results added. The pages you had
 ticked are still ticked. If the search fails, you get back what you had, with

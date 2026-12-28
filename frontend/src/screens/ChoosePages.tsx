@@ -52,7 +52,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">{brief.keyword}</h1>
         <p className="mt-1 text-muted-foreground">Tick the pages this brief should read. The ones already ticked are what a build reads by default.</p>
 
-        {brief.error && !error && <div className="mt-4"><Notice tone="over">The extra search did not work, so no pages were added. {brief.error}</Notice></div>}
+        {brief.error && !error && <div className="mt-4"><Notice tone="over">{brief.error}</Notice></div>}
         <RelatedSearches related={brief.related ?? []} picked={more} onPick={setMore} busy={busy} typing={typing} onSearch={() => void send('also', { also: more })} />
         {readable + added.length < MIN && <div className="mt-4"><Notice>The search found {readable ? `only ${readable} page${readable === 1 ? '' : 's'}` : 'no pages'} to read. A brief needs at least {MIN}, so add pages of your own below.</Notice></div>}
 

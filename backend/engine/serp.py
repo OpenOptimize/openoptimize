@@ -72,37 +72,6 @@ class Serp:
     ai_overview: dict | None = None
 
 
-def _tidy(keyword: str) -> str:
-    return " ".join(keyword.split()).lower()
-
-
-def _key(keyword: str, country: str, language: str, device: str, depth: int) -> str:
-    key = f"{keyword}|{country}|{language}|{device}|{depth}"
-    if request_keyword(keyword) != keyword:
-        # Searches of these keywords saved before "+" and "%" were escaped
-        # were of the wrong words: they are searched again, once.
-        key += "|escaped"
-    return key
-
-
-def may_cost(keyword: str, country: str, language: str, device: str, depth: int) -> bool:
-    """Whether `search` could have to pay for this keyword: its results are not in the
-    cache, or some of their links are still wrapped and the converter has not answered.
-    Reads the cache alone. When that can't be read, the answer is yes."""
-    keyword = _tidy(keyword)
-    key = _key(keyword, country, language, device, depth)
-    try:
-        raw = cache.get("serp", key)
-        if raw is None:
-            return True
-        found = _readable(raw, keyword, country, language, device, True)
-        if not any(_is_redirect(r.url) for r in found.results):
-            return False
-        return cache.get(LINKS, key) is None and not cache.get(OLD_LINKS, key)
-    except (OSError, ValueError, SerpError):
-        return True
-
-
 def search(
     keyword: str,
     country: str = "AU",
@@ -122,10 +91,14 @@ def search(
     after the page (a fifth of a US cent more, refunded when there is none or
     when it did not need the wait).
     """
-    keyword = _tidy(keyword)
+    keyword = " ".join(keyword.split()).lower()
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
-    key = _key(keyword, country, language, device, depth)
+    key = f"{keyword}|{country}|{language}|{device}|{depth}"
+    if request_keyword(keyword) != keyword:
+        # Searches of these keywords saved before "+" and "%" were escaped
+        # were of the wrong words: they are searched again, once.
+        key += "|escaped"
     if cache_only:
         raw = cache.get("serp", key)
         if raw is None:
