@@ -54,13 +54,13 @@ test('the menu opens the site, changes to another and lists them all', async ({ 
   await page.getByRole('button', { name: 'Site: Second. Change site' }).click()
   await page.getByRole('button', { name: 'All sites' }).click()
   await expect(page.getByRole('row')).toHaveCount(3)
-  await page.getByRole('row', { name: /Example/ }).first().getByRole('link').click()
-  await expect(page).toHaveURL('/sites/s1/pages')
+  await page.getByRole('row', { name: /Example/ }).first().getByRole('link', { name: 'Example' }).click()
+  await expect(page).toHaveURL('/sites/s1/overview')
 })
 
 test('one site opens straight away, and without one there is a way to add it', async ({ page, api }) => {
   await page.goto('/sites')
-  await expect(page).toHaveURL('/sites/s1/pages')
+  await expect(page).toHaveURL('/sites/s1/overview')
   api.sites = []
   await page.goto('/briefs')
   await page.getByRole('link', { name: 'Add site' }).click()

@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -311,6 +311,7 @@ export class MockApi {
   opportunities: OpportunityList | null = null
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
+  summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
   /** What was sent about ideas, and where. */
@@ -632,6 +633,13 @@ export class MockApi {
       return json(this.sitePages)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    // Until a test gives figures, no property is connected.
+    if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
+      return json({
+        search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', ranges: [], compares: [], period: null, before: null, missing: null, partial: false },
+        type: 'web', types: [], lists: [], position: true, countries: [], chart: null,
+      } satisfies Performance)
+    }
     if (method === 'GET' && /^\/sites\/[^/]+\/performance/.test(path) && this.performance) {
       const asked = Object.fromEntries(url.searchParams)
       if (path.endsWith('/query')) return json(this.queryDetail)
@@ -648,6 +656,7 @@ export class MockApi {
       this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.opportunities)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
     if (method === 'GET' && /^\/sites\/[^/]+\/ideas$/.test(path) && this.ideas) {
       this.ideasAsked.push(Object.fromEntries(url.searchParams))
       return json(this.ideas)

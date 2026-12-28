@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
+import { BookOpen, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteMark } from './site/bits'
@@ -125,6 +125,7 @@ function Account() {
 
 /** The screens a site has. Only what exists, as above. */
 const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Action }[] = [
+  { path: 'overview', label: 'Overview', icon: LayoutDashboard },
   { path: 'opportunities', label: 'Opportunities', icon: Lightbulb, needs: 'manage' },
   { path: 'pages', label: 'Pages', icon: Globe },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
@@ -155,7 +156,7 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
     navigate(to)
   }
   // Another site opens on the screen being looked at.
-  const screen = siteScreens.find((s) => s.path === at?.params['*'])?.path ?? 'pages'
+  const screen = siteScreens.find((s) => s.path === at?.params['*'])?.path ?? 'overview'
   return (
     <nav className="mb-3" aria-label={site.name}>
       <Popover open={open} onOpenChange={setOpen}>

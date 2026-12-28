@@ -3,8 +3,7 @@ title: See a site's pages
 description: Every page of your site with its Search Console figures, how to find the ones worth working on, and how to start.
 ---
 
-Each site has its own place in the menu, under its name. Select the name to change
-to another site, see **All sites** or add one. **Pages** lists every page of the
+**Pages**, under your site's name in the menu, lists every page of the
 site, so you can see how each is doing and pick what to work on next.
 
 ## What each page shows
