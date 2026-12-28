@@ -20,28 +20,23 @@ const thereButton = (page: Page, text: string) => panel(page).getByRole('button'
 const said = (page: Page) => page.getByTestId('cover-said')
 const instructions = (page: Page) => page.getByRole('textbox', { name: 'Instructions' })
 const back = (page: Page) => panel(page).getByRole('button', { name: 'Back', exact: true })
-const saved = (page: Page) => page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/writer-brief'))
 
 test.beforeEach(({ api }) => { api.shapeBrief = outlined })
 
-test('lines go under one heading, save, and undo one at a time', async ({ page }) => {
+test('lines go under one heading, save, and undo one at a time', async ({ page, api }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   await toOutline(page)
   // The instructions view is not open: the lines go in all the same.
-  const first = saved(page)
-  // What each save holds, so that the picks and the undo are seen to reach the server.
-  const sent: string[] = []
-  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().endsWith('/writer-brief')) sent.push(JSON.stringify((r.postDataJSON() as { doc: unknown }).doc)) })
+  // What the server holds, which is what a reload would show.
+  const kept = () => JSON.stringify(api.savedWriter?.doc ?? null)
   await addButton(page, 'How often should gutters be cleaned?').click()
   await expect(said(page)).toHaveText('Added to the instructions: How often should gutters be cleaned?')
   await expect(thereButton(page, 'How often should gutters be cleaned?')).toBeFocused()
   await addButton(page, 'Ladder safety').click()
-  const body = (await first).request().postDataJSON() as { doc: unknown; revision: number }
-  expect(body.revision).toBe(1)
-  expect(JSON.stringify(body.doc)).toContain('Cover these')
-  await expect.poll(() => sent.at(-1)).toContain('Ladder safety')
-  expect(sent.at(-1)).toContain('How often should gutters be cleaned?')
+  await expect.poll(kept).toContain('Ladder safety')
+  expect(kept()).toContain('Cover these')
+  expect(kept()).toContain('How often should gutters be cleaned?')
   await thereButton(page, 'Ladder safety').press('Enter')
   await expect(said(page)).toHaveText('Already in the instructions: Ladder safety')
   await page.screenshot({ path: 'test-results/cover-these/outline-1280.png' })
@@ -57,8 +52,11 @@ test('lines go under one heading, save, and undo one at a time', async ({ page }
   await instructions(page).click()
   await page.keyboard.press('ControlOrMeta+Z')
   await expect(instructions(page).getByRole('listitem')).toHaveText(['How often should gutters be cleaned?'])
-  await expect.poll(() => sent.at(-1)).not.toContain('Ladder safety')
-  expect(sent.at(-1)).toContain('How often should gutters be cleaned?')
+  await expect.poll(kept).not.toContain('Ladder safety')
+  expect(kept()).toContain('How often should gutters be cleaned?')
+  await page.reload()
+  await panel(page).locator('[data-opens="writer"]').click()
+  await expect(instructions(page).getByRole('listitem')).toHaveText(['How often should gutters be cleaned?'])
   await back(page).click()
   await toOutline(page)
   await expect(addButton(page, 'Ladder safety')).toBeEnabled()
@@ -93,6 +91,18 @@ test('a copy changed somewhere else takes no more lines', async ({ page }) => {
   await expect(said(page)).toContainText('Reload the page')
   await expect(refused).toBeFocused()
   await expect(refused).toHaveAttribute('aria-label', /^Add to instructions/)
+})
+
+test('a link that may change the instructions is offered it, and saves through the link', async ({ page, api }) => {
+  api.linkWrites = true
+  api.linkInstructs = true
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`/s/${VIEW_TOKEN}`)
+  await toOutline(page)
+  await addButton(page, 'Ladder safety').click()
+  await expect(thereButton(page, 'Ladder safety')).toBeVisible()
+  await expect.poll(() => JSON.stringify(api.savedWriter?.doc ?? null)).toContain('Ladder safety')
+  expect(api.writes).toContain(`PUT /shared/${VIEW_TOKEN}/writer-brief`)
 })
 
 test('someone who cannot change the instructions is not offered it', async ({ page, api }) => {

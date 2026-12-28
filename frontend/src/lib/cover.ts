@@ -27,14 +27,14 @@ function sections(doc: PMNode): Section[] {
     const $pos = doc.resolve(pos)
     const section: Section = { heading: { node, pos }, list: null, rest: [] }
     let at = pos + node.nodeSize
-    // The list is the first one there, past the person's own notes but not past a subheading or a
-    // divider, so what is picked later still goes after what was picked first.
+    // The list is the first one there, past the person's own notes and dividers but not past a
+    // subheading, so what is picked later still goes after what was picked first.
     let listCanFollow = true
     for (let i = $pos.index() + 1; i < $pos.parent.childCount; i++) {
       const next = $pos.parent.child(i)
       if (next.type.name === 'heading' && next.attrs.level <= node.attrs.level) break
       if (listCanFollow && isList(next)) section.list = { node: next, pos: at }
-      if (next.type.name === 'heading' || next.type.name === 'horizontalRule') listCanFollow = false
+      if (next.type.name === 'heading') listCanFollow = false
       section.rest.push(next)
       at += next.nodeSize
     }

@@ -242,9 +242,12 @@ export class MockApi {
   guests: Guest[] = []
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
-  /** The draft as last saved, with the revision it was saved over; served again on reload. */
-  /** The shared link writes the draft, but never the instructions. */
+  /** What the shared link may do: write the draft, and change the instructions. */
   linkWrites = false
+  linkInstructs = false
+  /** The instructions as last saved, with the revision they are now at; served again on reload. */
+  savedWriter: BriefFull['writer_brief'] | null = null
+  /** The draft as last saved, with the revision it was saved over; served again on reload. */
   savedDraft: { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody } | null = null
   /** When set, a draft save carrying a slug keeps the draft's old one and says why, as the server does for a slug it won't take. */
   slugRefusal: string | null = null
@@ -425,7 +428,7 @@ export class MockApi {
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
       // A brief waiting for its pages has not been built yet: it has no data.
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
-      return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
+      return json({ ...full, ...(this.savedWriter ? { writer_brief: this.savedWriter } : {}), site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
       const { off } = request.postDataJSON() as { off: string[] }
@@ -473,7 +476,7 @@ export class MockApi {
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: this.linkWrites, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: this.linkWrites, can_edit_brief: this.linkInstructs, label: 'Client', data: full.data, draft: full.draft, writer_brief: this.savedWriter ?? full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
@@ -494,8 +497,11 @@ export class MockApi {
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)
     }
-    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
-      const { revision } = request.postDataJSON() as { revision: number }
+    if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/writer-brief` || path === `/shared/${VIEW_TOKEN}/writer-brief`)) {
+      const { doc, revision } = request.postDataJSON() as BriefFull['writer_brief']
+      // Refused when saved over a copy that is no longer the latest, as the server does. The brief starts at 1.
+      if (revision !== (this.savedWriter?.revision ?? 1)) return json({ detail: 'The instructions were changed somewhere else. Reload to get the latest.' }, 409)
+      this.savedWriter = { doc, revision: revision + 1 }
       return json({ revision: revision + 1 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
