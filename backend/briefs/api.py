@@ -158,6 +158,14 @@ class PagesIn(Schema):
     urls: list[str]
 
 
+class MoreKeywordsIn(Schema):
+    # Some of the brief's `related` searches, to also cover.
+    also: list[str]
+    # The pages ticked so far, so they are still ticked once the search is done. Left out, the
+    # ticks stay as they are.
+    urls: list[str] | None = None
+
+
 class WeightsOut(Schema):
     coverage: float
     usage: float
@@ -257,6 +265,7 @@ class BriefOut(BriefRow):
     data: dict | None
     also: list[str]
     found: list[dict]
+    related: list[str]
     pages: list[str]
     terms_added: list[str]
     draft: DraftOut
@@ -548,6 +557,7 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
         "also": brief.also,
         # Only needed while pages are being picked.
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
+        "related": brief.related if brief.status == Brief.Status.CHOOSING else [],
         "pages": brief.pages,
         "terms_added": brief.terms_added,
         "ai_weights": brief.workspace.ai_split(),
@@ -613,7 +623,7 @@ def _room_to_build(workspace: Workspace) -> None:
 def _also(raw: list[str], keyword: str) -> list[str]:
     # As many as the person wants: each is one more search on their own key.
     also = clean_also(raw, keyword)
-    if any(len(a) > 120 for a in also):
+    if any(len(a) > jobs.KEYWORD_MAX for a in also):
         raise HttpError(400, "Keep each keyword under 120 characters")
     return also
 
@@ -1380,11 +1390,58 @@ def _queue_selected_pages(
     # If the rebuild fails, the brief keeps what it had and these go back.
     previous = brief.pages
     brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
-    brief.save(update_fields=["pages", "status", "found", "error", "updated"])
+    brief.related = []
+    brief.save(update_fields=["pages", "status", "found", "related", "error", "updated"])
     jobs.enqueue(
         brief.workspace,
         "build_brief",
         jobs.build_payload(brief, user_id, previous={"pages": previous}, token_id=token_id),
+    )
+
+
+@private.post("/briefs/{brief_id}/also", response=BriefOut)
+def cover_more(request: HttpRequest, brief_id: UUID, payload: MoreKeywordsIn, over_budget: bool = False):
+    """While the pages are being chosen, also cover some of the related searches. Each is
+    searched, then the brief is back to choosing with their results added."""
+    workspace = _allowed_on(request, brief_id, Action.CHANGE)
+    with transaction.atomic():
+        _still((request.user.pk, Action.CHANGE), workspace, brief_id)
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
+        _queue_more_keywords(brief, payload, request.user.pk, over_budget=over_budget)
+        return _full(brief, request.get_host())
+
+
+def _queue_more_keywords(
+    brief: Brief,
+    payload: MoreKeywordsIn,
+    user_id: UUID,
+    *,
+    over_budget: bool = False,
+    token_id: UUID | None = None,
+) -> None:
+    if brief.status != Brief.Status.CHOOSING:
+        raise HttpError(409, "Keywords can only be added while the pages are being chosen")
+    more = clean_also(payload.also, brief.keyword)
+    if not more:
+        raise HttpError(400, "Choose at least one related search")
+    if any(k not in brief.related for k in more):
+        raise HttpError(400, "Choose from the related searches in the list")
+    if payload.urls is not None:
+        ticked = set(payload.urls)
+        if not ticked <= {f["url"] for f in brief.found if f["choosable"]}:
+            raise HttpError(400, "Choose from the pages in the list")
+        # Kept with the results, so they are there after the search, a failed one or a reload.
+        brief.found = [{**f, "ticked": f["choosable"] and f["url"] in ticked} for f in brief.found]
+    _room_to_build(brief.workspace)
+    budget.guard(brief.workspace, user_id, budget.estimate_searches(len(more)), over_budget)
+    previous = {"also": brief.also}
+    brief.also, brief.status, brief.error = [*brief.also, *more], Brief.Status.QUEUED, ""
+    brief.save(update_fields=["also", "found", "status", "error", "updated"])
+    jobs.enqueue(
+        brief.workspace,
+        "find_pages",
+        jobs.build_payload(brief, user_id, previous=previous, token_id=token_id),
     )
 
 

@@ -272,6 +272,10 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** What else that brief says while its pages are being chosen, such as its related searches. */
+  choosingWith: Partial<BriefFull> = {}
+  /** Each choice of pages, or of more keywords, as sent. The brief is then building until a test says otherwise. */
+  choices: { to: string; body: Record<string, unknown> }[] = []
   /** While true the first brief, and its share link, are still being built. */
   building = false
   /** When true the first brief, and its share link, are gone. */
@@ -422,8 +426,13 @@ export class MockApi {
       const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
       // A brief waiting for its pages has not been built yet: it has no data.
-      const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
+      const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null, ...this.choosingWith } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
+    }
+    if (method === 'POST' && (path === `/briefs/${BRIEF_ID}/pages` || path === `/briefs/${BRIEF_ID}/also`)) {
+      this.choices.push({ to: path.split('/').pop()!, body: request.postDataJSON() as Record<string, unknown> })
+      this.building = true
+      return json({ ...fullBrief(this), status: 'queued', data: null })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
       const { off } = request.postDataJSON() as { off: string[] }

@@ -63,6 +63,11 @@ def estimate_build(job_kind: str, also: list[str] | None) -> Decimal:
     return searches + ANSWERS_USD + pages
 
 
+def estimate_searches(keywords: int) -> Decimal:
+    """The most these new keywords' searches can cost. Those already made come from the cache."""
+    return SEARCH_USD * keywords
+
+
 def estimate_import() -> Decimal:
     return PAGE_USD
 

@@ -49,6 +49,8 @@ export type Brief = BriefSummary & {
   also: string[]
   pages: string[]
   found: { url: string; title?: string; [key: string]: unknown }[]
+  // Related searches the brief could also cover, while its pages are being chosen. An older server does not send it.
+  related?: string[]
   terms: TermOut[]
   questions: string[]
   words_guide: { min: number; max: number; median: number } | null
@@ -349,6 +351,10 @@ export class OpenOptimizeApi {
 
   choosePages(id: string, urls: string[]): Promise<Brief> {
     return this.#request('POST', `/briefs/${encodeURIComponent(id)}/pages`, { urls })
+  }
+
+  coverRelated(id: string, also: string[], urls?: string[]): Promise<Brief> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/also`, { also, ...(urls && { urls }) })
   }
 
   score(id: string, input: ScoreInput): Promise<ScoreOut> {

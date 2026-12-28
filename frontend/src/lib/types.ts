@@ -187,7 +187,8 @@ export type DoneInfo = { at: string; by: string; edited_since: boolean }
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
 /** A search result offered for picking. `note` says why a build would skip it by default. */
-export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean }
+/** A search result to pick from. `ticked` is the choice kept with it, once there is one; until then `suggested` is the default. */
+export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean; ticked?: boolean }
 
 export type BriefRow = {
   id: string
@@ -244,7 +245,7 @@ export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'non
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; related?: string[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 

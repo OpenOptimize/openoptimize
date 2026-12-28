@@ -279,7 +279,11 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
         for i, u in enumerate(URLS)
     ]
     found.append({**found[0], "rank": 5, "url": "https://x.example/unresolved", "choosable": False})
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
+    monkeypatch.setattr(
+        build_mod,
+        "find_pages",
+        lambda keyword, country, language, device, also, **_: build_mod.Found(found, []),
+    )
     made = send(
         owner,
         "post",

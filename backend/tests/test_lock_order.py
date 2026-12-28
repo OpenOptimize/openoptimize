@@ -856,7 +856,11 @@ def _choosing_brief(owner: Client, monkeypatch) -> str:
         | {"choosable": True}
         for i, u in enumerate(URLS)
     ]
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
+    monkeypatch.setattr(
+        build_mod,
+        "find_pages",
+        lambda keyword, country, language, device, also, **_: build_mod.Found(found, []),
+    )
     made = send(
         owner, "post", "/api/briefs", {"keyword": "rye starter", "country": "AU", "choose_pages": True}
     )
@@ -1446,7 +1450,11 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
         }
         for i, u in enumerate(URLS)
     ]
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
+    monkeypatch.setattr(
+        build_mod,
+        "find_pages",
+        lambda keyword, country, language, device, also, **_: build_mod.Found(found, ["rye bread"]),
+    )
     _, secret = ApiToken.issue(workspace, "test token", user)
     bearer = {"Authorization": f"Bearer {secret}"}
     made = Client().post(
@@ -1463,6 +1471,14 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     )
     assert made.status_code == 201, made.content
     chosen_id = made.json()["id"]
+    _work()
+    more = Client().post(
+        f"/api/v1/briefs/{chosen_id}/also",
+        {"also": ["rye bread"], "urls": URLS[:3]},
+        content_type="application/json",
+        headers=bearer,
+    )
+    assert more.status_code == 200, more.content
     _work()
     picked = Client().post(
         f"/api/v1/briefs/{chosen_id}/pages",

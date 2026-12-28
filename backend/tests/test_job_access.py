@@ -44,7 +44,7 @@ def spent(monkeypatch, offline_builder):  # noqa: F811 - the fixture, used by na
 
     def counted_find(*args, **kwargs):
         calls.append("search")
-        return FOUND
+        return build_mod.Found(FOUND, [])
 
     monkeypatch.setattr(build_mod, "build", counted_build)
     monkeypatch.setattr(build_mod, "find_pages", counted_find)

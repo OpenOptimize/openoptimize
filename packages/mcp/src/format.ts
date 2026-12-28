@@ -60,6 +60,7 @@ export type BriefDigest = {
   also: string[]
   pages: string[]
   found: { url: string; title: string }[]
+  related: string[]
   words_guide: Brief['words_guide']
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
@@ -89,6 +90,7 @@ export function digestBrief(b: Brief): BriefDigest {
     also: b.also ?? [],
     pages: b.pages ?? [],
     found: (b.found ?? []).map((f) => ({ url: f.url, title: typeof f.title === 'string' ? f.title : '' })),
+    related: b.related ?? [],
     words_guide: b.words_guide ?? null,
     terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
     questions: b.questions ?? [],
@@ -111,6 +113,7 @@ export function formatBrief(d: BriefDigest): string {
   if (d.status === 'choosing') {
     out.push('', 'Waiting for pages to be chosen. Call choose_pages with the URLs to build from.')
     d.found.forEach((f, i) => out.push(`${i + 1}. ${f.url}${f.title ? ` — ${f.title}` : ''}`))
+    if (d.related.length) out.push('', `Related searches it could also cover, at one paid search each, with cover_related_searches: ${d.related.join('; ')}`)
   }
 
   if (d.words_guide) out.push('', `Word count: ${d.words_guide.min}–${d.words_guide.max} (median ${d.words_guide.median})`)

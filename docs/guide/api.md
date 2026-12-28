@@ -56,6 +56,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List folders or tags | `GET /api/v1/folders`, `GET /api/v1/tags` |
 | Create a brief | `POST /api/v1/briefs` with `{"keyword": "sourdough starter", "country": "AU"}`, and optionally `"folder"` and `"tags"` ids |
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
+| Also cover related searches, while choosing pages | `POST /api/v1/briefs/{id}/also` with `{"also": [...], "urls": [...]}` |
 | Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
 | Read a draft and its page fields | `GET /api/v1/briefs/{id}/draft` |
 | Fetch an image of a draft | `GET /api/v1/uploads/{id}` |
@@ -83,10 +84,17 @@ The API and app share a limit of five queued or building briefs per workspace
 by default. A brief in `choosing` takes no slot until you submit its pages.
 When all slots are taken, the request returns HTTP 429.
 
+While a brief is `choosing`, `found` lists the pages to pick from and `related`
+the searches Google relates to the keyword that the brief does not cover yet.
+Send some of them as `also` to have them searched as well. Each costs one more
+search. The brief goes back to `choosing` with their results in `found`. `urls`
+are the pages picked so far, which come back with `ticked` set. If a search
+fails, the brief is `choosing` again with what it had, and `error` says why.
+
 A brief's answer includes `cost`: what its builds and imports have cost so
 far, in US dollars, split into search, AI answers and pages. It is `null`
 when the token was made by someone who is not an owner. If the workspace
-has a monthly budget and creating a brief or choosing its pages could take the
+has a monthly budget and creating a brief, choosing its pages or covering more searches could take the
 month over it, the request returns HTTP 409 with the estimate and the budget
 left under `budget`, and nothing starts. A token made by an owner or admin can send the
 same request again with `?over_budget=true` to go ahead. See

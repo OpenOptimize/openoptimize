@@ -454,6 +454,15 @@ def _read_extra(
     )
 
 
+@dataclass
+class Found:
+    """What the search step alone gives: the results to pick from, and what else could be searched."""
+
+    pages: list[dict]
+    # The main keyword's related searches, without any the brief already covers.
+    related: list[str]
+
+
 def find_pages(
     keyword: str,
     country: str = "AU",
@@ -461,7 +470,7 @@ def find_pages(
     device: str = "desktop",
     also: list[str] | None = None,
     still_wanted: Callable[[], None] = lambda: None,
-) -> list[dict]:
+) -> Found:
     """The search step on its own: each keyword's results, and which of them a build would read by default."""
     keywords = _keywords(keyword, also)
     out: list[dict] = []
@@ -501,7 +510,8 @@ def find_pages(
                 }
             )
             first_under.setdefault(r.url, k)
-    return out
+    related = [r for r in terms.clean_also(found_all[0].related, keywords[0]) if r not in keywords]
+    return Found(out, related)
 
 
 def leave_out(brief: dict, off: list[str]) -> dict:

@@ -667,6 +667,7 @@
             "description": "The folder the brief is in, if any."
           },
           "found": {
+            "description": "While the brief is `choosing`, the pages to pick from. `ticked` is there once a choice has been kept with them; until then `suggested` is the default choice.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -714,6 +715,14 @@
               "type": "string"
             },
             "title": "Questions",
+            "type": "array"
+          },
+          "related": {
+            "description": "While the brief is `choosing`, the main keyword's related searches that it does not cover yet.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Related",
             "type": "array"
           },
           "score": {
@@ -821,6 +830,7 @@
           "also",
           "pages",
           "found",
+          "related",
           "terms",
           "questions",
           "words_guide",
@@ -2013,6 +2023,36 @@
           "markets"
         ],
         "title": "MetaOut",
+        "type": "object"
+      },
+      "MoreKeywordsIn": {
+        "properties": {
+          "also": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Also",
+            "type": "array"
+          },
+          "urls": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Urls"
+          }
+        },
+        "required": [
+          "also"
+        ],
+        "title": "MoreKeywordsIn",
         "type": "object"
       },
       "OverBudgetOut": {
@@ -3891,6 +3931,72 @@
           }
         ],
         "summary": "Read the draft's AI search score"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/also": {
+      "post": {
+        "description": "While a brief is `choosing`, also cover some of its `related` searches. Each costs one more search.\n\nThe brief goes back to `choosing` with their results added to `found`. Send the pages you\nhave picked so far as `urls` to have them kept as `ticked`. If a search fails, the brief is\n`choosing` again with what it had, and `error` says why. The monthly budget asks first as it\ndoes when a brief is started.",
+        "operationId": "publicapi_api_cover_more",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "over_budget",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Over Budget",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoreKeywordsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverBudgetOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Also cover related searches"
       }
     },
     "/api/v1/briefs/{brief_id}/done": {
