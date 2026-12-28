@@ -128,7 +128,8 @@ score checks. **Guide** marks the ones that never change it. A reading grade
 under the range says "Easier", which is no fault.
 
 Under that is every page the brief read, with the same figures and its own
-score. Choose a column heading to sort by it, and again to turn the order round.
+score. Choose a column heading or **Search position** to sort by it, and again to
+turn the order round.
 
 Reading grade shows on English briefs only. A figure an older brief never
 measured is left out until you [rebuild it](#rebuild-a-brief). When few of the
