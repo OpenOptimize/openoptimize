@@ -100,6 +100,41 @@ test('two targets set at once both stay, whichever answer comes last', async ({ 
   await expect(row(page, 'paragraphs')).toContainText(/1 to 3.*Set by you/)
 })
 
+test('a target score saved late keeps a range set since, and changes only itself', async ({ page, api }) => {
+  api.shapeBrief = ranged
+  api.targetScoreDelay = 900
+  await open(page, 1280, /^Compare: /)
+  await page.getByRole('button', { name: 'More', exact: true }).last().click()
+  await page.getByRole('button', { name: 'Raise target' }).click()
+  await page.keyboard.press('Escape')
+  await row(page, 'paragraphs').getByRole('button', { name: 'Set your own paragraphs range' }).click()
+  await row(page, 'paragraphs').getByLabel('From').fill('1')
+  await row(page, 'paragraphs').getByLabel('to').fill('3')
+  await page.keyboard.press('Enter')
+  // The target score's answer has landed by now, whichever of the two came last.
+  await expect.poll(() => api.targetScore).toBeGreaterThan(0)
+  await page.waitForTimeout(1200)
+  await expect(row(page, 'paragraphs')).toContainText(/1 to 3.*Set by you/)
+  await panel(page).getByRole('button', { name: 'Back' }).click()
+  await panel(page).getByRole('button', { name: /^Content score/ }).click()
+  await expect(panel(page)).toContainText(`Target ${api.targetScore}`)
+  await expect(panel(page)).toContainText('Paragraphs: 1 to 3')
+})
+
+test('a save that ends leaves the keyboard where the person has gone', async ({ page, api }) => {
+  api.shapeBrief = ranged
+  api.targetsDelays = [800]
+  await open(page, 1280, /^Compare: /)
+  await row(page, 'words').getByRole('button', { name: 'Set your own word goal' }).click()
+  await page.keyboard.type('1200')
+  await page.keyboard.press('Enter')
+  await row(page, 'paragraphs').getByRole('button', { name: 'Set your own paragraphs range' }).click()
+  const from = row(page, 'paragraphs').getByLabel('From')
+  await expect(from).toBeFocused()
+  await expect(row(page, 'words').getByRole('button', { name: 'Change word goal' })).toBeEnabled()
+  await expect(from).toBeFocused()
+})
+
 test('a refusal is said beside the form, which stays open', async ({ page, api }) => {
   api.shapeBrief = ranged
   api.targetsRefused = 'This brief is not ready for its targets to be changed'

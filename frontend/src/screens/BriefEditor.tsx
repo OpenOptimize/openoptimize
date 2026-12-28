@@ -92,7 +92,7 @@ export function BriefEditor() {
   const changes = can('change')
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
-  const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
+  const { data: loaded, fresh, error, set: setLoaded, change: changeLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
     return b
@@ -106,7 +106,7 @@ export function BriefEditor() {
   here.current = id
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
 
-  // Changes to the brief's terms and targets go one at a time. Each answer is the whole brief, so
+  // Changes to the brief's terms, targets and target score go one at a time. Each answer is the whole brief, so
   // one that arrived late would undo a newer change on screen.
   const lastChange = useRef<Promise<unknown>>(Promise.resolve())
   const inTurn = useCallback((change: () => Promise<void>) => {
@@ -193,7 +193,11 @@ export function BriefEditor() {
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>
-        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
+        <More brief={brief} onTarget={(wanted) => inTurn(async () => {
+          const { target } = await api.patch<BriefFull>(`/briefs/${id}`, { target: wanted })
+          // Only the target: the rest may have changed since it was asked for.
+          changeLoaded((b) => (b.id === brief.id ? { ...b, target } : b))
+        })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
       </> : undefined}
     />

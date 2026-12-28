@@ -25,6 +25,9 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
   // The form and the button that puts a range back both go when they have done their work:
   // the keyboard's place returns to the button that stays.
   const returning = useRef(false)
+  // Unless the person has gone somewhere else while it saved, where they may be typing.
+  const root = useRef<HTMLDivElement>(null)
+  const away = useRef(false)
   const error = useId()
   const goal = id === 'words'
   // The button's name starts with the words on it, so it answers to them by voice.
@@ -35,14 +38,27 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
     else if (returning.current && !busy) { returning.current = false; opener.current?.focus() }
   }, [editing, busy])
 
+  useEffect(() => {
+    if (!busy) return
+    const track = (e: Event) => { away.current = !root.current?.contains(e.target as Node) }
+    document.addEventListener('focusin', track)
+    document.addEventListener('pointerdown', track)
+    return () => {
+      document.removeEventListener('focusin', track)
+      document.removeEventListener('pointerdown', track)
+    }
+  }, [busy])
+
   const open = () => {
     setFrom(String(now.min ?? ''))
     setTo(String(now.max ?? ''))
     setFailed('')
     setEditing(true)
   }
-  const close = () => { returning.current = true; setFailed(''); setEditing(false) }
+  const close = () => { returning.current = !away.current; setFailed(''); setEditing(false) }
+  const cancel = () => { away.current = false; close() }
   const send = async (change: TargetChange) => {
+    away.current = false
     setBusy(true)
     setFailed('')
     try {
@@ -80,7 +96,7 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
   )
 
   return (
-    <div className="mt-1.5">
+    <div ref={root} className="mt-1.5">
       {editing ? (
         <form
           aria-label={`Set your ${LABELS[id]}`}
@@ -88,12 +104,12 @@ export function TargetEdit({ id, now, isSet, save }: { id: TargetId; now: Partia
           noValidate
           onSubmit={submit}
           // Escape leaves the form, not the whole view around it.
-          onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); close() } }}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); cancel() } }}
         >
           {field(goal ? 'Goal' : 'From', from, setFrom, true)}
           {!goal && field('to', to, setTo, false)}
           <button type="submit" className="btn" disabled={busy}>Save</button>
-          <button type="button" className="btn" disabled={busy} onClick={close}>Cancel</button>
+          <button type="button" className="btn" disabled={busy} onClick={cancel}>Cancel</button>
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">

@@ -234,6 +234,9 @@ export class MockApi {
   targetsRefused = ''
   /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
   targetsDelays: number[] = []
+  /** The target score someone changed the brief to, and how long the answer to that takes. */
+  targetScore = 0
+  targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -456,12 +459,18 @@ export class MockApi {
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
       return json(fullBrief(this, this.shapeBrief))
     }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}` && this.targetScoreDelay) {
+      this.targetScore = (request.postDataJSON() as { target: number }).target
+      const answer = { ...fullBrief(this), target: this.targetScore }
+      await new Promise((r) => setTimeout(r, this.targetScoreDelay))
+      return json(answer)
+    }
     if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}/targets`) {
       if (this.targetsRefused) return json({ detail: this.targetsRefused }, 400)
       const change = request.postDataJSON() as Record<string, number | { min: number; max: number } | null>
       const shape = this.shapeBrief
       this.shapeBrief = (b) => withTargets(shape(b), change)
-      const answer = fullBrief(this, this.shapeBrief)
+      const answer = { ...fullBrief(this, this.shapeBrief), ...(this.targetScore ? { target: this.targetScore } : {}) }
       const delay = this.targetsDelays.shift()
       if (delay) await new Promise((r) => setTimeout(r, delay))
       return json(answer)
