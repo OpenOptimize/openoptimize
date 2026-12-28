@@ -256,7 +256,7 @@ export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'non
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean; /** The live page this brief is for, until something is in the draft. */ bring_in: string | null }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 
@@ -422,3 +422,52 @@ export type Usage = {
   budget: { usd: number | null; spent: number; left: number | null }
   can_manage_budget: boolean
 }
+/** Search Console figures. Null where there is nothing to work one out from. */
+export type Numbers = { clicks: number; impressions: number; ctr: number | null; position: number | null }
+export type DayRange = { start: string; end: string }
+/** How a site stands with Search Console, and the dates its figures can be shown for (decision 0110). */
+export type SiteSearch = {
+  state: 'connect' | 'importing' | 'waiting' | 'ready'
+  importing: boolean
+  days_done: number
+  days_total: number
+  problem: string
+  range: string
+  compare: string
+  ranges: string[]
+  compares: string[]
+  period: DayRange | null
+  before: DayRange | null
+  missing: { days: number; first: string; last: string } | null
+  partial: boolean
+}
+export type SitePageRow = {
+  id: string
+  address: string
+  /** Empty until the page is read. */
+  title: string
+  brief: string | null
+  now: Numbers | null
+  before: Numbers | null
+  queries: number | null
+}
+export type SitePageList = {
+  rows: SitePageRow[]
+  total: number
+  all: number
+  unread: number
+  page: number
+  page_size: number
+  cost: number
+  /** Null for someone who may not see the figures. */
+  search: SiteSearch | null
+}
+/** A day or a week of figures, beside the one it is compared with. */
+export type ChartPoint = DayRange & {
+  now: Numbers | null
+  before: Numbers | null
+  before_start: string | null
+  before_end: string | null
+  part: boolean
+}
+export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }

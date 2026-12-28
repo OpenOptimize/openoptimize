@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
+import { BookOpen, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutGrid, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
+import { SiteMark } from './site/bits'
 import { initials } from '@/lib/format'
 import { MAC, useFocusing } from '@/lib/focus'
 import { useLook } from '@/lib/look'
@@ -10,6 +11,7 @@ import { MENU_OPENED, useNarrow } from '@/lib/page'
 import { useRememberedOpen } from '@/lib/remember'
 import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
+import { siteFor, useLoadSites, useSites } from '@/lib/sites'
 import { LOOP_SMALL } from '@/brand/loop'
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
@@ -121,6 +123,61 @@ function Account() {
   )
 }
 
+/** The screens a site has. Only what exists, as above. */
+const siteScreens = [{ path: 'pages', label: 'Pages', icon: Globe }]
+
+/** The site's name heads its screens and is how to change to another. With no site there is only a way to add one. */
+function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?: () => void }) {
+  const { can } = useSession()
+  const { sites } = useSites()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const at = useMatch('/sites/:id/*')
+  const [open, setOpen] = useState(false)
+  if (!sites) return null
+  const site = siteFor(sites, at?.params.id)
+  const add = '/settings/sites?add='
+  if (!site) {
+    if (!can('manage')) return null
+    return (
+      <nav className="mb-3" aria-label="Site">
+        <NavLink to={add} title="Add site" onClick={onPick} aria-current={undefined} className={`nav-item ${item}`}><Globe className="size-4 flex-none" /><span className={hide}>Add site</span></NavLink>
+      </nav>
+    )
+  }
+  const go = (to: string) => {
+    setOpen(false)
+    onPick?.()
+    navigate(to)
+  }
+  // Another site opens on the screen being looked at.
+  const screen = siteScreens.find((s) => s.path === at?.params['*'])?.path ?? siteScreens[0]!.path
+  return (
+    <nav className="mb-3" aria-label={site.name}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={<button aria-label={`Site: ${site.name}. Change site`} title={site.name} className={`mb-0.5 flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left font-semibold hover:bg-accent ${item}`} />}>
+          <SiteMark name={site.name} />
+          <span className={`min-w-0 truncate ${hide}`}>{site.name}</span>
+          <ChevronsUpDown aria-hidden className={`ml-auto size-3.5 flex-none text-muted-foreground ${hide === 'sr-only' ? 'hidden' : hide ? 'max-xl:hidden' : ''}`} />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-60 gap-0 p-1 text-[13.5px]">
+          {sites.map((s) => (
+            <button key={s.id} className="nav-item flex-none max-sm:h-10" aria-current={s.id === site.id ? 'true' : undefined} onClick={() => go(`/sites/${s.id}/${screen}`)}>
+              <SiteMark name={s.name} size={18} /><span className="min-w-0 truncate">{s.name}</span>{s.id === site.id && <Check aria-hidden className="ml-auto size-3.5 flex-none" />}
+            </button>
+          ))}
+          {sites.length > 1 && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/sites')}><LayoutGrid className="size-[18px]" />All sites</button>}
+          {can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go(add)}><Plus className="size-[18px]" />Add site</button>}
+        </PopoverContent>
+      </Popover>
+      {siteScreens.map((s) => {
+        const to = `/sites/${site.id}/${s.path}`
+        return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to ? 'page' : undefined}><s.icon className="size-4 flex-none" /><span className={hide}>{s.label}</span></NavLink>
+      })}
+    </nav>
+  )
+}
+
 /**
  * The New brief button, the menu's groups and the version line. `labels` says when the labels show:
  * from 1280 px up (the full menu, a rail of icons below it), always (the phone's drawer), or never
@@ -134,11 +191,15 @@ function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide'
   const rail = labels !== 'always'
   const hide = labels === 'never' ? 'sr-only' : rail ? 'max-xl:sr-only' : ''
   const iconOnly = labels === 'never' ? 'justify-center px-0' : 'max-xl:justify-center max-xl:px-0'
+  // Between the work and the workspace's settings.
+  const site = can('see_all') ? <SiteMenu hide={hide} item={rail ? iconOnly : 'max-sm:h-10'} onPick={onPick} /> : null
   return (
     <>
       {can('change') && <button onClick={() => { onPick?.(); navigate('/briefs/new') }} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className={hide}>New brief</span></button>}
       {groups.map((g) => (
-        <nav key={g.group} className="mb-3" aria-label={g.group}>
+        <Fragment key={g.group}>
+        {g.group === 'Workspace' && site}
+        <nav className="mb-3" aria-label={g.group}>
           <div className={`flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground ${hide}`}>{g.group}</div>
           {g.items.map((it) => (
             <NavLink key={it.to} to={it.to} title={it.label} onClick={onPick} className={`nav-item ${rail ? iconOnly : 'max-sm:h-10'}`} aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
@@ -146,7 +207,9 @@ function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide'
             </NavLink>
           ))}
         </nav>
+        </Fragment>
       ))}
+      {!groups.some((g) => g.group === 'Workspace') && site}
       <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className={hide}>Self-hosted {__APP_VERSION__}</span></div>
     </>
   )
@@ -220,6 +283,7 @@ function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: Reac
 export function Shell() {
   const location = useLocation()
   const { can, workspace } = useSession()
+  useLoadSites(workspace.id, can('see_all'))
   const groups = menu
     .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))
     .filter((g) => g.items.length > 0)

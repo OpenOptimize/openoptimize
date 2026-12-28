@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
 import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
@@ -464,6 +465,10 @@ export function Sites() {
   }
   const [findError, setFindError] = useState('')
   const sites = data?.sites ?? []
+  // The menu lists them too, so one added or renamed here is there at once.
+  useEffect(() => {
+    if (data) holdSites(data.sites)
+  }, [data])
   const working = sites.some((s) => BUSY.has(s.find_status) || BUSY.has(s.index_status))
 
   // Check back every few seconds while a site's pages are being found or read.

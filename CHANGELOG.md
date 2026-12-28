@@ -14,6 +14,11 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
+  of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
+  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
+  the figures. See decision 0110.
 - **Adding a site takes a minute.** Choose a Search Console property and the name, address and main country
   are filled in, with a site for each country folder if it has them. Or type any address, even one you
   have no Google access to. Its pages and the past 16 months of figures come in by themselves, at no

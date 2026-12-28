@@ -36,7 +36,7 @@ from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
-from googledata import adding_api
+from googledata import adding_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
@@ -153,6 +153,8 @@ class BriefIn(Schema):
     tags: list[UUID] = []
     # The site the brief is written for. Never part of its build or score.
     site: UUID | None = None
+    # The site's page the brief is for. Its live copy is brought into the empty draft.
+    page: UUID | None = None
 
 
 class PagesIn(Schema):
@@ -266,6 +268,8 @@ class BriefOut(BriefRow):
     ai_pages: list[AiPageOut] | None
     # Whether whoever is asking may start a check, which is paid for.
     can_check: bool
+    # The address of the live page the brief is for, until there is something in the draft.
+    bring_in: str | None
 
 
 class TermsIn(Schema):
@@ -555,6 +559,9 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
         "ai_pages": aicheck.pages_of(brief),
         # `keyed` is whether they can change the brief, and so spend on it.
         "can_check": keyed and ai_check.ready(),
+        "bring_in": brief.page.address
+        if keyed and brief.page_id and not brief.draft.revision and jobs.importable(brief)
+        else None,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         "images": uploads.outside_addresses(brief) if keyed else {},
         "draft_images": page_properties.own_shown(brief, brief.draft, host),
@@ -1065,6 +1072,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             site = payload.site
         else:
             site = sites_api.default_held(workspace.id)
+        page = sites_api.page_held(workspace.id, site, payload.page) if payload.page else None
         _room_to_build(workspace)
         budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
@@ -1077,6 +1085,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
             site_id=site,
+            page_id=page,
             created_by=request.user,
         )
         if payload.tags:
@@ -1910,4 +1919,5 @@ api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
 api.add_router("", adding_api.router)
+api.add_router("", sitepages_api.router)
 api.add_router("/publishing", publishing_api.router)

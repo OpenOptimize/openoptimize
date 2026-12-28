@@ -406,6 +406,16 @@ def _measures(periods: list[tuple[date, date]]) -> dict[str, Any]:
     return found
 
 
+def summed(rows: QuerySet, periods, *by: str) -> QuerySet:
+    """The sums for each period, a row for each of `by`. Rows of the same page can be added up,
+    then read with `answers`."""
+    return rows.order_by().values(*by).annotate(**_measures(periods))
+
+
+def answers(row: dict, periods) -> dict:
+    return _answers(row, periods)
+
+
 def _sum(rows: QuerySet, periods) -> dict:
     return rows.aggregate(**_measures(periods))
 

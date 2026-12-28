@@ -1,0 +1,73 @@
+// One page beside the list: its figures over time and the queries it is found for.
+import { useEffect, useRef } from 'react'
+import { ExternalLink, X } from 'lucide-react'
+import { Notice } from '@/components/Head'
+import { api } from '@/lib/api'
+import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import type { Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+import { Change } from './bits'
+import { Legend, LineChart } from './LineChart'
+import { NextStep, titleOf } from './Optimise'
+
+export function PagePanel({ site, row, search, over, onOptimise, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; close: () => void }) {
+  const closer = useRef<HTMLButtonElement>(null)
+  useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
+  const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
+  const { data, error, fresh, reload } = useLoad(
+    () => (has ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}?${new URLSearchParams({ range: search!.range, compare: search!.compare || 'previous' })}`) : Promise.resolve(null)),
+    [row.id, has, search?.range, search?.compare],
+  )
+  const address = shortAddress(row.address, site.home)
+  const title = titleOf(row, address)
+  return (
+    <>
+      {over && <div className="fixed inset-0 z-30 bg-black/50" onClick={close} aria-hidden />}
+      <aside
+        aria-label={`Details for ${title}`}
+        onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }}
+        className={over ? 'fixed inset-y-0 right-0 z-40 w-[min(440px,100vw)] overflow-y-auto bg-panel max-sm:w-full' : 'w-[400px] flex-none overflow-y-auto border-l'}
+      >
+        <div className="flex items-start gap-3 px-5 pb-4 pt-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="wrap-anywhere text-[17px] font-semibold leading-snug tracking-[-0.01em]">{title}</h2>
+            <a href={row.address} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground"><span className="wrap-anywhere">{address}</span><ExternalLink aria-hidden className="size-3 flex-none" /></a>
+          </div>
+          <button ref={closer} aria-label="Close" className="tool tool-touch flex-none" onClick={close}><X className="size-4" /></button>
+        </div>
+        <div className="space-y-6 px-5 pb-6">
+          <div className="flex"><NextStep row={row} title={title} onOptimise={onOptimise} wide /></div>
+          {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
+          {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
+          {search && !has && search.period && <p className="text-muted-foreground">Google hasn’t shown this page on these dates.</p>}
+          {has && data && fresh && (
+            <>
+              <div className="space-y-4">
+                <Legend period={search!.period!} before={search!.before} />
+                {(['clicks', 'impressions'] as Measure[]).map((m) => (
+                  <section key={m} aria-label={MEASURES[m]}>
+                    <div className="mb-2 flex items-baseline gap-2">
+                      <h3 className="text-[12.5px] text-muted-foreground">{MEASURES[m]}</h3>
+                      <b className="text-[17px] font-semibold tabular-nums">{shown(valueOf(row.now!, m), m)}</b>
+                      {row.before && <Change now={row.now!} before={row.before} of={m} />}
+                    </div>
+                    <LineChart points={data.points} of={m} height={84} />
+                  </section>
+                ))}
+              </div>
+              <section>
+                <h3 className="mb-1 font-medium">Queries</h3>
+                {data.searches.length > 0 ? (
+                  <table className="ev-table mt-0!">
+                    <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>
+                    <tbody>{data.searches.map((s) => <tr key={s.query}><td className="wrap-anywhere">{s.query}</td><td className="n">{count(s.clicks)}</td><td className="n">{count(s.impressions)}</td><td className="n">{shown(s.position, 'position')}</td></tr>)}</tbody>
+                  </table>
+                ) : <p className="text-muted-foreground">Google hides the queries for this page.</p>}
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+    </>
+  )
+}
