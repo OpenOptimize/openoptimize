@@ -17,7 +17,7 @@ const measured = (b: Brief): Brief => ({
   reading: { average: { min: 14, max: 19 }, long: { min: 5, max: 20 }, grade: { min: 7, max: 9 } },
   competitors: b.competitors.map((c, i) => ({
     ...c, domain: `a-very-long-address-for-a-ranking-page-${i + 1}.example.com.au`, words: [1500, 12400, 900][i]!, subheadings: [5, 18, 3][i]!, paragraphs: 100 + i, images: i * 10,
-    score: [60, 41, 72][i]!, reading: { sentences: 40, average: 15, long: 10, grade: 8 + i },
+    score: [72, 41, 60][i]!, reading: { sentences: 40, average: 15, long: 10, grade: 8 + i },
   })),
 })
 const order = (page: Page) => panel(page).locator('.compare-pages tbody .ev-rank').allTextContents()
@@ -50,9 +50,12 @@ for (const width of [375, 1280]) {
     await words.press('Enter')
     expect(await order(page)).toEqual(['3', '1', '2'])
     await panel(page).getByRole('button', { name: 'Sort by score' }).press('Enter')
-    expect(await order(page)).toEqual(['3', '1', '2'])
+    // Not the order the words sort left, so the button has to have worked.
+    expect(await order(page)).toEqual(['1', '3', '2'])
     await panel(page).getByRole('button', { name: 'Sort by search position' }).press('Enter')
     expect(await order(page)).toEqual(['1', '2', '3'])
+    await panel(page).getByRole('button', { name: 'Sort by search position, first to last' }).press('Enter')
+    expect(await order(page)).toEqual(['3', '2', '1'])
     await expectControlsUnclipped(panel(page))
   })
 }

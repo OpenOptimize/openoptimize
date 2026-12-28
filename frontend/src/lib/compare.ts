@@ -80,7 +80,9 @@ export const usualText = rangeText
 
 /** Where the draft sits, in words. A grade under the pages' is easier to read, which is no fault (decision 0092). */
 export function sitsText(m: Measure): string {
-  if (m.sits === null) return m.yours === null ? 'Nothing to measure yet' : 'No range from the pages'
+  if (m.sits === null && m.yours === null) return 'Nothing to measure yet'
+  // A grade needs three pages found for the main keyword. The other figures have no range when few pages have any.
+  if (m.sits === null) return m.id === 'grade' ? 'Too few pages for a range' : 'No range from the pages'
   if (m.sits === 'in') return m.id === 'words' && m.original ? 'Goal reached' : 'In range'
   if (m.id === 'grade') return m.sits === 'below' ? 'Easier' : 'Harder'
   return m.sits === 'below' ? 'Below' : 'Above'
@@ -93,10 +95,10 @@ export function compareSummary(brief: Brief, result: Result): string {
 
 export type PageSort = { by: 'rank' | 'score' | MeasureId; down: boolean }
 
-/** The pages in the order asked for. A page without the figure comes last either way, and ties keep the results' order. */
+/** The pages in the order asked for. A page without the figure comes last either way, and ties keep the brief's order:
+ *  the main keyword's page before an "also cover" one at the same position. */
 export function sortPages(pages: Competitor[], { by, down }: PageSort): Competitor[] {
-  if (by === 'rank') return down ? [...pages].reverse() : pages
-  const of = (c: Competitor) => (by === 'score' ? (c.score ?? undefined) : pageFigure(c, by))
+  const of = (c: Competitor) => (by === 'rank' ? c.rank : by === 'score' ? (c.score ?? undefined) : pageFigure(c, by))
   return pages.map((c, at) => ({ c, at, n: of(c) })).sort((a, b) => {
     if (a.n === undefined || b.n === undefined) return Number(a.n === undefined) - Number(b.n === undefined) || a.at - b.at
     return (down ? b.n - a.n : a.n - b.n) || a.at - b.at

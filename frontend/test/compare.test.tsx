@@ -44,6 +44,8 @@ describe('the compare view', () => {
     const old = { ...brief, reading: undefined, checks: [{ id: 'subheadings', kind: 'min_subheadings', min: 2 }], competitors: brief.competitors.map(({ paragraphs: _p, images: _i, reading: _r, ...c }) => c) } as Brief
     expect(sits(old)).toEqual({ words: [10, '1,500 to 2,500', 'Below', false], headings: [1, '2 or more', 'Below', true] })
     expect(html(old)).not.toMatch(/Paragraphs|Images|Reading grade|Grade/)
+    expect(html(old)).toContain('asks for a least number of headings only')
+    expect(html(old)).not.toContain('second-highest')
   })
 
   it('shows a figure the pages have even when the brief sets no range for it', () => {
@@ -60,6 +62,7 @@ describe('the compare view', () => {
     expect(sits({ ...brief, locale: { ...brief.locale, language: 'de' } }).grade).toBeUndefined()
     expect(sits({ ...brief, locale: { ...brief.locale, language: 'en-AU' } }).grade).toBeDefined()
     expect(sits(brief, []).grade).toEqual([null, '7 to 8', 'Nothing to measure yet', false])
+    expect(sits({ ...brief, reading: undefined }).grade?.slice(1, 3)).toEqual([null, 'Too few pages for a range'])
   })
 
   it('sorts the pages either way, with a missing figure last', () => {
@@ -69,6 +72,10 @@ describe('the compare view', () => {
     expect(ranks({ by: 'images', down: true })).toEqual([3, 1, 2])
     expect(ranks({ by: 'images', down: false })).toEqual([1, 3, 2])
     expect(ranks({ by: 'score', down: true })).toEqual([3, 2, 1])
+    // The brief holds the main keyword's pages first, then each "also cover" keyword's own from position 1.
+    const also = [page(1), page(3), page(5), page(1, { domain: 'also' }), page(2)]
+    expect(sortPages(also, { by: 'rank', down: false }).map((c) => [c.rank, c.domain])).toEqual([[1, 'site1.example'], [1, 'also'], [2, 'site2.example'], [3, 'site3.example'], [5, 'site5.example']])
+    expect(sortPages(also, { by: 'rank', down: true }).map((c) => c.rank)).toEqual([5, 3, 2, 1, 1])
   })
 
   it('lists only the pages that were read, and says which set the ranges', () => {
@@ -78,6 +85,8 @@ describe('the compare view', () => {
     const also = { ...brief, competitors: [...brief.competitors, page(5, { keyword: 'rye starter' })] }
     expect(html(also)).toContain('Found for “rye starter”')
     expect(html(also)).toContain('Only the pages found for “sourdough starter” set the ranges.')
+    // Rebuilt from another keyword's pages alone, those set the ranges.
+    expect(html({ ...brief, competitors: [1, 2, 3].map((n) => page(n, { keyword: 'rye starter' })) })).not.toContain('set the ranges')
   })
 
   it('opens from the panel, saying how the draft measures up', () => {
