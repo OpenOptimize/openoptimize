@@ -127,7 +127,8 @@ def event_for(brief: Brief) -> str | None:
     if brief.status == Brief.Status.FAILED:
         return "brief.failed"
     if brief.status == Brief.Status.CHOOSING:
-        return "brief.choosing"
+        # Choosing again after a failed build or extra search, with the reason in `error`.
+        return "brief.failed" if brief.error else "brief.choosing"
     return None
 
 

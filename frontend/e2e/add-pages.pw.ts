@@ -97,3 +97,32 @@ test('an extra search waits for an address still in the box', async ({ page, api
   await search.click()
   await expect.poll(() => api.choices.map((c) => c.body.added)).toEqual([['https://mine.example/']])
 })
+
+test('an address too long to send is refused when it is added', async ({ page, api }) => {
+  api.choosing = [1, 2, 3].map((n) => found(n, { suggested: true }))
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const section = page.getByRole('region', { name: 'Add your own pages' })
+  const box = section.getByRole('textbox', { name: 'Page addresses' })
+  await box.fill(`https://mine.example/${'x'.repeat(2048)}`)
+  await section.getByRole('button', { name: 'Add', exact: true }).press('Enter')
+  await expect(section.getByRole('status')).toHaveText(/^Too long, at more than 2,048 characters: https:\/\/mine\.example\/x+…$/)
+  await expect(section.getByRole('checkbox')).toHaveCount(0)
+  await expectNoPageOverflow(page)
+  await box.fill('')
+  await expect(page.getByRole('button', { name: 'Build brief' })).toBeEnabled()
+})
+
+test('pages a build could not read are changed, with why beside each', async ({ page, api }) => {
+  const own = { url: 'https://mine.example/gone', domain: 'mine.example', title: '', rank: 0, added: true, ticked: true, note: 'Could not be read (HTTP 404)' }
+  api.choosing = [found(1, { ticked: true }), found(2, { ticked: true }), found(3, { ticked: false }), found(0, own)]
+  api.choosingWith = { error: 'Only 2 of the chosen pages could be read. A brief needs at least 3.' }
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(page.getByText('Only 2 of the chosen pages could be read. A brief needs at least 3.', { exact: true })).toBeVisible()
+  const gone = page.getByRole('checkbox', { name: /mine\.example.*Could not be read \(HTTP 404\)/ })
+  await expect(gone).toBeChecked()
+  await gone.uncheck()
+  await page.getByRole('checkbox', { name: /Page 3/ }).check()
+  await page.getByRole('button', { name: 'Build brief' }).click()
+  await expect.poll(() => api.choices.map((c) => c.body.urls)).toEqual([[1, 2, 3].map((n) => found(n).url)])
+})

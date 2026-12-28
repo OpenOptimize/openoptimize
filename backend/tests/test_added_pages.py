@@ -1,5 +1,7 @@
 """Pages added to a brief by address (decision 0096)."""
 
+import gzip
+
 import httpx
 import pytest
 from django.core.management import call_command
@@ -10,6 +12,7 @@ from briefs import aicheck, jobs
 from briefs.models import Brief
 from engine import build as build_mod
 from engine import cache, extract, fetch
+from publicapi import webhooks
 from publicapi.models import ApiToken
 from usage import budget
 
@@ -47,6 +50,10 @@ OTHER = "https://other.example/new"
         "http://[::1]/",
         "http://[::ffff:10.0.0.1]/",
         "http://[fd00::1]/",
+        "http://192.0.2.1/",
+        "http://198.18.0.1/",
+        "http://[2001:db8::1]/",
+        "http://[3fff:123::1]/",
     ],
 )
 def test_only_public_web_addresses_are_taken(text):
@@ -108,6 +115,25 @@ def test_a_typed_name_that_leads_inside_is_never_asked(monkeypatch):
     sent = []
     _web(monkeypatch, lambda request: sent.append(1), private=("mine.example",))
     assert fetch.fetch(OWN, strict=True).error == "Address is not public" and sent == []
+
+
+def test_a_failure_under_the_stricter_rules_does_not_answer_for_a_result(monkeypatch):
+    """A page always sent zipped cannot be read as an added one, but can as a search result."""
+    sent = []
+
+    def handler(request):
+        sent.append(1)
+        headers = {"content-type": "text/html", "content-encoding": "gzip"}
+        return httpx.Response(200, headers=headers, stream=httpx.ByteStream(gzip.compress(b"<p>words</p>")))
+
+    _web(monkeypatch, handler)
+    refused = fetch.fetch(OWN, strict=True, before_paying=lambda: None)
+    assert refused.html is None and "encoding" in refused.error
+    # Kept for the added page, so a rebuild says the same without asking.
+    assert fetch.fetch(OWN, strict=True).cached and sent == [1]
+    assert fetch.fetch(OWN).html == "<p>words</p>"
+    # From then on there is a copy, and it does for both.
+    assert fetch.fetch(OWN, strict=True).html == "<p>words</p>"
 
 
 def test_a_typed_page_is_read_once_and_kept(monkeypatch):
@@ -365,6 +391,7 @@ def test_a_refused_address_is_named_and_nothing_starts(owner, choosing):
     for bad in ("http://127.0.0.1/", "https://me:pw@mine.example/", "https://a.example/" + "x" * 2048):
         sent = send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": listed, "added": [OWN, bad]})
         assert sent.status_code == 400 and bad[:100] in sent.json()["detail"]
+        assert ("too long" in sent.json()["detail"]) == (len(bad) > 2048)
     # An address that is not in the list still has to be sent as one of your own.
     assert send(owner, "post", f"/api/briefs/{choosing}/pages", {"urls": [*listed, OWN]}).status_code == 400
     brief = Brief.objects.get(id=choosing)
@@ -387,11 +414,51 @@ def test_added_pages_are_kept_through_an_extra_search(owner, choosing):
     assert Brief.objects.get(id=choosing).pages_added == [OWN]
 
 
-def test_an_added_page_listed_another_way_ticks_the_result():
-    row = {"suggested": False, "choosable": True}
-    before = [{**row, "url": "http://www.a.example/x/", "ticked": True, "added": True}]
-    kept = jobs._keep_ticks([{**row, "url": "https://a.example/x"}], before)
-    assert kept == [{**row, "url": "https://a.example/x", "ticked": True}]
+@pytest.mark.parametrize("ticked", [True, False])
+def test_an_added_page_listed_another_way_keeps_its_tick(ticked):
+    row = {"suggested": True, "choosable": True}
+    before = [{**row, "url": "http://www.a.example/x/", "ticked": ticked, "added": True}]
+    kept = jobs._with_results(before, [{**row, "url": "https://a.example/x"}])
+    assert kept == [{**row, "url": "https://a.example/x", "ticked": ticked}]
+
+
+def test_a_page_unticked_before_an_extra_search_that_lists_it_stays_unticked(owner, choosing):
+    # Added with www., so the search lists the same page under another address.
+    now_listed = url("rye starter", 2)
+    body = {
+        "also": ["rye starter"],
+        "urls": [url(KEYWORD, 1)],
+        "unticked": [now_listed.replace("//", "//www.")],
+    }
+    assert send(owner, "post", f"/api/briefs/{choosing}/also", body).status_code == 200
+    call_command("runworker", "--once")
+    found = owner.get(f"/api/briefs/{choosing}").json()["found"]
+    assert [(f["ticked"], f.get("added")) for f in found if f["url"] == now_listed] == [(False, None)]
+
+
+def test_a_first_build_that_reads_too_few_goes_back_to_choosing(owner, choosing, monkeypatch):
+    read = build_mod.fetch
+    gone = fetch.Fetched(OWN, None, "none", "HTTP 404")
+    monkeypatch.setattr(build_mod, "fetch", lambda u, *a, **k: gone if u == OWN else read(u, *a, **k))
+    listed = [url(KEYWORD, 1), url(KEYWORD, 2)]
+    path = f"/api/briefs/{choosing}/pages"
+    sent = send(owner, "post", path, {"urls": listed, "added": [OWN], "unticked": [OTHER]})
+    assert sent.status_code == 200 and sent.json()["found"] == []
+    call_command("runworker", "--once")
+    brief = owner.get(f"/api/briefs/{choosing}").json()
+    assert brief["status"] == "choosing" and OWN in brief["error"] and brief["pages"] == []
+    assert webhooks.event_for(Brief.objects.get(id=choosing)) == "brief.failed"
+    # What was ticked still is, with why it could not be read, and the rest is still there.
+    assert {f["url"] for f in brief["found"] if f["ticked"]} == {*listed, OWN}
+    notes = {f["url"]: f["note"] for f in brief["found"]}
+    assert "HTTP 404" in notes[OWN] and notes[listed[0]] is None and OTHER in notes
+    assert brief["related"] == ["rye starter", "sourdough recipe"]
+
+    # The page is swapped for another, and the brief is built.
+    assert send(owner, "post", path, {"urls": [*listed, OTHER]}).status_code == 200
+    call_command("runworker", "--once")
+    built = Brief.objects.get(id=choosing)
+    assert built.status == "ready" and built.found == [] and built.pages_added == [OWN, OTHER]
 
 
 def test_the_public_api_takes_added_pages(owner, choosing):

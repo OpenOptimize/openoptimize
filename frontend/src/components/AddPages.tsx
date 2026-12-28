@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { readAddresses } from '@/lib/addresses'
+import { MAX_ADDRESS, readAddresses } from '@/lib/addresses'
 
 export type AddedPage = { url: string; domain: string; title?: string; note?: ReactNode }
 
@@ -25,12 +25,15 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
   const id = useId()
   const add = () => {
     if (!text.trim() || busy) return
-    const { added, repeats, wrong } = readAddresses(text, listed)
+    const { added, repeats, wrong, long } = readAddresses(text, listed)
     if (added.length || repeats.length) onAdd(added, [...added, ...repeats])
     // What could not be read stays in the box, to be put right.
-    setText(wrong.join('\n'))
-    setSaid(wrong.length
-      ? { wrong: true, text: `Not a public web address: ${wrong.join(', ')}` }
+    setText([...wrong, ...long].join('\n'))
+    setSaid(wrong.length || long.length
+      ? { wrong: true, text: [
+        wrong.length ? `Not a public web address: ${wrong.join(', ')}` : '',
+        ...long.map((address) => `Too long, at more than ${MAX_ADDRESS.toLocaleString('en-AU')} characters: ${address.slice(0, 60)}…`),
+      ].filter(Boolean).join(' ') }
       : { wrong: false, text: [added.length ? `${added.length} added.` : '', repeats.length ? `${repeats.length} already in the list, so ${repeats.length === 1 ? 'it is' : 'they are'} ticked.` : ''].filter(Boolean).join(' ') })
   }
   return (

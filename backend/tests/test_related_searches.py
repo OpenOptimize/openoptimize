@@ -7,10 +7,9 @@ from django.core.management import call_command
 from django.test import Client
 
 from accounts.models import User, Workspace
-from briefs import jobs
 from briefs.models import Brief, Job
 from engine import build as build_mod
-from engine import cache, serp
+from engine import serp
 from publicapi.models import ApiToken
 from usage import budget
 from usage.models import Budget
@@ -112,26 +111,11 @@ def test_a_crash_goes_back_to_choosing_too(owner, choosing, monkeypatch):
         raise RuntimeError("boom")
 
     send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter"]})
-    monkeypatch.setattr(build_mod, "find_pages", broken)
+    monkeypatch.setattr(build_mod, "find_more_pages", broken)
     call_command("runworker", "--once")
     brief = Brief.objects.get(id=choosing)
     assert brief.status == "choosing" and brief.also == [] and brief.error and brief.found
     assert Job.objects.order_by("created").last().status == "failed"
-
-
-def test_a_ticked_page_the_searches_no_longer_list_is_kept():
-    def page(address, **more):
-        return {"url": address, "suggested": True, "choosable": True, **more}
-
-    before = [page("a", ticked=True), page("b", ticked=False), page("c", ticked=True)]
-    kept = jobs._keep_ticks([page("a"), page("b"), page("new"), page("twin", choosable=False)], before)
-    assert [(f["url"], f["ticked"]) for f in kept] == [
-        ("a", True),
-        ("b", False),
-        ("new", True),
-        ("twin", False),
-        ("c", True),
-    ]
 
 
 def test_only_offered_searches_and_listed_pages_are_taken(owner, choosing):
@@ -145,16 +129,7 @@ def test_only_offered_searches_and_listed_pages_are_taken(owner, choosing):
     assert send(owner, "post", path, {"also": ["sourdough recipe"]}).status_code == 409
 
 
-def _save(keyword: str, link: str = "https://a.example/") -> str:
-    """Put a search in the cache, as if it had been paid for, and give its key."""
-    key = serp._key(keyword, "AU", "en", "desktop", build_mod.FIRST_DEPTH)
-    item = {"type": "organic", "url": link, "title": "T"}
-    cache.put("serp", key, {"result": [{"items": [item]}]})
-    return key
-
-
 def test_the_budget_is_asked_about_the_new_searches_alone(owner, choosing):
-    _save(KEYWORD)
     Budget.objects.create(workspace=Workspace.objects.get(), usd=Decimal("0"))
     asked = send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter", "sourdough recipe"]})
     assert asked.status_code == 409
@@ -164,47 +139,29 @@ def test_the_budget_is_asked_about_the_new_searches_alone(owner, choosing):
     assert send(owner, "post", path, {"also": ["rye starter"]}).status_code == 200
 
 
-@pytest.mark.parametrize("public", [False, True])
-def test_the_estimate_counts_the_first_search_when_the_cache_has_lost_it(owner, choosing, public):
-    Budget.objects.create(workspace=Workspace.objects.get(), usd=Decimal("0"))
-    _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get())
-    bearer = {"Authorization": f"Bearer {secret}"}
-    path = f"/api/v1/briefs/{choosing}/also" if public else f"/api/briefs/{choosing}/also"
-
-    def estimate() -> float:
-        body = {"also": ["rye starter"]}
-        if public:
-            asked = Client().post(path, body, content_type="application/json", headers=bearer)
-        else:
-            asked = send(owner, "post", path, body)
-        assert asked.status_code == 409, asked.content
-        return asked.json()["budget"]["estimate"]
-
-    one = float(budget.SEARCH_USD)
-    assert estimate() == 2 * one
-    # Saved, but with a link the converter has not answered for: that is paid for too.
-    wrapped = "https://www.google.com/goto?url=x"
-    key = _save(KEYWORD, wrapped)
-    assert estimate() == 2 * one
-    cache.put(serp.LINKS, key, {wrapped: "https://a.example/"})
-    assert estimate() == one
-    # Another brief may have searched for the new one already: then nothing is bought, and no one is asked.
-    _save("rye starter")
-    assert send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter"]}).status_code == 200
-
-
-def test_the_estimate_matches_what_the_search_step_buys(owner, choosing, monkeypatch):
-    """The accepted job, run with the real search and a stand-in for the paid request."""
+def test_only_the_new_keyword_is_searched_whatever_the_cache_holds(owner, choosing, monkeypatch):
+    """The accepted job, run with the real search, an empty cache and a stand-in for the paid request."""
     monkeypatch.setattr(serp, "search", SEARCH)
+    before = owner.get(f"/api/briefs/{choosing}").json()["found"]
     bought = []
-    raw = {"result": [{"items": [{"type": "organic", "url": f"https://s{n}.example/"} for n in range(5)]}]}
-    monkeypatch.setattr(serp, "_request", lambda keyword, *_: bought.append(keyword) or raw)
-    asked = send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter"]})
-    assert asked.status_code == 200
-    expected = build_mod.searches_to_buy([KEYWORD, "rye starter"], "AU", "en", "desktop")
+    # One result is new, and one is listed already.
+    items = [{"type": "organic", "url": u} for u in ("https://new.example/", url(KEYWORD, 2))]
+
+    def request(keyword, country, language, device, depth, ai_overview):
+        bought.append((keyword, ai_overview))
+        return {"result": [{"items": items}]}
+
+    monkeypatch.setattr(serp, "_request", request)
+    mine = [url(KEYWORD, 1), url(KEYWORD, 3)]
+    send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter"], "urls": mine})
     call_command("runworker", "--once")
-    assert sorted(bought) == ["rye starter", KEYWORD] and expected == 2
-    assert build_mod.searches_to_buy([KEYWORD, "rye starter"], "AU", "en", "desktop") == 0
+    # The AI Overview is the main keyword's alone.
+    assert bought == [("rye starter", False)]
+    after = owner.get(f"/api/briefs/{choosing}").json()["found"]
+    # Every page that was listed still is, the unticked ones too.
+    assert [f["url"] for f in after[: len(before)]] == [f["url"] for f in before]
+    assert ticked({"found": after}) == {*mine, "https://new.example/"}
+    assert after[-1]["note"] == f'Already listed under "{KEYWORD}"' and not after[-1]["choosable"]
 
 
 def test_the_public_api_gives_the_list_and_takes_the_choice(owner, choosing):

@@ -66,7 +66,7 @@ def estimate_build(job_kind: str, also: list[str] | None, chosen: int = 0) -> De
 
 
 def estimate_searches(keywords: int) -> Decimal:
-    """The most this many searches can cost, once those the cache answers are left out."""
+    """The most these new keywords' searches can cost. Nothing else is searched with them."""
     return SEARCH_USD * keywords
 
 
