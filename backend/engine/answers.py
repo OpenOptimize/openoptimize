@@ -22,9 +22,9 @@ import math
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property, lru_cache
 
@@ -410,6 +410,8 @@ class Asked:
     failed: list[dict]
     # Every task that was paid for, kept or not, in US dollars.
     cost: float = 0.0
+    # Asked, and there was no answer to give. Not a failure.
+    unanswered: list[str] = field(default_factory=list)
 
 
 def ask(
@@ -479,8 +481,10 @@ def ask(
         if outcome.error is not None:
             asked.failed.append({"id": outcome.id, "error": outcome.error})
         elif outcome.task is not None and found is None and outcome.id != "ai_mode":
-            # Google having no AI Mode answer for a search is not a failure.
             asked.failed.append({"id": outcome.id, "error": NO_ANSWER})
+        elif outcome.task is not None and found is None:
+            # Google having no AI Mode answer for a search is not a failure.
+            asked.unanswered.append(outcome.id)
         if found is not None:
             asked.samples.append(found)
     return asked
@@ -926,6 +930,10 @@ class _Claim:
     # The name of what it is about, less any side of it, whether the text was given
     # it or opens with it. Kept for the scorer; no two claims are matched by it.
     named: str = ""
+    # The words of the answer it was read from, before a heading was put to them.
+    own: str = ""
+    # The headings and parent items put to them, if any.
+    under: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1518,6 +1526,7 @@ def _read(text: str) -> list[_Claim]:
                 or _LATEX_LEFT.search(s)
             ):
                 continue
+            own, under_it = s, ()
             label = _LABEL.match(s)
             about, unclear = "", False
             named = ""
@@ -1530,6 +1539,7 @@ def _read(text: str) -> list[_Claim]:
             ):
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
+                under_it = tuple(needed)
                 named = _whole_name(about)
                 name = ", ".join([*needed[:1], *map(_lower, needed[1:])])
             # "Storage: card slot" twice under the same heading, or under none:
@@ -1557,6 +1567,7 @@ def _read(text: str) -> list[_Claim]:
                         thing = ""
                     elif thing:
                         remark = s
+                        under_it = (thing,)
                     elif label is None or _nameless(label.group(1), said):
                         unclear = True
             # "35 minutes – Small potatoes" over "Crisp edges": what is under the
@@ -1589,7 +1600,8 @@ def _read(text: str) -> list[_Claim]:
             elif not about and (heading := _thing(line.parents, shared)):
                 heading = _whole_name(heading)
                 named = heading if _opens_with(s[label.end() :] if label else s, heading) else ""
-            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents, thing, remark, named))
+            text_of = s[0].upper() + s[1:]
+            out.append(_Claim(text_of, about, unclear, line.parents, thing, remark, named, own, under_it))
     return out
 
 
@@ -2520,13 +2532,29 @@ def _best_supported(
     return best[1], best[2]
 
 
-def _quote(
+def _closest(
     sample_id: str, text: str, claim: frozenset[str], group: list[tuple[str, str, frozenset[str]]]
 ) -> str:
-    """The sentence of one answer that says a fact: the fact itself where the answer
+    """The claim of one answer that says a fact: the fact itself where the answer
     gives it word for word, else the one most like it, and the first on a tie."""
     said = [m for m in group if m[0] == sample_id and _backs(m[2], claim)]
     return max(said, key=lambda m: (m[1] == text, _same(m[2], claim)))[1]
+
+
+def _readable(text: str) -> str:
+    """A whole answer without its markdown, to look for words in."""
+    return "\n".join(_plain(line) for line in text.splitlines() if len(line) <= MAX_LINE)
+
+
+def _quote(claim: _Claim, answer: str) -> dict:
+    """What an answer said, for a reader to check. Words are `exact` only when the
+    answer holds them: many facts are a heading and its bullet read together, and
+    showing those as a quotation would put words in the answer's mouth. Then the
+    bullet is given, with what it is `under`; a table's row, which has no such
+    words, is given as it was read."""
+    if claim.own and claim.own in answer:
+        return {"text": claim.own, "exact": True, **({"under": list(claim.under)} if claim.under else {})}
+    return {"text": claim.text, "exact": False}
 
 
 # How long each unit of time is, in minutes, so "an hour" and "30 to 60 minutes" compare.
@@ -2737,8 +2765,8 @@ class _Kept:
     words: frozenset[str]
     seen: list[str]
     at: int
-    # What each of those answers said, in its own words.
-    quotes: dict[str, str]
+    # What each of those answers said (see `_quote`).
+    quotes: dict[str, dict]
 
 
 def _named(text: str) -> frozenset[str]:
@@ -2900,6 +2928,7 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
     guesses = _guesses(samples, keyword, country, skip)
     readable: dict[str, bool] = {}
     said: dict[str, set[str]] = {}  # the answers that give each claim word for word
+    read_from: dict[tuple[str, str], _Claim] = {}
     things: dict[str, str] = {}  # the product or other thing each claim is about, where it has one
     groups: list[list[tuple[str, str, frozenset[str]]]] = []
     for sample in samples:
@@ -2944,6 +2973,7 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             # The same words read with a heading and without one: readable once is enough.
             readable[claim.text] = readable.get(claim.text, False) or _stands(claim)
             said.setdefault(claim.text, set()).add(sample["id"])
+            read_from.setdefault((sample["id"], claim.text), claim)
             if claim.named:
                 things.setdefault(claim.text, claim.named)
             entry = (sample["id"], claim.text, words)
@@ -2953,6 +2983,7 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
                 groups.append([entry])
     order = {s["id"]: i for i, s in enumerate(samples)}
     source = {s["id"]: s["source"] for s in samples}
+    whole = {s["id"]: _readable(s["text"]) for s in samples}
     kept: list[_Kept] = []
     for at, group in enumerate(groups):
         if len({sid for sid, _, _ in group}) < MIN_SAMPLES:
@@ -2967,9 +2998,10 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
             text, backing = found
             chosen = next(w for _, t, w in candidates if t == text)
             seen = sorted(backing, key=order.__getitem__)
-            kept.append(
-                _Kept(text, chosen, seen, at, {sid: _quote(sid, text, chosen, group) for sid in seen})
-            )
+            quotes = {
+                sid: _quote(read_from[sid, _closest(sid, text, chosen, group)], whole[sid]) for sid in seen
+            }
+            kept.append(_Kept(text, chosen, seen, at, quotes))
             candidates = [c for c in candidates if not _backs(c[2], chosen) and not _backs(chosen, c[2])]
     kept = _settled(_folded(kept, said))
     kept.sort(key=lambda k: (-len(k.seen), k.at))
@@ -2988,12 +3020,20 @@ def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
     ]
 
 
-def summary(samples: list[dict], failed: list[dict], keyword: str, cost: float, country: str = "") -> dict:
+def summary(
+    samples: list[dict],
+    failed: list[dict],
+    keyword: str,
+    cost: float,
+    country: str = "",
+    unanswered: Sequence[str] = (),
+) -> dict:
     """The brief's `ai` section: the facts, the answers they came from, and what the answers cost."""
     return {
         "facts": facts(samples, keyword, country),
         "samples": samples,
         **({"failed": failed} if failed else {}),
+        **({"unanswered": list(unanswered)} if unanswered else {}),
         # What every request cost when it was bought, in US dollars, kept or
         # not. A brief built again from the cache costs nothing more, but
         # still shows it.

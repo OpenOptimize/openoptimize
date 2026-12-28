@@ -140,11 +140,32 @@ def test_a_fact_keeps_the_sentence_each_answer_said_it_in():
     ]
     [fact] = answers.facts(samples, KEYWORD)
     assert fact["quotes"] == {
-        "chat_gpt-1": "Feed the starter once a day with flour and water.",
-        "chat_gpt-2": "Give the starter flour and water once a day.",
-        "perplexity-1": "Feed your starter flour and water once a day.",
+        "chat_gpt-1": {"text": "Feed the starter once a day with flour and water.", "exact": True},
+        "chat_gpt-2": {"text": "Give the starter flour and water once a day.", "exact": True},
+        "perplexity-1": {"text": "Feed your starter flour and water once a day.", "exact": True},
     }
-    assert fact["text"] in fact["quotes"].values()
+    assert fact["text"] in [q["text"] for q in fact["quotes"].values()]
+
+
+def test_a_bullet_given_its_heading_is_quoted_as_the_answer_wrote_it():
+    text = "## Water-based paint\n- **Touch dry:** 1–2 hours\n## Oil-based paint\n- **Touch dry:** 6–8 hours"
+    found = answers.facts([_sample("chat_gpt-1", text), _sample("chat_gpt-2", text)], "paint drying")
+    assert [f["text"] for f in found] == [
+        "Water-based paint, touch dry: 1–2 hours.",
+        "Oil-based paint, touch dry: 6–8 hours.",
+    ]
+    assert found[1]["quotes"]["chat_gpt-1"] == {
+        "text": "Touch dry: 6–8 hours",
+        "exact": True,
+        "under": ["Oil-based paint"],
+    }
+
+
+def test_a_table_row_read_as_a_sentence_is_not_called_the_answers_words():
+    text = "| Paint | Touch dry |\n|---|---|\n| Water-based | 1–2 hours |\n| Oil-based | 6–8 hours |"
+    found = answers.facts([_sample("chat_gpt-1", text), _sample("chat_gpt-2", text)], "paint drying")
+    quotes = [q for f in found for q in f["quotes"].values()]
+    assert quotes and all(q["exact"] is False for q in quotes)
 
 
 @pytest.mark.parametrize(
@@ -504,6 +525,7 @@ def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypat
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     assert "ai_mode" not in {s["id"] for s in ai["samples"]}
+    assert ai["unanswered"] == ["ai_mode"]
     assert ai["cost"] == pytest.approx(ASKED * 0.004)
 
 

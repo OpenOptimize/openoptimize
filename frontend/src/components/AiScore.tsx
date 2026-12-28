@@ -10,7 +10,7 @@ import { factTexts, isIgnored, runCheck, type Checked, type Choices } from '@/li
 import { factsOf, missingNote } from '@/lib/facts'
 import { pct, pts, shortDate } from '@/lib/format'
 import type { AiCheck, AiPage } from '@/lib/types'
-import { FactAnswers, HowFound } from './FactSources'
+import { HowFound, PointAnswers } from './FactSources'
 import { Notice } from './Head'
 
 /** Saves the writer's say on the facts of one point, or takes it back, and gives back every choice the draft now has. */
@@ -224,7 +224,7 @@ function Point({ brief, p, control, onPress, aside }: { brief: Brief; p: AiPoint
               className="font-medium whitespace-nowrap underline-offset-2 hover:text-foreground hover:underline"
               aria-expanded={open}
               aria-controls={open ? `${id}-answers` : undefined}
-              aria-label={`${count} said: ${p.lead}`}
+              aria-label={`${count} behind: ${p.lead}`}
               onClick={() => setOpen(!open)}
             >{count}<ChevronDown className={`ml-0.5 inline size-3 align-[-1px] ${open ? 'rotate-180' : ''}`} aria-hidden /></button>
           ) : count}{p.direct ? ' · answers the question' : ''}
@@ -238,7 +238,7 @@ function Point({ brief, p, control, onPress, aside }: { brief: Brief; p: AiPoint
           >{aside === 'ignore' ? 'Skip' : 'Bring back'}</button>
         )}
       </div>
-      {open && from.length > 0 && <FactAnswers id={`${id}-answers`} said={from} />}
+      {open && from.length > 0 && <PointAnswers id={`${id}-answers`} facts={from} />}
     </li>
   )
 }

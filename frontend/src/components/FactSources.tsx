@@ -2,7 +2,7 @@
 // pages the answers cited. A cited page is one the answer pointed to, never the source of a fact.
 import type { Brief } from '@openoptimize/scorer'
 import { ChevronDown, ExternalLink } from 'lucide-react'
-import { citedBy, howFound, plainAnswer, shownAddress, type Asking, type Said } from '@/lib/answers'
+import { citedBy, howFound, plainAnswer, shownAddress, type Asking, type Quote, type SaidFact } from '@/lib/answers'
 import { shortDate } from '@/lib/format'
 import { countryName } from '@/lib/keywords'
 
@@ -41,14 +41,45 @@ export function HowFound({ brief }: { brief: Brief }) {
   )
 }
 
-/** The answers that said a fact: each one's engine, its own words, and the pages it cited. */
-export function FactAnswers({ id, said }: { id: string; said: Said[] }) {
+function Words({ quote }: { quote: Quote }) {
+  if (!quote.exact) {
+    return (
+      <>
+        <p className="mt-1">{quote.text}</p>
+        <p className="mt-0.5 text-[12.5px] text-muted-foreground">Put together from parts of the answer, such as a heading and the point under it. Not its exact words.</p>
+      </>
+    )
+  }
   return (
-    <ul id={id} className="box mt-2 divide-y text-[13px]" aria-label="Answers that said this">
+    <>
+      <blockquote className="mt-1">“{quote.text}”</blockquote>
+      {quote.under.length > 0 && <p className="mt-0.5 text-[12.5px] text-muted-foreground">Listed under: {quote.under.join(', ')}</p>}
+    </>
+  )
+}
+
+/** The answers behind a point. One that groups several facts gives each fact its own answers. */
+export function PointAnswers({ id, facts }: { id: string; facts: SaidFact[] }) {
+  return (
+    <div id={id}>
+      {facts.map(({ fact, said }) => (
+        <div key={fact} className="mt-2">
+          {facts.length > 1 && <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{fact}</p>}
+          <Answers fact={fact} said={said} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The answers that said one fact: each one's engine, what it said, and the pages it cited. */
+function Answers({ fact, said }: SaidFact) {
+  return (
+    <ul className="box mt-2 divide-y text-[13px]" aria-label={`Answers that said: ${fact}`}>
       {said.map((a) => (
         <li key={a.id} className="px-3 py-2.5 [overflow-wrap:anywhere]">
           <div className="font-medium">{a.engine}{a.n !== null && <span className="font-normal text-muted-foreground"> · answer {a.n}</span>}</div>
-          {a.quotes.map((q) => <blockquote key={q} className="mt-1">“{q}”</blockquote>)}
+          {a.quote && <Words quote={a.quote} />}
           {a.cited.length > 0 ? (
             <>
               <div className="mt-2 text-[12.5px] text-muted-foreground">{a.cited.length === 1 ? 'Page this answer cited' : 'Pages this answer cited'}</div>
