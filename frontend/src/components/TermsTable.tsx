@@ -48,7 +48,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
       >
         <DialogHeader className="flex-none pr-8">
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
-          <DialogDescription className="text-[12.5px]">Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term, or to the highest when only one or two do. Target is that range adjusted for page length.</DialogDescription>
+          <DialogDescription className="text-[12.5px]">Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term, or to the highest when only one or two do. Target is that range adjusted for page length, and starts at 1 for the main keyword.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-none flex-wrap items-center gap-2">
           <Input ref={box} type="search" aria-label="Search terms" placeholder="Search terms" value={search} onChange={(e) => { setSearch(e.target.value); setCopied('') }} className="h-8 min-w-0 flex-1 sm:max-w-72" />
