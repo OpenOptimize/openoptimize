@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, primary, SiteHead } from '@/components/site/bits'
 import { Legend, LineChart } from '@/components/site/LineChart'
@@ -8,6 +8,7 @@ import { REASONS } from '@/components/site/Reasons'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
+import { useAddress } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Opportunity, OpportunityList, Performance, PerformanceRow, PerformanceTable, Site, SiteSummary } from '@/lib/types'
@@ -31,12 +32,8 @@ function Frame({ site, side, children }: { site: Site; side?: ReactNode; childre
 }
 
 function Figures({ site }: { site: Site }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const [optimising, setOptimising] = useState<Opportunity | null>(null)
-  const change = (next: Record<string, string | undefined>) => setParams((p) => {
-    for (const [key, value] of Object.entries(next)) if (value) p.set(key, value)
-    return p
-  }, { replace: true })
   const asked = new URLSearchParams()
   for (const key of ['range', 'compare']) if (params.get(key)) asked.set(key, params.get(key)!)
   const dates = asked.toString()
