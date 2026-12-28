@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
+  from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
+  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  sites are scored at once. See decision 0112.
 - **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
   type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
   starts from it. See decision 0111.

@@ -42,6 +42,7 @@ from .models import (
     SITE_NAME_MAX,
     Page,
     PageKeyword,
+    PageScore,
     Site,
     SiteMarket,
     SitePage,
@@ -511,7 +512,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        for model in (SiteScope, SiteMarket, SiteSource, SitePage, PageKeyword):
+        for model in (SiteScope, SiteMarket, SiteSource, SitePage, PageKeyword, PageScore):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)

@@ -42,6 +42,7 @@ from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
+from sites import scoring
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -1074,7 +1075,10 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             site = sites_api.default_held(workspace.id)
         page = sites_api.page_held(workspace.id, site, payload.page) if payload.page else None
         _room_to_build(workspace)
-        budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
+        # A keyword a page was scored for is already paid for.
+        paid = not also and not payload.choose_pages and payload.device == "desktop"
+        if not (paid and scoring.kept(workspace, keyword, payload.country, payload.language)):
+            budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,

@@ -454,10 +454,22 @@ export type SitePageRow = {
   keyword_better: string
   keyword_position: number | null
   keyword_shared: boolean
+  /** The live page's content score, or null until it is scored. */
+  score: number | null
+  score_at: string | null
+  /** Its target keyword has changed since it was scored. */
+  score_old: boolean
+  /** Why the last try to score it failed. */
+  score_error: string
+  /** The brief for its keyword was built to score it, so building one costs nothing more. */
+  paid: boolean
   now: Numbers | null
   before: Numbers | null
   queries: number | null
 }
+export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
+/** What scoring pages could cost at most, before anything is spent. */
+export type ScoringCost = { pages: number; without_keyword: number; cost: number }
 export type SitePageList = {
   rows: SitePageRow[]
   total: number
@@ -466,6 +478,9 @@ export type SitePageList = {
   page: number
   page_size: number
   cost: number
+  cost_paid: number
+  /** The last time pages were scored, until it is cleared away. */
+  scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
 }

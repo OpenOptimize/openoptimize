@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Notice } from '@/components/Head'
 import { api, ApiError } from '@/lib/api'
+import { usd } from '@/lib/format'
 import { useCan } from '@/lib/session'
 import type { BriefFull, Site, SitePageRow } from '@/lib/types'
 import { primary } from './bits'
@@ -18,11 +19,12 @@ export function NextStep({ row, title, onOptimise, wide = false }: { row: SitePa
   return <button type="button" className={look} aria-label={`Optimise ${title}`} onClick={onOptimise}>Optimise</button>
 }
 
-export function OptimiseDialog({ site, row, title, cost, close }: { site: Site; row: SitePageRow; title: string; cost: number; close: () => void }) {
+export function OptimiseDialog({ site, row, title, cost, paid, close }: { site: Site; row: SitePageRow; title: string; cost: number; paid: number; close: () => void }) {
   const navigate = useNavigate()
   const [keyword, setKeyword] = useState(row.keyword)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const most = row.paid && keyword.trim().toLowerCase() === row.keyword.toLowerCase() ? paid : cost
   const market = site.markets.find((m) => m.is_primary) ?? site.markets[0]
 
   const build = async (e: FormEvent) => {
@@ -54,7 +56,7 @@ export function OptimiseDialog({ site, row, title, cost, close }: { site: Site; 
             <span className="font-medium">Target keyword</span>
             <input value={keyword} onChange={(e) => setKeyword(e.target.value)} autoFocus maxLength={120} disabled={busy} className="h-9 w-full rounded-lg border bg-background px-3 outline-none focus:ring-2 focus:ring-ring max-sm:h-10" />
           </label>
-          <p className="text-muted-foreground">Up to US${cost.toFixed(2)}. Your live page won’t change.</p>
+          <p className="text-muted-foreground">Up to {usd(most)}. Your live page won’t change.</p>
           {error && <Notice tone="over">{error}</Notice>}
           <DialogFooter>
             <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>

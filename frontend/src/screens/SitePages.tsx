@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
 import { PagePanel } from '@/components/site/PagePanel'
+import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -17,10 +18,11 @@ import { count, loadSites, plural, shortAddress, shown, valueOf, type Measure } 
 import type { Site, SitePageList, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-type Column = Measure | 'queries' | 'keyword_position'
+type Column = Measure | 'queries' | 'keyword_position' | 'score'
 type Sort = 'title' | 'keyword' | Column
-const COLUMNS: [Column, string, number][] = [['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['queries', 'Queries', 96], ['keyword_position', 'Keyword position', 148]]
-const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['queries', 'Queries'], ['keyword_position', 'Keyword position'], ['title', 'Title'], ['keyword', 'Target keyword']]
+/** Each with its width. All but the score come from Search Console. */
+const COLUMNS: [Column, string, number][] = [['score', 'Content score', 136], ['clicks', 'Clicks', 88], ['impressions', 'Impressions', 116], ['ctr', 'CTR', 84], ['position', 'Position', 96], ['queries', 'Queries', 96], ['keyword_position', 'Keyword position', 148]]
+const SORTS: [Sort, string][] = [['clicks', 'Clicks'], ['impressions', 'Impressions'], ['ctr', 'CTR'], ['position', 'Position'], ['queries', 'Queries'], ['keyword_position', 'Keyword position'], ['score', 'Content score'], ['title', 'Title'], ['keyword', 'Target keyword']]
 /** The way each is read first: most clicks, best position, A to Z. */
 const first = (sort: Sort) => (['title', 'keyword', 'position', 'keyword_position'].includes(sort) ? 'asc' : 'desc')
 const HIDDEN = 'openoptimize.pages.hidden'
@@ -48,6 +50,10 @@ function Pages({ site }: { site: Site }) {
   const [optimising, setOptimising] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const [problem, setProblem] = useState('')
+  // The pages ticked, kept while the list is paged or filtered.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  // Those to ask about scoring: some pages, or 'rest' for all not scored yet.
+  const [scoring, setScoring] = useState<string[] | 'rest' | null>(null)
   const change = (next: Record<string, string>) => setParams((p) => {
     for (const [key, value] of Object.entries(next)) {
       if (value) p.set(key, value)
@@ -82,8 +88,10 @@ function Pages({ site }: { site: Site }) {
   const finding = site.find_status === 'queued' || site.find_status === 'finding'
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<SitePageList>(`/sites/${site.id}/pages?${asked}`), [asked.toString()], moving || finding ? 4000 : null)
-  const importing = data?.search?.importing ?? false
-  if (importing !== moving) setMoving(importing)
+  const run = data?.scoring ?? null
+  const running = run?.state === 'queued' || run?.state === 'running'
+  const changes = running || (data?.search?.importing ?? false)
+  if (changes !== moving) setMoving(changes)
   useEffect(() => {
     if (!finding) return
     const timer = window.setInterval(() => void loadSites(), 3000)
@@ -93,7 +101,7 @@ function Pages({ site }: { site: Site }) {
   const phone = useNarrow(1000)
   const over = useNarrow(1280)
   // Without room for a column, the keyword sits under the title.
-  const tight = useNarrow(1400)
+  const tight = useNarrow(1560)
   const search = data?.search ?? null
   const figures = !!search?.period
   const compared = !!search?.before
@@ -102,7 +110,16 @@ function Pages({ site }: { site: Site }) {
   const open = data?.rows.find((r) => r.id === params.get('open'))
   const beside = !!open && !over
   const apart = !tight && !beside
-  const columns = figures ? COLUMNS.filter(([c]) => !hidden.includes(c) && (!beside || c === 'clicks' || c === 'impressions' || c === 'position')) : []
+  const offered = COLUMNS.filter(([c]) => figures || c === 'score')
+  const columns = offered.filter(([c]) => !hidden.includes(c) && (!beside || c === 'clicks' || c === 'impressions' || c === 'position'))
+  const tick = (ids: string[], on: boolean) => setTicked((old) => {
+    const next = new Set(old)
+    for (const id of ids) {
+      if (on) next.add(id)
+      else next.delete(id)
+    }
+    return next
+  })
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: SitePageRow, from: HTMLElement) => {
     opener.current = from
@@ -160,27 +177,37 @@ function Pages({ site }: { site: Site }) {
             {finding && <Notice>Finding pages…</Notice>}
             {!finding && site.find_status === 'failed' && site.find_error && <Notice tone="over">{site.find_error}</Notice>}
             {!none && <SearchStatus search={search} />}
+            {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
             {!none && data.unread === data.all && <Notice>Page titles aren’t loaded yet.{can('manage') && <Link to="/settings/sites" className="ml-1.5 font-semibold underline underline-offset-2">Read pages</Link>}</Notice>}
-            {!none && (
+            {!none && ticked.size > 0 && (
+              <div className="flex min-h-8 flex-wrap items-center gap-2">
+                <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
+                <button className={primary} disabled={running} onClick={() => setScoring([...ticked])}>Score</button>
+                <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
+              </div>
+            )}
+            {!none && ticked.size === 0 && (
               <div className="flex min-h-8 flex-wrap items-center gap-2">
                 <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                   <Search aria-hidden className="size-3.5 flex-none" />
                   <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                 </label>
                 <Filters list={filters} set={putFilters} figures={figures} compared={compared} />
-                {!phone && figures && (
+                {!phone && (
                   <Popover>
                     <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
                     <PopoverContent align="start" className="w-52 gap-0 p-1 text-[13.5px]">
-                      {COLUMNS.map(([c, label]) => <label key={c} className="nav-item cursor-pointer text-foreground!"><input type="checkbox" className="size-4 accent-(--brand)" checked={!hidden.includes(c)} onChange={() => hide(c)} />{label}</label>)}
+                      {offered.map(([c, label]) => <label key={c} className="nav-item cursor-pointer text-foreground!"><input type="checkbox" className="size-4 accent-(--brand)" checked={!hidden.includes(c)} onChange={() => hide(c)} />{label}</label>)}
                     </PopoverContent>
                   </Popover>
                 )}
                 {phone && figures && <Pick label="Sort by" value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS} />}
-                <span className="ml-auto">
+                <span className="ml-auto flex items-center gap-1">
+                  {can('change') && <button className="btn max-sm:hidden!" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
                   <Popover>
                     <PopoverTrigger render={<button aria-label="More" className="tool tool-touch" />}><Ellipsis className="size-4" /></PopoverTrigger>
                     <PopoverContent align="end" className="w-48 gap-0 p-1 text-[13.5px]">
+                      {can('change') && <button className="nav-item h-10 sm:hidden" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
                       {can('manage') && <button className="nav-item max-sm:h-10" disabled={finding} onClick={() => void find()}>Find new pages</button>}
                       <a className="nav-item max-sm:h-10" href={`/api/sites/${site.id}/pages.csv?${listed}`} download>Export as CSV</a>
                     </PopoverContent>
@@ -203,6 +230,7 @@ function Pages({ site }: { site: Site }) {
                     const title = titleOf(row, address)
                     return (
                       <li key={row.id} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
+                        {can('change') && <input type="checkbox" aria-label={`Select ${title}`} className="mt-0.5 size-4 flex-none accent-(--brand)" checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />}
                         <div className="min-w-0 flex-1"><button className="block w-full text-left" onClick={(e) => show(row, e.currentTarget)}>
                           <span className="line-clamp-2 wrap-anywhere font-medium">{title}</span>
                           {row.title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
@@ -214,7 +242,7 @@ function Pages({ site }: { site: Site }) {
                               <span>position {shown(row.now.position, 'position')}</span>
                             </span>
                           )}
-                        </button><div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div></div>
+                        </button><div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>{(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} /></div>}</div>
                         <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
                       </li>
                     )
@@ -222,10 +250,13 @@ function Pages({ site }: { site: Site }) {
                 </ul>
               ) : (
                 <div className="px-3 pb-4">
-                  <table className="w-full table-fixed text-left" style={{ minWidth: 330 + (apart ? 190 : 0) + columns.reduce((n, c) => n + c[2], 0) }}>
-                    <colgroup><col />{apart && <col style={{ width: 190 }} />}{!beside && <col style={{ width: 116 }} />}{columns.map(([c, , width]) => <col key={c} style={{ width }} />)}</colgroup>
+                  <table className="w-full table-fixed text-left" style={{ minWidth: 330 + (can('change') ? 36 : 0) + (apart ? 190 : 0) + columns.reduce((n, c) => n + c[2], 0) }}>
+                    <colgroup>{can('change') && <col style={{ width: 36 }} />}<col />{apart && <col style={{ width: 190 }} />}{!beside && <col style={{ width: 116 }} />}{columns.map(([c, , width]) => <col key={c} style={{ width }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
-                      <tr>{sorter('title', 'Page')}{apart && sorter('keyword', 'Target keyword')}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map(([c, label]) => sorter(c, label, true))}</tr>
+                      <tr>
+                        {can('change') && <th scope="col" className="pl-3"><input type="checkbox" aria-label="Select every page listed" className="block size-4 accent-(--brand)" checked={data.rows.every((r) => ticked.has(r.id))} onChange={(e) => tick(data.rows.map((r) => r.id), e.target.checked)} /></th>}
+                        {sorter('title', 'Page')}{apart && sorter('keyword', 'Target keyword')}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map(([c, label]) => sorter(c, label, c !== 'score'))}
+                      </tr>
                     </thead>
                     <tbody>
                       {data.rows.map((row) => {
@@ -233,6 +264,7 @@ function Pages({ site }: { site: Site }) {
                         const title = titleOf(row, address)
                         return (
                           <tr key={row.id} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row.id === open?.id ? 'bg-muted' : 'hover:bg-muted'}`}>
+                            {can('change') && <td className="pl-3 pt-3"><input type="checkbox" aria-label={`Select ${title}`} className="block size-4 accent-(--brand)" checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} /></td>}
                             <td className="px-3 py-2.5">
                               <button className="block w-full truncate text-left font-medium hover:underline" title={title} aria-expanded={row.id === open?.id} onClick={(e) => show(row, e.currentTarget)}>{title}</button>
                               {row.title && <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">{address}</a>}
@@ -240,7 +272,7 @@ function Pages({ site }: { site: Site }) {
                             </td>
                             {apart && <td className="px-3 py-2"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></td>}
                             {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimise={() => setOptimising(row)} /></td>}
-                            {columns.map(([c]) => (
+                            {columns.map(([c]) => c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} /></td> : (
                               <td key={c} className="px-3 py-2.5 text-right tabular-nums">
                                 {c === 'keyword_position' ? shown(row.keyword_position, 'position') : c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
                               </td>
@@ -253,13 +285,14 @@ function Pages({ site }: { site: Site }) {
                 </div>
               )}
             </div>
-            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} />}
+            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} onScore={can('change') && !running ? () => setScoring([open.id]) : undefined} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
         </>
       )}
       {choosing && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
-      {optimising && data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={data.cost} close={() => setOptimising(null)} />}
+      {scoring && <ScoreDialog site={site} pages={scoring === 'rest' ? null : scoring} close={() => setScoring(null)} started={() => { setTicked(new Set()); void reload() }} />}
+      {optimising && data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
     </div>
   )
 }

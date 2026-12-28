@@ -40,9 +40,11 @@ from googledata.models import (
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
+    KeywordBrief,
     Page,
     PageKeyword,
     PageLink,
+    PageScore,
     PageUrl,
     Site,
     SiteMarket,
@@ -69,6 +71,8 @@ LOCK_ORDER = (
     PageUrl,
     SitePage,
     PageKeyword,
+    PageScore,
+    KeywordBrief,
     PageLink,
     PublishConnection,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
@@ -124,6 +128,8 @@ ORDER = (
     Property,
     SitePage,
     PageKeyword,
+    PageScore,
+    KeywordBrief,
     PageLink,
     PageUrl,
     Page,

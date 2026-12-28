@@ -69,9 +69,11 @@ from googledata.models import (
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
+    KeywordBrief,
     Page,
     PageKeyword,
     PageLink,
+    PageScore,
     PageUrl,
     Site,
     SiteMarket,
@@ -139,6 +141,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
     PageKeyword: "page-keywords.json",
+    PageScore: "page-scores.json",
+    KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
@@ -510,6 +514,25 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             keywords.add(_row(row), _named(PageKeyword))
         keywords.close()
+
+        # Content scores of live pages, and what was built to score them against (issue #442).
+        scores = _JsonList(archive, path("page-scores.json"), redactor)
+        for row in (
+            PageScore.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, page__workspace=workspace)
+            .order_by("site_id", "page_id")
+            .iterator(chunk_size=500)
+        ):
+            scores.add(_row(row), _named(PageScore))
+        scores.close()
+        built = _JsonList(archive, path("keyword-briefs.json"), redactor)
+        for row in (
+            KeywordBrief.objects.in_workspace(workspace)
+            .order_by("keyword", "country", "language")
+            .iterator(chunk_size=20)
+        ):
+            built.add(_row(row), _named(KeywordBrief))
+        built.close()
         # The links on each page as last read (issue #259).
         page_links = _JsonList(archive, path("page-links.json"), redactor)
         for row in (

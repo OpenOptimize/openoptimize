@@ -262,6 +262,50 @@ class PageKeyword(WorkspaceOwned):
         ]
 
 
+class KeywordBrief(WorkspaceOwned):
+    """What the builder made for a keyword so pages could be scored against it, kept out of
+    Briefs (docs/decisions/0112). One for each keyword and market, shared by every page scored
+    for it. A brief made for the keyword later starts from this, as it is already paid for."""
+
+    # As `googledata.keywords.spelled` gives it.
+    keyword = models.CharField(max_length=KEYWORD_MAX)
+    country = models.CharField(max_length=2)
+    language = models.CharField(max_length=8)
+    # Always for desktop, as a new brief is.
+    data = models.JSONField()
+    builder = models.CharField(max_length=16)
+    built = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "keyword", "country", "language"], name="sites_keywordbrief_unique"
+            ),
+        ]
+
+
+class PageScore(WorkspaceOwned):
+    """The content score of a live page in one site, as last measured (docs/decisions/0112).
+    A page that could not be scored keeps the score it had, and says why."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    # What it was scored for. Its target keyword may have changed since.
+    keyword = models.CharField(max_length=KEYWORD_MAX, blank=True, default="")
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    words = models.PositiveIntegerField(default=0)
+    scorer = models.CharField(max_length=16, blank=True, default="")
+    measured = models.DateTimeField(null=True, blank=True)
+    # The last try, and what stopped it.
+    tried = models.DateTimeField()
+    error = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_pagescore_unique"),
+        ]
+
+
 class PageLink(WorkspaceOwned):
     """A link on a page, as last read: where it goes, its anchor text, and whether it stays
     inside the site. Replaced whole each time the page is read."""
