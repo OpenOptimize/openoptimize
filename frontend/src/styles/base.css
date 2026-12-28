@@ -107,6 +107,20 @@
 .ev-table tr[data-zero='true'], .ev-table tr[data-zero='true'] a { color: var(--muted-foreground); }
 .ev-table th button { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .ev-table th button[aria-pressed='true'] { color: var(--foreground); font-weight: 500; }
+/* A table with room for many columns: its heads stay in view, and it scrolls inside its own box. */
+.wide-table { min-width: 720px; border-collapse: separate; border-spacing: 0; }
+.wide-table thead th { position: sticky; top: 0; z-index: 1; padding-block: 6px; background: var(--popover); white-space: nowrap; border-bottom: 1px solid var(--border); }
+/* The name stays put as the rest of the row scrolls sideways. */
+.wide-table tr > :first-child { position: sticky; left: 0; min-width: 132px; max-width: 320px; background: var(--popover); }
+.wide-table thead tr > :first-child { z-index: 2; }
+.wide-table tbody th button { color: var(--foreground); font-weight: 500; text-decoration: none; }
+.wide-table tbody th button:hover { text-decoration: underline; }
+.wide-table tbody tr:first-child > * { border-top: 0; }
+.wide-table tbody th { padding: 5px 0; border-top: 1px solid var(--border); font-size: inherit; vertical-align: top; }
+.wide-table :is(td, th) + :is(td, th) { padding-left: 14px; }
+.wide-table td[data-status='missing'], .wide-table td[data-status='low'] { color: var(--warn); }
+.wide-table td[data-status='ok'] { color: var(--good); }
+.wide-table td[data-status='over'] { color: var(--over); }
 /* A two or three letter label beside a name, such as NLP on a term Google also recognises. */
 .badge { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .badge[data-quiet] { background: transparent; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }

@@ -19,6 +19,7 @@ import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
 import { EntityEvidence, EntityList, type Sort } from './Entities'
+import { TermsDialog } from './TermsTable'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
 
@@ -27,6 +28,8 @@ const TERM = 'term:'
 // A target keyword is opened by its place in the list, an entity by the builder's name for it.
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
+// What opened a view, when that was a row of the All terms table.
+const TABLE = 'all-terms'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
 const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'readability']
 // What sits over a view and closes before it on Escape.
@@ -107,9 +110,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const back = () => {
     if (!openers.current.length) return
     returnTo.current = openers.current.pop() ?? (byItself.current ? 'writer' : null)
+    // A term opened from the table goes back to the table, to check the next one. Once this key press
+    // is over: the table would take the same Escape as its own and close again.
+    if (returnTo.current === TABLE) window.setTimeout(() => setTable(true))
     byItself.current = false
     setStack((views) => views.slice(0, -1))
   }
+  const [table, setTable] = useState(false)
   // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
   // again, or a term whose removal is answered after its view has closed.
   const onRow = useRef<HTMLElement | null>(null)
@@ -283,6 +290,12 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     const at = keywords.findIndex((k) => e.term !== undefined && k.term?.id === e.term)
     push(at >= 0 ? KEYWORD + at : e.term && terms.some((t) => t.id === e.term) ? TERM + e.term : ENTITY + e.id)
   }
+  const openFromTable = (id: string) => {
+    const at = keywords.findIndex((k) => k.term?.id === id)
+    setTable(false)
+    setStack([at >= 0 ? KEYWORD + at : TERM + id])
+    openers.current = [TABLE]
+  }
   const todoSwitch = (
     <button type="button" role="switch" aria-checked={todo} onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
       To do only<span className="toggle" />
@@ -293,7 +306,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
 
   return frame(
-      open ? (
+    <>
+      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)} />
+      {open ? (
         <>
           {bar(title)}
           {/* Each view starts at its top: the scroller is not shared between them. It is `relative` so text for screen
@@ -382,10 +397,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 {tabbed ? <Explained label="Terms">{TABS.map(([key, name, about]) => <span key={key} className="block"><b className="font-semibold">{name}.</b> {about}</span>)}</Explained> : 'Terms'}
               </h2>
               <span className="text-[12.5px] tabular-nums text-muted-foreground">{covered(coverage)} of {coverage.length} covered</span>
-              {!tabbed && todoSwitch}
+              <button type="button" data-opens={TABLE} aria-haspopup="dialog" className="ml-auto flex-none text-[12.5px] font-medium underline underline-offset-2 hover:text-foreground" onClick={() => setTable(true)}>All terms</button>
             </div>
-            {tabbed && (
-              <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
+              {tabbed && (
                 <div className="seg" role="group" aria-label="Which terms">
                   {TABS.map(([key, name, about]) => (
                     <Tooltip key={key}>
@@ -394,9 +409,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                     </Tooltip>
                   ))}
                 </div>
-                {todoSwitch}
-              </div>
-            )}
+              )}
+              {todoSwitch}
+            </div>
           </div>
           <div ref={list} className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {tabbed && tab === 'nlp' && (
@@ -447,6 +462,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </div>
           </TooltipProvider>
         </div>
-      ),
+      )}
+    </>,
   )
 }
