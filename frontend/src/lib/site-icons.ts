@@ -1,7 +1,14 @@
-/** A site's host as icons are kept under: no leading www, whatever kind of address it is read from. */
+/** How long to wait before asking for icons again, or null to stop. The server says when no more are on
+ * their way, and does so within two minutes; the count is only there in case it never does. */
+export function nextLook(waiting: boolean, looks: number): number | null {
+  if (!waiting || looks >= 40) return null
+  return looks <= 6 ? 2000 : 5000
+}
+
+/** A site's host as icons are kept under: no leading www or closing dot, whatever kind of address it is read from. */
 export function hostOf(site: string): string {
   try {
-    return new URL(/^https?:\/\//i.test(site) ? site : `https://${site}`).hostname.replace(/^www\./, '')
+    return new URL(/^https?:\/\//i.test(site) ? site : `https://${site}`).hostname.replace(/^www\./, '').replace(/\.+$/, '')
   } catch {
     return ''
   }

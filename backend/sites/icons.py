@@ -59,8 +59,8 @@ KEEP_ICON = timedelta(days=30)
 KEEP_NONE = timedelta(days=7)
 # A lookup that failed, or that no worker got to, is not asked for again before this.
 ASK_AGAIN = timedelta(minutes=30)
-# How long a screen is told an icon may still be on its way.
-ON_ITS_WAY = timedelta(minutes=1)
+# How long a screen is told an icon may still be on its way: a full job, after a wait for its turn.
+ON_ITS_WAY = timedelta(minutes=2)
 FORGET_AFTER = timedelta(days=180)
 BROWSER_SECONDS = 365 * 24 * 60 * 60
 

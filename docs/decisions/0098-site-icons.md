@@ -23,7 +23,7 @@ must not slow a screen.
   chosen from, which its reader never sees. It has a limit of its own, 600 requests a minute, so
   asking for icons never uses up the link's reads.
 - **The worker does the asking.** The route answers from Postgres, queues what is missing and says
-  whether more may be coming. A short timeout in the request was the other choice, but a page holds
+  whether more may be coming, for up to two minutes. The screen asks again until it says no. A short timeout in the request was the other choice, but a page holds
   dozens of sites and the web process has few threads: a slow Google would have stopped the whole
   app. Lookups have a worker thread of their own (`WORKER_ICON_THREADS`), so they neither wait for a
   brief build nor hold one up. Each has five seconds from start to finish, however slowly the
