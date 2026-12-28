@@ -23,7 +23,7 @@ for (const size of [{ width: PHONES[0], height: 640 }, { width: 375, height: 700
     const how = brief.locator('summary').filter({ hasText: 'How these facts were found' })
     await how.focus()
     await page.keyboard.press('Enter')
-    await expect(brief.getByText('Asked 4 times, 3 answers')).toBeVisible()
+    await expect(brief.getByText('3 of 4 answers came back')).toBeVisible()
     await expect(brief.getByText('9 answers came back. A fact is kept when at least two of them say it.')).toBeVisible()
 
     const toggle = brief.getByRole('button', { name: `4 answers behind: ${fact}` })

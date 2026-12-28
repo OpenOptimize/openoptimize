@@ -45,7 +45,6 @@ export function answersOf(brief: Brief): Answer[] {
   })
 }
 
-/** The answers that said any of these facts, in the brief's order. Empty for a brief that did not keep them. */
 function quoteOf(v: unknown): Quote | null {
   if (!isRecord(v) || !text(v.text)) return null
   return { text: text(v.text), exact: v.exact === true, under: (Array.isArray(v.under) ? v.under : []).map(text).filter(Boolean) }
@@ -63,21 +62,22 @@ export function saidBy(brief: Brief, facts: string[]): SaidFact[] {
   })
 }
 
-export type Asking = { engine: string; /** Null where the brief cannot say: the AI Overview comes with the search. */ asked: number | null; answered: number }
-export type HowFound = { engines: Asking[]; answers: number; /** The first and last day an answer was given, where the brief kept it. */ from: string | null; to: string | null }
+export type Asking = { engine: string; /** How many answers the build wanted. Null for the AI Overview, which comes with the search. */ wanted: number | null; answered: number }
+export type HowFound = { engines: Asking[]; answers: number; /** How many of the answers say when they were given, and the first and last of those days. */ dated: number; from: string | null; to: string | null }
 
-/** What the build asked and what came back. A request that failed or had no answer was still asked, and one listed twice (answered, but not saved) was asked once. */
+/** What the build wanted and what came back. A brief lists a request that failed the same way whether or not
+ * it was ever sent, so this never says how many were. One listed twice (answered, but not saved) counts once. */
 export function howFound(brief: Brief): HowFound {
   const answers = answersOf(brief)
   const engines = new Map<string, Asking>()
   const row = (engine: string, searched: boolean) => {
-    const found = engines.get(engine) ?? { engine, asked: searched ? null : 0, answered: 0 }
+    const found = engines.get(engine) ?? { engine, wanted: searched ? null : 0, answered: 0 }
     engines.set(engine, found)
     return found
   }
   for (const a of answers) {
     const r = row(a.engine, a.id === 'ai_overview')
-    if (r.asked !== null) r.asked += 1
+    if (r.wanted !== null) r.wanted += 1
     r.answered += 1
   }
   const { failed, unanswered } = aiOf(brief)
@@ -85,26 +85,26 @@ export function howFound(brief: Brief): HowFound {
   for (const id of silent) {
     if (!id || answers.some((a) => a.id === id)) continue
     const r = row(engineName(engineOf(id)), id === 'ai_overview')
-    if (r.asked !== null) r.asked += 1
+    if (r.wanted !== null) r.wanted += 1
   }
   const days = answers.flatMap((a) => (a.asked ? [a.asked] : [])).sort()
-  return { engines: [...engines.values()], answers: answers.length, from: days[0] ?? null, to: days.at(-1) ?? null }
+  return { engines: [...engines.values()], answers: answers.length, dated: days.length, from: days[0] ?? null, to: days.at(-1) ?? null }
 }
 
 // What sites and engines add to an address to follow a visit. None of it picks the page.
 const TRACKING = /^(utm_.+|gclid|gbraid|wbraid|gad_source|gad_campaignid|gclsrc|dclid|srsltid|fbclid|msclkid|yclid|ttclid|twclid|igshid|mc_cid|mc_eid|_hsenc|_hsmi|_ga|_gl)$/i
 
-const nameOf = (parameter: string) => parameter.split('=')[0]!
+const bare = (at: URL, query: string) => `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${query && `?${query}`}`
 
-/** An address less what does not change the page: http or https, `www`, a trailing slash, a fragment and tracking. Null when it is no web page. */
+/** What two addresses of one page share. An address less what does not change the page: http or https, `www`, a trailing slash, a fragment and tracking. Null when it is no web page. */
 export function pageKey(url: string): string | null {
   const at = webAddress(url)
   if (at === null) return null
-  // Read as text: writing the parameters back would change how the others are spelt.
-  const kept = at.search.slice(1).split('&').filter((p) => p && !TRACKING.test(nameOf(p)))
+  // Read and written again: the search results spell a space "+" where an answer may have "%20".
+  const kept = [...at.searchParams].filter(([name]) => !TRACKING.test(name))
     // By name alone: the order of one name given twice can pick the page.
-    .sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0))
-  return `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${kept.length ? `?${kept.join('&')}` : ''}`
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return bare(at, new URLSearchParams(kept).toString())
 }
 
 const citing = new WeakMap<Brief, Map<string, string[]>>()
@@ -126,8 +126,11 @@ export function citedBy(brief: Brief, url: string): string[] {
   return map.get(pageKey(url) ?? '') ?? []
 }
 
-/** An address as it is read: no scheme, `www`, tracking or fragment. */
-export const shownAddress = (url: string) => pageKey(url) ?? url
+/** An address as it is read: no scheme, `www`, tracking or fragment, and the rest as it was written. */
+export function shownAddress(url: string): string {
+  const at = webAddress(url)
+  return at ? bare(at, at.search.slice(1).split('&').filter((p) => p && !TRACKING.test(p.split('=')[0]!)).join('&')) : url
+}
 
 /** An answer without its markdown, for reading. Links keep their words. */
 export function plainAnswer(markdown: string): string {

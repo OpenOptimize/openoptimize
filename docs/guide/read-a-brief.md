@@ -126,13 +126,13 @@ their own websites, and reads Google's AI Overview and AI Mode. Open **AI search
 score**: **What AI answers say** lists the sentences that at least two of those answers said.
 Each shows how many answers said it.
 
-**How these facts were found** says what was asked, how often each engine was asked,
-how many answers came back and when. Choose **3 answers** under a fact to see each
+**How these facts were found** says what the question was, how many answers were wanted from
+each engine, how many came back and when. Choose **3 answers** under a fact to see each
 answer that said it: the engine, what it said, the pages it cited and the whole
 answer. A cited page is one the answer pointed to. It may not be where the fact came
 from. Words in quotation marks are the answer's own. A fact put together from parts of
-an answer, such as a table row, says so. A brief built by an older version shows the whole answers without picking out
-the words, until you rebuild it. Anyone with a share link can see all of this.
+an answer, such as a table row, says so. A brief built by an older version shows the
+whole answers without picking out the words, until you rebuild it. Anyone with a share link can see all of this.
 
 Answers that give nearly the same amount count too: "$4,500 to $9,000" can be
 backed by an answer that said "$4,500 to $8,500". The one shown is always an

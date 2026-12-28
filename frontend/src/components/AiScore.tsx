@@ -238,7 +238,7 @@ function Point({ brief, p, control, onPress, aside }: { brief: Brief; p: AiPoint
           >{aside === 'ignore' ? 'Skip' : 'Bring back'}</button>
         )}
       </div>
-      {open && from.length > 0 && <PointAnswers id={`${id}-answers`} facts={from} />}
+      {open && from.length > 0 && <PointAnswers id={`${id}-answers`} lead={p.lead} facts={from} />}
     </li>
   )
 }

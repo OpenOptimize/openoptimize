@@ -228,7 +228,12 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     assert [s["id"] for s in ai["samples"]][:2] == ["ai_mode", "chat_gpt-1"]
     chat = ai["samples"][1]
     assert chat["webSearch"] is True and chat["model"] == "gpt-6" and chat["cost"] == 0.004
-    assert [c["title"] for c in chat["citations"]] == ["Starter basics"]
+    # The second is only in the answer's own "Sources:" line, which is not part of its text.
+    assert [(c["title"], c["url"]) for c in chat["citations"]] == [
+        ("Starter basics", "https://www.bakery.example/starter?utm_source=chatgpt.com"),
+        ("Flour guide", "https://mill.example/flour"),
+    ]
+    assert "Flour guide" not in chat["text"]
     assert ai["cost"] == pytest.approx(ASKED * 0.004)
     assert ai["facts"] and all(len(f["samples"]) >= answers.MIN_SAMPLES for f in ai["facts"])
     texts = [f["text"] for f in ai["facts"]]
@@ -239,6 +244,16 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     assert len(fake.calls) == asked, "a rebuild from the cache must not pay again"
     assert len(_spend_lines()) == asked
     assert again["ai"] == ai
+
+
+def test_a_source_named_in_a_sentence_is_cited_and_an_ordinary_link_is_not():
+    text = (
+        "Paint dries in two hours.[www.paint.example](https://www.paint.example/dry_(all))\n"
+        "Compare prices on [shop.example](https://shop.example/) or [read more](https://more.example/)."
+    )
+    cited = {}
+    answers._answer_only(text, cited)
+    assert list(cited.values()) == [{"title": "", "url": "https://www.paint.example/dry_(all)"}]
 
 
 def test_a_failed_engine_is_listed_and_asked_again_next_time(keys, from_urls, monkeypatch):
