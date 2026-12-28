@@ -22,11 +22,13 @@ write the instructions, choose a folder and set the target after it finished.
 - **The screen changes only once everything typed is saved.** Until then it says the brief is ready
   and what it is waiting for. It then loads the brief again, so it opens with the last words. If a
   save keeps failing, or the instructions were changed somewhere else, it says so and offers **Open
-  without saving**, which asks first. The same happens when the search is done and the pages are
+  without saving**, which asks first and then takes no more changes while the brief opens. Instructions
+  changed somewhere else stop taking changes at once, as in the finished brief. The same happens when the search is done and the pages are
   ready to choose.
 - **A failed build keeps the controls**, with what was typed, beside **Try again** and **Delete**.
 - **People see what they may change.** A guest who can write gets the instructions. A viewer, and
-  anyone with a share link, sees the progress alone, in the same words.
+  anyone with a share link, sees the progress alone, in the same words. While someone else chooses
+  the pages, their screens keep checking, every ten seconds rather than two.
 - **Progress names the page and how far along it is**: "Reading example.com, page 3 of 10".
   - Where the person chose the pages, it counts through exactly those.
   - Otherwise it counts the pages the brief will have. One that cannot be read is made up for by the

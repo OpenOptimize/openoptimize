@@ -94,7 +94,7 @@ const importing = new PluginKey('importing')
  * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
  * show something that will never be saved. Reported without a change: it has nothing more to save.
  */
-function freeze(editor: Editor) {
+export function freeze(editor: Editor) {
   editor.setEditable(false, false)
   if (!editor.state.plugins.some((p) => p.spec.key === frozen)) editor.registerPlugin(new Plugin({ key: frozen, filterTransaction: (tr) => !tr.docChanged }))
 }
@@ -748,6 +748,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
 
 /** What someone who can only read sees while the pages are chosen. */
 export const CHOOSING = 'The pages for this brief are still being chosen'
+
+/**
+ * How often to ask about a brief again, in ms. While it is searched or built, often. While someone
+ * else chooses its pages, which can take as long as they like, now and then. Null once it is settled.
+ */
+export function askAgain(status: string, choosesPages: boolean): number | null {
+  if (status === 'queued' || status === 'building') return 2000
+  return status === 'choosing' && !choosesPages ? 10_000 : null
+}
 
 /** What the editor's place shows while a brief is still being built, or could not be. */
 export function BuildState({ keyword, status, progress, error, children, below }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode; /** What can be set meanwhile, under the progress. */ below?: ReactNode }) {

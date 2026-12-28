@@ -43,6 +43,9 @@ def test_what_is_set_during_a_build_is_kept_however_it_ends(owner, offline_build
     assert brief.status == ("failed" if fails else "ready"), brief.error
     assert (brief.target, brief.folder, brief.writer_brief) == (85, Folder.objects.get(), WORDS)
     assert brief.writer_brief_revision == 1
+    # What the finished brief opens with.
+    opened = owner.get(f"/api/briefs/{brief_id}").json()
+    assert (opened["folder"]["id"], opened["target"]) == (folder, 85)
 
 
 @pytest.mark.django_db(transaction=True)

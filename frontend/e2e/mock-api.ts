@@ -484,9 +484,9 @@ export class MockApi {
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
-      if (this.building) {
+      if (this.building || this.choosing) {
         const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this)
-        return json({ keyword, country: 'AU', status: 'building', progress: this.progress, target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
+        return json({ keyword, country: 'AU', status: this.building ? 'building' : 'choosing', progress: this.building ? this.progress : '', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }

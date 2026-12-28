@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import type { BriefFull } from '../src/lib/types.ts'
 import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
 import { expect, expectControlsUnclipped, expectNoPageOverflow, test } from './fixtures.ts'
 
@@ -31,6 +32,8 @@ for (const width of [375, 1280]) {
     await expectNoPageOverflow(page)
 
     // The build finishes with words typed and not yet saved.
+    const answers: BriefFull[] = []
+    page.on('response', (r) => { if (r.request().method() === 'GET' && r.url().endsWith(`/api/briefs/${BRIEF_ID}`)) void r.json().then((b: BriefFull) => answers.push(b)) })
     api.building = false
     await page.keyboard.type(' Keep it short.')
     await expect(editor(page)).toBeVisible({ timeout: 10_000 })
@@ -44,7 +47,20 @@ for (const width of [375, 1280]) {
     if (width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     await page.getByRole('button', { name: /^Instructions:/ }).click()
     await expect(page.getByRole('region', { name: 'Instructions' })).toContainText('Write for renters. Keep it short.')
-    expect(api.setOnBrief.folder).toMatchObject({ id: 'f2' })
+    // The folder shows in the list of briefs, not in the editor, so this is what the editor was given.
+    expect(answers.at(-1)).toMatchObject({ status: 'ready', folder: { id: 'f2', name: 'Costs' }, target: 80 })
+  })
+}
+
+for (const [who, path] of [['a viewer', `/briefs/${BRIEF_ID}`], ['a share link', `/s/${VIEW_TOKEN}`]] as const) {
+  test(`${who} is taken on from the choice of pages to the brief, without a reload`, async ({ page, api }) => {
+    Object.assign(api, { role: 'viewer', choosing: [] })
+    await page.goto(path)
+    await expect(page.getByText('The pages for this brief are still being chosen…')).toBeVisible()
+    Object.assign(api, { choosing: null, building: true, progress: READING })
+    await expect(page.getByText(`${READING}…`)).toBeVisible({ timeout: 15_000 })
+    api.building = false
+    await expect(editor(page)).toBeVisible({ timeout: 6000 })
   })
 }
 
@@ -104,6 +120,9 @@ test('instructions changed somewhere else are not overwritten, and the brief can
   api.building = false
   await expect(setUp(page).getByRole('alert')).toContainText('changed somewhere else')
   await expect(instructions(page)).toContainText('Mine.')
+  // Nothing more is taken, since none of it would be saved.
+  await expect(instructions(page)).toHaveAttribute('contenteditable', 'false')
+  await expect(setUp(page).getByRole('toolbar')).toHaveCount(0)
   page.once('dialog', (d) => void d.accept())
   await setUp(page).getByRole('button', { name: 'Open without saving' }).click()
   await expect(editor(page)).toBeVisible()
@@ -141,4 +160,36 @@ test('a viewer sees the progress and no controls, and a guest only the instructi
   await expect(instructions(page)).toBeVisible()
   await expect(setUp(page).getByLabel('Folder')).toHaveCount(0)
   await expect(setUp(page).getByRole('button', { name: 'Raise target' })).toHaveCount(0)
+})
+
+test('nothing can be typed while the brief opens without what was not saved', async ({ page, api }) => {
+  Object.assign(api, { building: true, setOnBrief: { writer_brief: NOTHING }, refuseInstructions: { status: 503, detail: 'Down' } })
+  let opening = false
+  let refuse = () => {}
+  await page.route(`**/api/briefs/${BRIEF_ID}`, async (route) => {
+    if (!opening || route.request().method() !== 'GET') return route.fallback()
+    await new Promise<void>((done) => { refuse = done })
+    await route.fulfill({ status: 503, json: { detail: 'Down' } })
+  })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await instructions(page).focus()
+  await page.keyboard.type('Before.')
+  api.building = false
+  await expect(page.getByText('The brief is ready, waiting for this to be saved…')).toBeVisible({ timeout: 6000 })
+  opening = true
+  page.once('dialog', (d) => void d.accept())
+  await setUp(page).getByRole('button', { name: 'Open without saving' }).click()
+  await expect(instructions(page)).toHaveAttribute('contenteditable', 'false')
+  await expect(setUp(page).getByLabel('Folder')).toBeDisabled()
+  await expect(setUp(page).getByRole('button', { name: 'Raise target' })).toBeDisabled()
+  // It did not open, so everything takes changes again, and what is there is still to be saved.
+  opening = false
+  refuse()
+  await expect(instructions(page)).toHaveAttribute('contenteditable', 'true')
+  await instructions(page).focus()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' After.')
+  api.refuseInstructions = null
+  await expect(editor(page)).toBeVisible({ timeout: 12_000 })
+  expect(JSON.stringify(api.setOnBrief.writer_brief)).toContain('Before. After.')
 })

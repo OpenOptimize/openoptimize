@@ -7,7 +7,7 @@ import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Building } from '@/components/Building'
-import { BuildState, CHOOSING, Workbench } from '@/components/Workbench'
+import { BuildState, askAgain, CHOOSING, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { draftExtensions } from '@/lib/draft-schema'
@@ -92,12 +92,12 @@ export function BriefEditor() {
   const writes = can('write')
   const changes = can('change')
   const navigate = useNavigate()
-  const [waiting, setWaiting] = useState(true)
+  const [every, setEvery] = useState<number | null>(2000)
   const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
-    setWaiting(b.status === 'queued' || b.status === 'building')
+    setEvery(askAgain(b.status, changes))
     return b
-  }, [id], waiting ? 2000 : null)
+  }, [id], every)
   // Moving to another brief keeps the last one loaded until the new one arrives. It is never shown
   // under the new address, where its saves, uploads and actions would go to the other brief, nor
   // when coming back to it, when a newer copy is on its way.
@@ -139,23 +139,23 @@ export function BriefEditor() {
     return (
       <Building
         key={brief.id} brief={brief} changes={changes} addresses={addresses} saveInstructions={saveWriterBrief}
-        onOpen={(b) => { setSetUp(null); set(b); setWaiting(b.status === 'queued' || b.status === 'building') }} onDelete={remove}
+        onOpen={(b) => { setSetUp(null); set(b); setEvery(askAgain(b.status, changes)) }} onDelete={remove}
       >
-        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
+        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setEvery(2000) }}>Try again</button>
       </Building>
     )
   }
 
   if (brief.status === 'choosing') {
     if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress={CHOOSING} error={brief.error} />
-    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
+    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setEvery(2000) }} onDelete={() => void remove()} />
   }
 
   if (brief.status !== 'ready' || !brief.data) {
     return <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error} />
   }
 
-  const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setWaiting(true) }
+  const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setEvery(2000) }
   const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     const html = await runImport(brief.id, url, onProgress, undefined, signal)
@@ -190,7 +190,7 @@ export function BriefEditor() {
         set: async (off, added) => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
-          if (next.status !== 'ready') setWaiting(true)
+          if (next.status !== 'ready') setEvery(2000)
         },
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}

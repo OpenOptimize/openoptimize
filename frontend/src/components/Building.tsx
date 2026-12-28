@@ -8,7 +8,7 @@ import type { ImageAddresses } from '@/lib/image-address'
 import type { BriefFull, WriterBrief } from '@/lib/types'
 import { useWriterBriefEditor } from './Editor'
 import { useGroups } from './Groups'
-import { BuildState, saveText, trouble, useAutosave, useSaveBeforeLeaving } from './Workbench'
+import { BuildState, freeze, saveText, trouble, useAutosave, useSaveBeforeLeaving } from './Workbench'
 import { WriterBriefView } from './WriterBrief'
 
 type Saver = { settle: () => Promise<void>; pending: () => boolean; discard: () => void; revision: () => number }
@@ -16,8 +16,10 @@ type Saver = { settle: () => Promise<void>; pending: () => boolean; discard: () 
 const RELOAD_AFTER = 2000
 
 /** The writer's instructions, saved as they are typed. The saver is handed up, so the screen can wait for it. */
-function Instructions({ kept, readAs, save, addresses, onSaver, onState }: {
+function Instructions({ kept, locked, readAs, save, addresses, onSaver, onState }: {
   kept: WriterBrief
+  /** Takes no more words for now: the brief is being opened without what is not saved. */
+  locked: boolean
   /** The name this browser remembers reading it under. */
   readAs: string
   save: (doc: JSONContent, revision: number) => Promise<{ revision: number }>
@@ -32,10 +34,16 @@ function Instructions({ kept, readAs, save, addresses, onSaver, onState }: {
     return saved
   })
   const editor = useWriterBriefEditor({ doc: kept.doc, editable: true, onChange: saver.changed, addresses })
+  const conflict = saver.state === 'conflict'
+  useEffect(() => {
+    if (!editor) return
+    if (conflict) freeze(editor)
+    else editor.setEditable(!locked, false)
+  }, [editor, conflict, locked])
   // Before anything can be typed, and each time this copy replaces another.
   useEffect(() => onSaver(saver), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onState(saver.state, saver.reason), [saver.state, saver.reason]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="box flex h-[280px] flex-col overflow-hidden">{editor && <WriterBriefView editor={editor} canEdit />}</div>
+  return <div className="box flex h-[280px] flex-col overflow-hidden">{editor && <WriterBriefView editor={editor} canEdit={!locked && !conflict} />}</div>
 }
 
 /**
@@ -118,6 +126,7 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
     return () => { gone = true; window.clearTimeout(timer) }
   }, [over, allSaved, tries, brief.id, savers])
 
+  // While it opens nothing here takes a change, so nothing can be lost that was not agreed to.
   const [opening, setOpening] = useState(false)
   const openAnyway = async () => {
     if (!window.confirm('What is not saved here will be lost. Open anyway?')) return
@@ -173,7 +182,7 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
             <div className="box mt-3 divide-y">
               <label className="flex items-center gap-4 px-4 py-2.5">
                 <span className="w-28 flex-none font-medium">Folder</span>
-                <select value={folderNow} onChange={(e) => file(e.target.value)} className="h-8 min-w-0 flex-1 rounded-lg border bg-transparent px-2">
+                <select value={folderNow} disabled={opening} onChange={(e) => file(e.target.value)} className="h-8 min-w-0 flex-1 rounded-lg border bg-transparent px-2">
                   <option value="">No folder</option>
                   {offered.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </select>
@@ -181,15 +190,15 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
               <div className="flex items-center gap-4 px-4 py-2.5">
                 <span className="w-28 flex-none font-medium">Target score</span>
                 <span className="flex items-center gap-1">
-                  <button type="button" aria-label="Lower target" className="grid size-8 place-items-center rounded-lg border hover:bg-accent" onClick={() => aim(targetNow - 5)}><Minus className="size-3.5" /></button>
+                  <button type="button" aria-label="Lower target" disabled={opening} className="grid size-8 place-items-center rounded-lg border hover:bg-accent" onClick={() => aim(targetNow - 5)}><Minus className="size-3.5" /></button>
                   <output aria-label="Target score" className="w-9 text-center font-semibold tabular-nums">{targetNow}</output>
-                  <button type="button" aria-label="Raise target" className="grid size-8 place-items-center rounded-lg border hover:bg-accent" onClick={() => aim(targetNow + 5)}><Plus className="size-3.5" /></button>
+                  <button type="button" aria-label="Raise target" disabled={opening} className="grid size-8 place-items-center rounded-lg border hover:bg-accent" onClick={() => aim(targetNow + 5)}><Plus className="size-3.5" /></button>
                 </span>
               </div>
             </div>
           )}
           <h3 className="mb-1.5 mt-4 font-medium">Instructions for the writer</h3>
-          <Instructions key={kept.revision} kept={kept} readAs={brief.id} save={saveInstructions} addresses={addresses} onSaver={(s) => { writer.current = s }} onState={(state, reason) => setInstructions({ state, reason })} />
+          <Instructions key={kept.revision} kept={kept} locked={opening} readAs={brief.id} save={saveInstructions} addresses={addresses} onSaver={(s) => { writer.current = s }} onState={(state, reason) => setInstructions({ state, reason })} />
         </section>
       )}
     >

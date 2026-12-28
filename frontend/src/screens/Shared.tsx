@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { useParams } from 'react-router'
 import { Logo } from '@/components/Shell'
-import { BuildState, CHOOSING, Workbench } from '@/components/Workbench'
+import { askAgain, BuildState, CHOOSING, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { useFocusFrame, useFocusing, useFocusMode } from '@/lib/focus'
 import { linkAddresses } from '@/lib/image-address'
@@ -15,12 +15,12 @@ import { useOutsideImages } from '@/lib/useOutsideImages'
 /** What a writer sees from a shared link: one brief and its draft, nothing else. */
 export function Shared() {
   const { token = '' } = useParams()
-  const [waiting, setWaiting] = useState(true)
+  const [every, setEvery] = useState<number | null>(2000)
   const { data: loaded, fresh, error } = useLoad(async () => {
     const shared = await api.get<SharedBrief>(`/shared/${token}`)
-    setWaiting(shared.status === 'queued' || shared.status === 'building')
+    setEvery(askAgain(shared.status, false))
     return { token, shared }
-  }, [token], waiting ? 2000 : null)
+  }, [token], every)
   // Another link keeps the last one loaded until its own arrives; it is never shown under the new
   // link, nor when coming back to it, when a newer copy is on its way.
   const data = fresh && loaded?.token === token ? loaded.shared : null
