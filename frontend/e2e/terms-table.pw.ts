@@ -11,11 +11,19 @@ const opener = (page: Page) => panel(page).getByRole('button', { name: 'All term
 const table = (page: Page) => page.getByRole('dialog', { name: 'All terms' })
 const names = (page: Page) => table(page).getByRole('rowheader')
 
+/** What a cell sorts by: a group or status by its place, a range by its bottom then its top. */
+const WORDS = ['Essential', 'Important', 'Nice to have', 'Long tail', 'Not used', 'Below target', 'In range', 'Over target']
+const rank = (text: string) => {
+  if (WORDS.includes(text)) return WORDS.indexOf(text)
+  const [low, high] = text.split('–').map(Number)
+  return low! * 1000 + (high ?? low!)
+}
+
 /** Terms that differ, so an order can be told from another. */
 const varied = (b: Brief): Brief => ({
   ...b,
   terms: b.terms.map((t, i) => ({
-    ...t, weight: Math.round(30 - i / 4) / 10, usedBy: (i % 3) + 1, uses: [1, i % 3 > 0 ? 2 : 0, i % 3 > 1 ? 5 : 0], inHeadings: i % 2,
+    ...t, min: 1 + (i % 4), max: 4 + (i % 9), weight: Math.round(30 - i / 4) / 10, usedBy: (i % 3) + 1, uses: [1, i % 3 > 0 ? 2 : 0, i % 3 > 1 ? 5 : 0], inHeadings: i % 2,
     ...(i === 4 ? { term: 'downpipe', variants: ['downpipe', 'drainpipe'] } : {}),
   })),
 })
@@ -35,9 +43,9 @@ test('lists every term, target keywords too, and counts the draft’s own uses',
   await openTable(page)
   await expect(names(page)).toHaveCount(82)
   await expect(names(page).filter({ hasText: 'how to clean gutters' })).toHaveCount(1)
-  // The same count the chip shows, which is the scorer's.
-  const count = await panel(page).locator('[data-opens="term:term-1"] b').textContent()
-  await expect(table(page).getByRole('row', { name: /^gutter term 1 / }).getByRole('cell').nth(6)).toHaveText(count!.split('/')[0]!)
+  // The draft says "downpipe" once and none of the made-up terms.
+  await expect(table(page).getByRole('row', { name: /^downpipe / }).getByRole('cell').nth(6)).toHaveText('1')
+  await expect(table(page).getByRole('row', { name: /^gutter term 1 / }).getByRole('cell').nth(6)).toHaveText('0')
 })
 
 test('sorts on every column and says which way', async ({ page, api }) => {
@@ -52,8 +60,15 @@ test('sorts on every column and says which way', async ({ page, api }) => {
     const first = await head.getAttribute('aria-sort')
     expect(first).toMatch(/^(ascending|descending)$/)
     await expect(table(page).locator('[aria-sort]')).toHaveCount(1)
-    await head.getByRole('button').click()
-    await expect(head).toHaveAttribute('aria-sort', first === 'ascending' ? 'descending' : 'ascending')
+    const other = first === 'ascending' ? 'descending' : 'ascending'
+    for (const way of [first, other]) {
+      if (way === other) await head.getByRole('button').click()
+      await expect(head).toHaveAttribute('aria-sort', way!)
+      const shown = await table(page).locator('tbody tr').evaluateAll((rows, n) => rows.map((r) => r.children[n]!.textContent!), i)
+      expect(new Set(shown).size, `column ${i} has something to sort`).toBeGreaterThan(1)
+      const up = [...shown].sort((a, b) => (i === 0 ? a.localeCompare(b, 'en') : rank(a) - rank(b)))
+      expect(shown, `column ${i} ${way}`).toEqual(way === 'ascending' ? up : up.reverse())
+    }
   }
   await heads.nth(0).getByRole('button').click()
   await expect(names(page).first()).toHaveText('downpipe')
@@ -64,12 +79,14 @@ test('copies the rows shown, in their order, for a spreadsheet', async ({ page, 
   api.shapeBrief = varied
   await openTable(page)
   await table(page).getByRole('searchbox').fill('term 1')
+  // Twice, for an order the brief is not already in.
+  await table(page).getByRole('button', { name: 'Term', exact: true }).click()
   await table(page).getByRole('button', { name: 'Term', exact: true }).click()
   await table(page).getByRole('button', { name: 'Copy' }).click()
   await expect(table(page).getByRole('status')).toHaveText('Copied 11 terms')
   const rows = (await page.evaluate(() => navigator.clipboard.readText())).split('\n').map((r) => r.split('\t'))
   expect(rows[0]).toEqual(['Term', 'Group', 'Weight', 'Pages', 'In headings', 'Usual uses', 'Target', 'Yours', 'Status'])
-  expect(rows.slice(1).map((r) => r[0])).toEqual(await names(page).allTextContents())
+  expect(rows.slice(1).map((r) => r[0])).toEqual([19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 1].map((n) => `gutter term ${n}`))
   expect(rows.every((r) => r.length === 9)).toBe(true)
 })
 
@@ -119,6 +136,23 @@ test('at 375 px the table scrolls inside its own box', async ({ page, api }) => 
   expect(dialog.x + dialog.width).toBeLessThanOrEqual(375)
   expect(await table(page).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   await expectNoPageOverflow(page)
+})
+
+test('at 375 px a sort button that takes focus comes out from under the pinned column', async ({ page, api }) => {
+  api.shapeBrief = varied
+  await openTable(page, 375)
+  const box = page.getByRole('region', { name: 'Terms table' })
+  const group = table(page).getByRole('button', { name: 'Group' })
+  const seen = () => group.evaluate((el) => {
+    const { left, right, top, height } = el.getBoundingClientRect()
+    return [left + 2, right - 2].every((x) => el.contains(document.elementFromPoint(x, top + height / 2)))
+  })
+  await box.evaluate((el) => { el.scrollLeft = 90 })
+  await table(page).getByRole('button', { name: 'Term', exact: true }).focus()
+  expect(await seen()).toBe(false)
+  await page.keyboard.press('Tab')
+  await expect(group).toBeFocused()
+  await expect.poll(seen).toBe(true)
 })
 
 test('a view-only share link has the table too', async ({ page, api }) => {

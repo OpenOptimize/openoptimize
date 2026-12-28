@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { ArrowDown, ArrowUp, Check, Copy } from 'lucide-react'
 import { copyText } from '@/lib/clipboard'
+import { uncover } from '@/lib/uncover'
 import { cell, columns, finds, firstDirection, foundAs, sorted, termsTsv, type Column, type Order } from '@/lib/terms-table'
 import type { ScoredTerm } from './Evidence'
 import { LeftOut, leftOutOf, type LeftOutControl } from './LeftOut'
@@ -51,7 +52,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
       >
         <DialogHeader className="flex-none pr-8">
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
-          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : <>Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term. Target is that range adjusted for page length.</>}</DialogDescription>
+          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : <>Pages and In headings are out of the {read} pages read. Usual uses is the lower quartile to the second highest of the pages that use a term, or to the highest when only one or two do. Target is that range adjusted for page length.</>}</DialogDescription>
         </DialogHeader>
         <div className="seg flex-none self-start" role="group" aria-label="Which words">
           <button type="button" aria-pressed={view === 'terms'} onClick={() => setView('terms')}>In the brief</button>
@@ -66,7 +67,8 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
           </button>
         </div>
         {/* The scroller takes focus, so it can be scrolled sideways from the keyboard. `relative` keeps text for screen readers inside it. */}
-        <div className="relative min-h-0 flex-auto overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Terms table">
+        <div className="relative min-h-0 flex-auto overflow-auto overscroll-contain" tabIndex={0} role="region" aria-label="Terms table"
+          onFocus={({ currentTarget, target }) => { if (target !== currentTarget) requestAnimationFrame(() => uncover(currentTarget, target)) }}>
           <table className="ev-table wide-table mt-0!">
             <thead>
               <tr>

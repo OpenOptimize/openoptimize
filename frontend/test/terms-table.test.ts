@@ -16,6 +16,10 @@ describe('usual uses', () => {
     expect(usualUses([0, 1, 5])).toEqual({ min: 2, max: 5 })
     expect(usualUses([0, 3])).toEqual({ min: 3, max: 3 })
   })
+  it('rounds a half as the builder rounds the target, so pages of one length give the same range', () => {
+    expect(usualUses([2, 4])).toEqual({ min: 2, max: 4 })
+    expect(usualUses([3, 5])).toEqual({ min: 4, max: 5 })
+  })
   it('is nothing when no page uses it', () => {
     expect(usualUses([0, 0])).toBeNull()
     expect(cell(term('added', { uses: [0, 0] }), 'usual')).toBe('–')
