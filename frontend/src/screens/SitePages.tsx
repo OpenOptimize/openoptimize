@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
@@ -12,7 +12,7 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api, ApiError } from '@/lib/api'
-import { useNarrow } from '@/lib/page'
+import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, loadSites, plural, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Site, SitePageList, SitePageRow } from '@/lib/types'
@@ -42,7 +42,7 @@ export function SitePages() {
 
 function Pages({ site }: { site: Site }) {
   const can = useCan()
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const [text, setText] = useState(params.get('q') ?? '')
   // Those half filled in are kept here. Only the ready ones reach the address, and the list.
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
@@ -54,14 +54,6 @@ function Pages({ site }: { site: Site }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   // Those to ask about scoring: some pages, or 'rest' for all not scored yet.
   const [scoring, setScoring] = useState<string[] | 'rest' | null>(null)
-  const change = (next: Record<string, string>) => setParams((p) => {
-    for (const [key, value] of Object.entries(next)) {
-      if (value) p.set(key, value)
-      else p.delete(key)
-    }
-    if (!('page' in next) && !('open' in next)) p.delete('page')
-    return p
-  }, { replace: true })
   const changing = useRef(change)
   changing.current = change
 
