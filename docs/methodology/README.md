@@ -519,7 +519,8 @@ See [decision 0089](../decisions/0089-facts-name-their-product.md). From builder
 fact, as `about`, for the AI search score. From builder `0.21.0` each fact also keeps, as `quotes`, what
 each answer said. Words are marked `exact` only when the answer holds them, with the heading they are `under` when
 the fact was given one; anything else was put together from the answer and is shown as that. `unanswered` lists what
-was asked and had no answer to give. Each answer keeps when it was given. All are there to check a fact by and change
+was asked and had no answer to give. A page in an answer's own list of sources is kept as one it cites, even when
+DataForSEO's list leaves it out. Each answer keeps when it was given. All are there to check a fact by and change
 no fact and no score.
 
 From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a

@@ -2,7 +2,7 @@
 // pages the answers cited. A cited page is one the answer pointed to, never the source of a fact.
 import type { Brief } from '@openoptimize/scorer'
 import { ChevronDown, ExternalLink } from 'lucide-react'
-import { citedBy, howFound, plainAnswer, shownAddress, type Asking, type Quote, type SaidFact } from '@/lib/answers'
+import { citedBy, howFound, plainAnswer, shownAddress, type Asking, type HowFound as Found, type Quote, type SaidFact } from '@/lib/answers'
 import { shortDate } from '@/lib/format'
 import { countryName } from '@/lib/keywords'
 import { SiteIcon } from './SiteIcon'
@@ -10,20 +10,25 @@ import { SiteIcon } from './SiteIcon'
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-function asking({ asked, answered }: Asking): string {
-  if (asked === null) return answered ? 'Shown with the search' : 'Could not be read'
-  return `Asked ${asked === 1 ? 'once' : count(asked, 'time')}, ${answered === 0 ? 'no answers' : count(answered, 'answer')}`
+function asking({ wanted, answered }: Asking): string {
+  if (wanted === null) return answered ? 'Shown with the search' : 'Could not be read'
+  if (answered === wanted) return count(answered, 'answer')
+  return wanted === 1 ? 'No answer' : `${answered || 'None'} of ${wanted} answers came back`
 }
 
-function when(brief: Brief, from: string | null, to: string | null): string {
+function when(brief: Brief, { answers, dated, from, to }: Found): string {
   if (!from || !to) return Number.isNaN(Date.parse(brief.fetchedAt)) ? '' : `The brief was built on ${shortDate(brief.fetchedAt)}.`
   const [first, last] = [shortDate(from), shortDate(to)]
-  return first === last ? `The answers are from ${first}.` : `The answers are from ${first} to ${last}.`
+  const days = first === last ? first : `${first} to ${last}`
+  if (dated === answers) return `The answers are from ${days}.`
+  const rest = answers - dated
+  return `${count(dated, 'answer')} ${dated === 1 ? 'is' : 'are'} from ${days}. The other${rest === 1 ? ' has' : `s (${rest}) have`} no date.`
 }
 
 /** What was asked, of whom, how often and when, and what makes a fact. Nothing for a brief with no answers to explain. */
 export function HowFound({ brief }: { brief: Brief }) {
-  const { engines, answers, from, to } = howFound(brief)
+  const found = howFound(brief)
+  const { engines, answers } = found
   if (engines.length === 0) return null
   return (
     <details className="box group mt-3 overflow-hidden">
@@ -32,7 +37,7 @@ export function HowFound({ brief }: { brief: Brief }) {
         <ChevronDown className="size-3.5 flex-none text-muted-foreground group-open:rotate-180" aria-hidden />
       </summary>
       <div className="border-t px-3 py-2.5 text-[13px]">
-        <p className="[overflow-wrap:anywhere]">Each engine was asked “{brief.keyword}”, in {countryName(brief.locale.country)}. {when(brief, from, to)}</p>
+        <p className="[overflow-wrap:anywhere]">The question was “{brief.keyword}”, in {countryName(brief.locale.country)}. {when(brief, found)}</p>
         <dl className="ev-rows">
           {engines.map((e) => <div key={e.engine}><dt>{e.engine}</dt><dd>{asking(e)}</dd></div>)}
         </dl>
@@ -59,13 +64,13 @@ function Words({ quote }: { quote: Quote }) {
   )
 }
 
-/** The answers behind a point. One that groups several facts gives each fact its own answers. */
-export function PointAnswers({ id, facts }: { id: string; facts: SaidFact[] }) {
+/** The answers behind a point, under each fact it groups. A fact is named unless it is the only one and the `lead` already on show. */
+export function PointAnswers({ id, lead, facts }: { id: string; lead: string; facts: SaidFact[] }) {
   return (
     <div id={id}>
       {facts.map(({ fact, said }) => (
         <div key={fact} className="mt-2">
-          {facts.length > 1 && <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{fact}</p>}
+          {(facts.length > 1 || fact !== lead) && <p className="text-[13px] font-medium [overflow-wrap:anywhere]">{fact}</p>}
           <Answers fact={fact} said={said} />
         </div>
       ))}

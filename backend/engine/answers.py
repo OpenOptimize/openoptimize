@@ -664,8 +664,16 @@ def _as_shown(maths: re.Match[str]) -> str:
     return text.replace("{,}", ",").replace("\\,", " ").replace("\\ ", " ")
 
 
-def _answer_only(text: str) -> str:
-    """A website's answer less the sources and forms its page puts in it."""
+# A link and its address, wherever the text puts it.
+_LINKED = re.compile(r"\[([^\[\]]*)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)")
+
+
+def _answer_only(text: str, cited: dict[str, dict] | None = None) -> str:
+    """A website's answer less the sources and forms its page puts in it.
+
+    A source taken out is still one the answer cites, and DataForSEO's own list
+    does not always have it, so its page is added to `cited`."""
+    cited = {} if cited is None else cited
     kept = []
     # The longest lines are not prose, and are slow to search.
     lines = [line for line in text.splitlines() if len(line) <= MAX_LINE]
@@ -673,8 +681,18 @@ def _answer_only(text: str) -> str:
         sources = _SOURCES_LINE.match(line)
         # "Sources: [One](...) and [Two](...)", but not "Source: rust starts under paint".
         if sources and not re.search(r"\w", re.sub(r"\band\b|\+\d+", "", _LINK.sub("", sources.group(1)))):
-            continue
-        kept.append(_POWER.sub(_power, _MATHS.sub(_as_shown, _without_sources(line))))
+            left = None
+        else:
+            left = _without_sources(line)
+        for name, url in _LINKED.findall(line):
+            # The part after "#" only says where on the page.
+            known = {u.partition("#")[0] for u in cited}
+            if url not in (left or "") and url.partition("#")[0] not in known:
+                # A link that only names its site has no title to give.
+                title = "" if _SITE_LINK.fullmatch(f"[{name}]({url})") else _plain(name)
+                _citations([{"title": title, "url": _ESCAPED.sub(r"\1", url)}], cited)
+        if left is not None:
+            kept.append(_POWER.sub(_power, _MATHS.sub(_as_shown, left)))
     return "\n".join(kept).strip()
 
 
@@ -691,12 +709,12 @@ def _website_sample(sample_id: str, engine: Engine, task: dict) -> dict | None:
         for item in result.get("items") or []
         if isinstance(item, dict) and item.get("type") in _WEBSITE_PARTS
     ]
-    # One part that cannot be read does not lose the rest of a paid answer.
-    text = _answer_only("\n\n".join(p.strip() for p in parts if isinstance(p, str) and p.strip()))
-    if not text:
-        return None
     cited: dict[str, dict] = {}
     _citations(result.get("sources"), cited)
+    # One part that cannot be read does not lose the rest of a paid answer.
+    text = _answer_only("\n\n".join(p.strip() for p in parts if isinstance(p, str) and p.strip()), cited)
+    if not text:
+        return None
     return {
         "id": sample_id,
         "source": engine.id,
