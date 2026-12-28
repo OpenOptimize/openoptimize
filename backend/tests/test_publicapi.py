@@ -299,7 +299,10 @@ def test_events_follow_how_the_build_ended(two):
     assert webhooks.event_for(brief) == "brief.failed"
     brief.status, brief.error = Brief.Status.FAILED, "x"
     assert webhooks.event_for(brief) == "brief.failed"
+    # Choosing again because the build or an extra search failed is a failure too.
     brief.status = Brief.Status.CHOOSING
+    assert webhooks.event_for(brief) == "brief.failed"
+    brief.error = ""
     assert webhooks.event_for(brief) == "brief.choosing"
     brief.status = Brief.Status.BUILDING
     assert webhooks.event_for(brief) is None
