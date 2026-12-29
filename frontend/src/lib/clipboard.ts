@@ -16,11 +16,21 @@ export async function copyRich(html: string, text: string): Promise<boolean> {
   }
 }
 
-/** The clipboard API needs HTTPS or localhost. A self-hosted install on plain HTTP still gets a copy this way. */
-function copyByEvent(types: Record<string, string>): boolean {
+/** Put text on the clipboard as it is, with no rich twin: Markdown must paste as Markdown. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return copyByEvent({ 'text/plain': text })
+  }
+}
+
+// The clipboard API needs HTTPS or localhost. A self-hosted install on plain HTTP still gets a copy this way.
+function copyByEvent(kinds: Record<string, string>): boolean {
   let done = false
   const fill = (e: ClipboardEvent) => {
-    for (const [type, value] of Object.entries(types)) e.clipboardData?.setData(type, value)
+    for (const [kind, data] of Object.entries(kinds)) e.clipboardData?.setData(kind, data)
     e.preventDefault()
     done = true
   }
@@ -31,14 +41,4 @@ function copyByEvent(types: Record<string, string>): boolean {
     document.removeEventListener('copy', fill)
   }
   return done
-}
-
-/** Put plain text on the clipboard, over plain HTTP too. */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return copyByEvent({ 'text/plain': text })
-  }
 }

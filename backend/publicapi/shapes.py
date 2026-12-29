@@ -6,6 +6,7 @@ from briefs import facts, groups
 from briefs import properties as page_properties
 from briefs.done import done_out
 from briefs.models import Brief
+from engine.targets import targets_out
 from publishing import times
 from publishing.models import Publication, PublishAttempt, default_settings
 from publishing.send import FILING, SCHEDULED, Why, becomes, needs_leave, stands
@@ -74,6 +75,7 @@ def full(brief: Brief, host: str = "") -> dict:
         "terms": [_term(t) for t in data.get("terms", [])],
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),
+        "targets": targets_out(brief.data),
         # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
         "facts": facts.facts_out(
             brief.data,

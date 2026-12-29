@@ -182,11 +182,11 @@ def test_the_approval_screen_connects_once(owner, wp, site, settings):
 
     done = approve(owner, found["state"])
 
-    assert (done.status_code, done["Location"]) == (302, "/settings/publishing?connected=1")
+    assert (done.status_code, done["Location"]) == (302, "/settings/integrations?connected=1")
     assert done["Cache-Control"] == "no-store" and done["Referrer-Policy"] == "no-referrer"
     assert PublishConnection.objects.get().password == BARE
     # The same address again, as from the browser's history.
-    assert approve(owner, found["state"])["Location"] == "/settings/publishing?problem=expired"
+    assert approve(owner, found["state"])["Location"] == "/settings/integrations?problem=expired"
     assert PublishConnection.objects.count() == 1
 
 
@@ -747,7 +747,7 @@ def test_other_roles_reach_none_of_it(owner, wp, site, workspace, role):
         assert answer.status_code == 403, answer.content
 
     # The address with the password in it is always moved on from.
-    assert approve(them, state)["Location"].startswith("/settings/publishing?problem=")
+    assert approve(them, state)["Location"].startswith("/settings/integrations?problem=")
     assert PublishConnection.objects.values().get() == before and len(wp.seen) == calls
 
 
@@ -757,14 +757,14 @@ def test_coming_back_signed_out_or_with_a_lower_role_leaves_no_password_in_the_a
     state = begin(owner, site).json()["state"]
     calls = len(wp.seen)
     back = approve(Client(), state)
-    assert (back.status_code, back["Location"]) == (302, "/settings/publishing?problem=signed_out")
+    assert (back.status_code, back["Location"]) == (302, "/settings/integrations?problem=signed_out")
 
     membership = Membership.objects.get()
     membership.role = "member"
     membership.save()
     WorkspaceAccess.objects.create(workspace=site.workspace, membership=membership, role="member")
     back = approve(owner, state)
-    assert (back.status_code, back["Location"]) == (302, "/settings/publishing?problem=workspace")
+    assert (back.status_code, back["Location"]) == (302, "/settings/integrations?problem=workspace")
     assert len(wp.seen) == calls and not PublishConnection.objects.exists()
 
 

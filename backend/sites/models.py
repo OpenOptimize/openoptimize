@@ -9,11 +9,15 @@ can see the workspace sees all of its sites.
 
 from __future__ import annotations
 
+import uuid
+
 from django.db import models
 from django.db.models.functions import Lower
 
 from briefs.models import WorkspaceOwned
 
+# As long as a brief's.
+KEYWORD_MAX = 120
 SITE_NAME_MAX = 120
 HOST_MAX = 253
 PATH_MAX = 500
@@ -71,6 +75,8 @@ class Site(WorkspaceOwned):
     # the owner set one. Stripped before a title becomes an anchor phrase.
     title_suffix = models.CharField(max_length=200, blank=True, default="")
     title_suffix_set = models.BooleanField(default=False)
+    # Those of `limits.Limits` someone changed (docs/decisions/0114).
+    limits = models.JSONField(default=dict, blank=True)
     # When the last request to the site went, or a paid read's answer came, in seconds on the
     # database's clock: every worker thread reading the site keeps one pace (issue #303).
     sent_at = models.FloatField(null=True, blank=True)
@@ -243,6 +249,96 @@ class SitePage(WorkspaceOwned):
         ]
 
 
+class PageKeyword(WorkspaceOwned):
+    """The target keyword a person chose for a page (docs/decisions/0111). For the page in one
+    site: two sites that overlap can write for different countries. Kept when the page drops
+    out of the site's sitemaps, as it may only be for a day. No row, no choice: what is
+    suggested instead is worked out when asked for."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    keyword = models.CharField(max_length=KEYWORD_MAX)
+    chosen = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_pagekeyword_unique"),
+        ]
+
+
+class DismissedPage(WorkspaceOwned):
+    """A page someone took off the site's Opportunities, until it is brought back. It stays in
+    the list of pages (docs/decisions/0114)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    dismissed = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_dismissedpage_unique"),
+        ]
+
+
+class DismissedIdea(WorkspaceOwned):
+    """A search someone took off the site's Content ideas, until it is brought back
+    (docs/decisions/0115)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    # As `keywords.spelled` gives it.
+    keyword = models.CharField(max_length=120)
+    dismissed = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "keyword"], name="sites_dismissedidea_unique"),
+        ]
+
+
+class KeywordBrief(WorkspaceOwned):
+    """What the builder made for a keyword so pages could be scored against it, kept out of
+    Briefs (docs/decisions/0112). One for each keyword and market, shared by every page scored
+    for it. A brief made for the keyword later starts from this, as it is already paid for."""
+
+    # As `googledata.keywords.spelled` gives it.
+    keyword = models.CharField(max_length=KEYWORD_MAX)
+    country = models.CharField(max_length=2)
+    language = models.CharField(max_length=8)
+    # Always for desktop, as a new brief is.
+    data = models.JSONField()
+    builder = models.CharField(max_length=16)
+    built = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "keyword", "country", "language"], name="sites_keywordbrief_unique"
+            ),
+        ]
+
+
+class PageScore(WorkspaceOwned):
+    """The content score of a live page in one site, as last measured (docs/decisions/0112).
+    A page that could not be scored keeps the score it had, and says why."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    # What it was scored for. Its target keyword may have changed since.
+    keyword = models.CharField(max_length=KEYWORD_MAX, blank=True, default="")
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    words = models.PositiveIntegerField(default=0)
+    scorer = models.CharField(max_length=16, blank=True, default="")
+    measured = models.DateTimeField(null=True, blank=True)
+    # The last try, and what stopped it.
+    tried = models.DateTimeField()
+    error = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_pagescore_unique"),
+        ]
+
+
 class PageLink(WorkspaceOwned):
     """A link on a page, as last read: where it goes, its anchor text, and whether it stays
     inside the site. Replaced whole each time the page is read."""
@@ -257,3 +353,22 @@ class PageLink(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "key"], name="sites_pagelink_key")]
+
+
+class SiteIcon(models.Model):
+    """The icon of one website, or that it has none. Looked up once for the whole install.
+
+    Rows belong to no workspace: an icon is public and the same for everyone. Nothing here says who
+    asked, and an icon is only named to someone whose own brief or site lists the website. See
+    docs/decisions/0098.
+    """
+
+    host = models.CharField(max_length=HOST_MAX, primary_key=True)
+    # Its address. New whenever the picture changes, as browsers keep one for a year.
+    key = models.UUIDField(default=uuid.uuid4, unique=True)
+    found = models.BooleanField(default=False)
+    # A PNG we drew ourselves, never the bytes that came from outside.
+    data = models.BinaryField(null=True)
+    # When a lookup was last sent to the worker, and when one last gave an answer.
+    asked = models.DateTimeField()
+    answered = models.DateTimeField(null=True)

@@ -19,7 +19,7 @@ const said = (e: unknown) => (e instanceof ApiError ? e.message : 'Something wen
 // In the middle of a sentence.
 const ago = (iso: string) => { const text = agoFrom(iso); return text === 'Just now' ? 'just now' : text }
 
-const NEEDS_RECONNECTING = 'This site needs reconnecting before anything can be sent to it. An owner or admin can do that in Settings → Publishing.'
+const NEEDS_RECONNECTING = 'This site needs reconnecting before anything can be sent to it. An owner or admin can do that in Settings → Integrations.'
 
 /** Categories or tags, picked from the site's own list. A new one is made in WordPress straight away. */
 function Terms({ to, kind, value, canAdd, onChange, adding, onAdd }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void; adding: boolean; onAdd: (name: string) => void }) {
@@ -233,7 +233,7 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
     return (
       <section aria-labelledby={`${ids}-heading`} className="grid gap-1.5 border-t pt-4" data-testid="wordpress-section">
         {heading}
-        <p className="text-[13px] text-muted-foreground">Connect a WordPress site in <Link to="/settings/publishing" className="font-medium text-foreground underline underline-offset-2">Settings → Publishing</Link>.</p>
+        <p className="text-[13px] text-muted-foreground">Connect a WordPress site in <Link to="/settings/integrations" className="font-medium text-foreground underline underline-offset-2">Settings → Integrations</Link>.</p>
         {past}
         {dialog}
       </section>

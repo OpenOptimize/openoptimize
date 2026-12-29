@@ -1507,6 +1507,16 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
         ),
     )
     assert ticked.status_code == 200, ticked.content
+    # Own targets, in the app and through the public API.
+    own = {"words": 900, "images": {"min": 0, "max": 4}}
+    assert send(owner, "patch", f"/api/briefs/{brief_id}/targets", own).status_code == 200
+    put_back = Client().patch(
+        f"/api/v1/briefs/{brief_id}/targets",
+        {"words": None, "images": None},
+        content_type="application/json",
+        headers=bearer,
+    )
+    assert put_back.status_code == 200, put_back.content
     # Marked done and undone in the app, through a link, and through the public API.
     assert send(owner, "put", f"/api/briefs/{brief_id}/done", {"done": True}).status_code == 200
     assert send(owner, "put", f"/api/briefs/{brief_id}/done", {"done": False}).status_code == 200

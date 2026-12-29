@@ -85,6 +85,23 @@ describe('the tools', () => {
     expect(r.structuredContent).toMatchObject({ status: 'ready', terms: [{ term: 'slicker brush', min: 2, max: 5 }, { term: 'shampoo' }] })
   })
 
+  it('get_brief says which targets someone set, beside what they replaced', async () => {
+    const targets = {
+      words: { goal: 900, original: { min: 1200, max: 1800 } },
+      subheadings: { min: 1, max: 3, original: { min: 5, max: null } },
+      paragraphs: null,
+      images: { min: 2, max: 2, original: null },
+    }
+    const { call } = await connect([{ body: { ...brief, targets } }, { body: brief }])
+    const r = await call('get_brief', { id: 'b1' })
+    expect(text(r)).toContain('Set for this brief: word goal 900 (ranking pages: 1200–1800). A guide, never scored.')
+    expect(text(r)).toContain('Set for this brief: 1–3 subheadings (ranking pages: 5 or more)')
+    expect(text(r)).toContain('Set for this brief: 2 images (the ranking pages gave no range)')
+    expect(text(r)).not.toContain('paragraphs')
+    expect(r.structuredContent).toMatchObject({ targets })
+    expect(text(await call('get_brief', { id: 'b1' }))).not.toContain('Set for this brief')
+  })
+
   it('get_brief lists the facts AI answers repeat with the writer\'s ticks, never as a score', async () => {
     const { call } = await connect([{ body: brief }, { body: { ...brief, facts: [] } }])
     const r = await call('get_brief', { id: 'b1' })
