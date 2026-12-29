@@ -9,8 +9,9 @@ out of it (docs/decisions/0088).
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -44,7 +45,17 @@ from .models import (
     SourcePageDay,
     SourceQueryDay,
 )
-from .properties import GOOGLE_ZONE, STALE, covers, domain_of, in_use, narrowness, of_site
+from .properties import (
+    GOOGLE_ZONE,
+    STALE,
+    covers,
+    domain_of,
+    first_day,
+    google_today,
+    in_use,
+    narrowness,
+    of_site,
+)
 
 
 def _within(scope: SiteScope, at: str) -> Q:
@@ -452,6 +463,96 @@ def absent(
     return found
 
 
+def never_asked(
+    workspace,
+    site_id,
+    properties: list[Property],
+    source: Source,
+    days: dict[UUID, set[date]],
+    periods: list[Period],
+) -> set[date]:
+    """The days in those periods that none of the properties has figures for, and that Google was
+    never asked about: from before the first import reached, since the last one, or between two that
+    didn't meet. They are unknown, where any other day not listed was a quiet one. Days so new that
+    Google may not have finished them are neither (docs/decisions/0117)."""
+    held = set().union(*days.values())
+    settled = google_today() - timedelta(days=SETTLED)
+    wanted = {
+        first + timedelta(days=n)
+        for first, last in periods
+        for n in range((min(last, settled) - first).days + 1)
+    } - held
+    if not wanted:
+        return set()
+    gaps = SearchGap.objects.in_workspace(workspace).filter(property__in=properties, source=source, kind="")
+    refused = set(gaps.values_list("property_id", flat=True))
+    asked: dict[UUID, set[date]] = {}
+    for prop in properties:
+        own = days[prop.id]
+        first, last = (min(own), max(own)) if own else (date.max, date.min)
+        known = wanted - _skipped(workspace, prop, wanted)
+        asked[prop.id] = {day for day in known if first < day < last}
+        if prop.id not in refused:
+            since = kinds.SOURCES[source].since
+            asked[prop.id] |= {day for day in known if day >= since and _looked(prop, day) is not None}
+    scopes = [
+        s
+        for s in SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)
+        if s.kind == SiteScope.Kind.INCLUDE
+    ]
+    found = set()
+    # The same few properties were asked about most of the days, so each such few is judged once.
+    judged: dict[frozenset[UUID], bool] = {}
+    for day in wanted:
+        by = frozenset(p.id for p in properties if day in asked[p.id])
+        if by not in judged:
+            others = [p for p in properties if p.id in by]
+            judged[by] = all(p.id in by or _made_up(p, others, scopes) for p in properties)
+        if not judged[by]:
+            found.add(day)
+    return found
+
+
+def _skipped(workspace, prop: Property, days: set[date]) -> set[date]:
+    """Those of the days that no import of the property is known to have reached, though an earlier one
+    had begun by then. An import someone starts can go back a month only, and so leave a gap after a
+    long stop. Each asks about every source, so what it listed of any tells how far it went."""
+    parts = SearchPart.objects.in_workspace(workspace).filter(property=prop, kind=Kind.TOTAL)
+    listed = list(parts.values_list("day", "imported"))
+    # Days from before totals were kept. Others can have been read again since.
+    older = SearchDay.objects.in_workspace(workspace).filter(property=prop)
+    listed += older.exclude(day__in={day for day, _when in listed}).values_list("day", "imported")
+    # By the day of each import, the first and the last day it is known to have asked for.
+    spans: dict[date, tuple[date, date]] = {}
+    oldest = date.max
+    for day, when in listed:
+        at = when.astimezone(GOOGLE_ZONE).date()
+        first, last = spans.get(at) or _month_to(at)
+        spans[at] = min(first, day), max(last, day)
+        oldest = min(oldest, day)
+    # The last one too, which may have found nothing new, with those it carried on from.
+    if prop.imported_at is not None:
+        at = prop.imported_at.astimezone(GOOGLE_ZONE).date()
+        first, last = spans.get(at) or _month_to(at)
+        spans[at] = min(first, prop.unbroken_since or first), last
+    joined: list[tuple[date, date]] = []
+    for first, last in sorted(spans.values()):
+        if joined and first <= joined[-1][1] + timedelta(days=1):
+            first, last = joined[-1][0], max(joined.pop()[1], last)
+        joined.append((first, last))
+    # Before the oldest listed there is only `looked_since` to go by.
+    return {
+        day
+        for day in days
+        if day > oldest and not ((n := bisect_right(joined, (day, date.max))) and day <= joined[n - 1][1])
+    }
+
+
+def _month_to(at: date) -> tuple[date, date]:
+    """The days an import asks for at least: a month back, up to the last that was final by then."""
+    return first_day(at, 1), at - timedelta(days=SETTLED)
+
+
 def _looked(prop: Property, day: date) -> bool | None:
     """Whether an import has asked Google for the day once it was final. False when it may have,
     and None when it hasn't."""
@@ -464,6 +565,8 @@ def _looked(prop: Property, day: date) -> bool | None:
 
 def _made_up(prop: Property, others: list[Property], scopes: list[SiteScope]) -> bool:
     """Whether the others have every page the property could have for the site."""
+    if not others:
+        return False
 
     def has(other: Property, scope: SiteScope) -> bool:
         domain = domain_of(other.site_url)
@@ -479,6 +582,18 @@ def _made_up(prop: Property, others: list[Property], scopes: list[SiteScope]) ->
     if any(_overlap(prop.site_url, o.site_url) for o in others):
         return True
     return all(any(has(o, s) for o in others) for s in scopes if covers(prop.site_url, [s]))
+
+
+def refused(workspace, properties: list[Property], source: Source) -> set[Kind]:
+    """The kinds of a source's figures Google wouldn't give when asked, and never has. They are not
+    missing: there are none to come."""
+    own = {"property__in": properties, "source": source}
+    gaps = SearchGap.objects.in_workspace(workspace).filter(**own, why=SearchGap.Why.REFUSED).exclude(kind="")
+    said = {Kind(kind) for kind in gaps.values_list("kind", flat=True)}
+    if not said:
+        return said
+    parts = SearchPart.objects.in_workspace(workspace).filter(**own, kind__in=said)
+    return said - {Kind(kind) for kind in parts.values_list("kind", flat=True).distinct()}
 
 
 def unknown(workspace, properties: list[Property], source: Source, kind: Kind, held: set[date]) -> set[date]:
