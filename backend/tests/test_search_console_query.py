@@ -705,6 +705,7 @@ def test_a_gap_two_imports_left_between_them_is_unknown(ask, owner, fake):  # no
     # One import listed both, so the days between were quiet.
     assert not ask(site, start=str(old), end=str(D1))["partial"]
     # Two did, and the later one is only known to have gone back a month.
+    Property.objects.update(unbroken_since=None)
     first = noon(old + timedelta(days=3))
     SearchPart.objects.filter(kind="total", day=old).update(imported=first)
     said = ask(site, start=str(old), end=str(D1), dimensions=["page"])
@@ -730,6 +731,8 @@ def test_a_gap_is_unknown_for_a_source_with_figures_on_one_side_of_it_only(ask, 
     site = site_for(owner)
     use(owner, site, WWW)
     fetch(owner, site, months=4)
+    # The import under test is one an earlier version made: all it left is when each day came in.
+    Property.objects.update(unbroken_since=None)
     gap = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
     sources = ("web", "image", "video")
     assert not any(ask(site, source=source, **gap)["partial"] for source in sources)
@@ -741,11 +744,34 @@ def test_a_gap_is_unknown_for_a_source_with_figures_on_one_side_of_it_only(ask, 
     SearchPart.objects.filter(day=D1).delete()
     SearchDay.objects.filter(day=D1).delete()
     assert ask(site, **gap)["partial"]
-    # An automatic one goes back as far as anyone has asked, once it is done.
-    Property.objects.update(by_itself=True)
-    assert not ask(site, **gap)["partial"]
-    Property.objects.update(status="failed")
+    # Nor is it known of days held from before totals were kept.
+    SearchPart.objects.all().delete()
+    SearchDay.objects.filter(day=old).update(imported=noon(old + timedelta(days=3)))
     assert ask(site, **gap)["partial"]
+
+
+def test_imports_that_meet_have_looked_at_every_day_between(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=80)
+    fake.add(WWW, {old: FIRST, D1: SECOND})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=4)
+    since = Property.objects.get().unbroken_since
+    assert since == Property.objects.get().looked_since
+    quiet_days = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
+    # As if each day had come in on its own, so that only the imports themselves can say.
+    SearchPart.objects.filter(kind="total", day=old).update(imported=noon(old + timedelta(days=3)))
+    # A shorter one carries on from it, and so does one under way.
+    fetch(owner, site)
+    assert Property.objects.get().unbroken_since == since
+    Property.objects.update(status="importing", by_itself=True)
+    assert not ask(site, **quiet_days)["partial"]
+    # After a long stop it doesn't.
+    Property.objects.update(status="done", imported_at=noon(old + timedelta(days=3)))
+    fetch(owner, site)
+    assert Property.objects.get().unbroken_since > old + timedelta(days=20)
+    assert ask(site, **quiet_days)["partial"]
 
 
 def test_a_property_outside_the_sites_own_address_says_what_was_never_asked(ask, owner, fake):  # noqa: F811
@@ -839,6 +865,14 @@ def test_no_answer_doesnt_take_a_refusal_back(ask, owner, fake):  # noqa: F811
     next_look()
     assert any(b["type"] == "webMultimodal" and "query" in b["dimensions"] for _s, b in fake.asked)
     ask(site, 400, **asked)
+    # Once Google has given it, it is only the last answer that counts.
+    gap = SearchGap.objects.get(kind="query")
+    own = {"workspace": gap.workspace, "property": gap.property, "source": "multimodal", "kind": "query"}
+    part = SearchPart.objects.create(**own, day=D2, imported=noon(D2), capped=False)
+    SearchGap.objects.update(until=None)
+    next_look()
+    assert SearchGap.objects.get(kind="query").why == "no-answer"
+    part.delete()
     # Another account may not be refused it.
     SearchGap.objects.update(until=None, grant="another")
     next_look()

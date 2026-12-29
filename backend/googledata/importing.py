@@ -55,6 +55,7 @@ from .models import (
 from .properties import (
     BUSY,
     CHECK_JOB,
+    GOOGLE_ZONE,
     IMPORT_JOB,
     JOIN_JOB,
     MONTHS_MAX,
@@ -398,10 +399,21 @@ def _import(job: Job) -> None:
     _web(share, listed)
     _rest(share, listed)
     # Held as for a write: one connected anew by now may give what the last account was refused.
-    with _holding(job):
+    with _holding(job) as found:
         looked = Least("looked_since", Value(share.since))
+        # Where the one before had looked at every day up to this one's first, they are one stretch.
+        unbroken, before = share.since, found.imported_at
+        if before is not None and found.unbroken_since is not None:
+            until = before.astimezone(GOOGLE_ZONE).date() - timedelta(days=SETTLED)
+            if share.since <= until + timedelta(days=1):
+                unbroken = min(unbroken, found.unbroken_since)
         _mine(job).update(
-            status=Status.DONE, run=None, error="", imported_at=timezone.now(), looked_since=looked
+            status=Status.DONE,
+            run=None,
+            error="",
+            imported_at=timezone.now(),
+            looked_since=looked,
+            unbroken_since=unbroken,
         )
         # Last, and as a job of its own, so it can neither fail nor hold up what is final.
         provisional.queue(job.workspace, found.id)
@@ -786,13 +798,13 @@ def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None =
         said = gap.why
         if gap.asked < _connection(found).connected or gap.grant != grant:
             gap.times, gap.until, said = 0, None, ""
-        # No answer this time doesn't take back that Google refuses it.
-        gap.why = said if kind and said == SearchGap.Why.REFUSED else why
+        given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
+        given = given.filter(kind=kind) if kind else given
+        # No answer this time doesn't take back that Google refuses what it never gave.
+        gap.why = said if kind and said == SearchGap.Why.REFUSED and not given.exists() else why
         gap.times, gap.asked = gap.times + 1, asked or timezone.now()
         gap.grant = grant
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
-            given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
-            given = given.filter(kind=kind) if kind else given
             # A month is longer than Google keeps hours, so those are never left for one.
             brief = why == SearchGap.Why.NO_ANSWER or kind in kinds.HOURS or given.exists()
             gap.until = timezone.now() + (GAP_SHORT if brief else GAP_LONG)

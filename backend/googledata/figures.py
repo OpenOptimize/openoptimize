@@ -47,7 +47,6 @@ from .models import (
 )
 from .properties import (
     GOOGLE_ZONE,
-    MONTHS_MAX,
     STALE,
     covers,
     domain_of,
@@ -519,21 +518,23 @@ def _skipped(workspace, prop: Property, days: set[date]) -> set[date]:
     had begun by then. An import someone starts can go back a month only, and so leave a gap after a
     long stop. Each asks about every source, so what it listed of any tells how far it went."""
     parts = SearchPart.objects.in_workspace(workspace).filter(property=prop, kind=Kind.TOTAL)
+    listed = list(parts.values_list("day", "imported"))
+    # Days from before totals were kept. Others can have been read again since.
+    older = SearchDay.objects.in_workspace(workspace).filter(property=prop)
+    listed += older.exclude(day__in={day for day, _when in listed}).values_list("day", "imported")
     # By the day of each import, the first and the last day it is known to have asked for.
     spans: dict[date, tuple[date, date]] = {}
     oldest = date.max
-    for day, when in parts.values_list("day", "imported"):
+    for day, when in listed:
         at = when.astimezone(GOOGLE_ZONE).date()
         first, last = spans.get(at) or _month_to(at)
         spans[at] = min(first, day), max(last, day)
         oldest = min(oldest, day)
-    # The last one too, which may have found nothing new. An automatic one goes back as far as anyone has.
+    # The last one too, which may have found nothing new, with those it carried on from.
     if prop.imported_at is not None:
         at = prop.imported_at.astimezone(GOOGLE_ZONE).date()
         first, last = spans.get(at) or _month_to(at)
-        if prop.by_itself and prop.status == Property.Status.DONE and prop.looked_since is not None:
-            first = min(first, max(prop.looked_since, first_day(at, MONTHS_MAX)))
-        spans[at] = first, last
+        spans[at] = min(first, prop.unbroken_since or first), last
     joined: list[tuple[date, date]] = []
     for first, last in sorted(spans.values()):
         if joined and first <= joined[-1][1] + timedelta(days=1):
