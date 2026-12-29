@@ -15,7 +15,7 @@ and import their figures.
 You need to be an owner or admin. If the screen says the install has no Google
 keys, someone has to [add them](#add-google-keys-to-your-install) first.
 
-1. Open **Settings → Sites** and find **Google Search Console**.
+1. Open **Settings → Integrations** and find **Google Search Console**.
 2. Press **Connect Google** and choose who can use it: every workspace in the
    organisation, or this workspace only. Use the second for a client who shares
    their own Google account.
@@ -29,7 +29,13 @@ install uses, not about your data. If you or your team made them, choose
 Google doesn't tell OpenOptimize which account you chose, so the screen shows
 who connected and when.
 
+Under it is every property the account can read, with the sites that use each
+one. **Create site** beside a property nobody uses opens the form for a new site,
+filled in from the property.
+
 ## Import figures for a site
+
+A site [added from a property](sites.md#add-a-site) is importing already. For any other:
 
 1. In **Settings → Sites**, press **Search Console** on the site's row, then
    **Choose properties**.
@@ -221,7 +227,7 @@ Google. Disconnect first if you want the access ended there as well.
 This is done once, by whoever runs the install. It's free. Google moves these
 screens around now and then, so a name may differ slightly.
 
-1. Open the app at the address people use, go to **Settings → Sites** and copy
+1. Open the app at the address people use, go to **Settings → Integrations** and copy
    the **redirect address**. It looks like
    `https://briefs.example.com/api/google/callback`. Google needs `https`,
    except for `localhost`, and refuses a bare IP address.

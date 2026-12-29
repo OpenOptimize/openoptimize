@@ -27,11 +27,11 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
 
   await section.getByRole('button', { name: 'Add site' }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Add site' })).toBeDisabled()
+  await dialog.getByLabel('Website').fill('example.com/au/')
+  await expect(dialog.getByLabel('Name')).toHaveValue('Example')
   await dialog.getByLabel('Name').fill('Example AU')
-  await dialog.getByLabel('Home page').fill('https://example.com/au/')
-  await expect(dialog.getByRole('checkbox', { name: 'Default site for new briefs' })).toBeChecked()
-  await expect(dialog.getByText('One address per line, read by Find pages.')).toBeVisible()
-  await expect(dialog.getByText('later release')).toHaveCount(0)
+  await dialog.getByLabel('Main country').selectOption('AU')
   await dialog.getByRole('button', { name: 'Add site' }).click()
 
   await expect(dialog).toHaveCount(0)
@@ -39,14 +39,12 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   await expect(section.getByText('Default', { exact: true })).toBeVisible()
   await expect(section.getByTitle('example.com/au/')).toBeVisible()
   expect(api.sites[0].markets).toEqual([{ country: 'AU', language: 'en', is_primary: true }])
-  // The first site is the default whatever is sent, so it never sends true: if another
-  // admin's first site landed meanwhile, true would take the default from theirs unasked.
-  expect(api.siteCreates.map((b) => b.is_default)).toEqual([false])
+  expect(api.siteCreates).toEqual([{ sites: [{ name: 'Example AU', home: 'example.com/au/', country: 'AU' }], property: null }])
 
   await section.getByRole('button', { name: 'Delete Example AU' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete site' }).click()
   await expect(section.getByText('No sites yet.')).toBeVisible()
-  expect(api.writes).toEqual(['POST /sites', 'DELETE /sites/s1'])
+  expect(api.writes).toEqual(['POST /new-sites', 'DELETE /sites/s1'])
 })
 
 test('members and viewers have no Sites section, and its address sends them to their briefs', async ({ page, api }) => {

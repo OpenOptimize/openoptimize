@@ -44,7 +44,7 @@ from .requests import Refused, Unreachable
 
 router = Router(auth=django_auth)
 
-SETTINGS_PAGE = "/settings/publishing"
+SETTINGS_PAGE = "/settings/integrations"
 UNKNOWN = "Something went wrong. Connect the site again."
 
 

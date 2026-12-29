@@ -9,6 +9,8 @@ import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
 import { HowScoresWork } from './screens/HowScoresWork'
+import { AllSites } from './screens/AllSites'
+import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
 import { AcceptInvite, ResetPassword } from './screens/Join'
@@ -43,6 +45,9 @@ const router = createBrowserRouter([
       { path: 'my-briefs', element: <MyBriefs /> },
       { path: 'links', element: <SharedLinks /> },
       { path: 'how-scores-work', element: <HowScoresWork /> },
+      { path: 'sites', element: <AllSites /> },
+      { path: 'sites/:id/pages', element: <SitePages /> },
+      { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },
       { path: 'people', element: <Moved to="/settings/people" /> },

@@ -1132,3 +1132,117 @@ def test_searches_of_the_whole_property_are_kept_beside_those_by_page(owner, fak
     assert dict(split.values_list("device", "impressions")) == {"mobile": 80, "desktop": 10}
     asked = [b for _s, b in fake.asked if b["dimensions"] in (["query", "country"], ["query", "device"])]
     assert len(asked) == 2 and all(b["aggregationType"] == "byProperty" for b in asked)
+
+
+# --- days with nothing in them (docs/decisions/0117) ------------------------------------------
+
+
+def quiet_days(fake, days, type_="image") -> None:  # noqa: F811
+    """Have Google list these days of a source with nothing in them, as it does."""
+    zero = [{"keys": [str(d)], "clicks": 0, "impressions": 0, "position": 0} for d in sorted(days)]
+    row = {"keys": [str(D1)], "clicks": 1, "impressions": 2, "position": 1}
+
+    def answer(body: dict) -> httpx.Response | None:
+        if (body["type"], body["dimensions"], body.get("scope")) != (type_, ["date"], None):
+            return None
+        within = [r for r in (*zero, row) if body["startDate"] <= r["keys"][0] <= body["endDate"]]
+        return httpx.Response(200, json={"rows": within})
+
+    fake.more[(WWW, type_, False)] = {**dict.fromkeys(days, []), D1: [ROW]}
+    fake.on_query = answer
+
+
+def kept_parts() -> set[tuple]:
+    return set(SearchPart.objects.values_list("source", "kind", "day", "capped", "short"))
+
+
+def image_asked(fake) -> dict[date, int]:  # noqa: F811
+    """How many splits of images were asked for, by day, hours aside."""
+    found: dict[date, int] = {}
+    for _site, body in fake.asked:
+        if body["type"] == "image" and body["dimensions"] != ["date"] and "hour" not in body["dimensions"]:
+            day = date.fromisoformat(body["startDate"])
+            found[day] = found.get(day, 0) + 1
+    return found
+
+
+def test_a_day_with_nothing_in_it_is_held_without_asking(owner, fake, site, monkeypatch):  # noqa: F811
+    empty = [D1 - timedelta(days=n) for n in (12, 11, 10)]
+    quiet_days(fake, empty)
+    row = fetch(owner, site)["properties"][0]
+    asked = image_asked(fake)
+    # The first is asked for, to hear that Google gives each kind, and then only a day with figures.
+    assert set(asked) == {empty[0], D1}
+    held = kept_parts()
+    assert row["status"] == "done"
+    # Nothing is left to ask for, now or later.
+    fake.asked.clear()
+    fetch(owner, site)
+    assert not image_asked(fake) and kept_parts() == held
+    # Asking for all of it, as before, comes to the same.
+    figures_held = {m: m.objects.filter(source="image").count() for m in SOURCE_FIGURES}
+    SearchPart.objects.filter(source="image").exclude(kind="total").delete()
+    for model in SOURCE_FIGURES:
+        if model is not PropertyTotal:
+            model.objects.filter(source="image").delete()
+    monkeypatch.setattr(importing, "_empty", lambda *a: set())
+    fetch(owner, site)
+    assert set(image_asked(fake)) == {*empty, D1} and kept_parts() == held
+    assert {m: m.objects.filter(source="image").count() for m in SOURCE_FIGURES} == figures_held
+
+
+def test_a_day_is_asked_for_when_nothing_in_it_is_not_certain(owner, fake, site):  # noqa: F811
+    today = properties.google_today()
+    edge = properties.first_day(today, properties.MONTHS_MAX) + timedelta(days=1)
+    first, second, third = (D1 - timedelta(days=n) for n in (12, 11, 10))
+    new = today - timedelta(days=figures.SETTLED - 1)
+    quiet_days(fake, [edge, first, second, third, new])
+    fetch(owner, site, months=16)
+    # At the edge of what Google keeps, and while the day is new. `first` only for branded searches, which
+    # Google hadn't begun to tell apart at the edge.
+    asked = image_asked(fake)
+    assert set(asked) == {edge, first, D1, new} and asked[first] == len(kinds.BRAND)
+    # And when an earlier import was told of figures.
+    PropertyTotal.objects.filter(source="image", day=second).update(clicks=3, impressions=9)
+    SearchPart.objects.filter(source="image").exclude(kind="total").exclude(day=D1).delete()
+    fake.asked.clear()
+    fetch(owner, site, months=16)
+    assert set(image_asked(fake)) == {edge, second, new}
+
+
+def test_hours_of_a_day_with_nothing_in_it_are_still_asked_for(owner, fake, site):  # noqa: F811
+    today = properties.google_today()
+    recent = [today - timedelta(days=n) for n in (8, 7)]
+    quiet_days(fake, recent)
+    fetch(owner, site)
+    hours = [b["startDate"] for _s, b in fake.asked if b["type"] == "image" and b["dimensions"] == ["hour"]]
+    assert {str(d) for d in recent} <= set(hours)
+
+
+def test_a_kind_google_refuses_is_not_held_for_days_with_nothing_in_them(owner, fake, site):  # noqa: F811
+    empty = [D1 - timedelta(days=n) for n in range(10, 16)]
+    quiet_days(fake, empty)
+    listed = fake.on_query
+    fake.on_query = lambda b: (
+        error("invalidParameter", 400)
+        if b["type"] == "image" and b["dimensions"] == ["query", "country"]
+        else listed(b)
+    )
+    fetch(owner, site)
+    assert not SearchPart.objects.filter(source="image", kind="own-query").exists()
+    gap = SearchGap.objects.get(source="image", kind="own-query")
+    assert (gap.times, gap.why) == (importing.GAP_TIMES, "refused") and gap.until
+    # One given before and refused by now: the empty days it is held for don't take the refusal back.
+    SearchPart.objects.create(
+        workspace=gap.workspace,
+        property=gap.property,
+        source="image",
+        kind="own-query",
+        day=empty[0],
+        imported=timezone.now(),
+        capped=False,
+    )
+    fetch(owner, site)
+    held = SearchPart.objects.filter(source="image", kind="own-query")
+    assert set(held.values_list("day", flat=True)) == set(empty)
+    assert SearchGap.objects.get(source="image", kind="own-query").times == 1

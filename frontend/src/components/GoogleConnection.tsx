@@ -2,13 +2,13 @@
 // 0070). Owners and admins connect and disconnect it. The server holds the token and never
 // sends it here: this screen knows who connected, when, and whether Google still accepts it.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Link2, Unlink } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { Link2, Plus, Unlink } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleConnection as Connection, GoogleLevel, GoogleStatus } from '@/lib/types'
+import type { GoogleConnection as Connection, GoogleLevel, GoogleStatus, WorkspaceProperties } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -174,6 +174,65 @@ function Row({ level, status, connection, onReconnect, onDisconnect }: {
   )
 }
 
+const PROBLEMS: Record<string, string> = {
+  reconnect: 'Google no longer accepts the connection, so its properties can’t be listed. Reconnect it above.',
+  keys: 'Google refused this install’s keys, so its properties can’t be listed.',
+  'api-off': 'The Search Console API is off for this install’s keys, so its properties can’t be listed.',
+  unreachable: 'Google didn’t answer, so its properties can’t be listed just now.',
+}
+
+/** Each property the connected accounts can read, and the sites that take their figures from it. */
+function Properties() {
+  const { data, error, loading, reload } = useLoad(() => api.get<WorkspaceProperties>('/search-console/properties'), [])
+  if (!data) {
+    if (loading) return <p className="mt-4 text-muted-foreground">Asking Google for its properties…</p>
+    return error && <div className="mt-4"><Notice tone="over">{error.message}</Notice></div>
+  }
+  const problems = [...new Set(Object.values(data.problems))]
+  return (
+    <div className="mt-4 grid gap-3">
+      {problems.map((p) => (
+        <Notice key={p} tone="over">
+          {PROBLEMS[p] ?? PROBLEMS.unreachable}
+          {p === 'unreachable' && <> <button type="button" className={link} disabled={loading} onClick={() => void reload()}>Try again</button></>}
+        </Notice>
+      ))}
+      {data.properties.length === 0 && problems.length === 0 && (
+        <div className="box px-4 py-5 text-muted-foreground max-sm:px-3.5">The connected account has no Search Console properties.</div>
+      )}
+      {data.properties.length > 0 && (
+        <table className="box block text-left sm:table sm:w-full sm:table-fixed">
+          <thead className="text-[12.5px] text-muted-foreground max-sm:sr-only">
+            <tr className="border-b">
+              <th scope="col" className="px-4 py-2 font-medium">Property</th>
+              <th scope="col" className="w-[34%] px-2 py-2 font-medium">Site</th>
+              <th scope="col" className="w-[132px]"><span className="sr-only">Create a site</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y max-sm:block">
+            {data.properties.map((p) => {
+              const name = p.site_url.replace(/^sc-domain:/, '')
+              return (
+                <tr key={p.site_url} className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:px-3.5 max-sm:py-2.5">
+                  <th scope="row" className="px-4 py-2.5 font-medium wrap-anywhere max-sm:w-full max-sm:p-0">{name}</th>
+                  <td className="px-2 py-2.5 wrap-anywhere max-sm:min-w-0 max-sm:flex-1 max-sm:p-0">
+                    {p.sites.length > 0 ? p.sites.map((s) => s.name).join(', ') : <span className="text-muted-foreground">No site</span>}
+                  </td>
+                  <td className="py-1.5 pr-3 max-sm:p-0">
+                    {p.sites.length === 0 && (
+                      <Link to={`/settings/sites?add=${encodeURIComponent(p.site_url)}`} className="btn ml-auto w-max" aria-label={`Create site from ${name}`}><Plus className="size-3.5" />Create site</Link>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
 export function GoogleConnection() {
   const { data, error, loading, set } = useLoad(() => api.get<GoogleStatus>('/google'), [])
   const [params, setParams] = useSearchParams()
@@ -211,7 +270,7 @@ export function GoogleConnection() {
   const held = data ? LEVELS.filter((l) => data[l]) : []
 
   return (
-    <section aria-labelledby={heading} className="mt-9">
+    <section aria-labelledby={heading} >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-[320px]">
           <h2 id={heading} className="text-[15px] font-semibold">Google Search Console</h2>
@@ -259,6 +318,8 @@ export function GoogleConnection() {
           })}
         </div>
       )}
+      {/* Asked again when what is connected changes. */}
+      {data?.configured && held.length > 0 && <Properties key={held.map((l) => data[l]?.revision).join()} />}
       {data && connecting && <ConnectDialog status={data} free={connecting} onClose={() => setConnecting(null)} />}
       {data && disconnecting && (
         <DisconnectDialog

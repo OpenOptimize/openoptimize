@@ -172,6 +172,8 @@ BODIES = {
         "last": "2026-01-01",
         "parts": 1,
     },
+    ("POST", "/api/search-console/about"): {"level": "workspace", "site_url": "sc-domain:a.example"},
+    ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",

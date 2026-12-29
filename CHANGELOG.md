@@ -14,6 +14,24 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
+  of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
+  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
+  the figures. See decision 0110.
+- **Adding a site takes a minute.** Choose a Search Console property and the name, address and main country
+  are filled in, with a site for each country folder if it has them. Or type any address, even one you
+  have no Google access to. Its pages and the past 16 months of figures come in by themselves, at no
+  cost. Sitemaps, reading speed and the rest are under **Edit**. See decision 0096.
+- **Settings has an Integrations section.** Google Search Console and WordPress are signed in to in one
+  place, in place of Publishing. It lists every Search Console property your account can read and the
+  sites that use each one, with **Create site** beside the rest. Old links still work. See decision 0095.
+- **Search Console answers say more plainly what they lack.** A period with days that were never imported is
+  marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
+  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
+  Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
+- **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
+  no longer asked for split by split. What is stored is the same.
 - **Ask an AI agent about your Search Console figures.** The MCP server has five new tools: list your sites,
   see what is stored, query it by any mix of page, search, country, device, search appearance, brand, day or
   hour with filters and a period to compare with, and find pages losing clicks and searches close to

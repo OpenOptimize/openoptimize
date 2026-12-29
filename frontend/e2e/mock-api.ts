@@ -3,8 +3,8 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody } from '../src/lib/types.ts'
-import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList } from '../src/lib/types.ts'
+import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -107,7 +107,7 @@ function row(i: number): BriefRow {
   }
 }
 
-function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
+function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit' | 'bringIn'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
@@ -138,6 +138,7 @@ function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'chec
     ai_weights: kept.aiSplit,
     ai_pages: kept.aiPages,
     can_check: true,
+    bring_in: kept.bringIn,
   }
 }
 
@@ -292,7 +293,7 @@ export class MockApi {
   /** Addresses asked to read a site's pages, in order. */
   siteReads: string[] = []
   /** Bodies sent to add or change a site, in order. */
-  siteCreates: Record<string, unknown>[] = []
+  siteCreates: unknown[] = []
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
@@ -300,10 +301,22 @@ export class MockApi {
   }
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
+  aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
+  workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
   /** Whether Google could be told a connection ended. */
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
+  sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, search: null }
+  sitePage: SitePageDetail = { points: [], searches: [] }
+  pagesAsked: Record<string, string>[] = []
+  /** What each new brief was asked for with, and the live page the brief brings in. */
+  briefsAsked: unknown[] = []
+  bringIn: string | null = null
+  /** The address of each page an import was asked for, and why it fails. */
+  imports: string[] = []
+  importFails = ''
   /** What is said on the sites' rows about imports that aren't working. */
   searchWarnings: SearchWarning[] = []
   /** What is held for properties no site uses, and why deleting it is refused. */
@@ -392,6 +405,10 @@ export class MockApi {
     if (method === 'GET' && path === '/meta') {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false, language_ready: this.languageReady } satisfies Meta)
     }
+    if (method === 'POST' && path === '/briefs') {
+      this.briefsAsked.push(request.postDataJSON())
+      return json(fullBrief(this, this.shapeBrief), 201)
+    }
     if (method === 'GET' && path === '/briefs') {
       const doneRows = this.briefs.map((b) => (b.id === BRIEF_ID ? { ...b, done: this.done } : b))
       const wanted = url.searchParams.get('state') === 'done' ? doneRows.filter((b) => b.done) : doneRows
@@ -406,12 +423,17 @@ export class MockApi {
       return json(page)
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
+    if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/import`) {
+      this.imports.push((request.postDataJSON() as { url: string }).url)
+      return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
+    }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.
       if (this.building) return json({ ...fullBrief(this), status: 'building', progress: 'Reading the ranking pages', data: null })
       const full = fullBrief(this, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
+      if (this.bringIn) draft.doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
       if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
       const sent = this.savedDraft?.properties
@@ -561,6 +583,7 @@ export class MockApi {
       this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
       return json({ ...this.google, revoked: this.googleRevoked })
     }
+    if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
     if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))
@@ -595,21 +618,35 @@ export class MockApi {
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
       return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {
+      this.pagesAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.sitePages)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
-    if (method === 'POST' && path === '/sites') {
-      const sent = request.postDataJSON() as Omit<Site, 'id' | 'briefs' | 'created'>
-      this.siteCreates.push(sent as unknown as Record<string, unknown>)
-      const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
-      const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
-      const site: Site = {
-        ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN,
-        page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-        index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+    if (method === 'POST' && path === '/search-console/about') return json(this.aboutProperty)
+    if (method === 'POST' && path === '/new-sites') {
+      const sent = request.postDataJSON() as { sites: { name: string; home: string; country: string }[] }
+      this.siteCreates.push(sent)
+      const taken = sent.sites.find((n) => this.sites.some((s) => s.name === n.name))
+      if (taken) return json({ detail: `There is already a site called ${taken.name}` }, 409)
+      const made = sent.sites.map(({ name, home, country }): Site => {
+        const url = new URL(home.includes('://') ? home : `https://${home}`)
+        return {
+          name, home: url.href, scopes: [{ host: url.hostname, path: url.pathname, kind: 'include' }], markets: [{ country, language: 'en', is_primary: true }],
+          sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [],
+          id: '', is_default: false, briefs: 0, created: WHEN,
+          page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+        }
+      })
+      for (const site of made) {
+        Object.assign(site, { id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 })
+        this.sites.push(site)
       }
-      this.sites.push(site)
-      return json(site, 201)
+      return json(made, 201)
     }
     if (method === 'POST' && path.endsWith('/find-pages')) {
       const site = this.sites.find((s) => path === `/sites/${s.id}/find-pages`)
@@ -689,7 +726,7 @@ export class MockApi {
       if (/^\/publishing\/connections\/[^/]+\/terms$/.test(path)) return json({ id: 99, name: String(body?.name) }, 201)
       if (path === '/publishing/start') {
         if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
-        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, approval_needs_https: this.approvalNeedsHttps, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
+        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/integrations?connected=1` : null, approval_needs_https: this.approvalNeedsHttps, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
       }
       if (path === '/publishing/finish') {
         this.connections.push(connection())

@@ -198,6 +198,13 @@ def _query(
     return rows, about.get("first_incomplete_date") if isinstance(about, dict) else None
 
 
+def top_rows(token: str, site_url: str, start: date, end: date, dimension: str) -> list[Row]:
+    """The most clicked countries or pages, for someone waiting: not for keeping, as the newest
+    days can still change."""
+    rows, _changing = _query(token, site_url, start, end, [dimension], 0, lambda: None, fresh=True)
+    return rows
+
+
 def days(
     token: str, site_url: str, start: date, end: date, alive: Callable[[], None], feed: Feed = WEB
 ) -> dict[date, Row]:
