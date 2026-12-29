@@ -908,7 +908,7 @@ def _build(
         failed.insert(0, {"id": "ai_overview", "error": f"Unreadable answer: {type(e).__name__}"})
     samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country)
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country, asked.unanswered)
     if google:
         # Words, or why there are none. A brief built without a key says nothing of Google.
         brief["google"] = (

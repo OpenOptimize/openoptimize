@@ -37,7 +37,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.19.0`.
+`backend/engine`, in Python. Builder version `0.21.0`.
 
 ### 1. Find the pages
 
@@ -525,7 +525,12 @@ amount and no verb, or has a label such as "Best for" or "Drawback". When no hea
 remark is never a fact. Two remarks are the same only when they are about the same thing, and the thing's
 name does not count as words in common. Two on one thing that share at least 60% of their words are one fact.
 See [decision 0089](../decisions/0089-facts-name-their-product.md). From builder `0.19.0` the thing is also kept beside the
-fact, as `about`, for the AI search score.
+fact, as `about`, for the AI search score. From builder `0.21.0` each fact also keeps, as `quotes`, what
+each answer said. Words are marked `exact` only when the answer holds them, with the heading they are `under` when
+the fact was given one; anything else was put together from the answer and is shown as that. `unanswered` lists what
+was asked and had no answer to give. A page in an answer's own list of sources is kept as one it cites, even when
+DataForSEO's list leaves it out. Each answer keeps when it was given. All are there to check a fact by and change
+no fact and no score.
 
 From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a
 closer estimate") or a prompt written for them ("... to help me fall asleep") is left out too.

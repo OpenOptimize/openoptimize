@@ -1,6 +1,7 @@
 // A stand-in for the Django API, answered inside the browser so the tests need no server,
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
+import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
@@ -54,7 +55,7 @@ export const FACTS = [
   { id: 'fact-2', text: 'Use a sturdy ladder on firm, level ground and have someone hold it.', samples: ['claude-1', 'gemini-2'], sources: ['claude', 'gemini'] },
   { id: 'fact-3', text: 'Flush the downpipes with a garden hose to check the water drains.', samples: ['chat_gpt-2', 'ai_mode'], sources: ['chat_gpt', 'ai_mode'] },
   { id: 'fact-4', text: 'Wear gloves, because gutters hold sharp debris and droppings.', samples: ['perplexity-2', 'claude-3'], sources: ['perplexity', 'claude'] },
-  { id: 'fact-5', text: 'Scoop the leaves out of the gutters by hand or with a small trowel.', samples: ['chat_gpt-1', 'chat_gpt-3', 'gemini-1', 'ai_mode'], sources: ['chat_gpt', 'gemini', 'ai_mode'] },
+  { id: 'fact-5', text: 'Scoop the leaves out of the gutters by hand or with a small trowel.', samples: ['chat_gpt-1', 'chat_gpt-3', 'gemini-1', 'ai_mode'], sources: ['chat_gpt', 'gemini', 'ai_mode'], quotes: QUOTES },
   { id: 'fact-6', text: 'Start near the downpipe and work away from it.', samples: ['chat_gpt-2', 'gemini-2', 'ai_overview'], sources: ['chat_gpt', 'gemini', 'ai_overview'] },
   { id: 'fact-7', text: 'Bag the debris instead of dropping it on the garden.', samples: ['gemini-1', 'gemini-3'], sources: ['gemini'] },
   { id: 'fact-8', text: 'Fit a mesh guard to keep most leaves out.', samples: ['chat_gpt-3', 'gemini-3'], sources: ['chat_gpt', 'gemini'] },
@@ -128,7 +129,7 @@ function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'chec
   return {
     ...row(1),
     keyword: 'how to clean gutters',
-    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: Array.from({ length: 9 }, (_, i) => ({ id: `answer-${i + 1}` })), cost: 0 } } as Brief,
+    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: ANSWERS, failed: [{ id: 'gemini-4', error: 'Gave no answer' }], cost: 0 } } as Brief,
     draft: {
       doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
       seo_title: '',
