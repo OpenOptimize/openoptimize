@@ -359,12 +359,12 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
             raise Refused(
                 "A property's own figures have no pages. Leave the property out to split by page."
                 if "page" in needed
-                else _cant(q.source, needed, refused)
+                else _cant(q.source, needed, refused, _OWN)
             )
         return figures.own_figures(workspace, q.property_id, q.source, own, periods), own
     paged = _pick(q.source, needed, _PAGED, refused)
     if own is None and paged is None:
-        raise Refused(_cant(q.source, needed, refused))
+        raise Refused(_cant(q.source, needed, refused, (*_OWN, *_PAGED)))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
         raise Refused(
@@ -374,10 +374,10 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
 
 
-def _cant(source: Source, needed: set[str], refused: set[Kind]) -> str:
+def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> str:
     wanted = ", ".join(sorted(needed))
     why = f"There is no split of {source.label} by {wanted}."
-    if _pick(source, needed, (*_OWN, *_PAGED)):
+    if _pick(source, needed, choices):
         why = f"Google doesn't give {source.label} by {wanted}: it refused when asked. That isn't 0."
     return (
         f"{why} Its splits are: "

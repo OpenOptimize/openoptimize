@@ -769,6 +769,9 @@ def test_a_split_google_refuses_is_said_to_be_and_is_not_0(ask, owner, fake):  #
             assert "query" not in said.split("Its splits are:")[1]
         ask(site, 400, source=source, dimensions=["query"], property_id=own)
         assert ask(site, source=source, dimensions=["page"])["total_rows"] == 2
+    # A split only had by page wasn't refused: a property has none of its own.
+    said = ask(site, 400, property_id=own, dimensions=["appearance", "country"])["detail"]
+    assert "There is no split" in said and "refused" not in said
     # Once Google has given any of it, a day without is missing.
     kept = {"workspace": Workspace.objects.get(), "property": Property.objects.get(), "imported": noon(D2)}
     SearchPart.objects.create(**kept, source="web-ai", kind="query", day=D2, capped=False)
