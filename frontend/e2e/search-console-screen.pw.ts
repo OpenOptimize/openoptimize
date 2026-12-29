@@ -49,8 +49,8 @@ test('the search type changes everything, in Google’s words', async ({ page, a
   await expect(page.getByRole('group', { name: 'List' }).getByRole('button')).toHaveText(['Pages', 'Countries', 'Devices', 'Dates'])
   await expect(page.getByRole('button', { name: 'Average position' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Position' })).toHaveCount(0)
-  expect(api.performanceAsked.at(-1)).toMatchObject({ type: 'web-ai', country: 'aus' })
-  expect(api.tablesAsked.at(-1)).toMatchObject({ type: 'web-ai', country: 'aus', by: 'pages' })
+  await expect.poll(() => api.performanceAsked.at(-1)).toMatchObject({ type: 'web-ai', country: 'aus' })
+  await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ type: 'web-ai', country: 'aus', by: 'pages' })
 })
 
 test('dates, country and device are asked of the chart and the table', async ({ page, api }) => {
@@ -84,7 +84,7 @@ test('a country leads to its queries', async ({ page, api }) => {
   await expect(page.getByRole('button', { name: 'Unknown' })).toBeVisible()
   await page.getByRole('button', { name: 'Australia' }).click()
   await expect(page.getByRole('button', { name: 'Queries' })).toHaveAttribute('aria-pressed', 'true')
-  expect(api.tablesAsked.at(-1)).toMatchObject({ by: 'queries', country: 'aus' })
+  await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ by: 'queries', country: 'aus' })
 })
 
 test('the table is narrowed, and starts again on another list', async ({ page, api }) => {
