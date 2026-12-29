@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Settings has an Integrations section.** Google Search Console and WordPress are signed in to in one
+  place, in place of Publishing. It lists every Search Console property your account can read and the
+  sites that use each one, with **Create site** beside the rest. Old links still work. See decision 0095.
 - **Search Console answers say more plainly what they lack.** A period with days that were never imported is
   marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
   refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search

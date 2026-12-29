@@ -35,7 +35,7 @@ router = Router(auth=django_auth)
 PENDING_FOR = timedelta(minutes=15)
 CALLBACK = "/api/google/callback"
 # Where everyone lands after Google. Never taken from the request.
-LANDING = "/settings/sites"
+LANDING = "/settings/integrations"
 REPLACED = "Someone changed this connection since you opened the page. Reload it first."
 ALREADY_GONE = (
     "This is already disconnected. If nobody saw that Google was told, remove OpenOptimize in the "

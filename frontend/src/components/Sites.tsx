@@ -4,6 +4,7 @@
 // (issue #259).
 import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
@@ -82,6 +83,13 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
   }
 }
 
+/** What a Search Console property says about a site made from it. */
+export function fromProperty(siteUrl: string): Pick<Draft, 'name' | 'home' | 'covers'> {
+  const domain = siteUrl.startsWith('sc-domain:') ? siteUrl.slice('sc-domain:'.length) : null
+  const bare = siteUrl.replace(/^https?:\/\//, '')
+  return domain ? { name: domain, home: `https://${domain}/`, covers: '' } : { name: bare.replace(/\/$/, ''), home: siteUrl, covers: bare }
+}
+
 function bodyOf(d: Draft) {
   return {
     name: d.name,
@@ -116,14 +124,16 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function SiteDialog({ site, first, markets, onClose, onSaved }: {
+function SiteDialog({ site, property, first, markets, onClose, onSaved }: {
   site: Site | null
+  /** The Search Console property a new site is being made from. */
+  property: string
   first: boolean
   markets: Market[]
   onClose: () => void
   onSaved: () => void
 }) {
-  const [d, setD] = useState<Draft>(() => draftOf(site, markets[0]?.code ?? 'AU', first))
+  const [d, setD] = useState<Draft>(() => ({ ...draftOf(site, markets[0]?.code ?? 'AU', first), ...(property ? fromProperty(property) : {}) }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((prev) => ({ ...prev, [key]: value }))
@@ -465,6 +475,13 @@ export function Sites() {
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
   const [editing, setEditing] = useState<Site | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Site | null>(null)
+  // Create site in Integrations leads here, naming the property to start from.
+  const [params, setParams] = useSearchParams()
+  const adding = params.get('add')
+  const closeForm = () => {
+    setEditing(null)
+    if (adding !== null) setParams((p) => { p.delete('add'); return p }, { replace: true })
+  }
   const [findError, setFindError] = useState('')
   const sites = data?.sites ?? []
   const working = sites.some((s) => BUSY.has(s.find_status) || BUSY.has(s.index_status))
@@ -536,13 +553,14 @@ export function Sites() {
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
-      {editing && (
+      {(editing || (adding && manage)) && (
         <SiteDialog
           site={editing === 'new' ? null : editing}
+          property={editing ? '' : adding ?? ''}
           first={sites.length === 0}
           markets={markets}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); void reload() }}
+          onClose={closeForm}
+          onSaved={() => { closeForm(); void reload() }}
         />
       )}
       {deleting && <DeleteSite site={deleting} onClose={() => setDeleting(null)} onDeleted={(ids) => { setDeleting(null); setErasing(ids); reloadRow() }} />}

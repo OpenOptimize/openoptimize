@@ -320,6 +320,20 @@ def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dic
     """What `available` gives, and which grant was asked at each level."""
     site = _site(workspace, site_id)
     scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
+    found, problems, asked = _readable(workspace, user_id)
+    for p in found:
+        p["covers"] = covers(p["site_url"], scopes)
+
+    def rank(p: dict) -> tuple:
+        kind, length, _name = narrowness(p["site_url"])
+        return not p["covers"], -kind, -length, p["site_url"]
+
+    return sorted(found, key=rank), problems, asked
+
+
+def _readable(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
+    """Every property the connected accounts can read, what is wrong with a connection that
+    couldn't be asked, and which grant was asked at each level. Asks Google."""
     found: dict[str, dict] = {}
     problems: dict[str, str] = {}
     asked: dict[str, str] = {}
@@ -331,9 +345,7 @@ def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dic
         asked[level] = connections.revision(row)
         try:
             for site_url, _permission in console.properties(connections.access_token(row, workspace)):
-                found.setdefault(
-                    site_url, {"level": level, "site_url": site_url, "covers": covers(site_url, scopes)}
-                )
+                found.setdefault(site_url, {"level": level, "site_url": site_url})
         except (google.Withdrawn, console.TokenRefused):
             problems[level] = "reconnect"
         except google.KeysRefused:
@@ -346,12 +358,23 @@ def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dic
     # Google may have taken its time, and the list names what the account can see.
     if not access.can(user_id, Action.MANAGE, workspace):
         raise NotAllowed
+    return list(found.values()), problems, asked
 
-    def rank(p: dict) -> tuple:
-        kind, length, _name = narrowness(p["site_url"])
-        return not p["covers"], -kind, -length, p["site_url"]
 
-    return sorted(found.values(), key=rank), problems, asked
+def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str]]:
+    """Every property the connected accounts can read and every one a site uses, each with those
+    sites, and what is wrong with a connection that couldn't be asked. Asks Google."""
+    found, problems, _asked = _readable(workspace, user_id)
+    rows = {p["site_url"]: {**p, "readable": True, "sites": []} for p in found}
+    links = SiteProperty.objects.in_workspace(workspace).select_related("property", "site")
+    for link in links.order_by("site__name", "site_id"):
+        p = link.property
+        row = rows.setdefault(
+            p.site_url, {"level": p.level, "site_url": p.site_url, "readable": False, "sites": []}
+        )
+        row["sites"].append({"id": link.site_id, "name": link.site.name})
+    # Those in use first, then by name, so a domain and its sections sit together.
+    return sorted(rows.values(), key=lambda p: (not p["sites"], name_of(p["site_url"]))), problems
 
 
 # --- changing ----------------------------------------------------------------------------
