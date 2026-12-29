@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutGrid, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound } from 'lucide-react'
+import { BookOpen, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutGrid, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteMark } from './site/bits'
@@ -124,7 +124,10 @@ function Account() {
 }
 
 /** The screens a site has. Only what exists, as above. */
-const siteScreens = [{ path: 'pages', label: 'Pages', icon: Globe }]
+const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Action }[] = [
+  { path: 'pages', label: 'Pages', icon: Globe },
+  { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
+]
 
 /** The site's name heads its screens and is how to change to another. With no site there is only a way to add one. */
 function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?: () => void }) {
@@ -170,7 +173,7 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
           {can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go(add)}><Plus className="size-[18px]" />Add site</button>}
         </PopoverContent>
       </Popover>
-      {siteScreens.map((s) => {
+      {siteScreens.filter((s) => !s.needs || can(s.needs)).map((s) => {
         const to = `/sites/${site.id}/${s.path}`
         return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to ? 'page' : undefined}><s.icon className="size-4 flex-none" /><span className={hide}>{s.label}</span></NavLink>
       })}

@@ -120,8 +120,8 @@ Once it's fixed, the next automatic import fetches the days that were missed. Go
 
 ### What else is imported
 
-These are kept for later reports, so you don't lose days Google deletes. Nothing
-shows them yet, and they are never added to the totals above. Open **What else is
+These are kept so you don't lose days Google deletes. The
+[Search Console screen](#look-through-the-figures) shows most of them, and they are never added to the totals above. Open **What else is
 imported** in the window to see how many days there are of each.
 
 | Kind | What is kept |
@@ -172,6 +172,33 @@ property. A small site needs far less.
 
 Pages are matched once the web search figures are in and any other imports and page reading
 have had their turn.
+
+## Look through the figures
+
+**Search Console**, under the site's name in the menu, is laid out like Google's own report. It's for owners and admins.
+
+- **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
+  on or off. The dates you compare with are dashed in the same colour. Point at the chart, or select it and use the arrow keys, to read a day.
+- **A dotted end** is days Google may still change. They aren't in any total, and are never compared.
+- **A gap** is a day with no figures. Longer periods are drawn by the week.
+- **Search type** is in Google's words. A type is listed once your site has had any figures for it. **Generative AI** sits
+  under the type it's part of, so don't add the two up.
+- **Country** and **Device** change the chart and the table together.
+
+The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or **Dates**:
+
+- **Growing** and **Declining** sort by clicks gained or lost.
+- **Any position** narrows queries to the top 3, 4 to 10, 11 to 20 or lower, with how many there are of each.
+- Select a query to see its own chart and the pages Google showed for it. Select a page for the same details as on
+  [Pages](site-pages.md#look-closer-at-one-page), or a country or device to see only that.
+- **Optimise** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
+- **Export** gives you the whole table as you've filtered it.
+
+Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
+are behind them. Google gives no queries for generative AI or multimodal search, and no position for generative AI.
+
+If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
+up from its pages, so impressions can be higher than in Google's chart.
 
 ## Stop importing, or delete the history
 

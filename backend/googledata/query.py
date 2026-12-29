@@ -88,6 +88,10 @@ class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
 
 
+class NotGiven(Refused):
+    """There is such a split, and Google wouldn't give it when asked."""
+
+
 @dataclass(frozen=True)
 class Filter:
     dimension: str
@@ -101,6 +105,8 @@ class Limit:
     metric: str
     at_least: float | None = None
     at_most: float | None = None
+    # Up to and not including it.
+    below: float | None = None
 
 
 @dataclass(frozen=True)
@@ -351,21 +357,47 @@ def _final(workspace, site_id, q: Question) -> dict:
     }
 
 
+def rows_of(workspace, site_id, q: Question) -> QuerySet:
+    """The rows an answer to the question adds up, for one that has to be split another way and still
+    come to the same."""
+    needed = _checked(q)
+    listed = figures.listed_days(workspace, of_site(workspace, site_id), q.source)
+    if not listed:
+        raise Refused(f"There are no figures for {q.source.label} yet.")
+    found, _kind = _rows(workspace, site_id, q, needed, _periods(q, listed))
+    return found.rows.filter(_where(q))
+
+
+def spread(workspace, site_id, q: Question, metric: str, edges: list[tuple[float, float]]) -> list[int]:
+    """How many of the answer's rows have a figure from each lower edge up to, and not including, the
+    upper one."""
+    with answering():
+        rows = rows_of(workspace, site_id, q)
+        periods = _periods(q, figures.listed_days(workspace, of_site(workspace, site_id), q.source))
+        groups = _groups(rows, q, periods).annotate(spread=Cast(_sortable(periods)[metric], FloatField()))
+        counts = {
+            f"n_{n}": Count("spread", filter=Q(spread__gte=low, spread__lt=high))
+            for n, (low, high) in enumerate(edges)
+        }
+        found = groups.aggregate(**counts)
+    return [found[name] for name in counts]
+
+
 def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[SiteFigures, Kind]:
     asked = [p for p in of_site(workspace, site_id) if q.property_id in (None, p.id)]
     refused = figures.refused(workspace, asked, q.source)
     own = None if "page" in needed else _pick(q.source, needed, _OWN, refused)
     if q.property_id is not None:
         if own is None:
-            raise Refused(
-                "A property's own figures have no pages. Leave the property out to split by page."
-                if "page" in needed
-                else _cant(q.source, needed, refused, _OWN)
-            )
+            if "page" in needed:
+                raise Refused(
+                    "A property's own figures have no pages. Leave the property out to split by page."
+                )
+            raise _cant(q.source, needed, refused, _OWN)
         return figures.own_figures(workspace, q.property_id, q.source, own, periods), own
     paged = _pick(q.source, needed, _PAGED, refused)
     if own is None and paged is None:
-        raise Refused(_cant(q.source, needed, refused, (*_OWN, *_PAGED)))
+        raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
         raise Refused(
@@ -375,12 +407,13 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
 
 
-def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> str:
+def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:
     wanted = ", ".join(sorted(needed))
     why = f"There is no split of {source.label} by {wanted}."
-    if _pick(source, needed, choices):
+    exists = _pick(source, needed, choices) is not None
+    if exists:
         why = f"Google doesn't give {source.label} by {wanted}: it refused when asked. That isn't 0."
-    return (
+    said = (
         f"{why} Its splits are: "
         + "; ".join(
             sorted(
@@ -394,6 +427,7 @@ def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[K
         )
         + "."
     )
+    return NotGiven(said) if exists else Refused(said)
 
 
 def _total(workspace, site_id, q: Question, rows: SiteFigures, periods) -> SiteFigures:
@@ -483,9 +517,8 @@ def _sortable(periods) -> dict[str, Any]:
     return found
 
 
-def _grouped(rows: QuerySet, q: Question, periods) -> dict:
-    if not q.by:
-        return {"matched": _answers(_sum(rows, periods), periods), "total_rows": 0, "rows": []}
+def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
+    """A row for each of what is asked for, that is within the limits."""
     names = {f"by_{d}": _FIELDS[d] for d in q.by}
     groups = rows.order_by().values(**names).annotate(**_measures(periods))
     sorts = _sortable(periods)
@@ -497,6 +530,16 @@ def _grouped(rows: QuerySet, q: Question, periods) -> dict:
             groups = groups.filter(**{f"at_{limit.metric}__gte": limit.at_least})
         if limit.at_most is not None:
             groups = groups.filter(**{f"at_{limit.metric}__lte": limit.at_most})
+        if limit.below is not None:
+            groups = groups.filter(**{f"at_{limit.metric}__lt": limit.below})
+    return groups
+
+
+def _grouped(rows: QuerySet, q: Question, periods) -> dict:
+    if not q.by:
+        return {"matched": _answers(_sum(rows, periods), periods), "total_rows": 0, "rows": []}
+    names = {f"by_{d}": _FIELDS[d] for d in q.by}
+    groups, sorts = _groups(rows, q, periods), _sortable(periods)
     sums = {name: Sum(name) for name in _measures(periods)}
     all_ = groups.aggregate(**{f"all_{k}": v for k, v in sums.items()}, count=Count("*"))
     time_ = next((d for d in q.by if d in TIMES), None)

@@ -492,4 +492,54 @@ export type ChartPoint = DayRange & {
   before_end: string | null
   part: boolean
 }
+/** A kind of Google search, as Google keeps them apart (decision 0113). `-ai` is a part of the one it is named for. */
+export type SearchType = 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
+export type PerformanceList = 'queries' | 'pages' | 'countries' | 'devices' | 'dates'
+export type Performance = {
+  search: SiteSearch
+  type: SearchType
+  types: { id: SearchType; part_of: SearchType | null }[]
+  lists: PerformanceList[]
+  /** Whether Google gives a position for it. */
+  position: boolean
+  /** Most shown first: as Google writes it, and in two letters, which is empty for one it couldn't place. */
+  countries: [string, string][]
+  chart: {
+    now: Numbers
+    before: Numbers | null
+    points: ChartPoint[]
+    /** Days Google may still change, which are in none of the figures. */
+    changing: (Numbers & { day: string })[]
+    counted: string
+    /** Google gives this split apart, and it isn't in. */
+    absent: boolean
+  } | null
+}
+export type PerformanceRow = {
+  name: string
+  /** A country in two letters. */
+  short: string
+  now: Numbers
+  before: Numbers | null
+  /** Of the page, or of the page that got the most from the query. */
+  address: string
+  /** Null when that isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type PerformanceTable = {
+  by: PerformanceList
+  rows: PerformanceRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Of every row, not only those on this page. */
+  clicks: number
+  counted: string
+  absent: boolean
+  partial: boolean
+  bands: Record<'3' | '10' | '20' | 'more', number> | null
+  cost: number
+  cost_paid: number
+}
+export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }

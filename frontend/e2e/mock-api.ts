@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -307,6 +307,12 @@ export class MockApi {
   sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
   /** What was agreed to be scored: null pages is every one not scored yet. */
+  /** The Search Console screen: what is above its table, each list, and one query. */
+  performance: Performance | null = null
+  performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
+  queryDetail: QueryDetail | null = null
+  performanceAsked: Record<string, string>[] = []
+  tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
@@ -616,6 +622,18 @@ export class MockApi {
       return json(this.sitePages)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'GET' && /^\/sites\/[^/]+\/performance/.test(path) && this.performance) {
+      const asked = Object.fromEntries(url.searchParams)
+      if (path.endsWith('/query')) return json(this.queryDetail)
+      if (path.endsWith('/table')) {
+        this.tablesAsked.push(asked)
+        return json(this.performanceTables[asked.by as PerformanceList])
+      }
+      this.performanceAsked.push(asked)
+      const type = (asked.type ?? 'web') as Performance['type']
+      const ai = type.endsWith('-ai')
+      return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
     if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
       const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }
       if (path.endsWith('/stop')) {
