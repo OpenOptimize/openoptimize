@@ -12,16 +12,19 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
-from ninja import Query, Router, Schema
+from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import TypeAdapter, ValidationError
 
+from accounts import access
 from accounts.access import Action
-from accounts.api import allowed
-from accounts.models import Workspace
-from sites.models import Page, SitePage
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
+from sites import api as sites_api
+from sites.models import KEYWORD_MAX, Page, PageKeyword, SitePage
 from usage import budget
 
 from . import properties, query, sitepages
@@ -30,8 +33,20 @@ from .sites_api import GONE
 router = Router(auth=django_auth)
 
 PAGE_SIZE = 50
+# Read best from the lowest: A to Z, and the highest position.
+FIRST_UP = ("title", "address", "keyword", "keyword_position", "position")
 PAGE_GONE = "That page is no longer in the site."
-Sort = Literal["title", "address", "clicks", "impressions", "ctr", "position", "queries"]
+Sort = Literal[
+    "title",
+    "address",
+    "keyword",
+    "keyword_position",
+    "clicks",
+    "impressions",
+    "ctr",
+    "position",
+    "queries",
+]
 # A spreadsheet runs a cell that starts with one of these.
 _RUN = ("=", "+", "-", "@", "\t", "\r")
 
@@ -40,6 +55,8 @@ class FilterIn(Schema):
     on: Literal[
         "title",
         "address",
+        "keyword",
+        "keyword_position",
         "step",
         "clicks",
         "clicks_change",
@@ -84,6 +101,13 @@ class RowOut(Schema):
     # Empty until the page is read.
     title: str
     brief: UUID | None
+    keyword: str
+    keyword_source: Literal["chosen", "brief", "suggested", ""]
+    # A search that does clearly better than the keyword a person chose.
+    keyword_better: str
+    keyword_position: float | None
+    # Another page of the site has the same one.
+    keyword_shared: bool
     now: NumbersOut | None
     before: NumbersOut | None
     queries: int | None
@@ -180,14 +204,16 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
         filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
     except ValidationError:
         raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
-    everything = sitepages.everything(asked.workspace, site_id, asked.periods)
+    everything = sitepages.everything(
+        asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
+    )
     try:
         rows = sitepages.narrowed(everything, given.q, [sitepages.Filter(**f.dict()) for f in filters])
     except sitepages.Refused as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("clicks" if asked.periods else "title")
     # Best first: the most clicks, the highest position, A to Z.
-    down = (given.direction or ("asc" if sort in ("title", "address", "position") else "desc")) == "desc"
+    down = (given.direction or ("asc" if sort in FIRST_UP else "desc")) == "desc"
     return sitepages.ordered(rows, sort, down), everything
 
 
@@ -197,6 +223,11 @@ def _row(row: sitepages.Row) -> dict:
         "address": row.address,
         "title": row.title,
         "brief": row.brief,
+        "keyword": row.target.keyword,
+        "keyword_source": row.target.source,
+        "keyword_better": row.target.better,
+        "keyword_position": row.keyword_position,
+        "keyword_shared": row.shared,
         "now": row.found,
         "before": row.found["previous"] if row.found else None,
         "queries": row.queries if row.found else None,
@@ -263,16 +294,16 @@ def export_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
     out = io.StringIO()
     table = csv.writer(out)
     compared = asked.periods is not None and len(asked.periods) > 1
-    head = ["Title", "Address"]
+    head = ["Title", "Address", "Target keyword"]
     if asked.periods:
-        head += ["Clicks", "Impressions", "CTR", "Position", "Queries"]
+        head += ["Keyword position", "Clicks", "Impressions", "CTR", "Position", "Queries"]
     if compared:
         head += ["Clicks before", "Impressions before", "CTR before", "Position before"]
     table.writerow(head)
     for row in rows:
-        cells: list = [_safe(row.title), _safe(row.address)]
+        cells: list = [_safe(row.title), _safe(row.address), _safe(row.target.keyword)]
         if row.found:
-            cells += [*(row.found[m] for m in query.METRICS), row.queries]
+            cells += [row.keyword_position, *(row.found[m] for m in query.METRICS), row.queries]
             if compared:
                 cells += [row.found["previous"][m] for m in query.METRICS]
         table.writerow(cells)
@@ -306,3 +337,36 @@ def get_page(
             return sitepages.one(asked.workspace, site_id, page_id, asked.periods)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
+
+
+class KeywordIn(Schema):
+    # Empty to go back to the one suggested.
+    keyword: str = Field(max_length=KEYWORD_MAX)
+
+
+@router.put("/sites/{site_id}/pages/{page_id}/keyword", response={204: None})
+def choose_keyword(request: HttpRequest, site_id: UUID, page_id: UUID, payload: KeywordIn):
+    """Give a page the target keyword a person chose, or let go of theirs."""
+    place = allowed(request, Action.SEE_ALL)
+    if not place.allows(Action.CHANGE):
+        raise HttpError(403, refusal(Action.CHANGE))
+    workspace, keyword = place.workspace, " ".join(payload.keyword.split())
+    with transaction.atomic():
+        # The workspace, the site, then the page, as every write that points at them.
+        if not hold_workspace(workspace.id):
+            raise HttpError(404, "Workspace not found")
+        if not access.held_can(request.user.pk, Action.CHANGE, workspace):
+            raise HttpError(403, refusal(Action.CHANGE))
+        try:
+            sites_api.hold(workspace.id, site_id)
+            sites_api.page_held(workspace.id, site_id, page_id)
+        except HttpError:
+            raise HttpError(404, PAGE_GONE) from None
+        own = PageKeyword.objects.in_workspace(workspace)
+        if keyword:
+            own.update_or_create(
+                workspace=workspace, site_id=site_id, page_id=page_id, defaults={"keyword": keyword}
+            )
+        else:
+            own.filter(site_id=site_id, page_id=page_id).delete()
+    return Status(204, None)

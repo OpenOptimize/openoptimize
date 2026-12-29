@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  starts from it. See decision 0111.
 - **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
   of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
   sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the

@@ -14,6 +14,8 @@ from django.db.models.functions import Lower
 
 from briefs.models import WorkspaceOwned
 
+# As long as a brief's.
+KEYWORD_MAX = 120
 SITE_NAME_MAX = 120
 HOST_MAX = 253
 PATH_MAX = 500
@@ -240,6 +242,23 @@ class SitePage(WorkspaceOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["site", "page"], name="sites_sitepage_unique"),
+        ]
+
+
+class PageKeyword(WorkspaceOwned):
+    """The target keyword a person chose for a page (docs/decisions/0111). For the page in one
+    site: two sites that overlap can write for different countries. Kept when the page drops
+    out of the site's sitemaps, as it may only be for a day. No row, no choice: what is
+    suggested instead is worked out when asked for."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    keyword = models.CharField(max_length=KEYWORD_MAX)
+    chosen = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_pagekeyword_unique"),
         ]
 
 

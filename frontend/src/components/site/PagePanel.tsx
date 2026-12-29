@@ -7,10 +7,11 @@ import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/l
 import type { Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
+import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimise'
 
-export function PagePanel({ site, row, search, over, onOptimise, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimise, onKeyword, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
@@ -36,7 +37,10 @@ export function PagePanel({ site, row, search, over, onOptimise, close }: { site
           <button ref={closer} aria-label="Close" className="tool tool-touch flex-none" onClick={close}><X className="size-4" /></button>
         </div>
         <div className="space-y-6 px-5 pb-6">
-          <div className="flex"><NextStep row={row} title={title} onOptimise={onOptimise} wide /></div>
+          <div className="flex items-end gap-4">
+            <div className="min-w-0 flex-1"><h3 className="text-[12.5px] text-muted-foreground">Target keyword</h3><Keyword row={row} title={title} pick={onKeyword} /></div>
+            <NextStep row={row} title={title} onOptimise={onOptimise} wide />
+          </div>
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {search && !has && search.period && <p className="text-muted-foreground">Google hasn’t shown this page on these dates.</p>}
