@@ -524,6 +524,9 @@ def build_brief(job: Job) -> None:
             .update(status=Brief.Status.BUILDING, progress="Starting", error="")
         ):
             return  # deleted since it was read
+    # A change of terms promises the same pages and no new search. Only `previous` tells it from
+    # the other rebuilds, which buy again what is no longer saved.
+    saved = brief.data if "terms_added" in job.payload.get("previous", {}) else None
     try:
         # Already built, and paid for, to score a page: used as it is (docs/decisions/0112).
         data = scoring.kept_for(brief) or engine_build.build(
@@ -533,7 +536,8 @@ def build_brief(job: Job) -> None:
             brief.device,
             weights=brief.workspace.score_weights(),
             progress=progress,
-            only=brief.pages or None,
+            only=brief.pages or (engine_build.pages_read(saved) if saved else None),
+            saved=saved,
             also=brief.also,
             add=brief.terms_added,
             off=brief.terms_off,

@@ -22,6 +22,7 @@ import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
 import { EntityEvidence, EntityList, type Sort } from './Entities'
+import { MAX_TERM } from './LeftOut'
 import { TermsDialog } from './TermsTable'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
@@ -210,7 +211,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
-    if (!edit || busy) return
+    if (!edit || busy) return false
     const from = open
     setBusy(true)
     setFailed('')
@@ -219,8 +220,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       // Closes the view that asked, not one opened while the answer was on its way: someone may be typing in it.
       if (openNow.current === from) setOpen(null)
       setAdding('')
+      return true
     } catch (err) {
       setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -315,7 +318,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   return frame(
     <>
-      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)} />
+      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)}
+        leftOut={edit && { busy, error: failed, note: google?.text, add: async (words) => { const done = await change(off, [...edit.added, ...words]); if (done) setTable(false); return done }, useAgain: (t) => change(off.filter((o) => o !== t), edit.added) }} />
       {open ? (
         <>
           {bar(title)}
@@ -461,7 +465,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 )}
                 <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) void change(off, [...edit.added, adding]) }}>
                   <div className="box flex items-center gap-2 px-3 py-1.5">
-                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={120} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={MAX_TERM} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
                     <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
                   </div>
                   <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}{google && ` ${google.text}`}</p>

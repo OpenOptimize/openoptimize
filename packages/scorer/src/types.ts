@@ -117,6 +117,11 @@ export type Brief = {
   also?: string[]
   /** Terms the person left out, each with its place in the full list. Never scored. */
   off?: (Term & { at: number })[]
+  /**
+   * Words on at least three of the pages that the builder did not make terms, most useful first, with
+   * the pages using each and why. Evidence only. Absent on briefs built before builder 0.21.0.
+   */
+  dropped?: { term: string; pages: number; out: string }[]
   /** Guide only. Carries no weight. Absent on briefs built before builder 0.9.0, and when too few pages had sentences to read. */
   reading?: ReadingGuide
 }

@@ -97,6 +97,25 @@ length, so the two can differ. The main keyword's target always starts at 1.
 
 People with a share link have the table too.
 
+### Words the brief left out
+
+**Left out**, at the top of the same table, lists the words on three or more of
+the pages read that are not in your terms. Each has the number of pages using it
+and the reason it was left out, such as "Everyday word" or "Ranked below the
+limit". The **i** beside **Reason** says what each one means. The words most
+likely to be useful come first, and everyday words last.
+
+- Tick the words you want and choose **Add terms**. They are all added in one
+  rebuild, from the same pages, with no new search.
+- A word of more than 120 characters is too long to be a term, so it has no tick.
+- Terms you left out yourself are at the top. **Use again** brings one back at
+  once, with no rebuild.
+- Search finds a word or a reason, so "limit" lists the near misses.
+
+A brief built before version 0.21.0 of the builder did not keep these words.
+[Rebuild it](#rebuild-a-brief) to see them. People with a share link, or who can
+only read, see the words and reasons and cannot add them.
+
 ### NLP and Other
 
 If the install has a Google key, the terms have three tabs. **NLP** holds the

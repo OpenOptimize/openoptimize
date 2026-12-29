@@ -69,6 +69,13 @@ const OUT: Record<string, [string, string]> = {
   place: ['Place name', 'Place names are left out unless they are part of your keyword.'],
   brand: ["A ranking site's name", 'It matches the name of a site that ranks, so it says little about the topic.'],
   repeat: ['Part of another term', 'A shorter or longer version is already in your terms, or the phrase is not usable as a term.'],
+  few: ['Rarely a topic of its own', 'On enough pages, but on too few of them as a thing or a phrase in its own right.'],
+  limit: ['Ranked below the limit', 'It passed every check, but the terms ranked above it filled the list.'],
+  piece: ['Part of a longer phrase', 'The pages nearly always use it inside a longer phrase.'],
+  joined: ['Not a set phrase', 'It has a word such as "of" or "for" in the middle, and most pages do not write it as one phrase.'],
+  keyword: ['Word from your keyword', 'It describes or does something, and your keyword already has it.'],
+  shape: ['Not the name of a thing', 'Terms name things. The pages use this word to describe or to do something.'],
+  phrase: ['Not the shape of a term', 'It is longer than a term can be, or does not read as the name of a thing.'],
   off: ['Left out by you', 'You left this term out. Use it again from Left out, under Terms.'],
 }
 /** Why a word is not in the terms: a short label and one sentence behind it. */
