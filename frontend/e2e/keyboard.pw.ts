@@ -23,8 +23,8 @@ async function tabTo(page: Page, name: string) {
 }
 
 // The How scores work table is narrow enough to fit at every width here now that a phone has no menu rail
-// (#269), so there it only needs to be reached. Everything else is wider than a phone or a tablet.
-const fits = (_width: number, name: string) => name === 'Coverage credit by uses'
+// (#269), so there it only needs to be reached. People stacks each person on a phone. Everything else is wider than a phone or a tablet.
+const fits = (width: number, name: string) => name === 'Coverage credit by uses' || (name === 'Workspace people' && width < 640)
 
 for (const width of [...PHONES, TABLET]) {
   for (const { screen, name } of REGIONS) {

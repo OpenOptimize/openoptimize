@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Easier on a phone, and fewer words.** Tapping a field on an iPhone no longer zooms the page. People and All sites fit
+  a phone screen. Explanations across the app are shorter, with the detail kept in the guide. Checkboxes and menus
+  follow the dark theme, and every sort menu says it is one.
 - **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
   chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
   part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.

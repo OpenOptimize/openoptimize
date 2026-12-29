@@ -18,7 +18,7 @@ export function SharedLinks() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Shared links" sub="A link opens one brief and its draft in the browser. The person needs no account and sees nothing else in your workspace.">
+      <Head title="Shared links" sub="Each link opens one brief and its draft. No account needed.">
         <div className="seg">{tabs.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       </Head>
       {error && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error.message}</Notice></div>}

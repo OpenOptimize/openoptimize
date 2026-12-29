@@ -103,10 +103,8 @@ function Panel({ title, sub, children }: { title: string; sub?: string; children
 
 function WorkspaceSection() {
   const signedIn = useSignedIn()?.workspace
-  // Only an owner can delete the workspace; an admin can export it.
-  const what = useCan()('own') ? 'Export or delete' : 'Export'
   return (
-    <Panel title="Workspace" sub={`${what} ${signedIn ? signedIn.name : 'this workspace'}.`}>
+    <Panel title="Workspace">
       <div className="[&>section:first-child]:mt-0">
         <WorkspaceData signedIn={signedIn} />
       </div>
@@ -170,7 +168,7 @@ function AiSplit({ data, draft, setDraft, onSaved }: { data: WorkspaceSettings; 
         <h2 className="font-semibold">AI search score split</h2>
         <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={total === 100 ? 'ok' : 'over'}>{total === 100 ? 'Adds up to 100' : `Adds up to ${total}, needs 100`}</span>
       </div>
-      <p className="mt-1 text-muted-foreground">A separate score, with its own 100 points. A change applies to every draft at once, with nothing to rebuild or check again. One that is open now follows when it is reloaded.</p>
+      <p className="mt-1 text-muted-foreground">Changes apply to every draft. Reload any that are open.</p>
       <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-track">
         {AI_PARTS.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: split[p.id], opacity: p.shade }} />)}
       </div>

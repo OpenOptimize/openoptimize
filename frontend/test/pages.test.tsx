@@ -35,7 +35,7 @@ describe('PagesPanel', () => {
     expect(html.indexOf('mine1.example')).toBeGreaterThan(html.indexOf('Add your own pages'))
     expect(pagesRead(brief)).toEqual(['https://site1.example/a', 'https://mine1.example/', 'https://mine2.example/'])
     expect(html).toContain('3 of 5 ticked')
-    expect(html).toContain('It read 2 pages, 1 of them added by you.')
+    expect(html).toContain('It read 2 pages, 1 added by you.')
   })
 
   describe('rebuilding from the same pages', () => {

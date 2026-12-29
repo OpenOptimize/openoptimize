@@ -4,6 +4,8 @@
    Every colour, font and radius in the app comes from here. Add a token before adding a value. */
 :root,
 :root[data-theme='light'][data-page='dark'] .page {
+  /* Native checkboxes, menus and scrollbars follow the theme too. */
+  color-scheme: dark;
   --font-ui: 'Inter Variable', system-ui, sans-serif;
   --font-prose: 'Inter Variable', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
@@ -66,6 +68,7 @@
 }
 :root[data-theme='light'],
 :root[data-page='white'] .page {
+  color-scheme: light;
   --background: #f4f4f4;
   --panel: #ffffff;
   --page-bg: #ffffff;

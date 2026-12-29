@@ -20,7 +20,7 @@ export const SCORE_PARTS = [
     id: 'structure',
     name: 'Structure',
     shade: 0.32,
-    text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use. In briefs built since version 0.6, also the keyword in the SEO title and meta description, and the length of each.',
+    text: 'The keyword in the title, opening, SEO title and meta description, brief terms in subheadings, and the number of subheadings, paragraphs and images.',
   },
 ] as const
 

@@ -36,21 +36,19 @@ export function OutlinePanel({ brief, add, instructions }: { brief: Brief; add?:
       )}
     </li>
   )
-  const questions = (title: string, sub: string, list: string[], id: string) => list.length > 0 && (
+  const questions = (title: string, list: string[], id: string) => list.length > 0 && (
     <section className="mt-5">
       <h3 className="font-medium">{title}</h3>
-      <p className="ev-sub">{sub}</p>
       <ul className="box mt-2 divide-y">{list.map((q, i) => row(`${id}-${i}`, { level: 2, text: q }))}</ul>
     </section>
   )
 
   return (
     <div className="ev">
-      <div className="ev-title">Outline</div>
-      <div className="ev-sub">What the ranking pages cover and what searchers ask. A guide for planning your piece: it is not scored.{add ? ' The plus adds a line to the end of your draft as a subheading.' : ''}{instructions ? ' The list button puts a line under “Cover these” in the instructions.' : ''}</div>
+      <div className="ev-sub">What searchers ask and what the ranking pages cover. Not scored.</div>
       {cover.notes}
-      {questions('Questions from the search', 'Shown in the search results for this brief’s keywords.', outline.searched, 'q')}
-      {questions('Questions the pages answer', 'Subheadings on the ranking pages worded as a question.', outline.asked, 'a')}
+      {questions('Questions in the search results', outline.searched, 'q')}
+      {questions('Questions on the ranking pages', outline.asked, 'a')}
       <section className="mt-5">
         <h3 className="font-medium">Headings on each page</h3>
         {!outline.kept ? (

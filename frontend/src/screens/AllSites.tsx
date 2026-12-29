@@ -30,12 +30,11 @@ export function AllSites() {
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">Site</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium max-sm:hidden">Pages</th>
-                {manage && <><th scope="col" className="px-3 py-2 text-right font-medium">Clicks</th><th scope="col" className="px-3 py-2 text-right font-medium">Opportunities</th><th scope="col" className="px-3 py-2 font-medium">Search Console</th></>}
+                {manage && <><th scope="col" className="px-3 py-2 text-right font-medium" title="The last 28 days, and the change from the 28 days before">Clicks, 28 days</th><th scope="col" className="px-3 py-2 text-right font-medium">Opportunities</th><th scope="col" className="px-3 py-2 font-medium max-sm:hidden">Search Console</th></>}
               </tr>
             </thead>
             <tbody>{sites.map((site) => <SiteLine key={site.id} site={site} figures={manage} />)}</tbody>
           </table>
-          {manage && <p className="px-3 pt-2 text-[12.5px] text-muted-foreground">Clicks are for the last 28 days, beside the 28 before.</p>}
         </div>
       )}
     </div>
@@ -73,7 +72,7 @@ function SiteLine({ site, figures }: { site: Site; figures: boolean }) {
         <>
           <td className={cell}>{data?.now ? <Figure now={data.now} before={data.before} of="clicks" /> : '–'}</td>
           <td className={cell}>{data?.opportunities ? <Link to={`/sites/${site.id}/opportunities`} aria-label={`${count(data.opportunities)} opportunities for ${site.name}`} className="hover:underline">{count(data.opportunities)}</Link> : data?.opportunities ?? '–'}</td>
-          <td className="px-3 py-2.5">{data?.search ? <Standing search={data.search} /> : error ? 'Didn’t load' : ''}</td>
+          <td className="px-3 py-2.5 max-sm:hidden">{data?.search ? <Standing search={data.search} /> : error ? 'Didn’t load' : ''}</td>
         </>
       )}
     </tr>

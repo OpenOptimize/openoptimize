@@ -104,3 +104,18 @@ for (const width of [360, 390, 640, 1024, 1440]) {
     expect(Math.abs(gaps.end), 'space under the bar at the end').toBeLessThanOrEqual(1)
   })
 }
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 740 } })
+
+  // Safari on iPhone zooms the page into any field with text under 16px, and leaves it zoomed.
+  for (const path of ['/briefs', '/briefs/new', `/briefs/${BRIEF_ID}`, '/settings/scoring', '/settings/people', '/account']) {
+    test(`no field on ${path} is small enough for Safari to zoom into`, async ({ page }) => {
+      await page.goto(path)
+      await expect(page.locator('main h1, main [role="textbox"]').first()).toBeVisible()
+      const small = await page.locator('input:not([type="checkbox"], [type="radio"]), select, textarea, [contenteditable="true"]').evaluateAll((fields) =>
+        fields.filter((f) => parseFloat(getComputedStyle(f).fontSize) < 16).map((f) => f.getAttribute('aria-label') ?? f.outerHTML.slice(0, 80)))
+      expect(small).toEqual([])
+    })
+  }
+})

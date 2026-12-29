@@ -3,13 +3,13 @@ import { Link, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
-import { Blank, Change, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
+import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
 import { PagePanel } from '@/components/site/PagePanel'
-import { REASONS, WhyWork } from '@/components/site/Reasons'
+import { REASONS, reasonsLine, WhyWork } from '@/components/site/Reasons'
 import { Score } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
@@ -174,7 +174,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                   </label>
                   <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
                   <Filters list={filters} set={putFilters} figures compared={!!search?.before} offer={FIELDS} />
-                  {list && <Pick label="Sort by" value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
+                  {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
               )}
@@ -197,7 +197,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             <span className="line-clamp-2 wrap-anywhere font-medium">{title}</span>
                             {row.title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
                             <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
-                              <span className="text-foreground">{row.why.map((w) => REASONS[w]).join(', ')}</span>
+                              <span className="text-foreground">{reasonsLine(row.why)}</span>
                               {row.estimate && <span>{plural(row.estimate.clicks, 'potential click')}</span>}
                               <span>{plural(row.now!.clicks, 'click')} {row.before && <Change now={row.now!} before={row.before} of="clicks" />}</span>
                               <span>{plural(row.now!.impressions, 'impression')}</span>

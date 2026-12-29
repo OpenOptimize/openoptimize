@@ -86,6 +86,7 @@
 .ev-bar { display: block; height: var(--ev-bar-h, 4px); background: var(--track, var(--muted)); border-radius: var(--ev-bar-r, 99px); overflow: hidden; }
 .ev-bar i { display: block; height: 100%; background: var(--ev-bar, var(--foreground)); border-radius: inherit; transition: width 300ms ease; }
 .ev-note { margin-top: 14px; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
+.ev-parts + .ev-parts { margin-top: 0; border-top: 0; }
 .ev-parts { display: grid; gap: 14px; margin-top: 14px; padding-block: 14px; border-block: var(--ev-rule, 1px solid var(--border)); }
 .ev-part-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-weight: 500; }
 .ev-calc { font-family: var(--num-font, var(--font-code)); font-weight: 400; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

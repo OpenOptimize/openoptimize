@@ -466,7 +466,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                   </section>
                 )}
                 <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) void change(off, [...edit.added, adding]) }}>
-                  <div className="box flex items-center gap-2 px-3 py-1.5">
+                  <div className="box flex items-center gap-2 px-3 py-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring">
                     <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={MAX_TERM} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
                     <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
                   </div>

@@ -7,7 +7,7 @@ export function RelatedSearches({ related, picked, onPick, busy, typing, onSearc
   return (
     <section className="mt-6" aria-labelledby="related-title">
       <h2 id="related-title" className="font-semibold">Also cover related searches</h2>
-      <p className="mt-0.5 text-[12.5px] text-muted-foreground">People also search for these. Each one you pick costs one more search and adds its results below.</p>
+      <p className="mt-0.5 text-[12.5px] text-muted-foreground">Each one you pick costs one more search and adds its results below.</p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {related.map((keyword) => {
           const on = picked.includes(keyword)

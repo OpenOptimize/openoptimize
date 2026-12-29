@@ -62,7 +62,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
   return (
     <div className="ev">
       <div className="ev-title">Pages this brief reads</div>
-      <div className="ev-sub">{own > 0 && `It read ${all.filter((c) => !c.excluded).length} pages, ${own} of them added by you. `}Tick or untick pages, or keep the same ones, then rebuild. Terms, ranges and targets are worked out again from the ticked pages. Your draft is kept.</div>
+      <div className="ev-sub">{own > 0 && `It read ${all.filter((c) => !c.excluded).length} pages, ${own} added by you. `}Tick the pages to use, then rebuild. Your draft is kept.</div>
       {(failed || error) && <div className="mt-3"><Notice tone="over">{failed || `The last rebuild did not work, so the brief is unchanged. ${error}`}</Notice></div>}
       {google && <div className="mt-3"><Notice>{google.text}</Notice></div>}
       {old && <div className="mt-3"><Notice>An older version of OpenOptimize built this brief. Rebuild it to get the current terms and AI facts. Your draft's scores can change.</Notice></div>}

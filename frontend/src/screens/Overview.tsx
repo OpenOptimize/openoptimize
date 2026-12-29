@@ -4,7 +4,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Dates, primary, SiteHead } from '@/components/site/bits'
 import { Legend, LineChart } from '@/components/site/LineChart'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
-import { REASONS } from '@/components/site/Reasons'
+import { reasonsLine } from '@/components/site/Reasons'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
@@ -106,7 +106,7 @@ function Figures({ site }: { site: Site }) {
                         <li key={row.id} className="flex items-center gap-4 py-2">
                           <Link to={`/sites/${site.id}/opportunities?open=${row.id}`} className="group min-w-0 flex-1">
                             <span className="block truncate font-medium group-hover:underline">{title}</span>
-                            <span className="block truncate text-[12.5px] text-muted-foreground">{row.why.map((w) => REASONS[w]).join(', ')}</span>
+                            <span className="block truncate text-[12.5px] text-muted-foreground">{reasonsLine(row.why)}</span>
                           </Link>
                           <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
                         </li>

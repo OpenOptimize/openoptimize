@@ -11,7 +11,7 @@ import { count, plural, shortAddress, shown } from '@/lib/sites'
 import type { BriefFull, Idea, IdeaList, Site, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { BatchDialog } from './Batch'
-import { Blank, Foot, Pick, primary, SiteHead } from './bits'
+import { Blank, Foot, primary, SiteHead, SortBy } from './bits'
 import { SearchStatus } from './SearchStatus'
 
 type Sort = 'query' | 'impressions' | 'position'
@@ -122,7 +122,7 @@ export function Ideas({ site, tabs }: { site: Site; tabs: ReactNode }) {
                     <Search aria-hidden className="size-3.5 flex-none" />
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
-                  {list && <Pick label="Sort by" value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[['impressions', 'Impressions'], ['position', 'Position'], ['query', 'Query']]} />}
+                  {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[['impressions', 'Impressions'], ['position', 'Position'], ['query', 'Query']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
               )}

@@ -275,7 +275,7 @@ export function GoogleConnection() {
         <div className="min-w-0 flex-1 basis-[320px]">
           <h2 id={heading} className="text-[15px] font-semibold">Google Search Console</h2>
           <p className="mt-1 text-muted-foreground">
-            Connect a Google account that can see your sites in Search Console. OpenOptimize reads their figures and nothing else.
+            Connect a Google account that can see your sites. OpenOptimize can only read, not change anything.
           </p>
         </div>
         {data?.configured && free.length > 0 && (

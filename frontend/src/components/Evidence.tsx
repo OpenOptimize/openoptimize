@@ -260,7 +260,7 @@ export function ScoreEvidence({ brief, result, target, canChange = false }: { br
         })}
       </ul>
       <div className="ev-parts">
-        <div className="ev-part-top"><span>How the ranking pages score</span><span className="ev-calc">same scorer</span></div>
+        <div className="ev-part-top"><span>How the ranking pages score</span></div>
         <ol className="ev-list mt-0!">
           {read.map((c) => (
             <li key={c.url}>

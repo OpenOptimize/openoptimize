@@ -48,7 +48,7 @@ it('offers a ready export as a download for its owner', async () => {
     const link = host.querySelector<HTMLAnchorElement>('a[href="/api/workspace/exports/e1/download"]')
     expect(link?.textContent).toContain('Download')
     expect(host.textContent).toContain('2.3 MB')
-    expect(host.textContent).toContain('works for 24 hours')
+    expect(host.textContent).toContain('for 24 hours')
   } finally {
     done()
   }
