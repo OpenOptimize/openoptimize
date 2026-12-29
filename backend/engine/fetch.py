@@ -52,10 +52,14 @@ def user_agent(install: str | None = None) -> str:
 USER_AGENT = user_agent()
 MAX_BYTES = 4_000_000
 MAX_REDIRECTS = 5
+UNRESOLVED = "Host does not resolve"
 IMPORT_CACHE = "page-import"
 IMPORT_MAX_AGE = 24 * 60 * 60
 IMPORT_DIRECT_TIMEOUT = 8
 IMPORT_FALLBACK_TIMEOUT = 12
+# The whole of one direct read of an address a person typed. The timeouts on the request only
+# apply between chunks, so without this a page that trickles could hold a worker for hours.
+TYPED_DIRECT_TIMEOUT = 20
 _FALLBACK_RESPONSE_SECONDS = 2
 # This Azure platform endpoint looks like a globally routable IPv4 address.
 _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
@@ -105,6 +109,38 @@ def web_url(url: str, *, standard_ports: bool = False) -> httpx.URL:
     return parsed
 
 
+def added_address(text: str) -> str:
+    """A page address a person typed, checked before it is kept, without its fragment.
+
+    The rules are those of a page import. What a name resolves to is checked when the
+    page is read (`check_public`), as it can change in between.
+    """
+    address = web_url(text.strip(), standard_ports=True)
+    host = address.raw_host.decode("ascii")
+    if address.userinfo:
+        raise Blocked("Address contains credentials")
+    try:
+        public = is_public(host)
+    except ValueError:
+        public = not private_name(host)
+    if not public:
+        raise Blocked("Address is not public")
+    return str(address.copy_with(fragment=None))
+
+
+def page_key(url: str) -> str:
+    """The same for addresses that almost always give the same page: with or without
+    `www.`, a slash at the end or a fragment, and over http or https."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, ValueError):
+        return url
+    path, _, query = parsed.raw_path.decode("ascii").partition("?")
+    port = f":{parsed.port}" if parsed.port not in (None, 80, 443) else ""
+    host = parsed.host.lower().removeprefix("www.")
+    return f"{host}{port}{path.rstrip('/')}{'?' if query else ''}{query}"
+
+
 PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
 
 
@@ -148,7 +184,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
             hostname, port or (443 if scheme == "https" else 80), type=socket.SOCK_STREAM
         )
     except (socket.gaierror, UnicodeError) as e:
-        raise Blocked("Host does not resolve") from e
+        raise Blocked(UNRESOLVED) from e
     addresses = list(dict.fromkeys(info[4][0] for info in infos))
     if standard_ports:
         allowed = bool(addresses) and all(map(is_public, addresses))
@@ -684,6 +720,7 @@ def fetch(
     *,
     for_import: bool = False,
     before_paying: Callable[[], None] | None = None,
+    strict: bool = False,
 ) -> Fetched:
     """Return the page HTML, cached. `usable` decides whether the direct fetch
     is good enough or Firecrawl should be tried (for example, too little text).
@@ -691,13 +728,29 @@ def fetch(
     `before_paying` runs before a builder's read turns to Firecrawl, outside the event
     loop so it can use the database. It raises to stop the read: the brief it was for
     may have been deleted since the build began.
+
+    `strict` is for an address a person typed. A builder's read then follows an import's
+    rules, for the address and wherever it leads: public addresses and standard ports only.
     """
     paid = [False]
     token = _paid_now.set(paid)
     try:
-        got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying)
+        got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying, strict=strict)
     finally:
         _paid_now.reset(token)
+    if strict and got.html and (got.cached or got.via != "direct"):
+        # A direct read is checked at each hop as it goes. A cached copy may have been read
+        # under the looser rules, and the page-fetch service follows redirects itself. What it
+        # was paid for stays in the cache, so a rebuild is refused again without paying again.
+        for address in dict.fromkeys((url, got.final_url or url)):
+            try:
+                check_public(address, standard_ports=True)
+            except Blocked as e:
+                # A name that does not answer today leads nowhere, inside or out: a rebuild
+                # uses the copy it has rather than lose the page to a passing DNS failure.
+                if got.cached and str(e) == UNRESOLVED:
+                    continue
+                return Fetched(url, None, "none", str(e), cached=got.cached)
     if got.via == "firecrawl" and got.html and not paid[0]:
         # A page paid for before, read again for nothing (decision 0050).
         meter.hit(meter.PAGES, providers.choice("page_fallback"), f"scrape: {url}")
@@ -710,11 +763,12 @@ def _fetch_sync(
     *,
     for_import: bool,
     before_paying: Callable[[], None] | None,
+    strict: bool,
 ) -> Fetched:
     if before_paying is None:
-        got = asyncio.run(_fetch(url, usable, for_import=for_import))
+        got = asyncio.run(_fetch(url, usable, for_import=for_import, strict=strict))
     else:
-        got = asyncio.run(_fetch(url, usable, for_import=for_import, stop_before_paying=True))
+        got = asyncio.run(_fetch(url, usable, for_import=for_import, stop_before_paying=True, strict=strict))
         if isinstance(got, _Unpaid):
             # Checked holding this address's paying lock, right before the request: a
             # brief deleted while this read waited for the lock pays for nothing. An
@@ -736,6 +790,7 @@ def _fetch_sync(
                             url,
                             usable,
                             for_import=for_import,
+                            strict=strict,
                             direct=got,
                             lock_held=True,
                             fallback_budget=left,
@@ -876,11 +931,20 @@ async def _read[T](read: Callable[..., T], *args: object, **kwargs: object) -> T
     return await asyncio.get_running_loop().run_in_executor(_CACHE_READS, partial(read, *args, **kwargs))
 
 
-def _keep_page(url: str, entry: dict) -> None:
+def _kept_page(url: str, strict: bool) -> dict | None:
+    """The builder's kept result. A failure under an added address's stricter rules only
+    answers for those: the usual rules may well read the same page as a search result."""
+    hit = cache.get("page", cache_key(url))
+    return None if hit is not None and hit.get("strict") and not strict else hit
+
+
+def _keep_page(url: str, entry: dict, strict: bool = False) -> None:
     """Keep the builder's result, unless another builder kept one first. Call it
     holding the address's lock: the entry never expires and may hold a paid page."""
-    if cache.get("page", cache_key(url)) is None:
-        cache.put("page", cache_key(url), entry)
+    if _kept_page(url, strict) is None:
+        cache.put(
+            "page", cache_key(url), {**entry, "strict": True} if strict and not entry["html"] else entry
+        )
 
 
 async def _cached_import(
@@ -939,6 +1003,7 @@ async def _fetch(
     usable: Callable[[str, str], bool],
     *,
     for_import: bool,
+    strict: bool = False,
     stop_before_paying: bool = False,
     direct: _Unpaid | None = None,
     lock_held: bool = False,
@@ -947,6 +1012,7 @@ async def _fetch(
 ) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
+    typed_until = asyncio.get_running_loop().time() + TYPED_DIRECT_TIMEOUT
     checked: set[str] = set()
     if direct is not None:
         # The direct read already happened in an earlier call: carry on from its result.
@@ -957,23 +1023,25 @@ async def _fetch(
             if imported is not None:
                 return imported
         else:
-            hit = cache.get("page", cache_key(url))
+            hit = _kept_page(url, strict)
             if hit is not None:
                 return _from_builder(url, hit)
         html, via, error = None, "none", None
         final_url = url
         try:
             if not for_import:
-                await _resolve(url, False)
-            async with asyncio.timeout_at(deadline if for_import else None):
+                await _resolve(url, strict)
+            async with asyncio.timeout_at(deadline if for_import else typed_until if strict else None):
                 with cache.missed(IMPORT_CACHE if for_import else "page", cache_key(url)):
-                    reply = await providers.get("page").read(url, for_import=for_import)
+                    reply = await providers.get("page").read(url, for_import=for_import or strict)
                 html, final_url = reply.data
             via = "direct"
             if not usable(html, final_url):
                 html, error = None, "Too little readable text"
         except Blocked as e:
-            if not for_import:
+            # A refusal under the stricter rules is not kept: the same page can be a search
+            # result, read under the usual ones. Asking again costs nothing.
+            if not for_import and not strict:
                 async with _holding(url):
                     _keep_page(url, {"html": None, "via": "none", "error": str(e)})
             return Fetched(url, None, "none", str(e))
@@ -992,7 +1060,7 @@ async def _fetch(
                 # Held until the builder has kept its result, so no other builder or import
                 # pays for the page, or keeps a failure for it, in between.
                 async with nullcontext() if lock_held else _holding(url):
-                    if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
+                    if not for_import and (hit := _kept_page(url, strict)) is not None:
                         return _from_builder(url, hit)
                     paid = await _read(_paid, url, locked=True, read_since=True)
                     bought = paid is None
@@ -1027,7 +1095,7 @@ async def _fetch(
                         if html is None and candidate:
                             # A page this build paid for and rejected, kept for imports.
                             entry["fallback_html"], entry["fallback_url"] = candidate, destination
-                        _keep_page(url, entry)
+                        _keep_page(url, entry, strict)
                         return Fetched(url, html, via if html else "none", error, final_url=final_url)
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError) as e:
             if for_import:
@@ -1038,7 +1106,7 @@ async def _fetch(
     if not for_import:
         # A caller already holding the lock would wait on itself for good.
         async with nullcontext() if lock_held else _holding(url):
-            _keep_page(url, {"html": html, "via": via, "error": error, "final_url": final_url})
+            _keep_page(url, {"html": html, "via": via, "error": error, "final_url": final_url}, strict)
     elif html and via == "direct":
         _save_import(url, html, final_url)
     return Fetched(url, html, via, error, final_url=final_url)

@@ -26,6 +26,18 @@ describe('PagesPanel', () => {
     expect(renderToStaticMarkup(<PagesPanel brief={standard} error="" rebuild={async () => {}} />)).not.toContain('Custom weights')
   })
 
+  it('lists pages added by address apart from the results, and asks for an unreadable one again', () => {
+    const mine = (n: number, excluded: string | null) => page(0, { url: `https://mine${n}.example/`, domain: `mine${n}.example`, title: '', added: true, excluded })
+    const brief = { keyword: 'gutters', competitors: [page(1), page(2, { excluded: 'Not chosen' }), mine(1, null), mine(2, 'Could not be read (HTTP 403)'), mine(3, 'Not chosen')] } as Brief
+    const html = renderToStaticMarkup(<PagesPanel brief={brief} error="" rebuild={async () => {}} />)
+    expect(html.match(/Added by you/g)).toHaveLength(3)
+    expect(html).toContain('Could not be read (HTTP 403)')
+    expect(html.indexOf('mine1.example')).toBeGreaterThan(html.indexOf('Add your own pages'))
+    expect(pagesRead(brief)).toEqual(['https://site1.example/a', 'https://mine1.example/', 'https://mine2.example/'])
+    expect(html).toContain('3 of 5 ticked')
+    expect(html).toContain('It read 2 pages, 1 of them added by you.')
+  })
+
   describe('rebuilding from the same pages', () => {
     afterEach(() => { vi.restoreAllMocks() })
     const built = (builder: string) => ({ keyword: 'gutters', builder, competitors: [page(1), page(2), page(3), page(4, { excluded: 'A video' })] }) as Brief

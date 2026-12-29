@@ -49,7 +49,8 @@ type Tab = (typeof TABS)[number][0]
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
 /** The score, what to do next and every term, each one click from its working. */
-export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise<void> }
+/** `added` and `unticked` are new addresses: those to read, and those only to list. */
+export type PagesControl = { error: string; rebuild: (urls: string[], added: string[], unticked: string[]) => Promise<void> }
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
 export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void>; setTargets?: (change: TargetChange) => Promise<void> }
 
@@ -296,6 +297,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const tabCount = { all: coverage.length, nlp: nlp.length, other: coverage.length - nlp.length }
   const met = result.score >= target
   const read = brief.competitors.filter((c) => !c.excluded).length
+  const own = brief.competitors.filter((c) => !c.excluded && c.added).length
   // A word in Google's list opens as what it is here: a target keyword, a term, or a word that is neither.
   const openEntity = (e: { id: string; term?: string }) => {
     const at = keywords.findIndex((k) => e.term !== undefined && k.term?.id === e.term)
@@ -372,7 +374,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               {[
                 ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
-                ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
+                ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read${own ? `, ${own} added by you` : ''}`, alert: Boolean(pages.error) }] : []),
                 { key: 'compare', label: 'Compare', summary: compareSummary(brief, result) },
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (

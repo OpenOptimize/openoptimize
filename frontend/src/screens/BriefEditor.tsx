@@ -155,7 +155,7 @@ export function BriefEditor() {
     )
   }
 
-  const rebuild = async (urls: string[]) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) }
+  const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setWaiting(true) }
   const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     const html = await runImport(brief.id, url, onProgress, undefined, signal)

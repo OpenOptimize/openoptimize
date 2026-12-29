@@ -101,7 +101,7 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
             <tr>
               <th scope="rowgroup" colSpan={wide}>
                 <span className="flex items-center gap-2">
-                  <span className="ev-rank">{c.rank}</span>
+                  <span className="ev-rank">{c.rank || '+'}</span>
                   <SiteIcon site={c.url} />
                   <a className="ev-name min-w-0 hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a>
                 </span>

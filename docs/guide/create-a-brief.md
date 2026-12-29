@@ -45,6 +45,18 @@ Videos, forums, shops and thin pages are left out of the default choice. You
 can still tick one on purpose, and a note beside each result says why it was
 left out.
 
+### Add your own pages
+
+To read a page the search did not list, type its address under **Add your own
+pages**, one address a line, and choose **Add**. It is listed as **Added by
+you** and ticked, and counts like any other ticked page. An address the list
+already has is ticked there instead of being added again.
+
+Only public web pages work: not a page behind a sign-in, or one on your own
+network. If an added page cannot be read, the finished brief lists it with the
+reason. A brief still needs at least three pages it can read. If the search
+finds fewer than that, the screen says so, and you can add the rest here.
+
 ### Cover related searches too
 
 Above the pages is a list of searches Google shows as related to your keyword,

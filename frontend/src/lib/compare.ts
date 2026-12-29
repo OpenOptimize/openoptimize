@@ -98,7 +98,7 @@ export type PageSort = { by: 'rank' | 'score' | MeasureId; down: boolean }
 /** The pages in the order asked for. A page without the figure comes last either way, and ties keep the brief's order:
  *  the main keyword's page before an "also cover" one at the same position. */
 export function sortPages(pages: Competitor[], { by, down }: PageSort): Competitor[] {
-  const of = (c: Competitor) => (by === 'rank' ? c.rank : by === 'score' ? (c.score ?? undefined) : pageFigure(c, by))
+  const of = (c: Competitor) => (by === 'rank' ? c.rank || undefined : by === 'score' ? (c.score ?? undefined) : pageFigure(c, by))
   return pages.map((c, at) => ({ c, at, n: of(c) })).sort((a, b) => {
     if (a.n === undefined || b.n === undefined) return Number(a.n === undefined) - Number(b.n === undefined) || a.at - b.at
     return (down ? b.n - a.n : a.n - b.n) || a.at - b.at

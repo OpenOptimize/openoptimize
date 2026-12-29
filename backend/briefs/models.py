@@ -126,6 +126,8 @@ class Brief(WorkspaceOwned):
     choose_pages = models.BooleanField(default=False)
     # The search results offered for picking, and the addresses picked.
     found = models.JSONField(default=list, blank=True)
+    # Addresses people added to that list themselves, whether or not `pages` has them now.
+    pages_added = models.JSONField(default=list, blank=True)
     # The main keyword's related searches, offered beside those results as more to cover.
     related = models.JSONField(default=list, blank=True)
     pages = models.JSONField(default=list, blank=True)

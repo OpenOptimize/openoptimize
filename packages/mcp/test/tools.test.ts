@@ -262,6 +262,12 @@ describe('the tools', () => {
     expectAuth(calls[0]!)
   })
 
+  it('choose_pages posts added addresses beside the listed ones', async () => {
+    const { calls, call } = await connect([{ body: { ...brief, status: 'building' } }])
+    await call('choose_pages', { id: 'b1', urls: ['https://example.com/a'], added: ['https://mine.example/guide'] })
+    expect(calls[0]?.body).toEqual({ urls: ['https://example.com/a'], added: ['https://mine.example/guide'] })
+  })
+
   it('cover_related_searches posts the searches and the pages picked so far', async () => {
     const { calls, call } = await connect([{ body: { ...brief, status: 'queued' } }])
     const r = await call('cover_related_searches', { id: 'b1', also: ['dog wash'], urls: ['https://example.com/a'] })

@@ -34,7 +34,7 @@ for (const width of [375, 1280]) {
     await expectNoPageOverflow(page)
     await section.getByRole('button', { name: 'Search for 1 more keyword' }).press('Enter')
 
-    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url) } }])
+    await expect.poll(() => api.choices).toEqual([{ to: 'also', body: { also: ['gutter cleaning cost'], urls: [2, 3, 4].map((n) => found(MAIN, n).url), added: [], unticked: [] } }])
 
     api.choosing = [...[1, 2, 3, 4].map((n) => found(MAIN, n, { ticked: n > 1 })), ...[1, 2].map((n) => found('gutter cleaning cost', n, { ticked: true }))]
     api.choosingWith = { related: [RELATED[0]!, 'gutter guard'], also: ['gutter cleaning cost'] }
@@ -68,7 +68,7 @@ test('ticks wait while the search is being asked for, so none is lost', async ({
 
 test('a search that failed says so above the pages that were there', async ({ page, api }) => {
   api.choosing = [1, 2, 3].map((n) => found(MAIN, n, { ticked: n < 3 }))
-  api.choosingWith = { related: RELATED, error: 'The search service did not answer.' }
+  api.choosingWith = { related: RELATED, error: 'The extra search did not work, so no pages were added. The search service did not answer.' }
   await page.goto(`/briefs/${BRIEF_ID}`)
   await expect(page.getByText('The extra search did not work, so no pages were added. The search service did not answer.')).toBeVisible()
   await expect(page.getByText('2 chosen. Pick at least 3.')).toBeVisible()

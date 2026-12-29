@@ -76,6 +76,8 @@ export type Competitor = {
   headings?: { level: 2 | 3; text: string }[]
   /** Why the page was left out of the brief, if it was. */
   excluded: string | null
+  /** Its address was added by a person, not found by a search, so its rank is 0. Evidence only. */
+  added?: boolean
   /** Its own score against this brief, from this scorer. */
   score: number | null
   /** Which keyword's search found the page, when the brief has more than one. Evidence only. */

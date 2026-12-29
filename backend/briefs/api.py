@@ -8,6 +8,7 @@ import os
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
@@ -33,7 +34,7 @@ from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
-from engine.fetch import Blocked, web_url
+from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
 from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
@@ -73,6 +74,7 @@ shared = Router()
 DEVICES = {"desktop", "mobile"}
 LANGUAGES = {"en"}
 MAX_TERM_LENGTH = 120
+MAX_ADDRESS = 2048
 
 
 # --- shapes -----------------------------------------------------------------
@@ -162,6 +164,10 @@ class BriefIn(Schema):
 
 class PagesIn(Schema):
     urls: list[str]
+    # Addresses of your own to read as well, for pages that are not in the list.
+    added: list[str] = []
+    # Addresses of your own to list without reading them, so they can be ticked later.
+    unticked: list[str] = []
 
 
 class MoreKeywordsIn(Schema):
@@ -170,6 +176,10 @@ class MoreKeywordsIn(Schema):
     # The pages ticked so far, so they are still ticked once the search is done. Left out, the
     # ticks stay as they are.
     urls: list[str] | None = None
+    # Addresses of your own typed in so far, ticked. They come back in the list.
+    added: list[str] = []
+    # The same, not ticked.
+    unticked: list[str] = []
 
 
 class WeightsOut(Schema):
@@ -401,7 +411,7 @@ class WriterBriefSaved(Schema):
 
 
 class ImportIn(Schema):
-    url: str = Field(max_length=2048)
+    url: str = Field(max_length=MAX_ADDRESS)
 
 
 class ImportOut(Schema):
@@ -1232,6 +1242,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             choose_pages=source.choose_pages,
             found=source.found,
             pages=source.pages,
+            pages_added=source.pages_added,
             terms_added=source.terms_added,
             terms_off=source.terms_off,
             target=source.target,
@@ -1349,7 +1360,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn, over_budge
         brief.terms_off, brief.error = off, ""
         if added != brief.terms_added:
             _room_to_build(workspace)
-            estimate = budget.estimate_build("build_brief", brief.also)
+            estimate = budget.estimate_build("build_brief", brief.also, len(brief.pages))
             budget.guard(workspace, request.user.pk, estimate, over_budget)
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
@@ -1405,7 +1416,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID, over_budget: bool = False)
         if brief.status != Brief.Status.FAILED:
             raise HttpError(409, "Only a brief that failed can be tried again")
         _room_to_build(workspace)
-        estimate = budget.estimate_build(jobs.kind_for(brief), brief.also)
+        estimate = budget.estimate_build(jobs.kind_for(brief), brief.also, len(brief.pages))
         budget.guard(workspace, request.user.pk, estimate, over_budget)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
@@ -1425,8 +1436,67 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
         _still((request.user.pk, Action.CHANGE), workspace, brief_id)
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_selected_pages(brief, payload.urls, request.user.pk, over_budget=over_budget)
+        _queue_selected_pages(
+            brief,
+            payload.urls,
+            request.user.pk,
+            added=payload.added,
+            unticked=payload.unticked,
+            over_budget=over_budget,
+        )
         return _full(brief, request.get_host())
+
+
+def _picked_pages(offered: list[str], urls: list[str], added: list[str]) -> tuple[list[str], list[str]]:
+    """The pages picked from a list, with the addresses a person typed in, and which of those are new to it.
+
+    One the list already has, however it is written, is picked there and not added again."""
+    if not set(urls) <= set(offered):
+        raise HttpError(400, "Choose from the pages in the list")
+    known = {page_key(url): url for url in reversed(offered)}
+    picked, new = list(urls), []
+    for text in added:
+        if len(text) > MAX_ADDRESS:
+            raise HttpError(
+                400,
+                f"“{text.strip()[:100]}…” is too long. An address can have up to {MAX_ADDRESS:,} characters.",
+            )
+        try:
+            url = added_address(text)
+        except Blocked as e:
+            raise HttpError(
+                400,
+                f"“{text.strip()[:100]}” can’t be added. "
+                "Enter a public web address starting with http:// or https://.",
+            ) from e
+        if page_key(url) not in known:
+            known[page_key(url)] = url
+            new.append(url)
+        picked.append(known[page_key(url)])
+    return list(dict.fromkeys(picked)), new
+
+
+def _added_page(url: str, keyword: str, *, ticked: bool = True) -> dict:
+    """An added address as a row of `found`. It has no place in the results, so its rank is 0."""
+    return {
+        "keyword": keyword,
+        "rank": 0,
+        "url": url,
+        "domain": urlsplit(url).hostname or "",
+        "title": "",
+        "note": None,
+        "suggested": True,
+        "choosable": True,
+        "ticked": ticked,
+        "added": True,
+    }
+
+
+def _keep_choice(brief: Brief, urls: list[str], typed: list[str], spare: list[str]) -> None:
+    """Write what was ticked on the pages to choose from, with the addresses new to them."""
+    brief.found = [{**f, "ticked": f["choosable"] and f["url"] in urls} for f in brief.found]
+    brief.found += [_added_page(url, brief.keyword) for url in typed]
+    brief.found += [_added_page(url, brief.keyword, ticked=False) for url in spare]
 
 
 def _queue_selected_pages(
@@ -1434,31 +1504,38 @@ def _queue_selected_pages(
     selected_urls: list[str],
     user_id: UUID,
     *,
+    added: list[str] | None = None,
+    unticked: list[str] | None = None,
     over_budget: bool = False,
     token_id: UUID | None = None,
 ) -> None:
     if brief.status == Brief.Status.CHOOSING:
-        offered = {f["url"] for f in brief.found if f["choosable"]}
+        rows = [f for f in brief.found if f["choosable"]]
     elif brief.status == Brief.Status.READY and brief.data:
-        offered = {c["url"] for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED}
+        rows = [c for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED]
     else:
         raise HttpError(409, "This brief is not ready for its pages to be chosen")
-    urls = list(dict.fromkeys(selected_urls))
-    if any(u not in offered for u in urls):
-        raise HttpError(400, "Choose from the pages in the list")
+    offered = [r["url"] for r in rows]
+    urls, typed = _picked_pages(offered, selected_urls, added or [])
+    _, spare = _picked_pages([*offered, *typed], [], unticked or [])
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
     _room_to_build(brief.workspace)
-    budget.guard(brief.workspace, user_id, budget.estimate_build("build_brief", brief.also), over_budget)
+    estimate = budget.estimate_build("build_brief", brief.also, len(urls))
+    budget.guard(brief.workspace, user_id, estimate, over_budget)
     # If the rebuild fails, the brief keeps what it had and these go back.
-    previous = brief.pages
-    brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
-    brief.related = []
-    brief.save(update_fields=["pages", "status", "found", "related", "error", "updated"])
+    previous = {"pages": brief.pages, "pages_added": brief.pages_added}
+    # Those no longer ticked stay listed, to be ticked again.
+    brief.pages_added = [r["url"] for r in rows if r.get("added")] + typed + spare
+    if brief.status == Brief.Status.CHOOSING:
+        # Kept until the brief is built: with too few pages it could read, these are chosen again.
+        _keep_choice(brief, urls, typed, spare)
+    brief.pages, brief.status, brief.error = urls, Brief.Status.QUEUED, ""
+    brief.save(update_fields=["pages", "pages_added", "status", "found", "error", "updated"])
     jobs.enqueue(
         brief.workspace,
         "build_brief",
-        jobs.build_payload(brief, user_id, previous={"pages": previous}, token_id=token_id),
+        jobs.build_payload(brief, user_id, previous=previous, token_id=token_id),
     )
 
 
@@ -1490,12 +1567,13 @@ def _queue_more_keywords(
         raise HttpError(400, "Choose at least one related search")
     if any(k not in brief.related for k in more):
         raise HttpError(400, "Choose from the related searches in the list")
-    if payload.urls is not None:
-        ticked = set(payload.urls)
-        if not ticked <= {f["url"] for f in brief.found if f["choosable"]}:
-            raise HttpError(400, "Choose from the pages in the list")
+    if payload.urls is not None or payload.added or payload.unticked:
+        offered = [f["url"] for f in brief.found if f["choosable"]]
+        kept = [f["url"] for f in brief.found if f["choosable"] and f.get("ticked", f["suggested"])]
+        urls, typed = _picked_pages(offered, kept if payload.urls is None else payload.urls, payload.added)
+        _, spare = _picked_pages([*offered, *typed], [], payload.unticked)
         # Kept with the results, so they are there after the search, a failed one or a reload.
-        brief.found = [{**f, "ticked": f["choosable"] and f["url"] in ticked} for f in brief.found]
+        _keep_choice(brief, urls, typed, spare)
     _room_to_build(brief.workspace)
     budget.guard(brief.workspace, user_id, budget.estimate_searches(len(more)), over_budget)
     previous = {"also": brief.also}

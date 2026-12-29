@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from . import BUILDER_VERSION, answers, meter, nlp, scorer, serp, terms
-from .extract import Page, extract
+from .extract import Page, extract, shown_texts
 from .fetch import fetch
 
 SCHEMA_VERSION = 1
@@ -83,6 +83,14 @@ class BuildError(RuntimeError):
     pass
 
 
+class TooFewPages(BuildError):
+    """Too few pages could be read. `unread` says why, for each one that was picked."""
+
+    def __init__(self, message: str, unread: dict[str, str] | None = None) -> None:
+        super().__init__(message)
+        self.unread = unread or {}
+
+
 @dataclass
 class Source:
     rank: int
@@ -91,6 +99,8 @@ class Source:
     domain: str
     page: Page | None = None
     excluded: str | None = None
+    # Its address was typed in by a person: no search gave it (decision 0104).
+    added: bool = False
     fetched: bool = False
     chosen: bool = False  # picked by the person, so read whatever the usual rules say
     keyword: str = ""  # the search that found it
@@ -279,6 +289,7 @@ def read_pages(
             src.url,
             usable=lambda html, _url, u=src.url: extract(html, u).words >= MIN_WORDS,
             before_paying=still_wanted,
+            strict=src.added,
         )
         if got.html is None:
             src.excluded = f"Could not be read ({got.error or 'unknown error'})"
@@ -289,6 +300,9 @@ def read_pages(
             continue
         if not src.title:
             src.title = src.page.title
+        if src.added:
+            # No search described it, so its own score goes by what the page says of itself.
+            src.serp_title, src.description = shown_texts(got.html)
         seen_domains.add(src.domain)
         usable += 1
     return usable
@@ -621,6 +635,7 @@ def build(
     given_answers: answers.Asked | None = None,
     use_google: bool = True,
     saved: dict | None = None,
+    added: list[str] | None = None,
 ) -> dict:
     """Build a brief.
 
@@ -631,7 +646,8 @@ def build(
     named in `off` are chosen as usual, then set aside (see `leave_out`).
 
     With `urls`, skip the search and read those pages. With `only`, search as
-    usual but read only those results. Each keyword in `also` gets its own
+    usual but read only those results. `added` are addresses typed in by a person:
+    listed after the results, and read when `only` has them too. Each keyword in `also` gets its own
     search, its pages join the brief, and it is kept as a term.
 
     AI engines are asked the main keyword while the pages are read, and stop
@@ -696,6 +712,7 @@ def build(
             on_failure=failed.set,
             use_google=use_google,
             searched=searched,
+            added=added,
         )
     except BaseException:
         failed.set()
@@ -721,6 +738,7 @@ def _build(
     on_failure: Callable[[], None] = lambda: None,
     use_google: bool = True,
     searched: list[serp.Serp] | None = None,
+    added: list[str] | None = None,
 ) -> dict:
     """The build itself. `asking` gives the AI answers, asked for by `build`."""
     keywords = _keywords(keyword, also)
@@ -745,7 +763,8 @@ def _build(
             for s in sources:
                 s.chosen = s.url in only and not s.excluded
             listed = {s.url for s in sources}
-            missing = [u for u in dict.fromkeys(only) if u not in listed]
+            typed = [u for u in dict.fromkeys(added or []) if u not in listed]
+            missing = [u for u in dict.fromkeys(only) if u not in listed and u not in typed]
             if missing:
                 # A page chosen from deeper down the results was found by the
                 # deeper search. Its cached copy keeps the page's rank, title
@@ -758,8 +777,16 @@ def _build(
                     sources += more
                     missing = [u for u in missing if u not in {s.url for s in more}]
             sources += [
-                Source(len(found[0].results) + i + 1, u, "", _domain(u), chosen=True, keyword=keyword)
-                for i, u in enumerate(missing)
+                Source(
+                    0 if u in typed else len(found[0].results) + i + 1,
+                    u,
+                    "",
+                    _domain(u),
+                    chosen=u in only,
+                    keyword=keyword,
+                    added=u in typed,
+                )
+                for i, u in enumerate([*missing, *typed])
             ]
             read_pages(sources, progress, still_wanted=still_wanted)
         else:
@@ -785,11 +812,17 @@ def _build(
     # The main keyword's own pages set the length and structure to aim for.
     main_pages = [i for i, s in enumerate(used) if s.keyword == keyword]
     if len(main_pages) < 3 and not only:
-        raise BuildError(
+        raise TooFewPages(
             f"Only {len(main_pages)} of the ranking pages could be read. A brief needs at least 3."
         )
     if len(used) < 3:
-        raise BuildError(f"Only {len(used)} of the ranking pages could be read. A brief needs at least 3.")
+        # An added page is one the person can fix or swap, so say what was wrong with it.
+        unread = "".join(f" {s.url}: {s.excluded}." for s in sources if s.added and s.chosen and s.excluded)
+        which = "chosen pages" if only else "ranking pages"
+        raise TooFewPages(
+            f"Only {len(used)} of the {which} could be read. A brief needs at least 3.{unread}",
+            {s.url: s.excluded for s in sources if only and s.chosen and s.excluded},
+        )
 
     pages = [s.page for s in used]
     google = None
@@ -952,7 +985,8 @@ def _build(
     checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": TITLE_POINTS})
     # Only the main keyword's results set the lengths: with fewer than three,
     # the general guides (decision 0029), never another keyword's results.
-    checks += _meta_checks([used[d] for d in main_pages])
+    # Lengths are what the search results show, so an added page has none to give.
+    checks += _meta_checks([used[d] for d in main_pages if not used[d].added])
     # How long the pages' sentences run. Measured by the scorer, never scored.
     # Only the main keyword's pages set it: with none of those, there is no guide.
     measured = scorer.readings(docs)
@@ -984,7 +1018,7 @@ def _build(
             "url": s.url,
             "domain": s.domain,
             "title": s.title or (s.page.title if s.page else ""),
-            **({"description": s.description} if s.description else {}),
+            **({"description": s.description} if s.description and not s.added else {}),
             "words": 0,
             "subheadings": s.page.subheadings if s.page else 0,
             "paragraphs": 0,
@@ -995,6 +1029,7 @@ def _build(
             # terms and counts may be missing much of what the page says.
             **({"thin": True} if s.page is not None and _thin(s.page) else {}),
             **({"keyword": s.keyword} if also else {}),
+            **({"added": True} if s.added else {}),
         }
         for s in sources
     ]

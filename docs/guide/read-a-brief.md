@@ -247,6 +247,11 @@ out again from exactly those pages. This makes no new search, takes a minute or
 two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
 three must stay ticked. If a rebuild fails, the brief stays as it was.
 
+**Add your own pages** takes the address of a page the search did not list, one a
+line. See [Add your own pages](create-a-brief.md#add-your-own-pages). Added pages
+stay in the list, ticked or not, and the count beside **Pages** says how many of
+the pages read were added.
+
 ![The Pages panel listing five ranking pages with checkboxes, word counts, scores, Top 10, Top 20 and All selection buttons, and a Rebuild brief button.](./images/brief-pages.webp)
 
 ## Rebuild a brief

@@ -86,7 +86,7 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
       <ol className="ev-list">
         {pages.map((c, i) => (
           <li key={c.url} data-zero={(term.uses[i] ?? 0) === 0}>
-            <span className="ev-rank">{c.rank}</span>
+            <span className="ev-rank">{c.rank || '+'}</span>
             <a
               className="ev-name hover:underline"
               href={c.url}
@@ -156,6 +156,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
     },
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
+  const own = read.filter((c) => c.added).length
 
   return (
     <div className="ev">
@@ -209,7 +210,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         <ol className="ev-list mt-0!">
           {read.map((c) => (
             <li key={c.url}>
-              <span className="ev-rank">{c.rank}</span>
+              <span className="ev-rank">{c.rank || '+'}</span>
               <a
                 className="ev-name hover:underline"
                 href={c.url}
@@ -233,7 +234,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         )}
       </div>
       <p className="ev-note">
-        Built from {read.length} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device},
+        Built from {read.length - own} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by address (+)`},
         fetched {shortDate(brief.fetchedAt)}. Scorer {result.scorer}. Typical length:{' '}
         {brief.words.min.toLocaleString('en-AU')}–{brief.words.max.toLocaleString('en-AU')} words.
         {brief.words.goal ? ` Word goal set for this brief: ${brief.words.goal.toLocaleString('en-AU')}.` : ''}
@@ -319,7 +320,7 @@ export function OutlinePanel({
               <details key={p.url} className="oo-box" open={i === 0}>
                 <summary className="flex cursor-pointer items-center gap-2 px-2.5 py-2 hover:bg-(--accent)">
                   <span className="w-4 flex-none text-right text-[11.5px] tabular-nums text-(--muted-foreground)">
-                    {p.rank}
+                    {p.rank || '+'}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.domain}</span>

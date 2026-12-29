@@ -70,6 +70,7 @@ def full(brief: Brief, host: str = "") -> dict:
         **summary(brief),
         "also": brief.also,
         "pages": brief.pages,
+        "pages_added": brief.pages_added,
         # Only needed while pages are being picked.
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
         "related": brief.related if brief.status == Brief.Status.CHOOSING else [],

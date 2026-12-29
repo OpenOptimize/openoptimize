@@ -82,7 +82,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
           <ol className="ev-list mt-0!">
             {pages.map((c) => (
               <li key={c.url} style={{ gridTemplateColumns: graded ? '1.4em minmax(0, calc(9.5em + 24px)) 1fr 3em 3em' : '1.4em minmax(0, calc(9.5em + 24px)) 1fr 3em' }}>
-                <span className="ev-rank">{c.rank}</span>
+                <span className="ev-rank">{c.rank || '+'}</span>
                 <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}><SiteIcon site={c.url} className="mr-1.5" />{c.domain}</a>
                 {graded && <span className="ev-n">{c.reading!.grade ?? ''}</span>}
                 <span className="ev-n">{c.reading!.average.toFixed(1)}</span>

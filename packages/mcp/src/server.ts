@@ -120,12 +120,13 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Pick the pages a brief is built from, by URL. Use it on a brief that is choosing, or to rebuild a ready brief from other pages. Then call wait_for_brief.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
-        urls: z.array(z.string().url()).min(1).describe('The page URLs to build from'),
+        urls: z.array(z.string().url()).describe('The page URLs to build from, out of those the brief lists. Can be empty when `added` has enough'),
+        added: z.array(z.string().url()).optional().describe('Public addresses of your own to read as well, for pages the brief does not list'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    guarded(async ({ id, urls }: { id: string; urls: string[] }) => {
-      const digest = digestBrief(await api.choosePages(id, urls))
+    guarded(async ({ id, urls, added }: { id: string; urls: string[]; added?: string[] }) => {
+      const digest = digestBrief(await api.choosePages(id, urls, added))
       return ok(`${formatBrief(digest)}\n\nCall wait_for_brief with id ${digest.id} to wait until it is built.`, { ...digest })
     }),
   )

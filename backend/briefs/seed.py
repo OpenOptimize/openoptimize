@@ -194,6 +194,7 @@ _COMPETITOR = {
     "headings": ([{"level": int, "text": str}], _OPTIONAL),
     "keyword": (str, _OPTIONAL),
     "thin": (bool, _OPTIONAL),
+    "added": (bool, _OPTIONAL),
     "reading": (
         {"sentences": _NUMBER, "average": _NUMBER, "long": _NUMBER, "grade": (_NUMBER, _OPTIONAL)},
         _OPTIONAL,

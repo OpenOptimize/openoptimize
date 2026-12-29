@@ -242,6 +242,10 @@ class BriefOut(BriefSummary):
         description="While the brief is `choosing`, the pages to pick from. `ticked` is there once a "
         "choice has been kept with them; until then `suggested` is the default choice."
     )
+    pages_added: list[str] = Field(
+        description="Addresses people added to the list themselves. "
+        "`pages` says which of them the brief reads."
+    )
     related: list[str] = Field(
         description="While the brief is `choosing`, the main keyword's related searches that it does "
         "not cover yet."
@@ -313,6 +317,12 @@ class BriefIn(Schema):
 
 class PagesIn(Schema):
     urls: list[str]
+    added: list[str] = Field(
+        default=[], description="Addresses of your own to read as well, for pages `found` does not list."
+    )
+    unticked: list[str] = Field(
+        default=[], description="Addresses of your own to list without reading them, to pick later."
+    )
 
 
 class BlockIn(Schema):
@@ -534,7 +544,13 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(
-            brief, payload.urls, token.created_by_id, over_budget=over_budget, token_id=token.id
+            brief,
+            payload.urls,
+            token.created_by_id,
+            added=payload.added,
+            unticked=payload.unticked,
+            over_budget=over_budget,
+            token_id=token.id,
         )
         return _full(brief, token, request.get_host())
 

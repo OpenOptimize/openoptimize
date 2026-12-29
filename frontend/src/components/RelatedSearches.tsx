@@ -1,7 +1,7 @@
 import { Check, Plus } from 'lucide-react'
 
 /** Google's related searches for the main keyword, to also cover with a click. Shows nothing when there are none left. */
-export function RelatedSearches({ related, picked, onPick, busy, onSearch }: { related: string[]; picked: string[]; onPick: (picked: string[]) => void; busy: boolean; onSearch: () => void }) {
+export function RelatedSearches({ related, picked, onPick, busy, typing, onSearch }: { related: string[]; picked: string[]; onPick: (picked: string[]) => void; busy: boolean; /** An address is typed but not added yet: a search would lose it. */ typing: boolean; onSearch: () => void }) {
   if (!related.length) return null
   const flip = (keyword: string) => onPick(picked.includes(keyword) ? picked.filter((k) => k !== keyword) : [...picked, keyword])
   return (
@@ -20,10 +20,11 @@ export function RelatedSearches({ related, picked, onPick, busy, onSearch }: { r
         })}
       </div>
       {picked.length > 0 && (
-        <button type="button" className="mt-3 flex h-9 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy} onClick={onSearch}>
+        <button type="button" className="mt-3 flex h-9 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || typing} onClick={onSearch}>
           {busy ? 'Starting…' : `Search for ${picked.length} more keyword${picked.length === 1 ? '' : 's'}`}
         </button>
       )}
+      {picked.length > 0 && typing && <p className="mt-1.5 text-[12.5px] text-muted-foreground">Add the address you typed below first, or clear it.</p>}
     </section>
   )
 }

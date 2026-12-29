@@ -695,6 +695,14 @@
             "title": "Pages",
             "type": "array"
           },
+          "pages_added": {
+            "description": "Addresses people added to the list themselves. `pages` says which of them the brief reads.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Pages Added",
+            "type": "array"
+          },
           "progress": {
             "title": "Progress",
             "type": "string"
@@ -834,6 +842,7 @@
           "also",
           "pages",
           "found",
+          "pages_added",
           "related",
           "terms",
           "questions",
@@ -2034,11 +2043,27 @@
       },
       "MoreKeywordsIn": {
         "properties": {
+          "added": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
           "also": {
             "items": {
               "type": "string"
             },
             "title": "Also",
+            "type": "array"
+          },
+          "unticked": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unticked",
             "type": "array"
           },
           "urls": {
@@ -2106,6 +2131,24 @@
       },
       "PagesIn": {
         "properties": {
+          "added": {
+            "default": [],
+            "description": "Addresses of your own to read as well, for pages `found` does not list.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "unticked": {
+            "default": [],
+            "description": "Addresses of your own to list without reading them, to pick later.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unticked",
+            "type": "array"
+          },
           "urls": {
             "items": {
               "type": "string"

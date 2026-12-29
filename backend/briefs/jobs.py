@@ -26,7 +26,7 @@ from accounts.models import User, Workspace, hold_workspace
 from engine import ai_check, scorer
 from engine import build as engine_build
 from engine.extract import extract_draft_html
-from engine.fetch import fetch
+from engine.fetch import fetch, page_key
 from engine.targets import set_targets, targets_of
 
 from . import aicheck, signals
@@ -75,7 +75,7 @@ MIN_PAGES = 3
 # The longest keyword a brief takes, so a related search longer than this is not offered.
 KEYWORD_MAX = 120
 # What a rebuild can change, and so what a failed one puts back.
-REBUILD_SETTINGS = ("pages", "terms_added", "terms_off")
+REBUILD_SETTINGS = ("pages", "pages_added", "terms_added", "terms_off")
 
 
 class JobFailed(Exception):
@@ -355,7 +355,10 @@ def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
     """
     if _adds_keywords(job):
         briefs.update(
-            status=Brief.Status.CHOOSING, also=job.payload["previous"]["also"], error=error[:500], progress=""
+            status=Brief.Status.CHOOSING,
+            also=job.payload["previous"]["also"],
+            error=f"The extra search did not work, so no pages were added. {error}"[:500],
+            progress="",
         )
         return
     # `previous` holds the settings the rebuild changed, as they were before it.
@@ -366,13 +369,38 @@ def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
     briefs.filter(data__isnull=True).update(status=Brief.Status.FAILED, error=error[:500], progress="")
 
 
+def _choose_again(briefs: WorkspaceQuerySet, brief: Brief, error: engine_build.TooFewPages) -> None:
+    """Back to choosing after a first build that could read too few of the pages picked: trying
+    the same ones again would fail again (decision 0104). Each says why it could not be read."""
+    found = [{**f, "note": error.unread.get(f["url"], f["note"])} for f in brief.found]
+    briefs.update(
+        status=Brief.Status.CHOOSING,
+        found=found,
+        pages=[],
+        pages_added=[],
+        error=str(error)[:500],
+        progress="",
+    )
+
+
 def _adds_keywords(job: Job) -> bool:
     """Whether a page search is for keywords added while the pages were being chosen."""
     return job.kind == "find_pages" and "previous" in job.payload
 
 
-def _with_ticks(rows: list[dict]) -> list[dict]:
-    """The rows with the choice written on each: the one made, or a build's own default."""
+def _with_results(before: list[dict], new: list[dict]) -> list[dict]:
+    """The pages listed `before`, with those more searches found, and the choice written on each.
+
+    A page listed before keeps its tick, or its lack of one. A new one starts ticked if a build
+    would read it by default. An address a person added that a search now lists becomes that
+    result, ticked or not as it was.
+    """
+    same = {page_key(f["url"]): f["url"] for f in reversed(new) if f["choosable"]}
+    added = [f for f in before if f.get("added")]
+    chosen = {same[key]: f.get("ticked", True) for f in added if (key := page_key(f["url"])) in same}
+    rows = [f for f in before if not f.get("added")]
+    rows += [{**f, "ticked": chosen[f["url"]]} if f["url"] in chosen else f for f in new]
+    rows += [f for f in added if page_key(f["url"]) not in same]
     return [{**f, "ticked": f["choosable"] and f.get("ticked", f["suggested"])} for f in rows]
 
 
@@ -488,8 +516,9 @@ def find_pages(job: Job) -> None:
         wanted = _still_wanted(mine)
         if more:
             # The brief holds what the earlier searches found, with the ticks: only these are new.
-            new = engine_build.find_more_pages(more, brief.found, *where, still_wanted=wanted)
-            pages = _with_ticks(brief.found + new)
+            results = [f for f in brief.found if not f.get("added")]
+            new = engine_build.find_more_pages(more, results, *where, still_wanted=wanted)
+            pages = _with_results(brief.found, new)
             related = [r for r in brief.related if r not in more]
         else:
             found = engine_build.find_pages(brief.keyword, *where, also=brief.also, still_wanted=wanted)
@@ -499,11 +528,7 @@ def find_pages(job: Job) -> None:
             _keep_or_fail(mine, job, str(e))
             finish(job)
         return
-    if sum(1 for f in pages if f["choosable"]) < MIN_PAGES:
-        with leased(job):
-            _keep_or_fail(mine, job, f"The search found too few pages. A brief needs at least {MIN_PAGES}.")
-            finish(job)
-        return
+    # With too few to build from, the person can still add pages of their own.
     with leased(job):
         mine.update(
             status=Brief.Status.CHOOSING,
@@ -567,6 +592,7 @@ def build_brief(job: Job) -> None:
             progress=progress,
             only=brief.pages or (engine_build.pages_read(saved) if saved else None),
             saved=saved,
+            added=brief.pages_added,
             also=brief.also,
             add=brief.terms_added,
             off=brief.terms_off,
@@ -575,7 +601,10 @@ def build_brief(job: Job) -> None:
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
         with leased(job):
-            _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
+            if isinstance(e, engine_build.TooFewPages) and brief.found and not brief.data:
+                _choose_again(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), brief, e)
+            else:
+                _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
             finish(job)
         return
     # One transaction, so nobody reads the new brief beside the old brief's score. The job, then
@@ -592,6 +621,8 @@ def build_brief(job: Job) -> None:
             status=Brief.Status.READY,
             data=data,
             builder=data.get("builder", ""),
+            found=[],
+            related=[],
             progress="",
             updated=timezone.now(),
         )
