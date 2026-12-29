@@ -2,9 +2,11 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
+import { BriefExportItems } from '@/components/BriefExport'
 import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
+import { SiteIcons } from '@/components/SiteIcon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
@@ -69,6 +71,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
           </span>
         </div>
         <BriefCost cost={cost} />
+        <BriefExportItems itemClass="btn justify-center" />
         <div className="grid gap-1.5">
           <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
           {failed
@@ -92,7 +95,7 @@ export function BriefEditor() {
   const changes = can('change')
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
-  const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
+  const { data: loaded, fresh, error, set: setLoaded, change: changeLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
     return b
@@ -105,6 +108,15 @@ export function BriefEditor() {
   const here = useRef(id)
   here.current = id
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
+
+  // Changes to the brief's terms, targets and target score go one at a time. Each answer is the whole brief, so
+  // one that arrived late would undo a newer change on screen.
+  const lastChange = useRef<Promise<unknown>>(Promise.resolve())
+  const inTurn = useCallback((change: () => Promise<void>) => {
+    const next = lastChange.current.then(change, change)
+    lastChange.current = next
+    return next
+  }, [])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
@@ -131,7 +143,7 @@ export function BriefEditor() {
 
   if (brief.status === 'choosing') {
     if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
-    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
+    return <SiteIcons from={`/briefs/${brief.id}/site-icons`}><ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} /></SiteIcons>
   }
 
   if (brief.status !== 'ready' || !brief.data) {
@@ -154,8 +166,7 @@ export function BriefEditor() {
   )
 
   return (
-    <Workbench
-      key={brief.id}
+    <SiteIcons key={brief.id} from={`/briefs/${brief.id}/site-icons`}><Workbench
       keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
@@ -176,17 +187,22 @@ export function BriefEditor() {
       pages={changes ? { error: brief.error, rebuild } : undefined}
       edit={changes ? {
         added: brief.terms_added,
-        set: async (off, added) => {
+        set: (off, added) => inTurn(async () => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
           if (next.status !== 'ready') setWaiting(true)
-        },
+        }),
+        setTargets: (change) => inTurn(async () => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change))),
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>
-        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
+        <More brief={brief} onTarget={(wanted) => inTurn(async () => {
+          const { target } = await api.patch<BriefFull>(`/briefs/${id}`, { target: wanted })
+          // Only the target: the rest may have changed since it was asked for.
+          changeLoaded((b) => (b.id === brief.id ? { ...b, target } : b))
+        })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
       </> : undefined}
-    />
+    /></SiteIcons>
   )
 }

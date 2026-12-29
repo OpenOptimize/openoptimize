@@ -8,30 +8,51 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
-from ninja import Query, Router, Schema
+from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import TypeAdapter, ValidationError
 
+from accounts import access
 from accounts.access import Action
-from accounts.api import allowed
-from accounts.models import Workspace
-from sites.models import Page, SitePage
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
+from sites import api as sites_api
+from sites import scoring
+from sites.models import KEYWORD_MAX, Page, PageKeyword, SiteMarket, SitePage
 from usage import budget
 
-from . import properties, query, sitepages
+from . import keywords, properties, query, sitepages
+from .models import Source
 from .sites_api import GONE
 
 router = Router(auth=django_auth)
 
 PAGE_SIZE = 50
+# Read best from the lowest: A to Z, and the highest position.
+FIRST_UP = ("title", "address", "keyword", "keyword_position", "position")
 PAGE_GONE = "That page is no longer in the site."
-Sort = Literal["title", "address", "clicks", "impressions", "ctr", "position", "queries"]
+Range = Literal["28", "91", "487", "all"]
+Compare = Literal["previous", "last_year", "none"]
+Sort = Literal[
+    "title",
+    "address",
+    "keyword",
+    "keyword_position",
+    "score",
+    "clicks",
+    "impressions",
+    "ctr",
+    "position",
+    "queries",
+]
 # A spreadsheet runs a cell that starts with one of these.
 _RUN = ("=", "+", "-", "@", "\t", "\r")
 
@@ -40,7 +61,11 @@ class FilterIn(Schema):
     on: Literal[
         "title",
         "address",
+        "keyword",
+        "keyword_position",
         "step",
+        "score",
+        "score_state",
         "clicks",
         "clicks_change",
         "impressions",
@@ -56,8 +81,8 @@ class FilterIn(Schema):
 
 
 class AskedIn(Schema):
-    range: Literal["28", "91", "all"] = "28"
-    compare: Literal["previous", "last_year"] = "previous"
+    range: Range = "28"
+    compare: Compare = "previous"
     q: str = ""
     # A list of `FilterIn`, as JSON.
     filters: str = "[]"
@@ -84,6 +109,22 @@ class RowOut(Schema):
     # Empty until the page is read.
     title: str
     brief: UUID | None
+    keyword: str
+    keyword_source: Literal["chosen", "brief", "suggested", ""]
+    # A search that does clearly better than the keyword a person chose.
+    keyword_better: str
+    keyword_position: float | None
+    # Another page of the site has the same one.
+    keyword_shared: bool
+    # The content score of the live page. None until it is scored.
+    score: int | None
+    score_at: datetime | None
+    # Its target keyword has changed since.
+    score_old: bool
+    # Why the last try to score it failed.
+    score_error: str
+    # The brief for its keyword was built to score it, so building one costs nothing more.
+    paid: bool
     now: NumbersOut | None
     before: NumbersOut | None
     queries: int | None
@@ -114,6 +155,16 @@ class SearchOut(Schema):
     partial: bool
 
 
+class RunOut(Schema):
+    """The site's last scoring run."""
+
+    state: Literal["queued", "running", "done", "stopped", "failed"]
+    total: int
+    done: int
+    failed: int
+    error: str
+
+
 class PagesOut(Schema):
     rows: list[RowOut]
     # How many match, and how many the site has.
@@ -125,6 +176,10 @@ class PagesOut(Schema):
     page_size: int
     # The most a brief for one page can cost, with reading the live page.
     cost: float
+    # With the brief paid for already, as the page was scored: only reading the page.
+    cost_paid: float
+    # None before the first, and once an old one is cleared away.
+    scoring: RunOut | None
     # None for someone who may not see the figures.
     search: SearchOut | None
 
@@ -180,26 +235,60 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
         filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
     except ValidationError:
         raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
-    everything = sitepages.everything(asked.workspace, site_id, asked.periods)
+    everything = sitepages.everything(
+        asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
+    )
     try:
         rows = sitepages.narrowed(everything, given.q, [sitepages.Filter(**f.dict()) for f in filters])
     except sitepages.Refused as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("clicks" if asked.periods else "title")
     # Best first: the most clicks, the highest position, A to Z.
-    down = (given.direction or ("asc" if sort in ("title", "address", "position") else "desc")) == "desc"
+    down = (given.direction or ("asc" if sort in FIRST_UP else "desc")) == "desc"
     return sitepages.ordered(rows, sort, down), everything
 
 
-def _row(row: sitepages.Row) -> dict:
+def _row(row: sitepages.Row, paid: set[str]) -> dict:
     return {
         "id": row.id,
         "address": row.address,
         "title": row.title,
         "brief": row.brief,
+        "keyword": row.target.keyword,
+        "keyword_source": row.target.source,
+        "keyword_better": row.target.better,
+        "keyword_position": row.keyword_position,
+        "keyword_shared": row.shared,
+        "score": row.score,
+        "score_at": row.measured,
+        "score_old": row.score_old,
+        "score_error": row.score_error,
+        "paid": keywords.spelled(row.target.keyword) in paid,
         "now": row.found,
         "before": row.found["previous"] if row.found else None,
         "queries": row.queries if row.found else None,
+    }
+
+
+def market(workspace: Workspace, site_id: UUID) -> tuple[str, str]:
+    """The country and language the site's pages are scored in: its main market, as Optimise uses."""
+    found = SiteMarket.objects.in_workspace(workspace).filter(site_id=site_id)
+    for place in found.order_by("-is_primary", "position").values_list("country", "language"):
+        return place
+    return "AU", "en"
+
+
+def _run(workspace: Workspace, site_id: UUID) -> dict | None:
+    job = scoring.latest(workspace, site_id)
+    if job is None:
+        return None
+    said = job.result or {}
+    return {
+        "state": "stopped" if said.get("stopped") else job.status,
+        "total": len(job.payload["pages"]),
+        "done": said.get("done", 0),
+        "failed": said.get("failed", 0),
+        "error": said.get("error", ""),
     }
 
 
@@ -239,14 +328,19 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
     # The last page when the one asked for has gone, as rows leave a filtered list.
     page = min(max(page, 1), max(1, -(-len(rows) // PAGE_SIZE)))
     start = (page - 1) * PAGE_SIZE
+    listed = rows[start : start + PAGE_SIZE]
+    wanted = {keywords.spelled(row.target.keyword) for row in listed}
+    paid = scoring.paid_for(asked.workspace, wanted, *market(asked.workspace, site_id))
     return {
-        "rows": [_row(row) for row in rows[start : start + PAGE_SIZE]],
+        "rows": [_row(row, paid) for row in listed],
         "total": len(rows),
         "all": len(everything),
         "unread": sum(not row.title for row in everything),
         "page": page,
         "page_size": PAGE_SIZE,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
+        "cost_paid": budget.estimate_import(),
+        "scoring": _run(asked.workspace, site_id),
         "search": search,
     }
 
@@ -263,16 +357,17 @@ def export_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
     out = io.StringIO()
     table = csv.writer(out)
     compared = asked.periods is not None and len(asked.periods) > 1
-    head = ["Title", "Address"]
+    head = ["Title", "Address", "Target keyword", "Content score", "Scored for", "Scored on"]
     if asked.periods:
-        head += ["Clicks", "Impressions", "CTR", "Position", "Queries"]
+        head += ["Keyword position", "Clicks", "Impressions", "CTR", "Position", "Queries"]
     if compared:
         head += ["Clicks before", "Impressions before", "CTR before", "Position before"]
     table.writerow(head)
     for row in rows:
-        cells: list = [_safe(row.title), _safe(row.address)]
+        cells: list = [_safe(row.title), _safe(row.address), _safe(row.target.keyword)]
+        cells += [row.score, _safe(row.scored_for), row.measured.date() if row.measured else None]
         if row.found:
-            cells += [*(row.found[m] for m in query.METRICS), row.queries]
+            cells += [row.keyword_position, *(row.found[m] for m in query.METRICS), row.queries]
             if compared:
                 cells += [row.found["previous"][m] for m in query.METRICS]
         table.writerow(cells)
@@ -291,8 +386,9 @@ def get_page(
     request: HttpRequest,
     site_id: UUID,
     page_id: UUID,
-    range: Literal["28", "91", "all"] = "28",
-    compare: Literal["previous", "last_year"] = "previous",
+    range: Range = "28",
+    compare: Compare = "previous",
+    type: Source = Source.WEB,
 ):
     """A page's figures over time and its searches. Both empty without figures."""
     try:
@@ -303,6 +399,130 @@ def get_page(
                 raise HttpError(404, PAGE_GONE)
             if asked.periods is None:
                 return {"points": [], "searches": []}
-            return sitepages.one(asked.workspace, site_id, page_id, asked.periods)
+            return sitepages.one(asked.workspace, site_id, page_id, asked.periods, type)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
+
+
+class KeywordIn(Schema):
+    # Empty to go back to the one suggested.
+    keyword: str = Field(max_length=KEYWORD_MAX)
+
+
+@router.put("/sites/{site_id}/pages/{page_id}/keyword", response={204: None})
+def choose_keyword(request: HttpRequest, site_id: UUID, page_id: UUID, payload: KeywordIn):
+    """Give a page the target keyword a person chose, or let go of theirs."""
+    place = allowed(request, Action.SEE_ALL)
+    if not place.allows(Action.CHANGE):
+        raise HttpError(403, refusal(Action.CHANGE))
+    workspace, keyword = place.workspace, " ".join(payload.keyword.split())
+    with transaction.atomic():
+        # The workspace, the site, then the page, as every write that points at them.
+        if not hold_workspace(workspace.id):
+            raise HttpError(404, "Workspace not found")
+        if not access.held_can(request.user.pk, Action.CHANGE, workspace):
+            raise HttpError(403, refusal(Action.CHANGE))
+        try:
+            sites_api.hold(workspace.id, site_id)
+            sites_api.page_held(workspace.id, site_id, page_id)
+        except HttpError:
+            raise HttpError(404, PAGE_GONE) from None
+        own = PageKeyword.objects.in_workspace(workspace)
+        if keyword:
+            own.update_or_create(
+                workspace=workspace, site_id=site_id, page_id=page_id, defaults={"keyword": keyword}
+            )
+        else:
+            own.filter(site_id=site_id, page_id=page_id).delete()
+    return Status(204, None)
+
+
+# --- content scores -----------------------------------------------------------------------
+
+
+class ScoreIn(Schema):
+    # Left out for every page not scored yet.
+    pages: list[UUID] | None = None
+
+
+class ScoreStartIn(ScoreIn):
+    # The most the person was told it could cost.
+    agreed: Decimal
+
+
+class ScoreCostOut(Schema):
+    pages: int
+    # Asked for, but with no target keyword to be scored for.
+    without_keyword: int
+    cost: float
+
+
+def _to_score(request: HttpRequest, site_id: UUID, given: ScoreIn) -> tuple[Asked, list[scoring.Wanted], int]:
+    """The pages that can be scored, as this person sees their keywords, and how many can't."""
+    try:
+        with query.answering():
+            asked = _asked(request, site_id, "28", "previous")
+            if not allowed(request, Action.SEE_ALL).allows(Action.CHANGE):
+                raise HttpError(403, refusal(Action.CHANGE))
+            rows = sitepages.everything(
+                asked.workspace, site_id, None, asked.stand.last if asked.stand else None
+            )
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    if given.pages is None:
+        chosen = [row for row in rows if row.score is None]
+    else:
+        ids = set(given.pages)
+        chosen = [row for row in rows if row.id in ids]
+    chosen.sort(key=lambda row: row.address)
+    pages = [scoring.Wanted(row.id, row.target.keyword) for row in chosen if row.target.keyword]
+    return asked, pages, len(chosen) - len(pages)
+
+
+@router.post("/sites/{site_id}/scores/cost", response=ScoreCostOut)
+def cost_of_scoring(request: HttpRequest, site_id: UUID, payload: ScoreIn):
+    """What scoring these pages could cost at most. Spends nothing."""
+    asked, pages, without = _to_score(request, site_id, payload)
+    most = scoring.estimate(asked.workspace, pages, *market(asked.workspace, site_id))
+    return {"pages": len(pages), "without_keyword": without, "cost": most}
+
+
+@router.post("/sites/{site_id}/scores", response={202: RunOut})
+def score_pages(request: HttpRequest, site_id: UUID, payload: ScoreStartIn, over_budget: bool = False):
+    """Score pages in the background, once the person has agreed to what it could cost."""
+    asked, pages, _without = _to_score(request, site_id, payload)
+    if not pages:
+        raise HttpError(400, "None of those pages has a target keyword. Add one first.")
+    try:
+        job = scoring.start(
+            asked.workspace,
+            request.user,
+            site_id,
+            pages,
+            *market(asked.workspace, site_id),
+            agreed=payload.agreed,
+            go_ahead=over_budget,
+        )
+    except scoring.Busy:
+        raise HttpError(409, "Pages in this site are already being scored.") from None
+    except scoring.NotAllowed:
+        raise HttpError(403, refusal(Action.CHANGE)) from None
+    except scoring.CostsMore:
+        raise HttpError(409, "This could now cost more. Check the new cost and try again.") from None
+    if job is None:
+        raise HttpError(404, GONE)
+    return Status(202, _run(asked.workspace, site_id))
+
+
+@router.post("/sites/{site_id}/scores/stop", response={204: None})
+def stop_scoring(request: HttpRequest, site_id: UUID):
+    """Stop the run. Pages already scored keep their scores."""
+    place = allowed(request, Action.SEE_ALL)
+    if not place.allows(Action.CHANGE):
+        raise HttpError(403, refusal(Action.CHANGE))
+    try:
+        properties._site(place.workspace, site_id)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+    scoring.stop(place.workspace, site_id)
+    return Status(204, None)

@@ -36,8 +36,22 @@ from googledata import properties as search_console
 from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
-from . import addresses, finding, indexing
-from .models import ADDRESS_MAX, SITE_NAME_MAX, Page, Site, SiteMarket, SitePage, SiteScope, SiteSource
+from . import addresses, finding, icons, indexing, limits
+from .limits import Limits
+from .models import (
+    ADDRESS_MAX,
+    SITE_NAME_MAX,
+    DismissedIdea,
+    DismissedPage,
+    Page,
+    PageKeyword,
+    PageScore,
+    Site,
+    SiteMarket,
+    SitePage,
+    SiteScope,
+    SiteSource,
+)
 
 router = Router(auth=django_auth)
 
@@ -90,6 +104,8 @@ class SiteIn(Schema):
     # The end every page title shares, stripped before a title names a page. Left out, it is
     # kept as it is; null, it is found again from the titles; text, it is the owner's.
     title_suffix: str | None = Field(default=None, max_length=200)
+    # Left out, they stay as they are.
+    limits: Limits | None = None
 
 
 class SiteOut(Schema):
@@ -129,6 +145,7 @@ class SiteOut(Schema):
     indexed_at: datetime | None
     title_suffix: str
     title_suffix_set: bool
+    limits: Limits
 
 
 class SitesOut(Schema):
@@ -180,6 +197,7 @@ def _out(site: Site, children: dict, briefs: int, pages: int) -> dict:
         "indexed_at": site.indexed_at,
         "title_suffix": site.title_suffix,
         "title_suffix_set": site.title_suffix_set,
+        "limits": limits.of(site),
     }
 
 
@@ -314,6 +332,11 @@ def _clean(payload: SiteIn) -> dict:
             raise HttpError(400, "A title ending can't contain control characters")
         suffix = ("", False) if given is None else ("" if not given.strip() else given, True)
 
+    try:
+        kept = None if payload.limits is None else limits.changed(payload.limits)
+    except limits.Refused as e:
+        raise HttpError(400, str(e)) from None
+
     return {
         "name": name,
         "home": home,
@@ -326,6 +349,7 @@ def _clean(payload: SiteIn) -> dict:
         "include": list(dict.fromkeys(include)),
         "exclude": None if exclude is None else list(dict.fromkeys(exclude)),
         "is_default": payload.is_default,
+        "limits": kept,
     }
 
 
@@ -390,6 +414,26 @@ def list_sites(request: HttpRequest):
     with _snapshot():
         sites = listing(place.workspace.id)
     return {"can_manage": place.allows(Action.MANAGE), "sites": sites}
+
+
+class IconsOut(Schema):
+    # Each site's host, without a leading www, and where its icon is. A site left out has none yet.
+    icons: dict[str, str]
+    # Whether asking again in a moment may give more.
+    waiting: bool
+
+
+@router.get("/site-icons", response=IconsOut)
+def site_icons(request: HttpRequest):
+    workspace = allowed(request, Action.SEE_ALL).workspace
+    homes = Site.objects.in_workspace(workspace).values_list("home", flat=True)
+    return icons.wanted(workspace, [host for home in homes if (host := icons.host_of(home))])
+
+
+@router.get("/site-icons/{key}", auth=None, include_in_schema=False)
+def site_icon(request: HttpRequest, key: UUID):
+    """Open to anyone who has the key, so a share link's reader can load it and browsers can keep it."""
+    return icons.serve(key)
 
 
 @contextmanager
@@ -479,6 +523,8 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
             site.exclude = cleaned["exclude"]
         for field, value in _suffix(cleaned).items():
             setattr(site, field, value)
+        if cleaned["limits"] is not None:
+            site.limits = cleaned["limits"]
         try:
             with transaction.atomic():
                 site.save()
@@ -501,7 +547,16 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        for model in (SiteScope, SiteMarket, SiteSource, SitePage):
+        for model in (
+            SiteScope,
+            SiteMarket,
+            SiteSource,
+            SitePage,
+            PageKeyword,
+            PageScore,
+            DismissedPage,
+            DismissedIdea,
+        ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)

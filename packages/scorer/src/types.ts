@@ -36,6 +36,13 @@ export type Term = {
 /** How much a check counts within the structure part. Absent means 1. */
 type CheckWeight = { weight?: number }
 
+/**
+ * A range someone set in place of the ranking pages' own, which is kept here: null when the pages
+ * gave none, and without `max` where an older brief asked for a least number only. Evidence only:
+ * the check is scored on its `min` and `max` whoever set them. Absent when nobody did.
+ */
+type OwnRange = { original?: { min: number; max?: number } | null }
+
 export type Check = CheckWeight &
   (
     | { id: string; kind: 'keyword_in_title' }
@@ -43,9 +50,9 @@ export type Check = CheckWeight &
     | { id: string; kind: 'min_subheadings'; min: number }
     | { id: string; kind: 'terms_in_subheadings'; min: number }
     /** Counts of blocks, each with the range the ranking pages fall in. */
-    | { id: string; kind: 'subheading_range'; min: number; max: number }
-    | { id: string; kind: 'paragraph_range'; min: number; max: number }
-    | { id: string; kind: 'image_range'; min: number; max: number }
+    | { id: string; kind: 'subheading_range'; min: number; max: number } & OwnRange
+    | { id: string; kind: 'paragraph_range'; min: number; max: number } & OwnRange
+    | { id: string; kind: 'image_range'; min: number; max: number } & OwnRange
     /** The SEO title and meta description, written beside the draft. Lengths are in characters. */
     | { id: string; kind: 'keyword_in_seo_title' }
     | { id: string; kind: 'seo_title_length'; min: number; max: number; general?: boolean }
@@ -102,14 +109,19 @@ export type Brief = {
   weights: Weights
   terms: Term[]
   checks: Check[]
-  /** Guide only. Carries no weight. */
-  words: { min: number; max: number; median: number }
+  /** Guide only. Carries no weight. `goal` is a word goal someone set, beside the ranking pages' own figures. */
+  words: { min: number; max: number; median: number; goal?: number }
   competitors: Competitor[]
   questions: string[]
   /** The "also cover" keywords the brief was built with. Evidence only. */
   also?: string[]
   /** Terms the person left out, each with its place in the full list. Never scored. */
   off?: (Term & { at: number })[]
+  /**
+   * Words on at least three of the pages that the builder did not make terms, most useful first, with
+   * the pages using each and why. Evidence only. Absent on briefs built before builder 0.21.0.
+   */
+  dropped?: { term: string; pages: number; out: string }[]
   /** Guide only. Carries no weight. Absent on briefs built before builder 0.9.0, and when too few pages had sentences to read. */
   reading?: ReadingGuide
 }

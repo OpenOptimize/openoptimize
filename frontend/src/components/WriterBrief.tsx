@@ -27,6 +27,8 @@ export type WriterBriefPanel = {
   editor: TEditor | null
   canEdit: boolean
   saving: string
+  /** Changed somewhere else, so this copy takes no more changes. */
+  frozen: boolean
   revision: number
   readAs: string
   /** Set to open it without a click: the first time in this browser, or when a pasted table has just moved into it. */
@@ -35,8 +37,9 @@ export type WriterBriefPanel = {
 }
 
 /**
- * Instructions for the writer, a view in the brief panel. Never scored and never exported: it is a
- * separate document, so nothing has to be stripped from the draft on the way out.
+ * Instructions for the writer, a view in the brief panel. Never scored and never part of a draft
+ * export: it is a separate document, so nothing has to be stripped from the draft on the way out.
+ * Only the brief's own export carries it (decision 0103).
  */
 export function WriterBriefView({ editor, canEdit }: { editor: TEditor; canEdit: boolean }) {
   return (

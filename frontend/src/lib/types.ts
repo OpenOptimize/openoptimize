@@ -45,6 +45,17 @@ export type Site = {
   /** The end page titles share, left off when a title names a page. Found unless set. */
   title_suffix: string
   title_suffix_set: boolean
+  limits: SiteLimits
+}
+/** What counts as worth working on, for Opportunities (decision 0114). */
+export type SiteLimits = {
+  losing_percent: number
+  losing_share: number
+  losing_least: number
+  losing_most: number
+  close_from: number
+  close_to: number
+  close_impressions: number
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type GoogleLevel = 'organisation' | 'workspace'
@@ -255,7 +266,7 @@ export type DraftState = { doc: JSONContent; seo_title: string; description: str
 /** The page properties a save sends. `image` goes only with the mode `chosen`. */
 export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string } }
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
-/** Instructions for the writer, kept beside the draft. Never scored, never exported. */
+/** Instructions for the writer, kept beside the draft. Never scored, never part of a draft export. */
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; related?: string[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean; /** The live page this brief is for, until something is in the draft. */ bring_in: string | null }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
@@ -448,10 +459,29 @@ export type SitePageRow = {
   /** Empty until the page is read. */
   title: string
   brief: string | null
+  /** Empty with none chosen and nothing to suggest one from. */
+  keyword: string
+  keyword_source: 'chosen' | 'brief' | 'suggested' | ''
+  /** A query that does clearly better than the one a person chose. */
+  keyword_better: string
+  keyword_position: number | null
+  keyword_shared: boolean
+  /** The live page's content score, or null until it is scored. */
+  score: number | null
+  score_at: string | null
+  /** Its target keyword has changed since it was scored. */
+  score_old: boolean
+  /** Why the last try to score it failed. */
+  score_error: string
+  /** The brief for its keyword was built to score it, so building one costs nothing more. */
+  paid: boolean
   now: Numbers | null
   before: Numbers | null
   queries: number | null
 }
+export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
+/** What scoring pages could cost at most, before anything is spent. */
+export type ScoringCost = { pages: number; without_keyword: number; cost: number }
 export type SitePageList = {
   rows: SitePageRow[]
   total: number
@@ -460,9 +490,50 @@ export type SitePageList = {
   page: number
   page_size: number
   cost: number
+  cost_paid: number
+  /** The last time pages were scored, until it is cleared away. */
+  scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
 }
+export type Reason = 'losing' | 'close'
+/** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
+export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
+/** A page worth working on. No estimate until the site has enough figures for one. */
+export type Opportunity = SitePageRow & { why: Reason[]; estimate: ClickEstimate | null }
+export type OpportunityList = {
+  rows: Opportunity[]
+  total: number
+  all: number
+  dismissed: number
+  /** How many pages the site has at all. */
+  pages: number
+  page: number
+  page_size: number
+  /** The share of people who click on this site at position 3. */
+  rate: number | null
+  cost: number
+  cost_paid: number
+  search: SiteSearch
+}
+/** A site in one line. Null for someone who may not see figures, and without any. */
+export type SiteSummary = { pages: number; scored: number; search: SiteSearch | null; now: Numbers | null; before: Numbers | null; opportunities: number | null }
+/** A search the site is shown for that none of its pages is about (decision 0115). */
+export type Idea = {
+  keyword: string
+  impressions: number
+  position: number
+  /** What Google shows for it now, and which of the site's pages that is, if it is one. */
+  address: string
+  page: string | null
+  title: string
+  brief: string | null
+  /** A brief for it costs nothing more. */
+  paid: boolean
+}
+export type IdeaList = { rows: Idea[]; total: number; all: number; dismissed: number; pages: number; page: number; page_size: number; cost: number; search: SiteSearch }
+/** What a brief for each of some pages or ideas could cost at most. */
+export type OptimiseCost = { to_build: number; have_brief: number; without_keyword?: number; cost: number }
 /** A day or a week of figures, beside the one it is compared with. */
 export type ChartPoint = DayRange & {
   now: Numbers | null
@@ -471,4 +542,54 @@ export type ChartPoint = DayRange & {
   before_end: string | null
   part: boolean
 }
+/** A kind of Google search, as Google keeps them apart (decision 0113). `-ai` is a part of the one it is named for. */
+export type SearchType = 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
+export type PerformanceList = 'queries' | 'pages' | 'countries' | 'devices' | 'dates'
+export type Performance = {
+  search: SiteSearch
+  type: SearchType
+  types: { id: SearchType; part_of: SearchType | null }[]
+  lists: PerformanceList[]
+  /** Whether Google gives a position for it. */
+  position: boolean
+  /** Most shown first: as Google writes it, and in two letters, which is empty for one it couldn't place. */
+  countries: [string, string][]
+  chart: {
+    now: Numbers
+    before: Numbers | null
+    points: ChartPoint[]
+    /** Days Google may still change, which are in none of the figures. */
+    changing: (Numbers & { day: string })[]
+    counted: string
+    /** Google gives this split apart, and it isn't in. */
+    absent: boolean
+  } | null
+}
+export type PerformanceRow = {
+  name: string
+  /** A country in two letters. */
+  short: string
+  now: Numbers
+  before: Numbers | null
+  /** Of the page, or of the page that got the most from the query. */
+  address: string
+  /** Null when that isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type PerformanceTable = {
+  by: PerformanceList
+  rows: PerformanceRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Of every row, not only those on this page. */
+  clicks: number
+  counted: string
+  absent: boolean
+  partial: boolean
+  bands: Record<'3' | '10' | '20' | 'more', number> | null
+  cost: number
+  cost_paid: number
+}
+export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }

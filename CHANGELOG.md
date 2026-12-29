@@ -14,6 +14,27 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
+  chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
+  part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.
+- **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
+  position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
+  dismiss them. See decision 0115.
+- **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
+  with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
+  several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
+  See decision 0114.
+- **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
+  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
+  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
+  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
+- **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
+  from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
+  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  sites are scored at once. See decision 0112.
+- **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  starts from it. See decision 0111.
 - **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
   of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
   sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the

@@ -2,30 +2,36 @@
 import { ListFilter, Plus, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export type Field = 'address' | 'title' | 'step' | 'clicks' | 'clicks_change' | 'impressions' | 'ctr' | 'position' | 'queries'
+export type Field = 'query' | 'address' | 'title' | 'keyword' | 'keyword_position' | 'step' | 'score' | 'score_state' | 'clicks' | 'clicks_change' | 'impressions' | 'ctr' | 'position' | 'queries'
 export type Operator = 'contains' | 'not_contains' | 'is' | 'at_least' | 'at_most' | 'between'
 export type Filter = { on: Field; operator: Operator; value: string; to: string }
 
 /** What each is called, and whether it needs Search Console. */
 const FIELDS: [Field, string, boolean][] = [
-  ['address', 'URL', false], ['title', 'Title', false], ['step', 'Next step', false],
+  ['query', 'Query', true], ['address', 'URL', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['step', 'Next step', false],
+  ['score', 'Content score', false], ['score_state', 'Scoring', false],
   ['clicks', 'Clicks', true], ['clicks_change', 'Change in clicks', true], ['impressions', 'Impressions', true],
-  ['ctr', 'CTR %', true], ['position', 'Position', true], ['queries', 'Queries', true],
+  ['ctr', 'CTR %', true], ['position', 'Position', true], ['keyword_position', 'Keyword position', true], ['queries', 'Queries', true],
 ]
 const WORDS: [Operator, string][] = [['contains', 'contains'], ['not_contains', 'doesn’t contain']]
 const NUMBERS: [Operator, string][] = [['at_least', 'is at least'], ['at_most', 'is at most'], ['between', 'is between']]
-const STEPS: [string, string][] = [['optimise', 'Optimise'], ['continue', 'Continue']]
-const operators = (on: Field): [Operator, string][] => (on === 'step' ? [['is', 'is']] : on === 'address' || on === 'title' ? WORDS : NUMBERS)
+/** Those with a few set answers. */
+const CHOICES: Partial<Record<Field, [string, string][]>> = {
+  step: [['optimise', 'Optimise'], ['continue', 'Continue']],
+  score_state: [['none', 'Not scored'], ['old', 'Old keyword'], ['current', 'Up to date']],
+}
+const operators = (on: Field): [Operator, string][] => (CHOICES[on] ? [['is', 'is']] : on === 'query' || on === 'address' || on === 'title' || on === 'keyword' ? WORDS : NUMBERS)
 const nameOf = (on: Field) => FIELDS.find(([f]) => f === on)![1]
 
-export const make = (on: Field, operator = operators(on)[0]![0], value = on === 'step' ? 'optimise' : '', to = ''): Filter => ({ on, operator, value, to })
+export const make = (on: Field, operator = operators(on)[0]![0], value = CHOICES[on]?.[0]![0] ?? '', to = ''): Filter => ({ on, operator, value, to })
 const number = (text: string) => text.trim() !== '' && Number.isFinite(Number(text))
 /** Whether enough of it is filled in to use. */
 export const ready = (f: Filter) => (operators(f.on) === NUMBERS ? number(f.value) && (f.operator !== 'between' || number(f.to)) : f.value.trim() !== '')
 
 export function describe(f: Filter): string {
   const name = nameOf(f.on)
-  if (f.on === 'step') return `${name}: ${STEPS.find(([v]) => v === f.value)?.[1] ?? f.value}`
+  const choice = CHOICES[f.on]
+  if (choice) return `${name}: ${choice.find(([v]) => v === f.value)?.[1] ?? f.value}`
   if (f.operator === 'between') return `${name} ${f.value} to ${f.to}`
   return `${name} ${operators(f.on).find(([o]) => o === f.operator)![1].replace(/^is /, '')} ${f.value}`
 }
@@ -49,13 +55,17 @@ const QUICK: [string, boolean, Filter][] = [
   ['Losing clicks', true, make('clicks_change', 'at_most', '-1')],
   ['Position 4 to 20', true, make('position', 'between', '4', '20')],
   ['Not started', false, make('step', 'is', 'optimise')],
+  ['Score under 70', false, make('score', 'at_most', '69')],
+  ['Not scored', false, make('score_state', 'is', 'none')],
+  ['Old keyword', false, make('score_state', 'is', 'old')],
 ]
 const same = (a: Filter, b: Filter) => describe(a) === describe(b)
 const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
 
 /** `list` keeps those half filled in. Only the ready ones are used. */
-export function Filters({ list, set, figures, compared }: { list: Filter[]; set: (list: Filter[]) => void; figures: boolean; compared: boolean }) {
-  const can = (on: Field, needs: boolean) => (figures || !needs) && (compared || on !== 'clicks_change')
+const PAGES: Field[] = FIELDS.map(([f]) => f).filter((f) => f !== 'query')
+export function Filters({ list, set, figures, compared, offer = PAGES }: { list: Filter[]; set: (list: Filter[]) => void; figures: boolean; compared: boolean; offer?: Field[] }) {
+  const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || on !== 'clicks_change')
   const put = (n: number, next: Filter) => set(list.map((f, i) => (i === n ? next : f)))
   const used = list.filter(ready).length
   return (
@@ -75,9 +85,9 @@ export function Filters({ list, set, figures, compared }: { list: Filter[]; set:
             <select aria-label="Filter by" className={`${box} w-[150px] max-sm:flex-[1_1_40%]`} value={f.on} onChange={(e) => put(n, make(e.target.value as Field))}>
               {FIELDS.filter(([on, , needs]) => on === f.on || can(on, needs)).map(([on, label]) => <option key={on} value={on}>{label}</option>)}
             </select>
-            {f.on === 'step' ? (
+            {CHOICES[f.on] ? (
               <select aria-label="Value" className={`${box} flex-1`} value={f.value} onChange={(e) => put(n, { ...f, value: e.target.value })}>
-                {STEPS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                {CHOICES[f.on]!.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             ) : (
               <>
@@ -94,7 +104,7 @@ export function Filters({ list, set, figures, compared }: { list: Filter[]; set:
           </div>
         ))}
         <div className="flex justify-between">
-          <button className="btn" onClick={() => set([...list, make('address')])}><Plus className="size-3.5" />Add filter</button>
+          <button className="btn" onClick={() => set([...list, make(offer[0]!)])}><Plus className="size-3.5" />Add filter</button>
           {list.length > 0 && <button className="btn" onClick={() => set([])}>Clear all</button>}
         </div>
       </PopoverContent>

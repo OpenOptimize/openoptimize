@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
 import { Notice } from '@/components/Head'
+import { SiteIcon } from '@/components/SiteIcon'
 import { RelatedSearches } from '@/components/RelatedSearches'
 import { api, ApiError } from '@/lib/api'
 import type { BriefFull } from '@/lib/types'
@@ -59,6 +60,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
                   <label className={`flex items-center gap-4 px-4 py-2.5 max-sm:gap-2.5 max-sm:px-3 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
                     <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable || busy} onChange={() => flip(f.url)} />
                     <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
+                    <SiteIcon site={f.url} />
                     <span className="min-w-0 flex-1">
                       {/* On a phone a title gets up to three lines, so pages can be told apart. A note too long to sit
                           beside the domain wraps onto a line of its own, rather than being cut off or cutting off the domain. */}

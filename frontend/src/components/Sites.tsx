@@ -13,11 +13,12 @@ import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsol
 import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
+import { SiteIcon, SiteIcons } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -54,6 +55,7 @@ type Draft = {
   suffixFound: boolean
   /** Whether the ending was set by hand when the form opened. */
   suffixWasSet: boolean
+  limits: Record<keyof SiteLimits, string>
 }
 
 function draftOf(site: Site, fallbackCountry: string): Draft {
@@ -74,6 +76,7 @@ function draftOf(site: Site, fallbackCountry: string): Draft {
     titleSuffix: site.title_suffix,
     suffixFound: !site.title_suffix_set,
     suffixWasSet: site.title_suffix_set,
+    limits: Object.fromEntries(Object.entries(site.limits).map(([k, v]) => [k, String(v)])) as Draft['limits'],
   }
 }
 
@@ -90,6 +93,7 @@ function bodyOf(d: Draft) {
     include: lines(d.include),
     exclude: lines(d.exclude),
     is_default: d.isDefault,
+    limits: Object.fromEntries(Object.entries(d.limits).map(([k, v]) => [k, Number(v)])),
     // Null: found again from the page titles each time they are read. Left out when it was
     // found already, so saving other changes keeps the ending found last.
     ...(d.suffixFound ? (d.suffixWasSet ? { title_suffix: null } : {}) : { title_suffix: d.titleSuffix }),
@@ -110,6 +114,20 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     </div>
   )
 }
+
+const LIMITS: [string, string, [keyof SiteLimits, string, number, 'any' | 1][]][] = [
+  ['Losing clicks', 'Over 28 days, against the 28 before. A page has to pass both.', [
+    ['losing_percent', 'Lost at least this % of its own clicks', 0.1, 'any'],
+    ['losing_share', 'And at least this % of the site’s clicks', 0, 'any'],
+    ['losing_least', 'But never fewer clicks than', 1, 1],
+    ['losing_most', 'And never needing more than', 1, 1],
+  ]],
+  ['Close to the top', 'Over 28 days.', [
+    ['close_from', 'Position from', 1, 'any'],
+    ['close_to', 'Position to', 1, 'any'],
+    ['close_impressions', 'Impressions, at least', 1, 1],
+  ]],
+]
 
 function SiteDialog({ site, markets, onClose, onSaved }: {
   site: Site
@@ -221,6 +239,23 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
               <Field label="Title ending" hint="The end your page titles share, such as | Example. It's left off when a title names a page.">
                 <Input value={d.titleSuffix} disabled={d.suffixFound} onChange={(e) => set('titleSuffix', e.target.value)} placeholder="| Example" className="h-9 font-mono text-[12.5px]" />
               </Field>
+            </div>
+          </details>
+
+          <details className="box px-3 py-2">
+            <summary className="cursor-pointer font-medium">Opportunities</summary>
+            <div className="mt-3 flex flex-col gap-4 pb-1">
+              {LIMITS.map(([title, about, fields]) => (
+                <fieldset key={title} className="flex flex-col gap-2">
+                  <legend className="mb-2 font-medium">{title}<span className="block text-[12.5px] font-normal text-muted-foreground">{about}</span></legend>
+                  {fields.map(([key, label, least, step]) => (
+                    <label key={key} className="flex items-center justify-between gap-3">
+                      {label}
+                      <Input type="number" inputMode="decimal" required min={least} step={step} value={d.limits[key]} onChange={(e) => set('limits', { ...d.limits, [key]: e.target.value })} className="h-9 w-24 flex-none" />
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
             </div>
           </details>
 
@@ -341,7 +376,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 font-medium wrap-anywhere">{site.name}</span>
+          <span className="min-w-0 font-medium wrap-anywhere"><SiteIcon site={site.home} className="mr-2" /><span>{site.name}</span></span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
         <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>
@@ -530,11 +565,11 @@ export function Sites() {
             No sites yet.{manage ? ' Add one to say which website briefs are written for.' : ''}
           </div>
         ) : (
-          <div className="box mt-4 divide-y">
+          <SiteIcons from="/site-icons" sites={sites.map((s) => s.home).join(' ')}><div className="box mt-4 divide-y">
             {sites.map((site) => (
               <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
-          </div>
+          </div></SiteIcons>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />

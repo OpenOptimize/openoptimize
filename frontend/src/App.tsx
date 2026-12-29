@@ -10,6 +10,9 @@ import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
+import { Opportunities } from './screens/Opportunities'
+import { Overview } from './screens/Overview'
+import { SearchConsole } from './screens/SearchConsole'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -46,7 +49,11 @@ const router = createBrowserRouter([
       { path: 'links', element: <SharedLinks /> },
       { path: 'how-scores-work', element: <HowScoresWork /> },
       { path: 'sites', element: <AllSites /> },
+      { path: 'sites/:id', element: <Navigate to="overview" replace /> },
+      { path: 'sites/:id/overview', element: <Overview /> },
+      { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
+      { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

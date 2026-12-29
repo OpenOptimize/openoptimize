@@ -48,6 +48,15 @@ export function useWidth() {
   return [box, width] as const
 }
 
+/** Which dates there is room to write under a chart. */
+export function dateLabels(points: number, room: number) {
+  const every = Math.max(1, Math.ceil(points / Math.max(2, Math.floor(room / 84))))
+  // Too narrow for a row of dates: only the first and the last.
+  const thin = room < 180
+  const gap = points > 1 ? room / (points - 1) : 0
+  return { thin, labelled: (n: number) => (thin ? n === 0 || n === points - 1 : n % every === 0 && room - gap * n > 22) }
+}
+
 export const named = (p: DayRange) => daysName(p.start, p.end)
 
 export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; of: Measure; height?: number }) {
@@ -71,10 +80,7 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
       ? <polyline key={run[0]![0]} points={run.map(([n, v]) => `${x(n)},${y(v)}`).join(' ')} fill="none" stroke={colour} strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
       : <circle key={run[0]![0]} cx={x(run[0]![0])} cy={y(run[0]![1])} r="2.5" fill={colour} />
   ))
-  const every = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor((width - left) / 84))))
-  // Too narrow for a row of dates: only the first and the last.
-  const thin = width - left < 180
-  const labelled = (n: number) => (thin ? n === 0 || n === end : n % every === 0 && width - x(n) > 22)
+  const { thin, labelled } = dateLabels(points.length, width - left - 8)
   const tip = at === null ? undefined : points[at]
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
   const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : shown(value ?? null, of))

@@ -73,6 +73,16 @@ until a brief is rebuilt. To bring Google's words into an existing brief, open
 If Google refuses the key or cannot be reached, the brief is built without it,
 and **Pages** says why.
 
+### Site icons
+
+This needs no key and is on from the start. Lists of websites, such as a brief's
+ranking pages, show each site's icon. Your server asks Google for it once and
+keeps a copy, so Google sees the website's name and your server's address, never
+who is looking. A site with no icon shows two letters of its name.
+
+To ask Google nothing, set `OPENOPTIMIZE_SITE_ICONS=0` in `.env` and restart.
+Every site then shows its letters.
+
 ## Create the first account
 
 The first visit asks you to set up the install:

@@ -11,7 +11,11 @@ test('a viewer reads a brief and changes nothing', async ({ page, api }) => {
 
   await expect(page.locator('.card.page').getByText(/^View only/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0)
+  // Their More menu only takes the brief away: nothing in it changes anything.
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Copy brief' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Rebuild|Delete/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'New brief' })).toHaveCount(0)
 
   const draft = page.getByRole('textbox', { name: 'Draft' })

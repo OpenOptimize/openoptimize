@@ -43,6 +43,7 @@ def offline_builder(monkeypatch):
         add=None,
         off=None,
         still_wanted=lambda: None,
+        saved=None,
     ):
         return real(
             keyword,

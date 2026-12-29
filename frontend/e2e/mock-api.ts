@@ -1,9 +1,10 @@
 // A stand-in for the Django API, answered inside the browser so the tests need no server,
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
+import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -54,7 +55,7 @@ export const FACTS = [
   { id: 'fact-2', text: 'Use a sturdy ladder on firm, level ground and have someone hold it.', samples: ['claude-1', 'gemini-2'], sources: ['claude', 'gemini'] },
   { id: 'fact-3', text: 'Flush the downpipes with a garden hose to check the water drains.', samples: ['chat_gpt-2', 'ai_mode'], sources: ['chat_gpt', 'ai_mode'] },
   { id: 'fact-4', text: 'Wear gloves, because gutters hold sharp debris and droppings.', samples: ['perplexity-2', 'claude-3'], sources: ['perplexity', 'claude'] },
-  { id: 'fact-5', text: 'Scoop the leaves out of the gutters by hand or with a small trowel.', samples: ['chat_gpt-1', 'chat_gpt-3', 'gemini-1', 'ai_mode'], sources: ['chat_gpt', 'gemini', 'ai_mode'] },
+  { id: 'fact-5', text: 'Scoop the leaves out of the gutters by hand or with a small trowel.', samples: ['chat_gpt-1', 'chat_gpt-3', 'gemini-1', 'ai_mode'], sources: ['chat_gpt', 'gemini', 'ai_mode'], quotes: QUOTES },
   { id: 'fact-6', text: 'Start near the downpipe and work away from it.', samples: ['chat_gpt-2', 'gemini-2', 'ai_overview'], sources: ['chat_gpt', 'gemini', 'ai_overview'] },
   { id: 'fact-7', text: 'Bag the debris instead of dropping it on the garden.', samples: ['gemini-1', 'gemini-3'], sources: ['gemini'] },
   { id: 'fact-8', text: 'Fit a mesh guard to keep most leaves out.', samples: ['chat_gpt-3', 'gemini-3'], sources: ['chat_gpt', 'gemini'] },
@@ -107,11 +108,28 @@ function row(i: number): BriefRow {
   }
 }
 
+/** Sets or puts back targets as the server does, keeping what the pages gave beside each. */
+function withTargets(b: Brief, change: Record<string, number | { min: number; max: number } | null>): Brief {
+  const { goal, ...words } = b.words
+  const kinds = { subheadings: 'subheading_range', paragraphs: 'paragraph_range', images: 'image_range' } as const
+  let checks = b.checks
+  for (const [id, kind] of Object.entries(kinds)) {
+    const wanted = change[id] as { min: number; max: number } | null | undefined
+    if (wanted === undefined) continue
+    const had = checks.find((c) => c.id === id) as { min: number; max: number; original?: { min: number; max: number } | null } | undefined
+    const original = had ? (had.original === undefined ? { min: had.min, max: had.max } : had.original) : null
+    const next = wanted ? { id, kind, ...wanted, original } : original && { id, kind, ...original }
+    checks = [...checks.filter((c) => c.id !== id), ...(next ? [next] : [])]
+  }
+  const nextGoal = 'words' in change ? (change.words as number | null) : goal
+  return { ...b, checks, words: { ...words, ...(nextGoal ? { goal: nextGoal } : {}) } }
+}
+
 function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit' | 'bringIn'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
-    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: Array.from({ length: 9 }, (_, i) => ({ id: `answer-${i + 1}` })), cost: 0 } } as Brief,
+    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: ANSWERS, failed: [{ id: 'gemini-4', error: 'Gave no answer' }], cost: 0 } } as Brief,
     draft: {
       doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
       seo_title: '',
@@ -212,8 +230,17 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Each change of terms asked for. */
+  termsSent: { off: string[]; added: string[] }[] = []
   /** Held back this long before a change of terms is answered. */
   termsDelay = 0
+  /** Set to have the server refuse a change to the brief's own targets, with this message. */
+  targetsRefused = ''
+  /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
+  targetsDelays: number[] = []
+  /** The target score someone changed the brief to, and how long the answer to that takes. */
+  targetScore = 0
+  targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -243,6 +270,11 @@ export class MockApi {
   guests: Guest[] = []
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
+  /** What the shared link may do: write the draft, and change the instructions. */
+  linkWrites = false
+  linkInstructs = false
+  /** The instructions as last saved, with the revision they are now at; served again on reload. */
+  savedWriter: BriefFull['writer_brief'] | null = null
   /** The draft as last saved, with the revision it was saved over; served again on reload. */
   savedDraft: { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody } | null = null
   /** When set, a draft save carrying a slug keeps the draft's old one and says why, as the server does for a slug it won't take. */
@@ -273,6 +305,9 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** The sites whose icon the server has, and how many times it first says it is still looking. */
+  icons: string[] = []
+  iconsLater = 0
   /** What else that brief says while its pages are being chosen, such as its related searches. */
   choosingWith: Partial<BriefFull> = {}
   /** Each choice of pages, or of more keywords, as sent. The brief is then building until a test says otherwise. */
@@ -308,8 +343,27 @@ export class MockApi {
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
-  sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, search: null }
+  sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
+  /** What was agreed to be scored: null pages is every one not scored yet. */
+  /** The Search Console screen: what is above its table, each list, and one query. */
+  opportunities: OpportunityList | null = null
+  opportunitiesAsked: Record<string, string>[] = []
+  dismissed: { pages: string[]; back: boolean }[] = []
+  summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
+  ideas: IdeaList | null = null
+  ideasAsked: Record<string, string>[] = []
+  /** What was sent about ideas, and where. */
+  ideasSent: [string, unknown][] = []
+  optimised: { pages: string[]; agreed: number; writer?: string }[] = []
+  optimiseCost: OptimiseCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
+  guestPeople = 0
+  performance: Performance | null = null
+  performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
+  queryDetail: QueryDetail | null = null
+  performanceAsked: Record<string, string>[] = []
+  tablesAsked: Record<string, string>[] = []
+  scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
   briefsAsked: unknown[] = []
@@ -427,6 +481,12 @@ export class MockApi {
       this.imports.push((request.postDataJSON() as { url: string }).url)
       return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
     }
+    if (method === 'GET' && path.endsWith('/site-icons')) {
+      const waiting = this.iconsLater > 0
+      if (waiting) this.iconsLater -= 1
+      return json({ icons: waiting ? {} : Object.fromEntries(this.icons.map((host) => [host, `/api/site-icons/${host}`])), waiting })
+    }
+    if (method === 'GET' && path.startsWith('/site-icons/')) return route.fulfill({ contentType: 'image/png', body: PIXEL })
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.
@@ -449,7 +509,7 @@ export class MockApi {
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
       // A brief waiting for its pages has not been built yet: it has no data.
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null, ...this.choosingWith } : {}
-      return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
+      return json({ ...full, ...(this.savedWriter ? { writer_brief: this.savedWriter } : {}), site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
     if (method === 'POST' && (path === `/briefs/${BRIEF_ID}/pages` || path === `/briefs/${BRIEF_ID}/also`)) {
       this.choices.push({ to: path.split('/').pop()!, body: request.postDataJSON() as Record<string, unknown> })
@@ -457,14 +517,34 @@ export class MockApi {
       return json({ ...fullBrief(this), status: 'queued', data: null })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
-      const { off } = request.postDataJSON() as { off: string[] }
+      const { off, added } = request.postDataJSON() as { off: string[]; added: string[] }
+      this.termsSent.push({ off, added })
       const shape = this.shapeBrief
       this.shapeBrief = (b) => {
         const was = shape(b)
-        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+        // As the server does: every term back in its place, then the ones asked for taken out.
+        const all = [...was.terms]
+        for (const { at, ...t } of was.off ?? []) all.splice(at, 0, t)
+        return { ...was, terms: all.filter((t) => !off.includes(t.term)), off: all.flatMap((t, at) => (off.includes(t.term) ? [{ ...t, at }] : [])) }
       }
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
       return json(fullBrief(this, this.shapeBrief))
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}` && this.targetScoreDelay) {
+      this.targetScore = (request.postDataJSON() as { target: number }).target
+      const answer = { ...fullBrief(this), target: this.targetScore }
+      await new Promise((r) => setTimeout(r, this.targetScoreDelay))
+      return json(answer)
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}/targets`) {
+      if (this.targetsRefused) return json({ detail: this.targetsRefused }, 400)
+      const change = request.postDataJSON() as Record<string, number | { min: number; max: number } | null>
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => withTargets(shape(b), change)
+      const answer = { ...fullBrief(this, this.shapeBrief), ...(this.targetScore ? { target: this.targetScore } : {}) }
+      const delay = this.targetsDelays.shift()
+      if (delay) await new Promise((r) => setTimeout(r, delay))
+      return json(answer)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
@@ -502,7 +582,7 @@ export class MockApi {
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: this.linkWrites, can_edit_brief: this.linkInstructs, label: 'Client', data: full.data, draft: full.draft, writer_brief: this.savedWriter ?? full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
@@ -523,8 +603,11 @@ export class MockApi {
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)
     }
-    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
-      const { revision } = request.postDataJSON() as { revision: number }
+    if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/writer-brief` || path === `/shared/${VIEW_TOKEN}/writer-brief`)) {
+      const { doc, revision } = request.postDataJSON() as BriefFull['writer_brief']
+      // Refused when saved over a copy that is no longer the latest, as the server does. The brief starts at 1.
+      if (revision !== (this.savedWriter?.revision ?? 1)) return json({ detail: 'The instructions were changed somewhere else. Reload to get the latest.' }, 409)
+      this.savedWriter = { doc, revision: revision + 1 }
       return json({ revision: revision + 1 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
@@ -558,7 +641,7 @@ export class MockApi {
         me: 'u1',
         my_role: 'owner',
         removed: [],
-        members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : 'member', joined: WHEN })),
+        members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : i <= this.guestPeople ? 'guest' : 'member', joined: WHEN })),
         invites: [{ id: 'i1', email: 'invited@example.com', role: 'member', created: WHEN, expires: '2026-12-31T00:00:00Z' }],
       }
       return json(people)
@@ -623,6 +706,67 @@ export class MockApi {
       return json(this.sitePages)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    // Until a test gives figures, no property is connected.
+    if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
+      return json({
+        search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', ranges: [], compares: [], period: null, before: null, missing: null, partial: false },
+        type: 'web', types: [], lists: [], position: true, countries: [], chart: null,
+      } satisfies Performance)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/performance/.test(path) && this.performance) {
+      const asked = Object.fromEntries(url.searchParams)
+      if (path.endsWith('/query')) return json(this.queryDetail)
+      if (path.endsWith('/table')) {
+        this.tablesAsked.push(asked)
+        return json(this.performanceTables[asked.by as PerformanceList])
+      }
+      this.performanceAsked.push(asked)
+      const type = (asked.type ?? 'web') as Performance['type']
+      const ai = type.endsWith('-ai')
+      return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
+      this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.opportunities)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
+    if (method === 'GET' && /^\/sites\/[^/]+\/ideas$/.test(path) && this.ideas) {
+      this.ideasAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.ideas)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\//.test(path)) {
+      this.ideasSent.push([path.split('/').at(-1)!, request.postDataJSON()])
+      return path.endsWith('dismiss') ? route.fulfill({ status: 204 }) : json({ built: 2 }, 202)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/opportunities\/dismiss$/.test(path)) {
+      this.dismissed.push(request.postDataJSON())
+      return route.fulfill({ status: 204 })
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise$/.test(path)) {
+      this.optimised.push(request.postDataJSON())
+      return json({ built: this.optimiseCost.to_build, given: 0 }, 202)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
+      const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }
+      if (path.endsWith('/stop')) {
+        this.sitePages.scoring = { ...this.sitePages.scoring!, state: 'stopped' }
+        return route.fulfill({ status: 204 })
+      }
+      const asked = this.sitePages.rows.filter((r) => (pages ? pages.includes(r.id) : r.score === null))
+      const scored = asked.filter((r) => r.keyword)
+      if (path.endsWith('/cost')) return json({ pages: scored.length, without_keyword: asked.length - scored.length, cost: scored.length * 0.03 })
+      this.scoresAsked.push({ pages, agreed: agreed! })
+      this.sitePages.scoring = { state: 'running', total: scored.length, done: 1, failed: 0, error: '' }
+      return json(this.sitePages.scoring, 202)
+    }
+    if (method === 'PUT' && /^\/sites\/[^/]+\/pages\/[^/]+\/keyword$/.test(path)) {
+      const { keyword } = request.postDataJSON() as { keyword: string }
+      const row = this.sitePages.rows.find((r) => r.id === path.split('/')[4])!
+      Object.assign(row, { keyword: keyword || 'gutter cleaning', keyword_source: keyword ? 'chosen' : 'suggested', keyword_position: this.sitePage.searches.find((s) => s.query === keyword.toLowerCase())?.position ?? null })
+      return route.fulfill({ status: 204 })
+    }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
@@ -639,7 +783,7 @@ export class MockApi {
           sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [],
           id: '', is_default: false, briefs: 0, created: WHEN,
           page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
         }
       })
       for (const site of made) {
@@ -675,7 +819,7 @@ export class MockApi {
       if (!site) return json({ detail: 'That site no longer exists.' }, 404)
       // As the server does: true moves the default here, false changes nothing.
       if (sent.is_default) this.sites.forEach((s) => { s.is_default = s === site })
-      Object.assign(site, { name: sent.name, home: sent.home, sitemaps: sent.sitemaps })
+      Object.assign(site, { name: sent.name, home: sent.home, sitemaps: sent.sitemaps, limits: sent.limits })
       return json(site)
     }
     if (method === 'DELETE' && path.startsWith('/sites/')) {

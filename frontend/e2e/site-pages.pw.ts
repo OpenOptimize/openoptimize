@@ -7,12 +7,14 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 const numbers = (clicks: number, impressions: number, position: number | null) => ({ clicks, impressions, ctr: impressions ? clicks / impressions : null, position })
 const page = (n: number, more: Partial<SitePageRow> = {}): SitePageRow => ({
   id: `page-${n}`, address: `https://www.example.com/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, brief: null,
+  keyword: `gutter care ${n}`, keyword_source: 'suggested', keyword_better: '', keyword_position: 4, keyword_shared: false,
+  score: null, score_at: null, score_old: false, score_error: '', paid: false,
   now: numbers(120 - n * 9, 4000 - n * 300, 3.4 + n), before: numbers(100, 3500, 5), queries: 40 - n, ...more,
 })
 const day = (n: number) => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10)
 const LIST: SitePageList = {
   rows: [page(1), page(2, { brief: BRIEF_ID }), page(3, { title: '' }), page(4, { now: numbers(0, 0, null), before: numbers(3, 40, 9), queries: 0 })],
-  total: 120, all: 120, unread: 1, page: 1, page_size: 50, cost: 0.03,
+  total: 120, all: 120, unread: 1, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null,
   search: {
     state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', ranges: ['28', '91', 'all'], compares: ['previous', 'last_year'],
     period: { start: day(3), end: day(30) }, before: { start: '2026-10-06', end: '2026-11-02' }, missing: null, partial: false,
@@ -24,7 +26,7 @@ async function addSite(api: MockApi, name = 'Example') {
   api.sites.push({
     id: `s${n}`, name, home: 'https://www.example.com/', is_default: n === 1, scopes: [{ host: 'www.example.com', path: '/', kind: 'include' }], markets: [{ country: 'AU', language: 'en', is_primary: true }],
     sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 0, created: '2026-12-01T00:00:00Z', page_count: 120, read_cost_max: 0, find_status: 'done', find_error: '', find_problems: [], found_at: null,
-    index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+    index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
   })
 }
 
@@ -52,13 +54,13 @@ test('the menu opens the site, changes to another and lists them all', async ({ 
   await page.getByRole('button', { name: 'Site: Second. Change site' }).click()
   await page.getByRole('button', { name: 'All sites' }).click()
   await expect(page.getByRole('row')).toHaveCount(3)
-  await page.getByRole('row', { name: /Example/ }).first().getByRole('link').click()
-  await expect(page).toHaveURL('/sites/s1/pages')
+  await page.getByRole('row', { name: /Example/ }).first().getByRole('link', { name: 'Example' }).click()
+  await expect(page).toHaveURL('/sites/s1/overview')
 })
 
 test('one site opens straight away, and without one there is a way to add it', async ({ page, api }) => {
   await page.goto('/sites')
-  await expect(page).toHaveURL('/sites/s1/pages')
+  await expect(page).toHaveURL('/sites/s1/overview')
   api.sites = []
   await page.goto('/briefs')
   await page.getByRole('link', { name: 'Add site' }).click()
@@ -121,10 +123,97 @@ test('Optimise says the cost and asks for a brief for the page', async ({ page, 
   await expect(page.getByRole('link', { name: /^Continue/ })).toHaveAttribute('href', `/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: /^Optimise .*part 1/ }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Keyword to rank for')).toHaveValue('gutter cleaning')
+  await expect(dialog.getByLabel('Target keyword')).toHaveValue('gutter care 1')
   await expect(dialog.getByText('Up to US$0.03')).toBeVisible()
   await dialog.getByRole('button', { name: 'Build brief' }).click()
-  await expect.poll(() => api.briefsAsked).toEqual([{ keyword: 'gutter cleaning', country: 'AU', language: 'en', site: 's1', page: 'page-1' }])
+  await expect.poll(() => api.briefsAsked).toEqual([{ keyword: 'gutter care 1', country: 'AU', language: 'en', site: 's1', page: 'page-1' }])
+})
+
+test('a target keyword is picked from the queries or typed, and can be let go', async ({ page, api }) => {
+  api.sitePages.rows[1]!.keyword_shared = true
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByText('Used on another page')).toHaveCount(1)
+  const button = page.getByRole('button', { name: /^(Change|Add a) target keyword for .*part 1/ })
+  const dialog = page.getByRole('dialog')
+  await button.click()
+  await dialog.getByRole('radio', { name: 'how to clean gutters' }).check()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(button).toHaveAccessibleName(/how to clean gutters, chosen by a person$/)
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('checkbox', { name: 'Keyword position' }).check()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('row', { name: /part 1/ }).getByRole('cell').last()).toHaveText('6.0')
+  await button.click()
+  await expect(dialog.getByRole('radio', { name: 'how to clean gutters' })).toBeChecked()
+  await dialog.getByLabel('Type a keyword').fill('clean my gutters')
+  await page.keyboard.press('Enter')
+  await expect(button).toHaveAccessibleName(/: clean my gutters, chosen by a person$/)
+  await button.click()
+  await dialog.getByRole('button', { name: 'Remove my choice' }).click()
+  await expect(button).toHaveAccessibleName(/: gutter cleaning$/)
+})
+
+const scored = (score: number, more: Partial<SitePageRow> = {}) => ({ score, score_at: '2026-12-20T03:00:00Z', ...more })
+
+test('pages are scored once the cost is agreed, and the run can be stopped', async ({ page, api }) => {
+  Object.assign(api.sitePages.rows[0]!, scored(84))
+  api.sitePages.rows[2]!.keyword = ''
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByText('Not scored', { exact: true })).toHaveCount(3)
+  await page.getByRole('button', { name: 'Score pages' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading')).toHaveText('Score 2 pages?')
+  await expect(dialog.getByText('Up to US$0.06.')).toBeVisible()
+  await expect(dialog.getByText('1 page without a target keyword will be skipped.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(api.scoresAsked).toEqual([])
+
+  await page.getByRole('checkbox', { name: /^Select .*part 1$/ }).check()
+  await page.getByRole('checkbox', { name: /^Select .*part 2$/ }).check()
+  await expect(page.getByText('2 selected')).toBeVisible()
+  await page.getByRole('button', { name: 'Score', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Score' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(api.scoresAsked).toEqual([{ pages: ['page-1', 'page-2'], agreed: 0.06 }])
+  await expect(page.getByRole('progressbar', { name: 'Scoring' })).toHaveAttribute('aria-valuenow', '1')
+  await expect(page.getByRole('button', { name: 'Score pages' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByRole('progressbar', { name: 'Scoring' })).toHaveCount(0)
+})
+
+test('on a phone Score pages is under More', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByRole('button', { name: /part 1/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Score pages' })).toBeHidden()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: 'Score pages' }).click()
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('Score 4 pages?')
+})
+
+test('a score says its date, an old keyword and why it couldn’t be made', async ({ page, api }) => {
+  Object.assign(api.sitePages.rows[0]!, scored(61, { score_old: true, paid: true }))
+  api.sitePages.rows[1]!.score_error = 'We couldn’t read that page.'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByRole('row', { name: /part 1/ }).getByText('Old keyword')).toBeVisible()
+  await expect(page.getByRole('row', { name: /part 2/ }).getByText('Couldn’t score')).toBeVisible()
+  await page.getByRole('button', { name: /^Optimise .*part 1/ }).click()
+  // The brief for its keyword is already paid for, until another keyword is typed.
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Up to US$0.005')).toBeVisible()
+  await dialog.getByLabel('Target keyword').fill('something else')
+  await expect(dialog.getByText('Up to US$0.03')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /part 1$/ }).first().click()
+  await expect(page.getByRole('complementary').getByText('Scored 20 Dec 2026')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await page.getByRole('button', { name: 'Score under 70' }).click()
+  await expect.poll(() => JSON.parse(api.pagesAsked.at(-1)!.filters ?? '[]')).toEqual([{ on: 'score', operator: 'at_most', value: '69', to: '' }])
 })
 
 test('without Search Console the pages are listed, with a way to connect', async ({ page, api }) => {

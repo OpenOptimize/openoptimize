@@ -45,9 +45,14 @@ OPEN = {
     ("POST", "/api/login"),
     ("GET", "/api/uploads/{upload_id}/{key}"),  # the key is the proof of access (0041)
     ("GET", "/api/uploads/{upload_id}/{link_id}/{key}"),  # a key made for one live link (0041)
+    (
+        "GET",
+        "/api/site-icons/{key}",
+    ),  # a public picture, by a key only someone listing its site is given (0098)
     # Checks the session itself, and answers someone signed out with a redirect (0070).
     ("GET", "/api/google/callback"),
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
+    ("GET", "/api/shared/{token}/site-icons"),
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/draft/facts/choice"),
@@ -123,6 +128,8 @@ PRIVATE = [route for route in routes() if route not in OPEN and route not in BEA
 BODIES = {
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
+    ("PATCH", "/api/briefs/{brief_id}/targets"): {"words": 900},
+    ("PATCH", "/api/v1/briefs/{brief_id}/targets"): {"words": 900},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("POST", "/api/briefs/{brief_id}/also"): {"also": ["a keyword"]},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
@@ -162,6 +169,15 @@ BODIES = {
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
     ("POST", "/api/google/connect"): {"level": "workspace"},
     ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
+    ("POST", "/api/sites/{site_id}/scores/cost"): {},
+    ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
+    ("POST", "/api/sites/{site_id}/ideas/dismiss"): {"ideas": ["an idea"]},
+    ("POST", "/api/sites/{site_id}/ideas/cost"): {"ideas": ["an idea"]},
+    ("POST", "/api/sites/{site_id}/ideas/briefs"): {"ideas": ["an idea"], "agreed": 1},
+    ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
+    ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
+    ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
@@ -673,6 +689,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("PUT", "/api/v1/briefs/{brief_id}/draft"),
         ("POST", "/api/v1/briefs/{brief_id}/score"),
         ("GET", "/api/v1/briefs/{brief_id}/ai-score"),
+        ("PATCH", "/api/v1/briefs/{brief_id}/targets"),
         ("PUT", "/api/v1/briefs/{brief_id}/done"),
         ("GET", "/api/v1/connections"),
         ("GET", "/api/v1/briefs/{brief_id}/publications"),

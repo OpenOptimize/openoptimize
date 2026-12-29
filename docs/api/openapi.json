@@ -757,6 +757,10 @@
             "title": "Target",
             "type": "integer"
           },
+          "targets": {
+            "$ref": "#/components/schemas/TargetsOut",
+            "description": "The targets a person set in place of the ranking pages' own. Null where nobody did. A score against a changed range does not compare with the ranking pages' scores."
+          },
           "terms": {
             "items": {
               "$ref": "#/components/schemas/TermOut"
@@ -834,6 +838,7 @@
           "terms",
           "questions",
           "words_guide",
+          "targets",
           "facts",
           "unanswered_engines",
           "data",
@@ -2057,6 +2062,31 @@
         "title": "MoreKeywordsIn",
         "type": "object"
       },
+      "OriginalOut": {
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where an older brief asked for a least number only.",
+            "title": "Max"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min"
+        ],
+        "title": "OriginalOut",
+        "type": "object"
+      },
       "OverBudgetOut": {
         "properties": {
           "budget": {
@@ -2839,6 +2869,54 @@
         "title": "QueryOut",
         "type": "object"
       },
+      "RangeIn": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "RangeIn",
+        "type": "object"
+      },
+      "RangeOut": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginalOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the ranking pages gave. Null when they gave no range."
+          }
+        },
+        "required": [
+          "min",
+          "max",
+          "original"
+        ],
+        "title": "RangeOut",
+        "type": "object"
+      },
       "ResolvedImage": {
         "properties": {
           "alt": {
@@ -3454,6 +3532,108 @@
         "title": "SplitRow",
         "type": "object"
       },
+      "TargetsIn": {
+        "description": "Your own targets. One left out stays as it is. Null puts the ranking pages' own back.",
+        "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paragraphs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subheadings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A word goal. A guide only: it never moves the score.",
+            "title": "Words"
+          }
+        },
+        "title": "TargetsIn",
+        "type": "object"
+      },
+      "TargetsOut": {
+        "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paragraphs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subheadings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WordGoalOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A guide only: it never moves the score."
+          }
+        },
+        "required": [
+          "words",
+          "subheadings",
+          "paragraphs",
+          "images"
+        ],
+        "title": "TargetsOut",
+        "type": "object"
+      },
       "TermIn": {
         "properties": {
           "id": {
@@ -3687,6 +3867,24 @@
           "partial"
         ],
         "title": "WholeOut",
+        "type": "object"
+      },
+      "WordGoalOut": {
+        "properties": {
+          "goal": {
+            "title": "Goal",
+            "type": "integer"
+          },
+          "original": {
+            "$ref": "#/components/schemas/OriginalOut",
+            "description": "The ranking pages' own usual range."
+          }
+        },
+        "required": [
+          "goal",
+          "original"
+        ],
+        "title": "WordGoalOut",
         "type": "object"
       },
       "WorkspaceOut": {
@@ -4390,6 +4588,52 @@
           }
         ],
         "summary": "Score a draft against a brief"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/targets": {
+      "patch": {
+        "description": "A word goal, and ranges for subheadings, paragraphs and images. The draft is scored again at once.\n\nA target left out stays as it is. Null puts the ranking pages' own back.",
+        "operationId": "publicapi_api_patch_targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Set your own targets for a brief"
       }
     },
     "/api/v1/connections": {

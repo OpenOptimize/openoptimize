@@ -39,6 +39,10 @@ was built with, so its scores never change under it.
 
 Word count is shown but carries no weight. Length targets only reward padding.
 
+You can [set your own ranges](read-a-brief.md#set-your-own-targets) for
+subheadings, paragraphs and images on a brief. The checks then use yours, and are
+marked, because the score no longer compares with the ranking pages'.
+
 ## Changing the score split
 
 This section is about the content score. The AI search score has its own split
