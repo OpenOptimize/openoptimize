@@ -1,7 +1,10 @@
-// The Compare view: the draft's figures beside the ranking pages'. For reading only, so it is the same on a share link.
+// The Compare view: the draft's figures beside the ranking pages'. Someone who can change the brief can set
+// their own targets here (decision 0097); on a share link and for a viewer it is for reading only.
 import { useState } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
 import { ArrowDown, ArrowUp } from 'lucide-react'
+import { TargetEdit } from './Targets'
+import { originalText, rangesSet, setBy, type TargetChange } from '@/lib/targets'
 import { measuresOf, pageFigure, pagesOf, sitsText, sortPages, usualText, type Measure, type PageSort } from '@/lib/compare'
 
 const figure = (n: number) => n.toLocaleString('en-AU')
@@ -23,9 +26,10 @@ function RangeBar({ measure: { yours, range, sits, id } }: { measure: Measure })
   )
 }
 
-export function CompareView({ brief, result }: { brief: Brief; result: Result }) {
+export function CompareView({ brief, result, setTargets }: { brief: Brief; result: Result; setTargets?: (change: TargetChange) => Promise<void> }) {
   const [sort, setSort] = useState<PageSort>({ by: 'rank', down: false })
-  const measures = measuresOf(brief, result)
+  const measures = measuresOf(brief, result, { settable: Boolean(setTargets) })
+  const changed = measures.some((m) => m.original !== undefined)
   const read = pagesOf(brief)
   const columns = measures.filter((m) => read.some((c) => pageFigure(c, m.id) !== undefined))
   // With pages of both kinds, the main keyword's set the ranges. With none of its own, the rest do.
@@ -33,8 +37,10 @@ export function CompareView({ brief, result }: { brief: Brief; result: Result })
   const mainSets = read.some(isOther) && !read.every(isOther)
   // With one or two pages to go by, the builder's range runs to the highest of them.
   const few = (mainSets ? read.filter((c) => !isOther(c)) : read).length < 3
-  const ranged = measures.some((m) => m.scored && m.range?.max !== undefined)
-  const least = measures.some((m) => m.range && m.range.max === undefined)
+  // The note is about the ranking pages' own ranges, so a changed target counts as what it replaced.
+  const usual = measures.map((m) => ({ scored: m.scored, range: m.original === undefined ? m.range : m.original }))
+  const ranged = usual.some((m) => m.scored && m.range?.max !== undefined)
+  const least = usual.some((m) => m.range && m.range.max === undefined)
   const wide = columns.length + 1
   // The highest first, which is what someone comparing looks for; the results' own order starts from the top.
   const press = (by: PageSort['by']) => setSort((old) => (old.by === by ? { by, down: !old.down } : { by, down: by !== 'rank' }))
@@ -52,12 +58,12 @@ export function CompareView({ brief, result }: { brief: Brief; result: Result })
       <p className="ev-sub">Figures marked Scored are checks in the content score. The rest are a guide and never change it.</p>
       <table className="ev-table mt-3!">
         <thead>
-          <tr><th scope="col">Figure</th><th scope="col" className="n">Yours</th><th scope="col" className="pl-4!">Usual range</th></tr>
+          <tr><th scope="col">Figure</th><th scope="col" className="n">Yours</th><th scope="col" className="pl-4!">{changed ? 'Range' : 'Usual range'}</th></tr>
         </thead>
         <tbody>
           {measures.map((m) => (
             <tr key={m.id} data-measure={m.id}>
-              <th scope="row" className="border-t py-2! text-[13px]! font-medium! text-foreground!">
+              <th scope="row" className="border-t py-2! align-top text-[13px]! font-medium! text-foreground!">
                 {m.name}
                 <span className="block text-[12px] font-normal text-muted-foreground">{m.scored ? 'Scored' : 'Guide'}</span>
               </th>
@@ -68,11 +74,15 @@ export function CompareView({ brief, result }: { brief: Brief; result: Result })
                   <span className={m.range ? 'font-medium' : 'text-muted-foreground'}>{sitsText(m)}</span>
                 </span>
                 <RangeBar measure={m} />
+                {m.original !== undefined && <span className="block text-[12.5px] text-muted-foreground"><span className="font-medium text-foreground">{setBy(Boolean(setTargets))}.</span> {originalText(m.original)}</span>}
+                {setTargets && m.target && <TargetEdit id={m.target} now={m.range ?? {}} isSet={m.original !== undefined} save={setTargets} />}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {rangesSet(brief) && <p className="ev-note">A score against a range set for this brief does not compare with the ranking pages’ scores, which are against their own.</p>}
 
       <h3 className="ev-h">Ranking pages</h3>
       {/* Outside the table: the position is in each page's own heading, so no column is headed by it. */}

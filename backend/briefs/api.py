@@ -24,7 +24,7 @@ from ninja import NinjaAPI, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from ninja.utils import check_csrf
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from accounts import access, throttle
 from accounts import api as people_api
@@ -35,6 +35,7 @@ from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
+from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
 from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
@@ -276,6 +277,23 @@ class BriefOut(BriefRow):
 class TermsIn(Schema):
     off: list[str]
     added: list[str]
+
+
+# Strict, so true and false are refused and not read as 1 and 0.
+class RangeIn(Schema):
+    min: StrictInt
+    max: StrictInt
+
+
+class TargetsIn(Schema):
+    """Your own targets. One left out stays as it is. Null puts the ranking pages' own back."""
+
+    words: StrictInt | None = Field(
+        default=None, description="A word goal. A guide only: it never moves the score."
+    )
+    subheadings: RangeIn | None = None
+    paragraphs: RangeIn | None = None
+    images: RangeIn | None = None
 
 
 class BriefPatch(Schema):
@@ -1336,6 +1354,34 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn, over_budge
         # `rescore` stores the score on its own copy of the draft; answer with that one.
         brief.draft.refresh_from_db()
         return _full(brief, request.get_host())
+
+
+def change_targets(workspace: Workspace, brief_id: UUID, payload: TargetsIn) -> Brief:
+    """Set or put back a brief's own targets and score its draft against them. For a caller
+    that holds a transaction and has asked whether this person may change the brief."""
+    _lock_build_queue(workspace)
+    brief = _workspace_brief(workspace, brief_id, lock=True)
+    if brief.status != Brief.Status.READY or not brief.data:
+        raise HttpError(409, "This brief is not ready for its targets to be changed")
+    changes = payload.dict(exclude_unset=True)
+    problem = problem_with(changes)
+    if problem:
+        raise HttpError(400, problem)
+    brief.data = set_targets(brief.data, {**targets_of(brief.data), **changes})
+    brief.save(update_fields=["data", "updated"])
+    jobs.rescore(brief)
+    # `rescore` stores the score on its own copy of the draft; answer with that one.
+    brief.draft.refresh_from_db()
+    return brief
+
+
+@private.patch("/briefs/{brief_id}/targets", response=BriefOut)
+def patch_targets(request: HttpRequest, brief_id: UUID, payload: TargetsIn):
+    """Set your own word goal and ranges for headings, paragraphs and images (decision 0097)."""
+    workspace = _allowed_on(request, brief_id, Action.CHANGE)
+    with transaction.atomic():
+        _still((request.user.pk, Action.CHANGE), workspace, brief_id)
+        return _full(change_targets(workspace, brief_id, payload), request.get_host())
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)

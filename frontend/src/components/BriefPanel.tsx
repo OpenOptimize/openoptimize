@@ -16,6 +16,7 @@ import { CompareView } from './Compare'
 import { compareSummary } from '@/lib/compare'
 import { AiScoreEvidence, type AiControl } from './AiScore'
 import { aiSummary } from '@/lib/ai-score'
+import type { TargetChange } from '@/lib/targets'
 import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
 import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
@@ -46,7 +47,7 @@ const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || 
 /** The score, what to do next and every term, each one click from its working. */
 export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise<void> }
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
-export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
+export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void>; setTargets?: (change: TargetChange) => Promise<void> }
 
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
@@ -314,10 +315,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
-              : open === 'compare' ? <CompareView brief={brief} result={result} />
+              : open === 'compare' ? <CompareView brief={brief} result={result} setTargets={edit?.setTargets} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
-                : <ScoreEvidence brief={brief} result={result} target={target} />}
+                : <ScoreEvidence brief={brief} result={result} target={target} canChange={Boolean(edit)} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>

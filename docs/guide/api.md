@@ -62,6 +62,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Read a draft's AI search score | `GET /api/v1/briefs/{id}/ai-score` |
+| Set your own length and structure targets | `PATCH /api/v1/briefs/{id}/targets` with any of `words`, `subheadings`, `paragraphs`, `images` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 | List the connected WordPress sites | `GET /api/v1/connections` |
 | Choose a site for a brief and how it is filed | `PUT /api/v1/briefs/{id}/publications/{connection}` with any of `status`, `date`, `post_type`, `categories`, `tags` |
@@ -151,6 +152,28 @@ A brief's `done` is null, or `{"at", "by", "edited_since"}` once its draft is
 marked done. Marking a draft done is a label the team sets: it never changes
 the score. `state=done` lists the briefs whose draft is done. The token's
 owner must be able to edit the draft.
+
+A brief's `targets` are the ones a person set in place of the ranking pages'
+own. Each is null until someone does:
+
+```json
+{
+  "targets": {
+    "words": {"goal": 1200, "original": {"min": 900, "max": 3000}},
+    "subheadings": null,
+    "paragraphs": {"min": 5, "max": 12, "original": {"min": 18, "max": 41}},
+    "images": {"min": 1, "max": 4, "original": null}
+  }
+}
+```
+
+`original` is what the ranking pages gave, or null when they gave no range. To
+change one, send `{"words": 1200}` or `{"paragraphs": {"min": 5, "max": 12}}`.
+Send null to put the ranking pages' own back. Any you leave out stay as they
+are. The draft is scored again at once. A word goal never moves the score. A
+score against a changed range does not compare with the ranking pages' scores,
+so say so when you report one. The brief must be `ready`, and the token's owner
+must be able to change it.
 
 Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),

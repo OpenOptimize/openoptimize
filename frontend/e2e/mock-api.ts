@@ -107,6 +107,23 @@ function row(i: number): BriefRow {
   }
 }
 
+/** Sets or puts back targets as the server does, keeping what the pages gave beside each. */
+function withTargets(b: Brief, change: Record<string, number | { min: number; max: number } | null>): Brief {
+  const { goal, ...words } = b.words
+  const kinds = { subheadings: 'subheading_range', paragraphs: 'paragraph_range', images: 'image_range' } as const
+  let checks = b.checks
+  for (const [id, kind] of Object.entries(kinds)) {
+    const wanted = change[id] as { min: number; max: number } | null | undefined
+    if (wanted === undefined) continue
+    const had = checks.find((c) => c.id === id) as { min: number; max: number; original?: { min: number; max: number } | null } | undefined
+    const original = had ? (had.original === undefined ? { min: had.min, max: had.max } : had.original) : null
+    const next = wanted ? { id, kind, ...wanted, original } : original && { id, kind, ...original }
+    checks = [...checks.filter((c) => c.id !== id), ...(next ? [next] : [])]
+  }
+  const nextGoal = 'words' in change ? (change.words as number | null) : goal
+  return { ...b, checks, words: { ...words, ...(nextGoal ? { goal: nextGoal } : {}) } }
+}
+
 function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'ignored' | 'check' | 'aiPages' | 'aiSplit' | 'bringIn'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
@@ -214,6 +231,13 @@ export class MockApi {
   failSaves = false
   /** Held back this long before a change of terms is answered. */
   termsDelay = 0
+  /** Set to have the server refuse a change to the brief's own targets, with this message. */
+  targetsRefused = ''
+  /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
+  targetsDelays: number[] = []
+  /** The target score someone changed the brief to, and how long the answer to that takes. */
+  targetScore = 0
+  targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -475,6 +499,22 @@ export class MockApi {
       }
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
       return json(fullBrief(this, this.shapeBrief))
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}` && this.targetScoreDelay) {
+      this.targetScore = (request.postDataJSON() as { target: number }).target
+      const answer = { ...fullBrief(this), target: this.targetScore }
+      await new Promise((r) => setTimeout(r, this.targetScoreDelay))
+      return json(answer)
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}/targets`) {
+      if (this.targetsRefused) return json({ detail: this.targetsRefused }, 400)
+      const change = request.postDataJSON() as Record<string, number | { min: number; max: number } | null>
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => withTargets(shape(b), change)
+      const answer = { ...fullBrief(this, this.shapeBrief), ...(this.targetScore ? { target: this.targetScore } : {}) }
+      const delay = this.targetsDelays.shift()
+      if (delay) await new Promise((r) => setTimeout(r, delay))
+      return json(answer)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }

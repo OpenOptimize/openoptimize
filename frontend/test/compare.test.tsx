@@ -50,7 +50,7 @@ describe('the compare view', () => {
 
   it('shows a figure the pages have even when the brief sets no range for it', () => {
     const bare = { ...brief, checks: brief.checks.filter((c) => c.kind !== 'image_range') }
-    expect(sits(bare).images).toEqual([0, null, 'Few pages have any', false])
+    expect(sits(bare).images).toEqual([0, null, 'No range from the pages', false])
   })
 
   it('shows a page’s missing figure as missing', () => {
