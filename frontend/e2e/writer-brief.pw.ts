@@ -61,11 +61,11 @@ test.describe('on a first visit', () => {
   })
 })
 
-/** The buttons under the scores share one line, dot and all. */
-async function expectOneRow(page: Page) {
+/** The five buttons under the scores take two lines at most, dot and all. */
+async function expectTwoRowsAtMost(page: Page) {
   const tops = await panel(page).getByRole('navigation', { name: 'More in this brief' }).getByRole('button').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
-  expect(tops).toHaveLength(4)
-  expect(new Set(tops).size).toBe(1)
+  expect(tops).toHaveLength(5)
+  expect(new Set(tops).size).toBeLessThanOrEqual(2)
 }
 
 test.describe('changed since it was read', () => {
@@ -76,7 +76,7 @@ test.describe('changed since it was read', () => {
     await page.goto(`/briefs/${BRIEF_ID}`)
     await expect(button(page)).toHaveAccessibleName('Instructions: Changed since you read them')
     await expect(view(page)).toHaveCount(0)
-    await expectOneRow(page)
+    await expectTwoRowsAtMost(page)
     await page.screenshot({ path: 'test-results/writer-brief/changed-1366.png' })
     await button(page).click()
     await expect(view(page)).toBeVisible()
@@ -84,12 +84,12 @@ test.describe('changed since it was read', () => {
     await expect(button(page)).toHaveAccessibleName('Instructions: What the writer was asked for')
   })
 
-  test('the buttons still fit on one line of a 360 px phone', async ({ page }) => {
+  test('the buttons still fit on two lines of a 360 px phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto(`/briefs/${BRIEF_ID}`)
     await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     await expect(button(page)).toBeVisible()
-    await expectOneRow(page)
+    await expectTwoRowsAtMost(page)
     await page.screenshot({ path: 'test-results/writer-brief/changed-360.png' })
   })
 })
