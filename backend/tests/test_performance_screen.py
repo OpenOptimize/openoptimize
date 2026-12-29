@@ -289,16 +289,20 @@ def test_a_split_that_is_not_in_yet_says_so(owner, site):
 
 def test_days_google_may_change_are_apart_from_the_rest(owner, fake):  # noqa: F811
     connect(owner, fake)
-    fake.add(WWW, {D2: DAYS[D2], D2 + DAY: [(GUIDE, "gutter guard", "aus", 3, 30, 4.0)]})
+    fake.add(
+        WWW,
+        {D2 - DAY: [(GUIDE, "gutter guard", "aus", 1, 10, 4.0)], D2: DAYS[D2], D2 + DAY: [(GUIDE, "gutter guard", "aus", 3, 30, 4.0)]})
     fake.final_until = D2
     site = site_for(owner)
     use(owner, site, WWW)
     fetch_newest(owner, site)
     said = get(owner, site)
     assert [(d["day"], d["clicks"]) for d in said["chart"]["changing"]] == [(str(D2 + DAY), 3)]
-    assert (said["search"]["period"]["end"], said["chart"]["now"]["clicks"]) == (str(D2), 13)
+    assert (said["search"]["period"]["end"], said["chart"]["now"]["clicks"]) == (str(D2), 14)
     # Google doesn't give them by country, so there is nothing to draw.
     assert get(owner, site, country="aus")["chart"]["changing"] == []
+    # Nor when the dates end before the last final day.
+    assert get(owner, site, range=f"{D2 - DAY}_{D2 - DAY}")["chart"]["changing"] == []
 
 
 def test_the_whole_table_is_exported(owner, site):
@@ -327,11 +331,11 @@ def test_a_long_table_is_given_a_page_at_a_time(owner, site, monkeypatch):
 def test_sixteen_months_can_be_asked_for():
     def offered(days: int, compare: str = "previous"):
         found = sitepages.dates(D2 - DAY * (days - 1), D2, "487", compare)
-        return found.range, found.compare, found.ranges, len(found.periods)
+        return found.range, found.compare, "all" in found.spans, len(found.periods)
 
-    assert offered(487) == ("487", "", ["28", "91", "487"], 1)
-    assert offered(600) == ("487", "", ["28", "91", "487", "all"], 1)
-    assert offered(2000, "none")[1:] == ("none", ["28", "91", "487", "all"], 1)
+    assert offered(487) == ("487", "", False, 1)
+    assert offered(600) == ("487", "", True, 1)
+    assert offered(2000, "none")[1:] == ("none", True, 1)
 
 
 def test_a_search_for_everything_uses_no_filter():

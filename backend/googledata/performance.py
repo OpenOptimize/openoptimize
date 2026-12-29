@@ -44,6 +44,8 @@ class Asked:
     periods: list[Period]
     country: str = ""
     device: str = ""
+    # They end on the newest final day, so the days after it can follow on.
+    to_the_last: bool = True
 
     def question(self, **more: Any) -> query.Question:
         filters = [
@@ -167,7 +169,12 @@ def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
     """The days after the last final one, which Google hasn't finished with. Only when they can be
     drawn on the end of the line: one point a day, for everything, counted as the rest is."""
     first, last = asked.periods[0]
-    if asked.country or asked.device or (last - first).days + 1 > sitepages.POINTS_MAX:
+    if (
+        not asked.to_the_last
+        or asked.country
+        or asked.device
+        or (last - first).days + 1 > sitepages.POINTS_MAX
+    ):
         return []
     try:
         newest = query.Question(source=asked.source, by=["day"], newest=True)

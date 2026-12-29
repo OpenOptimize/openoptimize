@@ -184,7 +184,8 @@ def _dates(
 def _asked(source: Source, dates: sitepages.Dates, given: PerformanceIn) -> performance.Asked:
     # A device chosen for one kind of search is no use for one without.
     device = given.device if "devices" in performance.lists(source) else ""
-    return performance.Asked(source, dates.periods, given.country.lower(), device)
+    to_the_last = dates.periods[0][1] == dates.last
+    return performance.Asked(source, dates.periods, given.country.lower(), device, to_the_last)
 
 
 def _needed(workspace: Workspace, site_id: UUID, given: PerformanceIn) -> tuple[performance.Asked, date]:
