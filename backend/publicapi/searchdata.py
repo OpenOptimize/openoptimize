@@ -13,7 +13,7 @@ from uuid import UUID
 from django.http import HttpRequest
 from ninja import Router, Schema
 from ninja.errors import HttpError
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from accounts import access
 from accounts.access import Action
@@ -86,7 +86,14 @@ class DataOut(Schema):
     sources: list[SourceRow]
 
 
-class PeriodIn(Schema):
+class Strict(Schema):
+    """Refuses a field it doesn't know. One that was only misspelt would otherwise be left out without a
+    word, and the answer would be to another question (docs/decisions/0117)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PeriodIn(Strict):
     start: Day
     end: Day
 
@@ -96,7 +103,7 @@ class PeriodOut(Schema):
     end: date
 
 
-class FilterIn(Schema):
+class FilterIn(Strict):
     dimension: Filtered
     operator: Operator = Field(
         default="equals", description="`matches` takes a regular expression. Only `equals` minds capitals."
@@ -109,13 +116,13 @@ class FilterIn(Schema):
     )
 
 
-class LimitIn(Schema):
+class LimitIn(Strict):
     metric: Metric | Change
     at_least: float | None = Field(default=None, allow_inf_nan=False)
     at_most: float | None = Field(default=None, allow_inf_nan=False)
 
 
-class QueryIn(Schema):
+class QueryIn(Strict):
     source: Source = Field(
         default=Source.WEB, description="Which kind of search. Those ending `-ai` are part of the others."
     )
