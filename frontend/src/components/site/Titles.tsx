@@ -80,12 +80,10 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
   return (
     <>
       {failed && <Notice tone="over">{failed}</Notice>}
-      <Notice>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span>Page titles aren’t loaded yet.{can('manage') && ` Reading the pages is usually free${site.read_cost_max > 0 ? `, and ${usd(site.read_cost_max)} at most` : ''}.`}</span>
-          {can('manage') && <button type="button" className="btn max-sm:h-10" disabled={busy || finding} onClick={() => void start()}>Read pages</button>}
-        </span>
-      </Notice>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
+        <span>Page titles aren’t loaded yet.{can('manage') && ` Reading the pages is usually free${site.read_cost_max > 0 ? `, and ${usd(site.read_cost_max)} at most` : ''}.`}</span>
+        {can('manage') && <button type="button" className="btn max-sm:h-10" disabled={busy || finding} onClick={() => void start()}>Read pages</button>}
+      </div>
     </>
   )
 }
