@@ -35,7 +35,7 @@ LATE = timedelta(days=10)
 MOST_DAYS = 20, timedelta(days=28)
 
 NOT_CONNECTED = (
-    "Google isn't connected, so no new figures come in. Connect it again under Google Search Console."
+    "Google isn't connected, so no new figures come in. Connect it again in Settings → Integrations."
 )
 NO_KEYS = (
     "This install has no Google keys, so no new figures come in. "
@@ -47,7 +47,7 @@ KEYS = (
 )
 RECONNECT = (
     "Google no longer accepts the connection, so no new figures come in. "
-    "Press Reconnect under Google Search Console."
+    "Press Reconnect in Settings → Integrations."
 )
 STUCK = "No import has finished for {days} days. Open Search Console and press Import."
 BEHIND = (

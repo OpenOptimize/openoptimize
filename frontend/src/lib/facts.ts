@@ -6,10 +6,10 @@ export type Fact = { id: string; text: string; sources: string[]; answers: numbe
 
 /**
  * The brief's facts, whether the build collected AI answers at all (builder 0.8.0 and later),
- * whether any came back, and the engines with a failed request and no answer, so none of the
+ * whether any came back and how many (`asked`), and the engines with a failed request and no answer, so none of the
  * facts can be theirs.
  */
-export type Facts = { collected: boolean; answered: boolean; facts: Fact[]; missing: string[] }
+export type Facts = { collected: boolean; answered: boolean; asked: number; facts: Fact[]; missing: string[] }
 
 // Perplexity and Claude are no longer asked, but older briefs hold their answers.
 const ENGINES: Record<string, string> = {
@@ -29,7 +29,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export function factsOf(brief: Brief): Facts {
   // `ai` is evidence the builder stores beside the brief; the scorer's own type leaves it out.
   const ai = (brief as Brief & { ai?: unknown }).ai
-  if (!isRecord(ai)) return { collected: false, answered: false, facts: [], missing: [] }
+  if (!isRecord(ai)) return { collected: false, answered: false, asked: 0, facts: [], missing: [] }
   const raw = Array.isArray(ai.facts) ? ai.facts : []
   const facts = raw.flatMap((f): Fact[] => {
     if (!isRecord(f) || typeof f.text !== 'string' || !f.text) return []
@@ -37,12 +37,13 @@ export function factsOf(brief: Brief): Facts {
     const answers = Array.isArray(f.samples) ? f.samples.length : 0
     return [{ id: typeof f.id === 'string' ? f.id : f.text, text: f.text, sources, answers }]
   })
-  return { collected: true, answered: idsOf(ai.samples).length > 0, facts, missing: missingEngines(ai) }
+  const asked = idsOf(ai.samples).length
+  return { collected: true, answered: asked > 0, asked, facts, missing: missingEngines(ai) }
 }
 
 const idsOf = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((x) => (isRecord(x) && typeof x.id === 'string' ? [x.id] : []))
 // "chat_gpt-2" is ChatGPT's second answer.
-const engineOf = (id: string) => id.replace(/-\d+$/, '')
+export const engineOf = (id: string) => id.replace(/-\d+$/, '')
 
 function missingEngines(ai: Record<string, unknown>): string[] {
   const answered = new Set(idsOf(ai.samples).map(engineOf))

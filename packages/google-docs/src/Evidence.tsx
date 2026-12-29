@@ -128,6 +128,21 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
   )
 }
 
+/** Under a check on a range someone set for this brief: what the ranking pages gave, since the two scores do not compare. */
+function ownRange(brief: Brief, id: string) {
+  const check = brief.checks.find((c) => c.id === id)
+  if (!check || !('original' in check) || check.original === undefined) return null
+  const pages = check.original
+  return (
+    <span className="ev-part-note block">
+      Set for this brief.{' '}
+      {pages
+        ? `Ranking pages: ${pages.max === undefined ? `${pages.min} or more` : `${pages.min} to ${pages.max}`}`
+        : 'The ranking pages gave no range'}
+    </span>
+  )
+}
+
 export function ScoreEvidence({ brief, result, target }: { brief: Brief; result: Result; target: number }) {
   const w = result.weights
   const parts = [
@@ -171,7 +186,10 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         {result.checks.map((c) => (
           <li key={c.id} data-pass={c.pass}>
             <span className="ev-dot" />
-            <span>{c.label}</span>
+            <span>
+              {c.label}
+              {ownRange(brief, c.id)}
+            </span>
           </li>
         ))}
       </ul>
@@ -209,11 +227,17 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
             </li>
           ))}
         </ol>
+        {brief.checks.some((c) => 'original' in c && c.original !== undefined) && (
+          <div className="ev-part-note">
+            Against their own ranges, so they do not compare with a score against a range set for this brief.
+          </div>
+        )}
       </div>
       <p className="ev-note">
         Built from {read.length - own} pages ranking for “{brief.keyword}” in {brief.locale.country} on {brief.locale.device}{own > 0 && ` and ${own} added by address (+)`},
         fetched {shortDate(brief.fetchedAt)}. Scorer {result.scorer}. Typical length:{' '}
         {brief.words.min.toLocaleString('en-AU')}–{brief.words.max.toLocaleString('en-AU')} words.
+        {brief.words.goal ? ` Word goal set for this brief: ${brief.words.goal.toLocaleString('en-AU')}.` : ''}
       </p>
     </div>
   )

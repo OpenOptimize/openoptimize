@@ -77,7 +77,8 @@
 .ev-stats dd[data-status='ok'] { color: var(--good); }
 .ev-stats dd[data-status='over'] { color: var(--over); }
 .ev-list { margin-top: 12px; display: grid; gap: var(--ev-row-gap, 5px); }
-.ev-list li { display: grid; grid-template-columns: 1.4em minmax(0, 9.5em) 1fr 2em; align-items: center; gap: 8px; }
+/* The name has room for the site icon before it (24px), so the icon never shortens it. */
+.ev-list li { display: grid; grid-template-columns: 1.4em minmax(0, calc(9.5em + 24px)) 1fr 2em; align-items: center; gap: 8px; }
 .ev-list li[data-zero='true'] { color: var(--muted-foreground); }
 .ev-rank { font-family: var(--num-font, var(--font-code)); font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .ev-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -107,6 +108,27 @@
 .ev-table tr[data-zero='true'], .ev-table tr[data-zero='true'] a { color: var(--muted-foreground); }
 .ev-table th button { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .ev-table th button[aria-pressed='true'] { color: var(--foreground); font-weight: 500; }
+/* The Compare view's pages: a name over a row of figures in equal columns, ruled between pages and not between the two lines. */
+.compare-pages { table-layout: fixed; }
+.compare-pages .n { padding-left: 4px; }
+.compare-pages tbody th { padding: 7px 0 0; border-top: 1px solid var(--border); font-size: 13px; font-weight: 500; color: var(--foreground); }
+.compare-pages tbody td { padding: 2px 0 7px; border-top: 0; }
+/* A table with room for many columns: its heads stay in view, and it scrolls inside its own box. */
+.wide-table { min-width: 720px; border-collapse: separate; border-spacing: 0; }
+.wide-table thead th { position: sticky; top: 0; z-index: 1; padding-block: 6px; background: var(--popover); white-space: nowrap; border-bottom: 1px solid var(--border); }
+/* The name stays put as the rest of the row scrolls sideways. */
+.wide-table tr > :first-child { position: sticky; left: 0; min-width: 132px; max-width: 320px; background: var(--popover); }
+.wide-table thead tr > :first-child { z-index: 2; }
+/* Leaves a phone room beside it for the column being read. */
+@media (max-width: 640px) { .wide-table tr > :first-child { max-width: 150px; } }
+.wide-table tbody th button { color: var(--foreground); font-weight: 500; text-decoration: none; }
+.wide-table tbody th button:hover { text-decoration: underline; }
+.wide-table tbody tr:first-child > * { border-top: 0; }
+.wide-table tbody th { padding: 5px 0; border-top: 1px solid var(--border); font-size: inherit; vertical-align: top; }
+.wide-table :is(td, th) + :is(td, th) { padding-left: 14px; }
+.wide-table td[data-status='missing'], .wide-table td[data-status='low'] { color: var(--warn); }
+.wide-table td[data-status='ok'] { color: var(--good); }
+.wide-table td[data-status='over'] { color: var(--over); }
 /* A two or three letter label beside a name, such as NLP on a term Google also recognises. */
 .badge { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .badge[data-quiet] { background: transparent; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }

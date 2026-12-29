@@ -1,5 +1,6 @@
-"""Pages added to a brief by address (decision 0096)."""
+"""Pages added to a brief by address (decision 0104)."""
 
+import asyncio
 import gzip
 
 import httpx
@@ -173,6 +174,34 @@ def test_a_kept_copy_of_a_name_that_now_leads_inside_is_not_used(monkeypatch):
     assert fetch.fetch(OWN, strict=True).error == "Address is not public"
 
 
+def test_a_kept_copy_is_used_while_its_name_does_not_resolve(monkeypatch):
+    _web(monkeypatch, lambda request: None)
+    kept = {"html": "<p>hi</p>", "via": "direct", "error": None, "final_url": OWN}
+    cache.put("page", fetch.cache_key(OWN), kept)
+
+    def down(*args, **kwargs):
+        raise fetch.socket.gaierror("no answer")
+
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", down)
+    assert fetch.fetch(OWN, strict=True).html == "<p>hi</p>"
+
+
+def test_a_typed_page_that_trickles_is_given_up_on(monkeypatch):
+    class Trickle(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(200):
+                await asyncio.sleep(0.02)
+                yield b"<p>a</p>"
+
+    _web(
+        monkeypatch,
+        lambda request: httpx.Response(200, headers={"content-type": "text/html"}, stream=Trickle()),
+    )
+    monkeypatch.setattr(fetch, "TYPED_DIRECT_TIMEOUT", 0.3)
+    got = fetch.fetch(OWN, strict=True)
+    assert got.html is None and "Page took too long to read" in got.error
+
+
 @pytest.mark.parametrize("landed", [*ELSEWHERE, "https://ok.example/"])
 def test_where_a_paid_read_landed_is_checked_and_paid_for_once(monkeypatch, landed):
     paid = []
@@ -197,6 +226,8 @@ def test_a_pages_own_title_and_description():
         '<html><head><title> Feed  it </title><meta name="Description" content="How to feed."></head></html>'
     )
     assert extract.shown_texts(html) == ("Feed it", "How to feed.")
+    named = '<?xml version="1.0" encoding="UTF-8"?>\n' + html
+    assert extract.shown_texts(named) == ("Feed it", "How to feed.")
     assert extract.shown_texts("<p>nothing</p>") == extract.shown_texts("") == ("", "")
 
 
@@ -226,6 +257,19 @@ def test_an_added_page_counts_and_is_marked(monkeypatch):
     assert (other["url"], other["added"], other["excluded"]) == (OTHER, True, "Not chosen")
     assert not any("added" in c for c in brief["competitors"][:-2])
     assert strict == {**dict.fromkeys(chosen, False), OWN: True}
+
+
+def test_an_added_page_keeps_its_mark_when_a_term_changes(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    chosen = [f"https://main{r}.example/p" for r in (1, 2, 3)]
+    asked = {"only": [*chosen, OWN], "added": [OWN, OTHER]}
+    first = build_mod.build(MAIN, **asked)
+    # Nothing cached, so the results come from the brief, which lists the added pages too.
+    monkeypatch.setattr(build_mod.serp, "search", lambda *a, **k: None)
+    again = build_mod.build(MAIN, **asked, saved=first)
+    pages = [(c["url"], c["rank"], c.get("added"), c["excluded"]) for c in again["competitors"]]
+    assert pages == [(c["url"], c["rank"], c.get("added"), c["excluded"]) for c in first["competitors"]]
 
 
 def test_an_added_page_does_not_set_the_title_length(monkeypatch):

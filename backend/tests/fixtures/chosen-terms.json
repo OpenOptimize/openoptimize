@@ -1,0 +1,4520 @@
+{
+ "sourdough": {
+  "keywordTokens": [
+   "sourdough",
+   "starter"
+  ],
+  "terms": [
+   {
+    "id": "how-to-make-sourdough-starter",
+    "term": "how to make sourdough starter",
+    "variants": [
+     "how to make sourdough starter",
+     "how to make sourdough starters"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 0,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.0,
+     "specificity": 1.0,
+     "headings": 0.0,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.0,
+     "idf": 8.75,
+     "share": 0.0
+    }
+   },
+   {
+    "id": "sourdough-starter",
+    "term": "sourdough starter",
+    "variants": [
+     "sourdough starter"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 4,
+    "max": 4,
+    "uses": [
+     7,
+     4,
+     4,
+     4
+    ],
+    "usedBy": 4,
+    "inHeadings": 4,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.966,
+     "headings": 1.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.014459,
+     "idf": 12.85,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "discard",
+    "term": "discard",
+    "variants": [
+     "discard"
+    ],
+    "tier": "essential",
+    "weight": 2.8,
+    "min": 4,
+    "max": 4,
+    "uses": [
+     4,
+     4,
+     4,
+     4
+    ],
+    "usedBy": 4,
+    "inHeadings": 4,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.792,
+     "headings": 1.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.012093,
+     "idf": 12.85,
+     "share": 0.836
+    }
+   },
+   {
+    "id": "flour",
+    "term": "flour",
+    "variants": [
+     "flour"
+    ],
+    "tier": "important",
+    "weight": 2.5,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     6,
+     3
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.75,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.011213,
+     "idf": 11.12,
+     "share": 0.671
+    }
+   },
+   {
+    "id": "jar",
+    "term": "jar",
+    "variants": [
+     "jar",
+     "jars"
+    ],
+    "tier": "important",
+    "weight": 2.4,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     0,
+     3,
+     6
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.715,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.008869,
+     "idf": 11.84,
+     "share": 0.565
+    }
+   },
+   {
+    "id": "wild-yeast",
+    "term": "wild yeast",
+    "variants": [
+     "wild yeast"
+    ],
+    "tier": "important",
+    "weight": 2.3,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     3,
+     3
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.816,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00907,
+     "idf": 10.86,
+     "share": 0.53
+    }
+   },
+   {
+    "id": "room-temperature",
+    "term": "room temperature",
+    "variants": [
+     "room temperature"
+    ],
+    "tier": "nice",
+    "weight": 2.1,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     3,
+     3
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.673,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00907,
+     "idf": 8.67,
+     "share": 0.423
+    }
+   },
+   {
+    "id": "bubbles",
+    "term": "bubbles",
+    "variants": [
+     "bubbles"
+    ],
+    "tier": "nice",
+    "weight": 2.1,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     0,
+     3,
+     3
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.646,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.006689,
+     "idf": 11.6,
+     "share": 0.418
+    }
+   },
+   {
+    "id": "whole-wheat-flour",
+    "term": "whole wheat flour",
+    "variants": [
+     "whole wheat flour"
+    ],
+    "tier": "nice",
+    "weight": 2.0,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     0,
+     3,
+     3,
+     3
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.95,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.006704,
+     "idf": 10.18,
+     "share": 0.367
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.25
+   },
+   {
+    "id": "subheadings",
+    "kind": "subheading_range",
+    "min": 1,
+    "max": 1,
+    "weight": 1.25
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 2,
+    "weight": 1.25
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 31,
+    "max": 32,
+    "weight": 1.25
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 316,
+   "max": 346,
+   "median": 330
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 10,
+    "max": 10
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 3,
+    "max": 4
+   }
+  },
+  "scores": [
+   68,
+   61,
+   76,
+   75
+  ]
+ },
+ "rye": {
+  "keywordTokens": [
+   "rye",
+   "bread",
+   "starter"
+  ],
+  "terms": [
+   {
+    "id": "rye-bread-starter",
+    "term": "rye bread starter",
+    "variants": [
+     "rye bread starter"
+    ],
+    "tier": "essential",
+    "weight": 2.1,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.684,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003659,
+     "idf": 12.0,
+     "share": 0.403
+    }
+   },
+   {
+    "id": "wild-yeast",
+    "term": "wild yeast",
+    "variants": [
+     "wild yeast"
+    ],
+    "tier": "important",
+    "weight": 3.0,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     3,
+     2
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.851,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.010022,
+     "idf": 10.86,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "crust",
+    "term": "crust",
+    "variants": [
+     "crust"
+    ],
+    "tier": "nice",
+    "weight": 2.1,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.476,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003659,
+     "idf": 12.01,
+     "share": 0.404
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 272,
+   "max": 278,
+   "median": 276
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 11,
+    "max": 11
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 3,
+    "max": 3
+   }
+  },
+  "scores": [
+   78,
+   78,
+   78,
+   72
+  ]
+ },
+ "rye with Google": {
+  "keywordTokens": [
+   "rye",
+   "bread",
+   "starter"
+  ],
+  "terms": [
+   {
+    "id": "rye-bread-starter",
+    "term": "rye bread starter",
+    "variants": [
+     "rye bread starter"
+    ],
+    "tier": "essential",
+    "weight": 2.1,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.684,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003659,
+     "idf": 12.0,
+     "share": 0.403
+    }
+   },
+   {
+    "id": "yeast",
+    "term": "yeast",
+    "variants": [
+     "yeast"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 4,
+    "max": 4,
+    "uses": [
+     4,
+     4,
+     4,
+     2
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.751,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.012726,
+     "idf": 11.87,
+     "share": 1.0
+    },
+    "google": "g4"
+   },
+   {
+    "id": "wild-yeast",
+    "term": "wild yeast",
+    "variants": [
+     "wild yeast"
+    ],
+    "tier": "important",
+    "weight": 3.0,
+    "min": 3,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     3,
+     2
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.851,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.010022,
+     "idf": 10.86,
+     "share": 1.0
+    },
+    "google": "g3"
+   },
+   {
+    "id": "crust",
+    "term": "crust",
+    "variants": [
+     "crust"
+    ],
+    "tier": "important",
+    "weight": 2.1,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.476,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003659,
+     "idf": 12.01,
+     "share": 0.404
+    },
+    "google": "g0"
+   },
+   {
+    "id": "pc",
+    "term": "pc",
+    "variants": [
+     "pc"
+    ],
+    "tier": "nice",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.425,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002704,
+     "idf": 12.85,
+     "share": 0.319
+    },
+    "google": "g5"
+   },
+   {
+    "id": "zorblatt",
+    "term": "zorblatt",
+    "variants": [
+     "zorblatt"
+    ],
+    "tier": "nice",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.425,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002704,
+     "idf": 12.85,
+     "share": 0.319
+    },
+    "google": "g7"
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 272,
+   "max": 278,
+   "median": 276
+  },
+  "google": {
+   "entities": [
+    {
+     "id": "g0",
+     "name": "crust",
+     "type": "OTHER",
+     "salience": 0.25,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "term": "crust"
+    },
+    {
+     "id": "g1",
+     "name": "nobody",
+     "type": "PERSON",
+     "salience": 0.25,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "out": "common"
+    },
+    {
+     "id": "g2",
+     "name": "people",
+     "type": "PERSON",
+     "salience": 0.25,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "out": "common"
+    },
+    {
+     "id": "g3",
+     "name": "Wild yeast",
+     "type": "OTHER",
+     "salience": 0.25,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 3
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 3
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 3
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 2
+      }
+     ],
+     "term": "wild-yeast"
+    },
+    {
+     "id": "g4",
+     "name": "yeast",
+     "type": "OTHER",
+     "salience": 0.25,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 4
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 4
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 4
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 2
+      }
+     ],
+     "mid": "/m/made-up",
+     "wikipedia": "https://en.wikipedia.org/wiki/Yeast",
+     "term": "yeast"
+    },
+    {
+     "id": "g5",
+     "name": "PC",
+     "type": "CONSUMER_GOOD",
+     "salience": 0.1875,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "term": "pc"
+    },
+    {
+     "id": "g6",
+     "name": "Sydney",
+     "type": "LOCATION",
+     "salience": 0.1875,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "out": "place"
+    },
+    {
+     "id": "g7",
+     "name": "Zorblatt",
+     "type": "ORGANIZATION",
+     "salience": 0.1875,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "term": "zorblatt"
+    },
+    {
+     "id": "g8",
+     "name": "jar",
+     "type": "CONSUMER_GOOD",
+     "salience": 0.125,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.25,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.25,
+       "mentions": 1
+      }
+     ],
+     "out": "pages"
+    }
+   ],
+   "unlisted": 0
+  },
+  "reading": {
+   "average": {
+    "min": 11,
+    "max": 11
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 3,
+    "max": 3
+   }
+  },
+  "scores": [
+   78,
+   78,
+   78,
+   50
+  ]
+ },
+ "gutters": {
+  "keywordTokens": [
+   "clean",
+   "gutters"
+  ],
+  "terms": [
+   {
+    "id": "how-to-clean-gutters",
+    "term": "how to clean gutters",
+    "variants": [
+     "how to clean gutters",
+     "how to clean gutter"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.4,
+     "specificity": 1.0,
+     "headings": 0.4,
+     "relevance": 0.667
+    },
+    "tfidf": {
+     "tf": 0.002218,
+     "idf": 8.34,
+     "share": 0.027
+    }
+   },
+   {
+    "id": "gutters",
+    "term": "gutters",
+    "variants": [
+     "gutters",
+     "gutter"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 12,
+    "max": 14,
+    "uses": [
+     13,
+     12,
+     15,
+     12,
+     14
+    ],
+    "usedBy": 5,
+    "inHeadings": 5,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 1.0,
+     "headings": 1.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.05282,
+     "idf": 12.85,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean",
+     "cleaned"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 5,
+    "max": 6,
+    "uses": [
+     7,
+     6,
+     8,
+     5,
+     5
+    ],
+    "usedBy": 5,
+    "inHeadings": 5,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.595,
+     "headings": 1.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.024606,
+     "idf": 9.82,
+     "share": 0.356
+    }
+   },
+   {
+    "id": "debris",
+    "term": "debris",
+    "variants": [
+     "debris"
+    ],
+    "tier": "essential",
+    "weight": 1.7,
+    "min": 3,
+    "max": 4,
+    "uses": [
+     3,
+     1,
+     5,
+     4,
+     4
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.742,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.013635,
+     "idf": 11.74,
+     "share": 0.236
+    }
+   },
+   {
+    "id": "downpipes",
+    "term": "downpipes",
+    "variants": [
+     "downpipes",
+     "downpipe"
+    ],
+    "tier": "important",
+    "weight": 1.7,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     5,
+     3,
+     2,
+     3,
+     2
+    ],
+    "usedBy": 5,
+    "inHeadings": 1,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.726,
+     "headings": 0.2,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.011876,
+     "idf": 12.85,
+     "share": 0.225
+    }
+   },
+   {
+    "id": "ladder",
+    "term": "ladder",
+    "variants": [
+     "ladder"
+    ],
+    "tier": "important",
+    "weight": 1.7,
+    "min": 4,
+    "max": 4,
+    "uses": [
+     4,
+     4,
+     5,
+     3,
+     0
+    ],
+    "usedBy": 4,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.8,
+     "specificity": 0.723,
+     "headings": 0.4,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.012564,
+     "idf": 11.45,
+     "share": 0.212
+    }
+   },
+   {
+    "id": "gutter-cleaning",
+    "term": "gutter cleaning",
+    "variants": [
+     "gutter cleaning"
+    ],
+    "tier": "important",
+    "weight": 1.4,
+    "min": 2,
+    "max": 2,
+    "uses": [
+     2,
+     2,
+     3,
+     2,
+     0
+    ],
+    "usedBy": 4,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.8,
+     "specificity": 1.0,
+     "headings": 0.4,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.007095,
+     "idf": 11.94,
+     "share": 0.125
+    }
+   },
+   {
+    "id": "scoop",
+    "term": "scoop",
+    "variants": [
+     "scoop",
+     "scooping"
+    ],
+    "tier": "important",
+    "weight": 1.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     1,
+     2,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.555,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.0055,
+     "idf": 12.85,
+     "share": 0.104
+    }
+   },
+   {
+    "id": "garden-hose",
+    "term": "garden hose",
+    "variants": [
+     "garden hose"
+    ],
+    "tier": "important",
+    "weight": 1.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     2,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.685,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00555,
+     "idf": 11.37,
+     "share": 0.093
+    }
+   },
+   {
+    "id": "gutter-guards",
+    "term": "gutter guards",
+    "variants": [
+     "gutter guards"
+    ],
+    "tier": "important",
+    "weight": 1.2,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     1,
+     0,
+     2,
+     1,
+     2
+    ],
+    "usedBy": 4,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.8,
+     "specificity": 1.0,
+     "headings": 0.4,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.004804,
+     "idf": 11.46,
+     "share": 0.081
+    }
+   },
+   {
+    "id": "gloves",
+    "term": "gloves",
+    "variants": [
+     "gloves"
+    ],
+    "tier": "nice",
+    "weight": 1.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00401,
+     "idf": 12.85,
+     "share": 0.076
+    }
+   },
+   {
+    "id": "storey",
+    "term": "storey",
+    "variants": [
+     "storey",
+     "storeys"
+    ],
+    "tier": "nice",
+    "weight": 1.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     3,
+     0,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.6,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00383,
+     "idf": 12.85,
+     "share": 0.073
+    }
+   },
+   {
+    "id": "gutter-scoop",
+    "term": "gutter scoop",
+    "variants": [
+     "gutter scoop"
+    ],
+    "tier": "nice",
+    "weight": 1.1,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     0,
+     1,
+     1
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.8,
+     "specificity": 1.0,
+     "headings": 0.0,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.003246,
+     "idf": 12.85,
+     "share": 0.061
+    }
+   },
+   {
+    "id": "blocked-downpipes",
+    "term": "blocked downpipes",
+    "variants": [
+     "blocked downpipes"
+    ],
+    "tier": "nice",
+    "weight": 1.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 1,
+    "signals": {
+     "prevalence": 0.6,
+     "specificity": 0.826,
+     "headings": 0.2,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002438,
+     "idf": 12.15,
+     "share": 0.044
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.25
+   },
+   {
+    "id": "subheadings",
+    "kind": "subheading_range",
+    "min": 4,
+    "max": 4,
+    "weight": 1.25
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 3,
+    "weight": 1.25
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 6,
+    "max": 6,
+    "weight": 1.25
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 237,
+   "max": 262,
+   "median": 246
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 13,
+    "max": 14
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 5,
+    "max": 5
+   }
+  },
+  "scores": [
+   78,
+   66,
+   79,
+   66,
+   55
+  ]
+ },
+ "gutters, few terms": {
+  "keywordTokens": [
+   "clean",
+   "gutters"
+  ],
+  "terms": [
+   {
+    "id": "how-to-clean-gutters",
+    "term": "how to clean gutters",
+    "variants": [
+     "how to clean gutters",
+     "how to clean gutter"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.4,
+     "specificity": 1.0,
+     "headings": 0.4,
+     "relevance": 0.667
+    },
+    "tfidf": {
+     "tf": 0.002218,
+     "idf": 8.34,
+     "share": 0.027
+    }
+   },
+   {
+    "id": "gutters",
+    "term": "gutters",
+    "variants": [
+     "gutters",
+     "gutter"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 12,
+    "max": 14,
+    "uses": [
+     13,
+     12,
+     15,
+     12,
+     14
+    ],
+    "usedBy": 5,
+    "inHeadings": 5,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 1.0,
+     "headings": 1.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.05282,
+     "idf": 12.85,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean",
+     "cleaned"
+    ],
+    "tier": "important",
+    "weight": 2.0,
+    "min": 5,
+    "max": 6,
+    "uses": [
+     7,
+     6,
+     8,
+     5,
+     5
+    ],
+    "usedBy": 5,
+    "inHeadings": 5,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.595,
+     "headings": 1.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.024606,
+     "idf": 9.82,
+     "share": 0.356
+    }
+   },
+   {
+    "id": "debris",
+    "term": "debris",
+    "variants": [
+     "debris"
+    ],
+    "tier": "important",
+    "weight": 1.7,
+    "min": 3,
+    "max": 4,
+    "uses": [
+     3,
+     1,
+     5,
+     4,
+     4
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.742,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.013635,
+     "idf": 11.74,
+     "share": 0.236
+    }
+   },
+   {
+    "id": "downpipes",
+    "term": "downpipes",
+    "variants": [
+     "downpipes",
+     "downpipe"
+    ],
+    "tier": "nice",
+    "weight": 1.7,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     5,
+     3,
+     2,
+     3,
+     2
+    ],
+    "usedBy": 5,
+    "inHeadings": 1,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.726,
+     "headings": 0.2,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.011876,
+     "idf": 12.85,
+     "share": 0.225
+    }
+   },
+   {
+    "id": "ladder",
+    "term": "ladder",
+    "variants": [
+     "ladder"
+    ],
+    "tier": "nice",
+    "weight": 1.7,
+    "min": 4,
+    "max": 4,
+    "uses": [
+     4,
+     4,
+     5,
+     3,
+     0
+    ],
+    "usedBy": 4,
+    "inHeadings": 2,
+    "signals": {
+     "prevalence": 0.8,
+     "specificity": 0.723,
+     "headings": 0.4,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.012564,
+     "idf": 11.45,
+     "share": 0.212
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.25
+   },
+   {
+    "id": "subheadings",
+    "kind": "subheading_range",
+    "min": 4,
+    "max": 4,
+    "weight": 1.25
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 2,
+    "weight": 1.25
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 6,
+    "max": 6,
+    "weight": 1.25
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 237,
+   "max": 262,
+   "median": 246
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 13,
+    "max": 14
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 5,
+    "max": 5
+   }
+  },
+  "scores": [
+   82,
+   63,
+   82,
+   63,
+   57
+  ]
+ },
+ "solar": {
+  "keywordTokens": [
+   "solar",
+   "panel",
+   "cleaning"
+  ],
+  "terms": [
+   {
+    "id": "solar-panel-cleaning",
+    "term": "solar panel cleaning",
+    "variants": [
+     "solar panel cleaning"
+    ],
+    "tier": "essential",
+    "weight": 2.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     2,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.823,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003403,
+     "idf": 10.66,
+     "share": 0.463
+    }
+   },
+   {
+    "id": "panel",
+    "term": "panel",
+    "variants": [
+     "panel",
+     "panels"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     4,
+     3,
+     2,
+     2,
+     1,
+     2
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.623,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.00757,
+     "idf": 10.34,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean"
+    ],
+    "tier": "important",
+    "weight": 2.5,
+    "min": 1,
+    "max": 3,
+    "uses": [
+     3,
+     1,
+     1,
+     1,
+     3,
+     2,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.004923,
+     "idf": 9.82,
+     "share": 0.617
+    }
+   },
+   {
+    "id": "inverter",
+    "term": "inverter",
+    "variants": [
+     "inverter"
+    ],
+    "tier": "important",
+    "weight": 2.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     1,
+     1,
+     0,
+     1,
+     0,
+     2,
+     1
+    ],
+    "usedBy": 6,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003029,
+     "idf": 12.85,
+     "share": 0.497
+    }
+   },
+   {
+    "id": "soft-brush",
+    "term": "soft brush",
+    "variants": [
+     "soft brush"
+    ],
+    "tier": "important",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 7,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.875,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00265,
+     "idf": 10.3,
+     "share": 0.349
+    }
+   },
+   {
+    "id": "bird-droppings",
+    "term": "bird droppings",
+    "variants": [
+     "bird droppings"
+    ],
+    "tier": "important",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     2,
+     0,
+     0,
+     1,
+     0,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002273,
+     "idf": 10.84,
+     "share": 0.315
+    }
+   },
+   {
+    "id": "deionised-water",
+    "term": "deionised water",
+    "variants": [
+     "deionised water"
+    ],
+    "tier": "nice",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     2,
+     1,
+     1,
+     1,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002284,
+     "idf": 10.39,
+     "share": 0.303
+    }
+   },
+   {
+    "id": "panel-warranty",
+    "term": "panel warranty",
+    "variants": [
+     "panel warranty"
+    ],
+    "tier": "nice",
+    "weight": 1.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.723,
+     "headings": 0.0,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.00114,
+     "idf": 11.6,
+     "share": 0.169
+    }
+   },
+   {
+    "id": "water-fed-pole",
+    "term": "water fed pole",
+    "variants": [
+     "water fed pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.563,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001166,
+     "idf": 9.84,
+     "share": 0.146
+    }
+   },
+   {
+    "id": "inverter-app",
+    "term": "inverter app",
+    "variants": [
+     "inverter app"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.584,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000769,
+     "idf": 11.82,
+     "share": 0.116
+    }
+   },
+   {
+    "id": "garden-hose",
+    "term": "garden hose",
+    "variants": [
+     "garden hose"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.395,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000743,
+     "idf": 11.37,
+     "share": 0.108
+    }
+   },
+   {
+    "id": "extension-pole",
+    "term": "extension pole",
+    "variants": [
+     "extension pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.463,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000759,
+     "idf": 10.77,
+     "share": 0.104
+    }
+   },
+   {
+    "id": "rooftop-system",
+    "term": "rooftop system",
+    "variants": [
+     "rooftop system"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.33,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000752,
+     "idf": 10.29,
+     "share": 0.099
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 324,
+   "max": 330,
+   "median": 329
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 12,
+    "max": 13
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 4,
+    "max": 5
+   }
+  },
+  "scores": [
+   59,
+   64,
+   63,
+   55,
+   67,
+   46,
+   54,
+   59
+  ]
+ },
+ "solar with Google": {
+  "keywordTokens": [
+   "solar",
+   "panel",
+   "cleaning"
+  ],
+  "terms": [
+   {
+    "id": "solar-panel-cleaning",
+    "term": "solar panel cleaning",
+    "variants": [
+     "solar panel cleaning"
+    ],
+    "tier": "essential",
+    "weight": 2.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     2,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.823,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003403,
+     "idf": 10.66,
+     "share": 0.463
+    }
+   },
+   {
+    "id": "panel",
+    "term": "panel",
+    "variants": [
+     "panel",
+     "panels"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     4,
+     3,
+     2,
+     2,
+     1,
+     2
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.623,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.00757,
+     "idf": 10.34,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean"
+    ],
+    "tier": "essential",
+    "weight": 2.5,
+    "min": 1,
+    "max": 3,
+    "uses": [
+     3,
+     1,
+     1,
+     1,
+     3,
+     2,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.004923,
+     "idf": 9.82,
+     "share": 0.617
+    }
+   },
+   {
+    "id": "inverter",
+    "term": "inverter",
+    "variants": [
+     "inverter"
+    ],
+    "tier": "important",
+    "weight": 2.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     1,
+     1,
+     0,
+     1,
+     0,
+     2,
+     1
+    ],
+    "usedBy": 6,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003029,
+     "idf": 12.85,
+     "share": 0.497
+    },
+    "google": "g0"
+   },
+   {
+    "id": "soft-brush",
+    "term": "soft brush",
+    "variants": [
+     "soft brush"
+    ],
+    "tier": "important",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 7,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.875,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00265,
+     "idf": 10.3,
+     "share": 0.349
+    }
+   },
+   {
+    "id": "bird-droppings",
+    "term": "bird droppings",
+    "variants": [
+     "bird droppings"
+    ],
+    "tier": "important",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     2,
+     0,
+     0,
+     1,
+     0,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002273,
+     "idf": 10.84,
+     "share": 0.315
+    }
+   },
+   {
+    "id": "deionised-water",
+    "term": "deionised water",
+    "variants": [
+     "deionised water"
+    ],
+    "tier": "important",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     2,
+     1,
+     1,
+     1,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002284,
+     "idf": 10.39,
+     "share": 0.303
+    }
+   },
+   {
+    "id": "lichen",
+    "term": "lichen",
+    "variants": [
+     "lichen"
+    ],
+    "tier": "important",
+    "weight": 1.8,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 4,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.5,
+     "specificity": 0.346,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001527,
+     "idf": 12.85,
+     "share": 0.251
+    },
+    "google": "g4"
+   },
+   {
+    "id": "squeegee",
+    "term": "squeegee",
+    "variants": [
+     "squeegee"
+    ],
+    "tier": "nice",
+    "weight": 1.6,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.295,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001129,
+     "idf": 12.85,
+     "share": 0.185
+    },
+    "google": "g7"
+   },
+   {
+    "id": "mesh",
+    "term": "mesh",
+    "variants": [
+     "mesh"
+    ],
+    "tier": "nice",
+    "weight": 1.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.283,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001158,
+     "idf": 11.75,
+     "share": 0.174
+    },
+    "google": "g6"
+   },
+   {
+    "id": "panel-warranty",
+    "term": "panel warranty",
+    "variants": [
+     "panel warranty"
+    ],
+    "tier": "nice",
+    "weight": 1.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.723,
+     "headings": 0.0,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.00114,
+     "idf": 11.6,
+     "share": 0.169
+    }
+   },
+   {
+    "id": "water-fed-pole",
+    "term": "water fed pole",
+    "variants": [
+     "water fed pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.563,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001166,
+     "idf": 9.84,
+     "share": 0.146
+    }
+   },
+   {
+    "id": "inverter-app",
+    "term": "inverter app",
+    "variants": [
+     "inverter app"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.584,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000769,
+     "idf": 11.82,
+     "share": 0.116
+    }
+   },
+   {
+    "id": "garden-hose",
+    "term": "garden hose",
+    "variants": [
+     "garden hose"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.395,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000743,
+     "idf": 11.37,
+     "share": 0.108
+    }
+   },
+   {
+    "id": "extension-pole",
+    "term": "extension pole",
+    "variants": [
+     "extension pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.463,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000759,
+     "idf": 10.77,
+     "share": 0.104
+    }
+   },
+   {
+    "id": "rooftop-system",
+    "term": "rooftop system",
+    "variants": [
+     "rooftop system"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.33,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000752,
+     "idf": 10.29,
+     "share": 0.099
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 324,
+   "max": 330,
+   "median": 329
+  },
+  "google": {
+   "entities": [
+    {
+     "id": "g0",
+     "name": "inverter",
+     "type": "CONSUMER_GOOD",
+     "salience": 0.15,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 1,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 4,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 6,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 7,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "term": "inverter"
+    },
+    {
+     "id": "g1",
+     "name": "output",
+     "type": "OTHER",
+     "salience": 0.15,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 2,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 4,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 5,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 7,
+       "salience": 0.2,
+       "mentions": 2
+      }
+     ],
+     "out": "common"
+    },
+    {
+     "id": "g2",
+     "name": "glass",
+     "type": "OTHER",
+     "salience": 0.125,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 1,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 5,
+       "salience": 0.2,
+       "mentions": 2
+      },
+      {
+       "page": 6,
+       "salience": 0.2,
+       "mentions": 3
+      }
+     ],
+     "out": "common"
+    },
+    {
+     "id": "g3",
+     "name": "Brisbane",
+     "type": "LOCATION",
+     "salience": 0.1,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "out": "place"
+    },
+    {
+     "id": "g4",
+     "name": "Lichen",
+     "type": "OTHER",
+     "salience": 0.1,
+     "pages": [
+      {
+       "page": 1,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 4,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 6,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "term": "lichen"
+    },
+    {
+     "id": "g5",
+     "name": "Sunbright",
+     "type": "ORGANIZATION",
+     "salience": 0.1,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 1,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 2,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 4,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "out": "brand"
+    },
+    {
+     "id": "g6",
+     "name": "mesh",
+     "type": "OTHER",
+     "salience": 0.075,
+     "pages": [
+      {
+       "page": 3,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 4,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 7,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "term": "mesh"
+    },
+    {
+     "id": "g7",
+     "name": "squeegee",
+     "type": "CONSUMER_GOOD",
+     "salience": 0.075,
+     "pages": [
+      {
+       "page": 0,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 3,
+       "salience": 0.2,
+       "mentions": 1
+      },
+      {
+       "page": 6,
+       "salience": 0.2,
+       "mentions": 1
+      }
+     ],
+     "term": "squeegee"
+    }
+   ],
+   "unlisted": 0
+  },
+  "reading": {
+   "average": {
+    "min": 12,
+    "max": 13
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 4,
+    "max": 5
+   }
+  },
+  "scores": [
+   53,
+   58,
+   56,
+   54,
+   64,
+   37,
+   54,
+   53
+  ]
+ },
+ "solar, few terms, some asked for and left out": {
+  "keywordTokens": [
+   "solar",
+   "panel",
+   "cleaning"
+  ],
+  "terms": [
+   {
+    "id": "solar-panel-cleaning",
+    "term": "solar panel cleaning",
+    "variants": [
+     "solar panel cleaning"
+    ],
+    "tier": "essential",
+    "weight": 2.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     2,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.823,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003403,
+     "idf": 10.66,
+     "share": 0.463
+    }
+   },
+   {
+    "id": "bucket-of-water",
+    "term": "bucket of water",
+    "variants": [
+     "bucket of water"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.483,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001123,
+     "idf": 7.76,
+     "share": 0.111
+    },
+    "added": true
+   },
+   {
+    "id": "heat-pump",
+    "term": "heat pump",
+    "variants": [
+     "heat pump",
+     "heat pumps"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 0,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.0,
+     "specificity": 0.1,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.0,
+     "idf": 10.18,
+     "share": 0.0
+    },
+    "added": true
+   },
+   {
+    "id": "price",
+    "term": "price",
+    "variants": [
+     "price"
+    ],
+    "tier": "important",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.126,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001133,
+     "idf": 9.14,
+     "share": 0.132
+    },
+    "added": true
+   },
+   {
+    "id": "panel",
+    "term": "panel",
+    "variants": [
+     "panel",
+     "panels"
+    ],
+    "tier": "important",
+    "weight": 3.0,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     4,
+     3,
+     2,
+     2,
+     1,
+     2
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.623,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.00757,
+     "idf": 10.34,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean"
+    ],
+    "tier": "important",
+    "weight": 2.5,
+    "min": 1,
+    "max": 3,
+    "uses": [
+     3,
+     1,
+     1,
+     1,
+     3,
+     2,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.004923,
+     "idf": 9.82,
+     "share": 0.617
+    }
+   },
+   {
+    "id": "inverter",
+    "term": "inverter",
+    "variants": [
+     "inverter"
+    ],
+    "tier": "nice",
+    "weight": 2.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     1,
+     1,
+     0,
+     1,
+     0,
+     2,
+     1
+    ],
+    "usedBy": 6,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003029,
+     "idf": 12.85,
+     "share": 0.497
+    }
+   },
+   {
+    "id": "bird-droppings",
+    "term": "bird droppings",
+    "variants": [
+     "bird droppings"
+    ],
+    "tier": "nice",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     2,
+     0,
+     0,
+     1,
+     0,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002273,
+     "idf": 10.84,
+     "share": 0.315
+    }
+   },
+   {
+    "id": "water-fed-pole",
+    "term": "water fed pole",
+    "variants": [
+     "water fed pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.563,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001166,
+     "idf": 9.84,
+     "share": 0.146
+    }
+   },
+   {
+    "id": "inverter-app",
+    "term": "inverter app",
+    "variants": [
+     "inverter app"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.584,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000769,
+     "idf": 11.82,
+     "share": 0.116
+    }
+   },
+   {
+    "id": "garden-hose",
+    "term": "garden hose",
+    "variants": [
+     "garden hose"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.395,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000743,
+     "idf": 11.37,
+     "share": 0.108
+    }
+   },
+   {
+    "id": "extension-pole",
+    "term": "extension pole",
+    "variants": [
+     "extension pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.463,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000759,
+     "idf": 10.77,
+     "share": 0.104
+    }
+   },
+   {
+    "id": "rooftop-system",
+    "term": "rooftop system",
+    "variants": [
+     "rooftop system"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.33,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000752,
+     "idf": 10.29,
+     "share": 0.099
+    }
+   }
+  ],
+  "off": [
+   {
+    "id": "soft-brush",
+    "term": "soft brush",
+    "variants": [
+     "soft brush"
+    ],
+    "tier": "nice",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 7,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.875,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00265,
+     "idf": 10.3,
+     "share": 0.349
+    },
+    "at": 7
+   }
+  ],
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 324,
+   "max": 330,
+   "median": 329
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 12,
+    "max": 13
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 4,
+    "max": 5
+   }
+  },
+  "scores": [
+   65,
+   48,
+   49,
+   41,
+   51,
+   39,
+   45,
+   58
+  ]
+ },
+ "solar, a long keyword": {
+  "keywordTokens": [
+   "cost",
+   "cleaning",
+   "solar",
+   "panels",
+   "roof"
+  ],
+  "terms": [
+   {
+    "id": "cost-of-cleaning-solar-panels-on-a-roof",
+    "term": "cost of cleaning solar panels on a roof",
+    "variants": [
+     "cost of cleaning solar panels on a roof"
+    ],
+    "tier": "essential",
+    "weight": 2.0,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 0,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.0,
+     "specificity": 1.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.0,
+     "idf": 7.87,
+     "share": 0.0
+    }
+   },
+   {
+    "id": "solar-panels",
+    "term": "solar panels",
+    "variants": [
+     "solar panels",
+     "solar panel"
+    ],
+    "tier": "essential",
+    "weight": 2.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     2,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.723,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003403,
+     "idf": 10.48,
+     "share": 0.456
+    }
+   },
+   {
+    "id": "panel",
+    "term": "panel",
+    "variants": [
+     "panel",
+     "panels"
+    ],
+    "tier": "essential",
+    "weight": 3.0,
+    "min": 2,
+    "max": 3,
+    "uses": [
+     3,
+     3,
+     4,
+     3,
+     2,
+     2,
+     1,
+     2
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.623,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.00757,
+     "idf": 10.34,
+     "share": 1.0
+    }
+   },
+   {
+    "id": "cleaning",
+    "term": "cleaning",
+    "variants": [
+     "cleaning",
+     "clean"
+    ],
+    "tier": "important",
+    "weight": 2.5,
+    "min": 1,
+    "max": 3,
+    "uses": [
+     3,
+     1,
+     1,
+     1,
+     3,
+     2,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.004923,
+     "idf": 9.82,
+     "share": 0.617
+    }
+   },
+   {
+    "id": "inverter",
+    "term": "inverter",
+    "variants": [
+     "inverter"
+    ],
+    "tier": "important",
+    "weight": 2.3,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     2,
+     1,
+     1,
+     0,
+     1,
+     0,
+     2,
+     1
+    ],
+    "usedBy": 6,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.75,
+     "specificity": 0.484,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.003029,
+     "idf": 12.85,
+     "share": 0.497
+    }
+   },
+   {
+    "id": "solar-panel-cleaning",
+    "term": "solar panel cleaning",
+    "variants": [
+     "solar panel cleaning"
+    ],
+    "tier": "important",
+    "weight": 2.2,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     2,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "usedBy": 8,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 1.0,
+     "specificity": 0.823,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.003403,
+     "idf": 10.66,
+     "share": 0.463
+    }
+   },
+   {
+    "id": "soft-brush",
+    "term": "soft brush",
+    "variants": [
+     "soft brush"
+    ],
+    "tier": "important",
+    "weight": 2.0,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     0
+    ],
+    "usedBy": 7,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.875,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.00265,
+     "idf": 10.3,
+     "share": 0.349
+    }
+   },
+   {
+    "id": "bird-droppings",
+    "term": "bird droppings",
+    "variants": [
+     "bird droppings"
+    ],
+    "tier": "important",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     2,
+     0,
+     0,
+     1,
+     0,
+     1,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002273,
+     "idf": 10.84,
+     "share": 0.315
+    }
+   },
+   {
+    "id": "deionised-water",
+    "term": "deionised water",
+    "variants": [
+     "deionised water"
+    ],
+    "tier": "nice",
+    "weight": 1.9,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     2,
+     1,
+     1,
+     1,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 5,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.625,
+     "specificity": 0.525,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.002284,
+     "idf": 10.39,
+     "share": 0.303
+    }
+   },
+   {
+    "id": "roof",
+    "term": "roof",
+    "variants": [
+     "roof"
+    ],
+    "tier": "nice",
+    "weight": 1.6,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     2,
+     1,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.0,
+     "headings": 0.0,
+     "relevance": 1.0
+    },
+    "tfidf": {
+     "tf": 0.001526,
+     "idf": 10.5,
+     "share": 0.205
+    }
+   },
+   {
+    "id": "panel-warranty",
+    "term": "panel warranty",
+    "variants": [
+     "panel warranty"
+    ],
+    "tier": "nice",
+    "weight": 1.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "usedBy": 3,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.375,
+     "specificity": 0.723,
+     "headings": 0.0,
+     "relevance": 0.5
+    },
+    "tfidf": {
+     "tf": 0.00114,
+     "idf": 11.6,
+     "share": 0.169
+    }
+   },
+   {
+    "id": "water-fed-pole",
+    "term": "water fed pole",
+    "variants": [
+     "water fed pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 2,
+    "uses": [
+     0,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.563,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.001166,
+     "idf": 9.84,
+     "share": 0.146
+    }
+   },
+   {
+    "id": "inverter-app",
+    "term": "inverter app",
+    "variants": [
+     "inverter app"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.584,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000769,
+     "idf": 11.82,
+     "share": 0.116
+    }
+   },
+   {
+    "id": "garden-hose",
+    "term": "garden hose",
+    "variants": [
+     "garden hose"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.395,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000743,
+     "idf": 11.37,
+     "share": 0.108
+    }
+   },
+   {
+    "id": "extension-pole",
+    "term": "extension pole",
+    "variants": [
+     "extension pole"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.463,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000759,
+     "idf": 10.77,
+     "share": 0.104
+    }
+   },
+   {
+    "id": "rooftop-system",
+    "term": "rooftop system",
+    "variants": [
+     "rooftop system"
+    ],
+    "tier": "longtail",
+    "weight": 0.5,
+    "min": 1,
+    "max": 1,
+    "uses": [
+     1,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "usedBy": 2,
+    "inHeadings": 0,
+    "signals": {
+     "prevalence": 0.25,
+     "specificity": 0.33,
+     "headings": 0.0,
+     "relevance": 0.0
+    },
+    "tfidf": {
+     "tf": 0.000752,
+     "idf": 10.29,
+     "share": 0.099
+    }
+   }
+  ],
+  "off": null,
+  "checks": [
+   {
+    "id": "title",
+    "kind": "keyword_in_title",
+    "weight": 5
+   },
+   {
+    "id": "intro",
+    "kind": "keyword_in_intro",
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "heading-terms",
+    "kind": "terms_in_subheadings",
+    "min": 1,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "paragraphs",
+    "kind": "paragraph_range",
+    "min": 18,
+    "max": 18,
+    "weight": 1.6666666666666667
+   },
+   {
+    "id": "seo-title",
+    "kind": "keyword_in_seo_title",
+    "weight": 6
+   },
+   {
+    "id": "seo-title-length",
+    "kind": "seo_title_length",
+    "min": 30,
+    "max": 60,
+    "weight": 3,
+    "general": true
+   },
+   {
+    "id": "description",
+    "kind": "keyword_in_description",
+    "weight": 3
+   },
+   {
+    "id": "description-length",
+    "kind": "description_length",
+    "min": 120,
+    "max": 160,
+    "weight": 3,
+    "general": true
+   }
+  ],
+  "words": {
+   "min": 324,
+   "max": 330,
+   "median": 329
+  },
+  "google": null,
+  "reading": {
+   "average": {
+    "min": 12,
+    "max": 13
+   },
+   "long": {
+    "min": 0,
+    "max": 0
+   },
+   "grade": {
+    "min": 4,
+    "max": 5
+   }
+  },
+  "scores": [
+   51,
+   55,
+   60,
+   53,
+   57,
+   41,
+   52,
+   51
+  ]
+ }
+}

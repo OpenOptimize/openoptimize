@@ -52,10 +52,14 @@ def user_agent(install: str | None = None) -> str:
 USER_AGENT = user_agent()
 MAX_BYTES = 4_000_000
 MAX_REDIRECTS = 5
+UNRESOLVED = "Host does not resolve"
 IMPORT_CACHE = "page-import"
 IMPORT_MAX_AGE = 24 * 60 * 60
 IMPORT_DIRECT_TIMEOUT = 8
 IMPORT_FALLBACK_TIMEOUT = 12
+# The whole of one direct read of an address a person typed. The timeouts on the request only
+# apply between chunks, so without this a page that trickles could hold a worker for hours.
+TYPED_DIRECT_TIMEOUT = 20
 _FALLBACK_RESPONSE_SECONDS = 2
 # This Azure platform endpoint looks like a globally routable IPv4 address.
 _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
@@ -180,7 +184,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
             hostname, port or (443 if scheme == "https" else 80), type=socket.SOCK_STREAM
         )
     except (socket.gaierror, UnicodeError) as e:
-        raise Blocked("Host does not resolve") from e
+        raise Blocked(UNRESOLVED) from e
     addresses = list(dict.fromkeys(info[4][0] for info in infos))
     if standard_ports:
         allowed = bool(addresses) and all(map(is_public, addresses))
@@ -738,11 +742,15 @@ def fetch(
         # A direct read is checked at each hop as it goes. A cached copy may have been read
         # under the looser rules, and the page-fetch service follows redirects itself. What it
         # was paid for stays in the cache, so a rebuild is refused again without paying again.
-        try:
-            for address in dict.fromkeys((url, got.final_url or url)):
+        for address in dict.fromkeys((url, got.final_url or url)):
+            try:
                 check_public(address, standard_ports=True)
-        except Blocked as e:
-            return Fetched(url, None, "none", str(e), cached=got.cached)
+            except Blocked as e:
+                # A name that does not answer today leads nowhere, inside or out: a rebuild
+                # uses the copy it has rather than lose the page to a passing DNS failure.
+                if got.cached and str(e) == UNRESOLVED:
+                    continue
+                return Fetched(url, None, "none", str(e), cached=got.cached)
     if got.via == "firecrawl" and got.html and not paid[0]:
         # A page paid for before, read again for nothing (decision 0050).
         meter.hit(meter.PAGES, providers.choice("page_fallback"), f"scrape: {url}")
@@ -1004,6 +1012,7 @@ async def _fetch(
 ) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
+    typed_until = asyncio.get_running_loop().time() + TYPED_DIRECT_TIMEOUT
     checked: set[str] = set()
     if direct is not None:
         # The direct read already happened in an earlier call: carry on from its result.
@@ -1022,7 +1031,7 @@ async def _fetch(
         try:
             if not for_import:
                 await _resolve(url, strict)
-            async with asyncio.timeout_at(deadline if for_import else None):
+            async with asyncio.timeout_at(deadline if for_import else typed_until if strict else None):
                 with cache.missed(IMPORT_CACHE if for_import else "page", cache_key(url)):
                     reply = await providers.get("page").read(url, for_import=for_import or strict)
                 html, final_url = reply.data

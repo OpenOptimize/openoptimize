@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
+import { BriefExportItems } from '@/components/BriefExport'
 import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
+import { SiteIcons } from '@/components/SiteIcon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Building } from '@/components/Building'
 import { BuildState, askAgain, CHOOSING, Workbench } from '@/components/Workbench'
@@ -70,6 +72,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
           </span>
         </div>
         <BriefCost cost={cost} />
+        <BriefExportItems itemClass="btn justify-center" />
         <div className="grid gap-1.5">
           <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
           {failed
@@ -93,7 +96,7 @@ export function BriefEditor() {
   const changes = can('change')
   const navigate = useNavigate()
   const [every, setEvery] = useState<number | null>(2000)
-  const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
+  const { data: loaded, fresh, error, set: setLoaded, change: changeLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setEvery(askAgain(b.status, changes))
     return b
@@ -105,12 +108,25 @@ export function BriefEditor() {
   // The brief whose building screen is up. It stays up once the build is done until what was typed
   // there is saved, and only it takes it down.
   const [setUp, setSetUp] = useState<string | null>(null)
+  // Counts the times it was taken down. A brief that is building again by then gets a fresh one:
+  // the last one gave up what it had not saved, and takes no more.
+  const [opened, setOpened] = useState(0)
+  const [deleted, setDeleted] = useState<string | null>(null)
   const unbuilt = brief !== null && (brief.status === 'queued' || brief.status === 'building' || brief.status === 'failed')
   useEffect(() => { if (unbuilt && writes) setSetUp(id) }, [unbuilt, writes, id])
   // An answer to something done on a brief that has since been left is not for this one.
   const here = useRef(id)
   here.current = id
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
+
+  // Changes to the brief's terms, targets and target score go one at a time. Each answer is the whole brief, so
+  // one that arrived late would undo a newer change on screen.
+  const lastChange = useRef<Promise<unknown>>(Promise.resolve())
+  const inTurn = useCallback((change: () => Promise<void>) => {
+    const next = lastChange.current.then(change, change)
+    lastChange.current = next
+    return next
+  }, [])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
@@ -132,14 +148,15 @@ export function BriefEditor() {
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
   const remove = async (gone?: () => void) => { await api.delete(`/briefs/${id}`); gone?.(); navigate('/briefs') }
 
+  if (deleted === id) return <div className="card h-full"><Centered>That brief does not exist.</Centered></div>
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
 
   if (writes && (unbuilt || setUp === id)) {
     return (
       <Building
-        key={brief.id} brief={brief} changes={changes} addresses={addresses} saveInstructions={saveWriterBrief}
-        onOpen={(b) => { setSetUp(null); set(b); setEvery(askAgain(b.status, changes)) }} onDelete={remove}
+        key={`${brief.id} ${opened}`} brief={brief} changes={changes} addresses={addresses} saveInstructions={saveWriterBrief}
+        onOpen={(b) => { setSetUp(null); setOpened((n) => n + 1); set(b); setEvery(askAgain(b.status, changes)) }} onGone={() => setDeleted(id)} onDelete={remove}
       >
         <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setEvery(2000) }}>Try again</button>
       </Building>
@@ -148,7 +165,7 @@ export function BriefEditor() {
 
   if (brief.status === 'choosing') {
     if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress={CHOOSING} error={brief.error} />
-    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setEvery(2000) }} onDelete={() => void remove()} />
+    return <SiteIcons from={`/briefs/${brief.id}/site-icons`}><ChoosePages brief={brief} onChosen={(b) => { set(b); setEvery(2000) }} onDelete={() => void remove()} /></SiteIcons>
   }
 
   if (brief.status !== 'ready' || !brief.data) {
@@ -166,8 +183,7 @@ export function BriefEditor() {
   )
 
   return (
-    <Workbench
-      key={brief.id}
+    <SiteIcons key={brief.id} from={`/briefs/${brief.id}/site-icons`}><Workbench
       keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
@@ -177,6 +193,7 @@ export function BriefEditor() {
       canEdit={writes}
       save={save}
       readImport={blank && changes ? readImport : undefined}
+      bringIn={blank && changes ? brief.bring_in : null}
       upload={writes ? upload : undefined}
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief, readAs: brief.id }}
@@ -187,17 +204,22 @@ export function BriefEditor() {
       pages={changes ? { error: brief.error, rebuild } : undefined}
       edit={changes ? {
         added: brief.terms_added,
-        set: async (off, added) => {
+        set: (off, added) => inTurn(async () => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
           if (next.status !== 'ready') setEvery(2000)
-        },
+        }),
+        setTargets: (change) => inTurn(async () => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change))),
       } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={changes ? <>
-        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
+        <More brief={brief} onTarget={(wanted) => inTurn(async () => {
+          const { target } = await api.patch<BriefFull>(`/briefs/${id}`, { target: wanted })
+          // Only the target: the rest may have changed since it was asked for.
+          changeLoaded((b) => (b.id === brief.id ? { ...b, target } : b))
+        })} onRebuild={() => rebuild(pagesRead(data))} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
       </> : undefined}
-    />
+    /></SiteIcons>
   )
 }

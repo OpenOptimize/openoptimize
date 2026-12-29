@@ -16,7 +16,7 @@ const SECTIONS = [
   { slug: 'scoring', label: 'Scoring', heading: 'Scoring' },
   { slug: 'sites', label: 'Sites', heading: 'Sites' },
   { slug: 'people', label: 'People', heading: 'People' },
-  { slug: 'publishing', label: 'Publishing', heading: 'Publishing' },
+  { slug: 'integrations', label: 'Integrations', heading: 'Integrations' },
   { slug: 'api', label: 'API and webhooks', heading: 'API and webhooks' },
   { slug: 'usage', label: 'Usage and budget', heading: 'Usage and budget' },
 ] as const
@@ -115,8 +115,8 @@ for (const size of WIDTHS) {
 
     test('the main menu for each role', async ({ page, api }) => {
       const expected = {
-        owner: ['Briefs', 'Shared links', 'How scores work', 'Settings'],
-        admin: ['Briefs', 'Shared links', 'How scores work', 'Settings'],
+        owner: ['Briefs', 'Shared links', 'How scores work', 'Add site', 'Settings'],
+        admin: ['Briefs', 'Shared links', 'How scores work', 'Add site', 'Settings'],
         member: ['Briefs', 'Shared links', 'How scores work'],
         viewer: ['Briefs', 'How scores work'],
         guest: ['Briefs', 'My briefs'],

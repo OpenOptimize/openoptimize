@@ -54,8 +54,10 @@ exported. It stays in the draft unless you choose **Move to instructions**.
 If the instructions cannot be saved, the table stays in the draft and you
 are told why.
 
-Exports carry the draft only. The [instructions](share.md#instructions-for-the-writer)
-is never in them.
+Exports of the draft carry the draft only. The
+[instructions](share.md#instructions-for-the-writer) are never in them. To take
+the brief itself away, see
+[Copy or download the brief](read-a-brief.md#copy-or-download-the-brief).
 
 ## Copy draft
 

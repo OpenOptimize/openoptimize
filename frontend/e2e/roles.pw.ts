@@ -11,7 +11,11 @@ test('a viewer reads a brief and changes nothing', async ({ page, api }) => {
 
   await expect(page.locator('.card.page').getByText(/^View only/).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0)
+  // Their More menu only takes the brief away: nothing in it changes anything.
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Copy brief' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Rebuild|Delete/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'New brief' })).toHaveCount(0)
 
   const draft = page.getByRole('textbox', { name: 'Draft' })
@@ -132,6 +136,25 @@ test('a tab stops writing when another tab moves the session, and offers back wh
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
   await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
+})
+
+test('writing put back as the workspace moves again is still kept', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  api.movedTo = 'w2'
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Kept words.')
+  const stopped = page.getByRole('alertdialog')
+  await stopped.getByRole('button', { name: 'Reload' }).click({ timeout: 5000 })
+  const back = page.getByRole('status').filter({ hasText: 'This browser kept writing' }).getByRole('button', { name: 'Put it back' })
+  await expect(back).toBeVisible({ timeout: 10000 })
+  api.movedTo = 'w2'
+  await back.click()
+  await stopped.getByRole('button', { name: 'Reload' }).click({ timeout: 5000 })
+  await expect(back).toBeVisible({ timeout: 10000 })
+  await back.click()
+  await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Kept words.')
 })
 
 test('writing kept by a stopped tab is never put back over a draft saved since', async ({ page, api }) => {

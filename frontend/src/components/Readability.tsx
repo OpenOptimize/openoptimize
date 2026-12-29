@@ -1,6 +1,7 @@
 // The readability guide: how long the draft's sentences run beside the ranking pages.
 // The scorer measures them; this only words the figures as goals. It is never scored.
 import { LONG_SENTENCE, type Brief, type Reading } from '@openoptimize/scorer'
+import { SiteIcon } from './SiteIcon'
 
 const words = (n: number) => `${n} ${n === 1 ? 'word' : 'words'}`
 
@@ -80,9 +81,9 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
           <div className="ev-part-top"><span>The ranking pages</span><span className="ev-calc">{graded && 'grade · '}words a sentence · long</span></div>
           <ol className="ev-list mt-0!">
             {pages.map((c) => (
-              <li key={c.url} style={{ gridTemplateColumns: graded ? '1.4em minmax(0, 9.5em) 1fr 3em 3em' : '1.4em minmax(0, 9.5em) 1fr 3em' }}>
+              <li key={c.url} style={{ gridTemplateColumns: graded ? '1.4em minmax(0, calc(9.5em + 24px)) 1fr 3em 3em' : '1.4em minmax(0, calc(9.5em + 24px)) 1fr 3em' }}>
                 <span className="ev-rank">{c.rank || '+'}</span>
-                <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a>
+                <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}><SiteIcon site={c.url} className="mr-1.5" />{c.domain}</a>
                 {graded && <span className="ev-n">{c.reading!.grade ?? ''}</span>}
                 <span className="ev-n">{c.reading!.average.toFixed(1)}</span>
                 <span className="ev-n">{c.reading!.long}%</span>

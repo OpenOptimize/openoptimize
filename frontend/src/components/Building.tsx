@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { Minus, Plus } from 'lucide-react'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { markRead } from '@/lib/brief-read'
 import type { SaveState } from '@/lib/autosave'
 import type { ImageAddresses } from '@/lib/image-address'
@@ -51,13 +51,15 @@ function Instructions({ kept, locked, readAs, save, addresses, onSaver, onState 
  * When the build is done this screen stays until everything typed is saved, then loads the brief
  * again, so it opens with it, and hands it to `onOpen`.
  */
-export function Building({ brief, changes, addresses, saveInstructions, onOpen, onDelete, children }: {
+export function Building({ brief, changes, addresses, saveInstructions, onOpen, onGone, onDelete, children }: {
   brief: BriefFull
   /** May set the folder and target too, not only write the instructions. */
   changes: boolean
   addresses: ImageAddresses
   saveInstructions: (doc: JSONContent, revision: number) => Promise<{ revision: number }>
   onOpen: (brief: BriefFull) => void
+  /** The brief was deleted somewhere else, so there is nothing to open. */
+  onGone: () => void
   /** Deletes the brief and leaves. `gone` is called in between: from then on there is nothing to save to. */
   onDelete: (gone: () => void) => Promise<void>
   /** What a failed build offers, beside Delete. */
@@ -109,6 +111,8 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
   const [tries, setTries] = useState(0)
   const open = useRef(onOpen)
   open.current = onOpen
+  const lost = useRef(onGone)
+  lost.current = onGone
   useEffect(() => {
     if (!over || !allSaved) return
     // Typing again changes `allSaved`, which stops this and waits for the words to be saved.
@@ -119,8 +123,10 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
         await Promise.all(savers.map((s) => s.settle()))
         const next = await api.get<BriefFull>(`/briefs/${brief.id}`)
         if (!gone && !savers.some((s) => s.pending())) open.current(next)
-      } catch {
-        if (!gone) timer = window.setTimeout(() => setTries((n) => n + 1), RELOAD_AFTER)
+      } catch (e) {
+        if (gone) return
+        if (e instanceof ApiError && e.status === 404) lost.current()
+        else timer = window.setTimeout(() => setTries((n) => n + 1), RELOAD_AFTER)
       }
     })()
     return () => { gone = true; window.clearTimeout(timer) }
@@ -135,8 +141,11 @@ export function Building({ brief, changes, addresses, saveInstructions, onOpen, 
       const next = await api.get<BriefFull>(`/briefs/${brief.id}`)
       savers.forEach((s) => s.discard())
       open.current(next)
-    } catch {
-      setOpening(false)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        savers.forEach((s) => s.discard())
+        lost.current()
+      } else setOpening(false)
     }
   }
   const [notDeleted, setNotDeleted] = useState(false)

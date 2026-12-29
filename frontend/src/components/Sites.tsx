@@ -4,6 +4,8 @@
 // (issue #259).
 import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router'
+import { AddSite } from '@/components/AddSite'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
@@ -11,15 +13,16 @@ import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsol
 import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
+import { SiteIcon, SiteIcons } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
 const area = 'w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-[12.5px] leading-normal outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-const DEFAULT_EXCLUDE = ['/tag/', '/author/', '/page/', '/category/']
 
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean)
 
@@ -52,16 +55,10 @@ type Draft = {
   suffixFound: boolean
   /** Whether the ending was set by hand when the form opened. */
   suffixWasSet: boolean
+  limits: Record<keyof SiteLimits, string>
 }
 
-function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Draft {
-  if (!site) {
-    return {
-      name: '', home: '', covers: '', leavesOut: '', markets: [fallbackCountry], primaryMarket: fallbackCountry,
-      sitemaps: '', pages: '', rate: '2', respectRobots: true, include: '', exclude: DEFAULT_EXCLUDE.join('\n'), isDefault: first,
-      titleSuffix: '', suffixFound: true, suffixWasSet: false,
-    }
-  }
+function draftOf(site: Site, fallbackCountry: string): Draft {
   return {
     name: site.name,
     home: site.home,
@@ -79,6 +76,7 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     titleSuffix: site.title_suffix,
     suffixFound: !site.title_suffix_set,
     suffixWasSet: site.title_suffix_set,
+    limits: Object.fromEntries(Object.entries(site.limits).map(([k, v]) => [k, String(v)])) as Draft['limits'],
   }
 }
 
@@ -95,6 +93,7 @@ function bodyOf(d: Draft) {
     include: lines(d.include),
     exclude: lines(d.exclude),
     is_default: d.isDefault,
+    limits: Object.fromEntries(Object.entries(d.limits).map(([k, v]) => [k, Number(v)])),
     // Null: found again from the page titles each time they are read. Left out when it was
     // found already, so saving other changes keeps the ending found last.
     ...(d.suffixFound ? (d.suffixWasSet ? { title_suffix: null } : {}) : { title_suffix: d.titleSuffix }),
@@ -116,14 +115,27 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function SiteDialog({ site, first, markets, onClose, onSaved }: {
-  site: Site | null
-  first: boolean
+const LIMITS: [string, string, [keyof SiteLimits, string, number, 'any' | 1][]][] = [
+  ['Losing clicks', 'Over 28 days, against the 28 before. A page has to pass both.', [
+    ['losing_percent', 'Lost at least this % of its own clicks', 0.1, 'any'],
+    ['losing_share', 'And at least this % of the site’s clicks', 0, 'any'],
+    ['losing_least', 'But never fewer clicks than', 1, 1],
+    ['losing_most', 'And never needing more than', 1, 1],
+  ]],
+  ['Close to the top', 'Over 28 days.', [
+    ['close_from', 'Position from', 1, 'any'],
+    ['close_to', 'Position to', 1, 'any'],
+    ['close_impressions', 'Impressions, at least', 1, 1],
+  ]],
+]
+
+function SiteDialog({ site, markets, onClose, onSaved }: {
+  site: Site
   markets: Market[]
   onClose: () => void
   onSaved: () => void
 }) {
-  const [d, setD] = useState<Draft>(() => draftOf(site, markets[0]?.code ?? 'AU', first))
+  const [d, setD] = useState<Draft>(() => draftOf(site, markets[0]?.code ?? 'AU'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((prev) => ({ ...prev, [key]: value }))
@@ -142,10 +154,7 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
     try {
       // Sent as true only when this edit makes the site the default: one that already was
       // when the dialog opened sends false, so a move made meanwhile by someone else stands.
-      if (site) await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
-      // The first site is the default whatever is sent. Sending true for it would, if another
-      // admin's first site landed meanwhile, take the default from theirs unasked.
-      else await api.post('/sites', { ...bodyOf(d), is_default: d.isDefault && !first })
+      await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
       onSaved()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -157,7 +166,7 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle className="text-[16px] font-semibold">{site ? `Edit ${site.name}` : 'Add a site'}</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold">Edit {site.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
             A site is the part of the web a brief is written for. Two sites can overlap, such as a whole domain and its /au/ section.
           </DialogDescription>
@@ -233,12 +242,29 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
             </div>
           </details>
 
+          <details className="box px-3 py-2">
+            <summary className="cursor-pointer font-medium">Opportunities</summary>
+            <div className="mt-3 flex flex-col gap-4 pb-1">
+              {LIMITS.map(([title, about, fields]) => (
+                <fieldset key={title} className="flex flex-col gap-2">
+                  <legend className="mb-2 font-medium">{title}<span className="block text-[12.5px] font-normal text-muted-foreground">{about}</span></legend>
+                  {fields.map(([key, label, least, step]) => (
+                    <label key={key} className="flex items-center justify-between gap-3">
+                      {label}
+                      <Input type="number" inputMode="decimal" required min={least} step={step} value={d.limits[key]} onChange={(e) => set('limits', { ...d.limits, [key]: e.target.value })} className="h-9 w-24 flex-none" />
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          </details>
+
           <label className="flex items-center gap-2.5">
             <input
               type="checkbox"
               className="size-4 flex-none accent-(--brand)"
-              checked={d.isDefault || first}
-              disabled={first || Boolean(site?.is_default)}
+              checked={d.isDefault}
+              disabled={site.is_default}
               onChange={(e) => set('isDefault', e.target.checked)}
             />
             Default site for new briefs
@@ -248,7 +274,7 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
             <button type="submit" className={primary} disabled={busy || d.markets.length === 0}>
-              {busy ? 'Saving…' : site ? 'Save changes' : 'Add site'}
+              {busy ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>
@@ -350,7 +376,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 font-medium wrap-anywhere">{site.name}</span>
+          <span className="min-w-0 font-medium wrap-anywhere"><SiteIcon site={site.home} className="mr-2" /><span>{site.name}</span></span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
         <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>
@@ -465,8 +491,19 @@ export function Sites() {
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
   const [editing, setEditing] = useState<Site | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Site | null>(null)
+  // Create site in Integrations leads here, naming the property to start from.
+  const [params, setParams] = useSearchParams()
+  const adding = params.get('add')
+  const closeForm = () => {
+    setEditing(null)
+    if (adding !== null) setParams((p) => { p.delete('add'); return p }, { replace: true })
+  }
   const [findError, setFindError] = useState('')
   const sites = data?.sites ?? []
+  // The menu lists them too, so one added or renamed here is there at once.
+  useEffect(() => {
+    if (data) holdSites(data.sites)
+  }, [data])
   const working = sites.some((s) => BUSY.has(s.find_status) || BUSY.has(s.index_status))
 
   // Check back every few seconds while a site's pages are being found or read.
@@ -528,21 +565,23 @@ export function Sites() {
             No sites yet.{manage ? ' Add one to say which website briefs are written for.' : ''}
           </div>
         ) : (
-          <div className="box mt-4 divide-y">
+          <SiteIcons from="/site-icons" sites={sites.map((s) => s.home).join(' ')}><div className="box mt-4 divide-y">
             {sites.map((site) => (
               <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
-          </div>
+          </div></SiteIcons>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
-      {editing && (
+      {(editing === 'new' || (adding !== null && manage)) && (
+        <AddSite start={adding ?? ''} markets={markets} onClose={closeForm} onAdded={() => { closeForm(); reloadRow() }} />
+      )}
+      {editing && editing !== 'new' && (
         <SiteDialog
-          site={editing === 'new' ? null : editing}
-          first={sites.length === 0}
+          site={editing}
           markets={markets}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); void reload() }}
+          onClose={closeForm}
+          onSaved={() => { closeForm(); void reload() }}
         />
       )}
       {deleting && <DeleteSite site={deleting} onClose={() => setDeleting(null)} onDeleted={(ids) => { setDeleting(null); setErasing(ids); reloadRow() }} />}

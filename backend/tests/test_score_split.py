@@ -49,6 +49,7 @@ def offline_builder(monkeypatch):
         off=None,
         added=None,
         still_wanted=lambda: None,
+        saved=None,
     ):
         return real(
             keyword,
@@ -779,6 +780,7 @@ def _choosing(brief_id: str) -> dict:
 CHANGES = {
     "rename": lambda brief_id: ("patch", f"/api/briefs/{brief_id}", {"title": "A new name"}),
     "terms": lambda brief_id: ("put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": []}),
+    "targets": lambda brief_id: ("patch", f"/api/briefs/{brief_id}/targets", {"words": 900}),
     "retry": lambda brief_id: (
         Brief.objects.filter(id=brief_id).update(status=Brief.Status.FAILED)
         and ("post", f"/api/briefs/{brief_id}/retry", {})

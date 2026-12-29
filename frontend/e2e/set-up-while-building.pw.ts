@@ -193,3 +193,52 @@ test('nothing can be typed while the brief opens without what was not saved', as
   await expect(editor(page)).toBeVisible({ timeout: 12_000 })
   expect(JSON.stringify(api.setOnBrief.writer_brief)).toContain('Before. After.')
 })
+
+test('opened without saving while it is building again, the screen takes changes afresh', async ({ page, api }) => {
+  Object.assign(api, { building: true, setOnBrief: { writer_brief: NOTHING }, refuseInstructions: { status: 409, detail: 'Changed' } })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await instructions(page).focus()
+  await page.keyboard.type('Mine.')
+  Object.assign(api, { building: false, choosing: [] })
+  await expect(page.getByText('The pages are ready to choose, waiting for this to be saved…')).toBeVisible({ timeout: 6000 })
+  // Someone else chooses the pages, so it is building again by the time this opens it.
+  Object.assign(api, { building: true, choosing: null, refuseInstructions: null })
+  page.once('dialog', (d) => void d.accept())
+  await setUp(page).getByRole('button', { name: 'Open without saving' }).click()
+  await expect(instructions(page)).toHaveAttribute('contenteditable', 'true')
+  await expect(instructions(page)).not.toContainText('Mine.')
+  await expect(setUp(page).getByRole('button', { name: 'Raise target' })).toBeEnabled()
+  await instructions(page).focus()
+  await page.keyboard.type('Afresh.')
+  await expect.poll(() => JSON.stringify(api.setOnBrief.writer_brief), { timeout: 6000 }).toContain('Afresh.')
+  api.building = false
+  await expect(editor(page)).toBeVisible({ timeout: 10_000 })
+})
+
+test('a brief deleted somewhere else as it finishes says so', async ({ page, api }) => {
+  Object.assign(api, { building: true, setOnBrief: { writer_brief: NOTHING } })
+  let gets = 0
+  await page.route(`**/api/briefs/${BRIEF_ID}`, (route) => {
+    // The screen hears that it is done, and it is gone by the time it is opened.
+    if (route.request().method() !== 'GET' || api.building || ++gets === 1) return route.fallback()
+    return route.fulfill({ status: 404, json: { detail: 'Not found' } })
+  })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(setUp(page)).toBeVisible()
+  api.building = false
+  await expect(page.getByText('That brief does not exist.')).toBeVisible({ timeout: 6000 })
+})
+
+test('deleting a failed brief whose instructions were changed somewhere else asks nothing more', async ({ page, api }) => {
+  Object.assign(api, { buildError: 'No.', setOnBrief: { writer_brief: NOTHING }, refuseInstructions: { status: 409, detail: 'Changed' } })
+  await page.route(`**/api/briefs/${BRIEF_ID}`, (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fallback()))
+  let asked = 0
+  page.on('dialog', (d) => { asked += 1; void d.dismiss() })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await instructions(page).focus()
+  await page.keyboard.type('Mine.')
+  await expect(setUp(page).getByRole('alert')).toContainText('changed somewhere else')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page).toHaveURL(/\/briefs$/)
+  expect(asked).toBe(0)
+})
