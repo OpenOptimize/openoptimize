@@ -119,6 +119,43 @@ opening, subheadings, paragraphs and images, and each says its target and
 where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
 A check passes or fails. Word count is shown but never scored.
 
+## Compare
+
+**Compare** puts your draft beside the ranking pages: words, headings,
+paragraphs, images and reading grade, each with your figure, the usual range and
+whether yours is below, in or above it. **Scored** marks the figures the content
+score checks. **Guide** marks the ones that never change it. A reading grade
+under the range says "Easier", which is no fault.
+
+Under that is every page the brief read, with the same figures and its own
+score. Choose a column heading or **Search position** to sort by it, and again to
+turn the order round.
+
+Reading grade shows on English briefs only. A figure an older brief never
+measured is left out until you [rebuild it](#rebuild-a-brief). When few of the
+pages have any images there is no range for them, and they are not scored.
+
+### Set your own targets
+
+Sometimes your page has a reason to differ from the ranking pages. If you can
+change the brief, choose **Set your own** beside words, headings, paragraphs or
+images in **Compare**. Words take one goal. The others take a range.
+
+- **A range you set is what the content score checks**, from that moment. No
+  rebuild is needed, and a rebuild keeps it.
+- **A word goal is a guide.** It takes the place of the pages' figure beside your
+  word count and never moves the score.
+- **If the ranking pages gave no range**, as for images when few have any,
+  setting one adds the check. It counts as much as each of the other checks
+  on the draft.
+- **A changed target says "Set by you"** in Compare and in the content score, with
+  what the ranking pages gave. People who can only read the brief, or who have a
+  share link, see "Set for this brief".
+- **Use the ranking pages' range** puts theirs back exactly.
+
+A score against a range you set does not compare with the ranking pages'
+scores, which stay against their own ranges.
+
 ## What AI answers say
 
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on

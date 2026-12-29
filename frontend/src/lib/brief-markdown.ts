@@ -1,5 +1,6 @@
 // The brief as a Markdown document, to paste into a ticket or an email. It carries what a writer
 // is asked to do and nothing about the draft: no score, no draft text, no ranking pages' text.
+import { originalText, type Original } from './targets'
 import type { Brief, Check } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import { rangeText, tierLabel, tiers } from '@/components/Evidence'
@@ -43,10 +44,16 @@ const number = (n: number) => n.toLocaleString('en-AU')
 const span = (min: number, max: number) => (min === max ? number(min) : `${number(min)} to ${number(max)}`)
 const uses = (t: { min: number; max: number }) => `${rangeText(t)} ${t.min === 1 && t.max === 1 ? 'use' : 'uses'}`
 
+/** Marks a target someone set, with what the ranking pages gave. Undefined when nobody changed it. */
+const mark = (original?: Original | null) => (original === undefined ? '' : `. Set for this brief. ${originalText(original)}`)
+
 /** One line for each length, structure or keyword placement target the brief has. A mark on a target a person set belongs here. */
 function targets(brief: Brief): string[] {
   const line = (label: string, value: string) => `- ${label}: ${value}`
-  const words = brief.words?.max > 0 ? [line('Words', `${span(brief.words.min, brief.words.max)} (a guide, not scored)`)] : []
+  const { goal, min = 0, max = 0 } = brief.words ?? {}
+  const words = goal
+    ? [line('Words', `${number(goal)} or more (a guide, not scored)${mark({ min, max })}`)]
+    : max > 0 ? [line('Words', `${span(min, max)} (a guide, not scored)`)] : []
   const checks = (brief.checks ?? []).flatMap((c: Check): string[] => {
     switch (c.kind) {
       case 'keyword_in_title':
@@ -60,11 +67,11 @@ function targets(brief: Brief): string[] {
       case 'min_subheadings':
         return [line('Subheadings', `at least ${number(c.min)}`)]
       case 'subheading_range':
-        return [line('Subheadings', span(c.min, c.max))]
+        return [line('Subheadings', span(c.min, c.max) + mark(c.original))]
       case 'paragraph_range':
-        return [line('Paragraphs', span(c.min, c.max))]
+        return [line('Paragraphs', span(c.min, c.max) + mark(c.original))]
       case 'image_range':
-        return [line('Images', span(c.min, c.max))]
+        return [line('Images', span(c.min, c.max) + mark(c.original))]
       case 'terms_in_subheadings':
         return [line('Terms used in subheadings', `at least ${number(c.min)}`)]
       case 'seo_title_length':

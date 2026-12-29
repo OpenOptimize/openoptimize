@@ -109,7 +109,7 @@ def disconnect(client: Client, level: str = "workspace"):
 def outcome(response) -> str:
     assert response.status_code == 302, response.content
     path, _, how = response["Location"].partition("?google=")
-    assert path == "/settings/sites"
+    assert path == "/settings/integrations"
     assert response["Cache-Control"] == "no-store"
     return how
 
@@ -305,7 +305,7 @@ def test_a_made_up_host_or_landing_is_ignored(owner, fake, settings):
     assert owner.get("/api/google", headers={"host": "evil.example"}).status_code == 400
     back = fake.allow(start(owner)) + "&next=https://evil.example&redirect_uri=https://evil.example"
     response = owner.get(back)
-    assert response["Location"] == "/settings/sites?google=connected"
+    assert response["Location"] == "/settings/integrations?google=connected"
     assert fake.calls[0][1]["redirect_uri"] == "http://testserver/api/google/callback"
 
 

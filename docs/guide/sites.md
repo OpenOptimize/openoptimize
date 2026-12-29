@@ -8,19 +8,38 @@ up under **Settings**, in **Sites**. A site never changes who can open a
 brief: that still depends on each person's role and the briefs they are given.
 
 A site's pages are found from its sitemaps, then read, so OpenOptimize knows
-what each one is about. Sites are also where you connect
+what each one is about. A site can take figures from
 [Google Search Console](search-console.md), and a
 [WordPress connection](publish-to-wordpress.md) belongs to a site. Internal link
 suggestions will attach to sites too.
 
 ## Add a site
 
-Press **Add site** and fill in:
+Press **Add site**, then start one of two ways:
+
+- **From Search Console.** Choose a property your connected Google account can
+  read. Its address, name and main country are filled in for you to check. If
+  the property has a folder for each country, such as `/au/` and `/nz/`, you are
+  offered a site for each. Its figures for the past 16 months start coming in.
+- **By its address.** Type any website, whether or not you have it in Search
+  Console, and choose its main country. If a connected account has a property
+  for it, you can use its figures too.
+
+Its pages are then found by themselves. None of this costs anything. If one of
+several sites can't be added, none is, and the form says why.
+
+You can add Search Console to a site later, from the site's row. See
+[Import figures for a site](search-console.md#import-figures-for-a-site).
+
+## Change a site
+
+Press **Edit** beside a site to change what it was given, and the rest:
 
 - **Name.** Unique in the workspace, such as "Example AU".
 - **Home page.** Such as `https://example.com/au/`.
 - **Covers.** The parts of the web the site is made of, one per line, such as
-  `example.com/au/` or `help.example.com`. Leave it empty to cover the home
+  `example.com/au/` or `help.example.com`. A new site covers its address and
+  everything under it, with `www.` and without. Leave it empty to cover the home
   page and everything under it.
 - **Leaves out.** Parts inside what it covers that belong to no brief here,
   such as `example.com/au/careers/`.

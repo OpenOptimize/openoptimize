@@ -191,6 +191,25 @@ class AvailableOut(Schema):
     problems: dict[str, str]
 
 
+class PropertySite(Schema):
+    id: UUID
+    name: str
+
+
+class WorkspaceProperty(Schema):
+    level: str
+    site_url: str
+    # False for one a site uses that no connected account could be seen to read just now.
+    readable: bool
+    sites: list[PropertySite]
+
+
+class WorkspacePropertiesOut(Schema):
+    properties: list[WorkspaceProperty]
+    # What is wrong with a connection that couldn't be asked, by level.
+    problems: dict[str, str]
+
+
 class FiguresOut(Schema):
     # Over the newest days held, both ends included. Nothing until a day is imported.
     first: date | None = None
@@ -322,6 +341,16 @@ def stop_import(request: HttpRequest, site_id: UUID):
 def set_automatic(request: HttpRequest, site_id: UUID, payload: AutomaticIn):
     """Have new days of one of the site's properties come in by themselves, or no more."""
     return _change(request, site_id, properties.set_automatic, payload.property_id, payload.on)
+
+
+@router.get("/search-console/properties", response=WorkspacePropertiesOut)
+def workspace_properties(request: HttpRequest):
+    """The properties the connected accounts can read, and which sites use each. Asks Google."""
+    try:
+        found, problems = properties.everywhere(_manage(request), request.user.pk)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    return {"properties": found, "problems": problems}
 
 
 @router.get("/search-console/kept", response=list[KeptOut])

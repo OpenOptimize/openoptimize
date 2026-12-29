@@ -12,8 +12,11 @@ import { isBlank } from '@/lib/writer-brief'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
+import { CompareView } from './Compare'
+import { compareSummary } from '@/lib/compare'
 import { AiScoreEvidence, type AiControl } from './AiScore'
 import { aiSummary } from '@/lib/ai-score'
+import type { TargetChange } from '@/lib/targets'
 import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
 import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
@@ -28,7 +31,7 @@ const TERM = 'term:'
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'readability']
+const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'compare', 'readability']
 // What sits over a view and closes before it on Escape.
 const OVER = '[data-explains], [data-closes-first]'
 const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -44,7 +47,7 @@ const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || 
 /** The score, what to do next and every term, each one click from its working. */
 export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise<void> }
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
-export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
+export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void>; setTargets?: (change: TargetChange) => Promise<void> }
 
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
@@ -290,7 +293,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   )
   const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
   const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'compare' ? 'Compare' : 'Content score'
 
   return frame(
       open ? (
@@ -312,9 +315,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'compare' ? <CompareView brief={brief} result={result} setTargets={edit?.setTargets} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
-                : <ScoreEvidence brief={brief} result={result} target={target} />}
+                : <ScoreEvidence brief={brief} result={result} target={target} canChange={Boolean(edit)} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
@@ -345,6 +349,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
+                { key: 'compare', label: 'Compare', summary: compareSummary(brief, result) },
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (
                 <Tooltip key={link.key}>

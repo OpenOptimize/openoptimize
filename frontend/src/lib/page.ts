@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 /** Names the browser tab after the screen, so tabs and screen readers can tell screens apart. */
 export function useTitle(title: string | undefined) {
@@ -30,4 +31,23 @@ export function useNarrow(px: number) {
     return () => media.removeEventListener('change', change)
   }, [query])
   return narrow
+}
+
+/**
+ * What a list is asked for, kept in the address. An empty value is taken out, and anything but opening a
+ * row goes back to the first page. Changes start from the address itself: the router's own setter starts
+ * from the last one drawn, so of two made before the screen caught up only the second would stick.
+ */
+export function useAddress() {
+  const [params, setParams] = useSearchParams()
+  const change = (next: Record<string, string | undefined>) => {
+    const now = new URLSearchParams(window.location.search)
+    for (const [key, value] of Object.entries(next)) {
+      if (value) now.set(key, value)
+      else now.delete(key)
+    }
+    if (!('page' in next) && !('open' in next)) now.delete('page')
+    setParams(now, { replace: true })
+  }
+  return [params, change] as const
 }

@@ -55,8 +55,13 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
     if (answered.current === asked.current) shown.current = ++sent.current
     setState((s) => ({ ...s, data, error: null, loading: false, asked: s.wanted }))
   }, [])
+  /** Changes part of what is shown, whatever that is by now, for an answer that holds only that part. */
+  const change = useCallback((part: (data: T) => T) => {
+    if (answered.current === asked.current) shown.current = ++sent.current
+    setState((s) => (s.data === null ? s : { ...s, data: part(s.data) }))
+  }, [])
   // Whether the data was loaded for the deps as they are now. Data kept from earlier deps can match
   // what is asked for now and still be out of date: a brief left and come back to, say.
   const { asked: loaded, wanted, failed: _, ...rest } = state
-  return { ...rest, fresh: loaded === wanted, reload, set }
+  return { ...rest, fresh: loaded === wanted, reload, set, change }
 }
