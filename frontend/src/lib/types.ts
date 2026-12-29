@@ -515,6 +515,8 @@ export type OpportunityList = {
   cost_paid: number
   search: SiteSearch
 }
+/** A site in one line. Null for someone who may not see figures, and without any. */
+export type SiteSummary = { pages: number; scored: number; search: SiteSearch | null; now: Numbers | null; before: Numbers | null; opportunities: number | null }
 /** A search the site is shown for that none of its pages is about (decision 0115). */
 export type Idea = {
   keyword: string

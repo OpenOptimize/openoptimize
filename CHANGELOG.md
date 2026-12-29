@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
+  chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
+  part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.
 - **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
   position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
   dismiss them. See decision 0115.
