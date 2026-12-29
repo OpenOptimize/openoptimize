@@ -64,6 +64,8 @@ function SiteLine({ site, figures }: { site: Site; figures: boolean }) {
           <span className="min-w-0">
             <Link to={`/sites/${site.id}/overview`} className="block font-medium hover:underline">{site.name}</Link>
             <span className="block wrap-anywhere text-[12.5px] text-muted-foreground">{site.home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+            {/* A phone has no room for the last column, so only what needs doing or is still going is said here. */}
+            {data?.search && (data.search.state === 'connect' || data.search.problem || data.search.importing) && <span className="block text-[12.5px] sm:hidden"><Standing search={data.search} /></span>}
           </span>
         </span>
       </td>

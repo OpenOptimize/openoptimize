@@ -52,7 +52,7 @@ export function TermsDialog({ open, onOpenChange, brief, terms, openTerm, focusA
       >
         <DialogHeader className="flex-none pr-8">
           <DialogTitle className="text-[16px] font-semibold">All terms</DialogTitle>
-          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : `From the ${read} pages read. Target is usual uses, adjusted for page length.`}</DialogDescription>
+          <DialogDescription className="text-[12.5px]">{view === 'left' ? `Words on 3 or more of the ${read} pages read that are not in your terms, most useful first.` : `From the ${read} pages read. Target is usual uses, adjusted for page length. The main keyword’s starts at 1.`}</DialogDescription>
         </DialogHeader>
         <div className="seg flex-none self-start" role="group" aria-label="Which words">
           <button type="button" aria-pressed={view === 'terms'} onClick={() => setView('terms')}>In the brief</button>

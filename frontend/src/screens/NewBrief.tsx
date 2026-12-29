@@ -65,7 +65,7 @@ export function NewBrief() {
         )}
 
         <form onSubmit={build} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void build() }}>
-          <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 focus-within:border-(--brand) max-sm:h-auto max-sm:flex-wrap max-sm:gap-2.5 max-sm:p-3">
+          <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 has-[input:focus-visible]:border-(--brand) has-[input:focus-visible]:ring-1 has-[input:focus-visible]:ring-(--brand) max-sm:h-auto max-sm:flex-wrap max-sm:gap-2.5 max-sm:p-3">
             <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
               <Search className="size-5 flex-none text-muted-foreground" />
               <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />

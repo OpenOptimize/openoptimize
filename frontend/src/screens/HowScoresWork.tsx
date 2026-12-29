@@ -102,7 +102,7 @@ export function HowScoresWork() {
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-[12.5px] text-muted-foreground">Pressing Check has a small AI model tick the facts the draft covers. You can change any tick. Everything else is worked out by fixed rules, as you type.</p>
+          <p className="mt-2.5 text-[12.5px] text-muted-foreground">Pressing Check has a small AI model tick the facts the draft covers. Anyone who can edit the draft can change a tick. Everything else is worked out by fixed rules, as you type.</p>
 
           <h2 className="mt-8 font-semibold">AI search tips</h2>
           <p className="mt-1 text-muted-foreground">Good practice shown under the AI search score. They earn no points.</p>

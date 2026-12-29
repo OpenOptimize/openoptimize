@@ -69,9 +69,9 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
       <button type="button" className="tool" aria-label="Match case" title="Match case" aria-pressed={find.matchCase} onClick={() => editor.view.dispatch(setFind(editor.state.tr, { matchCase: !find.matchCase, index: 0 }))}><CaseSensitive className="size-4" /></button>
       {canReplace && (
         <>
-          <Input aria-label="Replace with" placeholder="Replace with" value={replacement} className="ml-2 h-[30px] w-52 max-sm:order-1 max-sm:ml-0 max-sm:min-w-[160px] max-sm:flex-1" onChange={(e) => setReplacement(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') swap(false) }} />
-          <Button size="sm" variant="outline" className="max-sm:order-1" disabled={!find.found.length} onClick={() => swap(false)}>Replace</Button>
-          <Button size="sm" variant="outline" className="max-sm:order-1" disabled={!find.found.length} onClick={() => swap(true)}>Replace all</Button>
+          <Input aria-label="Replace with" placeholder="Replace with" value={replacement} className="ml-2 h-[30px] w-52 max-sm:ml-0 max-sm:min-w-[160px] max-sm:flex-1" onChange={(e) => setReplacement(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') swap(false) }} />
+          <Button size="sm" variant="outline" disabled={!find.found.length} onClick={() => swap(false)}>Replace</Button>
+          <Button size="sm" variant="outline" disabled={!find.found.length} onClick={() => swap(true)}>Replace all</Button>
         </>
       )}
       <button type="button" className="tool ml-auto" aria-label="Close find" title="Close (Esc)" onClick={onClose}><X className="size-4" /></button>

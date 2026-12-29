@@ -82,7 +82,7 @@ export function Filters({ list, set, figures, compared, offer = PAGES }: { list:
         </div>
         {list.map((f, n) => (
           <div key={n} className="flex flex-wrap items-center gap-2" role="group" aria-label={`Filter ${n + 1}`}>
-            <select aria-label="Filter by" className={`${box} w-[150px] max-sm:flex-[1_1_40%]`} value={f.on} onChange={(e) => put(n, make(e.target.value as Field))}>
+            <select aria-label="Filter by" className={`${box} w-[150px] pointer-coarse:w-[180px] max-sm:flex-[1_1_40%]`} value={f.on} onChange={(e) => put(n, make(e.target.value as Field))}>
               {FIELDS.filter(([on, , needs]) => on === f.on || can(on, needs)).map(([on, label]) => <option key={on} value={on}>{label}</option>)}
             </select>
             {CHOICES[f.on] ? (
@@ -91,7 +91,7 @@ export function Filters({ list, set, figures, compared, offer = PAGES }: { list:
               </select>
             ) : (
               <>
-                <select aria-label="Condition" className={`${box} w-[136px] max-sm:flex-[1_1_40%]`} value={f.operator} onChange={(e) => put(n, { ...f, operator: e.target.value as Operator })}>
+                <select aria-label="Condition" className={`${box} w-[136px] pointer-coarse:w-[170px] max-sm:flex-[1_1_40%]`} value={f.operator} onChange={(e) => put(n, { ...f, operator: e.target.value as Operator })}>
                   {operators(f.on).map(([o, label]) => <option key={o} value={o}>{label}</option>)}
                 </select>
                 <span className="flex min-w-[150px] flex-1 items-center gap-2 max-sm:basis-[60%]">

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { BRIEF_ID } from './mock-api.ts'
 import { expect, PHONES, sidewaysShown, TABLET, test } from './fixtures.ts'
 
 // Each wide list scrolls sideways in its own named region, which a keyboard user reaches with Tab
@@ -62,3 +63,15 @@ for (const width of [...PHONES, TABLET]) {
     })
   }
 }
+
+// The field draws no ring of its own, so the box around it has to.
+test('typing a term to add shows where the keyboard is', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const field = page.getByRole('textbox', { name: 'Add a term' })
+  const outline = () => field.evaluate((el) => getComputedStyle(el.parentElement!).outlineStyle)
+  await expect(field).toBeAttached()
+  expect(await outline()).toBe('none')
+  await field.focus()
+  await expect.poll(outline).toBe('solid')
+})

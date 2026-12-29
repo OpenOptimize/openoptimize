@@ -89,7 +89,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
               </li>
             ))}
           </ol>
-          {brief.reading && <div className="ev-part-note">Goals come from the middle half of these pages.</div>}
+          {brief.reading && <div className="ev-part-note">Each goal is the top of the middle half of these pages.</div>}
         </div>
       )}
       <p className="ev-note">

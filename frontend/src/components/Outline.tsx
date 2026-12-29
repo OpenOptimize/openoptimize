@@ -47,8 +47,8 @@ export function OutlinePanel({ brief, add, instructions }: { brief: Brief; add?:
     <div className="ev">
       <div className="ev-sub">What searchers ask and what the ranking pages cover. Not scored.</div>
       {cover.notes}
-      {questions('Questions in the search results', outline.searched, 'q')}
-      {questions('Questions on the ranking pages', outline.asked, 'a')}
+      {questions('Questions from the search', outline.searched, 'q')}
+      {questions('Questions the pages answer', outline.asked, 'a')}
       <section className="mt-5">
         <h3 className="font-medium">Headings on each page</h3>
         {!outline.kept ? (

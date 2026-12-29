@@ -275,7 +275,7 @@ export function Automation() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="API and webhooks" sub="Let scripts and other tools build briefs, score drafts and hear about changes." />
+      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and get told when one changes." />
       {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {data && (

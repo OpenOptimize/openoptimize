@@ -312,7 +312,7 @@ function ScoringSection({ draft, setDraft, aiDraft, setAiDraft }: Draft) {
           </div>
 
           <p className="mt-2.5 text-[12.5px] text-muted-foreground">
-            Writers see the split a brief uses when they open its content score. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the whole recipe.
+            Writers see the split a brief uses when they open its content score. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the rest.
           </p>
 
           {manage ? (
