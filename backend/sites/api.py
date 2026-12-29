@@ -36,7 +36,7 @@ from googledata import properties as search_console
 from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
-from . import addresses, finding, indexing, limits
+from . import addresses, finding, icons, indexing, limits
 from .limits import Limits
 from .models import (
     ADDRESS_MAX,
@@ -414,6 +414,26 @@ def list_sites(request: HttpRequest):
     with _snapshot():
         sites = listing(place.workspace.id)
     return {"can_manage": place.allows(Action.MANAGE), "sites": sites}
+
+
+class IconsOut(Schema):
+    # Each site's host, without a leading www, and where its icon is. A site left out has none yet.
+    icons: dict[str, str]
+    # Whether asking again in a moment may give more.
+    waiting: bool
+
+
+@router.get("/site-icons", response=IconsOut)
+def site_icons(request: HttpRequest):
+    workspace = allowed(request, Action.SEE_ALL).workspace
+    homes = Site.objects.in_workspace(workspace).values_list("home", flat=True)
+    return icons.wanted(workspace, [host for home in homes if (host := icons.host_of(home))])
+
+
+@router.get("/site-icons/{key}", auth=None, include_in_schema=False)
+def site_icon(request: HttpRequest, key: UUID):
+    """Open to anyone who has the key, so a share link's reader can load it and browsers can keep it."""
+    return icons.serve(key)
 
 
 @contextmanager

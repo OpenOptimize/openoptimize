@@ -303,6 +303,9 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** The sites whose icon the server has, and how many times it first says it is still looking. */
+  icons: string[] = []
+  iconsLater = 0
   /** While true the first brief, and its share link, are still being built. */
   building = false
   /** When true the first brief, and its share link, are gone. */
@@ -472,6 +475,12 @@ export class MockApi {
       this.imports.push((request.postDataJSON() as { url: string }).url)
       return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
     }
+    if (method === 'GET' && path.endsWith('/site-icons')) {
+      const waiting = this.iconsLater > 0
+      if (waiting) this.iconsLater -= 1
+      return json({ icons: waiting ? {} : Object.fromEntries(this.icons.map((host) => [host, `/api/site-icons/${host}`])), waiting })
+    }
+    if (method === 'GET' && path.startsWith('/site-icons/')) return route.fulfill({ contentType: 'image/png', body: PIXEL })
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.

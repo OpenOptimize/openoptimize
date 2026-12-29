@@ -5,6 +5,7 @@ import { Check, Plus } from 'lucide-react'
 import { covered } from '@/lib/cover'
 import { outlineOf, type Heading } from '@/lib/outline'
 import { CoverButton, useCover, type CoverInto } from './CoverButton'
+import { SiteIcon } from './SiteIcon'
 
 export type AddHeading = (level: 2 | 3, text: string) => void
 
@@ -60,6 +61,7 @@ export function OutlinePanel({ brief, add, instructions }: { brief: Brief; add?:
               <details key={p.url} className="box" open={i === 0}>
                 <summary className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent">
                   <span className="w-4 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{p.rank}</span>
+                  <SiteIcon site={p.url} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.domain}</span>
                     <span className="block truncate text-[12.5px] text-muted-foreground" title={p.title}>{p.title}</span>

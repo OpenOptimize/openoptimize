@@ -9,6 +9,8 @@ can see the workspace sees all of its sites.
 
 from __future__ import annotations
 
+import uuid
+
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -351,3 +353,22 @@ class PageLink(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "key"], name="sites_pagelink_key")]
+
+
+class SiteIcon(models.Model):
+    """The icon of one website, or that it has none. Looked up once for the whole install.
+
+    Rows belong to no workspace: an icon is public and the same for everyone. Nothing here says who
+    asked, and an icon is only named to someone whose own brief or site lists the website. See
+    docs/decisions/0098.
+    """
+
+    host = models.CharField(max_length=HOST_MAX, primary_key=True)
+    # Its address. New whenever the picture changes, as browsers keep one for a year.
+    key = models.UUIDField(default=uuid.uuid4, unique=True)
+    found = models.BooleanField(default=False)
+    # A PNG we drew ourselves, never the bytes that came from outside.
+    data = models.BinaryField(null=True)
+    # When a lookup was last sent to the worker, and when one last gave an answer.
+    asked = models.DateTimeField()
+    answered = models.DateTimeField(null=True)

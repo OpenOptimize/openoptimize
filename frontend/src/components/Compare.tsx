@@ -1,5 +1,6 @@
 // The Compare view: the draft's figures beside the ranking pages'. Someone who can change the brief can set
 // their own targets here (decision 0097); on a share link and for a viewer it is for reading only.
+import { SiteIcon } from './SiteIcon'
 import { useState } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -99,8 +100,9 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
           <tbody key={c.url}>
             <tr>
               <th scope="rowgroup" colSpan={wide}>
-                <span className="flex items-baseline gap-2">
+                <span className="flex items-center gap-2">
                   <span className="ev-rank">{c.rank}</span>
+                  <SiteIcon site={c.url} />
                   <a className="ev-name min-w-0 hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a>
                 </span>
                 {c.keyword && c.keyword !== brief.keyword && <span className="block text-[12px] font-normal text-muted-foreground">Found for “{c.keyword}”</span>}

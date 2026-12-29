@@ -45,9 +45,14 @@ OPEN = {
     ("POST", "/api/login"),
     ("GET", "/api/uploads/{upload_id}/{key}"),  # the key is the proof of access (0041)
     ("GET", "/api/uploads/{upload_id}/{link_id}/{key}"),  # a key made for one live link (0041)
+    (
+        "GET",
+        "/api/site-icons/{key}",
+    ),  # a public picture, by a key only someone listing its site is given (0098)
     # Checks the session itself, and answers someone signed out with a redirect (0070).
     ("GET", "/api/google/callback"),
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
+    ("GET", "/api/shared/{token}/site-icons"),
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/draft/facts/choice"),

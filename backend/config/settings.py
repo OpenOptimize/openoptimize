@@ -237,6 +237,10 @@ def _limit(name: str, default: int) -> int:
     return max(0, int(os.environ.get(name) or default))
 
 
+# Whether to ask Google for the icons of websites a brief lists (docs/decisions/0098). Off, each
+# shows two letters of its name instead.
+SITE_ICONS = _flag("OPENOPTIMIZE_SITE_ICONS", True)
+
 # Requests one share link may make in each window. 0 turns a limit off. See
 # docs/decisions/0031.
 SHARED_LIMIT_WINDOW_SECONDS = 60
@@ -246,6 +250,9 @@ SHARED_LIMITS = {
     "upload": _limit("OPENOPTIMIZE_SHARED_UPLOADS_PER_LINK", 30),
     # Each image in a draft is its own request, and a page can hold many.
     "image": _limit("OPENOPTIMIZE_SHARED_IMAGES_PER_LINK", 600),
+    # A brief that is open asks for the list of site icons again while any are being looked up,
+    # up to 16 times a minute.
+    "icons": _limit("OPENOPTIMIZE_SHARED_ICONS_PER_LINK", 600),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a

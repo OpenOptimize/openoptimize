@@ -96,6 +96,13 @@ class Command(BaseCommand):
         )
 
         parser.add_argument(
+            "--icon-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_ICON_THREADS", "1")),
+            help="Threads that run only site icon lookups, so one shows soon after its brief opens",
+        )
+
+        parser.add_argument(
             "--score-threads",
             type=int,
             default=int(os.environ.get("WORKER_SCORE_THREADS", "1")),
@@ -117,6 +124,7 @@ class Command(BaseCommand):
                 ("scores", jobs.SCORE_KINDS, options["score_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
+                ("icons", jobs.ICON_KINDS, options["icon_threads"]),
             ):
                 for n in range(max(threads, 0)):
                     threading.Thread(

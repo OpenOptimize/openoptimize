@@ -9,6 +9,7 @@ import { useSignedIn } from '@/lib/session'
 import { originalOf, originalText, rangesSet, setBy } from '@/lib/targets'
 import { isCustomWeights, splitFromWeights } from '@/lib/weights'
 import { pagesWith, saliencePct, typeName, type Entity } from '@/lib/entities'
+import { SiteIcon } from './SiteIcon'
 
 export type ScoredTerm = Term & TermResult
 export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have', longtail: 'Long tail' } as const
@@ -134,7 +135,7 @@ export function RankingPages({ brief, uses, entity }: { brief: Brief; uses?: num
         <tbody>
           {pages.map((c, i) => (
             <tr key={c.url} data-zero={uses ? (uses[i] ?? 0) === 0 : (entity?.salience[i] ?? 0) === 0}>
-              <td><a className="ev-name block hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a></td>
+              <td><a className="ev-name block hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}><SiteIcon site={c.url} className="mr-1.5" />{c.domain}</a></td>
               {uses && <td className="n">{uses[i] ?? 0}</td>}
               {entity && <td className="n">{saliencePct(entity.salience[i] ?? 0)}</td>}
             </tr>
@@ -262,7 +263,7 @@ export function ScoreEvidence({ brief, result, target, canChange = false }: { br
           {read.map((c) => (
             <li key={c.url}>
               <span className="ev-rank">{c.rank}</span>
-              <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}>{c.domain}</a>
+              <a className="ev-name hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title}><SiteIcon site={c.url} className="mr-1.5" />{c.domain}</a>
               <span className="ev-bar"><i style={{ width: `${c.score ?? 0}%` }} /></span>
               <span className="ev-n">{c.score ?? ''}</span>
             </li>
