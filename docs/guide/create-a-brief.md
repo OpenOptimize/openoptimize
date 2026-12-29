@@ -45,6 +45,16 @@ Videos, forums, shops and thin pages are left out of the default choice. You
 can still tick one on purpose, and a note beside each result says why it was
 left out.
 
+### Cover related searches too
+
+Above the pages is a list of searches Google shows as related to your keyword,
+without any the brief already covers. Pick the ones this page should answer as
+well, then choose **Search for more keywords**. Each one costs one more search.
+
+You come back to the same screen with the new results added. The pages you had
+ticked are still ticked. If the search fails, you get back what you had, with
+the reason. With no related searches, the list is not shown.
+
 ## While it builds
 
 A build takes about two minutes, longer with more keywords. You can leave the

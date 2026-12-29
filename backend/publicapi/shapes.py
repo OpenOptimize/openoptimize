@@ -72,6 +72,7 @@ def full(brief: Brief, host: str = "") -> dict:
         "pages": brief.pages,
         # Only needed while pages are being picked.
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
+        "related": brief.related if brief.status == Brief.Status.CHOOSING else [],
         "terms": [_term(t) for t in data.get("terms", [])],
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),

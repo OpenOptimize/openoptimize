@@ -57,7 +57,7 @@ describe('the tools', () => {
   it('lists every tool', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'find_declining_pages', 'find_search_opportunities', 'get_ai_score', 'get_brief', 'get_draft', 'get_search_console_data', 'list_briefs', 'list_sites', 'list_wordpress_connections', 'query_search_console', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'cover_related_searches', 'create_brief', 'find_declining_pages', 'find_search_opportunities', 'get_ai_score', 'get_brief', 'get_draft', 'get_search_console_data', 'list_briefs', 'list_sites', 'list_wordpress_connections', 'query_search_console', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })
@@ -262,6 +262,13 @@ describe('the tools', () => {
     expectAuth(calls[0]!)
   })
 
+  it('cover_related_searches posts the searches and the pages picked so far', async () => {
+    const { calls, call } = await connect([{ body: { ...brief, status: 'queued' } }])
+    const r = await call('cover_related_searches', { id: 'b1', also: ['dog wash'], urls: ['https://example.com/a'] })
+    expect(calls[0]).toMatchObject({ method: 'POST', url: `${BASE}/api/v1/briefs/b1/also`, body: { also: ['dog wash'], urls: ['https://example.com/a'] } })
+    expect(text(r)).toContain('wait_for_brief')
+  })
+
   it('score_draft turns Markdown into blocks and leaves the scoring to the server', async () => {
     const { calls, call } = await connect([{ body: scoreOut }])
     const r = await call('score_draft', { id: 'b1', markdown: '# Dog grooming\n\nUse shampoo.', seo_title: 'Dog grooming', description: 'How to' })
@@ -396,9 +403,10 @@ describe('the tools', () => {
   })
 
   it('wait_for_brief returns at once when pages are waiting to be chosen', async () => {
-    const { sleeps, call } = await connect([{ body: { ...brief, status: 'choosing', found: [{ url: 'https://example.com/c', title: 'C' }] } }])
+    const { sleeps, call } = await connect([{ body: { ...brief, status: 'choosing', found: [{ url: 'https://example.com/c', title: 'C' }], related: ['dog wash'] } }])
     const r = await call('wait_for_brief', { id: 'b1' })
     expect(sleeps).toEqual([])
+    expect(text(r)).toContain('cover_related_searches: dog wash')
     expect(text(r)).toContain('1. https://example.com/c — C')
   })
 })

@@ -72,6 +72,8 @@ KEEP_IMPORTS = timedelta(days=1)
 GIVE_UP_AFTER = timedelta(days=1)
 # The fewest pages a brief can be built from.
 MIN_PAGES = 3
+# The longest keyword a brief takes, so a related search longer than this is not offered.
+KEYWORD_MAX = 120
 # What a rebuild can change, and so what a failed one puts back.
 REBUILD_SETTINGS = ("pages", "terms_added", "terms_off")
 
@@ -346,13 +348,32 @@ def _settled(job: Job) -> None:
 
 
 def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
-    """A brief that was being rebuilt keeps the brief it had; a first build fails."""
+    """A brief that was being rebuilt keeps the brief it had; a first build fails.
+
+    One that was searching for more keywords goes back to choosing, with the pages, the ticks
+    and the keywords it had (decision 0101).
+    """
+    if _adds_keywords(job):
+        briefs.update(
+            status=Brief.Status.CHOOSING, also=job.payload["previous"]["also"], error=error[:500], progress=""
+        )
+        return
     # `previous` holds the settings the rebuild changed, as they were before it.
     previous = {k: v for k, v in job.payload.get("previous", {}).items() if k in REBUILD_SETTINGS}
     briefs.filter(data__isnull=False).update(
         status=Brief.Status.READY, error=error[:500], progress="", **previous
     )
     briefs.filter(data__isnull=True).update(status=Brief.Status.FAILED, error=error[:500], progress="")
+
+
+def _adds_keywords(job: Job) -> bool:
+    """Whether a page search is for keywords added while the pages were being chosen."""
+    return job.kind == "find_pages" and "previous" in job.payload
+
+
+def _with_ticks(rows: list[dict]) -> list[dict]:
+    """The rows with the choice written on each: the one made, or a build's own default."""
+    return [{**f, "ticked": f["choosable"] and f.get("ticked", f["suggested"])} for f in rows]
 
 
 def rescore(brief: Brief) -> None:
@@ -455,34 +476,42 @@ def find_pages(job: Job) -> None:
     if brief is None:
         return  # deleted while it waited
     # Every write checks first that no newer attempt has taken the job.
+    more = [k for k in brief.also if k not in job.payload["previous"]["also"]] if _adds_keywords(job) else []
+    searching = (
+        f"Searching for {len(more)} more keyword{'' if len(more) == 1 else 's'}" if more else "Searching"
+    )
     with leased(job):
-        if not mine.update(status=Brief.Status.BUILDING, progress="Searching", error=""):
+        if not mine.update(status=Brief.Status.BUILDING, progress=searching, error=""):
             return  # deleted since it was read
     try:
-        found = engine_build.find_pages(
-            brief.keyword,
-            brief.country,
-            brief.language,
-            brief.device,
-            also=brief.also,
-            still_wanted=_still_wanted(mine),
-        )
+        where = (brief.country, brief.language, brief.device)
+        wanted = _still_wanted(mine)
+        if more:
+            # The brief holds what the earlier searches found, with the ticks: only these are new.
+            new = engine_build.find_more_pages(more, brief.found, *where, still_wanted=wanted)
+            pages = _with_ticks(brief.found + new)
+            related = [r for r in brief.related if r not in more]
+        else:
+            found = engine_build.find_pages(brief.keyword, *where, also=brief.also, still_wanted=wanted)
+            pages, related = found.pages, [r for r in found.related if len(r) <= KEYWORD_MAX]
     except engine_build.BuildError as e:
         with leased(job):
-            mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
+            _keep_or_fail(mine, job, str(e))
             finish(job)
         return
-    if sum(1 for f in found if f["choosable"]) < MIN_PAGES:
+    if sum(1 for f in pages if f["choosable"]) < MIN_PAGES:
         with leased(job):
-            mine.update(
-                status=Brief.Status.FAILED,
-                error=f"The search found too few pages. A brief needs at least {MIN_PAGES}.",
-                progress="",
-            )
+            _keep_or_fail(mine, job, f"The search found too few pages. A brief needs at least {MIN_PAGES}.")
             finish(job)
         return
     with leased(job):
-        mine.update(status=Brief.Status.CHOOSING, found=found, progress="", updated=timezone.now())
+        mine.update(
+            status=Brief.Status.CHOOSING,
+            found=pages,
+            related=related,
+            progress="",
+            updated=timezone.now(),
+        )
         finish(job)
 
 

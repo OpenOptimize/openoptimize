@@ -836,7 +836,11 @@ def test_a_page_search_whose_results_are_visible_is_never_run_again(owner, monke
         {"url": u, "domain": "x", "title": "T", "note": None, "suggested": True, "choosable": True}
         for u in [f"https://example.com/{n}" for n in range(3)]
     ]
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
+    monkeypatch.setattr(
+        build_mod,
+        "find_pages",
+        lambda keyword, country, language, device, also, **_: build_mod.Found(found, []),
+    )
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "choose_pages": True})
     brief_id = made.json()["id"]
     job = jobs.claim(("find_pages",))

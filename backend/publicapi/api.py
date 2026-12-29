@@ -39,11 +39,13 @@ from briefs.api import (
     STATES,
     DraftIn,
     DraftOut,
+    MoreKeywordsIn,
     SavedOut,
     TargetsIn,
     _also,
     _draft,
     _lock_build_queue,
+    _queue_more_keywords,
     _queue_selected_pages,
     _room_to_build,
     _save_draft,
@@ -236,7 +238,14 @@ class TargetsOut(Schema):
 class BriefOut(BriefSummary):
     also: list[str]
     pages: list[str]
-    found: list[dict]
+    found: list[dict] = Field(
+        description="While the brief is `choosing`, the pages to pick from. `ticked` is there once a "
+        "choice has been kept with them; until then `suggested` is the default choice."
+    )
+    related: list[str] = Field(
+        description="While the brief is `choosing`, the main keyword's related searches that it does "
+        "not cover yet."
+    )
     terms: list[TermOut]
     questions: list[str]
     words_guide: dict | None
@@ -541,6 +550,30 @@ def patch_targets(request: HttpRequest, brief_id: UUID, payload: TargetsIn):
     with transaction.atomic():
         _still(request, Action.CHANGE, brief_id)
         brief = change_targets(token.workspace, brief_id, payload)
+        return _full(brief, token, request.get_host())
+
+
+@v1.post(
+    "/briefs/{brief_id}/also",
+    response={200: BriefOut, 409: OverBudgetOut},
+    summary="Also cover related searches",
+)
+def cover_more(request: HttpRequest, brief_id: UUID, payload: MoreKeywordsIn, over_budget: bool = False):
+    """While a brief is `choosing`, also cover some of its `related` searches. Each costs one more search.
+
+    The brief goes back to `choosing` with their results added to `found`. Send the pages you
+    have picked so far as `urls` to have them kept as `ticked`. If a search fails, the brief is
+    `choosing` again with what it had, and `error` says why. The monthly budget asks first as it
+    does when a brief is started.
+    """
+    _may(request, Action.CHANGE, brief_id)
+    token = _token(request)
+    workspace = token.workspace
+    with transaction.atomic():
+        _still(request, Action.CHANGE, brief_id)
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
+        _queue_more_keywords(brief, payload, token.created_by_id, over_budget=over_budget, token_id=token.id)
         return _full(brief, token, request.get_host())
 
 

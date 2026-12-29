@@ -346,6 +346,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/briefs/{brief_id}/draft/import"): 409,  # the draft is not empty
     ("POST", "/api/briefs/{brief_id}/duplicate"): 409,  # the brief is not finished
     ("POST", "/api/briefs/{brief_id}/pages"): 409,  # not waiting for its pages
+    ("POST", "/api/briefs/{brief_id}/also"): 409,  # the same
     ("POST", "/api/briefs/{brief_id}/retry"): 409,  # it has not failed
     ("POST", "/api/briefs/{brief_id}/uploads"): 400,  # the body is not an image
     ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name

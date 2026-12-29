@@ -131,6 +131,25 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
   )
 
   server.registerTool(
+    'cover_related_searches',
+    {
+      title: 'Cover related searches',
+      description:
+        'While a brief is choosing its pages, also cover some of the related searches it lists. Each one is one more paid search. The brief then goes back to choosing with their results added. Call wait_for_brief afterwards, then choose_pages.',
+      inputSchema: {
+        id: z.string().min(1).describe('The brief ID'),
+        also: z.array(z.string()).min(1).describe('Searches to cover, exactly as the brief lists them under related'),
+        urls: z.array(z.string().url()).optional().describe('The pages picked so far, to keep them picked'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    guarded(async ({ id, also, urls }: { id: string; also: string[]; urls?: string[] }) => {
+      const digest = digestBrief(await api.coverRelated(id, also, urls))
+      return ok(`${formatBrief(digest)}\n\nCall wait_for_brief with id ${digest.id} to wait for the search.`, { ...digest })
+    }),
+  )
+
+  server.registerTool(
     'wait_for_brief',
     {
       title: 'Wait for a brief',

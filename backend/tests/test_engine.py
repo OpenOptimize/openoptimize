@@ -385,7 +385,7 @@ def test_find_pages_lists_the_results_and_suggests_what_a_build_would_read(monke
         "search",
         lambda k, c, lang, d, depth, **_: serp.Serp(k, c, lang, d, _results(), [], [], True),
     )
-    found = build_mod.find_pages("  sourdough   starter ")
+    found = build_mod.find_pages("  sourdough   starter ").pages
     assert [f["rank"] for f in found] == list(range(1, 17))
     assert found[1]["note"].startswith("Not an article") and found[1]["choosable"]
     assert found[2]["note"].startswith("Second result") and not found[2]["suggested"]
@@ -505,7 +505,7 @@ def test_a_failed_search_for_an_also_cover_keyword_names_it(monkeypatch):
 
 def test_find_pages_groups_results_by_keyword(monkeypatch):
     _two_searches(monkeypatch)
-    found = build_mod.find_pages("how to make sourdough starter", also=["rye starter"])
+    found = build_mod.find_pages("how to make sourdough starter", also=["rye starter"]).pages
     assert [f["keyword"] for f in found] == ["how to make sourdough starter"] * 12 + ["rye starter"] * 11
     extra = found[12:]
     assert (

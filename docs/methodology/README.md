@@ -81,7 +81,10 @@ three, with no upper limit. The skip rules become notes beside each result
 rather than rules: a second page from one site or a video can be ticked on
 purpose. No deeper search is made, and the pages left out are recorded as
 "Not chosen". The build uses the same cached searches, so choosing costs no
-further request.
+further request. The main keyword's related searches are listed there too.
+Any that are picked become "Also cover" keywords and are searched in the same
+way, which costs one search each. The build then treats them as if they had
+been given at the start.
 
 **Changing the pages afterwards.** A built brief lists every result under
 "Pages", with the ones it read ticked, each with its word count and its own
