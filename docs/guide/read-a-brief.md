@@ -221,6 +221,11 @@ from Google's language data, if you have a key, are saved the same way.
 
 Use the **+** beside a line to add it to the end of your draft as a
 subheading. Nothing in the outline is scored. It is there to help you plan.
+
+If you may change the [instructions](share.md#instructions-for-the-writer), the
+list button beside a line adds it there, under a **Cover these** heading, in the
+order you pick. Lines already under that heading say **In the instructions** and
+are not added twice. Edit, move or delete them like anything else you wrote.
 A brief built before headings were kept asks you to rebuild it from **Pages**.
 
 ## Copy or download the brief

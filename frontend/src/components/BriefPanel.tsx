@@ -165,6 +165,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     byItself.current = true
     writer.answered()
   }, [writer?.asked, hasWriter])
+  // Where the outline can put lines, for people who may change the instructions. Blank instructions
+  // count as read before the first line goes in, so a person's own addition is not marked as news.
+  const coverInto = writer?.canEdit && writerEditor
+    ? { editor: writerEditor, frozen: writer.frozen, adding: () => { if (writerBlank) markRead(writer.readAs, writer.revision) } }
+    : undefined
   useEffect(() => {
     if (open === 'writer' && writer) markRead(writer.readAs, writer.revision)
   }, [open, writer?.readAs, writer?.revision])
@@ -314,7 +319,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : term ? <TermEvidence brief={brief} term={term} entity={entityOf(entities, term)} />
               : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
-              : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} instructions={coverInto} />
               : open === 'compare' ? <CompareView brief={brief} result={result} setTargets={edit?.setTargets} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />

@@ -1,18 +1,28 @@
 import { useMemo, useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
+import { useEditorState } from '@tiptap/react'
 import { Check, Plus } from 'lucide-react'
+import { covered } from '@/lib/cover'
 import { outlineOf, type Heading } from '@/lib/outline'
+import { CoverButton, useCover, type CoverInto } from './CoverButton'
 
 export type AddHeading = (level: 2 | 3, text: string) => void
 
 /** The headings the ranking pages use and the questions searchers ask. For reading and borrowing: none of it is scored. */
-export function OutlinePanel({ brief, add }: { brief: Brief; add?: AddHeading }) {
+export function OutlinePanel({ brief, add, instructions }: { brief: Brief; add?: AddHeading; instructions?: CoverInto }) {
   const outline = useMemo(() => outlineOf(brief), [brief])
   const [added, setAdded] = useState<Set<string>>(() => new Set())
+  // Read from the editor, so a line the person deletes or retypes there can be added again.
+  const lines = useEditorState({ editor: instructions?.editor ?? null, selector: ({ editor }) => (editor ? [...covered(editor.state.doc)].join('\n') : '') })
+  const cover = useCover(instructions, lines ?? '')
 
   const row = (key: string, h: Heading) => (
     <li key={key} className="flex items-start gap-2 px-3 py-1.5" style={{ paddingLeft: h.level === 3 ? 28 : undefined }}>
-      <span className={`min-w-0 flex-1 ${h.level === 3 ? 'text-muted-foreground' : ''}`}>{h.text}</span>
+      <span className={`min-w-0 flex-1 ${h.level === 3 ? 'text-muted-foreground' : ''}`}>
+        {h.text}
+        {cover.has(h.text) && <span className="block text-[12px] text-muted-foreground">In the instructions</span>}
+      </span>
+      {instructions && <CoverButton cover={cover} text={h.text} />}
       {add && (
         <button
           className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -36,7 +46,8 @@ export function OutlinePanel({ brief, add }: { brief: Brief; add?: AddHeading })
   return (
     <div className="ev">
       <div className="ev-title">Outline</div>
-      <div className="ev-sub">What the ranking pages cover and what searchers ask. A guide for planning your piece: it is not scored.{add ? ' The plus adds a line to the end of your draft as a subheading.' : ''}</div>
+      <div className="ev-sub">What the ranking pages cover and what searchers ask. A guide for planning your piece: it is not scored.{add ? ' The plus adds a line to the end of your draft as a subheading.' : ''}{instructions ? ' The list button puts a line under “Cover these” in the instructions.' : ''}</div>
+      {cover.notes}
       {questions('Questions from the search', 'Shown in the search results for this brief’s keywords.', outline.searched, 'q')}
       {questions('Questions the pages answer', 'Subheadings on the ranking pages worded as a question.', outline.asked, 'a')}
       <section className="mt-5">
