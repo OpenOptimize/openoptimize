@@ -19,7 +19,8 @@ report, so this screen follows it: one chart over one table, with Google's names
   own report shows none, and a list nobody can check there would only raise doubts.
 - **Dates end on the last final day of web search, for every kind.** Google doesn't list a day with nothing on it, so a kind
   with few figures would otherwise show an old month as the last 28 days. Such a day counts as nought. A day known to be
-  missing is a gap.
+  missing is a gap, and so is one no import ever asked about ([0117](0117-search-console-answers-are-never-quietly-wrong.md)).
+  A split Google refuses reads as one it hasn't given, never as nought.
 - **While an import runs, a kind other than web starts at the first day held.** What isn't in yet must not pass for nought.
 - **Days Google may still change are drawn dotted, on the end of the line.** They are in no total and have nothing beside them. They
   are left out with a country or device chosen, as Google doesn't split them, when the line is by the week, and when they

@@ -8,7 +8,7 @@ picks which of the stored splits can answer, and says with every answer what it 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -88,6 +88,10 @@ class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
 
 
+class NotGiven(Refused):
+    """There is such a split, and Google wouldn't give it when asked."""
+
+
 @dataclass(frozen=True)
 class Filter:
     dimension: str
@@ -147,9 +151,11 @@ def by_page(kind: Kind) -> bool:
     return kind in _PAGED
 
 
-def _pick(source: Source, needed: set[str], choices: tuple[Kind, ...]) -> Kind | None:
+def _pick(
+    source: Source, needed: set[str], choices: tuple[Kind, ...], refused: Set[Kind] = frozenset()
+) -> Kind | None:
     for kind in choices:
-        has = split(source, kind) if given(source, kind) else None
+        has = split(source, kind) if given(source, kind) and kind not in refused else None
         if has is not None and needed <= has and has & _ONLY_IF_NAMED <= needed:
             return kind
     return None
@@ -308,6 +314,9 @@ def _final(workspace, site_id, q: Question) -> dict:
             others = figures.days_with_any(workspace, site_id, properties, q.source, asked - own)
             missing |= others
             lacking = lacking or bool(others)
+    # Never imported, so nothing says they were quiet. The total lacks them as much as the rows do.
+    unasked = figures.never_asked(workspace, site_id, properties, q.source, days, periods)
+    lacking = lacking or bool(unasked)
     unknown = figures.unknown(workspace, used, q.source, kind, cover.held) if kind in kinds.BRAND else set()
     gone = {day for a in absent for day in a.gone}
     total = found
@@ -328,6 +337,7 @@ def _final(workspace, site_id, q: Question) -> dict:
         "days": {
             "held": len(cover.held),
             "missing": sorted(missing | unknown | gone),
+            "never_imported": sorted(unasked),
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
@@ -342,7 +352,7 @@ def _final(workspace, site_id, q: Question) -> dict:
         **answer,
         "notes": [
             *_notes(q, found, kind, periods, listed),
-            *_short(short, needed, periods, missing, cut, unknown, absent),
+            *_short(short, needed, periods, missing, cut, unknown, absent, unasked),
         ],
     }
 
@@ -374,18 +384,20 @@ def spread(workspace, site_id, q: Question, metric: str, edges: list[tuple[float
 
 
 def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[SiteFigures, Kind]:
-    own = None if "page" in needed else _pick(q.source, needed, _OWN)
+    asked = [p for p in of_site(workspace, site_id) if q.property_id in (None, p.id)]
+    refused = figures.refused(workspace, asked, q.source)
+    own = None if "page" in needed else _pick(q.source, needed, _OWN, refused)
     if q.property_id is not None:
         if own is None:
-            raise Refused(
-                "A property's own figures have no pages. Leave the property out to split by page."
-                if "page" in needed
-                else _cant(q.source, needed)
-            )
+            if "page" in needed:
+                raise Refused(
+                    "A property's own figures have no pages. Leave the property out to split by page."
+                )
+            raise _cant(q.source, needed, refused, _OWN)
         return figures.own_figures(workspace, q.property_id, q.source, own, periods), own
-    paged = _pick(q.source, needed, _PAGED)
+    paged = _pick(q.source, needed, _PAGED, refused)
     if own is None and paged is None:
-        raise Refused(_cant(q.source, needed))
+        raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
         raise Refused(
@@ -395,15 +407,27 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
 
 
-def _cant(source: Source, needed: set[str]) -> str:
+def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:
     wanted = ", ".join(sorted(needed))
-    return (
-        f"There is no split of {source.label} by {wanted}. Its splits are: "
+    why = f"There is no split of {source.label} by {wanted}."
+    exists = _pick(source, needed, choices) is not None
+    if exists:
+        why = f"Google doesn't give {source.label} by {wanted}: it refused when asked. That isn't 0."
+    said = (
+        f"{why} Its splits are: "
         + "; ".join(
-            sorted({", ".join(sorted(split(source, k))) for k in (*_OWN, *_PAGED) if given(source, k)} - {""})
+            sorted(
+                {
+                    ", ".join(sorted(split(source, k)))
+                    for k in (*_OWN, *_PAGED)
+                    if given(source, k) and k not in refused
+                }
+                - {""}
+            )
         )
         + "."
     )
+    return NotGiven(said) if exists else Refused(said)
 
 
 def _total(workspace, site_id, q: Question, rows: SiteFigures, periods) -> SiteFigures:
@@ -647,7 +671,7 @@ def _notes(q: Question, found: SiteFigures, kind: Kind, periods, listed: set[dat
     return said
 
 
-def _short(total_partial: bool, needed, periods, missing, cut, unknown, absent) -> list[str]:
+def _short(total_partial: bool, needed, periods, missing, cut, unknown, absent, unasked) -> list[str]:
     """What isn't in them that should be."""
     said = []
     for a in absent:
@@ -661,6 +685,12 @@ def _short(total_partial: bool, needed, periods, missing, cut, unknown, absent) 
                     f"{a.property.site_url} has no figures for {_days(len(some))}{which}, from {some[0]} to "
                     f"{some[-1]}, {so}"
                 )
+    if unasked:
+        were = "was" if len(unasked) == 1 else "were"
+        said.append(
+            f"{_days(len(unasked))} between {min(unasked)} and {max(unasked)} {were} never imported, so "
+            "what the site had then is unknown, not 0."
+        )
     if unknown:
         said.append(
             f"Google didn't tell branded searches apart on {_days(len(unknown))}. They are unknown there, "
