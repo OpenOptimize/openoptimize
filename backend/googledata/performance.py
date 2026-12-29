@@ -1,0 +1,329 @@
+"""A site's Search Console figures as Search Console itself shows them: one chart over one table. See
+docs/decisions/0113.
+
+`query.py` answers, as it does for the public API and agents, so the two can't disagree. This only
+turns what is on the screen into questions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from datetime import date
+from typing import Any
+from uuid import UUID
+
+from sites.models import PageUrl, SitePage
+
+from . import figures, kinds, query, sitepages
+from .models import Kind, SearchAddress, SearchPart, Source
+from .properties import BUSY, of_site
+from .sitepages import Period
+
+# What each list is grouped by. `dates` is worked out from the days themselves.
+LISTS = {"queries": "query", "pages": "page", "countries": "country", "devices": "device"}
+# How far down the results a query came. Google's first page is about ten.
+BANDS: dict[str, tuple[float, float]] = {
+    "3": (0, 3.5),
+    "10": (3.5, 10.5),
+    "20": (10.5, 20.5),
+    "more": (20.5, 1e9),
+}
+PAGES_SHOWN = 10
+# More rows than any site has, for an export.
+EVERY = 10**9
+# A split Google refuses reads as one that isn't there, and never as nought.
+NOT_GIVEN = {"partial": True, "absent": True}
+NO_ROWS = {"rows": [], "total": 0, "clicks": 0, "counted": "", **NOT_GIVEN}
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What the whole screen is set to."""
+
+    source: Source
+    periods: list[Period]
+    country: str = ""
+    device: str = ""
+
+    def question(self, **more: Any) -> query.Question:
+        filters = [
+            query.Filter(name, "equals", [value])
+            for name, value in (("country", self.country), ("device", self.device))
+            if value
+        ]
+        return query.Question(
+            source=self.source,
+            start=self.periods[0][0],
+            end=self.periods[0][1],
+            compare=self.periods[1] if len(self.periods) > 1 else None,
+            filters=[*filters, *more.pop("filters", [])],
+            **more,
+        )
+
+
+@dataclass(frozen=True)
+class Listed:
+    """What the table is set to."""
+
+    by: str
+    search: str = ""
+    band: str = ""
+    # `growing` or `declining` in clicks, or everything.
+    show: str = ""
+    filters: list[query.Filter] = field(default_factory=list)
+    limits: list[query.Limit] = field(default_factory=list)
+    # Left out: the most clicks, the biggest change, or the newest day.
+    sort: str = ""
+    descending: bool | None = None
+
+
+def lists(source: Source) -> list[str]:
+    """What the source can be split by, in Search Console's order."""
+    left = {"queries"} if source in sitepages.UNNAMED else set()
+    if not kinds.SOURCES[source].devices:
+        left.add("devices")
+    return [name for name in (*LISTS, "dates") if name not in left]
+
+
+def places(source: Source) -> bool:
+    """Whether Google gives a position."""
+    return kinds.SOURCES[source].feed.position
+
+
+def types(workspace, site_id) -> list[Source]:
+    """The kinds of search the site has any figures for, on any date. Web is always one."""
+    properties = of_site(workspace, site_id)
+    parts = SearchPart.objects.in_workspace(workspace).filter(property__in=properties, kind=Kind.TOTAL)
+    held = set(parts.values_list("source", flat=True).distinct())
+    ever = [(date.min, date.max)]
+
+    def has(source: Source) -> bool:
+        if source not in held:
+            return False
+        found = figures.kind_figures(workspace, site_id, source, Kind.TOTAL, Kind.PAGE_TOTAL, ever)
+        return found is not None and found.rows.filter(impressions__gt=0).exists()
+
+    return [source for source in Source if source == Source.WEB or has(source)]
+
+
+def filling(workspace, site_id) -> bool:
+    """Whether an import is under way, so that what is missing may only be on its way."""
+    return any(p.status in BUSY for p in of_site(workspace, site_id))
+
+
+def first_day(workspace, site_id, source: Source, first: date) -> date:
+    """The first day the source can answer for, of a site with web figures from `first`."""
+    first = max(first, kinds.SOURCES[source].since)
+    if source != Source.WEB and filling(workspace, site_id):
+        # Days come in newest first, and one that isn't in yet must not pass for a quiet one.
+        first = max([first, *_oldest(workspace, site_id, source)])
+    return first
+
+
+def _oldest(workspace, site_id, source: Source) -> list[date]:
+    days = figures.listed_days(workspace, of_site(workspace, site_id), source)
+    return [min(days)] if days else []
+
+
+# --- the chart ----------------------------------------------------------------------------
+
+
+def chart(workspace, site_id, asked: Asked) -> dict:
+    """The totals and the figures over time, from the same rows."""
+    try:
+        said = query.ask(workspace, site_id, asked.question())
+    except query.NotGiven:
+        nothing = {"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None}
+        return {**nothing, "counted": "", "points": [], "changing": [], "missing": [], **NOT_GIVEN}
+    held = _held(workspace, site_id, asked, said)
+    rows = query.rows_of(workspace, site_id, asked.question())
+    return {
+        **said["matched"],
+        "counted": said["counted"],
+        "points": sitepages.points(rows, asked.periods, held),
+        "changing": changing(workspace, site_id, asked, said["counted"]),
+        "missing": sorted(_missing(said)),
+        "partial": said["partial"] or bool(said["days"]["cut_short"]),
+        # None of it is in yet: Google gives this split apart from the rest.
+        "absent": _absent(said),
+    }
+
+
+def _missing(said: dict) -> set[date]:
+    """The days nothing is known of, whether part of an import or never asked for."""
+    return {*said["days"]["missing"], *said["days"]["never_imported"]}
+
+
+def _absent(said: dict) -> bool:
+    return not said["days"]["held"] and bool(_missing(said))
+
+
+def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
+    """The days there is something to say of. Google doesn't list a day with nothing on it."""
+    return sitepages.days_in(asked.periods) - _missing(said)
+
+
+def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
+    """The days after the last final one, which Google hasn't finished with. Only when they can be
+    drawn on the end of the line: one point a day, for everything, counted as the rest is."""
+    first, last = asked.periods[0]
+    if asked.country or asked.device or (last - first).days + 1 > sitepages.POINTS_MAX:
+        return []
+    try:
+        newest = query.Question(source=asked.source, by=["day"], newest=True)
+        said = query.ask(workspace, site_id, newest)
+    except query.Refused:
+        return []
+    if said["counted"] != counted:
+        return []
+    return [
+        {"day": row["day"], **{m: row[m] for m in query.METRICS}}
+        for row in said["rows"]
+        if date.fromisoformat(row["day"]) > last
+    ]
+
+
+def countries(workspace, site_id, asked: Asked) -> list[str]:
+    """Those to choose from, most shown first, whatever else is chosen."""
+    asked = replace(asked, country="", device="", periods=asked.periods[:1])
+    question = asked.question(by=["country"], sort="impressions", limit=EVERY)
+    return [row["country"] for row in _given(workspace, site_id, question)]
+
+
+def _given(workspace, site_id, question: query.Question) -> list[dict]:
+    """The rows, which are none when Google won't split it that way."""
+    try:
+        return query.ask(workspace, site_id, question)["rows"]
+    except query.NotGiven:
+        return []
+
+
+# --- the table ----------------------------------------------------------------------------
+
+
+def _question(asked: Asked, listed: Listed, *, banded: bool = True, **more: Any) -> query.Question:
+    by = LISTS[listed.by]
+    filters, limits = list(listed.filters), list(listed.limits)
+    if listed.search and listed.by in ("queries", "pages"):
+        filters += [query.Filter(by, "contains", [word]) for word in listed.search.split()]
+    if banded and listed.band:
+        low, high = BANDS[listed.band]
+        limits.append(query.Limit("position", at_least=low, below=high))
+    sort, down = listed.sort, listed.descending
+    if len(asked.periods) > 1 and listed.show:
+        growing = listed.show == "growing"
+        limits.append(
+            query.Limit("clicks_change", at_least=1) if growing else query.Limit("clicks_change", at_most=-1)
+        )
+        if not sort:
+            sort, down = "clicks_change", growing
+    sort = by if sort == "name" else sort
+    return asked.question(by=[by], filters=filters, limits=limits, sort=sort, descending=down, **more)
+
+
+def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:
+    """A page of the table: `rows`, each with its `name`, and how many there are in all."""
+    if listed.by == "dates":
+        return _dates(workspace, site_id, asked, listed, limit, offset)
+    question = _question(asked, listed, limit=limit, offset=offset)
+    try:
+        said = query.ask(workspace, site_id, question)
+    except query.NotGiven:
+        return NO_ROWS
+    by = LISTS[listed.by]
+    return {
+        "rows": [{"name": row[by], **_beside(row)} for row in said["rows"]],
+        "total": said["total_rows"],
+        "clicks": said["matched"]["clicks"],
+        "counted": said["counted"],
+        "absent": _absent(said),
+        "partial": said["partial"],
+    }
+
+
+def _beside(row: dict) -> dict:
+    return {"now": {m: row[m] for m in query.METRICS}, "before": row["previous"]}
+
+
+def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:
+    try:
+        said = query.ask(workspace, site_id, asked.question())
+    except query.NotGiven:
+        return NO_ROWS
+    rows = query.rows_of(workspace, site_id, asked.question())
+    held = _held(workspace, site_id, asked, said)
+    days = [p for p in sitepages.points(rows, asked.periods, held, daily=True) if p.now is not None]
+    down = listed.descending is not False
+
+    def worth(p: sitepages.Point) -> Any:
+        return (p.now or {})[listed.sort] if listed.sort in query.METRICS else p.start
+
+    have = sorted((p for p in days[::-1] if worth(p) is not None), key=worth, reverse=down)
+    have += [p for p in days if worth(p) is None]
+    return {
+        "rows": [
+            {"name": p.start.isoformat(), "now": p.now, "before": p.before}
+            for p in have[offset : offset + limit]
+        ],
+        "total": len(have),
+        "clicks": said["matched"]["clicks"],
+        "counted": said["counted"],
+        "absent": _absent(said),
+        "partial": said["partial"],
+    }
+
+
+def bands(workspace, site_id, asked: Asked, listed: Listed) -> dict[str, int]:
+    """How many of the queries in the table came how far down, whichever of them are shown."""
+    question = _question(asked, listed, banded=False)
+    found = query.spread(workspace, site_id, question, "position", list(BANDS.values()))
+    return dict(zip(BANDS, found, strict=True))
+
+
+# --- the site's own pages -----------------------------------------------------------------
+
+
+def pages_at(workspace, site_id, addresses: list[str]) -> dict[str, UUID]:
+    """Which of the site's pages each address Google gave is."""
+    keys = dict(
+        SearchAddress.objects.in_workspace(workspace)
+        .filter(property__in=of_site(workspace, site_id), address__in=addresses)
+        .exclude(key="")
+        .values_list("address", "key")
+    )
+    urls = PageUrl.objects.in_workspace(workspace).filter(key__in=set(keys.values()))
+    page_of = dict(urls.values_list("key", "page_id"))
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page__in=page_of.values())
+    own = set(listed.values_list("page_id", flat=True))
+    return {address: page_of[key] for address, key in keys.items() if page_of.get(key) in own}
+
+
+def page_for(workspace, site_id, asked: Asked, queries: list[str]) -> dict[str, str]:
+    """The address that got the most from each query, on the dates shown."""
+    if not queries:
+        return {}
+    question = replace(asked, periods=asked.periods[:1]).question(
+        by=["query", "page"], filters=[query.Filter("query", "equals", queries)], limit=EVERY
+    )
+    best: dict[str, str] = {}
+    for row in _given(workspace, site_id, question):
+        best.setdefault(row["query"], row["page"])
+    return best
+
+
+# --- one query ----------------------------------------------------------------------------
+
+
+def one(workspace, site_id, asked: Asked, text: str) -> dict:
+    """A query's own figures over time, and the pages Google showed for it."""
+    only = [query.Filter("query", "equals", [text])]
+    said = query.ask(workspace, site_id, asked.question(filters=only))
+    rows = query.rows_of(workspace, site_id, asked.question(filters=only))
+    now = replace(asked, periods=asked.periods[:1])
+    by_page = now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)
+    shown = _given(workspace, site_id, by_page)
+    return {
+        **_beside(said["matched"]),
+        "points": sitepages.points(rows, asked.periods, _held(workspace, site_id, asked, said)),
+        "pages": [{"name": row["page"], **_beside(row)} for row in shown],
+    }

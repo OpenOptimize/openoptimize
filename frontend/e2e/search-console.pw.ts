@@ -9,7 +9,7 @@ const site: Site = {
   markets: [{ country: 'AU', language: 'en', is_primary: true }],
   sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 0, created: '2026-12-01T00:00:00Z',
   page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-  index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+  index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
   id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], automatic: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
@@ -166,7 +166,7 @@ test('what is wrong is said, and a chosen property stays listed while Google can
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Google no longer accepts the connection.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Choose properties' }).click()
-  await expect(dialog.getByText(/Reconnect it under Google Search Console/)).toBeVisible()
+  await expect(dialog.getByText(/Reconnect it in Settings → Integrations/)).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: 'example.com (whole domain)' })).toBeChecked()
   await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
   await expect(dialog.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
@@ -348,7 +348,7 @@ test('with the install’s keys gone, a site with trouble can still be opened to
 })
 
 const warnings = [
-  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect under Google Search Console.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect in Settings → Integrations.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
   { site_id: 'au', site_url: 'https://www.example.com/a-long-section-name/', message: 'The connected Google account can’t read this property. Give it access in Search Console, or connect an account that has it.', imported_at: null, under_way: false, next_due: null },
 ]
 

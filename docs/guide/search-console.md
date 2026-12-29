@@ -15,7 +15,7 @@ and import their figures.
 You need to be an owner or admin. If the screen says the install has no Google
 keys, someone has to [add them](#add-google-keys-to-your-install) first.
 
-1. Open **Settings → Sites** and find **Google Search Console**.
+1. Open **Settings → Integrations** and find **Google Search Console**.
 2. Press **Connect Google** and choose who can use it: every workspace in the
    organisation, or this workspace only. Use the second for a client who shares
    their own Google account.
@@ -29,7 +29,13 @@ install uses, not about your data. If you or your team made them, choose
 Google doesn't tell OpenOptimize which account you chose, so the screen shows
 who connected and when.
 
+Under it is every property the account can read, with the sites that use each
+one. **Create site** beside a property nobody uses opens the form for a new site,
+filled in from the property.
+
 ## Import figures for a site
+
+A site [added from a property](sites.md#add-a-site) is importing already. For any other:
 
 1. In **Settings → Sites**, press **Search Console** on the site's row, then
    **Choose properties**.
@@ -114,8 +120,8 @@ Once it's fixed, the next automatic import fetches the days that were missed. Go
 
 ### What else is imported
 
-These are kept for later reports, so you don't lose days Google deletes. Nothing
-shows them yet, and they are never added to the totals above. Open **What else is
+These are kept so you don't lose days Google deletes. The
+[Search Console screen](#look-through-the-figures) shows most of them, and they are never added to the totals above. Open **What else is
 imported** in the window to see how many days there are of each.
 
 | Kind | What is kept |
@@ -166,6 +172,33 @@ property. A small site needs far less.
 
 Pages are matched once the web search figures are in and any other imports and page reading
 have had their turn.
+
+## Look through the figures
+
+**Search Console**, under the site's name in the menu, is laid out like Google's own report. It's for owners and admins.
+
+- **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
+  on or off. The dates you compare with are dashed in the same colour. Point at the chart, or select it and use the arrow keys, to read a day.
+- **A dotted end** is days Google may still change. They aren't in any total, and are never compared.
+- **A gap** is a day with no figures. Longer periods are drawn by the week.
+- **Search type** is in Google's words. A type is listed once your site has had any figures for it. **Generative AI** sits
+  under the type it's part of, so don't add the two up.
+- **Country** and **Device** change the chart and the table together.
+
+The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or **Dates**:
+
+- **Growing** and **Declining** sort by clicks gained or lost.
+- **Any position** narrows queries to the top 3, 4 to 10, 11 to 20 or lower, with how many there are of each.
+- Select a query to see its own chart and the pages Google showed for it. Select a page for the same details as on
+  [Pages](site-pages.md#look-closer-at-one-page), or a country or device to see only that.
+- **Optimise** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
+- **Export** gives you the whole table as you've filtered it.
+
+Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
+are behind them. Google gives no queries for generative AI or multimodal search, and no position for generative AI.
+
+If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
+up from its pages, so impressions can be higher than in Google's chart.
 
 ## Stop importing, or delete the history
 
@@ -221,7 +254,7 @@ Google. Disconnect first if you want the access ended there as well.
 This is done once, by whoever runs the install. It's free. Google moves these
 screens around now and then, so a name may differ slightly.
 
-1. Open the app at the address people use, go to **Settings → Sites** and copy
+1. Open the app at the address people use, go to **Settings → Integrations** and copy
    the **redirect address**. It looks like
    `https://briefs.example.com/api/google/callback`. Google needs `https`,
    except for `localhost`, and refuses a bare IP address.

@@ -174,6 +174,7 @@ export function BriefEditor() {
       canEdit={writes}
       save={save}
       readImport={blank && changes ? readImport : undefined}
+      bringIn={blank && changes ? brief.bring_in : null}
       upload={writes ? upload : undefined}
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief, readAs: brief.id }}

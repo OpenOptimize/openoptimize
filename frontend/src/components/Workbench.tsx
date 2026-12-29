@@ -37,6 +37,7 @@ import { anySet, propertiesBody, propertiesOf, type Properties } from '@/lib/pro
 import type { PropertiesBody } from '@/lib/types'
 import { useRememberedOpen } from '@/lib/remember'
 import { savedSlug, unusable } from '@/lib/slug'
+import { BringIn } from './BringIn'
 import { ImportPageDialog } from './ImportPageDialog'
 import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -133,7 +134,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -150,6 +151,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   actions?: ReactNode
   footer?: ReactNode
   readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<JSONContent>
+  /** The live page this brief is for: brought in by itself while the draft is empty. */
+  bringIn?: string | null
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
@@ -687,7 +690,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
         )}
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
           <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} note={slugNote} />
-          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
+          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4">{bringIn && <BringIn url={bringIn} onImport={importPage} />}<ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>
       </div>
