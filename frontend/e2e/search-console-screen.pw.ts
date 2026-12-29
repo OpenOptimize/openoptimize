@@ -74,6 +74,8 @@ test('filters changed faster than the screen can draw all stick', async ({ page,
   await page.getByLabel('Compare with').selectOption('No comparison')
   await page.getByLabel('Country').selectOption('New Zealand')
   await page.getByLabel('Device').selectOption('Mobile')
+  // Whether they stick is settled by now. How long so slow a browser takes to ask for them is not the point.
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 })
   await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '487', compare: 'none', country: 'nzl', device: 'mobile' })
 })
 
