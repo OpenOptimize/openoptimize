@@ -35,7 +35,7 @@ for (const width of [390, 1440]) {
       await dialog.getByLabel('Name').fill('Example shop')
       await dialog.getByRole('button', { name: 'Add site' }).click()
       await expect(dialog).toHaveCount(0)
-      await expect(page.getByText('Example shop')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Sites' }).getByText('Example shop')).toBeVisible()
       expect(api.siteCreates).toEqual([{ sites: [{ name: 'Example shop', home: 'https://www.example.com/', country: 'AU' }], property: { level: 'workspace', site_url: DOMAIN } }])
     })
 

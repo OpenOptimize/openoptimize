@@ -37,7 +37,7 @@ from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, indexing
-from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SitePage, SiteScope, SiteSource
+from .models import ADDRESS_MAX, SITE_NAME_MAX, Page, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 router = Router(auth=django_auth)
 
@@ -584,6 +584,21 @@ def hold(workspace_id, site_id: UUID | None) -> None:
         found = cursor.fetchone() is not None
     if not found:
         raise HttpError(400, "That site no longer exists. Reload and try again.")
+
+
+def page_held(workspace_id, site_id: UUID | None, page_id: UUID) -> UUID:
+    """One of the site's pages, held as `hold` holds a site, or a refusal (400)."""
+    pages, listed = Page._meta.db_table, SitePage._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT p."id" FROM "{pages}" p WHERE p."workspace_id" = %s AND p."id" = %s AND EXISTS '
+            f'(SELECT 1 FROM "{listed}" s WHERE s."page_id" = p."id" AND s."site_id" = %s) '
+            "FOR KEY SHARE OF p",
+            [workspace_id, page_id, site_id],
+        )
+        if cursor.fetchone() is None:
+            raise HttpError(400, "That page is no longer in the site. Reload and try again.")
+    return page_id
 
 
 def default_held(workspace_id) -> UUID | None:
