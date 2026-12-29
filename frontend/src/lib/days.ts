@@ -39,3 +39,5 @@ export const RANGES: Record<string, string> = {
   this_month: 'This month', last_month: 'Last month', this_year: 'This year', all: 'All dates',
 }
 export const rangesOf = (search: SiteSearch) => Object.keys(search.spans).filter((name) => RANGES[name])
+/** Compared with as many days, so that a change in clicks is a gain or a loss. */
+export const evenly = (search: SiteSearch | null | undefined) => !!search?.period && !!search.before && lengthOf(search.period) === lengthOf(search.before)

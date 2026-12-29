@@ -259,6 +259,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
                 if missing
                 else None,
                 "partial": chart["partial"] and not chart["absent"],
+                "empty": performance.empty_days(workspace, site_id, source, dates.first, dates.last),
             }
     return {
         "search": search,

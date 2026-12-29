@@ -445,10 +445,11 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
         now, days = of(start, end)
         point = Point(start, end, now, part=now is not None and days < step)
         if before:
-            # Beside the day as far into its own dates. Those can be fewer, so some have none.
+            # Beside the day as far into its own dates. Those can be fewer, so some have none, and a
+            # week cut short by the end of them would look like a fall.
             back = first - before[0]
-            if start - back <= before[1]:
-                point.before_start, point.before_end = start - back, min(end - back, before[1])
+            if end - back <= before[1]:
+                point.before_start, point.before_end = start - back, end - back
                 point.before = of(point.before_start, point.before_end)[0]
         found.append(point)
         end = start - timedelta(days=1)

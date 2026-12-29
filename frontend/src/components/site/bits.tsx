@@ -1,5 +1,5 @@
 // The parts every site screen shares: its heading, dates, how a figure moved, and paging.
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTitle } from '@/lib/page'
 import { count, moved, shown, valueOf, type Measure } from '@/lib/sites'
@@ -41,10 +41,15 @@ export function SortBy(props: Omit<Parameters<typeof Pick>[0], 'label' | 'classN
   return <span className="flex items-center gap-2 text-muted-foreground"><span aria-hidden>Sort</span><Pick label="Sort by" {...props} /></span>
 }
 
+/** Compared with more or fewer days, so more clicks don't mean a gain. */
+export const Uneven = createContext(false)
+
 /** An arrow up always means better, so a position going from 12 to 9 points up. */
 export function Change({ now, before, of }: { now: Numbers; before: Numbers; of: Measure }) {
   const change = moved(now, before, of)
+  const uneven = useContext(Uneven)
   if (!change) return null
+  if (uneven && (of === 'clicks' || of === 'impressions')) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
   return (
     <span title={`Was ${change.was}`} className={`whitespace-nowrap text-[12.5px] font-medium tabular-nums ${change.better ? 'text-good' : 'text-over'}`}>
       <span aria-hidden>{change.better ? '↑' : '↓'}</span>

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
-import { Blank, Change, primary, SiteHead } from '@/components/site/bits'
+import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits'
+import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Legend, LineChart } from '@/components/site/LineChart'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
@@ -45,13 +46,13 @@ function Figures({ site }: { site: Site }) {
 
   // Every list is asked of the screen it leads to, so the two always agree.
   const chart = data?.chart ?? null
-  const compared = !!data?.search.before
-  const when = [dates, !!chart, compared, data?.search.days_done]
+  const even = evenly(data?.search)
+  const when = [dates, !!chart, even, data?.search.days_done]
   const table = (more: string, on = true) => (chart && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
   const best = useLoad(() => (chart ? api.get<OpportunityList>(`/sites/${site.id}/opportunities`) : Promise.resolve(null)), [!!chart, data?.search.days_done])
   const queries = useLoad(() => table('by=queries'), when)
-  const growing = useLoad(() => table('by=pages&show=growing', compared), when)
-  const declining = useLoad(() => table('by=pages&show=declining', compared), when)
+  const growing = useLoad(() => table('by=pages&show=growing', even), when)
+  const declining = useLoad(() => table('by=pages&show=declining', even), when)
 
   if (!data) {
     return (
@@ -79,7 +80,7 @@ function Figures({ site }: { site: Site }) {
     </Panel>
   )
   return (
-    <Frame site={site} side={chart && <Dates search={data.search} change={change} />}>
+    <Uneven value={!!data?.search.before && !even}><Frame site={site} side={chart && <Dates search={data.search} change={change} />}>
       <div className={`space-y-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message}</Notice>}
         <SearchStatus search={data.search} />
@@ -131,14 +132,14 @@ function Figures({ site }: { site: Site }) {
                   </table>
                 )}
               </Panel>
-              {compared && movers('Gaining clicks', 'growing', growing)}
-              {compared && movers('Losing clicks', 'declining', declining)}
+              {even && movers('Gaining clicks', 'growing', growing)}
+              {even && movers('Losing clicks', 'declining', declining)}
             </div>
           </>
         )}
       </div>
       {optimising && best.data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={best.data.cost} paid={best.data.cost_paid} close={() => setOptimising(null)} />}
-    </Frame>
+    </Frame></Uneven>
   )
 }
 

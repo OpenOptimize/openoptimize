@@ -16,7 +16,8 @@ type Picked = { start: string; end: string }
 const monthName = (month: string) => new Date(`${month}T00:00:00Z`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const dayName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const whole = (p: Picked): p is DayRange => !!p.start && !!p.end && p.start <= p.end
+/** Both are there and the right way round. A year half typed isn't there yet. */
+const whole = (p: Picked): p is DayRange => [p.start, p.end].every((d) => d.length === 10 && d > '2000') && p.start <= p.end
 
 export function Dates({ search, change }: { search: SiteSearch; change: (next: Next) => void }) {
   const [open, setOpen] = useState(false)
@@ -77,12 +78,14 @@ function Chooser({ search, first, last, period, change, close }: { search: SiteS
     else put(day < now.start ? { start: day, end: now.start } : { start: now.start, end: day })
   }
   const within = (p: Picked) => whole(p) && p.start >= first && p.end <= last
-  const ready = within(days) && (against !== 'custom' || within(other))
+  // One with a name is always offered whole, even when the first of its days came before any figures.
+  const ready = (name !== '' || within(days)) && (against !== 'custom' || within(other))
   const apply = () => {
     if (!ready) return
-    const next = { range: name || spelt(days), compare: compare === 'custom' ? spelt(other) : compare }
-    // Only what was changed, so an address stays as short as it was.
-    change({ ...(next.range !== search.range && { range: next.range }), ...(next.compare !== (search.compare || 'previous') && { compare: next.compare }) })
+    const range = name || spelt(days)
+    const beside = compare === 'custom' ? spelt(other) : compare
+    // Both, so what is asked for is what was shown here. The usual ones are left out of the address.
+    change({ range: range === '28' ? '' : range, compare: beside === 'previous' ? '' : beside })
     close()
   }
   const fields = (label: string, value: Picked, which: 'days' | 'other') => (
@@ -96,7 +99,7 @@ function Chooser({ search, first, last, period, change, close }: { search: SiteS
     }} />
   )
   return (
-    <form className="flex" onSubmit={(e) => { e.preventDefault(); apply() }}>
+    <form noValidate className="flex" onSubmit={(e) => { e.preventDefault(); apply() }}>
       {!phone && (
         <div role="group" aria-label="Ranges" className="w-[148px] flex-none border-r p-2">
           {names.map((n) => <button key={n} type="button" aria-pressed={name === n} className={`nav-item ${name === n ? 'bg-accent! text-foreground!' : ''}`} onClick={() => choose(n)}>{RANGES[n]}</button>)}
@@ -150,7 +153,7 @@ function Calendar({ months, month, setMonth, first, last, empty, days, other, pi
   const seen = (day: string) => day >= month && day <= end && day >= first && day <= last
   const active = picking === 'other' ? other : days
   // One day at a time can be reached with Tab. The arrow keys move between them.
-  const [at, setAt] = useState('')
+  const [{ at, turn }, setAt] = useState({ at: '', turn: 0 })
   const stop = [at, active?.start, active?.end, last, end, month > first ? month : first].find((d) => d && seen(d)) ?? ''
   const box = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
@@ -158,7 +161,7 @@ function Calendar({ months, month, setMonth, first, last, empty, days, other, pi
     if (!moved.current) return
     moved.current = false
     box.current?.querySelector<HTMLElement>(`[data-day="${at}"]`)?.focus()
-  }, [at])
+  }, [at, turn])
   const onKey = (e: React.KeyboardEvent, day: string) => {
     const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
     let to = ''
@@ -175,7 +178,7 @@ function Calendar({ months, month, setMonth, first, last, empty, days, other, pi
     moved.current = true
     if (to < month) setMonth(monthOf(to))
     if (to > end) setMonth(monthOf(to, 1 - months))
-    setAt(to)
+    setAt({ at: to, turn: turn + 1 })
   }
   const inside = (p: Picked | null, day: string) => !!p && (p.end ? day >= p.start && day <= p.end : day === p.start)
   return (
@@ -205,7 +208,7 @@ function Calendar({ months, month, setMonth, first, last, empty, days, other, pi
                         aria-pressed={chosen || compared}
                         aria-label={`${dayName(day)}${none ? ', no figures' : ''}${compared && !chosen ? ', compared' : ''}`}
                         className={`relative h-8 w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-40 max-sm:h-10 ${edge ? 'bg-primary font-semibold text-primary-foreground' : `enabled:hover:bg-accent ${none ? 'text-muted-foreground line-through' : ''}`}`}
-                        onClick={() => { setAt(day); pick(day) }}
+                        onClick={() => { setAt({ at: day, turn }); pick(day) }}
                         onKeyDown={(e) => onKey(e, day)}
                       >
                         {Number(day.slice(8))}

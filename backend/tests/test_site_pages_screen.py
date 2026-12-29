@@ -263,6 +263,16 @@ def test_dates_of_uneven_length_are_drawn_side_by_side(fixture_site):  # noqa: F
     assert pages(client, site)["search"]["empty"] == [str(NEWEST - DAY * 3)]
 
 
+def test_a_compared_week_cut_short_is_not_drawn_as_a_fall(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    fill(site, 130)
+    span, shorter = f"{NEWEST - DAY * 104}_{NEWEST}", f"{NEWEST - DAY * 125}_{NEWEST - DAY * 110}"
+    at = f"/api/sites/{site['id']}/pages/{by_path('/au/flights').id}?range={span}&compare={shorter}"
+    weeks = client.get(at).json()["points"]
+    assert len(weeks) == 15
+    assert [w["before"]["clicks"] for w in weeks if w["before"]] == [7, 7]
+
+
 def test_a_long_time_is_drawn_by_the_week_with_the_newest_whole(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     fill(site, 110)

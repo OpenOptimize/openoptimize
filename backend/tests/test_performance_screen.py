@@ -346,3 +346,15 @@ def test_sixteen_months_can_be_asked_for():
 def test_a_search_for_everything_uses_no_filter():
     asked = Asked(Source.WEB, [(FIRST, D2)])
     assert performance._question(asked, Listed("devices", search="mobile")).filters == []
+
+
+def test_uneven_dates_say_nothing_of_what_grew():
+    now, week, day = (FIRST, D2), (FIRST - DAY * 9, FIRST - DAY * 3), (FIRST - DAY, FIRST - DAY)
+    listed = Listed("pages", show="declining")
+    length = (D2 - FIRST).days + 1
+    same = (FIRST - DAY * length, FIRST - DAY)
+    assert performance._question(Asked(Source.WEB, [now, same]), listed).limits
+    for other in (week, day):
+        if other[1] - other[0] != now[1] - now[0]:
+            assert not performance._question(Asked(Source.WEB, [now, other]), listed).limits
+    assert not Asked(Source.WEB, [now]).even
