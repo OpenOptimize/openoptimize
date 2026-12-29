@@ -1,4 +1,4 @@
-import type { Opportunity, OpportunityList, Site } from '../src/lib/types.ts'
+import type { Idea, IdeaList, Opportunity, OpportunityList, Site } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
@@ -30,7 +30,14 @@ const LIST: OpportunityList = {
   },
 }
 
+const idea = (keyword: string, impressions: number, more: Partial<Idea> = {}): Idea => ({ keyword, impressions, position: 34.2, address: 'https://www.example.com/guides/gutter-guide-1/', page: 'page-1', title: 'How to look after your gutters, part 1', brief: null, paid: false, ...more })
+const IDEAS: IdeaList = {
+  rows: [idea('roof leak repair cost', 640), idea('how to unblock a downpipe without a plumber', 310, { brief: 'b1' }), idea('rainwater tank sizes', 90, { address: 'https://www.example.com/shop/', page: null, title: '' })],
+  total: 3, all: 3, dismissed: 1, pages: 120, page: 1, page_size: 50, cost: 0.03, search: LIST.search,
+}
+
 export function fill(api: MockApi) {
+  api.ideas = structuredClone(IDEAS)
   api.sites = [structuredClone(SITE)]
   api.opportunities = structuredClone(LIST)
   api.sitePage = { points: [], searches: [] }
@@ -140,4 +147,64 @@ test('the limits are changed in the site’s settings', async ({ page, api }) =>
   await dialog.getByLabel('Impressions, at least').fill('40')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => api.sites[0]!.limits.close_impressions).toBe(40)
+})
+
+for (const width of [390, 768, 1100, 1440]) {
+  test(`content ideas are listed at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page)
+    await page.getByRole('button', { name: 'Content ideas' }).click()
+    await expect(page.getByText('roof leak repair cost')).toBeVisible()
+    await expect(page.getByText('Google hides rare queries, so there may be more.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'How to look after your gutters, part 1' }).first()).toHaveAttribute('href', '/sites/s1/pages?q=%2Fguides%2Fgutter-guide-1%2F&open=page-1')
+    await expectNoPageOverflow(page)
+  })
+}
+
+test('an idea becomes a brief for the site and its main country, once the cost is seen', async ({ page, api }) => {
+  await open(page, '?tab=ideas')
+  await page.getByRole('button', { name: 'Create brief for roof leak repair cost' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Build a brief for “roof leak repair cost”?' })
+  await expect(dialog).toContainText('Up to US$0.03.')
+  expect(api.briefsAsked).toEqual([])
+  await dialog.getByRole('button', { name: 'Build brief' }).click()
+  await expect(page).toHaveURL(/\/briefs\//)
+  expect(api.briefsAsked).toEqual([{ keyword: 'roof leak repair cost', country: 'AU', language: 'en', site: 's1' }])
+})
+
+test('an idea with a brief opens it', async ({ page }) => {
+  await open(page, '?tab=ideas')
+  await expect(page.getByRole('link', { name: 'Open the brief for how to unblock a downpipe without a plumber' })).toHaveAttribute('href', '/briefs/b1')
+})
+
+test('several ideas are built together, dismissed and brought back', async ({ page, api }) => {
+  await open(page, '?tab=ideas')
+  await page.getByLabel('Select every idea listed').check()
+  await page.getByRole('button', { name: 'Create briefs' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Build 2 briefs?' })
+  await expect(dialog).toContainText('1 idea with a brief already will be skipped.')
+  await dialog.getByRole('button', { name: 'Build briefs' }).click()
+  const all = IDEAS.rows.map((r) => r.keyword)
+  await expect.poll(() => api.ideasSent).toEqual([['briefs', { ideas: all, agreed: 0.05 }]])
+  await expect(dialog).toHaveCount(0)
+  await page.getByLabel('Select rainwater tank sizes').check()
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect.poll(() => api.ideasSent.at(-1)).toEqual(['dismiss', { ideas: ['rainwater tank sizes'], back: false }])
+  await page.getByRole('button', { name: 'Dismissed 1' }).click()
+  await expect.poll(() => api.ideasAsked.at(-1)).toEqual({ dismissed: 'true' })
+  await page.getByLabel('Select rainwater tank sizes').check()
+  await page.getByRole('button', { name: 'Bring back' }).click()
+  await expect.poll(() => api.ideasSent.at(-1)).toEqual(['dismiss', { ideas: ['rainwater tank sizes'], back: true }])
+})
+
+test('ideas are searched and sorted on the server, and there may be none', async ({ page, api }) => {
+  await open(page, '?tab=ideas')
+  await page.getByLabel('Search ideas').fill('roof')
+  await page.getByRole('button', { name: 'Position' }).click()
+  await expect.poll(() => api.ideasAsked.at(-1)).toEqual({ q: 'roof', sort: 'position', direction: 'asc' })
+  Object.assign(api.ideas!, { rows: [], total: 0, all: 0, dismissed: 0 })
+  await page.reload()
+  await expect(page.getByText('No ideas right now')).toBeVisible()
+  await page.getByRole('button', { name: 'Pages to optimise' }).click()
+  await expect(page.getByRole('button', { name: LIST.rows[0]!.title }).first()).toBeVisible()
 })

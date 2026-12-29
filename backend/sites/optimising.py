@@ -73,23 +73,81 @@ def start(
             if most > agreed:
                 raise CostsMore
             budget.guard(workspace, user.pk, most, go_ahead)
-        made = []
-        for wanted in pages:
-            brief = Brief.objects.create(
-                workspace=workspace,
-                keyword=wanted.keyword,
-                country=country,
-                language=language,
-                site_id=site_id,
-                page_id=wanted.page,
-                created_by=user,
-            )
-            Draft.objects.create(workspace=workspace, brief=brief)
-            jobs.enqueue(workspace, "build_brief", {**jobs.build_payload(brief, user.pk), "batch": True})
-            made.append(brief.id)
+        asked = [(w.keyword, w.page) for w in pages]
+        made = _queue(workspace, user, site_id, asked, country, language)
         if membership is None:
             return Started(len(made), 0)
         old = Brief.objects.in_workspace(workspace).filter(id__in=[*have, *already.values()])
         held = list(old.select_for_update().order_by("id").values_list("id", flat=True))
         people.give(workspace, membership, [*held, *made])
         return Started(len(made), len(held) + len(made))
+
+
+def _queue(
+    workspace: Workspace,
+    user: User,
+    site_id: UUID,
+    asked: list[tuple[str, UUID | None]],
+    country: str,
+    language: str,
+) -> list[UUID]:
+    """A brief for each keyword, and the page it is for if it has one."""
+    made = []
+    for keyword, page in asked:
+        brief = Brief.objects.create(
+            workspace=workspace,
+            keyword=keyword,
+            country=country,
+            language=language,
+            site_id=site_id,
+            page_id=page,
+            created_by=user,
+        )
+        Draft.objects.create(workspace=workspace, brief=brief)
+        jobs.enqueue(workspace, "build_brief", {**jobs.build_payload(brief, user.pk), "batch": True})
+        made.append(brief.id)
+    return made
+
+
+def without_brief(workspace: Workspace, site_id: UUID, keywords: list[str]) -> list[str]:
+    """Those the site has no brief for yet, in the order given, each once."""
+    own = Brief.objects.in_workspace(workspace).filter(site_id=site_id)
+    have = {scoring._spelled(k) for k in own.values_list("keyword", flat=True)}
+    return list(dict.fromkeys(k for k in map(scoring._spelled, keywords) if k not in have))
+
+
+def cost_of_new(workspace: Workspace, keywords: list[str], country: str, language: str) -> Decimal:
+    """The most new pages' briefs can cost. There is no page to read."""
+    paid = scoring.paid_for(workspace, set(keywords), country, language)
+    return budget.estimate_build("build_brief", None) * sum(k not in paid for k in keywords)
+
+
+def start_new(
+    workspace: Workspace,
+    user: User,
+    site_id: UUID,
+    keywords: list[str],
+    country: str,
+    language: str,
+    *,
+    agreed: Decimal,
+    go_ahead: bool = False,
+) -> int | None:
+    """Queue a brief for each keyword the site has none for, for pages still to be written. None
+    when the workspace has gone."""
+    from .api import hold
+
+    with transaction.atomic():
+        if not hold_workspace(workspace.id):
+            return None
+        if not held_can(user.pk, Action.CHANGE, workspace):
+            raise NotAllowed
+        # Held against another start, which then finds these briefs made.
+        Workspace.objects.select_for_update(no_key=True).get(id=workspace.id)
+        hold(workspace.id, site_id)
+        wanted = without_brief(workspace, site_id, keywords)
+        most = cost_of_new(workspace, wanted, country, language)
+        if most > agreed:
+            raise CostsMore
+        budget.guard(workspace, user.pk, most, go_ahead)
+        return len(_queue(workspace, user, site_id, [(k, None) for k in wanted], country, language))

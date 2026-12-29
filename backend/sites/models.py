@@ -278,6 +278,21 @@ class DismissedPage(WorkspaceOwned):
         ]
 
 
+class DismissedIdea(WorkspaceOwned):
+    """A search someone took off the site's Content ideas, until it is brought back
+    (docs/decisions/0115)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    # As `keywords.spelled` gives it.
+    keyword = models.CharField(max_length=120)
+    dismissed = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "keyword"], name="sites_dismissedidea_unique"),
+        ]
+
+
 class KeywordBrief(WorkspaceOwned):
     """What the builder made for a keyword so pages could be scored against it, kept out of
     Briefs (docs/decisions/0112). One for each keyword and market, shared by every page scored

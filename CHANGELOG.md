@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
+  position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
+  dismiss them. See decision 0115.
 - **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
   with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
   several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
