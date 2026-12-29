@@ -76,6 +76,27 @@ rather than a goal.
 
 ![Clicking the term "downpipes" opens its view: where it is used in the draft, Used, Target, Pages and Weight, Google's salience and type for it, and its uses on each ranking page. Both uses are highlighted in the draft.](./images/brief-term-evidence.webp)
 
+### All terms in one table
+
+**All terms**, beside the heading, opens every term in one table, target
+keywords included. It is for checking a brief rather than writing from it. Each
+row has the term's group, its weight, how many pages use it, how many have it in
+a heading, its usual uses, its target, your uses and where that stands.
+
+**Usual uses** is how often the pages that use a term use it, as counted: from
+the lower quartile to the second highest page, or to the highest when only one
+or two pages use it. **Target** follows the same rule after adjusting for page
+length, so the two can differ. The main keyword's target always starts at 1.
+
+- Type in **Search terms** to narrow the list. It finds other spellings that
+  count as a term too.
+- Choose a column's name to sort by it, and again to turn the order around.
+- **Copy** copies the rows shown, in the order shown, to paste into a
+  spreadsheet.
+- Choose a term to open its figures. **Back** returns to the table.
+
+People with a share link have the table too.
+
 ### NLP and Other
 
 If the install has a Google key, the terms have three tabs. **NLP** holds the
