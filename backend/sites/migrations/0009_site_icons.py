@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('sites', '0004_shared_pace'),
+        ('sites', '0008_dismissed_ideas'),
     ]
 
     operations = [

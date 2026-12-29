@@ -22,6 +22,8 @@ import { useSignedIn } from '@/lib/session'
 import { isBlank, keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { carryRead, readRevision } from '@/lib/brief-read'
 import { useScore } from '@/score/useScore'
+import { briefFileName, briefMarkdown } from '@/lib/brief-markdown'
+import { BriefExportContext, BriefMore, type MakeBrief } from './BriefExport'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
@@ -37,6 +39,7 @@ import { anySet, propertiesBody, propertiesOf, type Properties } from '@/lib/pro
 import type { PropertiesBody } from '@/lib/types'
 import { useRememberedOpen } from '@/lib/remember'
 import { savedSlug, unusable } from '@/lib/slug'
+import { BringIn } from './BringIn'
 import { ImportPageDialog } from './ImportPageDialog'
 import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -133,7 +136,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -150,11 +153,13 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   actions?: ReactNode
   footer?: ReactNode
   readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<JSONContent>
+  /** The live page this brief is for: brought in by itself while the draft is empty. */
+  bringIn?: string | null
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
   edit?: TermsControl
-  /** Instructions for the writer, shown beside the draft. Never scored, never exported. */
+  /** Instructions for the writer, shown beside the draft. Never scored, never part of a draft export. */
   writerBrief?: WriterBriefControl
   /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
   chooseFacts?: ChooseFacts
@@ -286,6 +291,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       setExported('failed')
       window.setTimeout(() => setExported(null), 2500)
     }
+  }
+  // The brief as a document, with the instructions as they are on screen, unsaved words included.
+  const makeBrief: MakeBrief = async () => {
+    // An image put back in the instructions waits for the save that gives it an address, as in a draft export.
+    if (writer && unknownImages(writer.getJSON(), addresses).length) await writerSave.settle()
+    return { name: briefFileName(brief.keyword), markdown: briefMarkdown({ brief, instructions: writer?.getJSON(), ignored: ignoredFacts.ignored, outside: addressesNow.current.outside }) }
   }
   // Why the server did not keep the slug it was sent, while the rest was saved: shown under the slug field.
   const [slugNote, setSlugNote] = useState<string | null>(null)
@@ -611,7 +622,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             {canEdit ? header.text : 'View only'}
             {/* On a phone there is room for the save state or the count, and the save state matters more.
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
-            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
+            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.goal ? `${edit ? 'your' : 'the'} ${brief.words.goal.toLocaleString('en-AU')}-word goal` : `${brief.words.min.toLocaleString('en-AU')}+ words`}</span>
           </span>
           {/* A status region of its own: the save state's is read whole whenever it changes, so the
               message there would be said again with every save. */}
@@ -687,7 +698,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
         )}
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
           <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} note={slugNote} />
-          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
+          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4">{bringIn && <BringIn url={bringIn} onImport={importPage} />}<ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>
       </div>
@@ -725,14 +736,14 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             ) : <span className="font-semibold">Brief</span>}
             {side === 'brief' && <span className="ml-1 rounded-full border px-1.5 text-[11.5px] leading-5 whitespace-nowrap text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
-            {actions}
+            <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
             ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>
-          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
+          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], frozen: writerConflict, revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
             score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,

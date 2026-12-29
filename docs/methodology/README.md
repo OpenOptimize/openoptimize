@@ -465,6 +465,15 @@ whatever is in the fields.
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
 
+A person can set their own range for subheadings, paragraphs or images, and a word
+goal ([decision 0097](../decisions/0097-own-targets.md)). The check is then scored
+on their range by the same rule, and the brief keeps the ranking pages' range beside
+it as `original`. Where the pages gave no range, the check is added with the weight of
+each other check on the draft's body, and `original` is null. The word goal is
+`words.goal` and carries no weight, like the rest of the word figures. The ranking
+pages' own scores stay against their own ranges. A brief nobody changed holds none of
+this and scores as it did.
+
 ### 8. Keep the outline
 
 Each page that was read keeps its subheadings in the brief, in page order,

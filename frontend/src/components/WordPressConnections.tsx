@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ExternalLink, Pencil, Plug, RefreshCw, Trash2 } from 'lucide-react'
-import { Head, Notice } from '@/components/Head'
+import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -300,7 +300,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_14rem]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="min-w-0 font-medium wrap-anywhere">{row.name}</h2>
+            <h3 className="min-w-0 font-medium wrap-anywhere">{row.name}</h3>
             <span className="tag h-[20px]! px-2! text-[11px]!" data-status={row.stopped ? 'over' : 'ok'}>{row.stopped ? 'Needs reconnecting' : 'Connected'}</span>
           </div>
           <a href={row.address} target="_blank" rel="noreferrer" className={`${hint} wrap-anywhere hover:text-foreground`}>{bare(row.address)}</a>
@@ -326,7 +326,8 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
   )
 }
 
-export function Publishing() {
+export function WordPressConnections() {
+  const heading = useId()
   const [query, setQuery] = useSearchParams()
   // How coming back from WordPress went, kept while the address is cleaned up.
   const back = useRef({ problem: query.get('problem') ?? '', connected: query.has('connected') })
@@ -344,7 +345,7 @@ export function Publishing() {
 
   // So a reload or a copied address doesn't say it again.
   useEffect(() => {
-    if (query.has('problem') || query.has('connected')) setQuery({}, { replace: true })
+    if (query.has('problem') || query.has('connected')) setQuery((q) => { q.delete('problem'); q.delete('connected'); return q }, { replace: true })
   }, [query, setQuery])
 
   const show = (what: 'connect' | 'edit' | 'remove', row: PublishConnection | null = null) => {
@@ -362,34 +363,36 @@ export function Publishing() {
   const list = sites.data?.sites ?? []
   const failed = problem || error?.message || sites.error?.message
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Publishing" sub="Connect the WordPress sites this workspace publishes to.">
-        {list.length > 0 && <button type="button" className={primary} onClick={() => show('connect')}><Plug className="size-4" />Connect a site</button>}
-      </Head>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 max-sm:px-4 max-sm:pb-8">
-        <div className="grid max-w-[720px] gap-4">
-          {failed && <Notice tone="over">{failed}</Notice>}
-          {said && <Notice>{said}</Notice>}
-          {!data && loading && <p className="py-10 text-muted-foreground">Loading…</p>}
-          {data && data.connections.length > 0 && (
-            <ul className="box divide-y" aria-label="Connections">
-              {data.connections.map((row) => (
-                <Connection key={row.id} row={row} onReconnect={() => show('connect', row)} onEdit={() => show('edit', row)} onRemove={() => show('remove', row)} />
-              ))}
-            </ul>
-          )}
-          {data && data.connections.length === 0 && sites.data && (
-            <div className="box px-4 py-5 text-muted-foreground">
-              {list.length > 0
-                ? 'No WordPress site is connected yet.'
-                : <>Add the website under <Link to="/settings/sites" className="text-foreground underline underline-offset-2">Sites</Link> first, then connect its WordPress here.</>}
-            </div>
-          )}
+    <section aria-labelledby={heading} className="mt-9">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[320px]">
+          <h2 id={heading} className="text-[15px] font-semibold">WordPress</h2>
+          <p className="mt-1 text-muted-foreground">Connect the WordPress sites this workspace publishes to.</p>
         </div>
+        {list.length > 0 && <button type="button" className={primary} onClick={() => show('connect')}><Plug className="size-4" />Connect a site</button>}
+      </div>
+      <div className="mt-4 grid gap-4">
+        {failed && <Notice tone="over">{failed}</Notice>}
+        {said && <Notice>{said}</Notice>}
+        {!data && loading && <p className="py-10 text-muted-foreground">Loading…</p>}
+        {data && data.connections.length > 0 && (
+          <ul className="box divide-y" aria-label="Connections">
+            {data.connections.map((row) => (
+              <Connection key={row.id} row={row} onReconnect={() => show('connect', row)} onEdit={() => show('edit', row)} onRemove={() => show('remove', row)} />
+            ))}
+          </ul>
+        )}
+        {data && data.connections.length === 0 && sites.data && (
+          <div className="box px-4 py-5 text-muted-foreground">
+            {list.length > 0
+              ? 'No WordPress site is connected yet.'
+              : <>Add the website under <Link to="/settings/sites" className="text-foreground underline underline-offset-2">Sites</Link> first, then connect its WordPress here.</>}
+          </div>
+        )}
       </div>
       {open?.what === 'connect' && <ConnectDialog sites={list} again={open.row} onClose={close} onDone={done(open.row ? 'Reconnected. Revoke the old password in WordPress if you haven\'t yet.' : 'Connected.')} />}
       {open?.what === 'edit' && open.row && <EditDialog row={open.row} onClose={close} onDone={done('Saved.')} />}
       {open?.what === 'remove' && open.row && <DisconnectDialog row={open.row} onClose={close} onDone={done('Disconnected. Revoke its password in WordPress as well.')} />}
-    </div>
+    </section>
   )
 }

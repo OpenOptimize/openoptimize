@@ -16,6 +16,7 @@ const VIEWS: [string, (page: Page) => Locator, string][] = [
   ['the AI search score', (p) => panel(p).locator('[data-opens="ai"]'), 'AI search score'],
   ['Readability', (p) => panel(p).locator('[data-opens="readability"]'), 'Readability'],
   ['Pages', (p) => panel(p).locator('[data-opens="pages"]'), 'Pages'],
+  ['Compare', (p) => panel(p).locator('[data-opens="compare"]'), 'Compare'],
   ['Outline', (p) => panel(p).locator('[data-opens="outline"]'), 'Outline'],
   ['a Do next row', (p) => panel(p).locator('[data-opens^="do:"]').first(), ''],
   ['a term', (p) => panel(p).locator('[data-opens="term:term-7"]'), 'Term'],

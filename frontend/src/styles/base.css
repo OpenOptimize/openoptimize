@@ -108,6 +108,11 @@
 .ev-table tr[data-zero='true'], .ev-table tr[data-zero='true'] a { color: var(--muted-foreground); }
 .ev-table th button { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .ev-table th button[aria-pressed='true'] { color: var(--foreground); font-weight: 500; }
+/* The Compare view's pages: a name over a row of figures in equal columns, ruled between pages and not between the two lines. */
+.compare-pages { table-layout: fixed; }
+.compare-pages .n { padding-left: 4px; }
+.compare-pages tbody th { padding: 7px 0 0; border-top: 1px solid var(--border); font-size: 13px; font-weight: 500; color: var(--foreground); }
+.compare-pages tbody td { padding: 2px 0 7px; border-top: 0; }
 /* A two or three letter label beside a name, such as NLP on a term Google also recognises. */
 .badge { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .badge[data-quiet] { background: transparent; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }

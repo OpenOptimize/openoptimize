@@ -102,6 +102,13 @@ class Command(BaseCommand):
             help="Threads that run only site icon lookups, so one shows soon after its brief opens",
         )
 
+        parser.add_argument(
+            "--score-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_SCORE_THREADS", "1")),
+            help="Threads that run only the scoring of a site's pages, so nothing else waits behind it",
+        )
+
     def handle(self, *args, **options) -> None:
         # Pages are fetched here, so older cache entries must be under their new keys first.
         call_command("normalise_page_cache")
@@ -114,6 +121,7 @@ class Command(BaseCommand):
             # never hold up a build.
             for name, kinds, threads in (
                 ("sites", jobs.LONG_KINDS, options["site_threads"]),
+                ("scores", jobs.SCORE_KINDS, options["score_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),
