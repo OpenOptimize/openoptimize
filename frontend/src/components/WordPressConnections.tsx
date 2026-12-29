@@ -6,7 +6,7 @@ import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { SiteIcon, SiteIcons } from '@/components/SiteIcon'
+import { SiteIcon } from '@/components/SiteIcon'
 import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import type { FoundWordPress, PublishConnection, PublishConnections, SeoPlugin, Site, Sites } from '@/lib/types'
@@ -86,12 +86,10 @@ function SitePicker({ sites, value, onChange }: { sites: Site[]; value: string; 
   return (
     <div className="grid gap-1.5">
       <span id={id} className="font-medium">Site</span>
-      <SiteIcons from="/site-icons">
-        <Select value={value} onValueChange={(v) => v && onChange(v)} items={sites.map((s) => ({ value: s.id, label: s.name }))}>
-          <SelectTrigger aria-labelledby={id} className="h-9! w-full min-w-0 text-[13.5px]"><SelectValue className="min-w-0">{(v: string) => row(sites.find((s) => s.id === v))}</SelectValue></SelectTrigger>
-          <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id} className="*:first:min-w-0 *:first:shrink">{row(s)}</SelectItem>)}</SelectContent>
-        </Select>
-      </SiteIcons>
+      <Select value={value} onValueChange={(v) => v && onChange(v)} items={sites.map((s) => ({ value: s.id, label: s.name }))}>
+        <SelectTrigger aria-labelledby={id} className="h-9! w-full min-w-0 text-[13.5px]"><SelectValue className="min-w-0">{(v: string) => row(sites.find((s) => s.id === v))}</SelectValue></SelectTrigger>
+        <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id} className="*:first:min-w-0 *:first:shrink">{row(s)}</SelectItem>)}</SelectContent>
+      </Select>
     </div>
   )
 }

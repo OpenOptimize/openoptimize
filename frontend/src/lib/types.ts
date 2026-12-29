@@ -507,8 +507,9 @@ export type OpportunityList = {
   total: number
   all: number
   dismissed: number
-  /** How many pages the site has at all. */
+  /** How many pages the site has at all, and how many of those have no title yet. */
   pages: number
+  unread: number
   page: number
   page_size: number
   /** The share of people who click on this site at position 3. */

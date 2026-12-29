@@ -43,7 +43,7 @@ export function readPages(site: Site): Promise<unknown> {
   return send(path)
 }
 
-/** While no page has a title: why, and a way to bring them in. Then how that is going. */
+/** While no page has a title: why, and a way to bring them in. And how reading or finding pages is going. */
 export function ReadTitles({ site, none, changed }: { site: Site; none: boolean; changed: () => void }) {
   const can = useCan()
   const [busy, setBusy] = useState(false)
@@ -52,14 +52,15 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
   const finding = site.find_status === 'queued' || site.find_status === 'finding'
   const latest = useRef(changed)
   latest.current = changed
-  const was = useRef(reading)
+  const working = reading || finding
+  const was = useRef(working)
   useEffect(() => {
-    if (was.current && !reading) latest.current()
-    was.current = reading
-    if (!reading) return
+    if (was.current && !working) latest.current()
+    was.current = working
+    if (!working) return
     const timer = window.setInterval(() => void loadSites(), 3000)
     return () => window.clearInterval(timer)
-  }, [reading])
+  }, [working])
   const start = async () => {
     setBusy(true)
     setProblem('')
@@ -71,6 +72,7 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
     await loadSites()
     setBusy(false)
   }
+  if (finding) return <Notice>Finding pages…</Notice>
   if (reading) {
     const done = site.index_read + site.index_failed + site.index_excluded
     return <Notice>Reading pages…{site.index_total > 0 && ` ${count(done)} of ${count(site.index_total)}`}</Notice>
@@ -82,7 +84,7 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
       {failed && <Notice tone="over">{failed}</Notice>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
         <span>Page titles aren’t loaded yet.{can('manage') && ` Reading the pages is usually free${site.read_cost_max > 0 ? `, and ${usd(site.read_cost_max)} at most` : ''}.`}</span>
-        {can('manage') && <button type="button" className="btn max-sm:h-10" disabled={busy || finding} onClick={() => void start()}>Read pages</button>}
+        {can('manage') && <button type="button" className="btn max-sm:h-10" disabled={busy} onClick={() => void start()}>Read pages</button>}
       </div>
     </>
   )

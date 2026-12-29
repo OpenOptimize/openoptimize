@@ -8,7 +8,6 @@ import { SiteMark } from '../SiteIcon'
 
 export const primary = 'flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 max-sm:h-10'
 
-/** The site's initial. Its own icon would have to be asked of the site, or of someone who would then know. */
 export function SiteHead({ site, title, count: shownCount, children }: { site: Site; title: string; count?: string; children?: ReactNode }) {
   useTitle(`${title}, ${site.name}`)
   return (
