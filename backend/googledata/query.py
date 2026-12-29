@@ -331,6 +331,7 @@ def _final(workspace, site_id, q: Question) -> dict:
         "days": {
             "held": len(cover.held),
             "missing": sorted(missing | unknown | gone),
+            "never_imported": sorted(unasked),
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
