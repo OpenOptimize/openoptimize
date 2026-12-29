@@ -118,7 +118,11 @@ def left_out(workspace, site_id, periods: list[Period]) -> dict:
     compare = periods[1] if len(periods) > 1 else None
     asked = query.Question(start=periods[0][0], end=periods[0][1], compare=compare, by=["page"], limit=0)
     said = query.ask(workspace, site_id, asked)
-    return {"partial": said["partial"] or bool(said["days"]["cut_short"]), "missing": said["days"]["missing"]}
+    days = said["days"]
+    return {
+        "partial": said["partial"] or bool(days["cut_short"]),
+        "missing": sorted({*days["missing"], *days["never_imported"]}),
+    }
 
 
 # --- the list -----------------------------------------------------------------------------
