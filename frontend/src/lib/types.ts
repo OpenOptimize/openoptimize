@@ -447,8 +447,12 @@ export type SiteSearch = {
   problem: string
   range: string
   compare: string
-  ranges: string[]
-  compares: string[]
+  /** The dates with a name that can be chosen, by it. */
+  spans: Record<string, DayRange>
+  /** The first and last day with figures, and the days between without any. */
+  first: string | null
+  last: string | null
+  empty: string[]
   period: DayRange | null
   before: DayRange | null
   missing: { days: number; first: string; last: string } | null

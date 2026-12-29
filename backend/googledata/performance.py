@@ -44,6 +44,12 @@ class Asked:
     periods: list[Period]
     country: str = ""
     device: str = ""
+    # They end on the newest final day, so the days after it can follow on.
+    to_the_last: bool = True
+
+    @property
+    def even(self) -> bool:
+        return sitepages.even(self.periods)
 
     def question(self, **more: Any) -> query.Question:
         filters = [
@@ -120,6 +126,12 @@ def first_day(workspace, site_id, source: Source, first: date) -> date:
     return first
 
 
+def empty_days(workspace, site_id, source: Source, first: date, last: date) -> list[date]:
+    """The days between those with nothing listed for the source."""
+    listed = figures.listed_days(workspace, of_site(workspace, site_id), source)
+    return sorted(sitepages.days_in([(first, last)]) - listed)
+
+
 def _oldest(workspace, site_id, source: Source) -> list[date]:
     days = figures.listed_days(workspace, of_site(workspace, site_id), source)
     return [min(days)] if days else []
@@ -167,7 +179,12 @@ def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
     """The days after the last final one, which Google hasn't finished with. Only when they can be
     drawn on the end of the line: one point a day, for everything, counted as the rest is."""
     first, last = asked.periods[0]
-    if asked.country or asked.device or (last - first).days + 1 > sitepages.POINTS_MAX:
+    if (
+        not asked.to_the_last
+        or asked.country
+        or asked.device
+        or (last - first).days + 1 > sitepages.POINTS_MAX
+    ):
         return []
     try:
         newest = query.Question(source=asked.source, by=["day"], newest=True)
@@ -203,14 +220,16 @@ def _given(workspace, site_id, question: query.Question) -> list[dict]:
 
 def _question(asked: Asked, listed: Listed, *, banded: bool = True, **more: Any) -> query.Question:
     by = LISTS[listed.by]
-    filters, limits = list(listed.filters), list(listed.limits)
+    filters = list(listed.filters)
+    # One by a change is kept for when there is a fair one again.
+    limits = [limit for limit in listed.limits if asked.even or not limit.metric.endswith("_change")]
     if listed.search and listed.by in ("queries", "pages"):
         filters += [query.Filter(by, "contains", [word]) for word in listed.search.split()]
     if banded and listed.band:
         low, high = BANDS[listed.band]
         limits.append(query.Limit("position", at_least=low, below=high))
     sort, down = listed.sort, listed.descending
-    if len(asked.periods) > 1 and listed.show:
+    if asked.even and listed.show:
         growing = listed.show == "growing"
         limits.append(
             query.Limit("clicks_change", at_least=1) if growing else query.Limit("clicks_change", at_most=-1)

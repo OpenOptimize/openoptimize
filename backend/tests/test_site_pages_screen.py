@@ -2,7 +2,7 @@
 
 import json
 import time as clock
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -52,7 +52,7 @@ def test_a_site_without_search_console_lists_its_pages_and_offers_to_connect(fix
     said = pages(client, site)
     assert paths(said) == ["/au/cars", "/au/flights", "/au/hotels"]
     assert (said["total"], said["all"], said["unread"]) == (3, 3, 3)
-    assert said["search"]["state"] == "connect" and said["search"]["ranges"] == []
+    assert said["search"]["state"] == "connect" and said["search"]["spans"] == {}
     assert {row["now"] for row in said["rows"]} == {row["queries"] for row in said["rows"]} == {None}
     assert said["cost"] > 0
     read(client, site)
@@ -81,7 +81,8 @@ def test_figures_are_beside_the_dates_before(fixture_site):  # noqa: F811
     assert (cars["now"]["impressions"], cars["queries"]) == (0, 0)
     search = said["search"]
     assert (search["period"]["end"], search["before"]["end"]) == (str(NEWEST), str(before))
-    assert (search["ranges"], search["compares"]) == (["28", "all"], ["previous"])
+    assert {"7", "28", "all"} <= set(search["spans"]) and "91" not in search["spans"]
+    assert (search["last"], search["empty"]) == (str(NEWEST), [])
     assert search["missing"] is None
 
 
@@ -196,20 +197,83 @@ def test_it_is_searched_sorted_and_exported(fixture_site):  # noqa: F811
 
 
 def test_only_dates_the_figures_can_answer_are_offered():
-    def offered(days: int, wanted: str = "28", compare: str = "previous"):
-        found = sitepages.dates(NEWEST - DAY * (days - 1), NEWEST, wanted, compare)
-        return found.range, found.compare, found.ranges, found.compares
+    last = date(2026, 11, 20)
 
-    assert offered(10) == ("28", "", ["28"], [])
-    assert offered(55) == ("28", "", ["28", "all"], [])
-    assert offered(56, "91") == ("28", "previous", ["28", "all"], ["previous"])
-    assert offered(182, "91", "last_year") == ("91", "previous", ["28", "91", "all"], ["previous"])
-    assert offered(28 + 364, "28", "last_year")[1:] == (
-        "last_year",
-        ["28", "91", "all"],
-        ["previous", "last_year"],
-    )
+    def offered(days: int, wanted: str = "28", compare: str = "previous"):
+        found = sitepages.dates(last - DAY * (days - 1), last, wanted, compare)
+        return found.range, found.compare, list(found.spans), len(found.periods)
+
+    assert offered(10) == ("28", "", ["7", "28"], 1)
+    assert offered(55) == ("28", "", ["7", "28", "this_month", "last_month", "all"], 1)
+    assert offered(56, "91") == ("28", "previous", ["7", "28", "this_month", "last_month", "all"], 2)
+    assert offered(182, "91", "last_year")[:2] == ("91", "previous")
+    assert offered(28 + 364, "28", "last_year")[1] == "last_year"
     assert offered(480, "all")[:2] == ("all", "")
+    # Every day held is one of those with a name, so it isn't there twice.
+    assert "all" not in offered(182)[2]
+    found = sitepages.dates(date(2025, 1, 1), last, "last_month", "previous")
+    assert found.periods == [
+        (date(2026, 10, 1), date(2026, 10, 31)),
+        (date(2026, 8, 31), date(2026, 9, 30)),
+    ]
+    assert found.spans["this_year"] == (date(2026, 1, 1), last)
+
+
+def test_any_two_days_can_be_asked_for_and_compared():
+    first, last = date(2026, 6, 1), date(2026, 11, 20)
+
+    def asked(wanted: str, compare: str = "none"):
+        found = sitepages.dates(first, last, wanted, compare)
+        return found.range, found.compare, found.periods
+
+    days = (date(2026, 7, 3), date(2026, 7, 9))
+    assert asked("2026-07-03_2026-07-09") == ("2026-07-03_2026-07-09", "none", [days])
+    assert asked("2026-07-03_2026-07-09", "previous")[2][1] == (date(2026, 6, 26), date(2026, 7, 2))
+    beside = (date(2026, 6, 1), date(2026, 6, 20))
+    # Kept to what is held.
+    assert asked("2026-07-03_2026-07-09", "2026-05-01_2026-06-20") == (
+        "2026-07-03_2026-07-09",
+        "2026-06-01_2026-06-20",
+        [days, beside],
+    )
+    assert asked("2026-11-10_2027-01-01")[2] == [(date(2026, 11, 10), last)]
+    # Not two days that can be used, so the usual ones.
+    for wrong in ("2025-01-01_2025-02-01", "2026-07-09_2026-07-03", "2026-02-30_2026-07-03"):
+        assert asked(wrong)[0] == "28"
+    # Without enough before it, nothing is compared.
+    assert asked("2026-06-02_2026-06-20", "previous")[1:] == ("", [(date(2026, 6, 2), date(2026, 6, 20))])
+
+
+def test_dates_of_uneven_length_are_drawn_side_by_side(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    fill(site, 40)
+    at = f"/api/sites/{site['id']}/pages/{by_path('/au/flights').id}"
+    span = f"{NEWEST - DAY * 9}_{NEWEST}"
+    shorter = f"{NEWEST - DAY * 30}_{NEWEST - DAY * 27}"
+    points = client.get(f"{at}?range={span}&compare={shorter}").json()["points"]
+    assert len(points) == 10
+    assert [p["before_start"] for p in points[:5]] == [
+        *(str(NEWEST - DAY * n) for n in (30, 29, 28, 27)),
+        None,
+    ]
+    assert [p["before"] is None for p in points] == [False] * 4 + [True] * 6
+    assert client.get(f"{at}?range=yesterday").status_code == 422
+    lost = [("clicks_change", "at_most", "-1")]
+    assert pages(client, site, range=span, filters=lost)["total"] == 0
+    assert pages(client, site, range=span, compare=shorter, filters=lost)["total"] == 3
+    # One day in the middle has nothing, and the calendar can say so.
+    SearchDay.objects.filter(day=NEWEST - DAY * 3).delete()
+    assert pages(client, site)["search"]["empty"] == [str(NEWEST - DAY * 3)]
+
+
+def test_a_compared_week_cut_short_is_not_drawn_as_a_fall(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    fill(site, 130)
+    span, shorter = f"{NEWEST - DAY * 104}_{NEWEST}", f"{NEWEST - DAY * 125}_{NEWEST - DAY * 110}"
+    at = f"/api/sites/{site['id']}/pages/{by_path('/au/flights').id}?range={span}&compare={shorter}"
+    weeks = client.get(at).json()["points"]
+    assert len(weeks) == 15
+    assert [w["before"]["clicks"] for w in weeks if w["before"]] == [7, 7]
 
 
 def test_a_long_time_is_drawn_by_the_week_with_the_newest_whole(fixture_site):  # noqa: F811

@@ -26,7 +26,8 @@ from .properties import BUSY, of_site
 
 Period = tuple[date, date]
 # The last is as long as Google itself keeps figures: 16 months.
-MONTH, QUARTER, LONGEST = 28, 91, 487
+MONTH = 28
+LENGTHS = (7, MONTH, 91, 182, 365, 487)
 # A line of more points than this can't be read, so it is drawn by the week.
 POINTS_MAX = 100
 SEARCHES_SHOWN = 100
@@ -48,32 +49,64 @@ TEXTS = ("title", "address", "keyword")
 class Dates:
     """The dates asked for, or the nearest the figures can answer, and what else they could."""
 
+    # One of `spans`, or two days as `given_days` reads them.
     range: str
+    # `previous`, `last_year`, `none`, two days, or empty with nothing to compare with.
     compare: str
     periods: list[Period]
-    ranges: list[str]
-    compares: list[str]
+    # The ones with a name that every day is held for.
+    spans: dict[str, Period]
+    # The first and last day there could be figures for.
+    first: date
+    last: date
+
+
+def given_days(said: str, first: date, last: date) -> Period | None:
+    """Two days written `2026-11-03_2026-11-30`, kept inside those held. None when that isn't what
+    it says, or none of it is held."""
+    try:
+        start, end = (date.fromisoformat(day) for day in said.split("_"))
+    except ValueError:
+        return None
+    start, end = max(start, first), min(end, last)
+    return (start, end) if start <= end else None
+
+
+def _spans(first: date, last: date) -> dict[str, Period]:
+    month = last.replace(day=1)
+    before = month - timedelta(days=1)
+    found = {
+        **{str(days): (last - timedelta(days=days - 1), last) for days in LENGTHS},
+        "this_month": (month, last),
+        "last_month": (before.replace(day=1), before),
+        "this_year": (last.replace(month=1, day=1), last),
+    }
+    # The usual one is always there, however little is held.
+    held = {name: span for name, span in found.items() if span[0] >= first or name == str(MONTH)}
+    if (last - first).days + 1 > MONTH and (first, last) not in held.values():
+        held["all"] = (first, last)
+    return held
 
 
 def dates(first: date, last: date, wanted: str, compare: str) -> Dates:
-    """Only choices with every day held are offered: a comparison with half its days would look
-    like a gain. `none` compares with nothing."""
-    held = (last - first).days + 1
-    ranges = [str(MONTH), *(str(days) for days in (QUARTER, LONGEST) if held >= days)]
-    if held > MONTH and str(held) not in ranges:
-        ranges.append("all")
-    chosen = wanted if wanted in ranges else ranges[0]
-    start = first if chosen == "all" else last - timedelta(days=int(chosen) - 1)
-    could = {
-        "previous": timedelta(days=(last - start).days + 1),
-        "last_year": query.YEAR,
-    }
+    """Only comparisons with every day held are made: one with half its days would look like a
+    gain. Two days given for it are the person's own choice, and are kept to those held."""
+    spans = _spans(first, last)
+    own = given_days(wanted, first, last)
+    chosen = wanted if wanted in spans else str(MONTH)
+    start, end = own or spans[chosen]
+    if own:
+        chosen = "_".join(day.isoformat() for day in own)
+    could = {"previous": timedelta(days=(end - start).days + 1), "last_year": query.YEAR}
     compares = [name for name, back in could.items() if start - back >= first]
     against = compare if compare in (*compares, "none") else next(iter(compares), "")
-    periods = [(start, last)]
-    if against in could:
-        periods.append((start - could[against], last - could[against]))
-    return Dates(chosen, against, periods, ranges, compares)
+    periods = [(start, end)]
+    if beside := given_days(compare, first, last):
+        against = "_".join(day.isoformat() for day in beside)
+        periods.append(beside)
+    elif against in could:
+        periods.append((start - could[against], end - could[against]))
+    return Dates(chosen, against, periods, spans, first, last)
 
 
 # --- what the figures leave out -----------------------------------------------------------
@@ -92,6 +125,8 @@ class Standing:
     problem: str = ""
     first: date | None = None
     last: date | None = None
+    # The days between those that Google listed nothing for, or that never came in.
+    empty: list[date] = field(default_factory=list)
 
 
 def standing(workspace, site_id) -> Standing:
@@ -110,6 +145,7 @@ def standing(workspace, site_id) -> Standing:
         problem=next((said[p.id] for p in properties if p.id in said), ""),
         first=min(days, default=None),
         last=max(days, default=None),
+        empty=sorted(days_in([(min(days), max(days))]) - days) if days else [],
     )
 
 
@@ -409,12 +445,20 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
         now, days = of(start, end)
         point = Point(start, end, now, part=now is not None and days < step)
         if before:
+            # Beside the day as far into its own dates. Those can be fewer, so some have none, and a
+            # week cut short by the end of them would look like a fall.
             back = first - before[0]
-            point.before_start, point.before_end = start - back, end - back
-            point.before = of(point.before_start, point.before_end)[0]
+            if end - back <= before[1]:
+                point.before_start, point.before_end = start - back, end - back
+                point.before = of(point.before_start, point.before_end)[0]
         found.append(point)
         end = start - timedelta(days=1)
     return found[::-1]
+
+
+def even(periods: list[Period]) -> bool:
+    """Compared with as many days, so that more clicks means the page or query gained."""
+    return len({end - start for start, end in periods}) == 1 < len(periods)
 
 
 def days_in(periods: list[Period]) -> set[date]:

@@ -13,7 +13,8 @@ one. A site opens on **Overview**.
 - **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimise** or **Continue** beside each.
   These always cover the last 28 days.
 - **Top queries**: the searches that brought the most clicks.
-- **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before.
+- **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
+  dates of the same length to compare.
 
 Select any title, row or **See all** to open the screen it came from, on the same dates.
 

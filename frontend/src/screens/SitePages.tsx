@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
-import { Blank, Change, Dates, Figure, Foot, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { Blank, Change, Figure, Foot, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
+import { evenly } from '@/lib/days'
+import { Dates } from '@/components/site/Dates'
 import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
@@ -94,7 +96,7 @@ function Pages({ site }: { site: Site }) {
   const tight = useNarrow(1560)
   const search = data?.search ?? null
   const figures = !!search?.period
-  const compared = !!search?.before
+  const even = evenly(search)
   const sort = (SORTS.find(([s]) => s === params.get('sort'))?.[0] ?? (figures ? 'clicks' : 'title')) as Sort
   const direction = params.get('direction') === 'asc' || params.get('direction') === 'desc' ? params.get('direction')! : first(sort)
   const open = data?.rows.find((r) => r.id === params.get('open'))
@@ -154,9 +156,9 @@ function Pages({ site }: { site: Site }) {
     </th>
   )
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    <Uneven value={!!search?.before && !even}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Pages" count={data && !none ? (data.total === data.all ? count(data.all) : `${count(data.total)} of ${count(data.all)}`) : undefined}>
-        {search && !none && <Dates search={search} change={change} />}
+        {search && !none && <Dates search={search} asked={params} change={change} />}
       </SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
@@ -183,7 +185,7 @@ function Pages({ site }: { site: Site }) {
                   <Search aria-hidden className="size-3.5 flex-none" />
                   <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                 </label>
-                <Filters list={filters} set={putFilters} figures={figures} compared={compared} />
+                <Filters list={filters} set={putFilters} figures={figures} compared={even} />
                 {!phone && (
                   <Popover>
                     <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
@@ -207,7 +209,7 @@ function Pages({ site }: { site: Site }) {
                 </span>
               </div>
             )}
-            <Chips list={filters} set={putFilters} />
+            <Chips list={filters} set={putFilters} compared={even} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
@@ -285,6 +287,6 @@ function Pages({ site }: { site: Site }) {
       {choosing && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
       {scoring && <ScoreDialog site={site} pages={scoring === 'rest' ? null : scoring} pick={alone && (() => setChoosing(alone))} close={() => setScoring(null)} started={() => { setTicked(new Set()); void reload() }} />}
       {optimising && data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
-    </div>
+    </div></Uneven>
   )
 }

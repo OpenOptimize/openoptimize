@@ -10,7 +10,7 @@ import io
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import transaction
@@ -39,8 +39,9 @@ PAGE_SIZE = 50
 # Read best from the lowest: A to Z, and the highest position.
 FIRST_UP = ("title", "address", "keyword", "keyword_position", "position")
 PAGE_GONE = "That page is no longer in the site."
-Range = Literal["28", "91", "487", "all"]
-Compare = Literal["previous", "last_year", "none"]
+DAYS = r"\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}"
+Range = Annotated[str, Field(pattern=rf"^(7|28|91|182|365|487|this_month|last_month|this_year|all|{DAYS})$")]
+Compare = Annotated[str, Field(pattern=rf"^(previous|last_year|none|{DAYS})$")]
 Sort = Literal[
     "title",
     "address",
@@ -148,8 +149,12 @@ class SearchOut(Schema):
     problem: str
     range: str
     compare: str
-    ranges: list[str]
-    compares: list[str]
+    # The dates with a name that can be chosen, the first and last day with figures, and the days
+    # between without any.
+    spans: dict[str, PeriodOut]
+    first: date | None
+    last: date | None
+    empty: list[date]
     period: PeriodOut | None
     before: PeriodOut | None
     missing: MissingOut | None
@@ -240,6 +245,9 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
     everything = sitepages.everything(
         asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
     )
+    # One by a change is kept for when there is a fair one again.
+    if not sitepages.even(asked.periods or []):
+        filters = [f for f in filters if not f.on.endswith("_change")]
     try:
         rows = sitepages.narrowed(everything, given.q, [sitepages.Filter(**f.dict()) for f in filters])
     except sitepages.Refused as e:
@@ -309,8 +317,10 @@ def _search(asked: Asked, site_id: UUID) -> dict | None:
         "problem": stand.problem,
         "range": chosen.range if chosen else "",
         "compare": chosen.compare if chosen else "",
-        "ranges": chosen.ranges if chosen else [],
-        "compares": chosen.compares if chosen else [],
+        "spans": {name: {"start": s, "end": e} for name, (s, e) in chosen.spans.items()} if chosen else {},
+        "first": chosen.first if chosen else None,
+        "last": chosen.last if chosen else None,
+        "empty": [day for day in stand.empty if day > chosen.first] if chosen else [],
         "period": spans[0] if spans else None,
         "before": spans[1] if len(spans) > 1 else None,
         "missing": {"days": len(missing), "first": missing[0], "last": missing[-1]} if missing else None,

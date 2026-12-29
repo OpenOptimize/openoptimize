@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
-import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
+import { evenly } from '@/lib/days'
+import { Dates } from '@/components/site/Dates'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
@@ -74,7 +76,7 @@ function Console({ site }: { site: Site }) {
   const measures: Measure[] = data?.position === false ? ['clicks', 'impressions', 'ctr'] : ['clicks', 'impressions', 'ctr', 'position']
   const named = lists.includes('queries')
   const words = by === 'queries' || by === 'pages'
-  const compared = !!data?.search.before
+  const even = evenly(data?.search)
   const table = new URLSearchParams(top)
   table.set('type', type)
   const shared = table.toString()
@@ -97,7 +99,7 @@ function Console({ site }: { site: Site }) {
   const open = found?.rows.find((r) => r.name === get('open') && words)
   const beside = !!open && !over
   const columns = measures.filter((m) => !beside || m !== 'ctr')
-  const sort = (get('sort') || (by === 'dates' ? 'name' : get('show') && compared ? '' : 'clicks')) as Sort | ''
+  const sort = (get('sort') || (by === 'dates' ? 'name' : get('show') && even ? '' : 'clicks')) as Sort | ''
   const first = (s: Sort) => (s === 'position' || (s === 'name' && by !== 'dates') ? 'asc' : 'desc')
   const direction = get('direction') || (sort ? first(sort) : '')
   const opener = useRef<HTMLElement | null>(null)
@@ -149,7 +151,7 @@ function Console({ site }: { site: Site }) {
     </th>
   )
 
-  const narrowed = !!q || !!get('band') || !!get('show') || filters.some(ready)
+  const narrowed = !!q || !!get('band') || (even && !!get('show')) || filters.some((f) => ready(f) && (even || f.on !== 'clicks_change'))
   const cut = !!get('country') || !!get('device')
   const hidden = chart && found && fresh && rows.fresh && !narrowed && by === 'queries' && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
   const note = found?.absent || !chart ? '' : hidden > 0 ? `Google hides the queries behind ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
@@ -158,8 +160,8 @@ function Console({ site }: { site: Site }) {
   const what = `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+    <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
+      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -192,15 +194,15 @@ function Console({ site }: { site: Site }) {
                         <Search aria-hidden className="size-3.5 flex-none" />
                         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={by === 'pages' ? 'Search URLs' : 'Search queries'} aria-label={by === 'pages' ? 'Search URLs' : 'Search queries'} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                       </label>
-                      {compared && <Pick label="Show" value={get('show')} set={(v) => change({ show: v, sort: '', direction: '' })} options={[['', `All ${by}`], ['growing', 'Growing'], ['declining', 'Declining']]} />}
+                      {even && <Pick label="Show" value={get('show')} set={(v) => change({ show: v, sort: '', direction: '' })} options={[['', `All ${by}`], ['growing', 'Growing'], ['declining', 'Declining']]} />}
                       {by === 'queries' && found?.bands && <Pick label="Position" value={get('band')} set={(v) => change({ band: v })} options={[['', 'Any position'], ...BANDS.map(([b, label]): [string, string] => [b, `${label} (${count(found.bands![b])})`])]} />}
-                      <Filters list={filters} set={putFilters} figures compared={compared} offer={[by === 'pages' ? 'address' : 'query', ...FIGURES.filter((f) => f !== 'position' || data.position)]} />
+                      <Filters list={filters} set={putFilters} figures compared={even} offer={[by === 'pages' ? 'address' : 'query', ...FIGURES.filter((f) => f !== 'position' || data.position)]} />
                     </>
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
-                {words && <Chips list={filters} set={putFilters} />}
+                {words && <Chips list={filters} set={putFilters} compared={even} />}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
@@ -256,6 +258,6 @@ function Console({ site }: { site: Site }) {
       )}
       {choosing && data && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={data.search} close={() => setChoosing(null)} saved={() => void rows.reload()} />}
       {optimising && rows.data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={rows.data.cost} paid={rows.data.cost_paid} close={() => setOptimising(null)} />}
-    </div>
+    </div></Uneven>
   )
 }

@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Choose any dates.** The dates on **Overview**, **Pages** and **Search Console** open a calendar that shows which days
+  have figures. Pick from ten ranges or any two days, and compare with the period before, last year or
+  dates of your own. See decision 0118.
 - **Page titles and single scores in the page lists.** When a site's pages haven't been read, **Pages** and
   **Opportunities** offer to read them there, so their titles show. **Titles** switches between titles and addresses. A dial in
   the **Content score** column scores that page alone, with the cost shown first. Your own sites have their icons in the menu

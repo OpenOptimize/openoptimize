@@ -1,5 +1,6 @@
 import type { SiteSummary } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
+import { chooseDates } from './dates.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 import { fill as fillOpportunities } from './opportunities-data.ts'
 import { fill as fillFigures, numbers, SCREEN } from './search-console-data.ts'
@@ -33,7 +34,7 @@ for (const width of [390, 768, 1100, 1440]) {
 test('each list asks the screen it leads to, with the same dates', async ({ page, api }) => {
   await page.goto('/sites/s1/overview')
   await expect(panel(page, 'Gaining clicks')).toBeVisible()
-  await page.getByLabel('Compare with').selectOption('last_year')
+  await chooseDates(page, { compare: 'last_year' })
   await expect.poll(() => api.tablesAsked.filter((t) => t.compare === 'last_year').map((t) => `${t.by} ${t.show ?? ''}`.trim()).sort()).toEqual(['pages declining', 'pages growing', 'queries'])
   await expect(page.getByRole('link', { name: 'See all: Losing clicks' })).toHaveAttribute('href', '/sites/s1/search-console?compare=last_year&by=pages&show=declining')
   await expect(page.getByRole('link', { name: 'See all: Pages to work on' })).toHaveAttribute('href', '/sites/s1/opportunities')

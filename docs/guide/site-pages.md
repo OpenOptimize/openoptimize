@@ -60,9 +60,14 @@ A score doesn't change when you edit the page on your site. Score it again after
 
 ## Choose the dates
 
-Pick the last 28 days, 3 months, 16 months or all dates, compared with the period before,
-the same time last year or nothing. You're only offered what your stored figures can answer, so
-**vs last year** appears once there is a year to compare with.
+Select the dates at the top right, then a range such as **Last 28 days** or **Last month**, or
+any two days on the calendar. Days you have no figures for are crossed out, and days before or after
+your figures are greyed out.
+
+**Compare with** takes the period before, last year, or dates of your own. **Previous period** and **Last year** are
+offered once every day of them is stored. Your own dates can be a different length: the chart sets the first
+day beside the first day, as far as both go, and the totals are for all of each. Clicks and impressions then say what
+they were instead of showing a gain or loss, and filters by change in clicks do nothing.
 
 If any days are missing, a note above the list says which.
 

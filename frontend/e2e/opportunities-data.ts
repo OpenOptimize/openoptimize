@@ -24,7 +24,7 @@ export const LIST: OpportunityList = {
   ],
   total: 3, all: 3, dismissed: 1, pages: 120, unread: 0, page: 1, page_size: 50, rate: 0.1, cost: 0.03, cost_paid: 0.005, scoring: null,
   search: {
-    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', ranges: ['28'], compares: ['previous'],
+    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', spans: { 7: { start: '2026-11-24', end: '2026-11-30' }, 28: { start: '2026-11-03', end: '2026-11-30' }, 91: { start: '2026-09-01', end: '2026-11-30' }, last_month: { start: '2026-10-01', end: '2026-10-31' }, 487: { start: '2025-08-01', end: '2026-11-30' }, all: { start: '2025-06-01', end: '2026-11-30' } }, first: '2025-06-01', last: '2026-11-30', empty: ['2026-11-12'],
     period: { start: '2026-11-03', end: '2026-11-30' }, before: { start: '2026-10-06', end: '2026-11-02' }, missing: null, partial: false,
   },
 }

@@ -1,9 +1,9 @@
 // The parts every site screen shares: its heading, dates, how a figure moved, and paging.
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTitle } from '@/lib/page'
-import { count, daysName, moved, shown, valueOf, type Measure } from '@/lib/sites'
-import type { Numbers, Site, SiteSearch } from '@/lib/types'
+import { count, moved, shown, valueOf, type Measure } from '@/lib/sites'
+import type { Numbers, Site } from '@/lib/types'
 import { SiteMark } from '../SiteIcon'
 
 export const primary = 'flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 max-sm:h-10'
@@ -41,23 +41,15 @@ export function SortBy(props: Omit<Parameters<typeof Pick>[0], 'label' | 'classN
   return <span className="flex items-center gap-2 text-muted-foreground"><span aria-hidden>Sort</span><Pick label="Sort by" {...props} /></span>
 }
 
-const RANGES: Record<string, string> = { 28: 'Last 28 days', 91: 'Last 3 months', 487: 'Last 16 months', all: 'All dates' }
-/** Only what the figures can answer is offered, so nothing has to explain why a comparison is missing. */
-export function Dates({ search, change }: { search: SiteSearch; change: (next: { range?: string; compare?: string }) => void }) {
-  if (!search.period) return null
-  const compares: Record<string, string> = { previous: ({ 28: 'vs previous 28 days', 91: 'vs previous 3 months', 487: 'vs previous 16 months' } as Record<string, string>)[search.range] ?? 'vs the dates before', last_year: 'vs last year', none: 'No comparison' }
-  return (
-    <div className="flex gap-2 max-sm:w-full" title={daysName(search.period.start, search.period.end)}>
-      <Pick label="Dates" value={search.range} set={(range) => change({ range })} options={search.ranges.map((r) => [r, RANGES[r]!])} className="max-sm:flex-1" />
-      {search.compares.length > 0 && <Pick label="Compare with" value={search.compare} set={(compare) => change({ compare })} options={[...search.compares, 'none'].map((c) => [c, compares[c]!])} className="max-sm:flex-[1.4]" />}
-    </div>
-  )
-}
+/** Compared with more or fewer days, so more clicks don't mean a gain. */
+export const Uneven = createContext(false)
 
 /** An arrow up always means better, so a position going from 12 to 9 points up. */
 export function Change({ now, before, of }: { now: Numbers; before: Numbers; of: Measure }) {
   const change = moved(now, before, of)
+  const uneven = useContext(Uneven)
   if (!change) return null
+  if (uneven && (of === 'clicks' || of === 'impressions')) return <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {change.was}</span>
   return (
     <span title={`Was ${change.was}`} className={`whitespace-nowrap text-[12.5px] font-medium tabular-nums ${change.better ? 'text-good' : 'text-over'}`}>
       <span aria-hidden>{change.better ? '↑' : '↓'}</span>

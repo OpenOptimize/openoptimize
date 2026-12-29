@@ -1,4 +1,5 @@
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { chooseDates } from './dates.ts'
 import { own, table, SCREEN, fill } from './search-console-data.ts'
 
 // The Search Console screen (decision 0113). Every figure is made up.
@@ -55,8 +56,7 @@ test('the search type changes everything, in Google’s words', async ({ page, a
 
 test('dates, country and device are asked of the chart and the table', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
-  await page.getByLabel('Dates', { exact: true }).selectOption('Last 16 months')
-  await page.getByLabel('Compare with').selectOption('No comparison')
+  await chooseDates(page, { range: 'Last 16 months', compare: 'none' })
   await page.getByLabel('Country').selectOption('New Zealand')
   await page.getByLabel('Device').selectOption('Mobile')
   const wanted = { range: '487', compare: 'none', country: 'nzl', device: 'mobile' }
@@ -70,8 +70,7 @@ test('filters changed faster than the screen can draw all stick', async ({ page,
   await expect(page.getByLabel('Country')).toBeVisible()
   const slow = await page.context().newCDPSession(page)
   await slow.send('Emulation.setCPUThrottlingRate', { rate: 20 })
-  await page.getByLabel('Dates', { exact: true }).selectOption('Last 16 months')
-  await page.getByLabel('Compare with').selectOption('No comparison')
+  await chooseDates(page, { range: 'Last 16 months', compare: 'none' })
   await page.getByLabel('Country').selectOption('New Zealand')
   await page.getByLabel('Device').selectOption('Mobile')
   // Whether they stick is settled by now. How long so slow a browser takes to ask for them is not the point.
