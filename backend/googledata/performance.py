@@ -49,8 +49,7 @@ class Asked:
 
     @property
     def even(self) -> bool:
-        """Compared with as many days, so that more clicks means the page or query gained."""
-        return len({end - start for start, end in self.periods}) == 1 < len(self.periods)
+        return sitepages.even(self.periods)
 
     def question(self, **more: Any) -> query.Question:
         filters = [
@@ -221,7 +220,9 @@ def _given(workspace, site_id, question: query.Question) -> list[dict]:
 
 def _question(asked: Asked, listed: Listed, *, banded: bool = True, **more: Any) -> query.Question:
     by = LISTS[listed.by]
-    filters, limits = list(listed.filters), list(listed.limits)
+    filters = list(listed.filters)
+    # One by a change is kept for when there is a fair one again.
+    limits = [limit for limit in listed.limits if asked.even or not limit.metric.endswith("_change")]
     if listed.search and listed.by in ("queries", "pages"):
         filters += [query.Filter(by, "contains", [word]) for word in listed.search.split()]
     if banded and listed.band:

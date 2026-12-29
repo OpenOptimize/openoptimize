@@ -67,7 +67,7 @@ your figures are greyed out.
 **Compare with** takes the period before, last year, or dates of your own. **Previous period** and **Last year** are
 offered once every day of them is stored. Your own dates can be a different length: the chart sets the first
 day beside the first day, as far as both go, and the totals are for all of each. Clicks and impressions then say what
-they were instead of showing a gain or loss.
+they were instead of showing a gain or loss, and filters by change in clicks do nothing.
 
 If any days are missing, a note above the list says which.
 

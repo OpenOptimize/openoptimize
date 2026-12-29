@@ -258,6 +258,9 @@ def test_dates_of_uneven_length_are_drawn_side_by_side(fixture_site):  # noqa: F
     ]
     assert [p["before"] is None for p in points] == [False] * 4 + [True] * 6
     assert client.get(f"{at}?range=yesterday").status_code == 422
+    lost = [("clicks_change", "at_most", "-1")]
+    assert pages(client, site, range=span, filters=lost)["total"] == 0
+    assert pages(client, site, range=span, compare=shorter, filters=lost)["total"] == 3
     # One day in the middle has nothing, and the calendar can say so.
     SearchDay.objects.filter(day=NEWEST - DAY * 3).delete()
     assert pages(client, site)["search"]["empty"] == [str(NEWEST - DAY * 3)]

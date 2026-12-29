@@ -245,6 +245,9 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
     everything = sitepages.everything(
         asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
     )
+    # One by a change is kept for when there is a fair one again.
+    if not sitepages.even(asked.periods or []):
+        filters = [f for f in filters if not f.on.endswith("_change")]
     try:
         rows = sitepages.narrowed(everything, given.q, [sitepages.Filter(**f.dict()) for f in filters])
     except sitepages.Refused as e:

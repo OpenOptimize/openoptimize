@@ -456,6 +456,11 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
     return found[::-1]
 
 
+def even(periods: list[Period]) -> bool:
+    """Compared with as many days, so that more clicks means the page or query gained."""
+    return len({end - start for start, end in periods}) == 1 < len(periods)
+
+
 def days_in(periods: list[Period]) -> set[date]:
     """Every day of them."""
     return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}

@@ -151,7 +151,7 @@ function Console({ site }: { site: Site }) {
     </th>
   )
 
-  const narrowed = !!q || !!get('band') || !!get('show') || filters.some(ready)
+  const narrowed = !!q || !!get('band') || (even && !!get('show')) || filters.some((f) => ready(f) && (even || f.on !== 'clicks_change'))
   const cut = !!get('country') || !!get('device')
   const hidden = chart && found && fresh && rows.fresh && !narrowed && by === 'queries' && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
   const note = found?.absent || !chart ? '' : hidden > 0 ? `Google hides the queries behind ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
@@ -161,7 +161,7 @@ function Console({ site }: { site: Site }) {
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -202,7 +202,7 @@ function Console({ site }: { site: Site }) {
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
-                {words && <Chips list={filters} set={putFilters} />}
+                {words && <Chips list={filters} set={putFilters} compared={even} />}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>

@@ -187,7 +187,7 @@ have had their turn.
 
 The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or **Dates**:
 
-- **Growing** and **Declining** sort by clicks gained or lost.
+- **Growing** and **Declining** sort by clicks gained or lost. They need dates of the same length to compare.
 - **Any position** narrows queries to the top 3, 4 to 10, 11 to 20 or lower, with how many there are of each.
 - Select a query to see its own chart and the pages Google showed for it. Select a page for the same details as on
   [Pages](site-pages.md#look-closer-at-one-page), or a country or device to see only that.

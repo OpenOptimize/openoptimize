@@ -158,7 +158,7 @@ function Pages({ site }: { site: Site }) {
   return (
     <Uneven value={!!search?.before && !even}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Pages" count={data && !none ? (data.total === data.all ? count(data.all) : `${count(data.total)} of ${count(data.all)}`) : undefined}>
-        {search && !none && <Dates search={search} change={change} />}
+        {search && !none && <Dates search={search} asked={params} change={change} />}
       </SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
@@ -209,7 +209,7 @@ function Pages({ site }: { site: Site }) {
                 </span>
               </div>
             )}
-            <Chips list={filters} set={putFilters} />
+            <Chips list={filters} set={putFilters} compared={even} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>

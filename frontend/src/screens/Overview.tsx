@@ -80,7 +80,7 @@ function Figures({ site }: { site: Site }) {
     </Panel>
   )
   return (
-    <Uneven value={!!data?.search.before && !even}><Frame site={site} side={chart && <Dates search={data.search} change={change} />}>
+    <Uneven value={!!data?.search.before && !even}><Frame site={site} side={chart && <Dates search={data.search} asked={params} change={change} />}>
       <div className={`space-y-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message}</Notice>}
         <SearchStatus search={data.search} />

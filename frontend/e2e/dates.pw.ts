@@ -108,13 +108,17 @@ test('a site with only a few days of figures can still compare and apply', async
 })
 
 test('what is applied is what was shown, whatever the address asked for before', async ({ page, api }) => {
-  // The server had nothing to compare with last year, so it fell back.
-  await page.goto('/sites/s1/search-console?range=365&compare=last_year')
+  // Too few days are held to compare with last year, so it falls back, here as on the server.
+  api.performance!.search.first = '2026-06-01'
+  await page.goto('/sites/s1/search-console?compare=last_year')
   await page.getByRole('button', { name: /^Dates: / }).click()
   await expect(box(page).getByLabel('Compare with')).toHaveValue('previous')
   await box(page).getByRole('button', { name: 'Last 7 days' }).click()
   await box(page).getByRole('button', { name: 'Apply' }).click()
-  await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '7' })
+  await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '7', compare: 'last_year' })
+  // Opened again before new figures are in, it starts from what was asked for.
+  await page.getByRole('button', { name: /^Dates: / }).click()
+  await expect(box(page).getByRole('button', { name: 'Last 7 days' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('dates of another length don’t say what gained or lost clicks', async ({ page, api }) => {
@@ -122,9 +126,10 @@ test('dates of another length don’t say what gained or lost clicks', async ({ 
   await page.goto('/sites/s1/search-console')
   await expect(page.getByLabel('Show', { exact: true })).toBeVisible()
   Object.assign(api.performance!.search, { compare: '2026-10-06_2026-10-12', before: { start: '2026-10-06', end: '2026-10-12' } })
-  await page.reload()
+  await page.goto(`/sites/s1/search-console?filters=${encodeURIComponent(JSON.stringify([{ on: 'clicks_change', operator: 'at_most', value: '-1' }]))}`)
   await expect(page.getByText('was 80', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Show', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/^Change in clicks/)).toHaveCount(0)
   await page.goto('/sites/s1/overview')
   await expect(page.getByText('was 80', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'See all: Losing clicks' })).toHaveCount(0)

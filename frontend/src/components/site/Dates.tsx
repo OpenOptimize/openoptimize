@@ -19,7 +19,8 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** Both are there and the right way round. A year half typed isn't there yet. */
 const whole = (p: Picked): p is DayRange => [p.start, p.end].every((d) => d.length === 10 && d > '2000') && p.start <= p.end
 
-export function Dates({ search, change }: { search: SiteSearch; change: (next: Next) => void }) {
+/** `asked` is the address, which is ahead of the figures while they load. */
+export function Dates({ search, asked, change }: { search: SiteSearch; asked: URLSearchParams; change: (next: Next) => void }) {
   const [open, setOpen] = useState(false)
   if (!search.period || !search.first || !search.last) return null
   const named = RANGES[search.range]
@@ -34,22 +35,31 @@ export function Dates({ search, change }: { search: SiteSearch; change: (next: N
         <ChevronDown aria-hidden className="ml-auto size-3.5 flex-none text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Dates" className="w-auto gap-0 p-0 text-[13.5px]">
-        <Chooser search={search} first={search.first} last={search.last} period={search.period} close={() => setOpen(false)} change={change} />
+        <Chooser search={search} asked={asked} first={search.first} last={search.last} period={search.period} close={() => setOpen(false)} change={change} />
       </PopoverContent>
     </Popover>
   )
 }
 
-function Chooser({ search, first, last, period, change, close }: { search: SiteSearch; first: string; last: string; period: DayRange; change: (next: Next) => void; close: () => void }) {
+function Chooser({ search, asked, first, last, period, change, close }: { search: SiteSearch; asked: URLSearchParams; first: string; last: string; period: DayRange; change: (next: Next) => void; close: () => void }) {
   const phone = useNarrow(760)
-  const [name, setName] = useState(RANGES[search.range] ? search.range : '')
-  const [days, setDays] = useState<Picked>(period)
-  const [compare, setCompare] = useState(daysFrom(search.compare) ? 'custom' : search.compare || 'previous')
-  const [other, setOther] = useState<Picked>(search.before ?? { start: '', end: '' })
+  const within = (p: Picked) => whole(p) && p.start >= first && p.end <= last
+  // From the address where it can be answered, and from what came of it where it can't.
+  const [start] = useState(() => {
+    const range = asked.get('range') || '28', against = asked.get('compare') || 'previous'
+    const own = daysFrom(range), other = daysFrom(against)
+    const now = own && within(own) ? { name: '', days: own } : search.spans[range] ? { name: range, days: search.spans[range] } : { name: RANGES[search.range] ? search.range : '', days: period }
+    const custom = other && within(other) ? other : daysFrom(search.compare)
+    return { ...now, compare: !other ? against : custom ? 'custom' : search.compare || 'previous', other: custom ?? search.before }
+  })
+  const [name, setName] = useState(start.name)
+  const [days, setDays] = useState<Picked>(start.days)
+  const [compare, setCompare] = useState(start.compare)
+  const [other, setOther] = useState<Picked>(start.other ?? { start: '', end: '' })
   // Which two days the calendar is picking.
   const [picking, setPicking] = useState<'days' | 'other'>('days')
   const newest = (day: string) => monthOf(day, phone ? 0 : -1)
-  const [month, setMonth] = useState(newest(period.end))
+  const [month, setMonth] = useState(newest(start.days.end))
 
   const could = (c: string) => whole(days) && beside(days, c, first) !== null
   // What the server falls back to when every day of the one chosen isn't held.
@@ -77,7 +87,6 @@ function Chooser({ search, first, last, period, change, close }: { search: SiteS
     if (!now.start || now.end) put({ start: day, end: '' })
     else put(day < now.start ? { start: day, end: now.start } : { start: now.start, end: day })
   }
-  const within = (p: Picked) => whole(p) && p.start >= first && p.end <= last
   // One with a name is always offered whole, even when the first of its days came before any figures.
   const ready = (name !== '' || within(days)) && (against !== 'custom' || within(other))
   const apply = () => {
