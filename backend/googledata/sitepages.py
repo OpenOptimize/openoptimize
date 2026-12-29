@@ -118,7 +118,11 @@ def left_out(workspace, site_id, periods: list[Period]) -> dict:
     compare = periods[1] if len(periods) > 1 else None
     asked = query.Question(start=periods[0][0], end=periods[0][1], compare=compare, by=["page"], limit=0)
     said = query.ask(workspace, site_id, asked)
-    return {"partial": said["partial"] or bool(said["days"]["cut_short"]), "missing": said["days"]["missing"]}
+    days = said["days"]
+    return {
+        "partial": said["partial"] or bool(days["cut_short"]),
+        "missing": sorted({*days["missing"], *days["never_imported"]}),
+    }
 
 
 # --- the list -----------------------------------------------------------------------------
@@ -418,9 +422,14 @@ def one(workspace, site_id, page_id, periods: list[Period], source: Source = Sou
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
     keys = list(urls.values_list("key", flat=True))
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
-    whole = figures.coverage(workspace, of_site(workspace, site_id), source, Kind.PAGE_TOTAL, periods)
-    # Outside web search a day Google doesn't list is one with nothing on it, not a gap.
-    held = whole.held if source == Source.WEB else days_in(periods) - whole.missing
+    properties = of_site(workspace, site_id)
+    whole = figures.coverage(workspace, properties, source, Kind.PAGE_TOTAL, periods)
+    held = whole.held
+    if source != Source.WEB:
+        # A day Google doesn't list had nothing on it, unless nobody asked about it.
+        days = figures.days_of(workspace, properties, source)
+        unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
+        held = days_in(periods) - whole.missing - unasked
     rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
     if source in UNNAMED:
         return {"points": points(rows, periods, held), "searches": []}

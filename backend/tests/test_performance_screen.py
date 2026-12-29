@@ -1,16 +1,17 @@
 """The Search Console screen: docs/decisions/0113. Every address, query and number here is made up,
 and Google is the stand-in of `test_search_console`."""
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from django.db.models import Max
 from django.utils import timezone
 
 from accounts.models import Workspace
-from googledata import performance, sitepages
+from googledata import figures, performance, sitepages
 from googledata.models import Property, SearchDay, SearchPart, Source
 from googledata.performance import Asked, Listed
+from googledata.properties import of_site
 from sites.addresses import page_key
 from sites.models import Page, PageUrl, SitePage
 
@@ -18,6 +19,7 @@ from .test_google_connection import connect
 from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D2,
     WWW,
+    error,
     fake,
     fetch,
     site_for,
@@ -67,6 +69,13 @@ def get(client, site: str, tail: str = "", status: int = 200, **asked) -> dict:
 
 def names(said: dict) -> list[str]:
     return [row["name"] for row in said["rows"]]
+
+
+def asked_never(site: str, source: str) -> set[date]:
+    workspace = Workspace.objects.get()
+    properties = of_site(workspace, site)
+    days = figures.days_of(workspace, properties, Source(source))
+    return figures.never_asked(workspace, site, properties, Source(source), days, [(FIRST, D2)])
 
 
 def own_page(site: str, address: str) -> Page:
@@ -222,6 +231,53 @@ def test_a_day_that_never_came_in_is_a_gap_and_said(owner, site):
     [gap] = [p for p in said["chart"]["points"] if p["now"] is None]
     assert gap["start"] == str(gone)
     assert str(gone) not in names(get(owner, site, "/table", by="dates", country="aus"))
+
+
+def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, DAYS)
+    fake.more[(WWW, "image", False)] = {day: [(GUIDE, "gutters", "aus", 1, 7, 9.0)] for day in DAYS}
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, 3)
+    # The two older days came in back then, and the import after them went back a month only.
+    Property.objects.update(unbroken_since=None)
+    then = datetime.combine(BEFORE + DAY * 3, time(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=then)
+    unknown = set(asked_never(site, "image"))
+    assert BEFORE + DAY in unknown and D2 - DAY not in unknown
+    page = own_page(site, GUIDE)
+    for source in ("web", "image"):
+        said = get(owner, site, type=source, range="all", compare="none")
+        drawn = {p["start"]: p["now"] for p in said["chart"]["points"]}
+        gaps = {day for day, now in drawn.items() if now is None}
+        assert gaps == {str(day) for day in unknown if str(day) in drawn}, source
+        assert gaps and said["search"]["missing"]["first"] == min(gaps), source
+        assert gaps.isdisjoint(names(get(owner, site, "/table", by="dates", type=source, range="all")))
+    one = owner.get(f"/api/sites/{site}/pages/{page.id}", {"type": "image", "range": "all"}).json()
+    assert {p["start"] for p in one["points"] if p["now"] is None} == gaps
+
+
+def test_a_split_google_refuses_is_not_there(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, DAYS)
+    fake.more[(WWW, "image", False)] = {D2: [(GUIDE, "gutters", "aus", 1, 7, 9.0)]}
+    fake.on_query = lambda b: (
+        error("invalidParameter", 400)
+        if b["type"] == "image" and {"country", "query"} & set(b["dimensions"])
+        else None
+    )
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, 3)
+    whole = get(owner, site, type="image")
+    assert (whole["chart"]["absent"], whole["chart"]["now"]["clicks"], whole["countries"]) == (False, 1, [])
+    cut = get(owner, site, type="image", country="aus")
+    assert cut["chart"]["absent"] and cut["search"]["missing"] is None
+    for by in performance.lists(Source.IMAGE):
+        said = get(owner, site, "/table", type="image", country="aus", by=by)
+        assert (said["absent"], said["rows"]) == (True, []), by
+    assert get(owner, site, "/table", type="image", by="queries")["absent"]
 
 
 def test_a_split_that_is_not_in_yet_says_so(owner, site):

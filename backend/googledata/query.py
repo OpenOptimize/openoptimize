@@ -88,6 +88,10 @@ class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
 
 
+class NotGiven(Refused):
+    """There is such a split, and Google wouldn't give it when asked."""
+
+
 @dataclass(frozen=True)
 class Filter:
     dimension: str
@@ -333,6 +337,7 @@ def _final(workspace, site_id, q: Question) -> dict:
         "days": {
             "held": len(cover.held),
             "missing": sorted(missing | unknown | gone),
+            "never_imported": sorted(unasked),
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
@@ -384,15 +389,15 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     own = None if "page" in needed else _pick(q.source, needed, _OWN, refused)
     if q.property_id is not None:
         if own is None:
-            raise Refused(
-                "A property's own figures have no pages. Leave the property out to split by page."
-                if "page" in needed
-                else _cant(q.source, needed, refused, _OWN)
-            )
+            if "page" in needed:
+                raise Refused(
+                    "A property's own figures have no pages. Leave the property out to split by page."
+                )
+            raise _cant(q.source, needed, refused, _OWN)
         return figures.own_figures(workspace, q.property_id, q.source, own, periods), own
     paged = _pick(q.source, needed, _PAGED, refused)
     if own is None and paged is None:
-        raise Refused(_cant(q.source, needed, refused, (*_OWN, *_PAGED)))
+        raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
         raise Refused(
@@ -402,12 +407,13 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
 
 
-def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> str:
+def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:
     wanted = ", ".join(sorted(needed))
     why = f"There is no split of {source.label} by {wanted}."
-    if _pick(source, needed, choices):
+    exists = _pick(source, needed, choices) is not None
+    if exists:
         why = f"Google doesn't give {source.label} by {wanted}: it refused when asked. That isn't 0."
-    return (
+    said = (
         f"{why} Its splits are: "
         + "; ".join(
             sorted(
@@ -421,6 +427,7 @@ def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[K
         )
         + "."
     )
+    return NotGiven(said) if exists else Refused(said)
 
 
 def _total(workspace, site_id, q: Question, rows: SiteFigures, periods) -> SiteFigures:

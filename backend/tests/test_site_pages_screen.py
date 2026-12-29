@@ -1,8 +1,8 @@
 """The Pages screen: docs/decisions/0110. Every address, query and number here is made up."""
 
 import json
-import time
-from datetime import timedelta
+import time as clock
+from datetime import UTC, datetime, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounts.models import Workspace
 from briefs.models import Brief, Draft
 from googledata import sitepages
-from googledata.models import PageDay, SearchAddress, SearchDay, SearchPart
+from googledata.models import PageDay, Property, SearchAddress, SearchDay, SearchPart
 from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
@@ -121,6 +121,19 @@ def test_missing_days_are_said(fixture_site):  # noqa: F811
     assert pages(client, site)["search"]["missing"] == {"days": 1, "first": gone, "last": gone}
     one = client.get(f"/api/sites/{site['id']}/pages/{by_path('/au/flights').id}").json()
     assert [p["now"] is None for p in one["points"]].count(True) == 1 and one["points"][-4]["now"] is None
+
+
+def test_days_no_import_reached_are_missing_too(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    ago = [*range(45), *range(50, 60)]
+    prop = hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "flights", 1, 10, 1.0)] for n in ago})
+    Property.objects.filter(id=prop.id).update(unbroken_since=None)
+    # The older ones came in back then, and the next import didn't reach as far as them.
+    then = datetime.combine(NEWEST - DAY * 47, time(20), UTC)
+    SearchDay.objects.filter(property=prop, day__lte=NEWEST - DAY * 50).update(imported=then)
+    first, last = NEWEST - DAY * 49, NEWEST - DAY * 45
+    said = pages(client, site)["search"]
+    assert said["missing"] == {"days": 5, "first": str(first), "last": str(last)}
 
 
 @pytest.mark.parametrize(
@@ -289,8 +302,8 @@ def test_five_thousand_pages_are_listed(fixture_site):  # noqa: F811
     )
     with connection.cursor() as cursor:
         cursor.execute("ANALYZE")
-    began = time.monotonic()
+    began = clock.monotonic()
     said = pages(client, site, page=3, sort="impressions")
-    print(f"5,003 pages: {time.monotonic() - began:.2f} s")
+    print(f"5,003 pages: {clock.monotonic() - began:.2f} s")
     assert (said["total"], len(said["rows"]), said["page"]) == (5003, 50, 3)
     assert said["rows"][0]["now"]["impressions"] == 70
