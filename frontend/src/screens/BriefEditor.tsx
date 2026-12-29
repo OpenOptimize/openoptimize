@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
+import { BriefExportItems } from '@/components/BriefExport'
 import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
@@ -69,6 +70,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
           </span>
         </div>
         <BriefCost cost={cost} />
+        <BriefExportItems itemClass="btn justify-center" />
         <div className="grid gap-1.5">
           <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
           {failed

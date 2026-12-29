@@ -838,3 +838,22 @@ def test_a_deeply_nested_draft_writes_json_about_its_own_size(owner, two_workspa
     files, _ = _export(owner)
     stored = len(json.dumps(doc, separators=(",", ":")))
     assert len(files["drafts.json"]) < 4 * stored + 10_000
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [("a`<b>`", "`` a`<b>` ``"), ("``x", "``` ``x ```"), (" x ", "`  x  `"), ("a*b", "`a*b`")],
+)
+def test_inline_code_is_fenced_longer_than_the_backticks_inside(code, expected):
+    text = {"type": "text", "text": code, "marks": [{"type": "code"}]}
+    doc = {"type": "doc", "content": [{"type": "paragraph", "content": [text]}]}
+    assert to_markdown(doc).strip() == expected
+
+
+def test_a_code_block_and_a_table_cell_stay_whole():
+    block = {"type": "codeBlock", "content": [{"type": "text", "text": "```\nx"}]}
+    assert to_markdown({"type": "doc", "content": [block]}) == "````\n```\nx\n````\n"
+    broken = [{"type": "text", "text": "a"}, {"type": "hardBreak"}, {"type": "text", "text": "b"}]
+    cell = {"type": "tableCell", "content": [{"type": "paragraph", "content": broken}]}
+    table = {"type": "table", "content": [{"type": "tableRow", "content": [cell]}]}
+    assert to_markdown({"type": "doc", "content": [table]}) == "| a<br>b |\n| --- |\n"
