@@ -206,6 +206,10 @@ def test_the_list_is_searched_filtered_and_sorted(fixture_site):  # noqa: F811
     assert list(why(client, site, filters=[("position", "at_least", "5")])) == ["flights"]
     assert (get(client, site, why="close")["total"], get(client, site, why="close")["all"]) == (1, 2)
     get(client, site, 400, filters=[("position", "at_least", "x")])
+    assert list(why(client, site, sort="title", titles="false")) == ["flights", "hotels"]
+    # Those without a title are counted across the site, whatever the list is narrowed to.
+    said = get(client, site, why="close")
+    assert (said["unread"], said["pages"]) == (3, 3)
 
 
 def dismiss(client, site: dict, *found, back=False, status: int = 204) -> None:

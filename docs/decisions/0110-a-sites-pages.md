@@ -29,8 +29,7 @@ Someone deciding which page to work on next had to go back to Search Console.
 - **The next step is Optimise or Continue.** Continue opens the brief for the page. Optimise says the
   most it can cost, makes one, and brings the live page in when the brief first opens. A draft
   someone has already typed in is never replaced.
-- **A site's own icon is not fetched.** Asking the site, or a service that keeps them, would tell someone
-  which sites a workspace looks after. Its initial is shown.
+- **A site shows its own icon**, fetched as decision 0098 describes, or its initial without one.
 
 ## Consequences
 

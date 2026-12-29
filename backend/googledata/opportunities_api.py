@@ -55,6 +55,8 @@ class ListIn(Schema):
         | None
     ) = None
     direction: Literal["asc", "desc"] | None = None
+    # Whether titles are shown. By title is by address without them.
+    titles: bool = True
     # Those someone took off the list, in place of the list.
     dismissed: bool = False
     page: int = 1
@@ -81,8 +83,9 @@ class OpportunitiesOut(Schema):
     total: int
     all: int
     dismissed: int
-    # How many pages the site has at all.
+    # How many pages the site has at all, and how many of those have no title yet.
     pages: int
+    unread: int
     page: int
     page_size: int
     # The share of people who click on this site at position 3. None with too little data.
@@ -108,6 +111,8 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
         with query.answering():
             asked = _asked(request, site_id, "28", "previous")
             search = _search(asked, site_id)
+            # With the rows, so a run that has ended never comes beside a score from before it did.
+            run = last_run(workspace, site_id)
             rows, rate, estimates = found(workspace, site_id, asked.periods, asked.stand.last)
             gone = set(
                 DismissedPage.objects.in_workspace(workspace)
@@ -122,7 +127,7 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("potential" if rate is not None else "impressions")
     down = (given.direction or ("asc" if sort in (*FIRST_UP, "why") else "desc")) == "desc"
-    match = sitepages.ordered(match, sort, down)
+    match = sitepages.ordered(match, sitepages.shown_as(sort, given.titles), down)
     page = min(max(given.page, 1), max(1, -(-len(match) // PAGE_SIZE)))
     shown = match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     return {
@@ -131,12 +136,13 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
         "all": len(listed),
         "dismissed": sum(row.id in gone for row in worth),
         "pages": len(rows),
+        "unread": sum(not row.title for row in rows),
         "page": page,
         "page_size": PAGE_SIZE,
         "rate": rate,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
         "cost_paid": budget.estimate_import(),
-        "scoring": last_run(workspace, site_id),
+        "scoring": run,
         "search": search,
     }
 

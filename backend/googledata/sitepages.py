@@ -386,6 +386,11 @@ def narrowed(rows: list[Row], search: str, filters: list[Filter]) -> list[Row]:
     ]
 
 
+def shown_as(sort: str, titles: bool) -> str:
+    """What the first column is in order of, by whether it shows titles or addresses."""
+    return "address" if sort == "title" and not titles else sort
+
+
 def ordered(rows: list[Row], sort: str, descending: bool) -> list[Row]:
     """Those with nothing to sort by come last either way, and ties are settled the same way
     each time, so a page is never on two pages of the list."""

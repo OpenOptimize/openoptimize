@@ -76,6 +76,9 @@ function Pages({ site }: { site: Site }) {
     const value = params.get(key)
     if (value) asked.set(key, value)
   }
+  // The list is in order of what it shows, and a phone always shows titles.
+  const phone = useNarrow(1000)
+  if (!titles && !phone) asked.set('titles', 'false')
   const listed = asked.toString()
   if (params.get('page')) asked.set('page', params.get('page')!)
   const finding = site.find_status === 'queued' || site.find_status === 'finding'
@@ -85,13 +88,7 @@ function Pages({ site }: { site: Site }) {
   const running = run?.state === 'queued' || run?.state === 'running'
   const changes = running || (data?.search?.importing ?? false)
   if (changes !== moving) setMoving(changes)
-  useEffect(() => {
-    if (!finding) return
-    const timer = window.setInterval(() => void loadSites(), 3000)
-    return () => window.clearInterval(timer)
-  }, [finding])
 
-  const phone = useNarrow(1000)
   const over = useNarrow(1280)
   // Without room for a column, the keyword sits under the title.
   const tight = useNarrow(1560)
@@ -169,11 +166,10 @@ function Pages({ site }: { site: Site }) {
           <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
             {error && <Notice tone="over">{error.message}</Notice>}
             {problem && <Notice tone="over">{problem}</Notice>}
-            {finding && <Notice>Finding pages…</Notice>}
             {!finding && site.find_status === 'failed' && site.find_error && <Notice tone="over">{site.find_error}</Notice>}
             {!none && <SearchStatus search={search} />}
             {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
-            {!none && <ReadTitles site={site} none={data.unread === data.all} changed={() => void reload()} />}
+            <ReadTitles site={site} none={!none && data.unread === data.all} changed={() => void reload()} />
             {!none && ticked.size > 0 && (
               <div className="flex min-h-8 flex-wrap items-center gap-2">
                 <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>

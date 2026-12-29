@@ -77,6 +77,8 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
 
   const asked = new URLSearchParams()
   for (const key of ['q', 'filters', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
+  const list = useNarrow(1000)
+  if (!titles && !list) asked.set('titles', 'false')
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<OpportunityList>(`/sites/${site.id}/opportunities?${asked}`), [asked.toString()], moving ? 4000 : null)
   const run = data?.scoring ?? null
@@ -84,7 +86,6 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const changes = running || (data?.search.importing ?? false)
   if (changes !== moving) setMoving(changes)
 
-  const list = useNarrow(1000)
   const over = useNarrow(1280)
   const tight = useNarrow(1560)
   const away = get('dismissed') === 'true'
@@ -145,7 +146,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
     </th>
   )
   const box = (row: Opportunity, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />
-  const untitled = !!data && data.rows.length > 0 && data.rows.every((r) => !r.title)
+  const untitled = !!data && data.pages > 0 && data.unread === data.pages
   const blank = data && unready(site, data)
   const figures = !!data && !blank && !!data.search.period
 
@@ -213,7 +214,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             </span>
                           </button>
                           <div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>
-                          {(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} /></div>}
+                          {(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></div>}
                         </div>
                         <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
                       </li>

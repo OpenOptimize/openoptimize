@@ -211,6 +211,8 @@ test('one page is scored from its row, and asked for a keyword first without one
   await expect(dialog.getByRole('heading')).toHaveText('Add a target keyword first')
   await dialog.getByRole('button', { name: 'Add keyword' }).click()
   await expect(dialog.getByRole('textbox')).toBeVisible()
+  // The first dialog hands focus back as this one opens, and must not take it.
+  await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: /^Score again: .*part 2$/ }).click()
@@ -237,7 +239,9 @@ test('titles are brought in from the list, and can be switched off', async ({ pa
   const title = page.getByRole('row').getByRole('button', { name: 'How to look after your gutters, part 1', exact: true })
   await expect(title).toBeVisible()
   await expect(page.getByText('Reading pages…')).toHaveCount(0)
+  const byAddress = page.waitForRequest((r) => r.url().includes('titles=false'))
   await page.getByRole('button', { name: 'Titles' }).click()
+  await byAddress
   await expect(title).toHaveCount(0)
   await expect(page.getByRole('row').getByRole('button', { name: '/guides/gutter-guide-1/', exact: true })).toBeVisible()
   await page.reload()

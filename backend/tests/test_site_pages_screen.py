@@ -175,6 +175,15 @@ def test_it_is_searched_sorted_and_exported(fixture_site):  # noqa: F811
     assert paths(pages(client, site, sort="position")) == ["/au/hotels", "/au/flights", "/au/cars"]
     down = pages(client, site, sort="position", direction="desc")
     assert paths(down) == ["/au/flights", "/au/hotels", "/au/cars"]
+    # By title goes by address when that is what the list shows.
+    Page.objects.filter(id=by_path("/au/cars").id).update(title="Zoom")
+    Page.objects.filter(id=by_path("/au/hotels").id).update(title="Beds")
+    assert paths(pages(client, site, sort="title")) == ["/au/hotels", "/au/flights", "/au/cars"]
+    assert paths(pages(client, site, sort="title", titles="false")) == [
+        "/au/cars",
+        "/au/flights",
+        "/au/hotels",
+    ]
     Page.objects.filter(id=by_path("/au/cars").id).update(title="=HYPERLINK(1)")
     file = client.get(f"/api/sites/{site['id']}/pages.csv", {"sort": "address"})
     lines = file.content.decode("utf-8-sig").splitlines()

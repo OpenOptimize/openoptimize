@@ -19,7 +19,7 @@ import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
-import { SiteIcon, SiteIcons } from './SiteIcon'
+import { SiteIcon } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -559,11 +559,11 @@ export function Sites() {
             No sites yet.{manage ? ' Add one to say which website briefs are written for.' : ''}
           </div>
         ) : (
-          <SiteIcons from="/site-icons" sites={sites.map((s) => s.home).join(' ')}><div className="box mt-4 divide-y">
+          <div className="box mt-4 divide-y">
             {sites.map((site) => (
               <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
-          </div></SiteIcons>
+          </div>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />

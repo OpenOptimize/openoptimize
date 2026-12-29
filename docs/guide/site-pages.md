@@ -9,8 +9,8 @@ site, so you can see how each is doing and pick what to work on next.
 ## What each page shows
 
 - Its title, with its address underneath. Titles come in when the site's
-  [pages are read](sites.md#read-a-sites-pages). Until then you see the address, and a
-  **Read pages** button above the list. **Titles** switches between titles and addresses,
+  [pages are read](sites.md#read-a-sites-pages). Until then you see the address, and
+  owners and admins see a **Read pages** button above the list. **Titles** switches between titles and addresses,
   here and in **Opportunities**. This browser remembers.
 - Its **target keyword**: the one search it should rank for.
 - Its **content score**: how well the live page covers its target keyword, once you
