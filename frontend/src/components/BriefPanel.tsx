@@ -12,13 +12,18 @@ import { isBlank } from '@/lib/writer-brief'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
+import { CompareView } from './Compare'
+import { compareSummary } from '@/lib/compare'
 import { AiScoreEvidence, type AiControl } from './AiScore'
 import { aiSummary } from '@/lib/ai-score'
+import type { TargetChange } from '@/lib/targets'
 import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
 import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
 import { EntityEvidence, EntityList, type Sort } from './Entities'
+import { MAX_TERM } from './LeftOut'
+import { TermsDialog } from './TermsTable'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
 
@@ -27,8 +32,10 @@ const TERM = 'term:'
 // A target keyword is opened by its place in the list, an entity by the builder's name for it.
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
+// What opened a view, when that was a row of the All terms table.
+const TABLE = 'all-terms'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'readability']
+const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'compare', 'readability']
 // What sits over a view and closes before it on Escape.
 const OVER = '[data-explains], [data-closes-first]'
 const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -45,7 +52,7 @@ const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || 
 /** `added` and `unticked` are new addresses: those to read, and those only to list. */
 export type PagesControl = { error: string; rebuild: (urls: string[], added: string[], unticked: string[]) => Promise<void> }
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
-export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
+export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void>; setTargets?: (change: TargetChange) => Promise<void> }
 
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
@@ -108,9 +115,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const back = () => {
     if (!openers.current.length) return
     returnTo.current = openers.current.pop() ?? (byItself.current ? 'writer' : null)
+    // A term opened from the table goes back to the table, to check the next one. Once this key press
+    // is over: the table would take the same Escape as its own and close again.
+    if (returnTo.current === TABLE) window.setTimeout(() => setTable(true))
     byItself.current = false
     setStack((views) => views.slice(0, -1))
   }
+  const [table, setTable] = useState(false)
   // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
   // again, or a term whose removal is answered after its view has closed.
   const onRow = useRef<HTMLElement | null>(null)
@@ -163,6 +174,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     byItself.current = true
     writer.answered()
   }, [writer?.asked, hasWriter])
+  // Where the outline can put lines, for people who may change the instructions. Blank instructions
+  // count as read before the first line goes in, so a person's own addition is not marked as news.
+  const coverInto = writer?.canEdit && writerEditor
+    ? { editor: writerEditor, frozen: writer.frozen, adding: () => { if (writerBlank) markRead(writer.readAs, writer.revision) } }
+    : undefined
   useEffect(() => {
     if (open === 'writer' && writer) markRead(writer.readAs, writer.revision)
   }, [open, writer?.readAs, writer?.revision])
@@ -196,7 +212,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
-    if (!edit || busy) return
+    if (!edit || busy) return false
     const from = open
     setBusy(true)
     setFailed('')
@@ -205,8 +221,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       // Closes the view that asked, not one opened while the answer was on its way: someone may be typing in it.
       if (openNow.current === from) setOpen(null)
       setAdding('')
+      return true
     } catch (err) {
       setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -285,6 +303,12 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     const at = keywords.findIndex((k) => e.term !== undefined && k.term?.id === e.term)
     push(at >= 0 ? KEYWORD + at : e.term && terms.some((t) => t.id === e.term) ? TERM + e.term : ENTITY + e.id)
   }
+  const openFromTable = (id: string) => {
+    const at = keywords.findIndex((k) => k.term?.id === id)
+    setTable(false)
+    setStack([at >= 0 ? KEYWORD + at : TERM + id])
+    openers.current = [TABLE]
+  }
   const todoSwitch = (
     <button type="button" role="switch" aria-checked={todo} onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
       To do only<span className="toggle" />
@@ -292,10 +316,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   )
   const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
   const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'compare' ? 'Compare' : 'Content score'
 
   return frame(
-      open ? (
+    <>
+      <TermsDialog open={table} onOpenChange={setTable} brief={brief} terms={terms} openTerm={openFromTable} focusAfter={(opened) => (opened ? backButton.current : panel.current?.querySelector<HTMLElement>(`[data-opens="${TABLE}"]`) ?? null)}
+        leftOut={edit && { busy, error: failed, note: google?.text, add: async (words) => { const done = await change(off, [...edit.added, ...words]); if (done) setTable(false); return done }, useAgain: (t) => change(off.filter((o) => o !== t), edit.added) }} />
+      {open ? (
         <>
           {bar(title)}
           {/* Each view starts at its top: the scroller is not shared between them. It is `relative` so text for screen
@@ -313,10 +340,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : term ? <TermEvidence brief={brief} term={term} entity={entityOf(entities, term)} />
               : open === 'entities' ? <EntityList brief={brief} entities={entities} sort={entitySort} setSort={setEntitySort} open={openEntity} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
-              : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} instructions={coverInto} />
+              : open === 'compare' ? <CompareView brief={brief} result={result} setTargets={edit?.setTargets} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
-                : <ScoreEvidence brief={brief} result={result} target={target} />}
+                : <ScoreEvidence brief={brief} result={result} target={target} canChange={Boolean(edit)} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <button className="btn" disabled={busy} title="Stops scoring this term" onClick={() => void change([...off, term.term], edit.added)}>Leave out</button>
@@ -347,6 +375,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read${own ? `, ${own} added by you` : ''}`, alert: Boolean(pages.error) }] : []),
+                { key: 'compare', label: 'Compare', summary: compareSummary(brief, result) },
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (
                 <Tooltip key={link.key}>
@@ -384,10 +413,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 {tabbed ? <Explained label="Terms">{TABS.map(([key, name, about]) => <span key={key} className="block"><b className="font-semibold">{name}.</b> {about}</span>)}</Explained> : 'Terms'}
               </h2>
               <span className="text-[12.5px] tabular-nums text-muted-foreground">{covered(coverage)} of {coverage.length} covered</span>
-              {!tabbed && todoSwitch}
+              <button type="button" data-opens={TABLE} aria-haspopup="dialog" className="ml-auto flex-none text-[12.5px] font-medium underline underline-offset-2 hover:text-foreground" onClick={() => setTable(true)}>All terms</button>
             </div>
-            {tabbed && (
-              <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
+              {tabbed && (
                 <div className="seg" role="group" aria-label="Which terms">
                   {TABS.map(([key, name, about]) => (
                     <Tooltip key={key}>
@@ -396,9 +425,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                     </Tooltip>
                   ))}
                 </div>
-                {todoSwitch}
-              </div>
-            )}
+              )}
+              {todoSwitch}
+            </div>
           </div>
           <div ref={list} className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {tabbed && tab === 'nlp' && (
@@ -438,7 +467,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 )}
                 <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) void change(off, [...edit.added, adding]) }}>
                   <div className="box flex items-center gap-2 px-3 py-1.5">
-                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={120} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={MAX_TERM} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
                     <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
                   </div>
                   <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}{google && ` ${google.text}`}</p>
@@ -449,6 +478,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </div>
           </TooltipProvider>
         </div>
-      ),
+      )}
+    </>,
   )
 }

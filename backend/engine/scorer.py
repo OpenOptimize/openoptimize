@@ -68,8 +68,9 @@ def keys(texts: list[str]) -> list[str]:
 
 
 def _for_scoring(brief: dict) -> dict:
-    """The brief less its AI answers and Google's words, which the scorer never reads and which are large."""
-    return {k: v for k, v in brief.items() if k not in ("ai", "google")}
+    """The brief less its AI answers, Google's words and the words left out, which the scorer never
+    reads and which are large."""
+    return {k: v for k, v in brief.items() if k not in ("ai", "google", "dropped")}
 
 
 def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: str = "") -> dict:

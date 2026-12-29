@@ -27,6 +27,10 @@
   **MPL-2.0**, a file-level licence. They are used unmodified, the same way,
   and are covered by the same rule: we never copy or change their files here.
 
+- **html5lib** (MIT), with **six** (MIT) and **webencodings** (BSD), reads a page's HTML the way a browser does,
+  so a page can be scored without opening it in the editor
+  ([0112](0112-content-scores-of-live-pages.md)).
+
 A licence check of every installed backend package on 2026-12-12 found only
 MIT, BSD, Apache-2.0, ISC, PSF and the three named above.
 

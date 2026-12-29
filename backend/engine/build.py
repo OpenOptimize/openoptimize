@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import threading
@@ -98,7 +99,7 @@ class Source:
     domain: str
     page: Page | None = None
     excluded: str | None = None
-    # Its address was typed in by a person: no search gave it (decision 0096).
+    # Its address was typed in by a person: no search gave it (decision 0104).
     added: bool = False
     fetched: bool = False
     chosen: bool = False  # picked by the person, so read whatever the usual rules say
@@ -437,6 +438,47 @@ def _search_all(
     return [found[i] for i in range(len(keywords))]
 
 
+def pages_read(brief: dict) -> list[str]:
+    """The addresses of the pages a built brief was made from."""
+    return [c["url"] for c in brief["competitors"] if c["excluded"] is None]
+
+
+def _searched_before(
+    keywords: list[str], country: str, language: str, device: str, saved: dict
+) -> tuple[list[serp.Serp], bool]:
+    """Each keyword's results without searching: from the cache, or as the built brief lists them.
+
+    Also says whether the main keyword's had to come from the brief.
+    """
+    # A brief built from addresses had no search, and so no titles or descriptions as Google shows them.
+    searched = any(c.get("description") for c in saved["competitors"])
+    found: list[serp.Serp] = []
+    from_brief = False
+    for i, k in enumerate(keywords):
+        kept = None
+        with contextlib.suppress(serp.SerpError):
+            kept = serp.search(k, country, language, device, depth=FIRST_DEPTH, cache_only=True)
+        if kept is None:
+            from_brief = from_brief or i == 0
+            results = [
+                serp.SerpResult(
+                    c["rank"],
+                    c["url"],
+                    c["domain"],
+                    c["title"] if searched else "",
+                    c.get("description", ""),
+                    unresolved=c["excluded"] == UNRESOLVED,
+                )
+                for c in saved["competitors"]
+                # A page the person added by address was never a search result.
+                if c.get("keyword", keywords[0]) == k and not c.get("added")
+            ]
+            questions = saved.get("questions", []) if i == 0 else []
+            kept = serp.Serp(k, country, language, device, results, questions, [], cached=True)
+        found.append(kept)
+    return found, from_brief
+
+
 def _gather(keywords: list[str], found: list[serp.Serp]) -> list[Source]:
     """Every search's results as one list, main keyword first.
 
@@ -592,6 +634,7 @@ def build(
     still_wanted: Callable[[], None] = lambda: None,
     given_answers: answers.Asked | None = None,
     use_google: bool = True,
+    saved: dict | None = None,
     added: list[str] | None = None,
 ) -> dict:
     """Build a brief.
@@ -611,11 +654,21 @@ def build(
     being asked as soon as the build fails. `given_answers` stands in for them,
     so nothing is asked (the sample brief uses it). `use_google` off leaves Google's
     language data out even with a key set, for the same reason.
+
+    `saved` is the brief as it was built, for a change to its terms: nothing is searched for
+    again. A search that is not in the cache is taken from that brief, and when the main
+    keyword's is not, so are the AI answers. Give `only` with it.
     """
     main = _keywords(keyword, also)[0]
     if urls is None and country not in serp.LOCATIONS:
         # The search would refuse it: say so before any answer is bought.
         raise BuildError(f"Unsupported country: {country}")
+    searched: list[serp.Serp] | None = None
+    if saved is not None:
+        searched, from_brief = _searched_before(_keywords(keyword, also), country, language, device, saved)
+        if from_brief:
+            ai = saved.get("ai", {})
+            given_answers = answers.Asked(ai.get("samples", []), ai.get("failed", []), ai.get("cost", 0.0))
     failed = threading.Event()
 
     def answers_wanted() -> None:
@@ -658,6 +711,7 @@ def build(
             asking=asking,
             on_failure=failed.set,
             use_google=use_google,
+            searched=searched,
             added=added,
         )
     except BaseException:
@@ -683,6 +737,7 @@ def _build(
     asking: Future[answers.Asked],
     on_failure: Callable[[], None] = lambda: None,
     use_google: bool = True,
+    searched: list[serp.Serp] | None = None,
     added: list[str] | None = None,
 ) -> dict:
     """The build itself. `asking` gives the AI answers, asked for by `build`."""
@@ -694,8 +749,11 @@ def _build(
         sources = [Source(i + 1, u, "", _domain(u), keyword=keyword) for i, u in enumerate(urls)]
         read_pages(sources, progress, still_wanted=still_wanted)
     else:
-        progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
-        found = _search_all(keywords, country, language, device, still_wanted, on_failure)
+        if searched is None:
+            progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
+            found = _search_all(keywords, country, language, device, still_wanted, on_failure)
+        else:
+            found = searched
         sources = _gather(keywords, found)
         questions = list(dict.fromkeys(q for f in found for q in f.questions))
         overview = found[0].ai_overview
@@ -772,6 +830,7 @@ def _build(
         progress("Reading Google's language data")
         google = nlp.ask(pages, still_wanted)
     progress("Choosing terms")
+    looked = terms.Looked()
     chosen = terms.choose(
         pages,
         [s.url for s in used],
@@ -780,6 +839,7 @@ def _build(
         also=also,
         add=add,
         google=google.words if google else None,
+        looked=looked,
     )
     if not chosen:
         raise BuildError("No shared terms were found across the ranking pages")
@@ -890,6 +950,10 @@ def _build(
             }
         )
 
+    # Evidence only: the words let go, and why (docs/decisions/0102).
+    # A term dropped just above needs no reason: it is on too few pages to be listed.
+    dropped = terms.left_out(looked, [chosen[i] for i in kept], pages, google.words if google else None)
+
     structure_from = main_pages or list(range(len(pages)))
     shapes = scorer.shapes(docs)
     terms_in_heads = [
@@ -946,6 +1010,7 @@ def _build(
         "questions": questions,
         **({"also": also} if also else {}),
         **({"reading": guide} if guide else {}),
+        "dropped": dropped,
     }
     brief["competitors"] = [
         {
@@ -977,9 +1042,10 @@ def _build(
     except Exception as e:  # noqa: BLE001 - an odd overview must not cost the person their brief
         first = []
         failed.insert(0, {"id": "ai_overview", "error": f"Unreadable answer: {type(e).__name__}"})
-    samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
+    # Answers taken from a built brief can hold its overview, which stays first.
+    samples = first + sorted(asked.samples, key=lambda s: {"ai_overview": 0, "ai_mode": 1}.get(s["id"], 2))
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country)
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country, asked.unanswered)
     if google:
         # Words, or why there are none. A brief built without a key says nothing of Google.
         brief["google"] = (

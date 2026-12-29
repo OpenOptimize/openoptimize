@@ -189,3 +189,25 @@ describe('page properties in exports', () => {
     expect(pageOf(meta, '', NO_PROPERTIES, bad, addresses.outside, addresses).image).toBeUndefined()
   })
 })
+
+describe('toMarkdown with code and breaks', () => {
+  const para = (...content: object[]) => ({ type: 'paragraph', content })
+  const doc = (...content: object[]) => ({ type: 'doc', content })
+  const code = (text: string) => ({ type: 'text', text, marks: [{ type: 'code' }] })
+
+  it('fences inline code longer than the backticks inside, padded where a reader needs it', () => {
+    for (const [inside, out] of [['a`<b>`', '`` a`<b>` ``'], ['``x', '``` ``x ```'], [' x ', '`  x  `'], ['a*b', '`a*b`']]) {
+      expect(toMarkdown(doc(para(code(inside!))))).toBe(`${out}\n`)
+    }
+  })
+
+  it('keeps a table row on one line when a cell holds a line break', () => {
+    const cell = { type: 'tableCell', content: [para({ type: 'text', text: 'a' }, { type: 'hardBreak' }, { type: 'text', text: 'b' })] }
+    expect(toMarkdown(doc({ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }))).toBe('| a<br>b |\n| --- |\n')
+  })
+
+  it('writes a block with a very great number of backtick runs', () => {
+    const out = toMarkdown(doc({ type: 'codeBlock', content: [{ type: 'text', text: '` '.repeat(200_000) }] }))
+    expect(out.startsWith('```\n` ')).toBe(true)
+  })
+})

@@ -330,7 +330,8 @@ def _links_home(el: lxml_html.HtmlElement, url: str) -> bool:
 def shown_texts(doc_html: str) -> tuple[str, str]:
     """A page's own <title> and meta description, for a page no search described."""
     try:
-        tree = lxml_html.fromstring(doc_html)
+        # lxml refuses text that names its own encoding, as an XHTML page does.
+        tree = lxml_html.fromstring(_XML_DECLARATION.sub("", doc_html, count=1))
     except (ValueError, etree.LxmlError):
         return "", ""
     described = tree.xpath("//meta[translate(@name, 'DESCRIPTON', 'descripton') = 'description']/@content")

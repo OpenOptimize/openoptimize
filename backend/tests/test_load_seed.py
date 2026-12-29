@@ -1,5 +1,6 @@
 """Loading a saved set of briefs (decision 0056): ready at once, scored here, nothing spent."""
 
+import copy
 import json
 import threading
 from io import StringIO
@@ -13,6 +14,7 @@ from accounts.models import BriefAssignment, Membership, User, Workspace, hold_w
 from briefs import seed
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from engine import scorer
+from engine.targets import set_targets, targets_of
 from usage.models import CostRecord
 
 from .helpers import send, without_workspace_keys
@@ -415,6 +417,21 @@ def test_terms_set_aside_stay_aside_on_a_rebuild(owner):
     aside = {**terms.pop(2), "at": 2}
     seed.load(workspace, _seed(_brief(data={**DATA, "terms": terms, "off": [aside]})))
     assert Brief.objects.get().terms_off == ["humidity"]
+
+
+def test_own_targets_load_with_what_they_replaced(owner):
+    workspace = Workspace.objects.get()
+    mine = {"words": 700, "images": {"min": 1, "max": 3}}
+    data = set_targets(copy.deepcopy(DATA), mine)
+    seed.load(workspace, _seed(_brief(data=data)))
+    assert targets_of(Brief.objects.get().data) == mine
+
+    checks = [c for c in data["checks"] if c["id"] == "images"]
+    for broken in ({**checks[0], "original": {}}, {**checks[0], "id": "title"}, {**checks[0], "min": 9}):
+        with pytest.raises(seed.SeedError):
+            seed.read(_seed(_brief(data={**data, "checks": [broken]})))
+    with pytest.raises(seed.SeedError):
+        seed.read(_seed(_brief(data={**data, "words": {**data["words"], "goal": "many"}})))
 
 
 def test_a_tag_made_in_the_app_at_the_same_moment_is_used(owner):

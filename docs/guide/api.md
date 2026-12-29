@@ -63,6 +63,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Read a draft's AI search score | `GET /api/v1/briefs/{id}/ai-score` |
+| Set your own length and structure targets | `PATCH /api/v1/briefs/{id}/targets` with any of `words`, `subheadings`, `paragraphs`, `images` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 | List the connected WordPress sites | `GET /api/v1/connections` |
 | Choose a site for a brief and how it is filed | `PUT /api/v1/briefs/{id}/publications/{connection}` with any of `status`, `date`, `post_type`, `categories`, `tags` |
@@ -168,6 +169,28 @@ marked done. Marking a draft done is a label the team sets: it never changes
 the score. `state=done` lists the briefs whose draft is done. The token's
 owner must be able to edit the draft.
 
+A brief's `targets` are the ones a person set in place of the ranking pages'
+own. Each is null until someone does:
+
+```json
+{
+  "targets": {
+    "words": {"goal": 1200, "original": {"min": 900, "max": 3000}},
+    "subheadings": null,
+    "paragraphs": {"min": 5, "max": 12, "original": {"min": 18, "max": 41}},
+    "images": {"min": 1, "max": 4, "original": null}
+  }
+}
+```
+
+`original` is what the ranking pages gave, or null when they gave no range. To
+change one, send `{"words": 1200}` or `{"paragraphs": {"min": 5, "max": 12}}`.
+Send null to put the ranking pages' own back. Any you leave out stay as they
+are. The draft is scored again at once. A word goal never moves the score. A
+score against a changed range does not compare with the ranking pages' scores,
+so say so when you report one. The brief must be `ready`, and the token's owner
+must be able to change it.
+
 Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),
 how many answers (`answers`), and whether the writer ticked it as covered in
@@ -186,7 +209,7 @@ usually empty.
 
 ### Send a draft to WordPress
 
-An owner or admin connects the site first, in **Settings → Publishing**. A
+An owner or admin connects the site first, in **Settings → Integrations**. A
 token can't connect one, and never sees its password.
 
 ```bash
@@ -404,6 +427,8 @@ has to be made by an owner or admin.
 
 - `whole` is the total, counted in the same way as the rows. When `partial` is true, the rows can add up to less than it. Google leaves
   rare searches out of most splits, and days can be missing. `whole` has a `partial` of its own.
+  Days that were never imported, such as those before your first import, make both partial. Days Google hasn't
+  finished counting don't: `last_final` in `days` is the newest it has.
 - `counted` says whether impressions are counted by `property`, as in Search Console's chart, or by
   `page`, which gives more. Never compare one with the other.
 - `days` has the days that are missing or that Google cut short. When one of the site's properties has
@@ -413,7 +438,9 @@ has to be made by an owner or admin.
   result can have several.
 
 Google doesn't give every combination: hours go with pages and nothing else, for example. A question
-with no answer gets a 400 that lists the splits there are.
+with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
+when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
+that names it.
 
 ## Use it from an AI agent (MCP)
 

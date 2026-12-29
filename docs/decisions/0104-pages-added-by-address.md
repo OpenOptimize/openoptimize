@@ -1,4 +1,4 @@
-# 0096: Pages can be added to a brief by address
+# 0104: Pages can be added to a brief by address
 
 **Status:** accepted (2026-12-29). Refs #454. Builds on
 [0011](0011-choosing-pages-and-also-cover.md) and
@@ -33,7 +33,10 @@ rank, such as their own best page or a new competitor.
   search result. A cached copy, and a page the paid
   service read, are held to the same rules: the address and where the read ended up. A paid page
   that is refused stays in the cache, so a rebuild does not pay for it again.
-- **It goes through the page cache like the others**, so a rebuild reads the copy it has.
+- **It goes through the page cache like the others**, so a rebuild reads the copy it has, even while
+  the page's name does not resolve.
+- **One direct read has 20 seconds in all.** Anyone who can change a brief picks the address, and a
+  page that sends a little at a time could otherwise hold a worker for hours.
 - **One that cannot be read is listed with the reason.** It stays ticked when the pages are changed,
   so a rebuild says so again.
 - **A first build that can read too few pages goes back to Choose pages**, with the ticks as they

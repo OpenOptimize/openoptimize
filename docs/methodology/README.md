@@ -88,7 +88,7 @@ been given at the start.
 
 **Adding your own pages.** Addresses can be added to the list, for a page the
 search did not give (builder `0.21.0`, decision
-[0096](../decisions/0096-pages-added-by-address.md)). An added page that is
+[0104](../decisions/0104-pages-added-by-address.md)). An added page that is
 ticked counts like any other: its words join the term choice, the ranges, the
 word range and the structure checks, as a page for the main keyword. It has no
 place in the results, so its rank is 0, and it is marked as added. The goals
@@ -373,6 +373,40 @@ found on one page are counted but not listed.
 If Google refuses the key, is over its limit or cannot be reached, the brief is
 built without it and says so.
 
+### 5b. Keep the words that were left out
+
+From builder `0.21.0` a brief also keeps, in `dropped`, the words it did not
+make terms ([decision 0102](../decisions/0102-left-out-words-are-kept.md)). It
+is a record only. It is written after the terms are chosen, it changes no term,
+weight or range, and the scorer is never given it.
+
+A word is kept when the scorer finds it on at least **three of the pages read**,
+counted with the spellings it would have as a term, so the figure is the one it
+would show if someone added it. A word that is in the brief under any spelling,
+one the person added and one they left out are not listed.
+
+Each has one reason, the first it was dropped for:
+
+| Reason | What it means |
+| --- | --- |
+| `limit` | It passed every check, and ranked below the limit of 60, or of 20 for the long tail. |
+| `repeat` | A shorter or longer term already covers it (step 4). |
+| `piece` | The pages nearly always use it inside a longer phrase. |
+| `joined` | A phrase with a function word in the middle that fewer than half the pages write. |
+| `few` | On enough pages, but as a term of its own on too few of them. "Rest" is often a verb. |
+| `brand` | It matches a ranking site's name. |
+| `place` | It is a place that is not in the keyword. |
+| `keyword` | A describing or doing word that the keyword already has. |
+| `common` | An everyday word or phrase. |
+| `phrase` | A phrase Google recognised that is longer than a term can be, or has no shape of a name. |
+| `shape` | Not a noun or a phrase ending in one, so never a candidate. |
+
+A phrase that never had the shape of a term (step 3) is not listed: every pair
+of neighbouring words would be one. Google's words keep the reason from step 5a.
+
+Words below the limit come first, then the rest, then everyday words and words
+that are not nouns. Within each, they are in order of TF × IDF, as terms are.
+
 ### 6. Set target ranges
 
 All counting is done by the scorer (below), not by Python, so a range and a
@@ -478,6 +512,15 @@ whatever is in the fields.
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
 
+A person can set their own range for subheadings, paragraphs or images, and a word
+goal ([decision 0097](../decisions/0097-own-targets.md)). The check is then scored
+on their range by the same rule, and the brief keeps the ranking pages' range beside
+it as `original`. Where the pages gave no range, the check is added with the weight of
+each other check on the draft's body, and `original` is null. The word goal is
+`words.goal` and carries no weight, like the rest of the word figures. The ranking
+pages' own scores stay against their own ranges. A brief nobody changed holds none of
+this and scores as it did.
+
 ### 8. Keep the outline
 
 Each page that was read keeps its subheadings in the brief, in page order,
@@ -529,7 +572,12 @@ amount and no verb, or has a label such as "Best for" or "Drawback". When no hea
 remark is never a fact. Two remarks are the same only when they are about the same thing, and the thing's
 name does not count as words in common. Two on one thing that share at least 60% of their words are one fact.
 See [decision 0089](../decisions/0089-facts-name-their-product.md). From builder `0.19.0` the thing is also kept beside the
-fact, as `about`, for the AI search score.
+fact, as `about`, for the AI search score. From builder `0.21.0` each fact also keeps, as `quotes`, what
+each answer said. Words are marked `exact` only when the answer holds them, with the heading they are `under` when
+the fact was given one; anything else was put together from the answer and is shown as that. `unanswered` lists what
+was asked and had no answer to give. A page in an answer's own list of sources is kept as one it cites, even when
+DataForSEO's list leaves it out. Each answer keeps when it was given. All are there to check a fact by and change
+no fact and no score.
 
 From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a
 closer estimate") or a prompt written for them ("... to help me fall asleep") is left out too.

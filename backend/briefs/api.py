@@ -25,7 +25,7 @@ from ninja import NinjaAPI, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from ninja.utils import check_csrf
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from accounts import access, throttle
 from accounts import api as people_api
@@ -36,12 +36,16 @@ from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
+from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
+from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
+from sites import icons as site_icons
+from sites import scoring
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -154,6 +158,8 @@ class BriefIn(Schema):
     tags: list[UUID] = []
     # The site the brief is written for. Never part of its build or score.
     site: UUID | None = None
+    # The site's page the brief is for. Its live copy is brought into the empty draft.
+    page: UUID | None = None
 
 
 class PagesIn(Schema):
@@ -284,11 +290,30 @@ class BriefOut(BriefRow):
     ai_pages: list[AiPageOut] | None
     # Whether whoever is asking may start a check, which is paid for.
     can_check: bool
+    # The address of the live page the brief is for, until there is something in the draft.
+    bring_in: str | None
 
 
 class TermsIn(Schema):
     off: list[str]
     added: list[str]
+
+
+# Strict, so true and false are refused and not read as 1 and 0.
+class RangeIn(Schema):
+    min: StrictInt
+    max: StrictInt
+
+
+class TargetsIn(Schema):
+    """Your own targets. One left out stays as it is. Null puts the ranking pages' own back."""
+
+    words: StrictInt | None = Field(
+        default=None, description="A word goal. A guide only: it never moves the score."
+    )
+    subheadings: RangeIn | None = None
+    paragraphs: RangeIn | None = None
+    images: RangeIn | None = None
 
 
 class BriefPatch(Schema):
@@ -574,6 +599,9 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
         "ai_pages": aicheck.pages_of(brief),
         # `keyed` is whether they can change the brief, and so spend on it.
         "can_check": keyed and ai_check.ready(),
+        "bring_in": brief.page.address
+        if keyed and brief.page_id and not brief.draft.revision and jobs.importable(brief)
+        else None,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         "images": uploads.outside_addresses(brief) if keyed else {},
         "draft_images": page_properties.own_shown(brief, brief.draft, host),
@@ -624,6 +652,8 @@ def _room_to_build(workspace: Workspace) -> None:
     in_flight = (
         Brief.objects.in_workspace(workspace)
         .filter(status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING])
+        # Built after every brief asked for on its own, so they hold none up (docs/decisions/0114).
+        .exclude(id__in=jobs.in_batches(workspace))
         .count()
     )
     if in_flight >= settings.MAX_BRIEFS_IN_FLIGHT:
@@ -1084,8 +1114,12 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             site = payload.site
         else:
             site = sites_api.default_held(workspace.id)
+        page = sites_api.page_held(workspace.id, site, payload.page) if payload.page else None
         _room_to_build(workspace)
-        budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
+        # A keyword a page was scored for is already paid for.
+        paid = not also and not payload.choose_pages and payload.device == "desktop"
+        if not (paid and scoring.kept(workspace, keyword, payload.country, payload.language)):
+            budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -1096,6 +1130,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
             site_id=site,
+            page_id=page,
             created_by=request.user,
         )
         if payload.tags:
@@ -1341,6 +1376,34 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn, over_budge
         # `rescore` stores the score on its own copy of the draft; answer with that one.
         brief.draft.refresh_from_db()
         return _full(brief, request.get_host())
+
+
+def change_targets(workspace: Workspace, brief_id: UUID, payload: TargetsIn) -> Brief:
+    """Set or put back a brief's own targets and score its draft against them. For a caller
+    that holds a transaction and has asked whether this person may change the brief."""
+    _lock_build_queue(workspace)
+    brief = _workspace_brief(workspace, brief_id, lock=True)
+    if brief.status != Brief.Status.READY or not brief.data:
+        raise HttpError(409, "This brief is not ready for its targets to be changed")
+    changes = payload.dict(exclude_unset=True)
+    problem = problem_with(changes)
+    if problem:
+        raise HttpError(400, problem)
+    brief.data = set_targets(brief.data, {**targets_of(brief.data), **changes})
+    brief.save(update_fields=["data", "updated"])
+    jobs.rescore(brief)
+    # `rescore` stores the score on its own copy of the draft; answer with that one.
+    brief.draft.refresh_from_db()
+    return brief
+
+
+@private.patch("/briefs/{brief_id}/targets", response=BriefOut)
+def patch_targets(request: HttpRequest, brief_id: UUID, payload: TargetsIn):
+    """Set your own word goal and ranges for headings, paragraphs and images (decision 0097)."""
+    workspace = _allowed_on(request, brief_id, Action.CHANGE)
+    with transaction.atomic():
+        _still((request.user.pk, Action.CHANGE), workspace, brief_id)
+        return _full(change_targets(workspace, brief_id, payload), request.get_host())
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
@@ -1920,6 +1983,19 @@ def _linked_brief(link: ShareLink) -> Brief:
     return brief
 
 
+@private.get("/briefs/{brief_id}/site-icons", response=sites_api.IconsOut)
+def brief_site_icons(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id)
+    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief))
+
+
+@shared.get("/{token}/site-icons", response=sites_api.IconsOut)
+def shared_site_icons(request: HttpRequest, token: str):
+    # A count of its own: an open brief asks for icons again and again while they are looked up.
+    brief = _linked_brief(_link(request, token, "icons"))
+    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief, shared=True))
+
+
 @shared.get("/{token}", response=SharedOut)
 def get_shared(request: HttpRequest, token: str):
     link = _link(request, token, "read")
@@ -2043,4 +2119,10 @@ api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
+api.add_router("", adding_api.router)
+api.add_router("", sitepages_api.router)
+api.add_router("", performance_api.router)
+api.add_router("", opportunities_api.router)
+api.add_router("", ideas_api.router)
+api.add_router("", overview_api.router)
 api.add_router("/publishing", publishing_api.router)

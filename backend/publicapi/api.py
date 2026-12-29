@@ -41,6 +41,7 @@ from briefs.api import (
     DraftOut,
     MoreKeywordsIn,
     SavedOut,
+    TargetsIn,
     _also,
     _draft,
     _lock_build_queue,
@@ -50,6 +51,7 @@ from briefs.api import (
     _save_draft,
     _set_done,
     _workspace_brief,
+    change_targets,
     in_groups,
 )
 from briefs.done import DoneIn, DoneOut, can_edit_draft
@@ -206,6 +208,33 @@ class FactOut(Schema):
     )
 
 
+class OriginalOut(Schema):
+    min: int
+    max: int | None = Field(
+        default=None, description="Null where an older brief asked for a least number only."
+    )
+
+
+class WordGoalOut(Schema):
+    goal: int
+    original: OriginalOut = Field(description="The ranking pages' own usual range.")
+
+
+class RangeOut(Schema):
+    min: int
+    max: int
+    original: OriginalOut | None = Field(
+        description="What the ranking pages gave. Null when they gave no range."
+    )
+
+
+class TargetsOut(Schema):
+    words: WordGoalOut | None = Field(description="A guide only: it never moves the score.")
+    subheadings: RangeOut | None
+    paragraphs: RangeOut | None
+    images: RangeOut | None
+
+
 class BriefOut(BriefSummary):
     also: list[str]
     pages: list[str]
@@ -224,6 +253,12 @@ class BriefOut(BriefSummary):
     terms: list[TermOut]
     questions: list[str]
     words_guide: dict | None
+    targets: TargetsOut = Field(
+        description=(
+            "The targets a person set in place of the ranking pages' own. Null where nobody did. A score "
+            "against a changed range does not compare with the ranking pages' scores."
+        )
+    )
     facts: list[FactOut] = Field(
         description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
     )
@@ -517,6 +552,20 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
             over_budget=over_budget,
             token_id=token.id,
         )
+        return _full(brief, token, request.get_host())
+
+
+@v1.patch("/briefs/{brief_id}/targets", response=BriefOut, summary="Set your own targets for a brief")
+def patch_targets(request: HttpRequest, brief_id: UUID, payload: TargetsIn):
+    """A word goal, and ranges for subheadings, paragraphs and images. The draft is scored again at once.
+
+    A target left out stays as it is. Null puts the ranking pages' own back.
+    """
+    _may(request, Action.CHANGE, brief_id)
+    token = _token(request)
+    with transaction.atomic():
+        _still(request, Action.CHANGE, brief_id)
+        brief = change_targets(token.workspace, brief_id, payload)
         return _full(brief, token, request.get_host())
 
 

@@ -54,14 +54,52 @@ _AI_MODE = (
 )
 
 
-def _website_task(engine: answers.Engine, text: str) -> dict:
-    result = {"items": [{"type": f"{engine.id}_text", "markdown": text}]}
+# Pages the answers cite: some of the sample's own ranking pages, written the way engines
+# write addresses, and one page that does not rank.
+_CITED: dict[str, list[dict]] = {
+    "chat_gpt-1": [
+        {
+            "title": "How to clean gutters safely",
+            "url": "https://www.homecare.example/how-to-clean-gutters/?utm_source=chatgpt.com",
+        },
+        {"title": "Ladder safety at home", "url": "https://laddersafety.example/at-home"},
+    ],
+    "chat_gpt-3": [
+        {
+            "title": "Cleaning gutters: a complete guide",
+            "url": "https://roofandgutter.example/guides/cleaning-gutters#how-often",
+        },
+    ],
+    "gemini-3": [
+        {
+            "title": "How to clean gutters without a ladder",
+            "url": "https://weekendjobs.example/clean-gutters-without-a-ladder",
+        },
+    ],
+    "ai_mode": [
+        {
+            "title": "How to clean gutters safely",
+            "url": "https://www.homecare.example/how-to-clean-gutters/?utm_source=google",
+        },
+        {
+            "title": "Cleaning gutters: a complete guide",
+            "url": "https://roofandgutter.example/guides/cleaning-gutters#how-often",
+        },
+    ],
+}
+
+
+def _website_task(engine: answers.Engine, n: int, text: str) -> dict:
+    result = {
+        "items": [{"type": f"{engine.id}_text", "markdown": text}],
+        "sources": _CITED.get(f"{engine.id}-{n}", []),
+    }
     # Nothing was paid for these.
     return {"status_code": 20000, "cost": 0, "result": [result]}
 
 
 def _ai_mode_task(text: str) -> dict:
-    item = {"type": "ai_overview", "markdown": text, "items": [], "references": []}
+    item = {"type": "ai_overview", "markdown": text, "items": [], "references": _CITED["ai_mode"]}
     return {"status_code": 20000, "cost": 0, "result": [{"items": [item]}]}
 
 
@@ -74,7 +112,8 @@ def asked() -> answers.Asked:
     tasks = [("ai_mode", _ai_mode_task(_AI_MODE))]
     for engine in answers.ENGINES:
         tasks += [
-            (f"{engine.id}-{n}", _website_task(engine, t)) for n, t in enumerate(_ANSWERS[engine.id], start=1)
+            (f"{engine.id}-{n}", _website_task(engine, n, t))
+            for n, t in enumerate(_ANSWERS[engine.id], start=1)
         ]
     samples = [answers.sample_from_task(sample_id, task) for sample_id, task in tasks]
     return answers.Asked([s for s in samples if s is not None], [])
