@@ -40,6 +40,9 @@ def test_the_sample_builds_a_scored_brief_without_keys_or_network(owner, setting
     facts = brief.data["ai"]["facts"]
     assert len(facts) >= 5 and all(len(f["samples"]) >= 2 for f in facts)
     assert any("twice a year" in f["text"] for f in facts)
+    # Each opens to what its answers said and the pages they cited.
+    assert all(set(f["quotes"]) == set(f["samples"]) and all(f["quotes"].values()) for f in facts)
+    assert any(s["citations"] for s in brief.data["ai"]["samples"])
     # Nothing was paid for them, and none went into the cache a real brief reads.
     assert brief.data["ai"]["cost"] == 0
     assert not list(cache.entries("ai-answer")) and not list(cache.entries("ai-mode"))

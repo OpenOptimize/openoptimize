@@ -1,7 +1,7 @@
 """Sets of invented ranking pages, each built with different options, to hold term selection still.
 
 `built` gives the brief for one of them. `fixtures/chosen-terms.json` holds what each gave before
-the builder kept the words it dropped (decision 0095)."""
+the builder kept the words it dropped (decision 0102)."""
 
 from __future__ import annotations
 

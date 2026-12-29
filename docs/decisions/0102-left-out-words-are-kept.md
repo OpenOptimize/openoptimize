@@ -1,4 +1,4 @@
-# 0095: A brief keeps the words it left out, and why
+# 0102: A brief keeps the words it left out, and why
 
 **Status:** accepted (2026-12-29). Issue #451.
 

@@ -153,7 +153,7 @@ class Candidate:
 
 @dataclass
 class Looked:
-    """What `choose` looked at, and why it let each word go (decision 0095).
+    """What `choose` looked at, and why it let each word go (decision 0102).
 
     Only ever written to while terms are chosen, so keeping it cannot change which are.
     """

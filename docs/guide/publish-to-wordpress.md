@@ -16,7 +16,7 @@ An owner or admin does this once.
 
 1. Add the website under **Settings**, in **Sites**, if it isn't there. See
    [Sites](sites.md).
-2. Open **Settings → Publishing** and choose **Connect a site**.
+2. Open **Settings → Integrations** and choose **Connect a site**.
 3. Enter the address of the site's home page and choose the **Site** it
    belongs to. A name is optional, and helps when a site has a live and a
    staging copy. Choose **Continue**.
@@ -38,7 +38,7 @@ that if **Approve in WordPress** can't be used. In your WordPress profile, find
 WordPress user name and paste the password in. It is not the password you log
 in with.
 
-![The Publishing settings with one connected site, showing its site, WordPress user, SEO plugin and who can publish live.](./images/publish-settings.webp)
+![The Integrations settings with one connected site, showing its site, WordPress user, SEO plugin and who can publish live.](./images/publish-settings.webp)
 
 ### Use an Editor, not an administrator
 
@@ -123,7 +123,7 @@ Images in the media library belong to your site. The published page keeps them
 after the brief is deleted here.
 
 If you want the meta description used when the excerpt is empty, choose **Edit**
-beside the site in **Settings → Publishing** and tick **Copy the meta
+beside the site in **Settings → Integrations** and tick **Copy the meta
 description into an empty excerpt**.
 
 ### SEO plugins
@@ -189,7 +189,7 @@ opened it, nothing is published until you have looked at their changes.
 | API tokens | Yes | Only if **API tokens can publish live** is ticked, and the person who made the token can |
 | Guests, viewers and shared links | No | No |
 
-Both settings are under **Edit** beside the site in **Settings → Publishing**.
+Both settings are under **Edit** beside the site in **Settings → Integrations**.
 The WordPress user has the last word: a Contributor can't publish, whoever
 sends.
 

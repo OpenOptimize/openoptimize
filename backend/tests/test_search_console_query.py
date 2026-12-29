@@ -1,6 +1,7 @@
 """Asking the public API about a site's Search Console figures: docs/decisions/0094. Every
 address, query and number here is made up, and Google is the stand-in of `test_search_console`."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from importlib import import_module
 from uuid import uuid4
@@ -8,6 +9,7 @@ from uuid import uuid4
 import pytest
 from django.apps import apps
 from django.db import connection
+from django.utils import timezone
 
 from accounts.models import Membership, Workspace
 from googledata import figures, kinds, query
@@ -33,11 +35,13 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D3,
     DOMAIN,
     WWW,
+    error,
     fake,
     fetch,
     site_for,
     use,
 )
+from .test_search_console_history import next_look
 from .test_search_console_provisional import fetch as fetch_newest
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -61,7 +65,8 @@ def site(owner, fake) -> str:  # noqa: F811
     fake.add(WWW, {D1: FIRST, D2: SECOND})
     site = site_for(owner)
     use(owner, site, WWW)
-    fetch(owner, site)
+    # More than the 28 days asked about when none are named.
+    fetch(owner, site, months=2)
     return site
 
 
@@ -382,7 +387,7 @@ def pair(owner, fake, www: list, shop: list) -> str:  # noqa: F811
     own = {"workspace": Workspace.objects.get(), "site_id": site, "kind": "include"}
     SiteScope.objects.create(**own, host="shop.example.com", path="/")
     use(owner, site, WWW, other)
-    fetch(owner, site)
+    fetch(owner, site, months=2)
     return site
 
 
@@ -409,7 +414,7 @@ def test_a_day_a_broader_property_has_is_not_missing(ask, owner, fake):  # noqa:
     fake.add(DOMAIN, {D1: FIRST, D2: SECOND})
     site = site_for(owner)
     use(owner, site, WWW, DOMAIN)
-    fetch(owner, site)
+    fetch(owner, site, months=2)
     said = ask(site, dimensions=["page"])
     assert (said["partial"], said["days"]["missing"], said["matched"]["clicks"]) == (False, [], 22)
     # Hours of the day only the domain has are gone by now, and then both are counted one way.
@@ -545,7 +550,7 @@ def test_days_another_property_has_in_full_are_no_loss(ask, owner, fake):  # noq
     fake.add(DOMAIN, {D2: [row]})
     site = site_for(owner)
     use(owner, site, WWW, DOMAIN)
-    fetch(owner, site)
+    fetch(owner, site, months=2)
     Property.objects.filter(site_url=DOMAIN).update(since=D2, looked_since=D2)
     assert quiet(ask(site, dimensions=["page"]))
 
@@ -631,4 +636,244 @@ def test_upgrading_never_turns_quiet_days_into_missing_ones(ask, owner, fake):  
     import_module("googledata.migrations.0009_looked_since").fill(apps, None)
     assert Property.objects.get(site_url=WWW).looked_since is None
     shop.update(status="importing")
-    assert quiet(ask(site, dimensions=["page"]))
+    assert quiet(ask(site, start=str(D1), dimensions=["page"]))
+
+
+# --- docs/decisions/0117 ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("asked", "field"),
+    [
+        ({"filter": [{"dimension": "query", "values": ["a"]}]}, "filter"),
+        ({"filters": [{"dimension": "query", "op": "contains", "values": ["a"]}]}, "op"),
+        ({"dimensions": ["page"], "limits": [{"metric": "clicks", "min": 5}]}, "min"),
+        ({"compare": {"start": str(D1), "end": str(D1), "until": str(D2)}}, "until"),
+    ],
+)
+def test_a_misspelt_field_is_refused_by_name(ask, site, asked, field):
+    said = ask(site, 422, **asked)["detail"]
+    assert [e["msg"] for e in said if e["loc"][-1] == field] == ["Extra inputs are not permitted"]
+
+
+def test_days_from_before_the_first_import_are_unknown_not_none(ask, site):
+    since = Property.objects.get().looked_since
+    own = str(Property.objects.get().id)
+    before = {"start": str(since - timedelta(days=9)), "end": str(since - timedelta(days=1))}
+    across = {"start": before["start"], "end": str(D2)}
+    for asked in (before, across, {**across, "property_id": own}):
+        said = ask(site, **asked)
+        assert said["partial"], asked
+        assert any(f"9 days between {before['start']} and {before['end']}" in n for n in said["notes"])
+    split = ask(site, **across, dimensions=["page"])
+    assert split["partial"] and split["whole"]["partial"] and split["whole"]["clicks"] == 22
+    # They are only in the period compared with.
+    days = {"start": str(D1), "end": str(D2)}
+    assert not ask(site, **days)["partial"]
+    then = {"start": before["start"], "end": str(since - timedelta(days=8))}
+    said = ask(site, **days, compare=then, dimensions=["page"])
+    assert said["partial"] and said["whole"]["partial"]
+
+
+def test_quiet_days_and_days_google_hasnt_finished_are_not_partial(ask, site):
+    since = Property.objects.get().looked_since
+    said = ask(site, start=str(since), end=str(D3 + timedelta(days=9)), dimensions=["page"])
+    assert quiet(said) and not said["partial"]
+
+
+def test_days_since_an_import_that_stopped_are_unknown(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=30)
+    fake.add(WWW, {old: FIRST})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=3)
+    asked = {"start": str(old), "end": str(old + timedelta(days=20))}
+    assert not ask(site, **asked)["partial"]
+    Property.objects.update(imported_at=noon(old + timedelta(days=3)))
+    said = ask(site, **asked)
+    assert said["partial"] and any("18 days between" in n for n in said["notes"])
+
+
+def test_a_gap_two_imports_left_between_them_is_unknown(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=80)
+    fake.add(WWW, {old: FIRST, D1: SECOND})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=4)
+    # One import listed both, so the days between were quiet.
+    assert not ask(site, start=str(old), end=str(D1))["partial"]
+    # Two did, and the later one is only known to have gone back a month.
+    Property.objects.update(unbroken_since=None)
+    first = noon(old + timedelta(days=3))
+    SearchPart.objects.filter(kind="total", day=old).update(imported=first)
+    said = ask(site, start=str(old), end=str(D1), dimensions=["page"])
+    assert said["partial"] and said["whole"]["partial"]
+    last = figures.first_day(figures.google_today(), 1)
+    assert any(
+        f"between {old + timedelta(days=1)} and {last - timedelta(days=1)}" in n for n in said["notes"]
+    )
+    # Unless others looked in the meantime, for whichever kind of search.
+    own = {"workspace": Workspace.objects.get(), "property": Property.objects.get(), "kind": "total"}
+    for n in range(6, 80, 20):
+        at = old + timedelta(days=n)
+        SearchPart.objects.create(**own, source="image", day=at, imported=noon(at), capped=False)
+    assert not ask(site, start=str(old), end=str(D1))["partial"]
+
+
+def test_a_gap_is_unknown_for_a_source_with_figures_on_one_side_of_it_only(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=80)
+    fake.add(WWW, {old: FIRST, D1: SECOND})
+    fake.more[(WWW, "image", False)] = {D1: SECOND}
+    fake.more[(WWW, "video", False)] = {old: FIRST}
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=4)
+    # The import under test is one an earlier version made: all it left is when each day came in.
+    Property.objects.update(unbroken_since=None)
+    gap = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
+    sources = ("web", "image", "video")
+    assert not any(ask(site, source=source, **gap)["partial"] for source in sources)
+    SearchPart.objects.filter(kind="total", day=old).update(imported=noon(old + timedelta(days=3)))
+    for source in sources:
+        said = ask(site, source=source, **gap)
+        assert said["partial"] and any("11 days between" in n for n in said["notes"]), source
+    # The later one can have found nothing new at all.
+    SearchPart.objects.filter(day=D1).delete()
+    SearchDay.objects.filter(day=D1).delete()
+    assert ask(site, **gap)["partial"]
+    # Nor is it known of days held from before totals were kept.
+    SearchPart.objects.all().delete()
+    SearchDay.objects.filter(day=old).update(imported=noon(old + timedelta(days=3)))
+    assert ask(site, **gap)["partial"]
+
+
+def test_imports_that_meet_have_looked_at_every_day_between(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=80)
+    fake.add(WWW, {old: FIRST, D1: SECOND})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=4)
+    since = Property.objects.get().unbroken_since
+    assert since == Property.objects.get().looked_since
+    quiet_days = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
+    # As if each day had come in on its own, so that only the imports themselves can say.
+    SearchPart.objects.filter(kind="total", day=old).update(imported=noon(old + timedelta(days=3)))
+    # A shorter one carries on from it, and so does one under way.
+    fetch(owner, site)
+    assert Property.objects.get().unbroken_since == since
+    Property.objects.update(status="importing", by_itself=True)
+    assert not ask(site, **quiet_days)["partial"]
+    # After a long stop it doesn't.
+    Property.objects.update(status="done", imported_at=noon(old + timedelta(days=3)))
+    fetch(owner, site)
+    assert Property.objects.get().unbroken_since > old + timedelta(days=20)
+    assert ask(site, **quiet_days)["partial"]
+
+
+def test_a_property_outside_the_sites_own_address_says_what_was_never_asked(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    other = "https://other.example.org/"
+    fake.add(WWW, {D1: FIRST})
+    fake.add(other, {D1: [(f"{other}a", "q", "aus", 1, 10, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW, other)
+    fetch(owner, site)
+    for found in Property.objects.all():
+        asked = {"property_id": str(found.id), "start": str(D1 - timedelta(days=90)), "end": str(D1)}
+        assert ask(site, **asked)["partial"], found.site_url
+
+
+def test_a_broader_property_that_looked_stands_for_a_narrower_one(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D2: SECOND})
+    fake.add(DOMAIN, {D2: SECOND})
+    site = site_for(owner)
+    use(owner, site, WWW, DOMAIN)
+    fetch(owner, site)
+    Property.objects.filter(site_url=WWW).update(looked_since=D2)
+    asked = {"start": str(D1), "end": str(D2), "dimensions": ["page"]}
+    assert not ask(site, **asked)["partial"]
+    Property.objects.update(looked_since=D2)
+    assert ask(site, **asked)["partial"]
+
+
+def test_generative_ai_before_google_had_it_is_unknown(ask, owner, fake, monkeypatch):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D1: FIRST})
+    fake.more[(WWW, "web", True)] = {D1: FIRST}
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    asked = {"source": "web-ai", "start": str(D1 - timedelta(days=5)), "end": str(D1)}
+    assert not ask(site, **asked)["partial"]
+    spec = replace(kinds.SOURCES["web-ai"], since=D1)
+    monkeypatch.setitem(kinds.SOURCES, "web-ai", spec)
+    assert ask(site, **asked)["partial"]
+
+
+def test_a_split_google_refuses_is_said_to_be_and_is_not_0(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D1: FIRST, D2: SECOND})
+    fake.more[(WWW, "web", True)] = {D1: FIRST}
+    fake.more[(WWW, "webMultimodal", False)] = {D1: FIRST}
+    fake.on_query = lambda b: (
+        error("invalidParameter", 400)
+        if b["type"] == "webMultimodal" and "query" in b["dimensions"]
+        else None
+    )
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    own = str(Property.objects.get().id)
+    for source in ("web-ai", "multimodal"):
+        by_query = {"filters": [{"dimension": "query", "values": ["a"]}]}
+        for asked in ({"dimensions": ["query"]}, {"dimensions": ["query", "page"]}, by_query):
+            said = ask(site, 400, source=source, **asked)["detail"]
+            assert "Google doesn't give" in said and "it refused when asked" in said
+            assert "query" not in said.split("Its splits are:")[1]
+        ask(site, 400, source=source, dimensions=["query"], property_id=own)
+        assert ask(site, source=source, dimensions=["page"])["total_rows"] == 2
+    # A split only had by page wasn't refused: a property has none of its own.
+    said = ask(site, 400, property_id=own, dimensions=["appearance", "country"])["detail"]
+    assert "There is no split" in said and "refused" not in said
+    # Once Google has given any of it, a day without is missing.
+    kept = {"workspace": Workspace.objects.get(), "property": Property.objects.get(), "imported": noon(D2)}
+    SearchPart.objects.create(**kept, source="web-ai", kind="query", day=D2, capped=False)
+    said = ask(site, source="web-ai", dimensions=["query"])
+    assert said["partial"] and said["days"]["missing"] == [str(D1)]
+
+
+def test_no_answer_doesnt_take_a_refusal_back(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D1: FIRST})
+    fake.more[(WWW, "webMultimodal", False)] = {D1: FIRST}
+    says = [error("invalidParameter", 400)]
+    fake.on_query = lambda b: says[0] if b["type"] == "webMultimodal" and "query" in b["dimensions"] else None
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    asked = {"source": "multimodal", "dimensions": ["query"]}
+    ask(site, 400, **asked)
+    # Its rest is over, and Google has trouble with it.
+    SearchGap.objects.update(until=timezone.now() - timedelta(days=1))
+    says[0] = error("backendError", 503)
+    fake.asked.clear()
+    next_look()
+    assert any(b["type"] == "webMultimodal" and "query" in b["dimensions"] for _s, b in fake.asked)
+    ask(site, 400, **asked)
+    # Once Google has given it, it is only the last answer that counts.
+    gap = SearchGap.objects.get(kind="query")
+    own = {"workspace": gap.workspace, "property": gap.property, "source": "multimodal", "kind": "query"}
+    part = SearchPart.objects.create(**own, day=D2, imported=noon(D2), capped=False)
+    SearchGap.objects.update(until=None)
+    next_look()
+    assert SearchGap.objects.get(kind="query").why == "no-answer"
+    part.delete()
+    # Another account may not be refused it.
+    SearchGap.objects.update(until=None, grant="another")
+    next_look()
+    assert ask(site, **asked)["partial"]

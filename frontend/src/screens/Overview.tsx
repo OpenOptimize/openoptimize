@@ -1,0 +1,181 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Notice } from '@/components/Head'
+import { Blank, Change, Dates, primary, SiteHead } from '@/components/site/bits'
+import { Legend, LineChart } from '@/components/site/LineChart'
+import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
+import { REASONS } from '@/components/site/Reasons'
+import { SearchStatus } from '@/components/site/SearchStatus'
+import { WithSite } from '@/components/site/WithSite'
+import { api } from '@/lib/api'
+import { useAddress } from '@/lib/page'
+import { useCan } from '@/lib/session'
+import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import type { Opportunity, OpportunityList, Performance, PerformanceRow, PerformanceTable, Site, SiteSummary } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const ALL: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
+const [BEST, QUERIES, MOVERS] = [5, 7, 5]
+
+export function Overview() {
+  const can = useCan()
+  return <WithSite>{(site) => (can('manage') ? <Figures key={site.id} site={site} /> : <Frame site={site}><Pages site={site} /></Frame>)}</WithSite>
+}
+
+function Frame({ site, side, children }: { site: Site; side?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="card flex h-full flex-col overflow-hidden">
+      <SiteHead site={site} title="Overview">{side}</SiteHead>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4">{children}</div>
+    </div>
+  )
+}
+
+function Figures({ site }: { site: Site }) {
+  const [params, change] = useAddress()
+  const [optimising, setOptimising] = useState<Opportunity | null>(null)
+  const asked = new URLSearchParams()
+  for (const key of ['range', 'compare']) if (params.get(key)) asked.set(key, params.get(key)!)
+  const dates = asked.toString()
+  const [moving, setMoving] = useState(false)
+  const { data, error, fresh, reload } = useLoad(() => api.get<Performance>(`/sites/${site.id}/performance?${dates}`), [dates], moving ? 10_000 : null)
+  const importing = data?.search.importing ?? false
+  if (importing !== moving) setMoving(importing)
+
+  // Every list is asked of the screen it leads to, so the two always agree.
+  const chart = data?.chart ?? null
+  const compared = !!data?.search.before
+  const when = [dates, !!chart, compared, data?.search.days_done]
+  const table = (more: string, on = true) => (chart && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
+  const best = useLoad(() => (chart ? api.get<OpportunityList>(`/sites/${site.id}/opportunities`) : Promise.resolve(null)), [!!chart, data?.search.days_done])
+  const queries = useLoad(() => table('by=queries'), when)
+  const growing = useLoad(() => table('by=pages&show=growing', compared), when)
+  const declining = useLoad(() => table('by=pages&show=declining', compared), when)
+
+  if (!data) {
+    return (
+      <Frame site={site}>
+        {error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank> : <p className="text-muted-foreground">Loading…</p>}
+      </Frame>
+    )
+  }
+  if (data.search.state === 'connect') return <Frame site={site}><Pages site={site} connect /></Frame>
+  const to = (more: string) => `/sites/${site.id}/search-console?${dates && `${dates}&`}${more}`
+  const name = (row: PerformanceRow) => (row.page ? titleOf(row.page, shortAddress(row.page.address, site.home)) : shortAddress(row.name, site.home))
+  const movers = (title: string, show: string, loaded: { data: PerformanceTable | null; error: Error | null }) => (
+    <Panel title={title} to={to(`by=pages&show=${show}`)} loaded={loaded} empty="None">
+      {loaded.data && loaded.data.rows.length > 0 && (
+        <ul className="divide-y">
+          {loaded.data.rows.slice(0, MOVERS).map((row) => (
+            <li key={row.name} className="flex items-center gap-4 py-2.5">
+              <Link to={to(`by=pages&show=${show}&open=${encodeURIComponent(row.name)}`)} title={row.name} className="min-w-0 flex-1 truncate font-medium hover:underline">{name(row)}</Link>
+              <span className="text-right tabular-nums"><span className="sr-only">Clicks: </span>{count(row.now.clicks)}</span>
+              <span className="w-12 text-right">{row.before && <Change now={row.now} before={row.before} of="clicks" />}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+  return (
+    <Frame site={site} side={chart && <Dates search={data.search} change={change} />}>
+      <div className={`space-y-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+        {error && <Notice tone="over">{error.message}</Notice>}
+        <SearchStatus search={data.search} />
+        {!chart && <Pages site={site} />}
+        {chart && data.search.period && (
+          <>
+            <Legend period={data.search.period} before={data.search.before} />
+            <div className="grid gap-4 md:grid-cols-2">
+              {ALL.map((m) => (
+                <section key={m} aria-label={MEASURES[m]} className="min-w-0 rounded-[12px] border p-4">
+                  <h2 className="font-medium text-muted-foreground"><Link to={to('')} className="hover:text-foreground">{MEASURES[m]}</Link></h2>
+                  <div className="mb-3 flex items-baseline gap-2">
+                    <b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{shown(valueOf(chart.now, m), m)}</b>
+                    {chart.before && <Change now={chart.now} before={chart.before} of={m} />}
+                  </div>
+                  <LineChart points={chart.points} of={m} />
+                </section>
+              ))}
+              <Panel title="Pages to work on" note={data.search.range === '28' ? '' : 'Last 28 days'} to={`/sites/${site.id}/opportunities`} loaded={best} empty="Nothing needs work right now">
+                {best.data && best.data.rows.length > 0 && (
+                  <ul className="divide-y">
+                    {best.data.rows.slice(0, BEST).map((row) => {
+                      const title = titleOf(row, shortAddress(row.address, site.home))
+                      return (
+                        <li key={row.id} className="flex items-center gap-4 py-2">
+                          <Link to={`/sites/${site.id}/opportunities?open=${row.id}`} className="group min-w-0 flex-1">
+                            <span className="block truncate font-medium group-hover:underline">{title}</span>
+                            <span className="block truncate text-[12.5px] text-muted-foreground">{row.why.map((w) => REASONS[w]).join(', ')}</span>
+                          </Link>
+                          <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </Panel>
+              <Panel title="Top queries" to={to('')} loaded={queries} empty="Google hides the queries for this site.">
+                {queries.data && queries.data.rows.length > 0 && (
+                  <table className="ev-table mt-0!">
+                    <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>
+                    <tbody>
+                      {queries.data.rows.slice(0, QUERIES).map((row) => (
+                        <tr key={row.name}>
+                          <td><Link to={to(`open=${encodeURIComponent(row.name)}`)} title={row.name} className="line-clamp-1 wrap-anywhere hover:underline">{row.name}</Link></td>
+                          <td className="n">{count(row.now.clicks)}</td><td className="n">{count(row.now.impressions)}</td><td className="n">{shown(row.now.position, 'position')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </Panel>
+              {compared && movers('Gaining clicks', 'growing', growing)}
+              {compared && movers('Losing clicks', 'declining', declining)}
+            </div>
+          </>
+        )}
+      </div>
+      {optimising && best.data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={best.data.cost} paid={best.data.cost_paid} close={() => setOptimising(null)} />}
+    </Frame>
+  )
+}
+
+function Panel({ title, note, to, loaded, empty, children }: { title: string; note?: string; to: string; loaded: { data: { rows: unknown[] } | null; error: Error | null }; empty: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="min-w-0 rounded-[12px] border p-4">
+      <div className="mb-1 flex items-baseline gap-3">
+        <h2 className="mr-auto text-[15px] font-semibold">{title}</h2>
+        {note && <span className="text-[12.5px] text-muted-foreground">{note}</span>}
+        {!!loaded.data?.rows.length && <Link to={to} aria-label={`See all: ${title}`} className="text-muted-foreground hover:text-foreground">See all</Link>}
+      </div>
+      {children || <p className="py-2.5 text-muted-foreground">{loaded.error ? loaded.error.message : loaded.data ? empty : 'Loading…'}</p>}
+    </section>
+  )
+}
+
+/** What there is to say of a site without its figures. */
+function Pages({ site, connect = false }: { site: Site; connect?: boolean }) {
+  const { data, error, reload } = useLoad(() => api.get<SiteSummary>(`/sites/${site.id}/summary`), [site.id])
+  if (!data) return error ? <Blank title="This didn’t load"><button className="btn" onClick={() => void reload()}>Try again</button></Blank> : <p className="text-muted-foreground">Loading…</p>
+  const list = `/sites/${site.id}/pages`
+  const scored = `${list}?filters=${encodeURIComponent(JSON.stringify([{ on: 'score', operator: 'at_least', value: '0', to: '' }]))}`
+  return (
+    <div className="space-y-4">
+      {connect && (
+        <section className="flex flex-wrap items-center gap-3 rounded-[12px] border p-4">
+          <h2 className="mr-auto text-[15px] font-semibold">See how this site does on Google</h2>
+          <Link to="/settings/sites" className={primary}>Connect Search Console</Link>
+        </section>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        {([['Pages found', data.pages, list], ['Pages scored', data.scored, scored]] as const).map(([label, n, to]) => (
+          <section key={label} aria-label={label} className="rounded-[12px] border p-4">
+            <h2 className="font-medium text-muted-foreground"><Link to={to} className="hover:text-foreground">{label}</Link></h2>
+            <b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{count(n)}</b>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}

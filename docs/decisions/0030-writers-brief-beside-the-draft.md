@@ -1,6 +1,6 @@
 # 0030: The writer's brief sits beside the draft, never in it
 
-**Status:** accepted (2026-12-16). Where it is shown was changed by [0087](0087-writers-brief-in-the-panel.md).
+**Status:** accepted (2026-12-16). Where it is shown was changed by [0087](0087-writers-brief-in-the-panel.md). The brief's own export carries it since [0103](0103-brief-as-markdown.md).
 
 ## Context
 

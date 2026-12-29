@@ -881,7 +881,7 @@ def _build(
             }
         )
 
-    # Evidence only: the words let go, and why (docs/decisions/0095).
+    # Evidence only: the words let go, and why (docs/decisions/0102).
     # A term dropped just above needs no reason: it is on too few pages to be listed.
     dropped = terms.left_out(looked, [chosen[i] for i in kept], pages, google.words if google else None)
 
@@ -974,7 +974,7 @@ def _build(
     # Answers taken from a built brief can hold its overview, which stays first.
     samples = first + sorted(asked.samples, key=lambda s: {"ai_overview": 0, "ai_mode": 1}.get(s["id"], 2))
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country)
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country, asked.unanswered)
     if google:
         # Words, or why there are none. A brief built without a key says nothing of Google.
         brief["google"] = (

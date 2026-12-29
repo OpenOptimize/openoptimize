@@ -29,7 +29,7 @@ const at = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'sh
 const named = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `${siteUrl.slice(10)} (whole domain)` : siteUrl)
 
 const PROBLEMS: Record<string, string> = {
-  reconnect: 'Google no longer accepts the connection. Reconnect it under Google Search Console, then come back.',
+  reconnect: 'Google no longer accepts the connection. Reconnect it in Settings → Integrations, then come back.',
   keys: 'Google refused this install’s keys. Check them against the guide.',
   'api-off': 'The Search Console API isn’t turned on in this install’s Google project. The guide says how.',
   unreachable: 'Google didn’t answer. Try again in a minute.',
@@ -342,7 +342,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
           <>
             {!data.connected && (
               <Notice tone="over">
-                No Google account is connected{properties.length > 0 ? ', so nothing new can be imported' : ''}. Connect one under Google Search Console on this page.{' '}
+                No Google account is connected{properties.length > 0 ? ', so nothing new can be imported' : ''}. Connect one in Settings → Integrations.{' '}
                 <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">How it works</a>
               </Notice>
             )}

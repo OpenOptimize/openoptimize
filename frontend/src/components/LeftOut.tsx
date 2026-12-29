@@ -1,4 +1,4 @@
-// The words the builder let go, each with its reason, and the terms a person left out themselves (decision 0095).
+// The words the builder let go, each with its reason, and the terms a person left out themselves (decision 0102).
 import { useRef, useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { outReason } from '@/lib/entities'

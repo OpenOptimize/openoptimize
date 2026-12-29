@@ -71,7 +71,21 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
+from sites.models import (
+    DismissedIdea,
+    DismissedPage,
+    KeywordBrief,
+    Page,
+    PageKeyword,
+    PageLink,
+    PageScore,
+    PageUrl,
+    Site,
+    SiteMarket,
+    SitePage,
+    SiteScope,
+    SiteSource,
+)
 from usage.models import Budget, CostRecord
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
@@ -141,6 +155,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, page=page, key=f"{tag}.example.com/a", host=f"{tag}.example.com", path="/a"
     )
     SitePage.objects.create(workspace=workspace, site=site, page=page)
+    PageKeyword.objects.create(workspace=workspace, site=site, page=page, keyword=f"{tag} keyword")
+    DismissedPage.objects.create(workspace=workspace, site=site, page=page)
+    DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
+    PageScore.objects.create(
+        workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
+    )
+    KeywordBrief.objects.create(
+        workspace=workspace, keyword=f"{tag} keyword", country="AU", language="en", data={"keyword": tag}
+    )
     PageLink.objects.create(
         workspace=workspace, page=page, position=0, address="https://example.com/b", key="example.com/b"
     )

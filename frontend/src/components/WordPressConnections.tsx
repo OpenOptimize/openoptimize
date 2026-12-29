@@ -2,9 +2,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ExternalLink, Pencil, Plug, RefreshCw, Trash2 } from 'lucide-react'
-import { Head, Notice } from '@/components/Head'
+import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SiteIcon, SiteIcons } from '@/components/SiteIcon'
 import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import type { FoundWordPress, PublishConnection, PublishConnections, SeoPlugin, Site, Sites } from '@/lib/types'
@@ -77,6 +79,23 @@ function NoApproval() {
   )
 }
 
+/** A list the browser draws can hold no pictures, so this one is ours: each site with its icon. */
+function SitePicker({ sites, value, onChange }: { sites: Site[]; value: string; onChange: (id: string) => void }) {
+  const id = useId()
+  const row = (s: Site | undefined) => s && <span className="flex min-w-0 items-center gap-2"><SiteIcon site={s.home} /><span className="truncate">{s.name}</span></span>
+  return (
+    <div className="grid gap-1.5">
+      <span id={id} className="font-medium">Site</span>
+      <SiteIcons from="/site-icons">
+        <Select value={value} onValueChange={(v) => v && onChange(v)} items={sites.map((s) => ({ value: s.id, label: s.name }))}>
+          <SelectTrigger aria-labelledby={id} className="h-9! w-full min-w-0 text-[13.5px]"><SelectValue className="min-w-0">{(v: string) => row(sites.find((s) => s.id === v))}</SelectValue></SelectTrigger>
+          <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id} className="*:first:min-w-0 *:first:shrink">{row(s)}</SelectItem>)}</SelectContent>
+        </Select>
+      </SiteIcons>
+    </div>
+  )
+}
+
 /** Connect a site, or sign in again to one that is connected. */
 function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again: PublishConnection | null; onClose: () => void; onDone: () => void }) {
   const [address, setAddress] = useState(again?.address ?? '')
@@ -131,12 +150,7 @@ function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again
             </label>
             {!again && (
               <>
-                <label className="grid gap-1.5">
-                  <span className="font-medium">Site</span>
-                  <select required value={site} onChange={(e) => setSite(e.target.value)} className={select}>
-                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </label>
+                <SitePicker sites={sites} value={site} onChange={setSite} />
                 <label className="grid gap-1.5">
                   <span className="font-medium">Name <span className="font-normal text-muted-foreground">(optional)</span></span>
                   <Input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Live site" className="h-9" />
@@ -286,7 +300,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_14rem]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="min-w-0 font-medium wrap-anywhere">{row.name}</h2>
+            <h3 className="min-w-0 font-medium wrap-anywhere">{row.name}</h3>
             <span className="tag h-[20px]! px-2! text-[11px]!" data-status={row.stopped ? 'over' : 'ok'}>{row.stopped ? 'Needs reconnecting' : 'Connected'}</span>
           </div>
           <a href={row.address} target="_blank" rel="noreferrer" className={`${hint} wrap-anywhere hover:text-foreground`}>{bare(row.address)}</a>
@@ -312,7 +326,8 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
   )
 }
 
-export function Publishing() {
+export function WordPressConnections() {
+  const heading = useId()
   const [query, setQuery] = useSearchParams()
   // How coming back from WordPress went, kept while the address is cleaned up.
   const back = useRef({ problem: query.get('problem') ?? '', connected: query.has('connected') })
@@ -330,7 +345,7 @@ export function Publishing() {
 
   // So a reload or a copied address doesn't say it again.
   useEffect(() => {
-    if (query.has('problem') || query.has('connected')) setQuery({}, { replace: true })
+    if (query.has('problem') || query.has('connected')) setQuery((q) => { q.delete('problem'); q.delete('connected'); return q }, { replace: true })
   }, [query, setQuery])
 
   const show = (what: 'connect' | 'edit' | 'remove', row: PublishConnection | null = null) => {
@@ -348,34 +363,36 @@ export function Publishing() {
   const list = sites.data?.sites ?? []
   const failed = problem || error?.message || sites.error?.message
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Publishing" sub="Connect the WordPress sites this workspace publishes to.">
-        {list.length > 0 && <button type="button" className={primary} onClick={() => show('connect')}><Plug className="size-4" />Connect a site</button>}
-      </Head>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 max-sm:px-4 max-sm:pb-8">
-        <div className="grid max-w-[720px] gap-4">
-          {failed && <Notice tone="over">{failed}</Notice>}
-          {said && <Notice>{said}</Notice>}
-          {!data && loading && <p className="py-10 text-muted-foreground">Loading…</p>}
-          {data && data.connections.length > 0 && (
-            <ul className="box divide-y" aria-label="Connections">
-              {data.connections.map((row) => (
-                <Connection key={row.id} row={row} onReconnect={() => show('connect', row)} onEdit={() => show('edit', row)} onRemove={() => show('remove', row)} />
-              ))}
-            </ul>
-          )}
-          {data && data.connections.length === 0 && sites.data && (
-            <div className="box px-4 py-5 text-muted-foreground">
-              {list.length > 0
-                ? 'No WordPress site is connected yet.'
-                : <>Add the website under <Link to="/settings/sites" className="text-foreground underline underline-offset-2">Sites</Link> first, then connect its WordPress here.</>}
-            </div>
-          )}
+    <section aria-labelledby={heading} className="mt-9">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[320px]">
+          <h2 id={heading} className="text-[15px] font-semibold">WordPress</h2>
+          <p className="mt-1 text-muted-foreground">Connect the WordPress sites this workspace publishes to.</p>
         </div>
+        {list.length > 0 && <button type="button" className={primary} onClick={() => show('connect')}><Plug className="size-4" />Connect a site</button>}
+      </div>
+      <div className="mt-4 grid gap-4">
+        {failed && <Notice tone="over">{failed}</Notice>}
+        {said && <Notice>{said}</Notice>}
+        {!data && loading && <p className="py-10 text-muted-foreground">Loading…</p>}
+        {data && data.connections.length > 0 && (
+          <ul className="box divide-y" aria-label="Connections">
+            {data.connections.map((row) => (
+              <Connection key={row.id} row={row} onReconnect={() => show('connect', row)} onEdit={() => show('edit', row)} onRemove={() => show('remove', row)} />
+            ))}
+          </ul>
+        )}
+        {data && data.connections.length === 0 && sites.data && (
+          <div className="box px-4 py-5 text-muted-foreground">
+            {list.length > 0
+              ? 'No WordPress site is connected yet.'
+              : <>Add the website under <Link to="/settings/sites" className="text-foreground underline underline-offset-2">Sites</Link> first, then connect its WordPress here.</>}
+          </div>
+        )}
       </div>
       {open?.what === 'connect' && <ConnectDialog sites={list} again={open.row} onClose={close} onDone={done(open.row ? 'Reconnected. Revoke the old password in WordPress if you haven\'t yet.' : 'Connected.')} />}
       {open?.what === 'edit' && open.row && <EditDialog row={open.row} onClose={close} onDone={done('Saved.')} />}
       {open?.what === 'remove' && open.row && <DisconnectDialog row={open.row} onClose={close} onDone={done('Disconnected. Revoke its password in WordPress as well.')} />}
-    </div>
+    </section>
   )
 }

@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { AiScoreOut, Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
+import type { AiScoreOut, Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Targets, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -61,6 +61,8 @@ export type BriefDigest = {
   pages: string[]
   found: { url: string; title: string }[]
   words_guide: Brief['words_guide']
+  // Targets someone set for this brief, each with what the ranking pages gave.
+  targets: Targets | null
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
   // What AI answers repeat for the keyword, and the writer's own ticks. They count in the AI search score, never in the content score.
@@ -90,6 +92,7 @@ export function digestBrief(b: Brief): BriefDigest {
     pages: b.pages ?? [],
     found: (b.found ?? []).map((f) => ({ url: f.url, title: typeof f.title === 'string' ? f.title : '' })),
     words_guide: b.words_guide ?? null,
+    targets: b.targets ?? null,
     terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
     questions: b.questions ?? [],
     facts: (b.facts ?? []).map((f) => ({ text: f.text, engines: f.sources.map(engine), answers: f.answers, ticked: f.ticked, ignored: f.ignored ?? false })),
@@ -97,6 +100,17 @@ export function digestBrief(b: Brief): BriefDigest {
     slug: b.slug ?? '',
     properties: b.properties ?? null,
   }
+}
+
+/** Only the targets someone set, beside what they replaced: a score against them is not one against the ranking pages. */
+function ownTargets(t: Targets): string[] {
+  const pages = (o: { min: number; max?: number | null } | null) =>
+    o === null ? 'the ranking pages gave no range' : `ranking pages: ${typeof o.max === 'number' ? range(o.min, o.max) : `${o.min} or more`}`
+  const ranges = (['subheadings', 'paragraphs', 'images'] as const).flatMap((id) => {
+    const own = t[id]
+    return own ? [`Set for this brief: ${range(own.min, own.max)} ${id} (${pages(own.original)})`] : []
+  })
+  return [...(t.words ? [`Set for this brief: word goal ${t.words.goal} (${pages(t.words.original)}). A guide, never scored.`] : []), ...ranges]
 }
 
 export function formatBrief(d: BriefDigest): string {
@@ -114,6 +128,7 @@ export function formatBrief(d: BriefDigest): string {
   }
 
   if (d.words_guide) out.push('', `Word count: ${d.words_guide.min}–${d.words_guide.max} (median ${d.words_guide.median})`)
+  if (d.targets) out.push(...ownTargets(d.targets))
 
   if (d.terms.length) {
     out.push('', `Terms (${d.terms.length}), with how many times to use each:`)

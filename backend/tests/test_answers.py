@@ -132,6 +132,63 @@ def test_a_fact_needs_two_samples_and_lists_them():
     assert found[0]["id"] == "fact-1" and "once a day" in found[0]["text"]
 
 
+def test_a_fact_keeps_the_sentence_each_answer_said_it_in():
+    samples = [
+        _sample("chat_gpt-1", "Feed the starter once a day with flour and water. Keep it in a warm spot."),
+        _sample("chat_gpt-2", "Use a jar. Give the starter flour and water once a day."),
+        _sample("perplexity-1", "Feed your starter flour and water once a day. Use a glass jar always."),
+    ]
+    [fact] = answers.facts(samples, KEYWORD)
+    assert fact["quotes"] == {
+        "chat_gpt-1": {"text": "Feed the starter once a day with flour and water.", "exact": True},
+        "chat_gpt-2": {"text": "Give the starter flour and water once a day.", "exact": True},
+        "perplexity-1": {"text": "Feed your starter flour and water once a day.", "exact": True},
+    }
+    assert fact["text"] in [q["text"] for q in fact["quotes"].values()]
+
+
+def test_a_bullet_given_its_heading_is_quoted_as_the_answer_wrote_it():
+    text = "## Water-based paint\n- **Touch dry:** 1–2 hours\n## Oil-based paint\n- **Touch dry:** 6–8 hours"
+    found = answers.facts([_sample("chat_gpt-1", text), _sample("chat_gpt-2", text)], "paint drying")
+    assert [f["text"] for f in found] == [
+        "Water-based paint, touch dry: 1–2 hours.",
+        "Oil-based paint, touch dry: 6–8 hours.",
+    ]
+    assert found[1]["quotes"]["chat_gpt-1"] == {
+        "text": "Touch dry: 6–8 hours",
+        "exact": True,
+        "under": ["Oil-based paint"],
+    }
+
+
+def test_a_table_row_read_as_a_sentence_is_not_called_the_answers_words():
+    text = "| Paint | Touch dry |\n|---|---|\n| Water-based | 1–2 hours |\n| Oil-based | 6–8 hours |"
+    found = answers.facts([_sample("chat_gpt-1", text), _sample("chat_gpt-2", text)], "paint drying")
+    quotes = [q for f in found for q in f["quotes"].values()]
+    assert quotes and all(q["exact"] is False for q in quotes)
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [
+        ("2026-12-20 04:11:05 +00:00", {"asked": "2026-12-20T04:11:05Z"}),
+        ("2026-12-20 04:11:05 +10:00", {"asked": "2026-12-19T18:11:05Z"}),
+        ("soon", {}),
+        (17, {}),
+        (None, {}),
+    ],
+)
+def test_an_answer_keeps_when_it_was_given(given, kept):
+    chat = {"items": [{"type": "chat_gpt_text", "markdown": "Feed it daily."}], "datetime": given}
+    mode = {
+        "items": [{"type": "ai_overview", "items": [{"type": "x", "text": "Feed it."}]}],
+        "datetime": given,
+    }
+    for sample_id, result in (("chat_gpt-1", chat), ("ai_mode", mode)):
+        sample = answers.sample_from_task(sample_id, {"result": [result]})
+        assert {k: v for k, v in sample.items() if k == "asked"} == kept
+
+
 def test_different_quantities_are_different_facts():
     samples = [
         _sample("a-1", "Most homes need their gutters cleaned twice a year."),
@@ -171,7 +228,12 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     assert [s["id"] for s in ai["samples"]][:2] == ["ai_mode", "chat_gpt-1"]
     chat = ai["samples"][1]
     assert chat["webSearch"] is True and chat["model"] == "gpt-6" and chat["cost"] == 0.004
-    assert [c["title"] for c in chat["citations"]] == ["Starter basics"]
+    # The second is only in the answer's own "Sources:" line, which is not part of its text.
+    assert [(c["title"], c["url"]) for c in chat["citations"]] == [
+        ("Starter basics", "https://www.bakery.example/starter?utm_source=chatgpt.com"),
+        ("Flour guide", "https://mill.example/flour"),
+    ]
+    assert "Flour guide" not in chat["text"]
     assert ai["cost"] == pytest.approx(ASKED * 0.004)
     assert ai["facts"] and all(len(f["samples"]) >= answers.MIN_SAMPLES for f in ai["facts"])
     texts = [f["text"] for f in ai["facts"]]
@@ -182,6 +244,16 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     assert len(fake.calls) == asked, "a rebuild from the cache must not pay again"
     assert len(_spend_lines()) == asked
     assert again["ai"] == ai
+
+
+def test_a_source_named_in_a_sentence_is_cited_and_an_ordinary_link_is_not():
+    text = (
+        "Paint dries in two hours.[www.paint.example](https://www.paint.example/dry_(all))\n"
+        "Compare prices on [shop.example](https://shop.example/) or [read more](https://more.example/)."
+    )
+    cited = {}
+    answers._answer_only(text, cited)
+    assert list(cited.values()) == [{"title": "", "url": "https://www.paint.example/dry_(all)"}]
 
 
 def test_a_failed_engine_is_listed_and_asked_again_next_time(keys, from_urls, monkeypatch):
@@ -468,6 +540,7 @@ def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypat
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     assert "ai_mode" not in {s["id"] for s in ai["samples"]}
+    assert ai["unanswered"] == ["ai_mode"]
     assert ai["cost"] == pytest.approx(ASKED * 0.004)
 
 

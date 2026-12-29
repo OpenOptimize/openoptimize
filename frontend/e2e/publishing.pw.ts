@@ -1,7 +1,7 @@
 import { connection } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
-// Settings → Publishing: connecting, seeing and removing a WordPress site (#262).
+// Settings → Integrations: connecting, seeing and removing a WordPress site (#262).
 
 const site = { id: 's1', name: 'Example AU', home: 'https://example.com/', scopes: [], markets: [{ country: 'AU', language: 'en', is_primary: true }], is_default: true }
 
@@ -20,7 +20,7 @@ for (const [host, said] of [
       api.sites = [site as unknown as (typeof api.sites)[number]]
       api.approves = false
       api.approvalNeedsHttps = true
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await page.getByRole('button', { name: 'Connect a site' }).click()
       await page.getByLabel('WordPress address').fill('example.com')
       await page.getByRole('button', { name: 'Continue' }).click()
@@ -33,13 +33,38 @@ for (const [host, said] of [
       api.connections = [connection({ stopped: 'unreadable' })]
       api.approves = false
       api.approvalNeedsHttps = true
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await page.getByRole('button', { name: /^Reconnect / }).click()
       await page.getByRole('button', { name: 'Continue' }).click()
       await expect(page.getByRole('dialog')).toContainText(said)
     })
   })
 }
+
+test('each site to connect to shows its icon, or letters', async ({ page, api }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  const other = { ...site, id: 's2', name: 'A second site with a name far too long for a phone to show on one line', home: 'https://www.other.example/', is_default: false }
+  api.sites = [site, other] as unknown as typeof api.sites
+  api.icons = ['example.com']
+  await page.goto('/settings/publishing')
+  await page.getByRole('button', { name: 'Connect a site' }).click()
+  const pick = page.getByRole('combobox', { name: 'Site' })
+  await expect(pick).toContainText('Example AU')
+  await expect(pick.locator('img')).toBeVisible()
+  await pick.click()
+  await expect(page.getByRole('option', { name: 'Example AU' }).locator('img')).toBeVisible()
+  const long = page.getByRole('option', { name: other.name })
+  // Cut short with an ellipsis inside its row, not by the edge of the list.
+  const [name, row] = [await long.getByText(other.name).boundingBox(), await long.boundingBox()]
+  expect(name!.x + name!.width).toBeLessThanOrEqual(row!.x + row!.width)
+  await long.click()
+  await expect(pick).toContainText('OT')
+  await expect(pick).toContainText(other.name)
+  await expectNoPageOverflow(page)
+  await page.getByLabel('WordPress address').fill('example.com')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect.poll(() => api.publishing.at(-1)?.body).toMatchObject({ site: 's2' })
+})
 
 for (const width of [390, 1366]) {
   test.describe(`at ${width} px`, () => {
@@ -50,7 +75,7 @@ for (const width of [390, 1366]) {
 
     test('a site is connected by pasting a password, then edited and disconnected', async ({ page, api }) => {
       api.approves = false
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await expect(page.getByText('No WordPress site is connected yet.')).toBeVisible()
       await page.getByRole('button', { name: 'Connect a site' }).click()
       const dialog = page.getByRole('dialog')
@@ -90,19 +115,19 @@ for (const width of [390, 1366]) {
     })
 
     test('WordPress approves it, and the address is clean afterwards', async ({ page }) => {
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await page.getByRole('button', { name: 'Connect a site' }).click()
       await page.getByLabel('WordPress address').fill('example.com')
       await page.getByRole('button', { name: 'Continue' }).click()
       await page.getByRole('link', { name: 'Approve in WordPress' }).click()
       await expect(page.getByText('Connected.')).toBeVisible()
-      await expect(page).toHaveURL(/\/settings\/publishing$/)
+      await expect(page).toHaveURL(/\/settings\/integrations$/)
     })
 
     test('what went wrong is said once', async ({ page }) => {
-      await page.goto('/settings/publishing?problem=cancelled')
+      await page.goto('/settings/integrations?problem=cancelled')
       await expect(page.getByRole('alert')).toContainText("wasn't approved in WordPress")
-      await expect(page).toHaveURL(/\/settings\/publishing$/)
+      await expect(page).toHaveURL(/\/settings\/integrations$/)
       await page.reload()
       await expect(page.getByText('No WordPress site is connected yet.')).toBeVisible()
       await expect(page.getByRole('alert')).toHaveCount(0)
@@ -110,13 +135,13 @@ for (const width of [390, 1366]) {
 
     test('a role that cannot connect sites is told, not left on an error', async ({ page, api }) => {
       api.role = 'member'
-      await page.goto('/settings/publishing?problem=workspace')
+      await page.goto('/settings/integrations?problem=workspace')
       await expect(page.getByRole('alert')).toContainText("your role in this workspace can't connect WordPress sites")
     })
 
     test('a password that cannot be read is explained', async ({ page, api }) => {
       api.connections = [connection({ stopped: 'unreadable' })]
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await expect(page.getByText('Needs reconnecting')).toBeVisible()
       await expect(page.getByText('Its link key has changed')).toBeVisible()
     })
@@ -126,7 +151,7 @@ for (const width of [390, 1366]) {
         connection({ role: 'administrator', is_admin: true, login: 'admin' }),
         connection({ id: 'c2', name: 'Staging', address: 'https://staging.a-very-long-subdomain-for-a-plumbing-business.example.com/wordpress', stopped: 'access' }),
       ]
-      await page.goto('/settings/publishing')
+      await page.goto('/settings/integrations')
       await expect(page.getByText('Reconnect as an Editor to be safer.')).toBeVisible()
       await expect(page.getByText('Needs reconnecting')).toBeVisible()
       await expectNoPageOverflow(page)
@@ -140,7 +165,7 @@ for (const width of [390, 1366]) {
 
 test('with no site there is a way to add one first', async ({ page, api }) => {
   api.sites = []
-  await page.goto('/settings/publishing')
+  await page.goto('/settings/integrations')
   await expect(page.getByRole('button', { name: 'Connect a site' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Sites' }).last()).toHaveAttribute('href', '/settings/sites')
 })

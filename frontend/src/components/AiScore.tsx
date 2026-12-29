@@ -1,13 +1,16 @@
 // The AI search score in the brief panel (decision 0074): what AI answers say and the draft does not,
 // whether it answers up front, and how easy it is to read and quote. The scorer gives every number and
 // every line of advice; this shows them, and carries the writer's own ticks.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { aiAverage, type AiChoice, type AiPointResult, type AiScore, type AiWeights, type Brief, type Readiness } from '@openoptimize/scorer'
+import { ChevronDown } from 'lucide-react'
 import { ApiError } from '@/lib/api'
+import { saidBy } from '@/lib/answers'
 import { factTexts, isIgnored, runCheck, type Checked, type Choices } from '@/lib/ai-score'
 import { factsOf, missingNote } from '@/lib/facts'
 import { pct, pts, shortDate } from '@/lib/format'
 import type { AiCheck, AiPage } from '@/lib/types'
+import { HowFound, PointAnswers } from './FactSources'
 import { Notice } from './Head'
 
 /** Saves the writer's say on the facts of one point, or takes it back, and gives back every choice the draft now has. */
@@ -192,36 +195,50 @@ const STATE: Record<AiPointResult['state'], string> = { covered: 'Covered', cont
 
 type Pressed = { lead: string; on: 'point' | 'ignore' }
 
-function Point({ p, control, onPress, aside }: { p: AiPointResult; control: AiControl; onPress: (pressed: Pressed) => void; aside?: 'ignore' | 'back' }) {
+function Point({ brief, p, control, onPress, aside }: { brief: Brief; p: AiPointResult; control: AiControl; onPress: (pressed: Pressed) => void; aside?: 'ignore' | 'back' }) {
   const { choose, check, choices, ignore } = control
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const from = useMemo(() => saidBy(brief, p.facts), [brief, p.facts])
+  const count = `${p.answers} ${p.answers === 1 ? 'answer' : 'answers'}`
   const said = p.by === null ? 'Not checked' : `${STATE[p.state]}${p.by === 'writer' ? ' (your tick)' : ''}`
   return (
-    <li className="relative">
+    <li>
       <label className="flex items-start gap-2.5">
         <input
           type="checkbox"
           className="mt-0.5 size-4 flex-none accent-(--brand)"
           data-point={p.lead}
+          aria-describedby={`${id}-state`}
           checked={ticked(p, choices)}
           disabled={!choose}
           onChange={(e) => { onPress({ lead: p.lead, on: 'point' }); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices, control.score?.pasted)) }}
         />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px]">{p.lead}</span>
-          <span className={`ev-part-note block ${aside && ignore ? 'pr-20' : ''}`}>
-            {said} · {p.answers} {p.answers === 1 ? 'answer' : 'answers'}{p.direct ? ' · answers the question' : ''}
-          </span>
-        </span>
+        <span className="min-w-0 flex-1 text-[13px]">{p.lead}</span>
         {control.score?.score !== null && p.gain > 0 && <span className="ev-calc flex-none">{pts(p.gain)}</span>}
       </label>
-      {aside && ignore && (
-        <button
-          className="absolute right-0 bottom-0 text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          data-ignore={p.lead}
-          aria-label={`${aside === 'ignore' ? 'Skip' : 'Bring back'}: ${p.lead}`}
-          onClick={() => { onPress({ lead: p.lead, on: 'ignore' }); ignore(p.facts, aside === 'ignore') }}
-        >{aside === 'ignore' ? 'Skip' : 'Bring back'}</button>
-      )}
+      <div className="mt-1 flex items-start gap-3 pl-6.5">
+        <span className="ev-part-note mt-0! min-w-0 flex-1">
+          <span id={`${id}-state`}>{said}</span> · {from.length > 0 ? (
+            <button
+              className="font-medium whitespace-nowrap underline-offset-2 hover:text-foreground hover:underline"
+              aria-expanded={open}
+              aria-controls={open ? `${id}-answers` : undefined}
+              aria-label={`${count} behind: ${p.lead}`}
+              onClick={() => setOpen(!open)}
+            >{count}<ChevronDown className={`ml-0.5 inline size-3 align-[-1px] ${open ? 'rotate-180' : ''}`} aria-hidden /></button>
+          ) : count}{p.direct ? ' · answers the question' : ''}
+        </span>
+        {aside && ignore && (
+          <button
+            className="flex-none text-[12.5px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            data-ignore={p.lead}
+            aria-label={`${aside === 'ignore' ? 'Skip' : 'Bring back'}: ${p.lead}`}
+            onClick={() => { onPress({ lead: p.lead, on: 'ignore' }); ignore(p.facts, aside === 'ignore') }}
+          >{aside === 'ignore' ? 'Skip' : 'Bring back'}</button>
+        )}
+      </div>
+      {open && from.length > 0 && <PointAnswers id={`${id}-answers`} lead={p.lead} facts={from} />}
     </li>
   )
 }
@@ -325,22 +342,24 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
           <p className="ev-part-note">
             {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept. Skip one that is not for this draft.' : 'You can see the ticks but not change them here.'}
           </p>
-          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
+          <HowFound brief={brief} />
+          {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
           {covered.length > 0 && (
             <>
               <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Covered</h4>
-              <ul className="ev-parts mt-2!" aria-label="Facts covered">{covered.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} />)}</ul>
+              <ul className="ev-parts mt-2!" aria-label="Facts covered">{covered.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} />)}</ul>
             </>
           )}
           {ignored.length > 0 && (
             <>
               <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Skipped</h4>
               <p className="ev-part-note">Set aside for this draft. They still count in the score as not covered.</p>
-              <ul className="ev-parts mt-2!" aria-label="Facts skipped">{ignored.map((p) => <Point key={p.lead} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
+              <ul className="ev-parts mt-2!" aria-label="Facts skipped">{ignored.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
             </>
           )}
         </>
       )}
+      {ai.points.length === 0 && <HowFound brief={brief} />}
       {note && <p className="ev-note">{note}</p>}
 
       {checkable && (['opening', 'quotable'] as const).map((part) => (

@@ -14,6 +14,45 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
+  chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
+  part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.
+- **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
+  position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
+  dismiss them. See decision 0115.
+- **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
+  with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
+  several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
+  See decision 0114.
+- **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
+  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
+  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
+  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
+- **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
+  from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
+  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  sites are scored at once. See decision 0112.
+- **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  starts from it. See decision 0111.
+- **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
+  of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
+  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
+  the figures. See decision 0110.
+- **Adding a site takes a minute.** Choose a Search Console property and the name, address and main country
+  are filled in, with a site for each country folder if it has them. Or type any address, even one you
+  have no Google access to. Its pages and the past 16 months of figures come in by themselves, at no
+  cost. Sitemaps, reading speed and the rest are under **Edit**. See decision 0096.
+- **Settings has an Integrations section.** Google Search Console and WordPress are signed in to in one
+  place, in place of Publishing. It lists every Search Console property your account can read and the
+  sites that use each one, with **Create site** beside the rest. Old links still work. See decision 0095.
+- **Search Console answers say more plainly what they lack.** A period with days that were never imported is
+  marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
+  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
+  Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
+- **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
+  no longer asked for split by split. What is stored is the same.
 - **Ask an AI agent about your Search Console figures.** The MCP server has five new tools: list your sites,
   see what is stored, query it by any mix of page, search, country, device, search appearance, brand, day or
   hour with filters and a period to compare with, and find pages losing clicks and searches close to
