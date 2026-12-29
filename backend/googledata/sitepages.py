@@ -138,8 +138,8 @@ class Row:
     found: dict | None = None
     queries: int = 0
     target: keywords.Target = keywords.Target()
-    # Where it came for its target keyword, on the dates shown.
-    keyword_position: float | None = None
+    # How it did for its target keyword, on the dates shown.
+    placed: keywords.Placed | None = None
     # Another page of the site has the same target keyword.
     shared: bool = False
     score: int | None = None
@@ -147,6 +147,13 @@ class Row:
     # What it was scored for, and why the last try failed, if it did.
     scored_for: str = ""
     score_error: str = ""
+    # Why it is worth working on, and the clicks that could bring (docs/decisions/0114).
+    why: tuple[str, ...] = ()
+    potential: int | None = None
+
+    @property
+    def keyword_position(self) -> float | None:
+        return self.placed.position if self.placed else None
 
     @property
     def score_old(self) -> bool:
@@ -163,6 +170,10 @@ class Row:
             return self.target.keyword.casefold()
         if name == "keyword_position":
             return self.keyword_position
+        if name == "why":
+            return self.why
+        if name == "potential":
+            return self.potential
         if name == "score":
             return self.score
         if name == "score_state":
@@ -245,27 +256,31 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
             row = rows[page_id]
             row.score, row.measured, row.scored_for, row.score_error = said
     if periods:
-        found = _figures(workspace, site_id, periods)
+        found = figures_by_page(workspace, site_id, periods)
         counts = _queries(workspace, site_id, periods[0])
         wanted = {row.id: row.target.keyword for row in rows.values()}
-        placed = keywords.positions(workspace, site_id, periods[0], wanted)
+        placed = keywords.placed(workspace, site_id, periods[0], wanted)
         none = query.answers(defaultdict(lambda: None), periods)
         for row in rows.values():
             row.found, row.queries = found.get(row.id, none), counts.get(row.id, 0)
-            row.keyword_position = placed.get(row.id)
+            row.placed = placed.get(row.id)
     return list(rows.values())
 
 
-def _figures(
+def figures_by_page(
     workspace,
     site_id,
     periods: list[Period],
     source: Source = Source.WEB,
     only: Collection[UUID] | None = None,
+    without: Collection[date] = (),
 ) -> dict[UUID, dict]:
-    """By page. One known by several addresses has the figures of all of them."""
+    """By page. One known by several addresses has the figures of all of them. `without` leaves
+    days out."""
     urls = PageUrl.objects.in_workspace(workspace)
     found = _of_pages(workspace, site_id, periods, source)
+    if without:
+        found = found.exclude(day__in=without)
     if only is not None:
         urls = urls.filter(page_id__in=only)
     page_of = dict(urls.values_list("key", "page_id"))
@@ -290,7 +305,7 @@ def some(
 ) -> dict[UUID, Row]:
     """Those of the pages the site has, with their figures from one kind of search."""
     rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
-    found = _figures(workspace, site_id, periods, source, list(rows))
+    found = figures_by_page(workspace, site_id, periods, source, list(rows))
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():
         row.found = found.get(row.id, none)

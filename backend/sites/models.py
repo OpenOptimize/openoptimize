@@ -73,6 +73,8 @@ class Site(WorkspaceOwned):
     # the owner set one. Stripped before a title becomes an anchor phrase.
     title_suffix = models.CharField(max_length=200, blank=True, default="")
     title_suffix_set = models.BooleanField(default=False)
+    # Those of `limits.Limits` someone changed (docs/decisions/0114).
+    limits = models.JSONField(default=dict, blank=True)
     # When the last request to the site went, or a paid read's answer came, in seconds on the
     # database's clock: every worker thread reading the site keeps one pace (issue #303).
     sent_at = models.FloatField(null=True, blank=True)
@@ -259,6 +261,20 @@ class PageKeyword(WorkspaceOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["site", "page"], name="sites_pagekeyword_unique"),
+        ]
+
+
+class DismissedPage(WorkspaceOwned):
+    """A page someone took off the site's Opportunities, until it is brought back. It stays in
+    the list of pages (docs/decisions/0114)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    dismissed = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_dismissedpage_unique"),
         ]
 
 

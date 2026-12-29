@@ -72,6 +72,7 @@ from googledata.models import (
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
+    DismissedPage,
     KeywordBrief,
     Page,
     PageKeyword,
@@ -154,6 +155,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     SitePage.objects.create(workspace=workspace, site=site, page=page)
     PageKeyword.objects.create(workspace=workspace, site=site, page=page, keyword=f"{tag} keyword")
+    DismissedPage.objects.create(workspace=workspace, site=site, page=page)
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )

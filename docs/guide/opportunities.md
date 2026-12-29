@@ -1,0 +1,39 @@
+---
+title: Find what to work on next
+description: The pages of your site most worth your time, why each is there, and how to start on several at once.
+---
+
+**Opportunities**, under your site's name in the menu, lists the pages most worth working on. It uses the last 28 days
+of Search Console figures beside the 28 days before. It's for owners and admins, once Search Console is
+[connected](search-console.md).
+
+## Why a page is there
+
+- **Losing clicks**: it lost at least 20% of its clicks, and enough of them to matter for a site your size.
+- **Close to the top**: its average position is 4 to 20, with at least 100 impressions, so a better page could bring
+  clicks soon.
+
+A page can be there for both. Days missing from your figures are never counted as a fall.
+
+To change these limits, go to **Settings**, then **Sites**, select **Edit** and open **Opportunities**.
+
+## Potential clicks
+
+An estimate of the extra clicks a page could get in 28 days. It's the larger of:
+
+- the clicks it lost since the 28 days before;
+- the clicks its target keyword would bring at position 3, going by how often people click your own site there.
+
+Open a page to see the sum. It isn't a promise. Until your site has enough figures at position 3, there is no estimate
+and the list starts with the most impressions.
+
+## Start work
+
+- **Optimise** builds a brief for the page, and **Continue** opens the one it has, as in
+  [Pages](site-pages.md#start-work-on-a-page).
+- Tick several pages and select **Optimise** to build a brief for each. The most it can cost is shown first. Pages without a
+  target keyword are skipped. A brief you start on its own goes ahead of these.
+- **Assign** builds any briefs needed and gives them all to a [guest](people.md). You see it when your workspace has guests.
+- **Dismiss** takes pages off the list. **Dismissed** shows them, and **Bring back** returns them.
+
+Search, filter and sort work as they do in **Pages**.

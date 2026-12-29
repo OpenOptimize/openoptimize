@@ -32,7 +32,7 @@ function fill(api: MockApi) {
   api.sites = [{
     id: 's1', name: 'Example', home: 'https://www.example.com/', is_default: true, scopes: [{ host: 'www.example.com', path: '/', kind: 'include' }], markets: [{ country: 'AU', language: 'en', is_primary: true }],
     sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 0, created: '2026-12-01T00:00:00Z', page_count: 120, read_cost_max: 0, find_status: 'done', find_error: '', find_problems: [], found_at: null,
-    index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+    index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
   }]
   api.performance = structuredClone(SCREEN)
   api.performanceTables = {
@@ -190,7 +190,7 @@ test('what isn’t in yet is said', async ({ page, api }) => {
 test('it is only in the menu for owners and admins', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/search-console')
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Pages', 'Search Console'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Opportunities', 'Pages', 'Search Console'])
   api.role = 'member'
   await page.reload()
   await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Pages'])

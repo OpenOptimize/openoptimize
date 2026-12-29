@@ -1,5 +1,5 @@
 // One page beside the list: its figures over time and the queries it is found for.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
@@ -12,7 +12,7 @@ import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimise'
 import { Score } from './Scoring'
 
-export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, type = 'web', named = true, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
@@ -46,6 +46,7 @@ export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onSc
             <div className="min-w-0 flex-1"><h3 className="mb-1 text-[12.5px] text-muted-foreground">Content score</h3><Score row={row} dated /></div>
             {onScore && <button type="button" className="btn max-sm:h-10" onClick={onScore}>{row.score === null ? 'Score' : 'Score again'}</button>}
           </div>
+          {why}
           {row.score_error && <Notice tone="over">{row.score_error}</Notice>}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}

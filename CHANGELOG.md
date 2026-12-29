@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
+  with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
+  several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
+  See decision 0114.
 - **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
   Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
   generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,

@@ -17,7 +17,7 @@ from functools import cache
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from accounts import access
@@ -102,7 +102,8 @@ def claim(kinds: tuple[str, ...] | None = None, skip: tuple[str, ...] = ()) -> J
             queued = queued.filter(kind__in=kinds)
         if skip:
             queued = queued.exclude(kind__in=skip)
-        job = queued.order_by("created").first()
+        # Briefs asked for many at once wait for those asked for on their own.
+        job = queued.order_by(F("payload__batch").asc(nulls_first=True), "created").first()
         if job is None:
             return None
         job.status = Job.Status.RUNNING
@@ -389,6 +390,14 @@ def build_payload(
     if previous is not None:
         payload["previous"] = previous
     return payload
+
+
+def in_batches(workspace) -> list[str]:
+    """The briefs still to be built of those asked for many at once."""
+    waiting = Job.objects.in_workspace(workspace).filter(
+        kind="build_brief", status__in=[Job.Status.QUEUED, Job.Status.RUNNING], payload__batch=True
+    )
+    return list(waiting.values_list("payload__brief_id", flat=True))
 
 
 def _check_requester(job: Job) -> None:

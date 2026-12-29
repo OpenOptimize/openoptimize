@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -308,6 +308,12 @@ export class MockApi {
   sitePage: SitePageDetail = { points: [], searches: [] }
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
+  opportunities: OpportunityList | null = null
+  opportunitiesAsked: Record<string, string>[] = []
+  dismissed: { pages: string[]; back: boolean }[] = []
+  optimised: { pages: string[]; agreed: number; writer?: string }[] = []
+  optimiseCost: OptimiseCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
+  guestPeople = 0
   performance: Performance | null = null
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
   queryDetail: QueryDetail | null = null
@@ -557,7 +563,7 @@ export class MockApi {
         me: 'u1',
         my_role: 'owner',
         removed: [],
-        members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : 'member', joined: WHEN })),
+        members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : i <= this.guestPeople ? 'guest' : 'member', joined: WHEN })),
         invites: [{ id: 'i1', email: 'invited@example.com', role: 'member', created: WHEN, expires: '2026-12-31T00:00:00Z' }],
       }
       return json(people)
@@ -634,6 +640,19 @@ export class MockApi {
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
+      this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.opportunities)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/opportunities\/dismiss$/.test(path)) {
+      this.dismissed.push(request.postDataJSON())
+      return route.fulfill({ status: 204 })
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise$/.test(path)) {
+      this.optimised.push(request.postDataJSON())
+      return json({ built: this.optimiseCost.to_build, given: 0 }, 202)
+    }
     if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
       const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }
       if (path.endsWith('/stop')) {
@@ -669,7 +688,7 @@ export class MockApi {
           sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [],
           id: '', is_default: false, briefs: 0, created: WHEN,
           page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+          index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
         }
       })
       for (const site of made) {
@@ -705,7 +724,7 @@ export class MockApi {
       if (!site) return json({ detail: 'That site no longer exists.' }, 404)
       // As the server does: true moves the default here, false changes nothing.
       if (sent.is_default) this.sites.forEach((s) => { s.is_default = s === site })
-      Object.assign(site, { name: sent.name, home: sent.home, sitemaps: sent.sitemaps })
+      Object.assign(site, { name: sent.name, home: sent.home, sitemaps: sent.sitemaps, limits: sent.limits })
       return json(site)
     }
     if (method === 'DELETE' && path.startsWith('/sites/')) {
