@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Page titles and single scores in the page lists.** When a site's pages haven't been read, **Pages** and
+  **Opportunities** offer to read them there, so their titles show. **Titles** switches between titles and addresses. A dial in
+  the **Content score** column scores that page alone, with the cost shown first. Your own sites have their icons in the menu
+  and **All sites**.
 - **Easier on a phone, and fewer words.** Tapping a field on an iPhone no longer zooms the page. People and All sites fit
   a phone screen. Explanations across the app are shorter. The guide has the detail. Checkboxes and menus
   follow the dark theme, and every sort menu says it is one.

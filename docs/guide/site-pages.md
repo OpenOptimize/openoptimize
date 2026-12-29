@@ -9,7 +9,9 @@ site, so you can see how each is doing and pick what to work on next.
 ## What each page shows
 
 - Its title, with its address underneath. Titles come in when the site's
-  [pages are read](sites.md#read-a-sites-pages). Until then you see the address.
+  [pages are read](sites.md#read-a-sites-pages). Until then you see the address, and
+  owners and admins see a **Read pages** button above the list. **Titles** switches between titles and addresses,
+  here and in **Opportunities**. This browser remembers.
 - Its **target keyword**: the one search it should rank for.
 - Its **content score**: how well the live page covers its target keyword, once you
   [score it](#score-your-pages).
@@ -42,6 +44,7 @@ A content score tells you how well a live page covers its target keyword, before
 same score out of 100 you'd see if you brought the page into the editor.
 
 1. Select **Score pages** for every page not scored yet, or tick the ones you want and select **Score**.
+   For one page, select the dial in its **Content score** column.
 2. Check the cost. It's the most it can be, and nothing is spent until you agree. Pages without a target
    keyword are skipped.
 3. Carry on with something else. It runs in the background, and **Stop** ends it and keeps the scores so far.
@@ -50,7 +53,7 @@ Nothing is added to **Briefs**. If you optimise a page later, the brief already 
 you only pay to read the page.
 
 - Rest the pointer on a score, or open the page, to see when it was measured.
-- **Old keyword** means the target keyword has changed since. Score the page again to update it.
+- **Old keyword** means the target keyword has changed since. Select the dial beside it to score the page again.
 - **Couldn't score** means the last try failed. Open the page to see why. The other pages carry on.
 
 A score doesn't change when you edit the page on your site. Score it again after a change.

@@ -89,6 +89,8 @@ class AskedIn(Schema):
     # Left out, by clicks, or by title without figures.
     sort: Sort | None = None
     direction: Literal["asc", "desc"] | None = None
+    # Whether titles are shown. By title is by address without them.
+    titles: bool = True
 
 
 class NumbersOut(Schema):
@@ -245,7 +247,7 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
     sort = given.sort or ("clicks" if asked.periods else "title")
     # Best first: the most clicks, the highest position, A to Z.
     down = (given.direction or ("asc" if sort in FIRST_UP else "desc")) == "desc"
-    return sitepages.ordered(rows, sort, down), everything
+    return sitepages.ordered(rows, sitepages.shown_as(sort, given.titles), down), everything
 
 
 def _row(row: sitepages.Row, paid: set[str]) -> dict:
@@ -278,7 +280,7 @@ def market(workspace: Workspace, site_id: UUID) -> tuple[str, str]:
     return "AU", "en"
 
 
-def _run(workspace: Workspace, site_id: UUID) -> dict | None:
+def last_run(workspace: Workspace, site_id: UUID) -> dict | None:
     job = scoring.latest(workspace, site_id)
     if job is None:
         return None
@@ -323,6 +325,8 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
             asked = _asked(request, site_id, given.range, given.compare)
             rows, everything = _rows(asked, site_id, given)
             search = _search(asked, site_id)
+            # With the rows, so a run that has ended never comes beside a score from before it did.
+            run = last_run(asked.workspace, site_id)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     # The last page when the one asked for has gone, as rows leave a filtered list.
@@ -340,7 +344,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
         "page_size": PAGE_SIZE,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
         "cost_paid": budget.estimate_import(),
-        "scoring": _run(asked.workspace, site_id),
+        "scoring": run,
         "search": search,
     }
 
@@ -511,7 +515,7 @@ def score_pages(request: HttpRequest, site_id: UUID, payload: ScoreStartIn, over
         raise HttpError(409, "This could now cost more. Check the new cost and try again.") from None
     if job is None:
         raise HttpError(404, GONE)
-    return Status(202, _run(asked.workspace, site_id))
+    return Status(202, last_run(asked.workspace, site_id))
 
 
 @router.post("/sites/{site_id}/scores/stop", response={204: None})

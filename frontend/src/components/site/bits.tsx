@@ -4,17 +4,9 @@ import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTitle } from '@/lib/page'
 import { count, daysName, moved, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Numbers, Site, SiteSearch } from '@/lib/types'
+import { SiteMark } from '../SiteIcon'
 
 export const primary = 'flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 max-sm:h-10'
-
-/** The site's initial. Its own icon would have to be asked of the site, or of someone who would then know. */
-export function SiteMark({ name, size = 20 }: { name: string; size?: number }) {
-  return (
-    <span aria-hidden className="grid flex-none place-items-center rounded-[5px] bg-foreground font-semibold text-background" style={{ width: size, height: size, fontSize: size * 0.58 }}>
-      {[...name.trim()][0]?.toUpperCase()}
-    </span>
-  )
-}
 
 export function SiteHead({ site, title, count: shownCount, children }: { site: Site; title: string; count?: string; children?: ReactNode }) {
   useTitle(`${title}, ${site.name}`)
@@ -22,7 +14,7 @@ export function SiteHead({ site, title, count: shownCount, children }: { site: S
     <div className="flex flex-none flex-wrap items-center gap-2 px-6 pb-4 pt-5 max-sm:px-4 max-sm:pt-4">
       <h1 className="mr-auto flex items-center gap-2.5 text-[20px] font-bold tracking-[-0.02em] max-sm:w-full">
         {/* The menu names the site, and on a phone it is out of sight. */}
-        <span className="flex sm:hidden"><SiteMark name={site.name} size={22} /></span>
+        <span className="flex sm:hidden"><SiteMark site={site} size={22} /></span>
         {title}
         <span className="sr-only">, {site.name}</span>
         {shownCount && <span className="text-[13.5px] font-normal tracking-normal tabular-nums text-muted-foreground">{shownCount}</span>}

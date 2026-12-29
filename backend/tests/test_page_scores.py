@@ -104,6 +104,7 @@ def test_pages_not_scored_yet_are_scored_once_the_cost_is_agreed(place, site, bu
     run()
     said = pages(owner, site)
     assert said["scoring"] == {"state": "done", "total": 2, "done": 2, "failed": 0, "error": ""}
+    assert owner.get(f"/api/sites/{site['id']}/opportunities").json()["scoring"] == said["scoring"]
     rows = scored(owner, site)
     assert rows["flights"]["score"] > 0 and rows["flights"]["score_at"] and not rows["flights"]["score_old"]
     assert rows["cars"]["score"] is None and rows["cars"]["score_at"] is None

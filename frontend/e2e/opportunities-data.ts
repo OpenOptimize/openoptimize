@@ -22,7 +22,7 @@ export const LIST: OpportunityList = {
     one(2, { why: ['close'], before: numbers(18, 480, 9), brief: 'b1', keyword_source: 'brief', score: 62, score_at: '2026-12-20T00:00:00Z', estimate: { clicks: 30, lost: 0, impressions: 500, now: 20, position: 8, then: 50 } }),
     one(3, { why: ['losing'], keyword: '', keyword_source: '', estimate: { clicks: 12, lost: 12, impressions: null, now: null, position: null, then: null } }),
   ],
-  total: 3, all: 3, dismissed: 1, pages: 120, page: 1, page_size: 50, rate: 0.1, cost: 0.03, cost_paid: 0.005,
+  total: 3, all: 3, dismissed: 1, pages: 120, unread: 0, page: 1, page_size: 50, rate: 0.1, cost: 0.03, cost_paid: 0.005, scoring: null,
   search: {
     state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', ranges: ['28'], compares: ['previous'],
     period: { start: '2026-11-03', end: '2026-11-30' }, before: { start: '2026-10-06', end: '2026-11-02' }, missing: null, partial: false,

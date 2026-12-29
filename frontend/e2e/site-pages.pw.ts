@@ -58,6 +58,18 @@ test('the menu opens the site, changes to another and lists them all', async ({ 
   await expect(page).toHaveURL('/sites/s1/overview')
 })
 
+test('a site has its icon in the menu and the list of sites, or its first letter', async ({ page, api }) => {
+  await addSite(api, 'Shop')
+  Object.assign(api.sites[1]!, { home: 'https://shop.example.org/' })
+  api.icons = ['example.com']
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites')
+  await expect(page.getByRole('button', { name: /^Site: Example/ }).locator('img')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Example/ }).locator('img')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Shop/ }).locator('img')).toHaveCount(0)
+  await expect(page.getByRole('row', { name: /Shop/ }).getByText('S', { exact: true })).toBeVisible()
+})
+
 test('one site opens straight away, and without one there is a way to add it', async ({ page, api }) => {
   await page.goto('/sites')
   await expect(page).toHaveURL('/sites/s1/overview')
@@ -162,7 +174,7 @@ test('pages are scored once the cost is agreed, and the run can be stopped', asy
   api.sitePages.rows[2]!.keyword = ''
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/pages')
-  await expect(page.getByText('Not scored', { exact: true })).toHaveCount(3)
+  await expect(page.getByRole('button', { name: /^Score page: / })).toHaveCount(3)
   await page.getByRole('button', { name: 'Score pages' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading')).toHaveText('Score 2 pages?')
@@ -182,6 +194,58 @@ test('pages are scored once the cost is agreed, and the run can be stopped', asy
   await expect(page.getByRole('button', { name: 'Score pages' })).toBeDisabled()
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByRole('progressbar', { name: 'Scoring' })).toHaveCount(0)
+})
+
+test('one page is scored from its row, and asked for a keyword first without one', async ({ page, api }) => {
+  Object.assign(api.sitePages.rows[0]!, scored(84))
+  Object.assign(api.sitePages.rows[1]!, scored(61, { score_old: true }))
+  api.sitePages.rows[2]!.keyword = ''
+  api.sitePages.rows[3]!.score_error = 'We couldn’t read that page.'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  // One that still counts is scored again from its panel.
+  await expect(page.getByRole('row', { name: /part 1/ }).getByRole('button', { name: /^Score/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Score again: .*part 4$/ })).toBeVisible()
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: /^Score page: / }).click()
+  await expect(dialog.getByRole('heading')).toHaveText('Add a target keyword first')
+  await dialog.getByRole('button', { name: 'Add keyword' }).click()
+  await expect(dialog.getByRole('textbox')).toBeVisible()
+  // The first dialog hands focus back as this one opens, and must not take it.
+  await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: /^Score again: .*part 2$/ }).click()
+  await expect(dialog.getByRole('heading')).toHaveText('Score 1 page?')
+  await dialog.getByRole('button', { name: 'Score' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(api.scoresAsked).toEqual([{ pages: ['page-2'], agreed: 0.03 }])
+  await expect(page.getByRole('button', { name: /^Score again: .*part 4$/ })).toBeDisabled()
+})
+
+test('titles are brought in from the list, and can be switched off', async ({ page, api }) => {
+  const titled = api.sitePages
+  api.sitePages = { ...titled, unread: 120, rows: titled.rows.map((r) => ({ ...r, title: '' })) }
+  Object.assign(api.sites[0]!, { read_cost_max: 0.6 })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByText('usually free, and US$0.60 at most')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Titles' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Read pages' }).click()
+  await expect(page.getByText('Reading pages… 0 of 120')).toBeVisible()
+  expect(api.siteReads).toEqual(['/sites/s1/read-pages'])
+  Object.assign(api.sites[0]!, { index_status: 'done', index_read: 120 })
+  api.sitePages = titled
+  const title = page.getByRole('row').getByRole('button', { name: 'How to look after your gutters, part 1', exact: true })
+  await expect(title).toBeVisible()
+  await expect(page.getByText('Reading pages…')).toHaveCount(0)
+  const byAddress = page.waitForRequest((r) => r.url().includes('titles=false'))
+  await page.getByRole('button', { name: 'Titles' }).click()
+  await byAddress
+  await expect(title).toHaveCount(0)
+  await expect(page.getByRole('row').getByRole('button', { name: '/guides/gutter-guide-1/', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Titles' })).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('on a phone Score pages is under More', async ({ page }) => {

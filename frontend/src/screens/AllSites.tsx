@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Plus } from 'lucide-react'
 import { Head } from '@/components/Head'
-import { Blank, Figure, primary, SiteMark } from '@/components/site/bits'
+import { SiteMark } from '@/components/SiteIcon'
+import { Blank, Figure, primary } from '@/components/site/bits'
 import { api } from '@/lib/api'
 import { useCan } from '@/lib/session'
 import { count, dayName, loadSites, plural, useSites } from '@/lib/sites'
@@ -60,7 +61,7 @@ function SiteLine({ site, figures }: { site: Site; figures: boolean }) {
     <tr className="align-top hover:bg-muted [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px]">
       <td className="px-3 py-2.5">
         <span className="flex items-center gap-2.5">
-          <SiteMark name={site.name} size={22} />
+          <SiteMark site={site} size={22} />
           <span className="min-w-0">
             <Link to={`/sites/${site.id}/overview`} className="block font-medium hover:underline">{site.name}</Link>
             <span className="block wrap-anywhere text-[12.5px] text-muted-foreground">{site.home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>

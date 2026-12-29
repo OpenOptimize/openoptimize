@@ -10,8 +10,9 @@ import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
 import { PagePanel } from '@/components/site/PagePanel'
 import { REASONS, reasonsLine, WhyWork } from '@/components/site/Reasons'
-import { Score } from '@/components/site/Scoring'
+import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
+import { ReadTitles, TitlesToggle, useTitles } from '@/components/site/Titles'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
@@ -52,6 +53,8 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [optimising, setOptimising] = useState<Opportunity | null>(null)
   const [choosing, setChoosing] = useState<Opportunity | null>(null)
+  const [scoring, setScoring] = useState<Opportunity | null>(null)
+  const [titles, flipTitles] = useTitles()
   const [batch, setBatch] = useState<'build' | 'assign' | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -74,12 +77,15 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
 
   const asked = new URLSearchParams()
   for (const key of ['q', 'filters', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
-  const [moving, setMoving] = useState(false)
-  const { data, error, fresh, reload } = useLoad(() => api.get<OpportunityList>(`/sites/${site.id}/opportunities?${asked}`), [asked.toString()], moving ? 10_000 : null)
-  const importing = data?.search.importing ?? false
-  if (importing !== moving) setMoving(importing)
-
   const list = useNarrow(1000)
+  if (!titles && !list) asked.set('titles', 'false')
+  const [moving, setMoving] = useState(false)
+  const { data, error, fresh, reload } = useLoad(() => api.get<OpportunityList>(`/sites/${site.id}/opportunities?${asked}`), [asked.toString()], moving ? 4000 : null)
+  const run = data?.scoring ?? null
+  const running = run?.state === 'queued' || run?.state === 'running'
+  const changes = running || (data?.search.importing ?? false)
+  if (changes !== moving) setMoving(changes)
+
   const over = useNarrow(1280)
   const tight = useNarrow(1560)
   const away = get('dismissed') === 'true'
@@ -87,8 +93,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const open = data?.rows.find((r) => r.id === get('open'))
   const beside = !!open && !over
   const apart = !tight && !beside
-  const scored = data?.rows.some((r) => r.score !== null || r.score_error) ?? false
-  const offered = COLUMNS.filter(([c]) => (c !== 'potential' || data?.rate != null) && (c !== 'score' || scored))
+  const offered = COLUMNS.filter(([c]) => c !== 'potential' || data?.rate != null)
   const columns = offered.filter(([c]) => !beside || c === 'why' || c === 'clicks' || c === 'position')
   const usual: Sort = data?.rate != null ? 'potential' : 'impressions'
   const sort = (get('sort') || usual) as Sort
@@ -131,7 +136,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   }
   const names = (row: Opportunity) => {
     const address = shortAddress(row.address, site.home)
-    return { address, title: titleOf(row, address) }
+    return { address, title: titles || list ? titleOf(row, address) : address }
   }
   const sorter = (key: Sort, label: string, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
@@ -141,6 +146,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
     </th>
   )
   const box = (row: Opportunity, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />
+  const untitled = !!data && data.pages > 0 && data.unread === data.pages
   const blank = data && unready(site, data)
   const figures = !!data && !blank && !!data.search.period
 
@@ -156,6 +162,8 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
             {error && <Notice tone="over">{error.message}</Notice>}
             {problem && <Notice tone="over">{problem}</Notice>}
             <SearchStatus search={data.search} />
+            {run && <ScoreStatus site={site} run={run} changed={() => void reload()} />}
+            <ReadTitles site={site} none={untitled} changed={() => void reload()} />
             <div className="flex min-h-8 flex-wrap items-center gap-2">
               {ticked.size > 0 ? (
                 <>
@@ -174,6 +182,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                   </label>
                   <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
                   <Filters list={filters} set={putFilters} figures compared={!!search?.before} offer={FIELDS} />
+                  {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
@@ -205,7 +214,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             </span>
                           </button>
                           <div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>
-                          {(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} /></div>}
+                          {(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></div>}
                         </div>
                         <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
                       </li>
@@ -230,13 +239,13 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                             <td className="pl-3 pt-3">{box(row, title, 'block')}</td>
                             <td className="px-3 py-2.5">
                               <button className="block w-full truncate text-left font-medium hover:underline" title={title} aria-expanded={row === open} onClick={(e) => show(row, e.currentTarget)}>{title}</button>
-                              {row.title && <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">{address}</a>}
+                              {titles && row.title && <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="block truncate text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">{address}</a>}
                               {!apart && <div className="mt-0.5 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>}
                             </td>
                             {apart && <td className="px-3 py-2"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></td>}
                             {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimise={() => setOptimising(row)} /></td>}
                             {columns.map(([c]) => c === 'why' ? <td key={c} className="px-3 py-2.5">{row.why.map((w) => <span key={w} className="block">{REASONS[w]}</span>)}</td>
-                              : c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} /></td> : (
+                              : c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></td> : (
                                 <td key={c} className="px-3 py-2.5 text-right tabular-nums">{c === 'potential' ? (row.estimate ? count(row.estimate.clicks) : '–') : <Figure now={row.now!} before={row.before} of={c} />}</td>
                               ))}
                           </tr>
@@ -247,12 +256,13 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                 </div>
               )}
             </div>
-            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} why={<WhyWork row={open} rate={data.rate} />} />}
+            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} onScore={running ? undefined : () => setScoring(open)} why={<WhyWork row={open} rate={data.rate} />} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
         </>
       ))}
       {choosing && <KeywordDialog site={site} row={choosing} title={names(choosing).title} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
+      {scoring && <ScoreDialog site={site} pages={[scoring.id]} pick={() => setChoosing(scoring)} close={() => setScoring(null)} started={() => void reload()} />}
       {batch && <BatchDialog body={{ pages: [...ticked] }} cost={`/sites/${site.id}/optimise/cost`} start={`/sites/${site.id}/optimise`} writers={batch === 'assign' ? writers : undefined} close={() => setBatch(null)} started={() => { setTicked(new Set()); void reload() }} />}
       {optimising && data && <OptimiseDialog site={site} row={optimising} title={names(optimising).title} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
     </div>

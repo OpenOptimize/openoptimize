@@ -171,3 +171,35 @@ test('ideas are searched and sorted on the server, and there may be none', async
   await page.getByRole('button', { name: 'Pages to optimise' }).click()
   await expect(page.getByRole('button', { name: LIST.rows[0]!.title }).first()).toBeVisible()
 })
+
+test('titles are only called missing when the whole site has none, and finding pages is waited for', async ({ page, api }) => {
+  const list = api.opportunities!
+  list.rows = list.rows.map((r) => ({ ...r, title: '' }))
+  await page.setViewportSize({ width: 1700, height: 900 })
+  await page.goto('/sites/s1/opportunities')
+  await expect(page.getByRole('button', { name: 'Titles' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Read pages' })).toHaveCount(0)
+  list.unread = list.pages
+  Object.assign(api.sites[0]!, { find_status: 'finding' })
+  await page.reload()
+  await expect(page.getByText('Finding pages…')).toBeVisible()
+  Object.assign(api.sites[0]!, { find_status: 'done' })
+  await expect(page.getByRole('button', { name: 'Read pages' })).toBeEnabled()
+  await expect(page.getByText('Finding pages…')).toHaveCount(0)
+})
+
+test('a page is scored from its row, and titles can be brought in', async ({ page, api }) => {
+  const list = api.opportunities!
+  list.rows = list.rows.map((r) => ({ ...r, title: '' }))
+  list.unread = list.pages
+  api.sitePages.rows = list.rows
+  await page.setViewportSize({ width: 1700, height: 900 })
+  await page.goto('/sites/s1/opportunities')
+  await page.getByRole('button', { name: 'Score page: /guides/gutter-guide-1/' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading')).toHaveText(/^Score 1 page/)
+  await dialog.getByRole('button', { name: 'Score' }).click()
+  await expect.poll(() => api.scoresAsked.length).toBe(1)
+  await page.getByRole('button', { name: 'Read pages' }).click()
+  await expect(page.getByText('Reading pages…')).toBeVisible()
+})

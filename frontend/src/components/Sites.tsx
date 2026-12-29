@@ -11,14 +11,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
-import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
+import { readPages as askToRead } from '@/components/site/Titles'
+import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
-import { SiteIcon, SiteIcons } from './SiteIcon'
+import { SiteIcon } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -525,17 +526,10 @@ export function Sites() {
     void reload()
   }
 
-  // Paid reads may follow, so this asks first when they could go over the monthly budget.
   const readPages = async (site: Site) => {
     setFindError('')
-    const path = `/sites/${site.id}/read-pages`
-    // The go-ahead is for the most it showed: a site grown since is asked about again.
-    const send = (to: string): Promise<unknown> => api.postUnasked(to, {}).catch((e: unknown) => {
-      if (!(e instanceof OverBudget)) throw e
-      return askOverBudget(e, () => send(`${overBudget(path)}&agreed=${e.standing.estimate}`))
-    })
     try {
-      await send(path)
+      await askToRead(site)
     } catch (err) {
       setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }
@@ -565,11 +559,11 @@ export function Sites() {
             No sites yet.{manage ? ' Add one to say which website briefs are written for.' : ''}
           </div>
         ) : (
-          <SiteIcons from="/site-icons" sites={sites.map((s) => s.home).join(' ')}><div className="box mt-4 divide-y">
+          <div className="box mt-4 divide-y">
             {sites.map((site) => (
               <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
-          </div></SiteIcons>
+          </div>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
