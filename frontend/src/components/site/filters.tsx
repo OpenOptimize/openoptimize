@@ -64,10 +64,13 @@ const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground 
 
 /** `list` keeps those half filled in. Only the ready ones are used. */
 const PAGES: Field[] = FIELDS.map(([f]) => f).filter((f) => f !== 'query')
+/** Those that narrow the list. One by a change needs fair dates to compare. */
+const inUse = (list: Filter[], compared: boolean) => list.filter((f) => ready(f) && (compared || f.on !== 'clicks_change'))
+
 export function Filters({ list, set, figures, compared, offer = PAGES }: { list: Filter[]; set: (list: Filter[]) => void; figures: boolean; compared: boolean; offer?: Field[] }) {
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || on !== 'clicks_change')
   const put = (n: number, next: Filter) => set(list.map((f, i) => (i === n ? next : f)))
-  const used = list.filter(ready).length
+  const used = inUse(list, compared).length
   return (
     <Popover>
       <PopoverTrigger render={<button className="btn max-sm:h-10" />}>
@@ -113,7 +116,7 @@ export function Filters({ list, set, figures, compared, offer = PAGES }: { list:
 }
 
 export function Chips({ list, set, compared = true }: { list: Filter[]; set: (list: Filter[]) => void; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean }) {
-  const used = list.filter((f) => ready(f) && (compared || f.on !== 'clicks_change'))
+  const used = inUse(list, compared)
   if (used.length === 0) return null
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Filters in use">
