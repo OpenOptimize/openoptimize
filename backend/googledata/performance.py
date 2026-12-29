@@ -31,6 +31,9 @@ BANDS: dict[str, tuple[float, float]] = {
 PAGES_SHOWN = 10
 # More rows than any site has, for an export.
 EVERY = 10**9
+# A split Google refuses reads as one that isn't there, and never as nought.
+NOT_GIVEN = {"partial": True, "absent": True}
+NO_ROWS = {"rows": [], "total": 0, "clicks": 0, "counted": "", **NOT_GIVEN}
 
 
 @dataclass(frozen=True)
@@ -127,7 +130,11 @@ def _oldest(workspace, site_id, source: Source) -> list[date]:
 
 def chart(workspace, site_id, asked: Asked) -> dict:
     """The totals and the figures over time, from the same rows."""
-    said = query.ask(workspace, site_id, asked.question())
+    try:
+        said = query.ask(workspace, site_id, asked.question())
+    except query.NotGiven:
+        nothing = {"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None}
+        return {**nothing, "counted": "", "points": [], "changing": [], "missing": [], **NOT_GIVEN}
     held = _held(workspace, site_id, asked, said)
     rows = query.rows_of(workspace, site_id, asked.question())
     return {
@@ -135,20 +142,25 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
-        "missing": said["days"]["missing"],
+        "missing": sorted(_missing(said)),
         "partial": said["partial"] or bool(said["days"]["cut_short"]),
         # None of it is in yet: Google gives this split apart from the rest.
         "absent": _absent(said),
     }
 
 
+def _missing(said: dict) -> set[date]:
+    """The days nothing is known of, whether part of an import or never asked for."""
+    return {*said["days"]["missing"], *said["days"]["never_imported"]}
+
+
 def _absent(said: dict) -> bool:
-    return not said["days"]["held"] and bool(said["days"]["missing"])
+    return not said["days"]["held"] and bool(_missing(said))
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
     """The days there is something to say of. Google doesn't list a day with nothing on it."""
-    return sitepages.days_in(asked.periods) - set(said["days"]["missing"])
+    return sitepages.days_in(asked.periods) - _missing(said)
 
 
 def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
@@ -175,7 +187,15 @@ def countries(workspace, site_id, asked: Asked) -> list[str]:
     """Those to choose from, most shown first, whatever else is chosen."""
     asked = replace(asked, country="", device="", periods=asked.periods[:1])
     question = asked.question(by=["country"], sort="impressions", limit=EVERY)
-    return [row["country"] for row in query.ask(workspace, site_id, question)["rows"]]
+    return [row["country"] for row in _given(workspace, site_id, question)]
+
+
+def _given(workspace, site_id, question: query.Question) -> list[dict]:
+    """The rows, which are none when Google won't split it that way."""
+    try:
+        return query.ask(workspace, site_id, question)["rows"]
+    except query.NotGiven:
+        return []
 
 
 # --- the table ----------------------------------------------------------------------------
@@ -206,7 +226,10 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
     if listed.by == "dates":
         return _dates(workspace, site_id, asked, listed, limit, offset)
     question = _question(asked, listed, limit=limit, offset=offset)
-    said = query.ask(workspace, site_id, question)
+    try:
+        said = query.ask(workspace, site_id, question)
+    except query.NotGiven:
+        return NO_ROWS
     by = LISTS[listed.by]
     return {
         "rows": [{"name": row[by], **_beside(row)} for row in said["rows"]],
@@ -223,7 +246,10 @@ def _beside(row: dict) -> dict:
 
 
 def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:
-    said = query.ask(workspace, site_id, asked.question())
+    try:
+        said = query.ask(workspace, site_id, asked.question())
+    except query.NotGiven:
+        return NO_ROWS
     rows = query.rows_of(workspace, site_id, asked.question())
     held = _held(workspace, site_id, asked, said)
     days = [p for p in sitepages.points(rows, asked.periods, held, daily=True) if p.now is not None]
@@ -280,7 +306,7 @@ def page_for(workspace, site_id, asked: Asked, queries: list[str]) -> dict[str, 
         by=["query", "page"], filters=[query.Filter("query", "equals", queries)], limit=EVERY
     )
     best: dict[str, str] = {}
-    for row in query.ask(workspace, site_id, question)["rows"]:
+    for row in _given(workspace, site_id, question):
         best.setdefault(row["query"], row["page"])
     return best
 
@@ -294,11 +320,10 @@ def one(workspace, site_id, asked: Asked, text: str) -> dict:
     said = query.ask(workspace, site_id, asked.question(filters=only))
     rows = query.rows_of(workspace, site_id, asked.question(filters=only))
     now = replace(asked, periods=asked.periods[:1])
-    shown = query.ask(
-        workspace, site_id, now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)
-    )
+    by_page = now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)
+    shown = _given(workspace, site_id, by_page)
     return {
         **_beside(said["matched"]),
         "points": sitepages.points(rows, asked.periods, _held(workspace, site_id, asked, said)),
-        "pages": [{"name": row["page"], **_beside(row)} for row in shown["rows"]],
+        "pages": [{"name": row["page"], **_beside(row)} for row in shown],
     }
