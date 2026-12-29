@@ -43,10 +43,15 @@ It opens by itself the first time the brief panel is shown in a browser, so a
 writer sees your instructions before the scores. If you change it later, the
 button shows a dot until they open it again.
 
+You can also send questions and headings there from the
+[Outline](read-a-brief.md#outline).
+
 ![The Instructions open in the brief panel beside the draft, with a Back button, formatting controls, instructions for the writer and a Saved, not scored status.](./images/writers-brief.webp)
 
-- It is **never scored and never exported**. Copy draft, Markdown, HTML and
-  Word carry the draft only.
+- It is **never scored and never part of the draft**. Copy draft, Markdown, HTML
+  and Word carry the draft only.
+- [Copy brief and Download brief](read-a-brief.md#copy-or-download-the-brief)
+  carry it, with the rest of the brief.
 - Everyone with a link sees it. It is read only unless the link was made with
   **Can also change the instructions**.
 - **Duplicate** copies it to the new brief.

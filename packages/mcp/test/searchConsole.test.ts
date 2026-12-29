@@ -157,6 +157,30 @@ describe('Search Console tools', () => {
     expect(text(r)).toContain('end: Input should be less than or equal to 2100-01-01')
   })
 
+  it.each([
+    ['list_sites', { site: 's1' }, 'site'],
+    ['get_search_console_data', { site_id: 's1', source: 'web' }, 'source'],
+    ['query_search_console', { site_id: 's1', filter: [{ dimension: 'page', values: ['/a'] }] }, 'filter'],
+    ['query_search_console', { site_id: 's1', filters: [{ dimension: 'page', op: 'contains', values: ['/a'] }] }, 'op'],
+    ['query_search_console', { site_id: 's1', dimensions: ['page'], limits: [{ metric: 'clicks', min: 5 }] }, 'min'],
+    ['query_search_console', { site_id: 's1', compare: { start: '2026-10-01', end: '2026-10-28', until: '2026-10-29' } }, 'until'],
+    ['find_declining_pages', { site_id: 's1', min_clicks: 5 }, 'min_clicks'],
+    ['find_search_opportunities', { site_id: 's1', dimensions: ['page'] }, 'dimensions'],
+  ])('%s refuses a field it does not know, by name (%j)', async (name, args, field) => {
+    const { calls, call } = await connect([{ body: [] }])
+    const r = await call(name, args)
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain(`Unrecognized key: "${field}"`)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('says beside a total alone that it is short', async () => {
+    const total = { ...answer, whole: null, rows: [], total_rows: 0 }
+    const { call } = await connect([{ body: total }, { body: { ...total, partial: false } }])
+    expect(text(await call('query_search_console', { site_id: 's1' }))).toContain('Total (SHORT: see the notes): 5 clicks')
+    expect(text(await call('query_search_console', { site_id: 's1' }))).toContain('Total: 5 clicks')
+  })
+
   it('passes on why a question was refused', async () => {
     const { call } = await connect([{ status: 400, body: { detail: 'There is no split of Web search by hour, query.' } }])
     const r = await call('query_search_console', { site_id: 's1', dimensions: ['hour', 'query'] })

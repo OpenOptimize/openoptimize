@@ -119,6 +119,43 @@ opening, subheadings, paragraphs and images, and each says its target and
 where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
 A check passes or fails. Word count is shown but never scored.
 
+## Compare
+
+**Compare** puts your draft beside the ranking pages: words, headings,
+paragraphs, images and reading grade, each with your figure, the usual range and
+whether yours is below, in or above it. **Scored** marks the figures the content
+score checks. **Guide** marks the ones that never change it. A reading grade
+under the range says "Easier", which is no fault.
+
+Under that is every page the brief read, with the same figures and its own
+score. Choose a column heading or **Search position** to sort by it, and again to
+turn the order round.
+
+Reading grade shows on English briefs only. A figure an older brief never
+measured is left out until you [rebuild it](#rebuild-a-brief). When few of the
+pages have any images there is no range for them, and they are not scored.
+
+### Set your own targets
+
+Sometimes your page has a reason to differ from the ranking pages. If you can
+change the brief, choose **Set your own** beside words, headings, paragraphs or
+images in **Compare**. Words take one goal. The others take a range.
+
+- **A range you set is what the content score checks**, from that moment. No
+  rebuild is needed, and a rebuild keeps it.
+- **A word goal is a guide.** It takes the place of the pages' figure beside your
+  word count and never moves the score.
+- **If the ranking pages gave no range**, as for images when few have any,
+  setting one adds the check. It counts as much as each of the other checks
+  on the draft.
+- **A changed target says "Set by you"** in Compare and in the content score, with
+  what the ranking pages gave. People who can only read the brief, or who have a
+  share link, see "Set for this brief".
+- **Use the ranking pages' range** puts theirs back exactly.
+
+A score against a range you set does not compare with the ranking pages'
+scores, which stay against their own ranges.
+
 ## What AI answers say
 
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
@@ -193,6 +230,23 @@ from Google's language data, if you have a key, are saved the same way.
 
 Use the **+** beside a line to add it to the end of your draft as a
 subheading. Nothing in the outline is scored. It is there to help you plan.
+
+If you may change the [instructions](share.md#instructions-for-the-writer), the
+list button beside a line adds it there, under a **Cover these** heading, in the
+order you pick. Lines already under that heading say **In the instructions** and
+are not added twice. Edit, move or delete them like anything else you wrote.
 A brief built before headings were kept asks you to rebuild it from **Pages**.
+
+## Copy or download the brief
+
+In the **More** menu (the three dots), **Copy brief** puts the brief on your
+clipboard as Markdown, and **Download brief (.md)** saves it as a file. Use it
+to put the brief in a ticket, an email or another tool. Anyone who can see the
+brief can do this, with a share link too.
+
+It has the keyword and market, your instructions, the target keywords, the
+terms and their ranges, the length, structure and keyword placement targets, the
+questions from the search and what AI answers say. Terms and keywords you left
+out and facts you marked **Ignore** are not in it. It does not include the draft or any score.
 
 Next: [Find and manage briefs](manage-briefs.md).
