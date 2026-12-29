@@ -278,7 +278,7 @@ def market(workspace: Workspace, site_id: UUID) -> tuple[str, str]:
     return "AU", "en"
 
 
-def _run(workspace: Workspace, site_id: UUID) -> dict | None:
+def last_run(workspace: Workspace, site_id: UUID) -> dict | None:
     job = scoring.latest(workspace, site_id)
     if job is None:
         return None
@@ -340,7 +340,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
         "page_size": PAGE_SIZE,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
         "cost_paid": budget.estimate_import(),
-        "scoring": _run(asked.workspace, site_id),
+        "scoring": last_run(asked.workspace, site_id),
         "search": search,
     }
 
@@ -511,7 +511,7 @@ def score_pages(request: HttpRequest, site_id: UUID, payload: ScoreStartIn, over
         raise HttpError(409, "This could now cost more. Check the new cost and try again.") from None
     if job is None:
         raise HttpError(404, GONE)
-    return Status(202, _run(asked.workspace, site_id))
+    return Status(202, last_run(asked.workspace, site_id))
 
 
 @router.post("/sites/{site_id}/scores/stop", response={204: None})

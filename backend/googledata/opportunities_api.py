@@ -24,7 +24,19 @@ from sites.models import DismissedPage, Site, SitePage
 from usage import budget
 
 from . import keywords, opportunities, query, sitepages
-from .sitepages_api import FIRST_UP, PAGE_SIZE, FilterIn, RowOut, SearchOut, _asked, _row, _search, market
+from .sitepages_api import (
+    FIRST_UP,
+    PAGE_SIZE,
+    FilterIn,
+    RowOut,
+    RunOut,
+    SearchOut,
+    _asked,
+    _row,
+    _search,
+    last_run,
+    market,
+)
 from .sites_api import GONE
 
 router = Router(auth=django_auth)
@@ -77,6 +89,7 @@ class OpportunitiesOut(Schema):
     rate: float | None
     cost: float
     cost_paid: float
+    scoring: RunOut | None
     search: SearchOut
 
 
@@ -123,6 +136,7 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
         "rate": rate,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
         "cost_paid": budget.estimate_import(),
+        "scoring": last_run(workspace, site_id),
         "search": search,
     }
 

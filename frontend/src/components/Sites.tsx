@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
-import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
+import { readPages as askToRead } from '@/components/site/Titles'
+import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
@@ -525,17 +526,10 @@ export function Sites() {
     void reload()
   }
 
-  // Paid reads may follow, so this asks first when they could go over the monthly budget.
   const readPages = async (site: Site) => {
     setFindError('')
-    const path = `/sites/${site.id}/read-pages`
-    // The go-ahead is for the most it showed: a site grown since is asked about again.
-    const send = (to: string): Promise<unknown> => api.postUnasked(to, {}).catch((e: unknown) => {
-      if (!(e instanceof OverBudget)) throw e
-      return askOverBudget(e, () => send(`${overBudget(path)}&agreed=${e.standing.estimate}`))
-    })
     try {
-      await send(path)
+      await askToRead(site)
     } catch (err) {
       setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }

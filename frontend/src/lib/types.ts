@@ -515,6 +515,7 @@ export type OpportunityList = {
   rate: number | null
   cost: number
   cost_paid: number
+  scoring: ScoringRun | null
   search: SiteSearch
 }
 /** A site in one line. Null for someone who may not see figures, and without any. */

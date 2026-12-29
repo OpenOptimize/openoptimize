@@ -36,7 +36,7 @@ and the list starts with the most impressions.
 - **Assign** builds any briefs needed and gives them all to a [guest](people.md). You see it when your workspace has guests.
 - **Dismiss** takes pages off the list. **Dismissed** shows them, and **Bring back** returns them.
 
-Search, filter and sort work as they do in **Pages**.
+Search, filter, sort, **Titles** and [content scores](site-pages.md#score-your-pages) work as they do in **Pages**.
 
 ## Ideas for new pages
 

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } 
 import { BookOpen, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
-import { SiteMark } from './site/bits'
+import { SiteIcons, SiteMark } from './SiteIcon'
 import { initials } from '@/lib/format'
 import { MAC, useFocusing } from '@/lib/focus'
 import { useLook } from '@/lib/look'
@@ -161,14 +161,14 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
     <nav className="mb-3" aria-label={site.name}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={<button aria-label={`Site: ${site.name}. Change site`} title={site.name} className={`mb-0.5 flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left font-semibold hover:bg-accent ${item}`} />}>
-          <SiteMark name={site.name} />
+          <SiteMark site={site} />
           <span className={`min-w-0 truncate ${hide}`}>{site.name}</span>
           <ChevronsUpDown aria-hidden className={`ml-auto size-3.5 flex-none text-muted-foreground ${hide === 'sr-only' ? 'hidden' : hide ? 'max-xl:hidden' : ''}`} />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-60 gap-0 p-1 text-[13.5px]">
           {sites.map((s) => (
             <button key={s.id} className="nav-item flex-none max-sm:h-10" aria-current={s.id === site.id ? 'true' : undefined} onClick={() => go(`/sites/${s.id}/${screen}`)}>
-              <SiteMark name={s.name} size={18} /><span className="min-w-0 truncate">{s.name}</span>{s.id === site.id && <Check aria-hidden className="ml-auto size-3.5 flex-none" />}
+              <SiteMark site={s} size={18} /><span className="min-w-0 truncate">{s.name}</span>{s.id === site.id && <Check aria-hidden className="ml-auto size-3.5 flex-none" />}
             </button>
           ))}
           {sites.length > 1 && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/sites')}><LayoutGrid className="size-[18px]" />All sites</button>}
@@ -289,6 +289,7 @@ export function Shell() {
   const location = useLocation()
   const { can, workspace } = useSession()
   useLoadSites(workspace.id, can('see_all'))
+  const { sites } = useSites()
   const groups = menu
     .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))
     .filter((g) => g.items.length > 0)
@@ -332,7 +333,7 @@ export function Shell() {
     setDrawer(false)
   }, [phone, location.pathname, focusing])
   return (
-    <div className="flex h-full flex-col text-[13.5px]">
+    <SiteIcons from={sites?.length ? '/site-icons' : ''} sites={sites?.map((s) => s.home).join(' ')}><div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
       {!focusing && <header data-frame className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
         {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => { window.dispatchEvent(new Event(MENU_OPENED)); setDrawer(true) }}><Menu className="size-[18px]" /></button>}
@@ -369,6 +370,6 @@ export function Shell() {
         <main id="main" tabIndex={-1} data-frame-main className={`min-w-0 flex-1 outline-none ${focusing ? 'p-2' : 'pb-2 pr-2 max-sm:pl-2'}`}><Outlet /></main>
         <BudgetAsk />
       </div>
-    </div>
+    </div></SiteIcons>
   )
 }

@@ -1,5 +1,6 @@
 // Content scores of the live pages: how one looks, asking for them, and how a run is going.
 import { useState } from 'react'
+import { Gauge } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
@@ -13,8 +14,20 @@ import { primary } from './bits'
 const GOOD = 80
 const said = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
 
-export function Score({ row, dated = false }: { row: SitePageRow; dated?: boolean }) {
-  if (row.score === null) return <span className={row.score_error ? 'text-over' : 'text-muted-foreground'} title={row.score_error || undefined}>{row.score_error ? 'Couldn’t score' : 'Not scored'}</span>
+/** `ask` scores this page alone. It's offered where there's no score, or one that no longer counts. */
+export function Score({ row, title = '', dated = false, ask, busy = false }: { row: SitePageRow; title?: string; dated?: boolean; ask?: () => void; busy?: boolean }) {
+  const say = row.score === null && !row.score_error ? 'Score page' : 'Score again'
+  const button = ask && (row.score === null || row.score_old) && (
+    <button type="button" className="tool tool-touch -my-1 flex-none" title={say} aria-label={`${say}: ${title}`} disabled={busy} onClick={ask}><Gauge aria-hidden className="size-4" /></button>
+  )
+  if (row.score === null) return (
+    <span className="flex items-center gap-1.5">
+      {row.score_error ? <span className="text-over" title={row.score_error}>Couldn’t score</span>
+        : ask ? <span className="w-6 text-muted-foreground"><span aria-hidden>–</span><span className="sr-only">Not scored</span></span>
+          : <span className="text-muted-foreground">Not scored</span>}
+      {button}
+    </span>
+  )
   const on = row.score_at && new Date(row.score_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
   return (
     <span className="block whitespace-nowrap" title={on ? `Scored ${on}` : undefined}>
@@ -25,14 +38,14 @@ export function Score({ row, dated = false }: { row: SitePageRow; dated?: boolea
           <span className="absolute -top-1 h-3.5 w-0.5 rounded-full bg-muted-foreground" style={{ left: `${GOOD}%` }} />
         </span>
       </span>
-      {row.score_old && <span className="block text-[12px] text-over">Old keyword</span>}
+      {row.score_old && <span className="flex items-center gap-1.5 text-[12px] text-over">Old keyword{button}</span>}
       {dated && on && <span className="block text-[12.5px] text-muted-foreground">Scored {on}</span>}
     </span>
   )
 }
 
 /** Says the cost, and spends nothing until it is agreed to. `pages` is null for every one not scored yet. */
-export function ScoreDialog({ site, pages, close, started }: { site: Site; pages: string[] | null; close: () => void; started: () => void }) {
+export function ScoreDialog({ site, pages, pick, close, started }: { site: Site; pages: string[] | null; /** Opens the one page's keyword, for a page that needs it first. */ pick?: () => void; close: () => void; started: () => void }) {
   const body = pages ? { pages } : {}
   const { data, error, reload } = useLoad(() => api.post<ScoringCost>(`/sites/${site.id}/scores/cost`, body), [site.id])
   const [busy, setBusy] = useState(false)
@@ -66,7 +79,12 @@ export function ScoreDialog({ site, pages, close, started }: { site: Site; pages
         </DialogHeader>
         {(problem || error) && <Notice tone="over">{problem || error!.message}</Notice>}
         <DialogFooter>
-          {data && !data.pages ? <button className={primary} onClick={close}>OK</button> : (
+          {data && !data.pages && data.without_keyword > 0 && pick ? (
+            <>
+              <button className="btn justify-center max-sm:h-10" onClick={close}>Cancel</button>
+              <button className={primary} onClick={() => { close(); pick() }}>Add keyword</button>
+            </>
+          ) : data && !data.pages ? <button className={primary} onClick={close}>OK</button> : (
             <>
               <button className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>
               <button className={primary} disabled={!data || busy} onClick={() => void start()}>Score</button>
