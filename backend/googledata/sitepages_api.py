@@ -149,7 +149,8 @@ class SearchOut(Schema):
     problem: str
     range: str
     compare: str
-    # The dates with a name that can be chosen, the first and last day with figures, and those between without.
+    # The dates with a name that can be chosen, the first and last day with figures, and the days
+    # between without any.
     spans: dict[str, PeriodOut]
     first: date | None
     last: date | None

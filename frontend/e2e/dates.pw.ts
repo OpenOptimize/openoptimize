@@ -38,7 +38,7 @@ test('two days are picked from the calendar, either way round', async ({ page, a
   await expect(box(page)).toContainText('30 Oct to 9 Nov 2026')
   await box(page).getByRole('button', { name: 'Apply' }).click()
   await expect(box(page)).toHaveCount(0)
-  await expect.poll(() => api.performanceAsked.at(-1)).toMatchObject({ range: '2026-11-10_2026-11-20', compare: 'previous' })
+  await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ range: '2026-11-10_2026-11-20' })
   await expect(page).toHaveURL(/range=2026-11-10_2026-11-20/)
 })
 
@@ -62,7 +62,7 @@ test('any dates can be compared with', async ({ page, api }) => {
   await other.getByLabel('To').fill('2025-11-30')
   await expect(box(page).getByRole('table', { name: 'November 2025' })).toBeVisible()
   await box(page).getByRole('button', { name: 'Apply' }).click()
-  await expect.poll(() => api.performanceAsked.at(-1)).toMatchObject({ range: '28', compare: '2025-11-03_2025-11-30' })
+  await expect.poll(() => api.performanceAsked.at(-1)).toEqual({ compare: '2025-11-03_2025-11-30' })
 })
 
 test('a comparison without all its days isn’t offered', async ({ page }) => {

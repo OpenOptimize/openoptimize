@@ -291,7 +291,12 @@ def test_days_google_may_change_are_apart_from_the_rest(owner, fake):  # noqa: F
     connect(owner, fake)
     fake.add(
         WWW,
-        {D2 - DAY: [(GUIDE, "gutter guard", "aus", 1, 10, 4.0)], D2: DAYS[D2], D2 + DAY: [(GUIDE, "gutter guard", "aus", 3, 30, 4.0)]})
+        {
+            D2 - DAY: [(GUIDE, "gutter guard", "aus", 1, 10, 4.0)],
+            D2: DAYS[D2],
+            D2 + DAY: [(GUIDE, "gutter guard", "aus", 3, 30, 4.0)],
+        },
+    )
     fake.final_until = D2
     site = site_for(owner)
     use(owner, site, WWW)
