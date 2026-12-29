@@ -1,0 +1,446 @@
+"""A site's pages with their Search Console figures, for the Pages screen. See
+docs/decisions/0110.
+
+`figures.py` decides what counts for a site and `query.py` what an answer leaves out. This joins
+that to the site's pages, then searches, filters, sorts and pages the whole list.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from django.db import connection
+from django.db.models import QuerySet
+
+from briefs.models import Brief
+from sites.models import Page, PageScore, PageUrl, Site, SitePage
+
+from . import figures, keywords, query, upkeep
+from .models import Kind, Source
+from .properties import BUSY, of_site
+
+Period = tuple[date, date]
+# The last is as long as Google itself keeps figures: 16 months.
+MONTH, QUARTER, LONGEST = 28, 91, 487
+# A line of more points than this can't be read, so it is drawn by the week.
+POINTS_MAX = 100
+SEARCHES_SHOWN = 100
+# Google's reports name no queries for these (docs/decisions/0113).
+UNNAMED = frozenset(s for s in Source if s.endswith("-ai")) | {
+    Source.MULTIMODAL,
+    Source.DISCOVER,
+    Source.GOOGLE_NEWS,
+}
+FIGURES = ("clicks", "impressions", "ctr", "position", "queries")
+CHANGES = ("clicks_change", "impressions_change", "position_change")
+TEXTS = ("title", "address", "keyword")
+
+
+# --- dates --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Dates:
+    """The dates asked for, or the nearest the figures can answer, and what else they could."""
+
+    range: str
+    compare: str
+    periods: list[Period]
+    ranges: list[str]
+    compares: list[str]
+
+
+def dates(first: date, last: date, wanted: str, compare: str) -> Dates:
+    """Only choices with every day held are offered: a comparison with half its days would look
+    like a gain. `none` compares with nothing."""
+    held = (last - first).days + 1
+    ranges = [str(MONTH), *(str(days) for days in (QUARTER, LONGEST) if held >= days)]
+    if held > MONTH and str(held) not in ranges:
+        ranges.append("all")
+    chosen = wanted if wanted in ranges else ranges[0]
+    start = first if chosen == "all" else last - timedelta(days=int(chosen) - 1)
+    could = {
+        "previous": timedelta(days=(last - start).days + 1),
+        "last_year": query.YEAR,
+    }
+    compares = [name for name, back in could.items() if start - back >= first]
+    against = compare if compare in (*compares, "none") else next(iter(compares), "")
+    periods = [(start, last)]
+    if against in could:
+        periods.append((start - could[against], last - could[against]))
+    return Dates(chosen, against, periods, ranges, compares)
+
+
+# --- what the figures leave out -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Standing:
+    """How a site stands with Search Console."""
+
+    # `connect` with no property, `importing` or `waiting` before there is any day, or `ready`.
+    state: str
+    importing: bool = False
+    days_done: int = 0
+    days_total: int = 0
+    # What is keeping figures from coming in.
+    problem: str = ""
+    first: date | None = None
+    last: date | None = None
+
+
+def standing(workspace, site_id) -> Standing:
+    properties = of_site(workspace, site_id)
+    if not properties:
+        return Standing("connect")
+    busy = [p for p in properties if p.status in BUSY]
+    days = figures.listed_days(workspace, properties, Source.WEB)
+    said = upkeep.warnings(workspace, properties)
+    return Standing(
+        "ready" if days else "importing" if busy else "waiting",
+        # Figures by device and the like come after every page has its own.
+        importing=any(p.stage != "rest" for p in busy),
+        days_done=sum(p.days_done for p in busy),
+        days_total=sum(p.days_total for p in busy),
+        problem=next((said[p.id] for p in properties if p.id in said), ""),
+        first=min(days, default=None),
+        last=max(days, default=None),
+    )
+
+
+def left_out(workspace, site_id, periods: list[Period]) -> dict:
+    """Which days are missing from figures by page, and whether any can be too low."""
+    compare = periods[1] if len(periods) > 1 else None
+    asked = query.Question(start=periods[0][0], end=periods[0][1], compare=compare, by=["page"], limit=0)
+    said = query.ask(workspace, site_id, asked)
+    days = said["days"]
+    return {
+        "partial": said["partial"] or bool(days["cut_short"]),
+        "missing": sorted({*days["missing"], *days["never_imported"]}),
+    }
+
+
+# --- the list -----------------------------------------------------------------------------
+
+
+@dataclass
+class Row:
+    id: UUID
+    address: str
+    title: str
+    brief: UUID | None = None
+    # As `query.answers` gives them. None without Search Console.
+    found: dict | None = None
+    queries: int = 0
+    target: keywords.Target = keywords.Target()
+    # How it did for its target keyword, on the dates shown.
+    placed: keywords.Placed | None = None
+    # Another page of the site has the same target keyword.
+    shared: bool = False
+    score: int | None = None
+    measured: datetime | None = None
+    # What it was scored for, and why the last try failed, if it did.
+    scored_for: str = ""
+    score_error: str = ""
+    # Why it is worth working on, and the clicks that could bring (docs/decisions/0114).
+    why: tuple[str, ...] = ()
+    potential: int | None = None
+
+    @property
+    def keyword_position(self) -> float | None:
+        return self.placed.position if self.placed else None
+
+    @property
+    def score_old(self) -> bool:
+        """Scored for a keyword that is no longer its target."""
+        wanted = keywords.spelled(self.target.keyword)
+        return self.score is not None and bool(wanted) and wanted != keywords.spelled(self.scored_for)
+
+    def value(self, name: str) -> Any:
+        if name == "title":
+            return (self.title or self.address).casefold()
+        if name == "address":
+            return self.address.casefold()
+        if name == "keyword":
+            return self.target.keyword.casefold()
+        if name == "keyword_position":
+            return self.keyword_position
+        if name == "why":
+            return self.why
+        if name == "potential":
+            return self.potential
+        if name == "score":
+            return self.score
+        if name == "score_state":
+            return "none" if self.score is None else "old" if self.score_old else "current"
+        if name == "step":
+            return "continue" if self.brief else "optimise"
+        if self.found is None:
+            return None
+        if name == "queries":
+            return self.queries
+        if name.endswith("_change"):
+            return (self.found["change"] or {}).get(name.removesuffix("_change"))
+        return self.found[name]
+
+
+@dataclass(frozen=True)
+class Filter:
+    on: str
+    # `contains`, `not_contains` or `is` for words. `at_least`, `at_most` or `between` for figures.
+    operator: str
+    value: str
+    to: str = ""
+
+
+class Refused(Exception):
+    """A filter that can't be used. The message says why."""
+
+
+def _test(f: Filter) -> Callable[[Row], bool]:
+    if f.on in ("step", "score_state"):
+        return lambda row: row.value(f.on) == f.value
+    if f.on in TEXTS:
+        wanted = f.value.strip().casefold()
+        # A title not read yet is unknown, so it is only ever matched by its address.
+        if f.operator == "contains":
+            return lambda row: wanted in row.value(f.on)
+        if f.operator == "not_contains":
+            return lambda row: wanted not in row.value(f.on)
+        raise Refused(f"Filter {f.on} by what it contains.")
+    try:
+        low, high = float(f.value), float(f.to) if f.operator == "between" else 0.0
+    except ValueError:
+        raise Refused(f"Filter {f.on.replace('_', ' ')} by a number.") from None
+    tests: dict[str, Callable[[float], bool]] = {
+        "at_least": lambda v: v >= low,
+        "at_most": lambda v: v <= low,
+        "between": lambda v: low <= v <= high,
+    }
+    if f.operator not in tests:
+        raise Refused(f"Filter {f.on.replace('_', ' ')} by at least, at most or between.")
+    test, scale = tests[f.operator], 100 if f.on == "ctr" else 1
+    return lambda row: (v := row.value(f.on)) is not None and test(v * scale)
+
+
+def everything(workspace, site_id, periods: list[Period] | None, last: date | None = None) -> list[Row]:
+    """Every page of the site, with its figures when there are periods to give them for. `last` is
+    the newest day held, which keywords are suggested from."""
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id).values("page_id")
+    pages = Page.objects.in_workspace(workspace).filter(id__in=listed, excluded=False)
+    rows = {
+        id_: Row(id_, address, " ".join((title or h1).split()))
+        for id_, address, title, h1 in pages.values_list("id", "address", "title", "h1")
+    }
+    # The one worked on last, when a page has several.
+    briefs = Brief.objects.in_workspace(workspace).filter(page_id__in=listed).order_by("updated", "id")
+    of_brief: dict[UUID, str] = {}
+    for page_id, brief_id, keyword in briefs.values_list("page_id", "id", "keyword"):
+        if page_id in rows:
+            rows[page_id].brief, of_brief[page_id] = brief_id, keyword
+    site = Site.objects.in_workspace(workspace).get(id=site_id)
+    asked = [(row.id, row.title, row.address) for row in rows.values()]
+    targets = keywords.targets(workspace, site, asked, of_brief, last)
+    used = Counter(keywords.spelled(t.keyword) for t in targets.values() if t.keyword)
+    for row in rows.values():
+        row.target = targets[row.id]
+        row.shared = used[keywords.spelled(row.target.keyword)] > 1
+    scores = PageScore.objects.in_workspace(workspace).filter(site_id=site_id)
+    for page_id, *said in scores.values_list("page_id", "score", "measured", "keyword", "error"):
+        if page_id in rows:
+            row = rows[page_id]
+            row.score, row.measured, row.scored_for, row.score_error = said
+    if periods:
+        found = figures_by_page(workspace, site_id, periods)
+        counts = _queries(workspace, site_id, periods[0])
+        wanted = {row.id: row.target.keyword for row in rows.values()}
+        placed = keywords.placed(workspace, site_id, periods[0], wanted)
+        none = query.answers(defaultdict(lambda: None), periods)
+        for row in rows.values():
+            row.found, row.queries = found.get(row.id, none), counts.get(row.id, 0)
+            row.placed = placed.get(row.id)
+    return list(rows.values())
+
+
+def figures_by_page(
+    workspace,
+    site_id,
+    periods: list[Period],
+    source: Source = Source.WEB,
+    only: Collection[UUID] | None = None,
+    without: Collection[date] = (),
+) -> dict[UUID, dict]:
+    """By page. One known by several addresses has the figures of all of them. `without` leaves
+    days out."""
+    urls = PageUrl.objects.in_workspace(workspace)
+    found = _of_pages(workspace, site_id, periods, source)
+    if without:
+        found = found.exclude(day__in=without)
+    if only is not None:
+        urls = urls.filter(page_id__in=only)
+    page_of = dict(urls.values_list("key", "page_id"))
+    if only is not None:
+        found = found.filter(address__key__in=list(page_of))
+    sums: dict[UUID, dict] = {}
+    for row in query.summed(found, periods, "address__key").iterator():
+        page_id = page_of.get(row.pop("address__key"))
+        if page_id is None:
+            continue
+        have = sums.setdefault(page_id, {})
+        for name, value in row.items():
+            if value is not None:
+                have[name] = have.get(name, 0) + value
+    return {
+        page_id: query.answers(defaultdict(lambda: None, have), periods) for page_id, have in sums.items()
+    }
+
+
+def some(
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], last: date, source: Source
+) -> dict[UUID, Row]:
+    """Those of the pages the site has, with their figures from one kind of search."""
+    rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
+    found = figures_by_page(workspace, site_id, periods, source, list(rows))
+    none = query.answers(defaultdict(lambda: None), periods)
+    for row in rows.values():
+        row.found = found.get(row.id, none)
+    return rows
+
+
+def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> QuerySet:
+    found = figures.kind_figures(workspace, site_id, source, None, Kind.PAGE_TOTAL, periods)
+    assert found is not None
+    return found.rows
+
+
+def _of_queries(workspace, site_id, period: Period, source: Source = Source.WEB) -> QuerySet:
+    found = figures.kind_figures(workspace, site_id, source, None, Kind.QUERY, [period])
+    assert found is not None
+    return found.rows
+
+
+def _queries(workspace, site_id, period: Period) -> dict[UUID, int]:
+    """How many different searches showed each page. Counted by the database, as a search that
+    showed two of a page's addresses is one, and a site can have millions."""
+    rows = _of_queries(workspace, site_id, period).order_by().values("address__key", "query_id").distinct()
+    sql, params = rows.query.sql_with_params()
+    urls = PageUrl._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT u.page_id, COUNT(DISTINCT q.query_id) FROM ({sql}) AS q(key, query_id) "
+            f'JOIN "{urls}" u ON u.key = q.key AND u.workspace_id = %s GROUP BY u.page_id',
+            [*params, getattr(workspace, "pk", workspace)],
+        )
+        return dict(cursor.fetchall())
+
+
+def narrowed(rows: list[Row], search: str, filters: list[Filter]) -> list[Row]:
+    words = search.casefold().split()
+    tests = [_test(f) for f in filters]
+    return [
+        row
+        for row in rows
+        if all(any(w in row.value(text) for text in TEXTS) for w in words)
+        and all(test(row) for test in tests)
+    ]
+
+
+def ordered(rows: list[Row], sort: str, descending: bool) -> list[Row]:
+    """Those with nothing to sort by come last either way, and ties are settled the same way
+    each time, so a page is never on two pages of the list."""
+    rows = sorted(rows, key=lambda row: (-(row.value("impressions") or 0), row.address))
+    have = [row for row in rows if row.value(sort) not in (None, "")]
+    have.sort(key=lambda row: row.value(sort), reverse=descending)
+    return have + [row for row in rows if row.value(sort) in (None, "")]
+
+
+# --- one page -----------------------------------------------------------------------------
+
+
+@dataclass
+class Point:
+    start: date
+    end: date
+    # None when no day of it is held.
+    now: dict | None
+    before: dict | None = None
+    before_start: date | None = None
+    before_end: date | None = None
+    # Some of its days are missing, or it is shorter than the others.
+    part: bool = field(default=False)
+
+
+def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
+    """The figures over time, each beside the one it is compared with: by day, or by week when there
+    are too many days to draw and `daily` isn't asked for."""
+    (first, last), before = periods[0], periods[1] if len(periods) > 1 else None
+    by_day = {row["day"]: row for row in query.summed(rows, [(date.min, date.max)], "day")}
+    count = (last - first).days + 1
+    step = 1 if daily or count <= POINTS_MAX else 7
+
+    def of(start: date, end: date) -> tuple[dict | None, int]:
+        days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+        have = [d for d in days if d in held]
+        if not have:
+            return None, 0
+        sums: dict = defaultdict(lambda: None)
+        for d in have:
+            for name, value in by_day.get(d, {}).items():
+                if name != "day" and value is not None:
+                    sums[name] = (sums[name] or 0) + value
+        said = query.answers(sums, [(start, end)])
+        return {k: said[k] for k in query.METRICS}, len(have)
+
+    found: list[Point] = []
+    end = last
+    while end >= first:
+        # Counted from the newest day, so the last week drawn is always a whole one.
+        start = max(first, end - timedelta(days=step - 1))
+        now, days = of(start, end)
+        point = Point(start, end, now, part=now is not None and days < step)
+        if before:
+            back = first - before[0]
+            point.before_start, point.before_end = start - back, end - back
+            point.before = of(point.before_start, point.before_end)[0]
+        found.append(point)
+        end = start - timedelta(days=1)
+    return found[::-1]
+
+
+def days_in(periods: list[Period]) -> set[date]:
+    """Every day of them."""
+    return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
+
+
+def one(workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB) -> dict:
+    """A page's figures over time, and the searches that showed it, most clicked first."""
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
+    keys = list(urls.values_list("key", flat=True))
+    # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
+    properties = of_site(workspace, site_id)
+    whole = figures.coverage(workspace, properties, source, Kind.PAGE_TOTAL, periods)
+    held = whole.held
+    if source != Source.WEB:
+        # A day Google doesn't list had nothing on it, unless nobody asked about it.
+        days = figures.days_of(workspace, properties, source)
+        unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
+        held = days_in(periods) - whole.missing - unasked
+    rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
+    if source in UNNAMED:
+        return {"points": points(rows, periods, held), "searches": []}
+    asked = _of_queries(workspace, site_id, periods[0], source).filter(address__key__in=keys)
+    searches = query.summed(asked, periods[:1], "query__query").order_by(
+        "-clicks_0", "-impressions_0", "query__query"
+    )
+    return {
+        "points": points(rows, periods, held),
+        "searches": [
+            {"query": row["query__query"], **query.answers(row, periods[:1])}
+            for row in searches[:SEARCHES_SHOWN]
+        ],
+    }

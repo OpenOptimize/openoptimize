@@ -45,6 +45,15 @@ export type TermOut = {
 // `ignored` was set aside as not for this draft; a server older than 1.7.0 does not send it.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean; ignored?: boolean }
 
+type Original = { min: number; max?: number | null }
+type OwnRange = { min: number; max: number; original: Original | null }
+export type Targets = {
+  words: { goal: number; original: Original } | null
+  subheadings: OwnRange | null
+  paragraphs: OwnRange | null
+  images: OwnRange | null
+}
+
 export type Brief = BriefSummary & {
   also: string[]
   pages: string[]
@@ -52,6 +61,8 @@ export type Brief = BriefSummary & {
   terms: TermOut[]
   questions: string[]
   words_guide: { min: number; max: number; median: number } | null
+  // Targets someone set in place of the ranking pages' own. Absent from older servers.
+  targets?: Targets
   facts?: FactOut[]
   // Engines that gave no usable answer at the build. Absent from older servers.
   unanswered_engines?: string[]

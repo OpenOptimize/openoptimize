@@ -99,7 +99,9 @@ class FakeConsole(FakeGoogle):
         assert hourly == ("hour" in dims)
         if hourly:
             days = {d: rows for d, rows in days.items() if d >= properties.google_today() - timedelta(days=9)}
-        assert dims == ["date"] or body["startDate"] == body["endDate"]
+        # An import asks for a day at a time. Only describing a property asks across days.
+        described = fresh and dims in (["country"], ["page"])
+        assert dims == ["date"] or described or body["startDate"] == body["endDate"]
         totals: dict[tuple, list] = {}
         for day in sorted(days):
             if not body["startDate"] <= day.isoformat() <= body["endDate"]:
