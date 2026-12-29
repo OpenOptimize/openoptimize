@@ -9,9 +9,9 @@ out of it (docs/decisions/0088).
 
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_right
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -47,6 +47,7 @@ from .models import (
 )
 from .properties import (
     GOOGLE_ZONE,
+    MONTHS_MAX,
     STALE,
     covers,
     domain_of,
@@ -490,11 +491,11 @@ def never_asked(
     for prop in properties:
         own = days[prop.id]
         first, last = (min(own), max(own)) if own else (date.max, date.min)
-        inside = {day for day in wanted if first < day < last}
-        asked[prop.id] = inside - _between_looks(workspace, prop, source, inside)
+        known = wanted - _skipped(workspace, prop, wanted)
+        asked[prop.id] = {day for day in known if first < day < last}
         if prop.id not in refused:
             since = kinds.SOURCES[source].since
-            asked[prop.id] |= {d for d in wanted - inside if d >= since and _looked(prop, d) is not None}
+            asked[prop.id] |= {day for day in known if day >= since and _looked(prop, day) is not None}
     scopes = [
         s
         for s in SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)
@@ -513,30 +514,42 @@ def never_asked(
     return found
 
 
-def _between_looks(workspace, prop: Property, source: Source, days: set[date]) -> set[date]:
-    """Those of the days, all between two the property has, that no import is known to have asked for.
-    An import someone starts can go back a month only, and so leave a gap after a long stop."""
-    if not days:
-        return set()
+def _skipped(workspace, prop: Property, days: set[date]) -> set[date]:
+    """Those of the days that no import of the property is known to have reached, though an earlier one
+    had begun by then. An import someone starts can go back a month only, and so leave a gap after a
+    long stop. Each asks about every source, so what it listed of any tells how far it went."""
     parts = SearchPart.objects.in_workspace(workspace).filter(property=prop, kind=Kind.TOTAL)
-    listed: dict[date, datetime] = {}
-    looks: set[date] = set()
-    for of, day, when in parts.values_list("source", "day", "imported"):
-        looks.add(when.astimezone(GOOGLE_ZONE).date())
-        if of == source:
-            listed[day] = when
-    have, looked = sorted(listed), sorted(looks)
-    found = set()
-    for day in days:
-        n = bisect_left(have, day)
-        # Older than the record of totals, or listed on either side at once, so asked for as well.
-        if n in (0, len(have)) or listed[have[n - 1]] == listed[have[n]]:
-            continue
-        # The first import by which the day was final. Each goes back a month at least.
-        at = bisect_left(looked, day + timedelta(days=SETTLED))
-        if at == len(looked) or first_day(looked[at], 1) > day:
-            found.add(day)
-    return found
+    # By the day of each import, the first and the last day it is known to have asked for.
+    spans: dict[date, tuple[date, date]] = {}
+    oldest = date.max
+    for day, when in parts.values_list("day", "imported"):
+        at = when.astimezone(GOOGLE_ZONE).date()
+        first, last = spans.get(at) or _month_to(at)
+        spans[at] = min(first, day), max(last, day)
+        oldest = min(oldest, day)
+    # The last one too, which may have found nothing new. An automatic one goes back as far as anyone has.
+    if prop.imported_at is not None:
+        at = prop.imported_at.astimezone(GOOGLE_ZONE).date()
+        first, last = spans.get(at) or _month_to(at)
+        if prop.by_itself and prop.status == Property.Status.DONE and prop.looked_since is not None:
+            first = min(first, max(prop.looked_since, first_day(at, MONTHS_MAX)))
+        spans[at] = first, last
+    joined: list[tuple[date, date]] = []
+    for first, last in sorted(spans.values()):
+        if joined and first <= joined[-1][1] + timedelta(days=1):
+            first, last = joined[-1][0], max(joined.pop()[1], last)
+        joined.append((first, last))
+    # Before the oldest listed there is only `looked_since` to go by.
+    return {
+        day
+        for day in days
+        if day > oldest and not ((n := bisect_right(joined, (day, date.max))) and day <= joined[n - 1][1])
+    }
+
+
+def _month_to(at: date) -> tuple[date, date]:
+    """The days an import asks for at least: a month back, up to the last that was final by then."""
+    return first_day(at, 1), at - timedelta(days=SETTLED)
 
 
 def _looked(prop: Property, day: date) -> bool | None:
@@ -551,6 +564,8 @@ def _looked(prop: Property, day: date) -> bool | None:
 
 def _made_up(prop: Property, others: list[Property], scopes: list[SiteScope]) -> bool:
     """Whether the others have every page the property could have for the site."""
+    if not others:
+        return False
 
     def has(other: Property, scope: SiteScope) -> bool:
         domain = domain_of(other.site_url)

@@ -34,14 +34,15 @@ A full import of real figures, and questions asked of it, showed four things:
   are days nobody has figures for and no import is known to have asked about: before the furthest an import
   has looked, after the last one, or before Google had that kind of figures. Any other day that isn't listed was
   quiet, as 0094 says. With several properties, one that looked stands for another whose pages it all has.
-- **A gap between two days held counts too**, when they came in with different imports and none in
-  between is known to have covered it. Each import goes back a month at least, so that much is taken as
-  asked. This can call quiet days unknown once too often.
+- **A gap between two imports counts too**, when none is known to have covered it. Each import asks about
+  every source and goes back a month at least, or as far as the oldest day it brought of any source, so that
+  much is taken as asked. The last one counts even if it brought nothing, and an automatic one goes back as
+  far as anyone has asked. This can call quiet days unknown once too often.
 - **The newest days don't make an answer partial** for five days, while Google may not have finished them.
   The notes give the newest final day.
 - **A split Google refused and never gave is refused in turn**, with the splits there are. It goes by what
   Google said when it was imported and not by a fixed list. Imports go on asking now and then, as 0081 has it, so
-  if Google starts to give one it is there. Until it has been asked for, the days are missing.
+  if Google starts to give one it is there. No answer in the meantime doesn't take the refusal back. Until it has been asked for, the days are missing.
 
 ## Consequences
 

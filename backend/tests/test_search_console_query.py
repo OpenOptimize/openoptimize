@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from django.apps import apps
 from django.db import connection
+from django.utils import timezone
 
 from accounts.models import Membership, Workspace
 from googledata import figures, kinds, query
@@ -40,6 +41,7 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     site_for,
     use,
 )
+from .test_search_console_history import next_look
 from .test_search_console_provisional import fetch as fetch_newest
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -719,6 +721,46 @@ def test_a_gap_two_imports_left_between_them_is_unknown(ask, owner, fake):  # no
     assert not ask(site, start=str(old), end=str(D1))["partial"]
 
 
+def test_a_gap_is_unknown_for_a_source_with_figures_on_one_side_of_it_only(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    old = D1 - timedelta(days=80)
+    fake.add(WWW, {old: FIRST, D1: SECOND})
+    fake.more[(WWW, "image", False)] = {D1: SECOND}
+    fake.more[(WWW, "video", False)] = {old: FIRST}
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, months=4)
+    gap = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
+    sources = ("web", "image", "video")
+    assert not any(ask(site, source=source, **gap)["partial"] for source in sources)
+    SearchPart.objects.filter(kind="total", day=old).update(imported=noon(old + timedelta(days=3)))
+    for source in sources:
+        said = ask(site, source=source, **gap)
+        assert said["partial"] and any("11 days between" in n for n in said["notes"]), source
+    # The later one can have found nothing new at all.
+    SearchPart.objects.filter(day=D1).delete()
+    SearchDay.objects.filter(day=D1).delete()
+    assert ask(site, **gap)["partial"]
+    # An automatic one goes back as far as anyone has asked, once it is done.
+    Property.objects.update(by_itself=True)
+    assert not ask(site, **gap)["partial"]
+    Property.objects.update(status="failed")
+    assert ask(site, **gap)["partial"]
+
+
+def test_a_property_outside_the_sites_own_address_says_what_was_never_asked(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    other = "https://other.example.org/"
+    fake.add(WWW, {D1: FIRST})
+    fake.add(other, {D1: [(f"{other}a", "q", "aus", 1, 10, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW, other)
+    fetch(owner, site)
+    for found in Property.objects.all():
+        asked = {"property_id": str(found.id), "start": str(D1 - timedelta(days=90)), "end": str(D1)}
+        assert ask(site, **asked)["partial"], found.site_url
+
+
 def test_a_broader_property_that_looked_stands_for_a_narrower_one(ask, owner, fake):  # noqa: F811
     connect(owner, fake)
     fake.add(WWW, {D2: SECOND})
@@ -777,3 +819,27 @@ def test_a_split_google_refuses_is_said_to_be_and_is_not_0(ask, owner, fake):  #
     SearchPart.objects.create(**kept, source="web-ai", kind="query", day=D2, capped=False)
     said = ask(site, source="web-ai", dimensions=["query"])
     assert said["partial"] and said["days"]["missing"] == [str(D1)]
+
+
+def test_no_answer_doesnt_take_a_refusal_back(ask, owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D1: FIRST})
+    fake.more[(WWW, "webMultimodal", False)] = {D1: FIRST}
+    says = [error("invalidParameter", 400)]
+    fake.on_query = lambda b: says[0] if b["type"] == "webMultimodal" and "query" in b["dimensions"] else None
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    asked = {"source": "multimodal", "dimensions": ["query"]}
+    ask(site, 400, **asked)
+    # Its rest is over, and Google has trouble with it.
+    SearchGap.objects.update(until=timezone.now() - timedelta(days=1))
+    says[0] = error("backendError", 503)
+    fake.asked.clear()
+    next_look()
+    assert any(b["type"] == "webMultimodal" and "query" in b["dimensions"] for _s, b in fake.asked)
+    ask(site, 400, **asked)
+    # Another account may not be refused it.
+    SearchGap.objects.update(until=None, grant="another")
+    next_look()
+    assert ask(site, **asked)["partial"]

@@ -783,9 +783,12 @@ def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None =
             gap.times, gap.until = 0, None
         # The one that was asked, though another may have taken its place by now.
         grant = job.payload["grant"]
+        said = gap.why
         if gap.asked < _connection(found).connected or gap.grant != grant:
-            gap.times, gap.until = 0, None
-        gap.why, gap.times, gap.asked = why, gap.times + 1, asked or timezone.now()
+            gap.times, gap.until, said = 0, None, ""
+        # No answer this time doesn't take back that Google refuses it.
+        gap.why = said if kind and said == SearchGap.Why.REFUSED else why
+        gap.times, gap.asked = gap.times + 1, asked or timezone.now()
         gap.grant = grant
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
             given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
