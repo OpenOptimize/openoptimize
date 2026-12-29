@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
@@ -8,7 +8,8 @@ import { ChoosePages } from '@/screens/ChoosePages'
 import { pagesRead } from '@/components/Pages'
 import { SiteIcons } from '@/components/SiteIcon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { BuildState, Workbench } from '@/components/Workbench'
+import { Building } from '@/components/Building'
+import { BuildState, askAgain, CHOOSING, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { draftExtensions } from '@/lib/draft-schema'
@@ -94,16 +95,25 @@ export function BriefEditor() {
   const writes = can('write')
   const changes = can('change')
   const navigate = useNavigate()
-  const [waiting, setWaiting] = useState(true)
+  const [every, setEvery] = useState<number | null>(2000)
   const { data: loaded, fresh, error, set: setLoaded, change: changeLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
-    setWaiting(b.status === 'queued' || b.status === 'building')
+    setEvery(askAgain(b.status, changes))
     return b
-  }, [id], waiting ? 2000 : null)
+  }, [id], every)
   // Moving to another brief keeps the last one loaded until the new one arrives. It is never shown
   // under the new address, where its saves, uploads and actions would go to the other brief, nor
   // when coming back to it, when a newer copy is on its way.
   const brief = loaded && fresh && loaded.id.toLowerCase() === id.toLowerCase() ? loaded : null
+  // The brief whose building screen is up. It stays up once the build is done until what was typed
+  // there is saved, and only it takes it down.
+  const [setUp, setSetUp] = useState<string | null>(null)
+  // Counts the times it was taken down. A brief that is building again by then gets a fresh one:
+  // the last one gave up what it had not saved, and takes no more.
+  const [opened, setOpened] = useState(0)
+  const [deleted, setDeleted] = useState<string | null>(null)
+  const unbuilt = brief !== null && (brief.status === 'queued' || brief.status === 'building' || brief.status === 'failed')
+  useEffect(() => { if (unbuilt && writes) setSetUp(id) }, [unbuilt, writes, id])
   // An answer to something done on a brief that has since been left is not for this one.
   const here = useRef(id)
   here.current = id
@@ -136,26 +146,33 @@ export function BriefEditor() {
   }, [id, learn])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
-  const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }
+  const remove = async (gone?: () => void) => { await api.delete(`/briefs/${id}`); gone?.(); navigate('/briefs') }
 
+  if (deleted === id) return <div className="card h-full"><Centered>That brief does not exist.</Centered></div>
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
 
-  if (brief.status === 'choosing') {
-    if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
-    return <SiteIcons from={`/briefs/${brief.id}/site-icons`}><ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} /></SiteIcons>
-  }
-
-  if (brief.status !== 'ready' || !brief.data) {
+  if (writes && (unbuilt || setUp === id)) {
     return (
-      <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error}>
-        {changes && <><button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
-        <button className="btn" onClick={() => void remove()}>Delete</button></>}
-      </BuildState>
+      <Building
+        key={`${brief.id} ${opened}`} brief={brief} changes={changes} addresses={addresses} saveInstructions={saveWriterBrief}
+        onOpen={(b) => { setSetUp(null); setOpened((n) => n + 1); set(b); setEvery(askAgain(b.status, changes)) }} onGone={() => setDeleted(id)} onDelete={remove}
+      >
+        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setEvery(2000) }}>Try again</button>
+      </Building>
     )
   }
 
-  const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setWaiting(true) }
+  if (brief.status === 'choosing') {
+    if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress={CHOOSING} error={brief.error} />
+    return <SiteIcons from={`/briefs/${brief.id}/site-icons`}><ChoosePages brief={brief} onChosen={(b) => { set(b); setEvery(2000) }} onDelete={() => void remove()} /></SiteIcons>
+  }
+
+  if (brief.status !== 'ready' || !brief.data) {
+    return <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error} />
+  }
+
+  const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setEvery(2000) }
   const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     const html = await runImport(brief.id, url, onProgress, undefined, signal)
@@ -190,7 +207,7 @@ export function BriefEditor() {
         set: (off, added) => inTurn(async () => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
-          if (next.status !== 'ready') setWaiting(true)
+          if (next.status !== 'ready') setEvery(2000)
         }),
         setTargets: (change) => inTurn(async () => set(await api.patch<BriefFull>(`/briefs/${id}/targets`, change))),
       } : undefined}

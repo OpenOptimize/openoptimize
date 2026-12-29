@@ -14,7 +14,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const gone = () => reply(404, { detail: 'Not found' })
-const building = () => reply(200, { id: 'b', keyword: 'rye bread', status: 'building', progress: 'Reading pages', error: '' })
+const building = () => reply(200, { id: 'b', keyword: 'rye bread', status: 'building', progress: 'Reading pages', error: '', target: 70, folder: null, writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 } })
 
 let root: Root | undefined
 let host: HTMLDivElement
@@ -27,6 +27,8 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
   asked = []
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    // The folders to choose from while a brief builds are asked for once, apart from the brief.
+    if (path === '/api/folders' || path === '/api/tags') return reply(200, [])
     asked.push(path)
     return (answers.length > 1 ? answers.shift()! : answers[0])()
   }))

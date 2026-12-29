@@ -47,9 +47,10 @@ export class Autosave<T = JSONContent> {
     return this.revision
   }
 
-  /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen. */
+  /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen
+   * and nobody has agreed to lose it. */
   get pending(): boolean {
-    return this.dirty || this.busy !== null || this.state === 'conflict'
+    return this.dirty || this.busy !== null || (this.state === 'conflict' && !this.dropped)
   }
 
   changed = (doc: T) => {

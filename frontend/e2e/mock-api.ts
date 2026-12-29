@@ -4,8 +4,7 @@
 import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory } from '../src/lib/types.ts'
+import type { PropertiesBody, AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -314,6 +313,15 @@ export class MockApi {
   choices: { to: string; body: Record<string, unknown> }[] = []
   /** While true the first brief, and its share link, are still being built. */
   building = false
+  /** What a building brief says it is doing. */
+  progress = 'Reading the ranking pages'
+  /** Why the first brief's build failed, when it did. */
+  buildError = ''
+  /** What was set on the first brief here: its instructions, folder and target. */
+  setOnBrief: Partial<BriefFull> = {}
+  /** The answer to a save of the instructions, when it is not to be kept. */
+  refuseInstructions: { status: number; detail: string } | null = null
+  folders: Group[] = []
   /** When true the first brief, and its share link, are gone. */
   missing = false
   /** The signed-in workspace's name. */
@@ -476,22 +484,23 @@ export class MockApi {
       }
       return json(page)
     }
-    if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
-    if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/import`) {
-      this.imports.push((request.postDataJSON() as { url: string }).url)
-      return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
-    }
+    if (method === 'GET' && (path === '/folders' || path === '/tags')) return json(path === '/folders' ? this.folders : [])
     if (method === 'GET' && path.endsWith('/site-icons')) {
       const waiting = this.iconsLater > 0
       if (waiting) this.iconsLater -= 1
       return json({ icons: waiting ? {} : Object.fromEntries(this.icons.map((host) => [host, `/api/site-icons/${host}`])), waiting })
     }
     if (method === 'GET' && path.startsWith('/site-icons/')) return route.fulfill({ contentType: 'image/png', body: PIXEL })
+    if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/import`) {
+      this.imports.push((request.postDataJSON() as { url: string }).url)
+      return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
+    }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.
-      if (this.building) return json({ ...fullBrief(this), status: 'building', progress: 'Reading the ranking pages', data: null })
-      const full = fullBrief(this, this.shapeBrief)
+      if (this.building) return json({ ...fullBrief(this), ...this.setOnBrief, status: 'building', progress: this.progress, data: null })
+      if (this.buildError) return json({ ...fullBrief(this), ...this.setOnBrief, status: 'failed', error: this.buildError, data: null })
+      const full = { ...fullBrief(this, this.shapeBrief), ...this.setOnBrief }
       const draft = { ...full.draft, done: this.done }
       if (this.bringIn) draft.doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
@@ -576,13 +585,13 @@ export class MockApi {
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
-      if (this.building) {
+      if (this.building || this.choosing) {
         const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this)
-        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
+        return json({ keyword, country: 'AU', status: this.building ? 'building' : 'choosing', progress: this.building ? this.progress : '', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
       }
       const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: this.linkWrites, can_edit_brief: this.linkInstructs, label: 'Client', data: full.data, draft: full.draft, writer_brief: this.savedWriter ?? full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', progress: '', target: full.target, can_edit: this.linkWrites, can_edit_brief: this.linkInstructs, label: 'Client', data: full.data, draft: full.draft, writer_brief: this.savedWriter ?? full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
@@ -605,10 +614,19 @@ export class MockApi {
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/writer-brief` || path === `/shared/${VIEW_TOKEN}/writer-brief`)) {
       const { doc, revision } = request.postDataJSON() as BriefFull['writer_brief']
-      // Refused when saved over a copy that is no longer the latest, as the server does. The brief starts at 1.
-      if (revision !== (this.savedWriter?.revision ?? 1)) return json({ detail: 'The instructions were changed somewhere else. Reload to get the latest.' }, 409)
+      if (this.refuseInstructions) return json({ detail: this.refuseInstructions.detail }, this.refuseInstructions.status)
+      // Refused when saved over a copy that is no longer the latest, as the server does.
+      const held = this.savedWriter ?? this.setOnBrief.writer_brief ?? fullBrief(this, this.shapeBrief).writer_brief
+      if (revision !== held.revision) return json({ detail: 'The instructions were changed somewhere else. Reload to get the latest.' }, 409)
       this.savedWriter = { doc, revision: revision + 1 }
+      this.setOnBrief.writer_brief = this.savedWriter
       return json({ revision: revision + 1 })
+    }
+    if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}`) {
+      const { folder, target } = request.postDataJSON() as { folder?: string | null; target?: number }
+      if (folder !== undefined) this.setOnBrief.folder = this.folders.find((f) => f.id === folder) ?? null
+      if (target !== undefined) this.setOnBrief.target = target
+      return json({ ...fullBrief(this), ...this.setOnBrief, status: this.building ? 'building' : 'ready' })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)

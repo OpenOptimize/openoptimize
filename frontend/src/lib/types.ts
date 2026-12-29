@@ -291,6 +291,7 @@ export type SharedBrief = {
   keyword: string
   country: string
   status: BriefStatus
+  progress: string
   target: number
   can_edit: boolean
   can_edit_brief: boolean

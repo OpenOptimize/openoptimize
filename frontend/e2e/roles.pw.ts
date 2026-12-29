@@ -138,6 +138,25 @@ test('a tab stops writing when another tab moves the session, and offers back wh
   await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
 })
 
+test('writing put back as the workspace moves again is still kept', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  api.movedTo = 'w2'
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Kept words.')
+  const stopped = page.getByRole('alertdialog')
+  await stopped.getByRole('button', { name: 'Reload' }).click({ timeout: 5000 })
+  const back = page.getByRole('status').filter({ hasText: 'This browser kept writing' }).getByRole('button', { name: 'Put it back' })
+  await expect(back).toBeVisible({ timeout: 10000 })
+  api.movedTo = 'w2'
+  await back.click()
+  await stopped.getByRole('button', { name: 'Reload' }).click({ timeout: 5000 })
+  await expect(back).toBeVisible({ timeout: 10000 })
+  await back.click()
+  await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Kept words.')
+})
+
 test('writing kept by a stopped tab is never put back over a draft saved since', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/briefs/${BRIEF_ID}`)

@@ -253,6 +253,7 @@ def read_pages(
     wanted: int = PAGES_WANTED,
     taken: set[str] | None = None,
     still_wanted: Callable[[], None] = lambda: None,
+    for_keyword: str = "",
 ) -> int:
     """Fetch and extract sources in rank order until enough are readable.
 
@@ -260,13 +261,15 @@ def read_pages(
     it carries on from what has already been read. When any source is marked
     as chosen, exactly the chosen ones are read and the usual rules are skipped.
     `taken` names sites already read for another keyword. `still_wanted` runs before
-    any read that would be paid for, and raises to stop the build.
+    any read that would be paid for, and raises to stop the build. `for_keyword` ends
+    each progress message, where the pages are counted for one keyword of several.
     """
     picking = any(s.chosen for s in sources)
+    to_read = sum(1 for s in sources if s.chosen and not s.excluded)
     seen_domains = {s.domain for s in sources if s.page is not None} | (taken or set())
     usable = sum(1 for s in sources if s.page is not None)
     fetches = sum(1 for s in sources if s.fetched)
-    for src in sources:
+    for at, src in enumerate(sources):
         if src.excluded or src.page is not None:
             continue
         if picking:
@@ -282,7 +285,14 @@ def read_pages(
         elif src.domain in seen_domains:
             src.excluded = SAME_SITE
             continue
-        progress(f"Reading {src.domain}")
+        if picking:
+            place = f"page {fetches + 1} of {to_read}"
+        else:
+            # A page that cannot be read is made up for by the next, so what is counted is the
+            # pages the brief will have, and never more than the results left can give.
+            left = _could_read(sources[at:], seen_domains)
+            place = f"page {usable + 1} of {min(wanted, usable + min(left, MAX_FETCHES - fetches))}"
+        progress(f"Reading {src.domain}, {place}{for_keyword}")
         src.fetched = True
         fetches += 1
         got = fetch(
@@ -306,6 +316,14 @@ def read_pages(
         seen_domains.add(src.domain)
         usable += 1
     return usable
+
+
+def _could_read(sources: list[Source], seen_domains: set[str]) -> int:
+    """How many of these a build would still try: articles not left out, one from each site."""
+    return len(
+        {s.domain for s in sources if not s.excluded and s.page is None and not _not_article(s.domain)}
+        - seen_domains
+    )
 
 
 def _sources(found: serp.Serp, known: set[str], keyword: str) -> list[Source]:
@@ -509,6 +527,7 @@ def _read_extra(
         wanted=max(0, EXTRA_PAGES_WANTED - shared),
         taken={s.domain for s in sources if s.page is not None},
         still_wanted=still_wanted,
+        for_keyword=f" for “{keyword}”",
     )
 
 
@@ -791,7 +810,8 @@ def _build(
             read_pages(sources, progress, still_wanted=still_wanted)
         else:
             main = [s for s in sources if s.keyword == keyword]
-            if read_pages(main, progress, still_wanted=still_wanted) < DEEPER_BELOW:
+            named = f" for “{keyword}”" if also else ""
+            if read_pages(main, progress, still_wanted=still_wanted, for_keyword=named) < DEEPER_BELOW:
                 progress("Searching further down the results")
                 still_wanted()
                 try:
@@ -803,7 +823,7 @@ def _build(
                 if deeper is not None:
                     more = _sources(deeper, {s.url for s in sources}, keyword)
                     sources += more
-                    read_pages(main + more, progress, still_wanted=still_wanted)
+                    read_pages(main + more, progress, still_wanted=still_wanted, for_keyword=named)
             for k, f in zip(also, found[1:], strict=True):
                 _read_extra(
                     sources, k, [r.url for r in f.results if not r.unresolved], progress, still_wanted
