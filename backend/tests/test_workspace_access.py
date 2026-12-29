@@ -41,7 +41,7 @@ from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from sites.models import Site
+from sites.models import Page, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
 from workspaces.models import ExportPart, WorkspaceExport
@@ -202,6 +202,9 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    now = timezone.now()
+    page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
+    SitePage.objects.create(workspace=a, site=site, page=page)
     connected = PublishConnection.objects.create(
         workspace=a,
         site=site,
@@ -229,6 +232,7 @@ def _ids(place) -> dict:
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
+        "page_id": page.id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
         ).id,
@@ -347,6 +351,13 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name
     ("POST", "/api/tags"): 409,  # and a tag
     ("POST", "/api/sites"): 409,  # and a site
+    ("POST", "/api/new-sites"): 409,  # the same one
+    ("POST", "/api/sites/{site_id}/scores"): 400,  # its page has no target keyword
+    ("POST", "/api/sites/{site_id}/optimise"): 400,  # it names no page of the site
+    # The site has no Search Console figures.
+    ("GET", "/api/sites/{site_id}/performance/table"): 400,
+    ("GET", "/api/sites/{site_id}/performance/query"): 400,
+    ("GET", "/api/sites/{site_id}/performance.csv"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties

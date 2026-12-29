@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
-import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, Send, SlidersHorizontal, Users, Webhook } from 'lucide-react'
+import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plug, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
+import { WordPressConnections } from '@/components/WordPressConnections'
 import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
 import type { AiWeights } from '@openoptimize/scorer'
@@ -14,7 +15,6 @@ import { useNarrow } from '@/lib/page'
 import type { Action } from '@/lib/roles'
 import { People } from './People'
 import { Automation } from './Automation'
-import { Publishing } from './Publishing'
 import { Usage } from './Usage'
 import { AI_PARTS, DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
 
@@ -78,7 +78,7 @@ export const SECTIONS: { slug: string; label: string; icon: typeof Building2; ne
   { slug: 'scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'manage' },
   { slug: 'sites', label: 'Sites', icon: Globe, need: 'manage' },
   { slug: 'people', label: 'People', icon: Users, need: 'manage' },
-  { slug: 'publishing', label: 'Publishing', icon: Send, need: 'manage' },
+  { slug: 'integrations', label: 'Integrations', icon: Plug, need: 'manage' },
   { slug: 'api', label: 'API and webhooks', icon: Webhook, need: 'manage' },
   { slug: 'usage', label: 'Usage and budget', icon: Receipt, need: 'manage' },
 ]
@@ -118,7 +118,16 @@ function SitesSection() {
   return (
     <Panel title="Sites">
       <Sites />
+    </Panel>
+  )
+}
+
+/** The outside accounts a workspace signs in to once. Each site then picks what it uses. */
+function IntegrationsSection() {
+  return (
+    <Panel title="Integrations">
       <GoogleConnection />
+      <WordPressConnections />
     </Panel>
   )
 }
@@ -366,7 +375,7 @@ const BODIES: Record<string, (d: Draft) => ReactNode> = {
   scoring: (d) => <ScoringSection {...d} />,
   sites: () => <SitesSection />,
   people: () => <People />,
-  publishing: () => <Publishing />,
+  integrations: () => <IntegrationsSection />,
   api: () => <Automation />,
   usage: () => <Usage />,
 }
@@ -439,9 +448,9 @@ export function Settings() {
   }, [section, phone])
 
   // Back from approving a password in WordPress, with a role here that can't use it.
-  if (section === 'publishing' && query.has('problem') && !sections.some((s) => s.slug === section)) {
+  if (section === 'integrations' && query.has('problem') && !sections.some((s) => s.slug === section)) {
     return (
-      <Panel title="Publishing">
+      <Panel title="Integrations">
         <Notice tone="over">Nothing was connected: your role in this workspace can't connect WordPress sites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
       </Panel>
     )

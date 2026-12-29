@@ -170,7 +170,7 @@ usually empty.
 
 ### Send a draft to WordPress
 
-An owner or admin connects the site first, in **Settings → Publishing**. A
+An owner or admin connects the site first, in **Settings → Integrations**. A
 token can't connect one, and never sees its password.
 
 ```bash
@@ -387,6 +387,8 @@ has to be made by an owner or admin.
 
 - `whole` is the total, counted in the same way as the rows. When `partial` is true, the rows can add up to less than it. Google leaves
   rare searches out of most splits, and days can be missing. `whole` has a `partial` of its own.
+  Days that were never imported, such as those before your first import, make both partial. Days Google hasn't
+  finished counting don't: `last_final` in `days` is the newest it has.
 - `counted` says whether impressions are counted by `property`, as in Search Console's chart, or by
   `page`, which gives more. Never compare one with the other.
 - `days` has the days that are missing or that Google cut short. When one of the site's properties has
@@ -396,7 +398,9 @@ has to be made by an owner or admin.
   result can have several.
 
 Google doesn't give every combination: hours go with pages and nothing else, for example. A question
-with no answer gets a 400 that lists the splits there are.
+with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
+when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
+that names it.
 
 ## Use it from an AI agent (MCP)
 

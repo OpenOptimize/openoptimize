@@ -17,7 +17,7 @@ from functools import cache
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from accounts import access
@@ -57,6 +57,9 @@ LONG_KINDS = (
     "remove_search_console",
     "join_search_console",
 )
+# Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
+# own, so neither a brief someone is waiting on nor a site read waits behind it.
+SCORE_KINDS = ("score_pages",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery
@@ -99,7 +102,8 @@ def claim(kinds: tuple[str, ...] | None = None, skip: tuple[str, ...] = ()) -> J
             queued = queued.filter(kind__in=kinds)
         if skip:
             queued = queued.exclude(kind__in=skip)
-        job = queued.order_by("created").first()
+        # Briefs asked for many at once wait for those asked for on their own.
+        job = queued.order_by(F("payload__batch").asc(nulls_first=True), "created").first()
         if job is None:
             return None
         job.status = Job.Status.RUNNING
@@ -388,6 +392,14 @@ def build_payload(
     return payload
 
 
+def in_batches(workspace) -> list[str]:
+    """The briefs still to be built of those asked for many at once."""
+    waiting = Job.objects.in_workspace(workspace).filter(
+        kind="build_brief", status__in=[Job.Status.QUEUED, Job.Status.RUNNING], payload__batch=True
+    )
+    return list(waiting.values_list("payload__brief_id", flat=True))
+
+
 def _check_requester(job: Job) -> None:
     """Fail a build or page search whose requester has lost access, before it spends anything.
 
@@ -407,18 +419,26 @@ def _still_wanted(rows):
     """A check the builder runs before each search and paid page read. The brief, or
     its whole workspace, may have been deleted: then stop, rather than pay for nothing."""
 
+    def check() -> None:
+        if not rows.exists():
+            raise Gone
+
+    return on_own_connection(check)
+
+
+def on_own_connection(check: Callable[[], None]) -> Callable[[], None]:
+    """`check`, for the builder to call from any of its threads: a search runs on a thread of its
+    own, which opens its own connection and has to close it."""
     home = threading.get_ident()
 
-    def check() -> None:
+    def checked() -> None:
         try:
-            if not rows.exists():
-                raise Gone
+            check()
         finally:
-            # A search runs on a thread of its own, which opens its own connection.
             if threading.get_ident() != home:
                 connection.close()
 
-    return check
+    return checked
 
 
 def find_pages(job: Job) -> None:
@@ -461,6 +481,7 @@ def find_pages(job: Job) -> None:
 
 
 def build_brief(job: Job) -> None:
+    from sites import scoring
     from usage import record
 
     _check_requester(job)
@@ -498,7 +519,8 @@ def build_brief(job: Job) -> None:
         ):
             return  # deleted since it was read
     try:
-        data = engine_build.build(
+        # Already built, and paid for, to score a page: used as it is (docs/decisions/0112).
+        data = scoring.kept_for(brief) or engine_build.build(
             brief.keyword,
             brief.country,
             brief.language,
