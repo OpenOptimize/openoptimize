@@ -14,7 +14,7 @@ export const row = (name: string, clicks: number, was: number, more: Partial<Per
 export const table = (by: PerformanceTable['by'], rows: PerformanceRow[], more: Partial<PerformanceTable> = {}): PerformanceTable => ({ by, rows, total: rows.length, page: 1, page_size: 50, clicks: 60, counted: 'property', absent: false, partial: false, bands: null, cost: 0.03, cost_paid: 0.005, ...more })
 export const SCREEN: Performance = {
   search: {
-    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', ranges: ['28', '91', '487', 'all'], compares: ['previous', 'last_year'],
+    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', spans: { 7: { start: day(24), end: day(30) }, 28: { start: day(3), end: day(30) }, 91: { start: '2026-09-01', end: day(30) }, last_month: { start: '2026-10-01', end: '2026-10-31' }, 487: { start: '2025-08-01', end: day(30) }, all: { start: '2025-06-01', end: day(30) } }, first: '2025-06-01', last: day(30), empty: ['2026-11-12'],
     period: { start: day(3), end: day(30) }, before: { start: '2026-10-06', end: '2026-11-02' }, missing: null, partial: false,
   },
   type: 'web', position: true, lists: ['queries', 'pages', 'countries', 'devices', 'dates'],

@@ -16,7 +16,7 @@ const LIST: SitePageList = {
   rows: [page(1), page(2, { brief: BRIEF_ID }), page(3, { title: '' }), page(4, { now: numbers(0, 0, null), before: numbers(3, 40, 9), queries: 0 })],
   total: 120, all: 120, unread: 1, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null,
   search: {
-    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', ranges: ['28', '91', 'all'], compares: ['previous', 'last_year'],
+    state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', spans: { 7: { start: day(24), end: day(30) }, 28: { start: day(3), end: day(30) }, 91: { start: '2026-09-01', end: day(30) }, last_month: { start: '2026-10-01', end: '2026-10-31' }, 487: { start: '2025-08-01', end: day(30) }, all: { start: '2025-06-01', end: day(30) } }, first: '2025-06-01', last: day(30), empty: ['2026-11-12'],
     period: { start: day(3), end: day(30) }, before: { start: '2026-10-06', end: '2026-11-02' }, missing: null, partial: false,
   },
 }
@@ -281,13 +281,13 @@ test('a score says its date, an old keyword and why it couldn’t be made', asyn
 })
 
 test('without Search Console the pages are listed, with a way to connect', async ({ page, api }) => {
-  api.sitePages.search = { ...LIST.search!, state: 'connect', ranges: [], compares: [], period: null, before: null }
+  api.sitePages.search = { ...LIST.search!, state: 'connect', spans: {}, first: null, last: null, empty: [], period: null, before: null }
   api.sitePages.rows.forEach((r) => Object.assign(r, { now: null, before: null, queries: null }))
   await page.goto('/sites/s1/pages')
   await expect(page.getByRole('link', { name: 'Connect' })).toBeVisible()
   await expect(page.getByRole('button', { name: /part 1/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Clicks' })).toHaveCount(0)
-  await expect(page.getByLabel('Dates')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Dates: / })).toHaveCount(0)
 })
 
 test('an import, missing days and an empty site each say so', async ({ page, api }) => {

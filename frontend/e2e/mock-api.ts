@@ -727,7 +727,7 @@ export class MockApi {
     // Until a test gives figures, no property is connected.
     if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
       return json({
-        search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', ranges: [], compares: [], period: null, before: null, missing: null, partial: false },
+        search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false },
         type: 'web', types: [], lists: [], position: true, countries: [], chart: null,
       } satisfies Performance)
     }
