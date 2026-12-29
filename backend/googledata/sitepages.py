@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -18,7 +18,7 @@ from django.db import connection
 from django.db.models import QuerySet
 
 from briefs.models import Brief
-from sites.models import Page, PageUrl, Site, SitePage
+from sites.models import Page, PageScore, PageUrl, Site, SitePage
 
 from . import figures, keywords, query, upkeep
 from .models import Kind, Source
@@ -137,6 +137,17 @@ class Row:
     keyword_position: float | None = None
     # Another page of the site has the same target keyword.
     shared: bool = False
+    score: int | None = None
+    measured: datetime | None = None
+    # What it was scored for, and why the last try failed, if it did.
+    scored_for: str = ""
+    score_error: str = ""
+
+    @property
+    def score_old(self) -> bool:
+        """Scored for a keyword that is no longer its target."""
+        wanted = keywords.spelled(self.target.keyword)
+        return self.score is not None and bool(wanted) and wanted != keywords.spelled(self.scored_for)
 
     def value(self, name: str) -> Any:
         if name == "title":
@@ -147,6 +158,10 @@ class Row:
             return self.target.keyword.casefold()
         if name == "keyword_position":
             return self.keyword_position
+        if name == "score":
+            return self.score
+        if name == "score_state":
+            return "none" if self.score is None else "old" if self.score_old else "current"
         if name == "step":
             return "continue" if self.brief else "optimise"
         if self.found is None:
@@ -172,8 +187,8 @@ class Refused(Exception):
 
 
 def _test(f: Filter) -> Callable[[Row], bool]:
-    if f.on == "step":
-        return lambda row: row.value("step") == f.value
+    if f.on in ("step", "score_state"):
+        return lambda row: row.value(f.on) == f.value
     if f.on in TEXTS:
         wanted = f.value.strip().casefold()
         # A title not read yet is unknown, so it is only ever matched by its address.
@@ -219,6 +234,11 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
     for row in rows.values():
         row.target = targets[row.id]
         row.shared = used[keywords.spelled(row.target.keyword)] > 1
+    scores = PageScore.objects.in_workspace(workspace).filter(site_id=site_id)
+    for page_id, *said in scores.values_list("page_id", "score", "measured", "keyword", "error"):
+        if page_id in rows:
+            row = rows[page_id]
+            row.score, row.measured, row.scored_for, row.score_error = said
     if periods:
         found = _figures(workspace, site_id, periods)
         counts = _queries(workspace, site_id, periods[0])

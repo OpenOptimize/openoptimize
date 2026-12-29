@@ -304,8 +304,10 @@ export class MockApi {
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
-  sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, search: null }
+  sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
+  /** What was agreed to be scored: null pages is every one not scored yet. */
+  scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
   briefsAsked: unknown[] = []
@@ -614,6 +616,19 @@ export class MockApi {
       return json(this.sitePages)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
+      const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }
+      if (path.endsWith('/stop')) {
+        this.sitePages.scoring = { ...this.sitePages.scoring!, state: 'stopped' }
+        return route.fulfill({ status: 204 })
+      }
+      const asked = this.sitePages.rows.filter((r) => (pages ? pages.includes(r.id) : r.score === null))
+      const scored = asked.filter((r) => r.keyword)
+      if (path.endsWith('/cost')) return json({ pages: scored.length, without_keyword: asked.length - scored.length, cost: scored.length * 0.03 })
+      this.scoresAsked.push({ pages, agreed: agreed! })
+      this.sitePages.scoring = { state: 'running', total: scored.length, done: 1, failed: 0, error: '' }
+      return json(this.sitePages.scoring, 202)
+    }
     if (method === 'PUT' && /^\/sites\/[^/]+\/pages\/[^/]+\/keyword$/.test(path)) {
       const { keyword } = request.postDataJSON() as { keyword: string }
       const row = this.sitePages.rows.find((r) => r.id === path.split('/')[4])!
