@@ -86,7 +86,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: () => void })
           {data.budget.usd !== null && <button type="button" disabled={busy} className="btn" onClick={() => void save(null)}>Turn off</button>}
         </span>
       </label>
-      <p className="text-[12.5px] text-muted-foreground">Off by default. Before a build, an import or reading a site's pages that could take the month over it, people see the estimate and only an owner or admin can go ahead. Nothing is stopped part way.</p>
+      <p className="text-[12.5px] text-muted-foreground">If something could go over, people see the estimate first and only an owner or admin can go ahead. Nothing is stopped part way.</p>
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
     </form>
   )
@@ -102,7 +102,7 @@ export function Usage() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Usage and budget" sub="What searches, AI answers and page fetches have cost, in US dollars. Saved results cost nothing.">
+      <Head title="Usage and budget" sub="What searches, AI answers and page reads have cost, in US dollars.">
         {data && months.length > 1 && (
           <select aria-label="Month" value={data.month} onChange={(e) => setMonth(e.target.value)} className="h-8 rounded-[10px] border bg-background px-2.5">
             {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}

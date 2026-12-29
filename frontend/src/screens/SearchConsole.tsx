@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
-import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
+import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
@@ -197,7 +197,7 @@ function Console({ site }: { site: Site }) {
                       <Filters list={filters} set={putFilters} figures compared={compared} offer={[by === 'pages' ? 'address' : 'query', ...FIGURES.filter((f) => f !== 'position' || data.position)]} />
                     </>
                   )}
-                  {list && <Pick label="Sort by" value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
+                  {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
                 {words && <Chips list={filters} set={putFilters} />}

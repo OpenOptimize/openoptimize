@@ -54,4 +54,15 @@
 html, body, #root { height: 100%; }
 body { background: var(--background); color: var(--foreground); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; overflow: hidden; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* In a layer, so a field that draws its own ring can turn this one off with a class. */
+@layer base {
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* Focus is put on a heading for screen readers when a page opens. It is not something to press. */
+  :is(h1, h2):focus-visible { outline: none; }
+}
+@media (pointer: coarse) {
+  /* Safari on iPhone zooms the page when a field with text under 16px is tapped, and does not zoom back. */
+  input, select, textarea, [contenteditable='true'] { font-size: 16px !important; }
+  /* Keyboard shortcuts, on a device with no keyboard. */
+  kbd { display: none; }
+}

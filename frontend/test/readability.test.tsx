@@ -90,6 +90,6 @@ describe('the readability guide', () => {
       expect(html).toContain(c.domain)
       expect(html).toContain(`${c.reading!.average.toFixed(1)}<`)
     }
-    expect(html).toContain('never changes a score')
+    expect(html).toContain('Not scored')
   })
 })

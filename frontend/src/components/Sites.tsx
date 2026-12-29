@@ -168,7 +168,7 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Edit {site.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            A site is the part of the web a brief is written for. Two sites can overlap, such as a whole domain and its /au/ section.
+            A whole website, or one part of it such as /au/.
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
@@ -178,10 +178,10 @@ function SiteDialog({ site, markets, onClose, onSaved }: {
           <Field label="Home page">
             <Input required maxLength={2000} value={d.home} onChange={(e) => set('home', e.target.value)} placeholder="https://example.com/au/" className="h-9" />
           </Field>
-          <Field label="Covers" hint="One per line, such as example.com/au/ or help.example.com. Leave it empty to cover the home page and everything under it.">
+          <Field label="Covers" hint="One per line, such as example.com/au/. Leave empty for the home page and everything under it.">
             <textarea rows={2} className={area} value={d.covers} onChange={(e) => set('covers', e.target.value)} placeholder="example.com/au/" />
           </Field>
-          <Field label="Leaves out" hint="Parts inside what it covers that belong to no brief here, one per line.">
+          <Field label="Leaves out" hint="Parts to leave out, one per line.">
             <textarea rows={2} className={area} value={d.leavesOut} onChange={(e) => set('leavesOut', e.target.value)} placeholder="example.com/au/careers/" />
           </Field>
 
@@ -547,7 +547,7 @@ export function Sites() {
     <section aria-label="Sites">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-[320px] text-muted-foreground">
-          The websites this workspace writes for. A site never changes who can open a brief.
+          The websites this workspace writes for.
         </p>
         {manage && (
           <button type="button" className={primary} onClick={() => setEditing('new')}>

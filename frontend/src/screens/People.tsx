@@ -101,7 +101,7 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail, canOwn }: { open: 
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Invite someone</DialogTitle>
-          <DialogDescription className="text-[13.5px]">You get a link to send them. Opening it lets them choose a name and password and join this workspace. If they already have a login, they sign in to accept.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Make a link, then send it to them. It lets them join this workspace.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
@@ -150,7 +150,7 @@ function ResetDialog({ person, onClose, canEmail }: { person: Person | null; onC
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Reset {person?.name || person?.email}'s password</DialogTitle>
-          <DialogDescription className="text-[13.5px]">Make a link that lets them set a new password. Their current password keeps working until they use it.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Make a link that lets them set a new password. The current one works until then.</DialogDescription>
         </DialogHeader>
         {made && person ? <OneTimeLink url={`${window.location.origin}/reset/${made.token}`} expires={made.expires} what="Reset link"
           email={canEmail ? () => api.post<{ to: string }>(`/people/${person.id}/reset-link/email`, { token: made.token }) : undefined} onSending={setSending} />
@@ -187,35 +187,35 @@ export function People() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="People" sub={manage ? 'Everyone in this workspace and their role. Owners and admins reach every workspace in the organisation.' : 'Everyone in this workspace. Ask an owner or admin to invite someone or change a role.'}>
+      <Head title="People" sub={manage ? 'Owners and admins can open every workspace in the organisation.' : 'Ask an owner or admin to invite someone or change a role.'}>
         {manage && <button className={primary} onClick={() => setInviting(true)}><UserPlus className="size-4" />Invite</button>}
       </Head>
       {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
       {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
       <div tabIndex={0} role="region" aria-label="Workspace people" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className={manage ? 'min-w-[780px]' : 'min-w-[540px]'}>
-          <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+        <div className={manage ? 'sm:min-w-[780px]' : 'sm:min-w-[540px]'}>
+          <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground max-sm:hidden">
             <span className="flex-1">Person</span><span className="w-[150px] flex-none">Role</span><span className="w-[120px] flex-none">Joined</span>{manage && <span className="w-[230px] flex-none" />}
           </div>
           {data?.members.map((p) => {
             const me = p.id === data.me
             const mine = reaches(p.role)
             return (
-              <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                <span className="flex min-w-0 flex-1 items-center gap-3">
+              <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2.5 max-sm:py-3">
+                <span className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
                   <span className="grid size-8 flex-none place-items-center rounded-full bg-accent text-[12px] font-semibold">{initials(p.name || p.email)}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{p.name || p.email}{me && <span className="font-normal text-muted-foreground"> (you)</span>}</span>
                     <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>
                   </span>
                 </span>
-                <span className="w-[150px] flex-none">
+                <span className="w-[150px] flex-none max-sm:w-auto">
                   {mine ? <RolePicker value={p.role} canOwn={canOwn} label={`Role for ${p.name || p.email}`} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role }), me) }} />
                     : <span className="tag">{roleLabel(p.role)}</span>}
                 </span>
-                <span className="w-[120px] flex-none text-muted-foreground">{ago(p.joined)}</span>
+                <span className="w-[120px] flex-none text-muted-foreground max-sm:hidden">{ago(p.joined)}</span>
                 {manage && (
-                  <span className="flex w-[230px] flex-none items-center justify-end gap-1.5">
+                  <span className="flex w-[230px] flex-none items-center justify-end gap-1.5 max-sm:ml-auto max-sm:w-auto">
                     {!me && mine && (removing === p.id ? (
                       <>
                         <button className="btn" onClick={() => setRemoving(null)}>Keep</button>
@@ -236,17 +236,17 @@ export function People() {
           {manage && data && data.removed.length > 0 && (
             <>
               <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-                <span className="flex-1">Removed from the organisation</span><span className="w-[150px] flex-none">Role they had</span><span className="w-[120px] flex-none">Restore until</span><span className="w-[230px] flex-none" />
+                <span className="flex-1">Removed from the organisation</span><span className="w-[150px] flex-none max-sm:hidden">Role they had</span><span className="w-[120px] flex-none max-sm:hidden">Restore until</span><span className="w-[230px] flex-none max-sm:hidden" />
               </div>
               {data.removed.map((p) => (
-                <div key={p.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                  <span className="min-w-0 flex-1">
+                <div key={p.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2 max-sm:py-3">
+                  <span className="min-w-0 flex-1 max-sm:basis-full">
                     <span className="block truncate">{p.name || p.email}</span>
                     {p.name && <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>}
                   </span>
-                  <span className="w-[150px] flex-none"><span className="tag">{roleLabel(p.role)}</span></span>
-                  <span className="w-[120px] flex-none text-muted-foreground">{until(p.restore_until)}</span>
-                  <span className="flex w-[230px] flex-none justify-end">{reaches(p.role) && <button className="btn" onClick={() => void act(() => api.post(`/people/${p.id}/restore`))}>Restore</button>}</span>
+                  <span className="w-[150px] flex-none max-sm:w-auto"><span className="tag">{roleLabel(p.role)}</span></span>
+                  <span className="w-[120px] flex-none text-muted-foreground max-sm:w-auto"><span className="sm:hidden">until </span>{until(p.restore_until)}</span>
+                  <span className="flex w-[230px] flex-none justify-end max-sm:ml-auto max-sm:w-auto">{reaches(p.role) && <button className="btn" onClick={() => void act(() => api.post(`/people/${p.id}/restore`))}>Restore</button>}</span>
                 </div>
               ))}
             </>
@@ -255,14 +255,14 @@ export function People() {
           {manage && data && data.invites.length > 0 && (
             <>
               <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-                <span className="flex-1">Invited, not joined yet</span><span className="w-[150px] flex-none">Role</span><span className="w-[120px] flex-none">Link works until</span><span className="w-[230px] flex-none" />
+                <span className="flex-1">Invited, not joined yet</span><span className="w-[150px] flex-none max-sm:hidden">Role</span><span className="w-[120px] flex-none max-sm:hidden">Link works until</span><span className="w-[230px] flex-none max-sm:hidden" />
               </div>
               {data.invites.map((i) => (
-                <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                  <span className="min-w-0 flex-1 truncate">{i.email}</span>
-                  <span className="w-[150px] flex-none"><span className="tag">{roleLabel(i.role)}</span></span>
-                  <span className="w-[120px] flex-none text-muted-foreground">{until(i.expires)}</span>
-                  <span className="flex w-[230px] flex-none justify-end">{reaches(i.role) && <button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button>}</span>
+                <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2 max-sm:py-3">
+                  <span className="min-w-0 flex-1 truncate max-sm:basis-full">{i.email}</span>
+                  <span className="w-[150px] flex-none max-sm:w-auto"><span className="tag">{roleLabel(i.role)}</span></span>
+                  <span className="w-[120px] flex-none text-muted-foreground max-sm:w-auto"><span className="sm:hidden">until </span>{until(i.expires)}</span>
+                  <span className="flex w-[230px] flex-none justify-end max-sm:ml-auto max-sm:w-auto">{reaches(i.role) && <button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button>}</span>
                 </div>
               ))}
             </>

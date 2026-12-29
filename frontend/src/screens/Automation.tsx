@@ -73,7 +73,7 @@ function TokenDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChan
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">New token</DialogTitle>
-          <DialogDescription className="text-[13.5px]">A token lets a script or another tool use this workspace through the API. Name it after what will use it.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Lets a script or another tool use this workspace. Name it after what will use it.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
@@ -132,11 +132,11 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Add webhook</DialogTitle>
-          <DialogDescription className="text-[13.5px]">OpenOptimize sends a signed POST to this address when something happens to a brief or its draft. Failed sends are tried again for about a day.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Sends a signed POST to this address for the events you tick. Failed sends are retried for about a day.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
-            <p>Use this signing secret to check that each request came from OpenOptimize.</p>
+            <p>Use this to check that a request came from OpenOptimize.</p>
             <OneTimeSecret secret={made.secret} what="Signing secret" />
             <button type="button" className="btn ml-auto" onClick={() => reset(false)}>Done</button>
           </>
@@ -275,7 +275,7 @@ export function Automation() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and tell them when something happens to a brief or its draft." />
+      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and get told when one changes." />
       {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {data && (

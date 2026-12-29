@@ -185,6 +185,10 @@ test('a refusal that arrives after the slug was changed is not shown under the n
   await expect.poll(() => api.draftSaves).toBe(1)
   // The save is on its way: the slug is corrected before its answer comes back.
   await slug.fill('gutter')
-  await page.waitForTimeout(2000)
-  await expect(fields.getByRole('alert')).toHaveCount(0)
+  // The second save only goes once the first is answered, and the server would take this one.
+  await expect.poll(() => api.draftSaves).toBe(2)
+  api.slugRefusal = null
+  // Looked at once: a wrong note would go again when the second save is answered.
+  await page.waitForTimeout(300)
+  expect(await fields.getByRole('alert').count()).toBe(0)
 })

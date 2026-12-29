@@ -59,8 +59,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
   const graded = pages.some((c) => c.reading!.grade !== undefined)
   return (
     <div className="ev">
-      <div className="ev-title">Readability</div>
-      <div className="ev-sub">A guide only: it never changes a score.</div>
+      <div className="ev-sub">A guide only. Not scored.</div>
       <div className="ev-parts">
         {checks.length === 0 && <div>No sentences yet.</div>}
         {checks.map((c) => (
@@ -71,7 +70,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
           </div>
         ))}
         {!brief.reading ? (
-          <div className="ev-part-note">These are general goals. This brief has no figures from its ranking pages: fewer than three had paragraphs to read, or it was built before they were measured.</div>
+          <div className="ev-part-note">These are general goals, because this brief has no figures from its ranking pages.</div>
         ) : checks.some((c) => c.id === 'grade') && !brief.reading.grade && (
           <div className="ev-part-note">The grade is a general goal. Rebuild the brief to compare it with the ranking pages.</div>
         )}
@@ -90,13 +89,12 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
               </li>
             ))}
           </ol>
-          {brief.reading && <div className="ev-part-note">Each goal is the top of the range the middle half of these pages sit in.</div>}
+          {brief.reading && <div className="ev-part-note">Each goal is the top of the middle half of these pages.</div>}
         </div>
       )}
       <p className="ev-note">
-        A sentence ends at a full stop, question mark, exclamation mark or ellipsis followed by a space and a word that does not start in lower case, at a full-width stop, or at a line break.
-        Only paragraphs are read: headings, list items, quotes and table cells are left out. Words are counted as the word count counts them.
-        A long sentence has more than {LONG_SENTENCE} words. The grade is Flesch-Kincaid: the US school year that would find the draft easy, from words a sentence and syllables a word. Syllables are counted by rule, so it can be out by a grade.
+        Only paragraphs are read, not headings, lists, quotes or tables. A long sentence has more than {LONG_SENTENCE} words.
+        The grade is Flesch-Kincaid, the US school year that would find the draft easy. It can be out by a grade.
       </p>
     </div>
   )

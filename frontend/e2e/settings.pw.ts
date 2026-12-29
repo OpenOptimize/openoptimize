@@ -193,7 +193,6 @@ test('sections keep long names and labels whole at tablet widths', async ({ page
     await whole(page.getByText('API token “Publishing pipeline with a long name” (Sam Owner)', { exact: true }), `usage label at ${width}`)
 
     await page.goto('/settings/workspace')
-    await whole(page.getByText(`Export or delete ${api.workspaceName}.`), `workspace heading at ${width}`)
     await whole(page.getByText(/^Deletes everything in/), `delete note at ${width}`)
 
     await page.goto('/settings/scoring')

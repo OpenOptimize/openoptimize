@@ -59,7 +59,7 @@ describe('the AI search score', () => {
     expect(list(html, 'Facts to cover')).not.toContain(lead.lead)
     expect(list(html, 'Facts skipped')).toContain(lead.lead)
     expect(list(html, 'Facts skipped')).toContain('Bring back')
-    expect(html).toContain('They still count in the score as not covered.')
+    expect(html).toContain('These still count as not covered.')
     expect(list(show(brief, before), 'Facts to cover')).toContain(lead.lead)
     expect(show(brief, before)).not.toContain('Facts skipped')
   })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowDown, ArrowUp, Columns3, Ellipsis, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
-import { Blank, Change, Dates, Figure, Foot, Pick, primary, SiteHead } from '@/components/site/bits'
+import { Blank, Change, Dates, Figure, Foot, primary, SiteHead, SortBy } from '@/components/site/bits'
 import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
@@ -193,7 +193,7 @@ function Pages({ site }: { site: Site }) {
                     </PopoverContent>
                   </Popover>
                 )}
-                {phone && figures && <Pick label="Sort by" value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS} />}
+                {phone && figures && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={SORTS} />}
                 <span className="ml-auto flex items-center gap-1">
                   {can('change') && <button className="btn max-sm:hidden!" disabled={running} onClick={() => setScoring('rest')}>Score pages</button>}
                   <Popover>

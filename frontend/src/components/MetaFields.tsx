@@ -99,7 +99,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
       <div className="grid gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <label htmlFor={`${ids}-slug`} className={label}>Slug</label>
-          <span id={`${ids}-slug-note`} className="text-[12.5px] text-muted-foreground">The page address. Not scored.</span>
+          <span id={`${ids}-slug-note`} className="text-[12.5px] text-muted-foreground">Not scored</span>
           {editable && fromKeyword && savedSlug(slug) !== fromKeyword && (
             <button type="button" className="ml-auto rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { onSlug?.(fromKeyword); slugInput.current?.focus() }}>
               Use the keyword

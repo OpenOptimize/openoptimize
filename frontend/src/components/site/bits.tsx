@@ -44,6 +44,11 @@ export function Pick({ label, value, set, options, className = '' }: { label: st
   )
 }
 
+/** Named, because a lone “Clicks” reads as a filter. */
+export function SortBy(props: Omit<Parameters<typeof Pick>[0], 'label' | 'className'>) {
+  return <span className="flex items-center gap-2 text-muted-foreground"><span aria-hidden>Sort</span><Pick label="Sort by" {...props} /></span>
+}
+
 const RANGES: Record<string, string> = { 28: 'Last 28 days', 91: 'Last 3 months', 487: 'Last 16 months', all: 'All dates' }
 /** Only what the figures can answer is offered, so nothing has to explain why a comparison is missing. */
 export function Dates({ search, change }: { search: SiteSearch; change: (next: { range?: string; compare?: string }) => void }) {
@@ -52,7 +57,7 @@ export function Dates({ search, change }: { search: SiteSearch; change: (next: {
   return (
     <div className="flex gap-2 max-sm:w-full" title={daysName(search.period.start, search.period.end)}>
       <Pick label="Dates" value={search.range} set={(range) => change({ range })} options={search.ranges.map((r) => [r, RANGES[r]!])} className="max-sm:flex-1" />
-      {search.compares.length > 0 && <Pick label="Compare with" value={search.compare} set={(compare) => change({ compare })} options={[...search.compares, 'none'].map((c) => [c, compares[c]!])} className="max-sm:flex-1" />}
+      {search.compares.length > 0 && <Pick label="Compare with" value={search.compare} set={(compare) => change({ compare })} options={[...search.compares, 'none'].map((c) => [c, compares[c]!])} className="max-sm:flex-[1.4]" />}
     </div>
   )
 }

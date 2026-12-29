@@ -4,6 +4,9 @@ import type { Opportunity, Reason } from '@/lib/types'
 
 export const REASONS: Record<Reason, string> = { losing: 'Losing clicks', close: 'Close to the top' }
 
+/** Every reason on one line, with one capital. */
+export const reasonsLine = (why: Reason[]) => why.map((w, i) => (i ? REASONS[w].toLowerCase() : REASONS[w])).join(', ')
+
 const said = (row: Opportunity, why: Reason) => (why === 'losing'
   ? `Clicks fell from ${count(row.before!.clicks)} to ${count(row.now!.clicks)}.`
   : `Position ${shown(row.now!.position, 'position')}, with ${plural(row.now!.impressions, 'impression')}.`)

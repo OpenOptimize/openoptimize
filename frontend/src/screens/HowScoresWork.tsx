@@ -14,10 +14,10 @@ import { AI_PARTS, DEFAULT_AI_SPLIT, DEFAULT_SPLIT, isDefaultSplit, sameSplit, S
 const parts = SCORE_PARTS
 
 const facts = [
-  ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
+  ['Where terms come from', 'Words and phrases the ranking pages share that are more common there than in everyday English. Brand names, menus and footers are left out.'],
   ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, comes from TF-IDF: how often the ranking pages use it, against how rare it is in everyday English. Target keywords and terms you add count for at least 2.0.'],
-  ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length so one stuffed page cannot skew a range.'],
-  ['What is never used', 'No language model, no randomness and no clock in the content score. The same brief and the same draft always give the same score, in the browser and on the server.'],
+  ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length.'],
+  ['Same draft, same score', 'The content score is worked out by fixed rules, not AI. The same brief and draft always get the same score.'],
 ] as const
 
 /**
@@ -49,7 +49,7 @@ export function HowScoresWork() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="How scores work" sub="Every score in OpenOptimize is worked out the same way. This is the whole recipe.">
+      <Head title="How scores work" sub="How the content score and AI search score are worked out.">
         <a className="btn" href={DOCS} target="_blank" rel="noreferrer">Read the full method</a>
       </Head>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10 max-lg:grid-cols-1 max-lg:gap-6 max-sm:px-4 max-sm:pb-8">
@@ -93,7 +93,7 @@ export function HowScoresWork() {
           </div>
 
           <h2 className="mt-8 font-semibold">AI search score</h2>
-          <p className="mt-1 text-muted-foreground">A second score out of 100, kept apart from the one above. It says how much of what AI answers say is in the draft, and how easy the draft is to read and quote. It does not promise a ranking or a citation.</p>
+          <p className="mt-1 text-muted-foreground">A separate score out of 100, for how much of what AI answers say is in the draft and how easy the draft is to quote. A high score doesn’t guarantee a citation.</p>
           <div className="box mt-3 divide-y">
             {AI_PARTS.map((p) => (
               <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:px-3.5">
@@ -102,7 +102,7 @@ export function HowScoresWork() {
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-[12.5px] text-muted-foreground">When someone presses Check, a small language model ticks the facts the draft covers. It never gives a number: fixed rules turn the ticks into points, and the writer can change any tick. The other two parts are fixed rules, and follow the draft as it is written.</p>
+          <p className="mt-2.5 text-[12.5px] text-muted-foreground">Pressing Check has a small AI model tick the facts the draft covers. Anyone who can edit the draft can change a tick. Everything else is worked out by fixed rules, as you type.</p>
 
           <h2 className="mt-8 font-semibold">AI search tips</h2>
           <p className="mt-1 text-muted-foreground">Good practice shown under the AI search score. They earn no points.</p>
@@ -114,13 +114,13 @@ export function HowScoresWork() {
             ))}
           </div>
 
-          <h2 className="mt-8 font-semibold">The rest of the recipe</h2>
+          <h2 className="mt-8 font-semibold">More about the content score</h2>
           <div className="box mt-3 divide-y">
             {facts.map(([name, text]) => (
               <div key={name} className="px-4 py-3.5 max-sm:px-3.5"><div className="font-medium">{name}</div><p className="text-muted-foreground">{text}</p></div>
             ))}
             <div className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-2 max-sm:px-3.5">
-              <div className="min-w-0 flex-1 max-sm:basis-full"><div className="font-medium">Versions</div><p className="text-muted-foreground">A change to term selection or scoring always changes one of these, so an old score can be traced to the rules that made it.</p></div>
+              <div className="min-w-0 flex-1 max-sm:basis-full"><div className="font-medium">Versions</div><p className="text-muted-foreground">These change whenever the rules do.</p></div>
               <span className="tag">Builder <b>{meta?.builder ?? '…'}</b></span>
               <span className="tag">Scorer <b>{meta?.scorer ?? '…'}</b></span>
             </div>
@@ -211,7 +211,7 @@ function WorkedExample({ id, workspace }: { id: string; workspace: ScoreSplit | 
           </tbody>
         </table>
       )}
-      <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here; points use the exact figures. Writers see the same working when they click a score in the editor.</p>
+      <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here. Points use the exact figures.</p>
     </>
   )
 }

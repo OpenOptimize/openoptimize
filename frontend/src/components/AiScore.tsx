@@ -168,9 +168,9 @@ export type AiControl = {
 }
 
 const PARTS = [
-  { key: 'coverage', name: 'Facts covered', note: 'How much of what AI answers say the draft covers. Facts that answer the question count three times.' },
+  { key: 'coverage', name: 'Facts covered', note: 'Facts that answer the question count three times.' },
   { key: 'opening', name: 'Answer up front', note: 'Whether the first 100 words answer the question.' },
-  { key: 'quotable', name: 'Clear and quotable', note: 'Whether the draft is easier to read and quote.' },
+  { key: 'quotable', name: 'Clear and quotable', note: 'Clear headings, short sections and sentences that make sense on their own.' },
 ] as const
 
 /**
@@ -333,14 +333,14 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
         </div>
       )}
 
-      {ai.pasted && <div className="mt-4"><Notice tone="low">Some facts are pasted word for word, so they do not count. Say them in your own words.</Notice></div>}
+      {ai.pasted && <div className="mt-4"><Notice tone="low">Facts pasted word for word don’t count. Put them in your own words.</Notice></div>}
       {control.choiceError && <div className="mt-4"><Notice tone="over">{control.choiceError}</Notice></div>}
 
       {ai.points.length > 0 && (
         <>
           <h3 className="mt-5 font-medium">What AI answers say</h3>
           <p className="ev-part-note">
-            {control.choose ? 'Tick or untick a fact if the check got it wrong. Your tick is kept. Skip one that is not for this draft.' : 'You can see the ticks but not change them here.'}
+            {control.choose ? 'Change a tick if the check got it wrong. Skip a fact that doesn’t suit this draft.' : 'You can see the ticks but not change them here.'}
           </p>
           <HowFound brief={brief} />
           {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
@@ -353,7 +353,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
           {ignored.length > 0 && (
             <>
               <h4 className="mt-4 text-[12.5px] font-medium text-muted-foreground">Skipped</h4>
-              <p className="ev-part-note">Set aside for this draft. They still count in the score as not covered.</p>
+              <p className="ev-part-note">These still count as not covered.</p>
               <ul className="ev-parts mt-2!" aria-label="Facts skipped">{ignored.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} aside="back" />)}</ul>
             </>
           )}

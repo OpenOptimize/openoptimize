@@ -56,7 +56,7 @@ export function CompareView({ brief, result, setTargets }: { brief: Brief; resul
   return (
     <div className="ev">
       <h2 className="ev-title">Your draft and the ranking pages</h2>
-      <p className="ev-sub">Figures marked Scored are checks in the content score. The rest are a guide and never change it.</p>
+      <p className="ev-sub">Only figures marked Scored count towards the content score.</p>
       <table className="ev-table mt-3!">
         <thead>
           <tr><th scope="col">Figure</th><th scope="col" className="n">Yours</th><th scope="col" className="pl-4!">{changed ? 'Range' : 'Usual range'}</th></tr>
