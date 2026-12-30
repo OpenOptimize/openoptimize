@@ -814,17 +814,22 @@ wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 
 Which pages of the writer's own site a draft could link to, and which of its words to link. In
 `packages/scorer/src/links`, and never part of the content score, AI search advice or "Do next". The app does not
-show it yet. Why it is built this way: [decision 0083](../decisions/0083-internal-link-suggestions.md).
+show it yet. Why it is built this way: [decision 0083](../decisions/0083-internal-link-suggestions.md), and
+[0121](../decisions/0121-closest-words-to-link.md) for the closest words and target keywords. No AI is used.
 
 **Which pages** (`linkTargets`). Each page's [profile](#site-index) is searched for the brief's terms, with the matcher
 the score uses.
 
-- A page's relevance is the weights of the terms it shares, added up. A term in the title or H1 counts twice.
+- A page's relevance is the weights of the terms it shares, added up. A term in the title, H1 or target keyword counts twice.
   It puts pages in order and is not a score out of anything.
 - Left out: a page that shares no term, one with no profile, and the draft's own page.
 - A tie goes to the shorter address, then the alphabet.
 
-**The words a page can be linked by.** Its titles, headings, searches and terms, each cut to the part that names it:
+**Target keywords** are optional, as Search Console's searches are. One a person chose for the page, or its brief's keyword, is
+read as another title. One that was only suggested is read as a search. A page whose own target keyword is the brief's is marked
+as competing with the draft. A page that was not read is still left out.
+
+**The words a page can be linked by.** Its target keyword, titles, headings, searches and terms, each cut to the part that names it:
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
@@ -861,7 +866,7 @@ the score uses.
 **Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
 
 1. its longest phrase the draft uses, counted in words;
-2. of the same length, by source: title, H1, search, H2, address, distinctive term;
+2. of the same length, by source: target keyword, title, H1, search, H2, address, distinctive term;
 3. then in the profile's order: headings as the page has them, searches and terms best first.
 
 Its link goes at the first free place the phrase is used, leaving a place that would split another listed page's name ("plumber in Newcastle" in
@@ -875,11 +880,20 @@ two. The matcher decides what counts as the same: plurals and, mostly, capitals 
 a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
 Nor does "&" match "and": "Heating & Cooling" is not found in "heating and cooling".
 
+Every other place the page's own words are free is listed too, in reading order. A phrase two pages share is listed for both
+until one of them picks it or is linked by it.
+
+**The closest words** (from scorer `0.11.0`). A page with none of its own words in the draft is offered the uses of one brief term it shares: the one with
+the most words, then the most points. The term has two words or more that say something, is in the page's title, H1 or target keyword, and is not the brief's
+own keyword. The rules above for hyphens, headings, code and links hold. Words that are another listed page's name, or that lead to another page already, are left out.
+Two pages may be offered the same words until one is linked. These are weaker, so they are kept apart.
+
 Each page is then one of:
 
 | State | Meaning |
 |---|---|
 | Suggested | The words, where they are, and where they came from |
+| Close | The draft has none of its own words free, but has a term its title shares, and every place that term is |
 | Linked | The draft links to it already |
 | No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
 | Dismissed | The writer turned it down, which frees its words for other pages. They still can't link part of its name |

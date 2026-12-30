@@ -479,6 +479,109 @@ describe('which words to link', () => {
   })
 })
 
+describe('every place a link could go', () => {
+  it('lists each place for the page’s own words in reading order, and keeps the best as the anchor', () => {
+    const flour = page('/flour/', [title('Rye flour'), h2('Rye flour bread')])
+    const [s] = suggestLinks(targetsOf([flour]), [p('Rye flour is dark.'), p('Try rye flour bread, or more rye flour.')]).suggestions
+    expect(s?.state === 'suggested' && [s.anchor.text, s.places.map((x) => [x.block, x.text, x.phrase, x.source])]).toEqual([
+      'rye flour bread',
+      [[0, 'Rye flour', 'Rye flour', 'title'], [1, 'rye flour bread', 'Rye flour bread', 'h2'], [1, 'rye flour', 'Rye flour', 'title']],
+    ])
+  })
+
+  it('leaves out places in a link, a heading or another page’s pick', () => {
+    const pages = [page('/a', [title('Rye flour'), search('dark flour')]), page('/b', [title('Spelt flour'), search('dark flour')]), page('/c', [title('Our favourite flour')])]
+    const blocks: Block[] = [p('Rye flour and rye flour.'), { type: 'h2', text: 'Rye flour' }, p('Dark flour. Spelt flour. Dark flour.')]
+    const got = suggestLinks(targetsOf(pages), blocks, [{ block: 0, from: 0, to: 4, address: 'https://elsewhere.example' }]).suggestions
+    expect(got.map((s) => 'places' in s && s.places.map((x) => `${x.block}:${x.from} ${x.text}`))).toEqual([['0:14 rye flour', '2:0 Dark flour', '2:25 Dark flour'], ['2:0 Dark flour', '2:12 Spelt flour', '2:25 Dark flour'], false])
+  })
+
+  it('lists no place that is another page’s pick, nor its words anywhere', () => {
+    const pages = [page('/a', [title('Rye flour')], ['dark flour']), page('/b', [title('Spelt flour'), search('dark flour')])]
+    const got = suggestLinks(targetsOf([{ ...pages[0]!, keyword: { text: 'dark flour' } }, pages[1]!]), [p('Dark flour. Spelt flour. Dark flour.')]).suggestions
+    expect(got.map((s) => [s.address.slice(SITE.length), 'places' in s && s.places.map((x) => x.text)])).toEqual([['/a', ['Dark flour', 'Dark flour']], ['/b', ['Spelt flour']]])
+  })
+
+  it('gives each place its text nodes', () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rye flour, rye ' }, { type: 'text', text: 'flour', marks: [{ type: 'bold' }] }] }] } as unknown as PMNode
+    const [s] = suggestLinksFromDoc(targetsOf([page('/a', [title('Rye flour')])]), doc).suggestions
+    expect(s?.state === 'suggested' && s.places.map((x) => x.pieces!.length)).toEqual([1, 2])
+  })
+})
+
+describe('the closest words', () => {
+  const term = (id: string, variants: string[], weight = 1) => ({ ...brief.terms[0]!, id, term: variants[0]!, variants, weight })
+  const wide: Brief = { ...brief, keyword: 'bread at home', terms: [term('rye-flour', ['rye flour', 'flour made of rye'], 3), term('flour', ['flour'], 2), term('home', ['bread at home'], 2), term('mill', ['stone mill'])] }
+  const at = (pages: SitePage[], blocks: Block[], links: Parameters<typeof suggestLinks>[2] = []) => suggestLinks(linkTargets(wide, pages).targets, blocks, links).suggestions
+  const milling = page('/milling/', [title('Seven steps for milling rye flour with a stone mill today')])
+
+  it('offers a term of the brief that the page’s title has, marked as close', () => {
+    const [s] = at([milling], [p('Buy Rye flours. Flour made of rye keeps.')])
+    expect(s).toMatchObject({ state: 'close', term: 'rye flour', termId: 'rye-flour', anchor: { block: 0, from: 4, to: 14, text: 'Rye flours' } })
+    expect(s?.state === 'close' && s.places.map((x) => [x.text, x.phrase, x.source])).toEqual([['Rye flours', 'rye flour', null], ['Flour made of rye', 'rye flour', null]])
+  })
+
+  it('takes the page’s own words over a term', () => {
+    expect(at([page('/a', [title('Dark rye flour')])], [p('Rye flour. Dark rye flour.')]).map((s) => s.state)).toEqual(['suggested'])
+  })
+
+  it('needs two words, in the title, H1 or target keyword, that say something', () => {
+    expect(at([page('/a', [title('Our many favourite kinds of flour for baking')])], [p('Flour.')]).map((s) => s.state)).toEqual(['no_anchor'])
+    expect(at([page('/a', [title('Baking'), h2('Rye flour')])], [p('Rye flour.')]).map((s) => s.state)).toEqual(['no_anchor'])
+    const stock: Brief = { ...wide, terms: [term('get-started', ['get started'])] }
+    expect(suggestLinks(linkTargets(stock, [page('/a', [title('How to get started with a bakery of your own')])]).targets, [p('Get started.')]).suggestions.map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('never offers the brief’s own keyword to another page', () => {
+    expect(at([page('/a', [title('Everything we know about baking bread at home')])], [p('Bake bread at home.')]).map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('leaves words that are another page’s name, in a heading or already linked', () => {
+    const named = page('/rye/', [title('Rye flour')])
+    expect(at([milling, named], [p('Rye flour.')]).map((s) => [s.address.slice(SITE.length), s.state])).toEqual([['/milling/', 'no_anchor'], ['/rye/', 'suggested']])
+    expect(at([milling], [{ type: 'h2', text: 'Rye flour' }]).map((s) => s.state)).toEqual(['no_anchor'])
+    // Once the writer links them, the same words lead nowhere else.
+    expect(at([milling], [p('Rye flour. Rye flour.')], [{ block: 0, from: 0, to: 9, address: `${SITE}/other` }]).map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('may offer the same words for two pages until one is linked', () => {
+    const other = page('/other/', [title('What nobody tells you about buying rye flour in bulk')])
+    expect(at([milling, other], [p('Rye flour.')]).map((s) => s.state)).toEqual(['close', 'close'])
+    expect(at([milling, other], [p('Rye flour. Rye flour.')], [{ block: 0, from: 0, to: 9, address: `${SITE}/other` }]).map((s) => s.state)).toEqual(['no_anchor', 'linked'])
+  })
+})
+
+describe('a page’s target keyword', () => {
+  const plain = page('/a', [title('Everything a baker could want to know')], ['flour'])
+  const withKeyword = (text: string, suggested = false): SitePage => ({ ...plain, keyword: { text, ...(suggested ? { suggested } : {}) } })
+
+  it('names the page as its title does, for its place in the list and for the words', () => {
+    expect(targetsOf([plain])[0]).toMatchObject({ relevance: 1, phrases: [] })
+    const [t] = targetsOf([withKeyword('dark flour')])
+    expect(t).toMatchObject({ relevance: 2, phrases: [{ text: 'dark flour', source: 'keyword', sources: ['keyword'] }] })
+    expect(suggest([withKeyword('dark flour')], p('We like dark flour.'))).toEqual([['/a', 'suggested', 'dark flour']])
+    expect(targetsOf([withKeyword('flour')])[0]!.phrases.map((x) => x.text)).toEqual(['flour'])
+  })
+
+  it('is only a search when it was suggested', () => {
+    expect(targetsOf([withKeyword('dark flour', true)])[0]).toMatchObject({ relevance: 1, phrases: [{ text: 'dark flour', source: 'search' }] })
+    expect(targetsOf([withKeyword(brief.keyword, true)])[0]).not.toHaveProperty('competes')
+  })
+
+  it('says when it is the brief’s keyword too', () => {
+    const [t] = targetsOf([withKeyword('How to make Sourdough Starters')])
+    expect(t!.competes).toBe(true)
+    expect(suggestLinks([t!], [p('Nothing.')]).suggestions[0]!.competes).toBe(true)
+    expect(targetsOf([withKeyword('dark flour')])[0]).not.toHaveProperty('competes')
+  })
+
+  it('does not bring in a page that was not read, and is no label when two pages share it', () => {
+    expect(targetsOf([{ address: `${SITE}/x`, profile: null, keyword: { text: 'flour' } }])).toEqual([])
+    const two = ['/a', '/b'].map((path) => ({ ...page(path, [title('Flour mill')]), keyword: { text: 'dark flour' } }))
+    expect(suggest(two, p('We sell dark flour.')).map((r) => r[1])).toEqual(['suggested', 'no_anchor'])
+  })
+})
+
 describe('a document', () => {
   const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, marks })
   const link = (href: string) => ({ type: 'link', attrs: { href } })
