@@ -120,28 +120,23 @@ function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string>;
 const partKey = (p: Part): string => p.name ?? p.tokens.join(' ')
 
 /**
- * The parts that two pages have in titles that differ, or in H1s that do. Two pages with one title, as for two countries,
- * share what it says and no label. A title is never set against an H1: many a title is its page's H1 and an ending.
+ * The parts of a title or H1 that two pages with different titles have. Two pages with one title, as for two countries,
+ * share what it says and no label. The H1 stands in for the title only on a page with none: every page can have the
+ * business's name as its H1, and many a title is its page's H1 and an ending.
  */
 function sharedParts(pages: SitePage[]): Set<string> {
   const labels = new Set<string>()
-  const seen = { title: new Map<string, { id: string; text: string }[]>(), h1: new Map<string, { id: string; text: string }[]>() }
+  const seen = new Map<string, { id: string; title: string }[]>()
   for (const page of pages) {
     const id = addressKey(page.address) ?? page.address
-    for (const a of page.profile?.anchors ?? []) {
-      if (!inName(a.sources)) continue
-      const keys = partsOf(a.text).map(partKey)
-      const text = keys.join(' | ')
-      for (const kind of ['title', 'h1'] as const) {
-        if (!a.sources.includes(kind)) continue
-        for (const key of keys) {
-          if (labels.has(key)) continue
-          const had = seen[kind].get(key) ?? []
-          if (had.some((h) => h.id !== id && h.text !== text)) labels.add(key)
-          // Until then all of them are one page's or have one title, so a few stand for the rest.
-          else if (had.length < 3 && !had.some((h) => h.id === id && h.text === text)) seen[kind].set(key, [...had, { id, text }])
-        }
-      }
+    const named = (page.profile?.anchors ?? []).filter((a) => inName(a.sources)).map((a) => ({ sources: a.sources, keys: partsOf(a.text).map(partKey) }))
+    const title = (named.find((a) => a.sources.includes('title')) ?? named[0])?.keys.join(' | ') ?? ''
+    for (const key of new Set(named.flatMap((a) => a.keys))) {
+      if (labels.has(key)) continue
+      const had = seen.get(key) ?? []
+      if (had.some((h) => h.id !== id && h.title !== title)) labels.add(key)
+      // Until then all of them are one page's or have one title, so a few stand for the rest.
+      else if (had.length < 3 && !had.some((h) => h.id === id && h.title === title)) seen.set(key, [...had, { id, title }])
     }
   }
   return labels
