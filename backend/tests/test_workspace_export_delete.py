@@ -32,7 +32,19 @@ from accounts.models import (
     new_link_token,
 )
 from briefs import jobs
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, LinkTargets, Schedule, ShareLink, Tag, Upload
+from briefs.models import (
+    Brief,
+    BriefTag,
+    Draft,
+    DraftVersion,
+    Folder,
+    Job,
+    LinkTargets,
+    Schedule,
+    ShareLink,
+    Tag,
+    Upload,
+)
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -208,6 +220,23 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
                 {"type": "image", "attrs": {"src": f"/api/uploads/{upload.id}", "alt": f"{tag} alt"}},
             ],
         },
+    )
+    DraftVersion.objects.create(
+        workspace=workspace,
+        brief=brief,
+        created=timezone.now(),
+        revision=1,
+        last_revision=1,
+        labels=[{"what": "done", "by": f"{tag} editor", "link": False, "at": "2026-01-01"}],
+        fingerprint=tag,
+        size=2,
+        doc={
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": f"{tag} earlier"}]}],
+        },
+        featured_mode="first",
+        social_mode="featured",
+        saved_by_name=f"{tag} author",
     )
     LinkTargets.objects.create(workspace=workspace, brief=brief, made_from=tag, targets=[{"title": tag}])
     link = ShareLink.objects.create(workspace=workspace, brief=brief, label=f"{tag} link", created_by=author)

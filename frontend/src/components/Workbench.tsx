@@ -460,7 +460,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
           socialDescription: now.props.socialDescription.trim() ? now.props.socialDescription : next.social.description,
         },
       }
-      const sent: DraftBody = { ...bodyOf({ ...now, ...filled }), doc: next.doc }
+      const sent: DraftBody = { ...bodyOf({ ...now, ...filled }), doc: next.doc, source: 'import' }
       const saved = await autosave.saveNow(sent)
       if (!saved.ok) {
         stale = saved.status === 409

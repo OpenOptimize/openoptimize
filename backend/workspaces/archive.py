@@ -33,6 +33,7 @@ from briefs.models import (
     Brief,
     BriefTag,
     Draft,
+    DraftVersion,
     Folder,
     Job,
     LinkTargets,
@@ -110,6 +111,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Invite: "invites.json",
     Brief: "briefs.json",
     Draft: "drafts.json",
+    DraftVersion: "draft-versions.json",
     Upload: "images.json",
     ShareLink: "share-links.json",
     Folder: "folders.json",
@@ -440,6 +442,12 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             drafts.add(_row(draft), _named(Draft))
             counts["drafts"] = counts.get("drafts", 0) + 1
         drafts.close()
+        versions = _JsonList(archive, path("draft-versions.json"), redactor)
+        kept = DraftVersion.objects.in_workspace(workspace).order_by("brief_id", "created", "id")
+        for version in kept.iterator(chunk_size=20):
+            versions.add(_row(version), _named(DraftVersion))
+            counts["draft_versions"] = counts.get("draft_versions", 0) + 1
+        versions.close()
         for draft in (
             Draft.objects.in_workspace(workspace)
             .only(
@@ -740,6 +748,7 @@ publish-attempts.json     Every send: who, when, what was sent and what came bac
 published-images.json     Which images are already in a website's media library.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
+draft-versions.json  Earlier versions of each draft, as the editor stores them.
 drafts/            Every draft as Markdown, with its SEO title and description.
 writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.

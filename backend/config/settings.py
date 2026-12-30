@@ -276,6 +276,10 @@ MAX_UPLOAD_BYTES = max(1, int(os.environ.get("OPENOPTIMIZE_MAX_UPLOAD_MB") or 10
 MAX_UPLOAD_BYTES_PER_BRIEF = (
     max(1, int(os.environ.get("OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF") or 250)) * 1_000_000
 )
+# The most history of one brief's draft that share links' own text may fill (docs/decisions/0127).
+MAX_LINK_HISTORY_BYTES_PER_BRIEF = (
+    max(1, int(os.environ.get("OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF") or 250)) * 1_000_000
+)
 # Briefs one workspace may have queued or building at once. Each costs a search.
 MAX_BRIEFS_IN_FLIGHT = 5
 # Let webhooks reach plain http and addresses inside private networks, for a receiver on

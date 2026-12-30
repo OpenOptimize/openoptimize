@@ -267,7 +267,7 @@ export type DraftState = { doc: JSONContent; seo_title: string; description: str
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
 /** The page properties a save sends. `image` goes only with the mode `chosen`. */
 export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string }; social: { title: string; description: string; image: { mode: 'featured' } | { mode: 'chosen'; image: string } } }
-export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
+export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody; /** The text is a web page just brought in, so History can say so. */ source?: 'import' }
 /** Instructions for the writer, kept beside the draft. Never scored, never part of a draft export. */
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; related?: string[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[]; ai_weights: AiWeights; ai_pages: AiPage[] | null; can_check: boolean; /** The live page this brief is for, until something is in the draft. */ bring_in: string | null }

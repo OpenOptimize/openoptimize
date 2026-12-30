@@ -39,6 +39,8 @@ from ninja.security import django_auth
 from ninja.utils import check_csrf
 from pydantic import Field, StrictInt
 
+from briefs.models import Draft
+
 from . import access, mail, throttle
 from .access import ADMIN, GUEST, MEMBER, OWNER, Action, Place
 from .models import (
@@ -978,13 +980,22 @@ def guest_membership(workspace: Workspace, user_id) -> Membership | None:
     return membership
 
 
+def _revisions(workspace: Workspace, briefs: list[UUID]) -> dict[UUID, int]:
+    """Each brief's draft revision, with the briefs held so no save can move one."""
+    drafts = Draft.objects.in_workspace(workspace).filter(brief_id__in=briefs)
+    return dict(drafts.values_list("brief_id", "revision"))
+
+
 def give(workspace: Workspace, membership: Membership, briefs: list[UUID]) -> None:
     """Assign each of `briefs` to a guest, whoever has it already. The caller holds the membership and
     the briefs, and has checked that they may."""
     theirs = BriefAssignment.objects.filter(workspace=workspace, membership=membership)
     have = set(theirs.filter(brief_id__in=briefs).values_list("brief_id", flat=True))
+    revisions = _revisions(workspace, briefs)
     BriefAssignment.objects.bulk_create(
-        BriefAssignment(workspace=workspace, brief_id=id_, membership=membership)
+        BriefAssignment(
+            workspace=workspace, brief_id=id_, membership=membership, history_from=revisions.get(id_, 0)
+        )
         for id_ in briefs
         if id_ not in have
     )
@@ -1020,7 +1031,12 @@ def assign_guest(workspace: Workspace, requester_id, user_id, lock_brief) -> boo
         if not BriefAssignment.objects.filter(
             workspace=workspace, brief=brief, membership=membership
         ).exists():
-            BriefAssignment.objects.create(workspace=workspace, brief=brief, membership=membership)
+            BriefAssignment.objects.create(
+                workspace=workspace,
+                brief=brief,
+                membership=membership,
+                history_from=_revisions(workspace, [brief.id]).get(brief.id, 0),
+            )
     return True
 
 

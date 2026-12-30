@@ -115,7 +115,7 @@ def test_leaving_a_term_out_keeps_the_list_and_the_scorer_is_not_sent_it(monkeyp
     before = list(brief["dropped"])
     leave_out(brief, ["soft brush"])
     assert brief["dropped"] == before and "soft brush" not in _why(brief)
-    assert "dropped" not in scorer._for_scoring(brief)
+    assert "dropped" not in scorer.for_scoring(brief)
     page = pages_from(test_nlp.BODIES)[0].blocks
     without = {k: v for k, v in brief.items() if k != "dropped"}
     assert scorer.score_blocks(brief, page) == scorer.score_blocks(without, page)
