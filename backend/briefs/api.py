@@ -456,6 +456,9 @@ class ImportOut(Schema):
     title: str
     description: str
     slug: str
+    # What the page says when it is shared, where that is not its title and description.
+    social_title: str
+    social_description: str
     error: str
 
 
@@ -1395,10 +1398,12 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
         gone = tagged.filter(id__in=held)
         gone._raw_delete(gone.db)
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
-        if draft is not None and draft.featured_upload_id is not None:
-            # Deleting the chosen image would otherwise reset the draft's mode in a statement of its
+        if draft is not None and (draft.featured_upload_id or draft.social_upload_id):
+            # Deleting a chosen image would otherwise reset the draft's mode in a statement of its
             # own, after the draft's delete: the draft goes with the brief, so let go of it here.
-            Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(featured_upload=None)
+            Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(
+                featured_upload=None, social_upload=None
+            )
         # The cascade deletes several uploads in one statement, in no set order: lock them by id
         # first. None can be added meanwhile, since the brief is held.
         images = Upload.objects.in_workspace(brief.workspace)
@@ -1778,6 +1783,8 @@ def _import_out(job: Job) -> dict:
         "title": fields.get("title", "")[:SEO_TITLE_MAX],
         "description": fields.get("description", "")[:DESCRIPTION_MAX],
         "slug": fields.get("slug", ""),
+        "social_title": fields.get("social_title", "")[:SEO_TITLE_MAX],
+        "social_description": fields.get("social_description", "")[:DESCRIPTION_MAX],
         "error": (result.get("error") or IMPORT_FAILED) if failed else "",
     }
 

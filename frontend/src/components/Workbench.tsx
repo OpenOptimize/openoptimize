@@ -46,8 +46,10 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const SIDE_KEY = 'openoptimize.side-panel'
 
+// Kept by the version before, it has no social fields.
+const restoredSocial = (sent: PropertiesBody['social'] | undefined) => ({ socialTitle: sent?.title ?? '', socialDescription: sent?.description ?? '', socialImage: sent?.image.mode === 'chosen' ? sent.image.image : null })
 /** What a save sent, as the screen holds it. */
-const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt })
+const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, ...restoredSocial(sent.social) })
 
 export const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else', refused: 'Not saved' }
 export const trouble = (state: SaveState) => state === 'failed' || state === 'conflict' || state === 'refused'
@@ -154,7 +156,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
-  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<{ doc: JSONContent; meta: PageMeta; slug: string }>
+  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<{ doc: JSONContent; meta: PageMeta; slug: string; social: PageMeta }>
   /** The live page this brief is for: brought in by itself while the draft is empty. */
   bringIn?: string | null
   /** Set for the brief's owner: lets them change which pages the brief reads. */
@@ -451,6 +453,11 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       const filled = {
         meta: { title: now.meta.title.trim() ? now.meta.title : next.meta.title, description: now.meta.description.trim() ? now.meta.description : next.meta.description },
         slug: now.slug.trim() ? now.slug : savedSlug(next.slug),
+        props: {
+          ...now.props,
+          socialTitle: now.props.socialTitle.trim() ? now.props.socialTitle : next.social.title,
+          socialDescription: now.props.socialDescription.trim() ? now.props.socialDescription : next.social.description,
+        },
       }
       const sent: DraftBody = { ...bodyOf({ ...now, ...filled }), doc: next.doc }
       const saved = await autosave.saveNow(sent)
@@ -462,10 +469,11 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       }
       doneNow.current.edited()
       // Nothing could change while it saved, so the draft is now exactly what the server kept.
-      current.current = { doc: sent.doc, ...filled, props: now.props }
+      current.current = { doc: sent.doc, ...filled }
       setDoc(sent.doc)
       setMeta(filled.meta)
       setSlug(filled.slug)
+      setProps(filled.props)
       setSlugNote(lastNote.current)
       editor.unregisterPlugin(importing)
       editor.commands.setContent(sent.doc, { emitUpdate: false })
@@ -759,7 +767,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore built={brief.fetchedAt} />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
-            ? <PropertiesPane brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
+            ? <PropertiesPane brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={(patch) => onProps({ ...current.current.props, ...patch })} upload={uploads ?? undefined} onJump={toSeoFields}>
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>

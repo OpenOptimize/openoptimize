@@ -300,7 +300,7 @@ export class MockApi {
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
-  viewProperties: { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: null } } | null = null
+  viewProperties: { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: null }; social: { title: string; description: string; image: { mode: 'featured' | 'chosen'; image: string | null; resolved: null } } } | null = null
   /** The slug a view-only link shows. */
   viewSlug = ''
   /** Exports asked for through the Settings screen. */
@@ -389,7 +389,7 @@ export class MockApi {
   imports: string[] = []
   importFails = ''
   /** What the imported page says of itself. */
-  importSays: { title?: string; description?: string; slug?: string } = {}
+  importSays: { title?: string; description?: string; slug?: string; social_title?: string; social_description?: string } = {}
   /** What is said on the sites' rows about imports that aren't working. */
   searchWarnings: SearchWarning[] = []
   /** What is held for properties no site uses, and why deleting it is refused. */
@@ -522,7 +522,7 @@ export class MockApi {
             doc: this.savedDraft.doc,
             revision: this.savedDraft.revision + 1,
             slug: this.savedDraft.slug ?? '',
-            ...(sent ? { properties: { excerpt: sent.excerpt, featured: { mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, resolved: null } } } : {}),
+            ...(sent ? { properties: { excerpt: sent.excerpt, featured: { mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, resolved: null }, social: { ...sent.social, image: { mode: sent.social.image.mode, image: sent.social.image.mode === 'chosen' ? sent.social.image.image : null, resolved: null } } } } : {}),
           }
         : {}
       const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
@@ -884,7 +884,7 @@ export class MockApi {
     }
     if (method === 'GET' && path === `/publishing/briefs/${BRIEF_ID}/history`) return json({ attempts: this.attempts })
     if (method === 'GET' && path.startsWith(`/publishing/briefs/${BRIEF_ID}/history/`)) {
-      return json({ title: 'How to clean gutters', slug: 'how-to-clean-gutters', status: 'draft', excerpt: '', seo_title: 'Clean gutters', description: '', categories: ['Gutters'], tags: [], featured: true, images: 2, content: '<!-- wp:paragraph -->\n<p>Words.</p>\n<!-- /wp:paragraph -->' } satisfies SentPost)
+      return json({ title: 'How to clean gutters', slug: 'how-to-clean-gutters', status: 'draft', excerpt: '', seo_title: 'Clean gutters', description: '', social_title: 'Gutters, the safe way', social_description: '', social_image: true, categories: ['Gutters'], tags: [], featured: true, images: 2, content: '<!-- wp:paragraph -->\n<p>Words.</p>\n<!-- /wp:paragraph -->' } satisfies SentPost)
     }
     if (method === 'GET' && /^\/publishing\/briefs\/[^/]+\/connections\/[^/]+\/address$/.test(path)) {
       return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/` })

@@ -183,8 +183,8 @@ export function BriefEditor() {
   const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setEvery(2000) }
   const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
-    const { html, title, description, slug } = await runImport(brief.id, url, onProgress, undefined, signal)
-    return { doc: generateJSON(html, draftExtensions()) as JSONContent, meta: { title, description }, slug }
+    const { html, title, description, slug, socialTitle, socialDescription } = await runImport(brief.id, url, onProgress, undefined, signal)
+    return { doc: generateJSON(html, draftExtensions()) as JSONContent, meta: { title, description }, slug, social: { title: socialTitle, description: socialDescription } }
   }
   const blank = (brief.draft.doc.content ?? []).every(
     (node) => (node.type === 'heading' || node.type === 'paragraph') && !node.content?.length,

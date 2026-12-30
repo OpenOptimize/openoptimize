@@ -1,7 +1,7 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
 import type { Editor, JSONContent } from '@tiptap/react'
 import { keptAddresses, outsideImages, type ImageAddresses } from './image-address'
-import { featuredOf, type Properties } from './properties'
+import { featuredOf, socialImageOf, type Properties } from './properties'
 
 type Outside = ImageAddresses['outside']
 
@@ -124,9 +124,10 @@ export type Head = { title: string; description: string }
  * What an export carries beside the text: the SEO title and meta description, then the page
  * properties. Never a publishing choice, and never in the body (decision 0061).
  * `image` is the featured image's address outside the app, `url` the page's address on the site.
- * Later fields will be `canonical`, `social_title`, `social_description` and `social_image`.
+ * The social fields are there only when they were set for themselves (decision 0120).
+ * A later field will be `canonical`.
  */
-export type Page = Head & { slug?: string; excerpt?: string; image?: string; imageAlt?: string; url?: string }
+export type Page = Head & { slug?: string; excerpt?: string; image?: string; imageAlt?: string; url?: string; socialTitle?: string; socialDescription?: string; socialImage?: string }
 
 /**
  * The page properties as an export carries them, from the draft as it stands. `host` is the
@@ -136,6 +137,7 @@ export function pageOf(meta: Head, slug: string, props: Properties, doc: JSONCon
   const featured = featuredOf(props, doc, addresses)
   // An address that would run as code, from a draft a share link wrote, is left out like it is from the text.
   const image = featured && safeLink(featured.src) ? to(featured.src) : ''
+  const social = props.socialImage ? to(socialImageOf(props, doc, addresses)!.src) : ''
   const slugged = slug.trim()
   return {
     title: meta.title,
@@ -144,12 +146,15 @@ export function pageOf(meta: Head, slug: string, props: Properties, doc: JSONCon
     ...(props.excerpt.trim() ? { excerpt: props.excerpt.trim() } : {}),
     ...(image ? { image, ...(featured!.alt.trim() ? { imageAlt: featured!.alt.trim() } : {}) } : {}),
     ...(host && slugged ? { url: `https://${host}/${slugged}` } : {}),
+    ...(props.socialTitle.trim() ? { socialTitle: props.socialTitle.trim() } : {}),
+    ...(props.socialDescription.trim() ? { socialDescription: props.socialDescription.trim() } : {}),
+    ...(social ? { socialImage: social } : {}),
   }
 }
 
 /** The properties as name and value pairs, empty ones left out, in the order every export uses. */
 export function propertyFields(page: Page): [string, string][] {
-  const fields: [string, string | undefined][] = [['slug', page.slug], ['excerpt', page.excerpt], ['image', page.image], ['image_alt', page.imageAlt]]
+  const fields: [string, string | undefined][] = [['slug', page.slug], ['excerpt', page.excerpt], ['image', page.image], ['image_alt', page.imageAlt], ['social_title', page.socialTitle], ['social_description', page.socialDescription], ['social_image', page.socialImage]]
   return fields.filter((f): f is [string, string] => Boolean(f[1]))
 }
 
@@ -181,6 +186,7 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&am
 export function toHtml(body: string, head: Page, to: Outside = keptAddresses.outside): string {
   const title = head.title.trim()
   const description = head.description.trim()
+  const shared = head.socialImage ?? head.image
   const meta = (name: string, content: string | undefined, attr = 'name') => (content ? [`<meta ${attr}="${name}" content="${escapeHtml(content)}">`] : [])
   return [
     '<!DOCTYPE html>',
@@ -189,10 +195,12 @@ export function toHtml(body: string, head: Page, to: Outside = keptAddresses.out
     '<meta charset="utf-8">',
     ...(title ? [`<title>${escapeHtml(title)}</title>`] : []),
     ...(description ? [`<meta name="description" content="${escapeHtml(description)}">`] : []),
-    // Open Graph falls back to the SEO title and meta description until social fields have their own.
-    ...meta('og:title', title, 'property'),
-    ...meta('og:description', description, 'property'),
-    ...meta('og:image', head.image, 'property'),
+    // What a shared link shows: its own fields, or else the page's.
+    ...meta('og:title', head.socialTitle ?? title, 'property'),
+    ...meta('og:description', head.socialDescription ?? description, 'property'),
+    ...meta('og:image', shared, 'property'),
+    // X takes the rest from the tags above, but shows no large image without being asked.
+    ...meta('twitter:card', shared && 'summary_large_image'),
     ...meta('og:url', head.url, 'property'),
     // HTML has no standard tags for the slug and excerpt, so they are named here.
     ...meta('openoptimize:slug', head.slug),

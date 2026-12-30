@@ -158,7 +158,7 @@ def test_a_draft_arrives_with_its_images_and_seo_fields(owner, wp, workspace, co
     assert body["excerpt"] == "Leaves &amp; rain" and body["featured_media"] == second["id"]
     assert f'"id":{first["id"]}' in body["content"] and first["source_url"] in body["content"]
     assert "/api/uploads/" not in body["content"] and "Gutters" not in body["content"]
-    assert post["meta"] == {
+    assert {name: words for name, words in post["meta"].items() if words} == {
         "_yoast_wpseo_title": "Gutter guards compared",
         "_yoast_wpseo_metadesc": "Which guards are worth it?",
     }
