@@ -773,7 +773,7 @@ class AiScoreOut(Schema):
     weights: AiWeights
     parts: AiParts = Field(description="Each part's share, 0 to 1.")
     checked_at: datetime | None = Field(description="When the facts were last checked.")
-    model: str | None = Field(description="The small model that labelled the facts.")
+    model: str | None = Field(description="The small model that labeled the facts.")
     out_of_date: bool = Field(
         description="The draft was saved again, or the brief gained a fact, after the last check."
     )

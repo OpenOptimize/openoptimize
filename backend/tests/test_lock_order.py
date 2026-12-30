@@ -1150,7 +1150,7 @@ def _link_lock_released_early(monkeypatch) -> None:
 def _claim_from_an_unlocked_read(monkeypatch, separate: bool) -> None:
     def claim(job):
         # `_claim` as it would be with its decision made before the lock: the delivery is read
-        # and checked without it, locked afterwards, and the claim saved from the first read.
+        # and checked without it, locked afterward, and the claim saved from the first read.
         if separate:
             delivery = webhooks._pending(job).select_related("webhook", "workspace").first()
         with transaction.atomic():
@@ -1693,7 +1693,7 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
 
 
 def test_removing_someone_locks_every_webhook_before_any_delivery(owner, row_locks):
-    """Two workspaces of one organisation, each with the leaver's webhooks and waiting deliveries."""
+    """Two workspaces of one organization, each with the leaver's webhooks and waiting deliveries."""
     workspace = Workspace.objects.get()
     second = Workspace.objects.create(organisation=workspace.organisation, name="Second")
     leaving = _member(workspace, "kim@example.com")

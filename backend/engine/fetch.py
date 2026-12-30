@@ -1112,7 +1112,7 @@ async def _fetch(
     return Fetched(url, html, via, error, final_url=final_url)
 
 
-def normalise_cache() -> int:
+def normalize_cache() -> int:
     """Move page cache entries written before keys had one spelling to that spelling.
 
     Runs once per cache folder. Where two spellings meet, a paid page is kept

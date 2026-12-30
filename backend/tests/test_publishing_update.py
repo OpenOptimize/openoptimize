@@ -703,7 +703,7 @@ def test_what_a_lost_update_filled_in_can_be_emptied(owner, wp, connected, brief
     assert (post["excerpt"]["raw"], post["slug"]) == ("", "best-gutter-guards")
 
 
-def test_rank_maths_fields_are_emptied_until_it_works(owner, wp, connected, brief):
+def test_rank_math_fields_are_emptied_until_it_works(owner, wp, connected, brief):
     wp.seo = "rank_math"
     PublishConnection.objects.update(seo_plugin="rank_math")
     sent(owner, brief, connected)
@@ -768,7 +768,7 @@ def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, bri
     assert attempt.left_out == {} and post["meta"]["_yoast_wpseo_title"] == ""
 
 
-def test_rank_maths_fields_are_not_written_after_a_break(owner, wp, connected, brief, monkeypatch):
+def test_rank_math_fields_are_not_written_after_a_break(owner, wp, connected, brief, monkeypatch):
     """The worker dies between the post and its SEO fields, and someone writes their own."""
     wp.seo = "rank_math"
     PublishConnection.objects.update(seo_plugin="rank_math")

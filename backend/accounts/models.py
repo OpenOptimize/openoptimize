@@ -1,6 +1,6 @@
 """People and the places their work lives.
 
-An organisation holds workspaces; a workspace holds briefs and drafts. The first
+An organization holds workspaces; a workspace holds briefs and drafts. The first
 release makes exactly one of each at setup, but every row is addressed through
 them from the start (see docs/decisions/0003).
 """
@@ -131,7 +131,7 @@ class Workspace(models.Model):
 
 
 class Membership(models.Model):
-    """A login's place in an organisation. Owners and admins reach every workspace of it;
+    """A login's place in an organization. Owners and admins reach every workspace of it;
     a member reaches only the workspaces a `WorkspaceAccess` row gives them, with that
     row's role. See docs/decisions/0051."""
 
@@ -189,7 +189,7 @@ class BriefAssignment(models.Model):
         ]
 
 
-# The roles a person can hold in a workspace, highest first: the organisation's owner and
+# The roles a person can hold in a workspace, highest first: the organization's owner and
 # admin roles, then the three a workspace's own access list gives.
 ROLES = ("owner", "admin", "member", "viewer", "guest")
 
@@ -246,7 +246,7 @@ class Invite(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="invites")
     email = models.EmailField()
-    # Any of ROLES: owner and admin give that organisation role, the others that role in
+    # Any of ROLES: owner and admin give that organization role, the others that role in
     # the invite's workspace.
     role = models.CharField(max_length=16, choices=[(r, r) for r in ROLES], default="member")
     token_hash = models.CharField(max_length=64, unique=True)

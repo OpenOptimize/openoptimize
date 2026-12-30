@@ -92,7 +92,7 @@ class Site:
     root: str
     address: str
     title: str = ""
-    # The site's Authorise application screen, when it says it has one.
+    # The site's Authorize application screen, when it says it has one.
     authorise: str | None = None
     seo_hint: str = SeoPlugin.NONE
 
@@ -219,7 +219,7 @@ def find(typed: str) -> Site:
 
 
 def _authorise(data: dict, url: str) -> str | None:
-    """The Authorise application screen, or a fault when the site takes no application passwords."""
+    """The Authorize application screen, or a fault when the site takes no application passwords."""
     offered = data.get("authentication")
     passwords = offered.get("application-passwords") if isinstance(offered, dict) else None
     if not isinstance(passwords, dict):

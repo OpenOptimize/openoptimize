@@ -423,7 +423,7 @@ def test_the_scope_check_catches_a_condition_an_or_bypasses(owner, two_workspace
     assert fine.problems() == []
 
 
-def test_the_scope_check_never_takes_an_organisation_for_a_workspace(owner, two_workspaces):
+def test_the_scope_check_never_takes_an_organization_for_a_workspace(owner, two_workspaces):
     a = two_workspaces["a"]
     scope = Scope(a)
     with scope.watch():

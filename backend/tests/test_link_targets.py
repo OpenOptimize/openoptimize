@@ -422,7 +422,7 @@ def test_a_page_is_found_by_its_title_or_address(ready, monkeypatch):
     assert found("contact") == []
     Brief.objects.filter(id=brief.id).update(page_id=None)
     sent = published(brief)
-    # A post is known only by where it went, however that is spelt.
+    # A post is known only by where it went, however that is spelled.
     for link in ("https://example.com/au/hotels", "https://www.example.com/au/hotels/"):
         sent.post_link = link
         sent.save()

@@ -1435,7 +1435,7 @@ def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkey
     # Every answer but the one that failed: each engine's samples, and AI Mode's.
     assert len(submitted) == len(answers.ENGINES) * answers.SAMPLES + 1
     others = [told_to_stop[future] for future in submitted[1:]]
-    # All cancelled but at most the one the worker took up as the first failed. The pool has shut down by now,
+    # All canceled but at most the one the worker took up as the first failed. The pool has shut down by now,
     # so nothing is still to come.
     assert others.count(False) <= 1
     assert len(fake.calls) <= 1
@@ -2339,7 +2339,7 @@ def test_two_close_claims_the_same_answers_make_are_both_facts():
     assert texts == {"Clean the tiles with a soft brush.", "Clean the tiles with warm water."}
 
 
-def test_square_and_cubic_metres_are_different_units():
+def test_square_and_cubic_meters_are_different_units():
     samples = [
         _sample("x-1", "Apply this product at 5 m² per litre."),
         _sample("y-1", "Apply this product at 5 m³ per litre."),
@@ -3167,7 +3167,7 @@ def test_answers_saved_from_the_old_requests_are_not_used(keys, monkeypatch):
     assert asked.failed == [] and asked.cost == pytest.approx(ASKED * 0.004)
 
 
-def test_a_gemini_answer_is_read_without_its_sources_pictures_or_maths_marks():
+def test_a_gemini_answer_is_read_without_its_sources_pictures_or_math_marks():
     sample = answers.sample_from_task("gemini-1", _fixture("gemini_website.json")["tasks"][0])
     assert sample is not None
     assert sample["label"] == "Gemini" and sample["model"] == "3.5 Flash-Lite"
@@ -3919,7 +3919,7 @@ def test_a_sentence_opens_with_one_whole_name(said, name, opens):
     assert answers._opens_with(said, name) is opens
 
 
-def test_a_labelled_line_can_open_with_its_products_name():
+def test_a_labeled_line_can_open_with_its_products_name():
     text = "## Acme Link A1\n\n- Drawback: Acme Link A1 has no local storage at all."
     (got,) = answers.facts([_sample("x-1", text), _sample("y-1", text)], "best garden camera")
     assert got["about"] == "Acme Link A1"
@@ -3967,7 +3967,7 @@ def test_a_side_of_the_product_is_not_part_of_its_name():
 def test_remarks_on_different_products_do_not_back_each_other():
     said = "- Excellent for driveways and backyards."
     assert _product_facts(f"**Acme Two**\n{said}", f"**Bolt Five**\n{said}") == []
-    # A model is not its neighbour in the range.
+    # A model is not its neighbor in the range.
     assert _product_facts(f"**Acme Cam S340**\n{said}", f"**Acme Cam S350**\n{said}") == []
 
 
@@ -3992,7 +3992,7 @@ def test_an_award_or_a_price_is_not_part_of_the_name(heading):
     assert _product_facts(text, text) == ["Acme Two: excellent for driveways and backyards."]
 
 
-def test_a_labelled_remark_names_its_product_unless_it_does_already():
+def test_a_labeled_remark_names_its_product_unless_it_does_already():
     text = (
         "### Acme Books\n\n* **Best for:** Sole traders who bill by the hour.\n"
         "* **Why choose it:** Acme includes unlimited users on every plan."
@@ -4046,7 +4046,7 @@ def test_details_given_twice_with_no_product_named_are_not_facts():
         ),
     ],
 )
-def test_a_labelled_line_that_stands_alone_needs_no_product(text, wanted):
+def test_a_labeled_line_that_stands_alone_needs_no_product(text, wanted):
     assert _product_facts(text, text, keyword="household chores") == wanted
 
 

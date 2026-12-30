@@ -1011,7 +1011,7 @@ def session(request: HttpRequest):
 @private.post("/session/workspace", response=SessionOut)
 def choose_workspace(request: HttpRequest, payload: ChooseWorkspaceIn):
     """Work in another workspace this login can open, such as a guest's in another
-    organisation. The session remembers it."""
+    organization. The session remembers it."""
     workspace = Workspace.objects.filter(id=payload.workspace).first()
     if workspace is None or not access.has_access(request.user.pk, workspace):
         raise HttpError(404, "Workspace not found")
@@ -1021,7 +1021,7 @@ def choose_workspace(request: HttpRequest, payload: ChooseWorkspaceIn):
 
 @api.post("/setup", response=SessionOut)
 def setup(request: HttpRequest, payload: SetupIn):
-    """Create the first account, its organisation and workspace. Works once."""
+    """Create the first account, its organization and workspace. Works once."""
     _require_csrf(request)
     if not settings.SETUP_IN_BROWSER:
         raise HttpError(403, "Setup in the browser is turned off. Run create_owner on the server.")
@@ -2033,7 +2033,7 @@ def unassign_guest(request: HttpRequest, brief_id: UUID, user_id: UUID):
 
 @private.get("/my-briefs", response=list[MyBriefOut])
 def my_briefs(request: HttpRequest):
-    """The briefs assigned to this login as a guest, in every organisation it is in."""
+    """The briefs assigned to this login as a guest, in every organization it is in."""
     found = []
     for workspace, role in access.workspaces_of(request.user.pk):
         if role != access.GUEST:

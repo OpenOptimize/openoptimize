@@ -518,7 +518,7 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         to_read: list = []
         added = 0  # pages the site lists from now on, for its total
         links: list[pagefacts.Link] | None = None  # None: leave the page's links as they are
-        listed_here = True  # whether the site still lists this page afterwards
+        listed_here = True  # whether the site still lists this page afterward
         new_other = None  # the page this one is an alias of, which the site lists instead
         counted = True
         counts = {"index_read": 0, "index_failed": 0, "index_excluded": 0, "index_refused": 0}

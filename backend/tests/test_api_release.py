@@ -336,7 +336,7 @@ def test_concurrent_creates_cannot_exceed_build_capacity(owner, capacity, monkey
 
 
 @pytest.mark.parametrize("private", [False, True])
-def test_choosing_pages_honours_build_capacity(owner, capacity, private):
+def test_choosing_pages_honors_build_capacity(owner, capacity, private):
     workspace, headers = capacity
     urls = [f"https://example.test/{n}" for n in range(3)]
     brief = Brief.objects.create(

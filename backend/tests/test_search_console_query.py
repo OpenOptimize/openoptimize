@@ -651,7 +651,7 @@ def test_upgrading_never_turns_quiet_days_into_missing_ones(ask, owner, fake):  
         ({"compare": {"start": str(D1), "end": str(D1), "until": str(D2)}}, "until"),
     ],
 )
-def test_a_misspelt_field_is_refused_by_name(ask, site, asked, field):
+def test_a_misspelled_field_is_refused_by_name(ask, site, asked, field):
     said = ask(site, 422, **asked)["detail"]
     assert [e["msg"] for e in said if e["loc"][-1] == field] == ["Extra inputs are not permitted"]
 

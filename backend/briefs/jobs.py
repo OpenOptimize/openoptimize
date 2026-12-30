@@ -792,8 +792,8 @@ def check_draft(job: Job) -> None:
     revision = brief.draft.revision
     # An attempt that was cut short had saved the draft's labels. Only the pages are left, whatever the
     # draft says now, unless the brief they were for has gone.
-    labelled = (job.result or {}).get("checked") is True
-    if labelled:
+    labeled = (job.result or {}).get("checked") is True
+    if labeled:
         if brief.status != Brief.Status.READY or made_from != job.payload.get("for"):
             return
     elif aicheck.why_not(brief, brief.draft) is not None:
@@ -816,7 +816,7 @@ def check_draft(job: Job) -> None:
         with leased(job):
             _current(job).update(progress=message, locked=timezone.now())
 
-    if not labelled:
+    if not labeled:
         progress("Checking the draft")
         try:
             ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)

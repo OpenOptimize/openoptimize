@@ -254,7 +254,7 @@ def _may_hear(hook: Webhook, workspace: Workspace) -> bool:
 
 
 def on_member_removed(sender, instance: Membership, **kwargs) -> None:
-    # Every workspace of the organisation in one transaction, all hooks before any delivery.
+    # Every workspace of the organization in one transaction, all hooks before any delivery.
     _disable(
         [
             Webhook.objects.in_workspace(workspace).filter(created_by_id=instance.user_id)

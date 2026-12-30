@@ -309,7 +309,7 @@ def test_shared_cache_keeps_the_spend_tally_and_flags(shared):
     assert totals["dataforseo"] == pytest.approx(0.006)
     assert totals["total"] == pytest.approx(0.007)
     assert not cache.has_flag("page-keys-normalised")
-    assert fetch.normalise_cache() == 0
+    assert fetch.normalize_cache() == 0
     assert cache.has_flag("page-keys-normalised")
     assert _local_files() == []
 

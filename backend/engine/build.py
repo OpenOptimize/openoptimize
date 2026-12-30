@@ -49,7 +49,7 @@ MIN_WEIGHT = 0.5
 # A term the person asked for counts at least this much, however rare it is on the pages.
 ADDED_WEIGHT = 2.0
 # Each "also cover" keyword adds up to this many pages of its own. Fewer than
-# the main keyword's ten, so the brief stays centred on the main keyword.
+# the main keyword's ten, so the brief stays centered on the main keyword.
 EXTRA_PAGES_WANTED = 5
 SEARCHES_AT_ONCE = 4
 NOT_AN_ARTICLE = "Not an article (video, social, forum or shop)"
@@ -517,7 +517,7 @@ def _read_extra(
 ) -> None:
     """Read an "also cover" keyword's pages.
 
-    Pages already read for an earlier keyword count towards its share.
+    Pages already read for an earlier keyword count toward its share.
     """
     by_url = {s.url: s for s in sources}
     shared = sum(1 for u in results if by_url[u].page is not None)

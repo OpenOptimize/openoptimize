@@ -306,7 +306,7 @@ class RemoteLock:
     def _if_mine(self, token: bytes) -> str | None:
         """The lock's tag when its object holds this token: a write whose reply was
         lost, or whose retry the storage refused because the first try had landed."""
-        # Asked a few times: a lock this holder wrote but never learnt of would
+        # Asked a few times: a lock this holder wrote but never learned of would
         # block every key in its slot until it was taken over.
         for attempt in range(3):
             try:
