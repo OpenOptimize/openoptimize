@@ -93,6 +93,7 @@ ORDER = [
     "briefs_sharelink",
     "briefs_brieftag",
     "briefs_draft",
+    "briefs_linktargets",
     QUOTA,
     "publishing_publication",
     "publishing_publishattempt",

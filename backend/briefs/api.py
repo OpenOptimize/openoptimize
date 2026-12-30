@@ -50,7 +50,7 @@ from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
 
-from . import aicheck, facts, groups, jobs, limits, linktokens, signals, uploads
+from . import aicheck, facts, groups, jobs, limits, links, linktokens, signals, uploads
 from . import properties as page_properties
 from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
 from .groups import GroupOut, SiteRef
@@ -386,6 +386,37 @@ class FactIgnoreIn(Schema):
 
 class FactsIgnored(Schema):
     facts_ignored: list[str]
+
+
+class LinkSiteOut(Schema):
+    # Null for a guest or through a share link: they are told its name and nothing else of it.
+    id: UUID | None
+    name: str
+
+
+class LinksOut(Schema):
+    """The pages of the brief's site its draft could link to. The scorer finds the words, in the browser."""
+
+    # `no_site`, `no_brief` before it is built, `unread` with no page of the site read, or `ready`.
+    state: str
+    site: LinkSiteOut | None
+    # Pages read, and how many of those share a term with the brief. The best of them are in `targets`.
+    read: int
+    related: int
+    targets: list[dict]
+    # Every address of the draft's own page.
+    own: list[str]
+    skipped: list[str]
+
+
+class LinkSkipIn(Schema):
+    # As `targets` gives it.
+    address: str = Field(max_length=MAX_ADDRESS)
+    skipped: bool
+
+
+class LinksSkipped(Schema):
+    skipped: list[str]
 
 
 class CheckIn(Schema):
@@ -809,6 +840,46 @@ def _ignore_facts(
         draft.facts_ignored = facts.ticked_of(brief.data, kept + wanted if ignored else kept)
         draft.save(update_fields=["facts_ignored", "updated"])
         return {"facts_ignored": draft.facts_ignored}
+
+
+def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
+    """`figures` is whether they may see Search Console's, and `known` whether they see the site itself."""
+    # Read first: making the list holds the brief, and nothing of the draft is read after that.
+    skipped = brief.draft.links_skipped
+    try:
+        found = links.of(brief)
+    except scorer.ScorerError:
+        raise HttpError(503, "The pages to link to could not be worked out. Try again.") from None
+    site = found.site
+    return {
+        "state": found.state,
+        "site": None if site is None else {"id": site.id if known else None, "name": site.name},
+        "read": found.read,
+        "related": found.related,
+        "targets": links.shown(found.targets, figures),
+        "own": found.own,
+        "skipped": skipped,
+    }
+
+
+def _skip_link(
+    brief: Brief, address: str, skipped: bool, link: ShareLink | None = None, by: By = None
+) -> dict:
+    """Set a page aside so it is not suggested, or bring it back. One page at a time, as for facts."""
+    with transaction.atomic():
+        brief = _lock(brief, link, by)
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+        if draft is None:
+            raise HttpError(404, "Brief not found")
+        try:
+            kept = links.skipping(brief, draft.links_skipped, address, skipped)
+        except scorer.ScorerError:
+            raise HttpError(503, "The scorer could not run. Try again.") from None
+        if kept is None:
+            raise HttpError(409, "That page is no longer in the site. Reload to get the latest.")
+        draft.links_skipped = kept
+        draft.save(update_fields=["links_skipped", "updated"])
+        return {"skipped": kept}
 
 
 def _set_done(
@@ -1281,6 +1352,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             facts_ticked=facts.ticked_of(source.data, source_draft.facts_ticked),
             facts_missing=facts.ticked_of(source.data, source_draft.facts_missing),
             facts_ignored=facts.ticked_of(source.data, source_draft.facts_ignored),
+            links_skipped=source_draft.links_skipped,
             **page_properties.copied_into(source_draft, source.workspace_id, moved),
         )
         return Status(201, _full(copy, request.get_host()))
@@ -1622,6 +1694,19 @@ def ignore_facts(request: HttpRequest, brief_id: UUID, payload: FactIgnoreIn):
     """Set a fact aside as not for this draft, or bring it back. The score does not change."""
     brief = _brief(request, brief_id, Action.WRITE)
     return _ignore_facts(brief, payload.facts, payload.ignored, by=(request.user.pk, Action.WRITE))
+
+
+@private.get("/briefs/{brief_id}/link-targets", response=LinksOut)
+def get_link_targets(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id)
+    place = people_api.place_of(request)
+    return _links(brief, figures=place.allows(Action.MANAGE), known=place.allows(Action.SEE_ALL))
+
+
+@private.put("/briefs/{brief_id}/draft/links-skipped", response=LinksSkipped)
+def skip_link(request: HttpRequest, brief_id: UUID, payload: LinkSkipIn):
+    brief = _brief(request, brief_id, Action.WRITE)
+    return _skip_link(brief, payload.address, payload.skipped, by=(request.user.pk, Action.WRITE))
 
 
 def _check_out(job: Job) -> dict:
@@ -2080,6 +2165,19 @@ def ignore_shared_facts(request: HttpRequest, token: str, payload: FactIgnoreIn)
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     return _ignore_facts(_linked_brief(link), payload.facts, payload.ignored, link)
+
+
+@shared.get("/{token}/link-targets", response=LinksOut)
+def get_shared_link_targets(request: HttpRequest, token: str):
+    return _links(_linked_brief(_link(request, token, "read")), figures=False, known=False)
+
+
+@shared.put("/{token}/draft/links-skipped", response=LinksSkipped)
+def skip_shared_link(request: HttpRequest, token: str, payload: LinkSkipIn):
+    link = _link(request, token, "save")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _skip_link(_linked_brief(link), payload.address, payload.skipped, link)
 
 
 @shared.put("/{token}/done", response=DoneState)

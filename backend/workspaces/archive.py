@@ -29,7 +29,19 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload, empty_doc
+from briefs.models import (
+    Brief,
+    BriefTag,
+    Draft,
+    Folder,
+    Job,
+    LinkTargets,
+    Schedule,
+    ShareLink,
+    Tag,
+    Upload,
+    empty_doc,
+)
 from briefs.uploads import _EXTENSIONS, link_key
 from googledata.models import (
     AppearanceDay,
@@ -157,6 +169,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 LEFT_OUT: dict[type[models.Model], str] = {
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
+    LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",

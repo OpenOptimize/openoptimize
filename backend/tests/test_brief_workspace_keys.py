@@ -6,7 +6,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 
 from accounts.models import BriefAssignment, Organisation, User, Workspace
-from briefs.models import Brief, BriefTag, Draft, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, LinkTargets, ShareLink, Tag, Upload
 from publishing.models import Publication, PublishConnection
 
 from .helpers import member_of
@@ -57,6 +57,10 @@ def _assignment(place, workspace):
     )
 
 
+def _targets(place, workspace):
+    return LinkTargets.objects.create(workspace=workspace, brief=place["brief"], made_from="x")
+
+
 def _publication(place, workspace):
     connection = PublishConnection.objects.create(
         workspace=workspace, name="Live", rest_root="https://a.example.com/wp-json/", password="secret"
@@ -68,6 +72,7 @@ CHILDREN = {
     "briefs_draft": _draft,
     "briefs_upload": _upload,
     "briefs_sharelink": _link,
+    "briefs_linktargets": _targets,
     "briefs_brieftag": _tag,
     "accounts_briefassignment": _assignment,
     "publishing_publication": _publication,

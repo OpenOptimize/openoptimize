@@ -18,7 +18,9 @@
 //   { "op": "link_targets", "brief": Brief, "pages": SitePage[], "own"?: string[] } -> LinkTargets
 //   { "op": "suggest_links", "targets": LinkTarget[], "doc": TiptapDoc, "options"?: SuggestOptions } -> LinkSuggestions
 //   { "op": "suggest_links", "targets": LinkTarget[], "blocks": Block[], "links"?: DraftLink[], "closed"?: Place[], "options"?: SuggestOptions } -> LinkSuggestions
+//   { "op": "address_keys", "addresses": string[] }           -> (string | null)[] (addresses with equal keys are one page to a link)
 //   { "op": "version" }                                      -> { scorer, schema }
+import { addressKey } from './links/address.ts'
 import { readReply, requestsFor, type AiRequest } from './ai/check.ts'
 import { aiAverage, aiScore, type AiInput, type AiPageParts, type AiWeights } from './ai/score.ts'
 import { suggestLinks, suggestLinksFromDoc, type DraftLink, type Place, type SuggestOptions } from './links/suggest.ts'
@@ -41,6 +43,7 @@ type Request =
   | { op: 'ai_read'; replies: { reply: string; request: Pick<AiRequest, 'facts' | 'shown'> }[] }
   | { op: 'link_targets'; brief: Brief; pages: SitePage[]; own?: string[] | null }
   | { op: 'suggest_links'; targets: LinkTarget[]; doc?: unknown; blocks?: Block[]; links?: DraftLink[] | null; closed?: Place[] | null; options?: SuggestOptions | null }
+  | { op: 'address_keys'; addresses: string[] }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
   | { op: 'reading'; docs: Block[][] }
@@ -71,6 +74,8 @@ function handle(req: Request): unknown {
     }
     case 'ai_read':
       return req.replies.map((r) => readReply(r.reply, r.request))
+    case 'address_keys':
+      return req.addresses.map(addressKey)
     case 'link_targets':
       return linkTargets(req.brief, req.pages, req.own ?? [])
     case 'suggest_links':

@@ -195,6 +195,24 @@ def test_an_image_only_used_for_sharing_is_shown_copied_and_exported(ready):  # 
     assert Upload.objects.filter(id=copied["image"]["image"]).exists()
 
 
+def test_a_copy_and_an_export_keep_them_beside_the_skipped_links(ready):  # noqa: F811
+    client, brief = ready["client"], ready["brief"]
+    _set(client, brief, title="Share me", image=_choose(_image(client, brief)))
+    skipped = ["https://example.com/gutters"]
+    Draft.objects.filter(brief=brief).update(links_skipped=skipped)
+    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).json()
+    files, _ = _export(client)
+    drafts = {row["brief"]: row for row in json.loads(files["drafts.json"])}
+    for one in (str(brief.id), made["id"]):
+        kept = drafts[one]
+        assert (kept["social_title"], kept["social_mode"], kept["links_skipped"]) == (
+            "Share me",
+            "chosen",
+            skipped,
+        )
+    assert drafts[made["id"]]["social_upload"] != drafts[str(brief.id)]["social_upload"]
+
+
 def test_a_duplicate_copies_an_image_used_for_both_once(ready):  # noqa: F811
     client, brief = ready["client"], ready["brief"]
     image = _image(client, brief)

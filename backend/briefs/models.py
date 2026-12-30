@@ -255,6 +255,8 @@ class Draft(WorkspaceOwned):
     # The facts set aside as not for this draft. They leave the writer's list and nothing else: they
     # still count as not covered, so the scorer is never told of them (decision 0090).
     facts_ignored = models.JSONField(default=list, blank=True)
+    # Addresses of the site's pages set aside, so they are not suggested as links (decision 0122).
+    links_skipped = models.JSONField(default=list, blank=True)
     # The last AI check: `{"ticks": {fact: {"label", "quotes"}}, "model", "revision", "at"}`.
     ai_check = models.JSONField(null=True, blank=True)
     updated = models.DateTimeField(auto_now=True)
@@ -277,6 +279,21 @@ class Draft(WorkspaceOwned):
                 condition=models.Q(social_mode__in=SOCIAL_MODES), name="briefs_draft_social_mode"
             ),
         ]
+
+
+class LinkTargets(WorkspaceOwned):
+    """The pages of the brief's site a draft could link to, as the scorer ranked them (decision 0122).
+    Worked out when asked for, and again once anything it was made from has changed. It can always be
+    made afresh, so an export leaves it out."""
+
+    brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="+")
+    # A digest of everything the list was made from.
+    made_from = models.CharField(max_length=64)
+    # The best of them, as the scorer gave them. It holds Search Console figures: `links.shown` leaves
+    # those out for anyone who may not see them.
+    targets = models.JSONField(default=list)
+    # How many pages share a term with the brief, those not kept included.
+    related = models.PositiveIntegerField(default=0)
 
 
 class Upload(WorkspaceOwned):

@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0009_workspace_ai_split'),
-        ('briefs', '0025_brief_pages_added'),
+        ('briefs', '0026_link_targets'),
     ]
 
     operations = [

@@ -32,7 +32,7 @@ from accounts.models import (
     new_link_token,
 )
 from briefs import jobs
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, LinkTargets, Schedule, ShareLink, Tag, Upload
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -189,6 +189,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         brief=brief,
         seo_title=f"{tag} title",
         description=f"{tag} description",
+        social_title=f"{tag} shared",
+        social_mode="chosen",
+        social_upload=upload,
+        links_skipped=[f"https://example.com/{tag}"],
         doc={
             "type": "doc",
             "content": [
@@ -205,6 +209,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             ],
         },
     )
+    LinkTargets.objects.create(workspace=workspace, brief=brief, made_from=tag, targets=[{"title": tag}])
     link = ShareLink.objects.create(workspace=workspace, brief=brief, label=f"{tag} link", created_by=author)
     app_password = f"{tag[:4]} abcd EFGH 1234 ijkl MNOP"
     connection_row = PublishConnection.objects.create(
