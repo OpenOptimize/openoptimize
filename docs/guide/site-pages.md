@@ -6,6 +6,8 @@ description: Every page of your site with its Search Console figures, how to fin
 **Pages**, under your site's name in the menu, lists every page of the
 site, so you can see how each is doing and pick what to work on next.
 
+![The Pages screen: a row for each page with its title, address, target keyword, an Optimise or Continue button, content score, clicks, impressions, CTR, position and queries, each figure with its change.](./images/site-pages.webp)
+
 ## What each page shows
 
 - Its title, with its address underneath. Titles come in when the site's
@@ -70,6 +72,8 @@ offered once every day of them is stored. Your own dates can be a different leng
 day beside the first day, as far as both go, and the totals are for all of each. Clicks and impressions then say what
 they were instead of showing a gain or loss, and filters by change in clicks do nothing.
 
+![The calendar open from the dates at the top right: a list of ranges, two date fields, what to compare with, and two months with the chosen days marked.](./images/site-dates.webp)
+
 If any days are missing, a note above the list says which.
 
 ## Find the pages worth working on
@@ -90,9 +94,13 @@ Select a page's title to see its clicks and impressions over time beside the per
 the queries it was found for. A gap in a line is a day with no figures. Google hides rare queries, so
 they add up to less than the page's total.
 
+![A page open beside the list, with its target keyword, content score, charts of clicks and impressions, and queries.](./images/site-page-panel.webp)
+
 ## Start work on a page
 
 - **Optimise** builds a brief for the page. It starts with the page's target keyword, which
   you can change first. The most it can cost is shown. When the brief is ready, your
   live page is brought into the draft to edit. Nothing changes on your site.
 - **Continue** opens the brief the page already has.
+
+Next: [Create a brief](create-a-brief.md).
