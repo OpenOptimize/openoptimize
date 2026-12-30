@@ -28,6 +28,7 @@ const LABELS: Record<Exclude<VersionLabel['what'], 'named' | 'unsaved'>, string>
   before_docs: 'Before a Google Docs sync',
   before_api: 'Before an API save',
   before_restore: 'Before a restore',
+  sent: 'Sent to WordPress',
 }
 
 export function labelText(label: VersionLabel): string {

@@ -16,8 +16,8 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts.models import Membership, User, Workspace, WorkspaceAccess
-from briefs import jobs, properties
-from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs import history, jobs, properties
+from briefs.models import Brief, Draft, DraftVersion, Job, ShareLink, Upload
 from publishing import posts, requests
 from publishing import send as sending
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia, default_settings
@@ -777,3 +777,79 @@ def test_the_keywords_slug_is_the_one_the_editor_offers():
     for long in ("word " * 80, "a" + "𠀀" * 300):
         made = properties.slug_of(long)
         assert len(made) <= 200 and properties.check_slug(made) == made
+
+
+# --- what the draft's history says (0131) -----------------------------------------------------
+
+
+def _labels(brief) -> list[list[str]]:
+    return [[label["what"] for label in version.labels] for version in history.kept_of(brief)]
+
+
+def test_what_was_sent_is_kept_and_labelled(owner, wp, connected, brief):
+    write(brief, paragraph("The words that went."))
+    _, attempt = sent(owner, brief, connected)
+    version = DraftVersion.objects.get()
+    assert attempt.sent["kept"] == str(version.id) and version.revision == attempt.sent["revision"]
+    assert "The words that went." in str(version.doc)
+    (label,) = version.labels
+    assert (label["what"], label["by"], label["link"]) == ("sent", attempt.user.name, False)
+    listed = owner.get(f"/api/briefs/{brief.id}/versions?key=true").json()["versions"]
+    assert [row["id"] for row in listed] == [str(version.id)]
+
+
+def test_a_send_that_is_refused_is_kept_without_the_label(owner, wp, connected, brief):
+    write(brief, paragraph("Words."))
+    wp.fails("POST", "wp/v2/posts", refused(403, "rest_cannot_create", "No."))
+    _, attempt = sent(owner, brief, connected)
+    assert attempt.error and not wp.posts
+    assert _labels(brief) == [[]]
+
+
+def test_a_lost_answer_labels_what_reached_the_site_once(owner, wp, connected, brief):
+    write(brief, paragraph("Words."))
+    wp.fails("POST", "wp/v2/posts", LOST, after=True)
+    sent(owner, brief, connected)
+    assert len(wp.posts) == 1 and _labels(brief) == [["sent"]]
+
+
+def test_the_same_words_sent_again_are_one_version(owner, wp, connected, brief):
+    write(brief, paragraph("Words."))
+    sent(owner, brief, connected)
+    sent(owner, brief, connected)
+    assert PublishAttempt.objects.filter(error="", finished__isnull=False).count() == 2
+    assert _labels(brief) == [["sent"]]
+
+
+def test_words_saved_during_a_send_are_not_the_ones_labelled(owner, wp, connected, brief, monkeypatch):
+    write(brief, paragraph("Sent words."))
+    upload_all = sending._upload_all
+
+    def meanwhile(*args):
+        write(brief, paragraph("Later words."), revision=Draft.objects.get(brief=brief).revision + 1)
+        return upload_all(*args)
+
+    monkeypatch.setattr(sending, "_upload_all", meanwhile)
+    sent(owner, brief, connected)
+    version = DraftVersion.objects.get()
+    assert "Sent words." in str(version.doc) and "Later words." not in str(version.doc)
+    assert _labels(brief) == [["sent"]]
+
+
+def test_a_send_cut_off_after_the_post_was_made_is_still_labelled(owner, wp, connected, brief, monkeypatch):
+    write(brief, paragraph("Words."))
+
+    def stop(sending_, text):
+        if text == "Checking the post":
+            raise jobs.JobFailed("Stopped.")
+
+    monkeypatch.setattr(sending, "_say", stop)
+    sent(owner, brief, connected)
+    assert len(wp.posts) == 1 and _labels(brief) == [["sent"]]
+
+
+def test_a_send_does_not_move_a_version_in_the_list(owner, wp, connected, brief):
+    then = timezone.now() - timedelta(days=3)
+    write(brief, paragraph("Words."), saved_at=then)
+    sent(owner, brief, connected)
+    assert history.shown_at(DraftVersion.objects.get()) == then

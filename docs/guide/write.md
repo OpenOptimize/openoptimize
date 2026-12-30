@@ -244,7 +244,8 @@ Next: [Paste and export](paste-and-export.md).
 Press **Saved** at the top of the page to open **History**. Earlier versions
 are kept by themselves: every ten minutes as you write, when someone else
 starts writing, and whenever a save would lose about two sentences or an
-image. An import and marking the draft done are kept too, with a label.
+image. An import, marking the draft done and sending it to WordPress are kept
+too, with a label.
 
 - Press a version to read it. Its score is worked out again with today's
   brief, and it says so when that differs from the score at the time.

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Tag, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Send, Tag, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { changesOf, showChanges, summaryOf, textRuns } from '@/lib/changes'
 import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
@@ -133,7 +133,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
 
 export type HistoryState = ReturnType<typeof useHistory>
 
-const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw, unsaved: Copy }
+const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw, unsaved: Copy, sent: Send }
 
 /** Names the version that is open, or else the draft as it is now. */
 export function NameVersion({ state }: { state: HistoryState }) {

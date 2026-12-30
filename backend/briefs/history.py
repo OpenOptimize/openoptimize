@@ -138,6 +138,24 @@ def mark(brief: Brief, draft: Draft, label: str, saver: Saver, name: str = "") -
     Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(history_since=now, history_lost=0)
 
 
+def keep_sent(brief: Brief, draft: Draft) -> DraftVersion | None:
+    """Keep the draft a send to WordPress is about to use, as the send read it. It gets its label only
+    once the send works (`mark_sent`)."""
+    if _blank(draft):
+        return None
+    return _keep(brief, draft, timezone.now(), None, Saver(Via.APP))
+
+
+def mark_sent(brief: Brief, version_id: str, saver: Saver) -> None:
+    version = drafts_of(brief).filter(id=version_id).first()
+    if version is None:
+        return
+    # The last send of the same text is the one to show.
+    version.labels = [kept for kept in version.labels if kept["what"] != Label.SENT]
+    version.labels.append(_label(Label.SENT, timezone.now(), saver))
+    version.save(update_fields=["labels"])
+
+
 def name_draft(brief: Brief, draft: Draft, name: str, saver: Saver) -> DraftVersion | None:
     """Keep the draft as it is now under this name. None when there is nothing in it."""
     if _blank(draft):
@@ -197,8 +215,9 @@ def brief_changed(brief: Brief, version: DraftVersion) -> bool:
 
 def shown_at(version: DraftVersion):
     """When the draft was like this, for the list: when it was last marked, or else when it was saved.
-    Naming a version later doesn't move it."""
-    marks = [parse_datetime(kept["at"]) for kept in version.labels if kept["what"] != Label.NAMED]
+    Naming a version later doesn't move it, nor does a send that finds its post days afterwards."""
+    later = (Label.NAMED, Label.SENT)
+    marks = [parse_datetime(kept["at"]) for kept in version.labels if kept["what"] not in later]
     return max([version.saved_at or version.created, *marks])
 
 
@@ -285,7 +304,8 @@ def _keep(brief: Brief, draft: Draft, now, label: str | None, saver: Saver, name
             if kept["what"] != label or (label != Label.NAMED and kept["by"] != saver.name)
         ]
         last.labels = same + labels if labels else last.labels
-        last.last_revision = draft.revision
+        # A send may have read the draft before the save that made this.
+        last.last_revision = max(last.last_revision, draft.revision)
         last.save(update_fields=["labels", "last_revision"])
         return last
     return _new(brief, draft, now, labels, print_)

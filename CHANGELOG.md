@@ -31,6 +31,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   (decision 0120).
 - Importing a page brings its social title and description when they differ from its SEO title and meta description.
 - The HTML download asks X for a large image when the page has one.
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0131).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0130).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
