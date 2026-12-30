@@ -433,6 +433,25 @@ def test_a_page_is_found_by_its_title_or_address(ready, monkeypatch):
     assert found("flights") == []
 
 
+def test_words_selected_find_whole_words_before_the_start_of_others(ready, monkeypatch):
+    client, site, brief = ready
+
+    def titles(q: str) -> list[str]:
+        said = client.get(f"/api/briefs/{brief.id}/link-pages", {"q": q, "any_word": "true"}).json()
+        return [p["title"] for p in said["pages"]]
+
+    pages = [by_path(f"/au/{name}").id for name in ("cars", "hotels", "flights")]
+    for id_, title in zip(pages, ("Cars for hire in Perth for visitors", "Care 1", "Scary"), strict=True):
+        Page.objects.filter(id=id_).update(title=title, h1="")
+    assert titles("car") == ["Cars for hire in Perth for visitors", "Care 1"]
+    monkeypatch.setattr(links, "CLOSE", 1)
+    assert titles("car") == ["Cars for hire in Perth for visitors"]
+    Page.objects.filter(id=pages[1]).update(title="Café (new)")
+    assert titles("cafe") == titles("café") == ["Café (new)"]
+    # No word breaks the pattern.
+    assert titles("[ ( \\ * zzz") == ["Café (new)"]
+
+
 def published(brief: Brief) -> Publication:
     with transaction.atomic():
         hold_workspace(brief.workspace_id)
