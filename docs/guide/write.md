@@ -41,7 +41,7 @@ To make room for the draft, press the arrow beside **SEO title** to fold the
 fields into one line that still shows each length and the slug. Press the line
 to open them again. Your browser remembers the choice for every brief.
 
-![The writing page with SEO title and meta description fields and their character count targets above the draft, a formatting toolbar at the top, and the live score and terms panel on the right.](./images/editor-seo-fields.webp)
+![The editor with the SEO title, meta description and slug above the draft, a character count beside the first two, the formatting toolbar at the top, and the brief on the right.](./images/editor-seo-fields.webp)
 
 In briefs built from version 0.6, both fields are scored: the keyword in
 each, and the length of each, worth 15 points of 100 together. In an older
@@ -71,6 +71,11 @@ and none of it scored:
 
 Members, guests and writing share links can change them. Viewers and view-only
 links can read them, and see the switch only once something is set.
+
+![The side panel switched to Publishing: how the page could look in search results, the featured image with its alt text, and the excerpt.](./images/publishing-panel.webp)
+
+If the workspace has a WordPress site connected, a **WordPress** section below these
+says where the draft goes. See [Publish to WordPress](publish-to-wordpress.md#choose-how-it-is-filed).
 
 ## Formatting
 
@@ -177,7 +182,7 @@ Open a term in the brief panel and use **Previous use** and **Next use** to
 step through each place it appears. The marks and the counts come from the
 same matching, so they always agree.
 
-![The editor with Show the brief's terms in the draft switched on, underlining matched terms in the draft in green and amber alongside the score and terms panel.](./images/editor-term-highlights.webp)
+![The editor with the brief's terms underlined in the draft in green, amber and orange, matching the colours in the brief panel.](./images/editor-term-highlights.webp)
 
 ## Highlighter
 

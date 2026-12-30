@@ -7,6 +7,10 @@ description: The pages of your site most worth your time, ideas for new ones, an
 of Search Console figures beside the 28 days before. It's for owners and admins, once Search Console is
 [connected](search-console.md).
 
+The screen has two lists: **Pages to optimise** and **Content ideas**. Switch between them at the top.
+
+![Pages to optimise in Opportunities: each page with an Optimise or Continue button, why it is there, its potential clicks, content score, clicks, impressions and position.](./images/site-opportunities.webp)
+
 ## Why a page is there
 
 - **Losing clicks**: it lost at least 20% of its clicks, and enough of them to matter for a site your size.
@@ -43,6 +47,8 @@ Search, filter, sort, **Titles** and [content scores](site-pages.md#score-your-p
 **Content ideas** lists queries Google already shows your site for, but below position 20 and with no page of yours about them.
 Those shown most come first, with the page Google shows now.
 
+![Content ideas in Opportunities: each query with a Create brief or Open brief button, the page Google shows now, impressions and position.](./images/site-ideas.webp)
+
 - **Create brief** builds a brief for a new page, for this site and its main country. The most it can cost is shown first.
   Tick several to build them together.
 - **Open brief** means the site has a brief for it already.
@@ -51,3 +57,5 @@ Those shown most come first, with the page Google shows now.
 An idea is left out when a page's title, address or target keyword already has all its words. So are single words, queries
 that use search operators and queries shown fewer than 10 times. Google hides rare queries, so the list is
 never complete.
+
+Next: [See a site's pages](site-pages.md).
