@@ -12,15 +12,17 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
 from django.db import connection, transaction
+from django.db.models import Max, QuerySet
 
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
 from googledata import figures, joining, keywords, properties
-from googledata.models import Source
+from googledata.models import SearchDay, Source
 from publishing.models import Publication
 from sites import addresses, indexing
 from sites.models import Page, PageUrl, Site, SitePage
@@ -87,23 +89,67 @@ def _keep(brief: Brief, made_from: str, held: LinkTargets) -> None:
 
 def shown(targets: list[dict], figures: bool) -> list[dict]:
     """The targets for whoever is asking. Someone who may not see Search Console figures is still
-    offered the words, without the figures and without being told they are a search."""
+    offered the words, without the figures and without being told they are a search: a search and a
+    phrase the page uses often both come as `other`, and in an order that says nothing of clicks."""
     if figures:
         return targets
 
     def plain(phrase: dict) -> dict:
-        sources = ["other" if s == "search" else s for s in phrase["sources"]]
-        # A search that is also in the title is the title's, so there is nothing to say of it.
-        sources = [s for s in sources if s != "other"] or sources
+        # The scorer gives them strongest first, and a search comes before a subheading.
+        sources = list(dict.fromkeys("other" if s in ("search", "term") else s for s in phrase["sources"]))
         return {"text": phrase["text"], "source": sources[0], "sources": sources}
 
-    return [{**t, "phrases": [plain(p) for p in t["phrases"]]} for t in targets]
+    def place(phrase: dict) -> tuple[int, str]:
+        if phrase["source"] == "other":
+            return 1, phrase["text"]
+        return (0 if phrase["source"] in ("keyword", "title", "h1") else 2), ""
+
+    def plainly(phrases: list[dict]) -> list[dict]:
+        # Longer phrases stay first, as the scorer looks for those first.
+        runs = groupby(map(plain, phrases), key=lambda p: len(p["text"].split()))
+        return [p for _, run in runs for p in sorted(run, key=place)]
+
+    return [{**t, "phrases": plainly(t["phrases"])} for t in targets]
 
 
-def listed(brief: Brief, address: str) -> bool:
-    """Whether the brief's site has a page at this address."""
-    pages = SitePage.objects.in_workspace(brief.workspace).filter(site_id=brief.site_id)
-    return pages.filter(page__workspace=brief.workspace, page__address=address).exists()
+def skipping(brief: Brief, held: list[str], address: str, skipped: bool) -> list[str] | None:
+    """The skipped addresses with this page put in or taken out, or None for a page that can't be
+    suggested. A page is known by every address it has had, so one that moved can be brought back."""
+    keys = {_key(address)}
+    known = PageUrl.objects.in_workspace(brief.workspace)
+    page = known.filter(key__in=keys - {""}).values_list("page_id", flat=True).first()
+    if page is not None:
+        keys.update(known.filter(page_id=page).values_list("key", flat=True))
+    kept = [a for a in held if a != address and (_key(a) or a) not in keys]
+    if not skipped:
+        return kept
+    site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
+    if site is None or not _kept_by(joining.rules_of(brief.workspace_id, site), address):
+        return None
+    return [*kept, address] if _readable(brief.workspace, site).filter(address=address).exists() else None
+
+
+def _key(address: str) -> str:
+    try:
+        return addresses.page_key(addresses.page_address(address))[0]
+    except addresses.Refused:
+        return ""
+
+
+def _kept_by(rules: joining.Rules, address: str) -> bool:
+    """Whether the site's rules, as they are now, keep a page at this address."""
+    try:
+        key = addresses.page_key(addresses.page_address(address))
+    except addresses.Refused:
+        return False
+    return rules.keeps(address, key[1], key[2])
+
+
+def _readable(workspace: Workspace, site: Site) -> QuerySet[Page]:
+    """The site's pages that were read and have what the scorer needs."""
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id).values("page_id")
+    pages = Page.objects.in_workspace(workspace)
+    return pages.filter(indexing.ELIGIBLE, id__in=listed, profile_version__isnull=False)
 
 
 @cache
@@ -139,29 +185,21 @@ class _Pages:
         self.rules = joining.rules_of(workspace.id, site)
         listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id).values("page_id")
         self.listed = listed
-        self.rows = (
-            Page.objects.in_workspace(workspace)
-            .filter(indexing.ELIGIBLE, id__in=listed, profile_version__isnull=False)
-            .order_by("id")
-        )
+        self.rows = _readable(workspace, site).order_by("id")
         found = self.rows.values_list("id", "address")
-        self.ids: set[UUID] = {id_ for id_, address in found if self._wanted(address)}
+        self.ids: set[UUID] = {id_ for id_, address in found if _kept_by(self.rules, address)}
         self.count = len(self.ids)
         self.last, self.held = self._figures()
-
-    def _wanted(self, address: str) -> bool:
-        try:
-            key = addresses.page_key(addresses.page_address(address))
-        except addresses.Refused:
-            return False
-        return self.rules.keeps(address, key[1], key[2])
 
     def _figures(self) -> tuple[date | None, list]:
         """The newest day of Search Console figures, and what tells one import from the next."""
         used = properties.of_site(self.workspace, self.site.id)
         days = figures.listed_days(self.workspace, used, Source.WEB) if used else set()
         last = max(days, default=None)
-        return last, [sorted(str(p.id) for p in used), len(days), last]
+        # A day already held can be read again, with other searches in it.
+        read = SearchDay.objects.in_workspace(self.workspace).filter(property__in=used)
+        newest = read.aggregate(at=Max("imported"))["at"]
+        return last, [sorted(str(p.id) for p in used), len(days), last, newest]
 
     def _keywords(self) -> tuple[dict[UUID, str], dict[UUID, str]]:
         of_briefs = keywords.of_briefs(self.workspace, self.listed)
@@ -170,11 +208,11 @@ class _Pages:
 
     def said(self) -> list:
         """All of it, briefly. The database reads the profiles, as together they can be many megabytes."""
-        rows = self.rows.values("id", "address", "title", "profile").query.sql_with_params()
+        rows = self.rows.values("id", "address", "title", "h1", "profile").query.sql_with_params()
         urls = PageUrl._meta.db_table
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT md5(string_agg(concat_ws(' ', id, md5(address || ' ' || title),"
+                "SELECT md5(string_agg(concat_ws(' ', id, md5(concat_ws(' ', address, title, h1)),"
                 f" jsonb_hash_extended(profile, 0)), ' ' ORDER BY id)) FROM ({rows[0]}) AS p",
                 rows[1],
             )
@@ -188,7 +226,9 @@ class _Pages:
         chosen, briefs = self._keywords()
         said = [sorted((str(k), v) for k, v in of.items()) for of in (chosen, briefs)]
         rules = [self.rules.covers, self.rules.leaves, self.rules.include, self.rules.exclude]
-        return [self.site.id, self.site.title_suffix, rules, pages, known, said, self.held]
+        # The pages the list will hold, as they were found: one let in since is not among them.
+        ids = sorted(map(str, self.ids))
+        return [self.site.id, self.site.title_suffix, rules, ids, pages, known, said, self.held]
 
     def gathered(self) -> list[dict]:
         """The pages as the scorer reads them."""
