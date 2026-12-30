@@ -1,7 +1,7 @@
 import { BRIEF_ID } from './mock-api.ts'
 import type { MockApi } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { draft, GUARDS, HOME, inDraft, LADDERS, open, page_, panel, row, set } from './links-site.ts'
+import { draft, GUARDS, HOME, inDraft, LADDERS, open, page_, panel, paragraph, row, set } from './links-site.ts'
 import type { Site } from '../src/lib/types.ts'
 
 // Issue #73: which site a brief is for, and which of its pages, chosen from the Links view.
@@ -171,6 +171,42 @@ for (const press of ['This draft is for this page', 'Clear', 'Try again'] as con
       await page.keyboard.press('Enter')
       await page.waitForTimeout(100)
       // Where the last press took the button away, nothing has focus.
+      if ((await more.count()) < before) expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    }
+  })
+}
+
+for (const press of ['Undo by keyboard', 'Remove', 'Clear in Safari'] as const) {
+  test(`a button that stays after ${press} does not bring the writer back later`, async ({ page, api }) => {
+    sites(api)
+    set(api, Array.from({ length: 20 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
+    if (press === 'Remove') api.blocks.splice(1, 0, paragraph('First', `${HOME}/guards`), paragraph('Second', `${HOME}/guards`))
+    await open(page, 1440)
+    const suggested = panel(page).getByRole('button', { name: /^Suggested/ })
+    if (press === 'Undo by keyboard') {
+      await suggested.focus()
+      await page.keyboard.press('ControlOrMeta+z')
+    } else if (press === 'Remove') {
+      await panel(page).getByRole('button', { name: /^In draft/ }).click()
+      await panel(page).getByRole('button', { name: /^Remove link/ }).first().click()
+      await expect(inDraft(page, '/guards')).toHaveCount(1)
+      await suggested.click()
+    } else {
+      await row(page, GUARDS).getByRole('button', { name: GUARDS, exact: true }).click()
+      await row(page, GUARDS).getByRole('button', { name: /^This draft is for this page/ }).click()
+      const clear = panel(page).getByRole('button', { name: /^Clear/ })
+      await expect(clear).toBeVisible()
+      // Safari does not focus a button that is clicked: what can have focus around it gets it.
+      await clear.evaluate((b) => { document.querySelector<HTMLElement>('main')!.focus(); (b as HTMLElement).click() })
+      await expect(clear).toHaveCount(0)
+    }
+    const more = panel(page).getByRole('button', { name: /^Show more/ })
+    await expect(more.last()).toBeVisible()
+    while (await more.count()) {
+      const before = await more.count()
+      await more.last().focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(100)
       if ((await more.count()) < before) expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
     }
   })
