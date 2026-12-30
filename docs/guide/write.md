@@ -99,6 +99,24 @@ Select the text and choose **Link**, then enter the address and choose **Add
 link**. With nothing selected, the address itself becomes the link. Put the
 cursor in a link to change or remove it.
 
+### Link to your other pages
+
+If the brief has a site and its pages have been [read](read-your-site.md), choose **Links** in the brief panel. It lists the pages this draft could
+link to, in three groups:
+
+- **Good matches**: the draft already uses the page's own words.
+- **Check the fit**: the draft only uses a term that is also in the page's title, main heading or target keyword. Read the sentence first.
+- **No words yet**: the page is related, but nothing in the draft names it. There is wording to try.
+
+Each page shows the sentence with the words the link would go on. Use the arrows to see other places. Choose the sentence to find it in the draft, or the
+page's title to see its address and why it is listed.
+
+**Add link** puts the link in. **Undo**, or undo in the editor, takes it out. **Skip** sets a page aside for this draft, and you can bring it back
+from **Skipped**. **In draft** lists every link the draft has to the site.
+
+Pages are matched on words and not on meaning, and no AI is used. A link never changes a score. Up to 500 pages are checked, the most related first.
+Search Console searches help find the words, but only owners and admins see how often each was shown.
+
 ## Line breaks
 
 Shift+Enter starts a new line inside the same paragraph. A term is not

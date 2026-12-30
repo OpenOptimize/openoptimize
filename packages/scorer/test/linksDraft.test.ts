@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addLink, linksIn, linkTargets, score, type Brief, type SitePage } from '../src/index.ts'
+import { addLink, linksIn, linkTargets, siteLinksIn, score, type Brief, type SitePage } from '../src/index.ts'
 import { blocksFromDoc, type PMNode } from '../src/tiptap.ts'
 
 const SITE = 'https://bakery.example'
@@ -73,5 +73,27 @@ describe('the links in a draft, for the API', () => {
     expect(addLink(targets, draft, `${SITE}/oven`)).toEqual({ refused: 'no_words' })
     expect(addLink(targets, draft, `${SITE}/rye`, '0:0-2')).toEqual({ refused: 'place' })
     expect(addLink(targets, draft, `${SITE}/rye`, null, { dismissed: [`${SITE}/rye`] })).toEqual({ refused: 'skipped' })
+  })
+})
+
+describe('the links a draft has to its site', () => {
+  const to = (href: string) => ({ type: 'link', attrs: { href } })
+  it('lists every one, with its page where it is known, and none to other sites', () => {
+    const linked = doc(
+      [text('See '), text('our ', to('http://www.bakery.example/rye/?utm_source=x')), text('rye', to('http://www.bakery.example/rye/?utm_source=x'), { type: 'bold' })],
+      [text('Shop', to('/shop')), text(' or '), text('mill', to(`${SITE}/mill#top`))],
+      [text('news', to('https://paper.example/rye')), text(' mail', to('mailto:a@bakery.example'))],
+    )
+    expect(siteLinksIn(targets, linked).map((l) => [l.block, l.from, l.to, l.text, l.pieces?.length, l.target?.address ?? l.address])).toEqual([
+      [0, 4, 11, 'our rye', 2, `${SITE}/rye`],
+      [1, 0, 4, 'Shop', 1, '/shop'],
+      [1, 8, 12, 'mill', 1, `${SITE}/mill`],
+    ])
+  })
+
+  it('knows the site by another of its addresses when no page is listed', () => {
+    const linked = doc(text('Shop', to(`${SITE}/shop`)))
+    expect(siteLinksIn([], linked)).toEqual([])
+    expect(siteLinksIn([], linked, ['bakery.example']).map((l) => l.address)).toEqual([`${SITE}/shop`])
   })
 })

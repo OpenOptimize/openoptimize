@@ -16,10 +16,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 **Terms and content scores do not change.** Scorer 0.11.0.
 
-- **Groundwork for internal links in the editor.** The scorer now finds every place a link to another of your pages could go. When a draft has none of
-  a page's own words, it offers a term the brief and the page's title share. It can also read a page's target keyword. See decision 0121.
-  The server keeps the pages each draft could link to, and which of them a writer skipped. Guests and share links can read the site's name and those
-  pages' titles for the briefs they have. Search Console figures stay with owners and admins. See decision 0122. Nothing shows in the editor yet.
+- **Link a draft to your other pages.** Choose **Links** in the brief panel to see which pages of the brief's site the draft could link to, with the words
+  and the sentence for each. Add a link with one press, undo it, or skip the page. No AI is used, and a link never changes a score. See
+  [the guide](docs/guide/write.md#link-to-your-other-pages) and decisions 0121 to 0123.
+  Guests and share links can read the site's name and those pages' titles for the briefs they have. Search Console figures stay with owners and admins.
 - **Internal links through the API and MCP.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
   it. An AI agent can do the same with `get_links`, `add_link` and `skip_link`. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).
 
