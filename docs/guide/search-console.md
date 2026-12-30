@@ -33,6 +33,8 @@ Under it is every property the account can read, with the sites that use each
 one. **Create site** beside a property nobody uses opens the form for a new site,
 filled in from the property.
 
+![Integrations in Settings: Google Search Console connected, a list of its properties with the site that uses each or a Create site button, and a connected WordPress site below.](./images/integrations.webp)
+
 ## Import figures for a site
 
 A site [added from a property](sites.md#add-a-site) is importing already. For any other:
@@ -167,15 +169,19 @@ property. A small site needs far less.
   last 90 days of data.
 - **Addresses that match no page** are listed with their figures and the reason,
   such as no clicks, or left out by your path rules.
-- The searches a page is found for, and how often it's seen, are kept with the
-  page, ready for internal link suggestions. They don't change a content score.
+- The searches a page is found for suggest its
+  [target keyword](site-pages.md#set-the-target-keyword). None of these figures change a
+  content score.
 
 Pages are matched once the web search figures are in and any other imports and page reading
 have had their turn.
 
 ## Look through the figures
 
-**Search Console**, under the site's name in the menu, is laid out like Google's own report. It's for owners and admins.
+**Search Console**, under the site's name in the menu, is laid out like Google's own report.
+It's for owners and admins.
+
+![The Search Console screen for a site: total clicks, impressions, CTR and position above a chart with the dates before dashed, and a table of queries with their clicks, impressions, CTR and position.](./images/site-search-console.webp)
 
 - **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
   on or off. The dates you compare with are dashed in the same colour. Point at the chart, or select it and use the arrow keys, to read a day.
@@ -307,3 +313,5 @@ What you choose under **Audience** decides how long a connection lasts.
   7 days if you publish later, so reconnect once after publishing.
 - Google may also offer a **personal** app, which only the account that made it
   can connect. It lasts, but the choice can't be changed later.
+
+Next: [See how a site is doing](overview.md).

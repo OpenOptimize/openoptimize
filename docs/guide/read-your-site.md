@@ -3,17 +3,18 @@ title: Let OpenOptimize read your site
 description: What OpenOptimize reads from your site, how it names itself, how to allow it through a firewall or bot protection, and how to block it.
 ---
 
-OpenOptimize reads the pages of the sites your workspace sets up, so it can
-suggest links between them and check them later. This page is for whoever looks
+OpenOptimize reads the pages of the sites your workspace sets up, so it knows
+what each page is about and can score it. This page is for whoever looks
 after the site's server, firewall or bot protection.
 
 ## What is read, and how often
 
-- **Sitemaps and `robots.txt`**, when someone presses **Find pages** on a site.
+- **Sitemaps and `robots.txt`**, when someone adds a site or presses **Find pages**.
   Each sitemap is read at most once a day.
 - **Each page the site lists**, when someone presses **Read pages**. A page is
   read once per press, no faster than the site's rate (2 pages a second unless
   the owner changed it) and no faster than a `Crawl-delay` in `robots.txt`.
+- **One page at a time**, when someone scores it or optimises it.
 - **Only what changed.** A page read before is asked for again with the
   `ETag` and `Last-Modified` it sent, so an unchanged page answers
   `304 Not Modified` and nothing more is sent.
