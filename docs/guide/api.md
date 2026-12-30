@@ -64,6 +64,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Read a draft's AI search score | `GET /api/v1/briefs/{id}/ai-score` |
 | Set your own length and structure targets | `PATCH /api/v1/briefs/{id}/targets` with any of `words`, `subheadings`, `paragraphs`, `images` |
+| List the pages a draft could link to | `GET /api/v1/briefs/{id}/links` |
+| Link to one of them | `POST /api/v1/briefs/{id}/links` with `{"address": "https://example.com/page", "revision": 3}`, and optionally `"place"` |
+| Skip one, or bring it back | `PUT /api/v1/briefs/{id}/links/skipped` with `{"address": "https://example.com/page", "skipped": true}` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 | List the connected WordPress sites | `GET /api/v1/connections` |
 | Choose a site for a brief and how it is filed | `PUT /api/v1/briefs/{id}/publications/{connection}` with any of `status`, `date`, `post_type`, `categories`, `tags` |
@@ -206,6 +209,30 @@ for a search is not counted. They are named as in `sources`:
 `chat_gpt`, `gemini` and `ai_mode`, and in briefs built before
 Perplexity and Claude were dropped, `perplexity` and `claude` too. The list is
 usually empty.
+
+### Link a draft to your other pages
+
+`GET /api/v1/briefs/{id}/links` gives every page of the brief's site that shares its terms, the most related first, up to 500. The
+site's pages must have been [read](read-your-site.md). Each page has a `state`:
+
+| State | Meaning |
+|---|---|
+| `good` | The draft has the page's own words |
+| `check` | The draft only has a term the brief shares with the page's title, main heading or target keyword. Read the sentence before you link it |
+| `no_words` | Nothing in the draft fits yet. `phrase` is wording to try |
+| `linked` | The draft links to it already |
+| `skipped` | Someone set it aside |
+
+`terms` says why a page is listed. `place` is the best place for the link and `places` is every one. Look each up in the answer's own
+`places` for its `words` and `sentence`.
+
+To add a link, send the page's `address` and the draft's `revision`, and a `place` if you don't want the best one. A `check` page needs a
+`place`, so nothing is linked in a sentence you haven't read. The words stay as they are
+and the score doesn't change. After each link, read the list again: the best place for the next page may have changed. To take a link out, save the draft
+without it.
+
+No AI chooses these, so the same draft gives the same list. If you use an AI agent, it can weigh them up by meaning. Only a token made by an owner or admin is told
+how often a Search Console search was shown. For anyone else a search has `other` as its `source`.
 
 ### Send a draft to WordPress
 

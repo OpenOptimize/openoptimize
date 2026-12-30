@@ -29,16 +29,19 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
-from briefs import aicheck, groups, jobs, uploads
+from briefs import aicheck, groups, jobs, links, uploads
 from briefs import properties as page_properties
 from briefs.api import (
     DEVICES,
     DONE,
     DONE_FILTER,
     LANGUAGES,
+    MAX_ADDRESS,
     STATES,
     DraftIn,
     DraftOut,
+    LinkSkipIn,
+    LinksSkipped,
     MoreKeywordsIn,
     SavedOut,
     TargetsIn,
@@ -50,6 +53,7 @@ from briefs.api import (
     _room_to_build,
     _save_draft,
     _set_done,
+    _skip_link,
     _workspace_brief,
     change_targets,
     in_groups,
@@ -811,6 +815,183 @@ def ai_score(request: HttpRequest, brief_id: UUID):
         ],
         "ranking_pages": average,
     }
+
+
+# --- internal links ----------------------------------------------------------
+
+
+class LinkPlaceOut(Schema):
+    words: str = Field(description="The words in the draft that would carry the link.")
+    sentence: str = Field(description="The sentence they are in. A very long one is cut, with `…`.")
+    block: str = Field(description="What they are in: `p`, `h2`, `li`, `quote`, or `other`, as in a table.")
+
+
+class LinkPageOut(Schema):
+    address: str
+    title: str
+    state: Literal["good", "check", "no_words", "linked", "skipped"] = Field(
+        description="`good`: the draft has the page's own words. `check`: it only has a term the brief "
+        "and the page's title, main heading or target keyword share, so read the sentence first. "
+        "`no_words`: nothing in the draft fits "
+        "yet. `linked`: the draft links to it. `skipped`: someone set it aside."
+    )
+    terms: list[str] = Field(description="The brief's terms the page is about: why it is listed.")
+    competes: bool = Field(description="The page's target keyword is the brief's, so the two may compete.")
+    place: str | None = Field(description="The best place, or where the link is. A key of `places`.")
+    places: list[str] = Field(description="Every place it could go, in reading order. Keys of `places`.")
+    phrase: str | None = Field(
+        description="What was looked for in the draft. For `no_words`, words to try writing."
+    )
+    source: str | None = Field(
+        description="Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, "
+        "`h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` "
+        "(a search, when the person who made the token may not see Search Console figures). "
+        "Null for a term of the brief."
+    )
+    impressions: int | None = Field(
+        description="How often the page was shown for the phrase, if it is a search and the person who "
+        "made the token may see Search Console figures."
+    )
+
+
+class DraftLinksOut(Schema):
+    brief_id: UUID
+    revision: int = Field(description="The draft's revision. Send it when you add a link.")
+    state: Literal["no_site", "no_brief", "unread", "ready"] = Field(
+        description="`no_site`: the brief has no site. `no_brief`: it is not built yet. `unread`: no page "
+        "of its site has been read."
+    )
+    site: str | None = Field(description="The name of the brief's site.")
+    read: int = Field(description="How many of the site's pages have been read.")
+    related: int = Field(description="How many of those share a term with the brief. The best 500 are given.")
+    pages: list[LinkPageOut] = Field(description="Most related first.")
+    places: dict[str, LinkPlaceOut] = Field(description="Each place once, as many pages can share one.")
+
+
+class LinkAddIn(Schema):
+    address: str = Field(max_length=MAX_ADDRESS, description="As `pages` gives it.")
+    revision: int = Field(description="The draft's revision when you read the places.")
+    place: str | None = Field(
+        default=None,
+        max_length=60,
+        description="One of the page's `places`. Left out, the best. A `check` page needs one.",
+    )
+
+
+class LinkAddedOut(Schema):
+    revision: int
+    score: int | None = Field(description="A link never changes it.")
+    words: int
+    address: str
+    place: LinkPlaceOut
+
+
+def _links(request: HttpRequest, brief: Brief) -> tuple[links.Links, list[dict]]:
+    """The brief's links, and its targets as the maker of the token may see them."""
+    token = _token(request)
+    try:
+        found = links.of(brief)
+    except scorer.ScorerError as e:
+        raise HttpError(503, "The scorer could not run. Try again.") from e
+    return found, links.shown(found.targets, access.can(token.created_by_id, Action.MANAGE, token.workspace))
+
+
+@v1.get("/briefs/{brief_id}/links", response=DraftLinksOut, summary="List the pages a draft could link to")
+def get_links(request: HttpRequest, brief_id: UUID):
+    """The pages of the brief's site that share its terms, with every place in the saved draft each could
+    be linked from. No AI is used, so the same draft gives the same list. Nothing is changed."""
+    brief = _brief(request, brief_id)
+    draft = brief.draft
+    found, targets = _links(request, brief)
+    try:
+        listed = scorer.links_in(targets, draft.doc, draft.links_skipped) if targets else {}
+    except scorer.ScorerError as e:
+        raise HttpError(503, "The scorer could not run. Try again.") from e
+    seen = {(t["address"], p["text"]): p.get("impressions") for t in targets for p in t["phrases"]}
+    return {
+        "brief_id": brief.id,
+        "revision": draft.revision,
+        "state": found.state,
+        "site": None if found.site is None else found.site.name,
+        "read": found.read,
+        "related": found.related,
+        "pages": [
+            {**page, "impressions": seen.get((page["address"], page["phrase"]))}
+            for page in listed.get("pages", [])
+        ],
+        "places": listed.get("places", {}),
+    }
+
+
+# Why a link can't be added, by what the scorer says.
+_REFUSED = {
+    "unknown": (404, "That page is not one this draft could link to"),
+    "linked": (409, "The draft already links to that page"),
+    "skipped": (409, "That page was skipped. Bring it back first."),
+    "no_words": (409, "The draft has no words to link to that page. Add some, then read the links again."),
+    "choose": (409, "That page is only a loose fit. Read its sentences, then send the place to use."),
+    "place": (409, "That page can't be linked from there. Read the links again."),
+}
+
+
+@v1.post("/briefs/{brief_id}/links", response=LinkAddedOut, summary="Link to a page from a draft")
+def add_link(request: HttpRequest, brief_id: UUID, payload: LinkAddIn):
+    """Puts a link on words already in the draft and saves it. The words stay as they are. A draft changed
+    since the `revision` you send is refused with 409. To take a link out, save the draft without it."""
+    token = _token(request)
+    brief = _brief(request, brief_id, Action.WRITE)
+    draft = brief.draft
+    if payload.revision != draft.revision:
+        raise HttpError(409, "This draft was changed somewhere else. Read the links again.")
+    _, targets = _links(request, brief)
+    try:
+        made = scorer.add_link(targets, draft.doc, draft.links_skipped, payload.address, payload.place)
+    except scorer.ScorerError as e:
+        raise HttpError(503, "The scorer could not run. Try again.") from e
+    if "refused" in made:
+        raise HttpError(*_REFUSED[made["refused"]])
+
+    def allowed() -> bool:
+        # The brief is held by now, as it is for a skip, which doesn't change the revision.
+        now = Draft.objects.in_workspace(brief.workspace).filter(brief=brief)
+        if now.values_list("links_skipped", flat=True).first() != draft.links_skipped:
+            raise HttpError(409, "The skipped pages were changed somewhere else. Read the links again.")
+        # As when a draft is saved: a token revoked while this waited changes nothing.
+        return ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+
+    saved = _save_draft(
+        brief,
+        DraftIn(doc=made["doc"], revision=payload.revision),
+        host=request.get_host(),
+        by=(token.created_by_id, Action.WRITE),
+        allowed=allowed,
+    )
+    place = {key: made[key] for key in ("words", "sentence", "block")}
+    return {
+        **{k: saved[k] for k in ("revision", "score", "words")},
+        "address": payload.address,
+        "place": place,
+    }
+
+
+@v1.put(
+    "/briefs/{brief_id}/links/skipped",
+    response=LinksSkipped,
+    summary="Skip a page a draft could link to, or bring it back",
+)
+def skip_link(request: HttpRequest, brief_id: UUID, payload: LinkSkipIn):
+    """A skipped page is not suggested for this draft, in the app or here. Only that page is changed."""
+    token = _token(request)
+    brief = _brief(request, brief_id, Action.WRITE)
+    return _skip_link(
+        brief,
+        payload.address,
+        payload.skipped,
+        by=(token.created_by_id, Action.WRITE),
+        allowed=lambda: (
+            ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+        ),
+    )
 
 
 # --- WordPress --------------------------------------------------------------
