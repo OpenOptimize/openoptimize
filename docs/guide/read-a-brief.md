@@ -4,12 +4,14 @@ description: The score, the target keywords, the terms and their ranges, structu
 ---
 
 Open a brief and the editor shows your draft on the left and the brief on the
-right. Hide the brief panel with the button at its top, and bring it back the
+right. If the panel shows [Publishing](write.md#publishing) instead, choose
+**Brief** at its top. Hide the brief panel with the button at its top, and bring it back the
 same way.
 
 In a narrow window the brief starts hidden and opens over the draft. Press
 Escape or click the draft to close it. With a term or score explanation open,
-the first Escape goes back to the list and the next closes the brief. The menu on the left shrinks to icons.
+the first Escape goes back to the list and the next closes the brief. The menu on
+the left shrinks to icons.
 
 ## The scores
 
@@ -30,7 +32,11 @@ To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80. The menu also says when the brief was built,
 which is the day its search results are from.
 
-![The brief panel with the content score of 58 and the AI search score of 57 side by side, Instructions, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
+![The brief panel with a content score of 58 and an AI search score of 60, buttons for Instructions, Outline, Pages, Compare and Readability, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do switch.](./images/brief-score-panel.webp)
+
+Under the scores are buttons for the rest: [Instructions](share.md#instructions-for-the-writer),
+[Outline](#outline), [Pages](#pages), [Compare](#compare) and
+[Readability](score.md#readability).
 
 ## Target keywords
 
@@ -75,11 +81,11 @@ A term is covered once your draft uses it as often as the bottom of its range.
 Going over the top of the range costs a little, so use the range as a guide
 rather than a goal.
 
-![Clicking the term "downpipes" opens its view: where it is used in the draft, Used, Target, Pages and Weight, Google's salience and type for it, and its uses on each ranking page. Both uses are highlighted in the draft.](./images/brief-term-evidence.webp)
+![The term "downpipes" open in the brief panel: its Used, Target, Pages and Weight figures, Google's salience and type for it, and its uses on each ranking page. Its uses are highlighted in the draft.](./images/brief-term-evidence.webp)
 
 ### All terms in one table
 
-The table button beside the heading opens every term in one table, target
+The table button beside the **Terms** heading opens every term in one table, target
 keywords included. It is for checking a brief rather than writing from it. Each
 row has the term's group, its weight, how many pages use it, how many have it in
 a heading, its usual uses, its target, your uses and where that stands.
@@ -97,6 +103,8 @@ length, so the two can differ. The main keyword's target always starts at 1.
 - Choose a term to open its figures. **Back** returns to the table.
 
 People with a share link have the table too.
+
+![The All terms table over the editor: a search box, a Copy button, In the brief and Left out tabs, and a row for each term with its group, weight, pages, headings, usual uses, target, your uses and status.](./images/brief-all-terms.webp)
 
 ### Words the brief left out
 
@@ -124,7 +132,7 @@ terms Google's Natural Language service also recognises on the ranking pages.
 **Other** holds the rest. **All** shows both. A term in **NLP** shows Google's
 salience for it: how central Google reads the word as being to a page.
 
-**View all entities**, on the **NLP** tab, lists every word Google recognised
+The link at the top of the **NLP** tab, such as **View all 24 entities**, lists every word Google recognised
 on two or more pages, and any of your terms it recognised on one. A word that
 is not a term has the reason beside it. Open one to add it as a term.
 
@@ -167,6 +175,8 @@ paragraphs, images and reading grade, each with your figure, the usual range and
 whether yours is below, in or above it. **Scored** marks the figures the content
 score checks. **Guide** marks the ones that never change it. A reading grade
 under the range says "Easier", which is no fault.
+
+![Compare in the brief panel: words, headings, paragraphs, images and reading grade, each with your figure, the usual range and a Set your own link, then the same figures for each ranking page.](./images/brief-compare.webp)
 
 Under that is every page the brief read, with the same figures and its own
 score. Choose a column heading or **Search position** to sort by it, and again to
@@ -239,9 +249,8 @@ list names it, and the facts come from the others.
 
 ## Pages
 
-**Pages** shows how many of the results the brief read. Choose **Change** to
-see every result with a tick on those it read, with each page's word count and
-score. **Cited by** names the AI products whose answers link to that page.
+**Pages** lists every result, ticked if the brief read it, with each page's word
+count and score. **Cited by** names the AI products whose answers link to that page.
 
 Tick or untick pages and choose **Rebuild brief**. The terms and ranges are worked
 out again from exactly those pages. This makes no new search, takes a minute or
@@ -250,14 +259,14 @@ three must stay ticked. If a rebuild fails, the brief stays as it was.
 
 **Add your own pages** takes the address of a page the search did not list, one a
 line. See [Add your own pages](create-a-brief.md#add-your-own-pages). Added pages
-stay in the list, ticked or not, and the count beside **Pages** says how many of
-the pages read were added.
+stay in the list, ticked or not. Rest the pointer on the **Pages** button to see how
+many pages were read and how many of those you added.
 
-![The Pages panel listing five ranking pages with checkboxes, word counts, scores, Top 10, Top 20 and All selection buttons, and a Rebuild brief button.](./images/brief-pages.webp)
+![The Pages panel listing five ranking pages with ticks, word counts, scores and the AI products that cite them, Top 10, Top 20 and All buttons, a box for adding your own pages, and a Rebuild brief button.](./images/brief-pages.webp)
 
 ## Rebuild a brief
 
-Choose **Rebuild brief** in the brief's **More** menu (the three dots) to build
+Choose **Rebuild brief** in the **⋯** menu above the brief to build
 it again from the same pages. Do this after an upgrade to get the current terms
 and AI facts in an older brief. **Pages** says when an older version built it.
 
@@ -285,7 +294,7 @@ A brief built before headings were kept asks you to rebuild it from **Pages**.
 
 ## Copy or download the brief
 
-In the **More** menu (the three dots), **Copy brief** puts the brief on your
+In the **⋯** menu above the brief, **Copy brief** puts the brief on your
 clipboard as Markdown, and **Download brief (.md)** saves it as a file. Use it
 to put the brief in a ticket, an email or another tool. Anyone who can see the
 brief can do this, with a share link too.

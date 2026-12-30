@@ -3,15 +3,15 @@ title: Find and manage briefs
 description: Search, filter and sort the briefs list, group briefs in folders and tags, and rename, duplicate or delete a brief.
 ---
 
-**Briefs** in the sidebar lists every brief in your workspace, 50 to a page.
+**Briefs** in the menu lists every brief in your workspace, 50 to a page.
 The cards at the top count your briefs, how many are at their target, how many
 are with a writer and the average score.
 
-![The Briefs list showing summary cards, status filters, sort controls, search bar and a brief row with its status, word count and score.](./images/briefs-list.webp)
+![The Briefs list with cards for briefs, at target, with a writer and average score, status filters, folder, tag and sort menus, and one brief with its status, word count and score.](./images/briefs-list.webp)
 
 ## Find a brief
 
-- **Search.** Type in the search box at the top of the app. It matches a
+- **Search.** Type in the search box at the top of the app (⌘K or Ctrl+K). It matches a
   brief's keyword and its name.
 - **Filter.** Choose **All**, **Building**, **Choose pages**, **Ready**,
   **Failed** or **Done**. A done brief is still under **All** and **Ready**.
