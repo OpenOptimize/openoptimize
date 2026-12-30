@@ -3,7 +3,8 @@
 import { piecesOf, type Piece } from '../locate.ts'
 import { sentencesOf } from '../reading.ts'
 import { sourcedBlocksFromDoc, type PMNode } from '../tiptap.ts'
-import { suggestLinksFromDoc, type LinkPlace, type LinkSuggestion, type Place, type SuggestOptions } from './suggest.ts'
+import { marksIn, suggestLinksFromDoc, type LinkPlace, type LinkSuggestion, type Place, type SuggestOptions } from './suggest.ts'
+import { addressKey, keysOf, pathOf } from './address.ts'
 import type { LinkSource, LinkTarget } from './targets.ts'
 
 /** Words in the draft, the sentence around them, and what they are in: "p", "h2", "li" and so on. */
@@ -42,6 +43,32 @@ export function sentenceAt(text: string, at: { from: number; to: number }): stri
     if (at.from < from) return at.to <= from && at.from >= start ? sentence.trim() : text.trim()
   }
   return text.trim()
+}
+
+/** A link the draft has to the site. `target` is the listed page it leads to, if it is one. */
+export type SiteLink = LinkPlace & { address: string; target: LinkTarget | null }
+
+/** The draft's links to the site the targets are on, in reading order. `at` is any other address of the site, for a site with none listed. */
+export function siteLinksIn(targets: LinkTarget[], doc: PMNode, at: string[] = []): SiteLink[] {
+  const pages = new Map<string, LinkTarget>()
+  const hosts = new Set<string>()
+  const hostOf = (key: string) => key.slice(0, key.indexOf('/'))
+  for (const key of keysOf(at)) hosts.add(hostOf(key))
+  // The most related first, as when a page is looked for in the draft.
+  for (const t of targets) {
+    for (const key of keysOf([t.address, ...t.aliases])) {
+      hosts.add(hostOf(key))
+      for (const k of [key, pathOf(key)]) if (!pages.has(k)) pages.set(k, t)
+    }
+  }
+  const blocks = sourcedBlocksFromDoc(doc)
+  return marksIn(doc, blocks).links.flatMap((link) => {
+    const key = addressKey(link.address)
+    // A link with no host is to this site.
+    if (key === null || !(key.startsWith('/') || hosts.has(hostOf(key)))) return []
+    const block = blocks[link.block]!
+    return [{ ...link, text: block.text.slice(link.from, link.to), pieces: piecesOf(block, link), target: pages.get(key) ?? null }]
+  })
 }
 
 const STATES = { suggested: 'good', close: 'check', no_anchor: 'no_words', linked: 'linked', dismissed: 'skipped' } as const

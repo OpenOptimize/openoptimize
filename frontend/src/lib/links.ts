@@ -1,0 +1,272 @@
+// The Links view's state: which of the site's pages the draft could link to. The scorer finds the
+// places; this file only turns them into positions in the editor, and puts links in and takes them out.
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Extension, type Editor, type JSONContent } from '@tiptap/react'
+import { closeHistory } from '@tiptap/pm/history'
+import type { Node } from '@tiptap/pm/model'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { sentenceAt, siteLinksIn, sourcedBlocksFromDoc, suggestLinksFromDoc, type LinkPlace, type LinkSource, type LinkTarget, type PMNode } from '@openoptimize/scorer'
+import { startOf } from './terms'
+import { useSaid } from './said'
+import { useLoad } from './useLoad'
+
+/** What the server gives: the pages worth checking, and what this draft has set aside. */
+export type LinksData = {
+  state: 'no_site' | 'no_brief' | 'unread' | 'ready'
+  site: { id: string | null; name: string } | null
+  read: number
+  related: number
+  targets: LinkTarget[]
+  own: string[]
+  skipped: string[]
+}
+/** Where the pages come from, and how one is skipped where this person may. */
+export type LinksSource = {
+  load: () => Promise<LinksData>
+  skip?: (address: string, skipped: boolean) => Promise<{ skipped: string[] }>
+  /** The screen that reads the site's pages, for someone who may. */
+  pagesAt?: (site: string) => string
+}
+
+/** Words in the draft and the sentence around them. `from` and `to` are places in the editor. */
+export type LinkSpot = { from: number; to: number; text: string; before: string; after: string }
+export type LinkKind = 'good' | 'check' | 'none'
+export type LinkRow = {
+  address: string
+  title: string
+  kind: LinkKind
+  state: 'open' | 'linked' | 'skipped'
+  /** Every place it could be linked from, the best one at `best`. Where the link is, once it is linked. */
+  places: LinkPlace[]
+  best: number
+  /** What was looked for, or words to try. `source` is null for a term of the brief. */
+  phrase: string | null
+  source: LinkSource | null
+  impressions: number | null
+  shared: string[]
+  competes: boolean
+}
+export type LinkInDraft = { address: string; title: string | null; place: LinkPlace }
+
+export type LinksTab = 'suggested' | 'draft' | 'skipped'
+/** Where the person was in the view, kept while a phone's panel is away: the list, how many rows of each group, and the row left from. */
+export type LinksPlace = { tab: LinksTab; shown: Record<LinkKind, number>; from: string | null }
+
+export type LinksControl = {
+  data: LinksData | null
+  /** Set when the pages could not be loaded, or a skip was not saved. */
+  failed: string
+  error: string
+  rows: LinkRow[]
+  inDraft: LinkInDraft[]
+  /** The kind each page linked here was listed under, so its row stays where it was. */
+  added: Record<string, LinkKind>
+  canEdit: boolean
+  pagesAt?: string
+  view: RefObject<LinksPlace>
+  spot: (place: LinkPlace) => LinkSpot | null
+  show: (place: LinkPlace | null, scroll?: boolean) => void
+  add: (row: LinkRow, place: LinkPlace) => boolean
+  undo: (row: LinkRow) => void
+  remove: (link: LinkInDraft) => void
+  skip: (address: string, skipped: boolean) => void
+  /** Look at the site again: its pages may have been read since. */
+  reload: () => void
+  history: (back: boolean) => void
+}
+
+// --- the words being looked at ------------------------------------------------------------------
+
+type Range = { from: number; to: number }
+const spotKey = new PluginKey<DecorationSet>('linkSpot')
+
+/** Marks the words a link could go on while its row is being looked at. Part of the view, never of the draft. */
+export const LinkSpotMark = Extension.create({
+  name: 'linkSpot',
+  addProseMirrorPlugins: () => [new Plugin<DecorationSet>({
+    key: spotKey,
+    state: {
+      init: () => DecorationSet.empty,
+      apply: (tr, was) => {
+        const next = tr.getMeta(spotKey) as Range | null | undefined
+        if (next === undefined) {
+          // The writer has gone back to writing.
+          if (tr.selectionSet && !tr.docChanged) return DecorationSet.empty
+          return was.map(tr.mapping, tr.doc)
+        }
+        return next ? DecorationSet.create(tr.doc, [Decoration.inline(next.from, next.to, { class: 'found-current' })]) : DecorationSet.empty
+      },
+    },
+    props: { decorations: (state) => spotKey.getState(state) },
+  })],
+})
+
+function mark(editor: Editor, range: Range | null) {
+  if (!range && spotKey.getState(editor.state) === DecorationSet.empty) return
+  editor.view.dispatch(editor.state.tr.setMeta(spotKey, range).setMeta('addToHistory', false).setMeta('skipTrailingNode', true))
+}
+
+// --- finding ------------------------------------------------------------------------------------
+
+type Found = { doc: Node; texts: string[]; rows: LinkRow[]; inDraft: LinkInDraft[] }
+
+export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: string): Found {
+  const json = doc.toJSON() as PMNode
+  const { suggestions, closest } = suggestLinksFromDoc(data.targets, json, { dismissed: skipped, own: data.own })
+  const targets = new Map(data.targets.map((t) => [t.address, t]))
+  const rows = suggestions.map((s): LinkRow => {
+    const about = { address: s.address, title: s.title, shared: s.shared.map((t) => t.term), competes: s.competes ?? false, best: 0, phrase: null, source: null, impressions: null }
+    if (s.state === 'linked') return { ...about, kind: 'none', state: 'linked', places: [s.anchor] }
+    if (s.state === 'dismissed') return { ...about, kind: 'none', state: 'skipped', places: [] }
+    if (s.state === 'no_anchor') return { ...about, kind: 'none', state: 'open', places: [], phrase: s.phrase, source: s.source }
+    const places = s.state === 'suggested' ? s.places : closest[s.termId]!
+    const best = Math.max(places.findIndex((p) => p.block === s.anchor.block && p.from === s.anchor.from), 0)
+    if (s.state === 'close') return { ...about, kind: 'check', state: 'open', places, best, phrase: s.term }
+    const phrase = targets.get(s.address)?.phrases.find((p) => p.text === s.phrase)
+    return { ...about, kind: 'good', state: 'open', places, best, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
+  })
+  const inDraft = siteLinksIn(data.targets, json, [...data.own, ...(host ? [host] : [])]).map((l) => ({ address: l.address, title: l.target?.title ?? null, place: l }))
+  return { doc, texts: sourcedBlocksFromDoc(json).map((b) => b.text), rows, inDraft }
+}
+
+/** A place's words in the editor, from the text nodes the scorer says they sit in. */
+function rangeOf(doc: Node, place: LinkPlace): Range | null {
+  const first = place.pieces?.[0]
+  const last = place.pieces?.at(-1)
+  if (!first || !last) return null
+  const a = startOf(doc, first.path)
+  const b = startOf(doc, last.path)
+  return a === null || b === null ? null : { from: a + first.from, to: b + last.to }
+}
+
+/** The same words in a draft that has changed since: those nearest to where they were. */
+function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
+  const far = (p: LinkPlace) => Math.abs(p.block - was.block) * 1e6 + Math.abs(p.from - was.from)
+  return places.filter((p) => p.text === was.text).sort((a, b) => far(a) - far(b))[0]
+}
+
+const withSkipped = (now: string[], [address]: string[], skipped: boolean) => [...now.filter((a) => a !== address), ...(skipped ? [address!] : [])]
+
+// Typing never waits for this: the draft is looked at again once it pauses.
+const LOOK_AGAIN_AFTER = 200
+
+/** `doc` is the draft as the screen has it, so a change to it is seen. The server is asked again when `afresh` changes. */
+export function useLinks(editor: Editor | null, source: LinksSource | undefined, doc: JSONContent, canEdit: boolean, afresh: unknown, host?: string) {
+  // Skips made so far. An answer asked for before the latest knows nothing of it.
+  const made = useRef(0)
+  const { data: loaded, error, reload } = useLoad(async () => {
+    const skips = made.current
+    return source ? { data: await source.load(), skips } : null
+  }, [source, afresh])
+  const data = loaded?.data ?? null
+  const send = useMemo(() => {
+    const skip = source?.skip
+    return skip && canEdit ? async ([address]: string[], skipped: boolean) => (await skip(address!, skipped)).skipped : undefined
+  }, [source, canEdit])
+  const skips = useSaid<string[], boolean>([], send, withSkipped, 'That was not saved. Try again.')
+  const { said: skipped, reset } = skips
+  useEffect(() => { if (loaded && loaded.skips === made.current) reset(loaded.data.skipped) }, [loaded, reset])
+
+  const [found, setFound] = useState<Found | null>(null)
+  const latest = useRef<Found | null>(null)
+  const ready = data?.state === 'ready' ? data : null
+  const look = useCallback(() => {
+    if (!ready || !editor || editor.isDestroyed) return null
+    const next = findLinks(editor.state.doc, ready, skipped, host)
+    latest.current = next
+    setFound(next)
+    return next
+  }, [ready, editor, skipped, host])
+  // At once for new pages or a skip, and after a pause for typing.
+  useEffect(() => { look() }, [look])
+  useEffect(() => {
+    if (!latest.current || latest.current.doc === editor?.state.doc) return
+    const timer = window.setTimeout(look, LOOK_AGAIN_AFTER)
+    return () => window.clearTimeout(timer)
+  }, [doc, editor, look])
+
+  const [added, setAdded] = useState<Record<string, LinkKind>>({})
+
+  const view = useRef<LinksPlace>({ tab: 'suggested', shown: { good: 10, check: 10, none: 10 }, from: null })
+
+  /** What was found in the draft as it is this moment: a press can come before the pause after typing is over. */
+  const now = useCallback(() => (latest.current && latest.current.doc === editor?.state.doc ? latest.current : look()), [editor, look])
+
+  const spot = useCallback((place: LinkPlace): LinkSpot | null => {
+    const range = found && rangeOf(found.doc, place)
+    if (!range) return null
+    const text = found.texts[place.block]!
+    const sentence = sentenceAt(text, place)
+    // The last place the sentence starts at or before the words is the one they are in.
+    const start = Math.max(text.lastIndexOf(sentence, place.from), 0)
+    return { ...range, text: place.text, before: text.slice(start, place.from), after: text.slice(place.to, start + sentence.length) }
+  }, [found])
+
+  const show = useCallback((place: LinkPlace | null, scroll = false) => {
+    if (!editor || editor.isDestroyed) return
+    if (!place) return mark(editor, null)
+    const at = now()
+    const same = at && (at === found ? place : again([...at.rows.flatMap((r) => r.places), ...at.inDraft.map((l) => l.place)], place))
+    const range = same && rangeOf(at.doc, same)
+    mark(editor, range || null)
+    if (range && scroll) editor.view.dom.querySelector('.found-current')?.scrollIntoView({ block: 'center' })
+  }, [editor, found, now])
+
+  const change = useCallback((range: Range | null | undefined, href: string | null) => {
+    if (!editor || editor.isDestroyed || !editor.isEditable || !range) return false
+    const link = editor.schema.marks.link!
+    // A step of its own to undo, however soon after typing.
+    const tr = closeHistory(editor.state.tr)
+    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, null))
+    look()
+    return true
+  }, [editor, look])
+
+  const add = useCallback((row: LinkRow, place: LinkPlace) => {
+    const at = now()
+    const mine = at?.rows.find((r) => r.address === row.address)
+    const same = at && mine?.state === 'open' ? (at === found ? place : again(mine.places, place)) : undefined
+    if (!at || !same || !change(rangeOf(at.doc, same), row.address)) return false
+    setAdded((was) => ({ ...was, [row.address]: row.kind }))
+    return true
+  }, [now, found, change])
+
+  const undo = useCallback((row: LinkRow) => {
+    const at = now()
+    const mine = at?.rows.find((r) => r.address === row.address)
+    if (at && mine?.state === 'linked') change(rangeOf(at.doc, mine.places[0]!), null)
+  }, [now, change])
+
+  const remove = useCallback((link: LinkInDraft) => {
+    const at = now()
+    const same = at && (at === found ? link.place : again(at.inDraft.filter((l) => l.address === link.address).map((l) => l.place), link.place))
+    if (at && same) change(rangeOf(at.doc, same), null)
+  }, [now, found, change])
+
+  const say = skips.say
+  const skip = useCallback((address: string, on: boolean) => { made.current++; say?.([address], on) }, [say])
+  const history = useCallback((back: boolean) => {
+    if (!editor?.isEditable) return
+    if (back) editor.commands.undo()
+    else editor.commands.redo()
+    look()
+  }, [editor, look])
+
+  // No button for a brief with no site, or one still being built. A failure keeps what was there.
+  const has = data ? data.state === 'unread' || data.state === 'ready' : Boolean(source && error)
+  const control: LinksControl | undefined = has ? {
+    data, failed: data ? '' : error!.message, error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
+    pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, view,
+    spot, show, add, undo, remove, skip, reload, history,
+  } : undefined
+  return { control, saver: skips.saver }
+}
+
+/** One line for the button's tooltip. */
+export function linksSummary({ data, failed, rows, inDraft }: Pick<LinksControl, 'data' | 'failed' | 'rows' | 'inDraft'>): string {
+  if (failed) return 'Could not be loaded'
+  if (data?.state !== 'ready') return 'Pages not read yet'
+  const toAdd = rows.filter((r) => r.state === 'open' && r.places.length).length
+  return `${toAdd} to add · ${inDraft.length} in the draft`
+}

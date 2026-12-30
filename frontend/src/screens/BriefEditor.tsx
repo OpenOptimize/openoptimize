@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { LinksData, LinksSource } from '@/lib/links'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
@@ -132,6 +133,12 @@ export function BriefEditor() {
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
   const ignoreFacts = useCallback((facts: string[], ignored: boolean) => api.put<{ facts_ignored: string[] }>(`/briefs/${id}/draft/facts/ignored`, { facts, ignored }), [id])
+  const reads = can('manage')
+  const linkPages = useMemo<LinksSource>(() => ({
+    load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
+    skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
+    pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
+  }), [id, reads])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
@@ -200,6 +207,7 @@ export function BriefEditor() {
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief, readAs: brief.id }}
       chooseFacts={writes ? chooseFacts : undefined} ignoreFacts={writes ? ignoreFacts : undefined}
+      linkPages={linkPages}
       ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}
       wordpress={can('see_all') ? { briefId: brief.id, manages: can('manage') } : undefined}
