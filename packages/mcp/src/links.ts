@@ -75,7 +75,7 @@ export function formatLinks(links: DraftLinks, states: LinkPage['state'][]): str
     const at = links.places[name]
     if (at) lines.push(`${name} "${at.words}" in: ${at.sentence}`)
   }
-  if (!links.pages.length) lines.push('None to show.')
+  if (!links.pages.some((p) => states.includes(p.state))) lines.push('', `None are ${states.join(' or ')}.`)
   return lines.join('\n')
 }
 
@@ -86,7 +86,7 @@ export function registerLinks(server: McpServer, api: OpenOptimizeApi): void {
       title: 'List the pages a draft could link to',
       description:
         "List the pages of the brief's own site that its saved draft could link to, the most related first: why each is listed, the words that could carry the link, and the sentence around them. " +
-        'Pages are matched on shared words, not on meaning, so weigh up whether each link helps the reader of that sentence before adding it. Nothing is changed.',
+        'Up to 500 pages are given, so the answer can be long. Pages are matched on shared words, not on meaning, so weigh up whether each link helps the reader of that sentence before adding it. Nothing is changed.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         states: z.array(z.enum(STATES)).min(1).optional().describe('Only pages in these states. Left out, good and check: the ones that can be linked now'),

@@ -74,9 +74,9 @@ const AROUND = 200
 function shortSentence(text: string, sentence: Stretch, at: Stretch): string {
   const cutFrom = at.from - sentence.from > AROUND
   const cutTo = sentence.to - at.to > AROUND
-  // At a space, so no word is left in half. With none, nothing is kept on that side.
-  const before = text.slice(cutFrom ? at.from - AROUND : sentence.from, at.from).replace(cutFrom ? /^\S*/ : '', '')
-  const after = text.slice(at.to, cutTo ? at.to + AROUND : sentence.to).replace(cutTo ? /\S*$/ : '', '')
+  // At a space where there is one, so no word is left in half, and never inside a character.
+  const before = text.slice(cutFrom ? at.from - AROUND : sentence.from, at.from).replace(cutFrom ? /^(\S*\s(?=\S)|[\uDC00-\uDFFF])/ : '', '')
+  const after = text.slice(at.to, cutTo ? at.to + AROUND : sentence.to).replace(cutTo ? /((?<=\S)\s\S*|[\uD800-\uDBFF])$/ : '', '')
   return `${cutFrom ? '… ' : ''}${`${before}${text.slice(at.from, at.to)}${after}`.trim()}${cutTo ? ' …' : ''}`
 }
 
