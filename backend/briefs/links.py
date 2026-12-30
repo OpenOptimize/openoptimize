@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
@@ -17,7 +18,8 @@ from typing import Any
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Max, QuerySet
+from django.db.models import Case, IntegerField, Max, Q, QuerySet, Value, When
+from django.db.models.functions import Length
 
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
@@ -31,6 +33,10 @@ from .models import Brief, LinkTargets
 
 # As many as the editor can check on each edit. Every page is ranked first.
 KEPT = 500
+# As many as a search for a page gives.
+FOUND = 20
+# As many as are looked up for words selected in the draft. The scorer then puts them in order.
+CLOSE = 60
 # Bumped when what is sent to the scorer changes, so lists made before are made again.
 RULES = 1
 
@@ -47,6 +53,98 @@ class Links:
     targets: list[dict] = field(default_factory=list)
     # Every address the draft itself is published at.
     own: list[str] = field(default_factory=list)
+
+
+def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], bool]:
+    """The site's pages with every one of these words in their title, main heading or address, and
+    whether there are more. With `any_word`, those with any of them in their title or main heading,
+    most first. It reaches every page read. This only looks pages up: which of them is closest to
+    some words is the scorer's to say, and so is which words are worth looking for, in which forms."""
+    # Not `casefold`, which spells "ß" as "ss" where the database does not.
+    words = list(dict.fromkeys(asked.replace("\0", " ").lower().split()))
+    words = [word for word in words if not any_word or word.strip("|")][:12]
+    site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
+    if site is None or not words:
+        return [], False
+    rows = _readable(brief.workspace, site)
+    if any_word:
+        patterns = [_patterns(word) for word in words]
+        rows = rows.annotate(
+            # Whole words of the title first: "car" is also how "care" starts.
+            whole=_count(_named(whole) for whole, _ in patterns),
+            having=_count(Q(title__iregex=start) | Q(h1__iregex=start) for _, start in patterns),
+        ).filter(having__gt=0)
+    else:
+        for word in words:
+            has = Q(title__icontains=word) | Q(h1__icontains=word) | Q(address__icontains=word)
+            rows = rows.filter(has)
+    own = _own(brief)
+    # Where a post went is a whole address, and the index holds keys.
+    keys = {*own, *(_key(a) for a in own)} - {""}
+    itself = PageUrl.objects.in_workspace(brief.workspace).filter(key__in=keys).values("page_id")
+    phrase = " ".join(words)
+    # A title that starts with what was typed, then one that has it, then the rest.
+    nearest = Case(
+        When(title__istartswith=phrase, then=0),
+        When(title__icontains=phrase, then=1),
+        default=2,
+        output_field=IntegerField(),
+    )
+    first = ["-whole", "-having"] if any_word else [nearest]
+    rows = rows.exclude(id__in=itself).order_by(*first, Length("title"), "address")
+    rules = joining.rules_of(brief.workspace_id, site)
+    limit = CLOSE if any_word else FOUND
+    out: list[dict] = []
+    more = False
+    for address, title, h1 in rows.values_list("address", "title", "h1").iterator(chunk_size=200):
+        if not _kept_by(rules, address):
+            continue
+        if len(out) == limit:
+            more = True
+            break
+        out.append({"address": address, "title": _titled(site, title, h1)})
+    if own and out:
+        # The draft's own page again, by the scorer's keys: a post's address can differ by a closing slash.
+        others = set(_others([p["address"] for p in out], own))
+        out = [p for p in out if p["address"] in others]
+    return out, more
+
+
+# Letters a title may write with an accent where the words asked for have none.
+ACCENTS = {"a": "àáâãäå", "c": "ç", "e": "èéêë", "i": "ìíîï", "n": "ñ", "o": "òóôõöø", "u": "ùúûü"}
+
+
+# Scripts that run words together, where a word can start and end anywhere.
+RUN_TOGETHER = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]")
+
+
+def _patterns(word: str) -> tuple[str, str]:
+    """For a word in any of its forms, joined by "|": a title that has it whole, and one with a word
+    that starts like it."""
+    forms = "|".join(
+        "".join(f"[{c}{ACCENTS[c]}]" if c in ACCENTS else re.escape(c) for c in form)
+        for form in word.split("|")
+        if form
+    )
+    # Nothing can start or end at a sign.
+    start = r"\m" if word[0].isalnum() and not RUN_TOGETHER.search(word) else ""
+    end = r"\M" if start and word[-1].isalnum() else ""
+    return f"{start}({forms}){end}", f"{start}({forms})"
+
+
+def _named(pattern: str) -> Q:
+    """The page's name has it. A page with no title goes by its main heading."""
+    return Q(title__iregex=pattern) | Q(title="", h1__iregex=pattern)
+
+
+def _count(having: Iterable[Q]) -> Any:
+    cases = (Case(When(q, then=1), default=0, output_field=IntegerField()) for q in having)
+    return sum(cases, Value(0))
+
+
+def _titled(site: Site, title: str, h1: str) -> str:
+    said = " ".join((title or h1).split())
+    return said.removesuffix(site.title_suffix) if site.title_suffix else said
 
 
 def of(brief: Brief) -> Links:

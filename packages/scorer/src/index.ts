@@ -12,4 +12,5 @@ export { requestsFor, readReply, type AiLabel, type AiTick, type AiRequest } fro
 export { linkTargets, LINK_SOURCES, type LinkPhrase, type LinkSource, type LinkTarget, type LinkTargets, type PageProfile, type SharedTerm, type SitePage } from './links/targets.ts'
 export { suggestLinks, suggestLinksFromDoc, type DraftLink, type LinkOption, type LinkPlace, type LinkSuggestion, type LinkSuggestions, type Place, type SuggestOptions } from './links/suggest.ts'
 export { addressKey } from './links/address.ts'
+export { closestPages, sharesWords, wordsToFind } from './links/closest.ts'
 export { addLink, linksIn, sentenceAt, siteLinksIn, type SiteLink, type DraftLinks, type LinkAdded, type LinkPage, type LinkRefused, type PlaceShown } from './links/draft.ts'

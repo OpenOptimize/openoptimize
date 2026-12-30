@@ -678,7 +678,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming !== ''} asked={confirming === 'asked'} onOpenChange={(open) => { if (!open) setConfirming('') }} onChange={() => { setConfirming(''); pickSide('properties'); show(true) }} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
-          {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}
+          {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" findPages={linking.control?.data?.state === 'ready' ? linking.control.find : undefined} />}
           <button type="button" aria-label="Show the brief's terms in the draft" title="Show the brief's terms in the draft" aria-pressed={look.terms} className="tool ml-auto flex-none" onClick={() => setLook({ ...look, terms: !look.terms })}><ScanText className="size-4" /></button>
           <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
           {/* The page's own light or dark, apart from the app's theme: it is the writing surface that matters here. */}

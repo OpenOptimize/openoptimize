@@ -1,16 +1,21 @@
 // The Links view's state: which of the site's pages the draft could link to. The scorer finds the
 // places; this file only turns them into positions in the editor, and puts links in and takes them out.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Extension, type Editor, type JSONContent } from '@tiptap/react'
+import { Extension, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
 import { closeHistory, redo, undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { sentenceAt, siteLinksIn, sourcedBlocksFromDoc, suggestLinksFromDoc, type LinkPlace, type LinkSource, type LinkTarget, type PMNode } from '@openoptimize/scorer'
 import { startOf } from './terms'
 import { useSaid } from './said'
 import { useLoad } from './useLoad'
+
+export type FoundPage = { address: string; title: string }
+export type FoundPages = { pages: FoundPage[]; more: boolean }
+/** Pages with every one of the words or, with `any`, those with any of them. */
+export type FindPages = (words: string, any?: boolean) => Promise<FoundPages>
 
 /** What the server gives: the pages worth checking, and what this draft has set aside. */
 export type LinksData = {
@@ -26,6 +31,8 @@ export type LinksData = {
 export type LinksSource = {
   load: () => Promise<LinksData>
   skip?: (address: string, skipped: boolean) => Promise<{ skipped: string[] }>
+  /** Any page of the site that was read, by its title or address. */
+  find?: FindPages
   /** The screen that reads the site's pages, for someone who may. */
   pagesAt?: (site: string) => string
 }
@@ -53,6 +60,9 @@ export type LinkRow = {
 /** `page` is the page's own address, where it is one of those listed. */
 export type LinkInDraft = { address: string; page: string | null; title: string | null; place: LinkPlace }
 
+/** Words the writer selected, to link by hand. `href` is where they lead now, where all of them are one link, and `replaces` every link a new one would take the place of. */
+export type Picked = { from: number; to: number; text: string; href: string | null; replaces: string[] }
+
 export type LinksTab = 'suggested' | 'draft' | 'skipped'
 /** Where the person was in the view, kept while a phone's panel is away: the list, how many rows of each group, and the row left from. */
 export type LinksPlace = { tab: LinksTab; shown: Record<LinkKind, number>; from: string | null }
@@ -77,6 +87,13 @@ export type LinksControl = {
   undo: (row: LinkRow) => boolean
   remove: (link: LinkInDraft) => void
   skip: (address: string, skipped: boolean) => void
+  /** The words selected in the draft, where they can carry a link. */
+  picked: Picked | null
+  addPicked: (address: string) => boolean
+  unpick: () => void
+  /** Keeps the selected words marked in the draft while the writer is away from it. */
+  markPicked: () => void
+  find?: FindPages
   /** Look at the site again: its pages may have been read since. */
   reload: () => void
   /** Whether there was anything to undo, or do again. */
@@ -179,6 +196,62 @@ function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
   return places.filter((p) => p.text === was.text).sort((a, b) => far(a) - far(b))[0]
 }
 
+/** The words selected, when one link can go on them: in one paragraph, and not in code. A link they touch is taken whole, so none is ever cut in two. */
+export function pickedIn({ selection, doc, schema }: EditorState): Picked | null {
+  if (!(selection instanceof TextSelection) || selection.empty || !selection.$from.sameParent(selection.$to)) return null
+  const link = schema.marks.link!
+  const parent = selection.$from.parent
+  if (!parent.type.allowsMarkType(link)) return null
+  const chosen = doc.textBetween(selection.from, selection.to, undefined, '\ufffc')
+  let from = selection.from + (chosen.length - chosen.trimStart().length)
+  let to = selection.to - (chosen.length - chosen.trimEnd().length)
+  if (from >= to) return null
+  const start = selection.$from.start()
+  const runs: (Range & { href: string })[] = []
+  let code = false
+  parent.forEach((node, offset) => {
+    const at = { from: start + offset, to: start + offset + node.nodeSize }
+    if (at.from < to && at.to > from && node.marks.some((m) => m.type !== link && m.type.excludes(link))) code = true
+    const href = link.isInSet(node.marks)?.attrs.href as string | undefined
+    const last = runs.at(-1)
+    if (href === undefined) return
+    if (last && last.to === at.from && last.href === href) last.to = at.to
+    else runs.push({ ...at, href })
+  })
+  if (code) return null
+  const touched = runs.filter((r) => r.from < to && r.to > from)
+  from = Math.min(from, ...touched.map((r) => r.from))
+  to = Math.max(to, ...touched.map((r) => r.to))
+  const [only] = touched
+  const href = only && only.from === from && only.to === to ? only.href : null
+  const text = doc.textBetween(from, to, undefined, ' ').trim()
+  return text ? { from, to, text, href, replaces: touched.map((r) => r.href) } : null
+}
+
+const FIND_AFTER = 250
+// Selecting stops and starts more than typing does, and each look-up counts towards a share link's limit.
+const PICKED_AFTER = 400
+/** As much as is looked for. The server takes 1,000. */
+const LONGEST = 300
+const LONGEST_PICKED = 1000
+
+/** Pages found for what was typed, a moment after typing stops. Null until there is an answer for it. With `any`, for words that were selected. */
+export function useFound(find: FindPages | undefined, typed: string, any = false): { found: FoundPages | null; failed: boolean } {
+  // By whole characters: half an emoji can't be sent.
+  const words = Array.from(typed.trim()).slice(0, any ? LONGEST_PICKED : LONGEST).join('')
+  const [answer, setAnswer] = useState<{ words: string; any: boolean; found: FoundPages | null } | null>(null)
+  useEffect(() => {
+    if (!find || !words) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      find(words, any).then((found) => live && setAnswer({ words, any, found }), () => live && setAnswer({ words, any, found: null }))
+    }, any ? PICKED_AFTER : FIND_AFTER)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [find, words, any])
+  const mine = answer?.words === words && answer.any === any && words !== '' ? answer : null
+  return { found: mine?.found ?? null, failed: mine !== null && mine.found === null }
+}
+
 const withSkipped = (now: string[], [address]: string[], skipped: boolean) => [...now.filter((a) => a !== address), ...(skipped ? [address!] : [])]
 
 const BEFORE = 80
@@ -271,8 +344,8 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     look()
   }, [editor, now, look])
 
-  /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. */
-  const change = useCallback((range: Range | Range[] | null | undefined, href: string | null, page?: string) => {
+  /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. `not` is one a link is put in for that was not from here. */
+  const change = useCallback((range: Range | Range[] | null | undefined, href: string | null, page?: string, not?: string) => {
     const ranges = Array.isArray(range) ? range : range ? [range] : []
     if (!editor || editor.isDestroyed || !editor.isEditable || !ranges.length) return false
     const link = editor.schema.marks.link!
@@ -282,7 +355,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
       if (href === null) tr.removeMark(from, to, link)
       else tr.addMark(from, to, link.create({ href }))
     }
-    editor.view.dispatch(tr.setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...ranges[0]!, address: page } }) : {}) } satisfies Told))
+    editor.view.dispatch(tr.setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...ranges[0]!, address: page } }) : { undone: not }) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -316,6 +389,34 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     if (at && same) change(rangeOf(at.doc, same), null)
   }, [now, found, change])
 
+  const picked = useEditorState({
+    editor,
+    selector: ({ editor: e }) => (canEdit && e ? pickedIn(e.state) : null),
+    equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  }) ?? null
+  const clearSelection = useCallback((at: number) => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at)))
+  }, [editor])
+  const addPicked = useCallback((address: string) => {
+    const chosen = editor && !editor.isDestroyed ? pickedIn(editor.state) : null
+    const row = now()?.rows.find((r) => r.address === address)
+    const listed = row?.state === 'open'
+    // Undo on its row takes a link out. It can't put back one that was there before, so it is not offered for these.
+    const fresh = listed && !chosen?.replaces.length
+    const put = editor && spotKey.getState(editor.state)?.added[address]
+    // Nor for one put in here before, where the writer has linked those words themselves since.
+    const lost = chosen?.replaces.length && put && meets(put, chosen) ? address : undefined
+    if (!chosen || !change(chosen, address, fresh ? address : undefined, lost)) return false
+    if (listed) setAdded((was) => ({ ...was, [address]: row.kind }))
+    clearSelection(chosen.to)
+    return true
+  }, [editor, now, change, clearSelection])
+  const unpick = useCallback(() => { if (editor) clearSelection(editor.state.selection.to) }, [editor, clearSelection])
+  const markPicked = useCallback(() => {
+    const chosen = editor && !editor.isDestroyed ? pickedIn(editor.state) : null
+    if (editor && chosen) mark(editor, chosen)
+  }, [editor])
+
   const say = skips.say
   const skip = useCallback((address: string, on: boolean) => { if (!say) return; made.current++; saving.current++; say([address], on) }, [say])
   const history = useCallback((back: boolean) => {
@@ -331,6 +432,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     data, failed: data ? '' : error!.message, error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
     pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, view,
     spot, show, step, add, undo: unlink, remove, skip, reload, history,
+    picked, addPicked, unpick, markPicked, find: canEdit ? source?.find : undefined,
   } : undefined
   return { control, saver: skips.saver }
 }

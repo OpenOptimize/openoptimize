@@ -14,6 +14,7 @@ from briefs import links
 from briefs.models import Brief, Draft, LinkTargets, ShareLink
 from engine import scorer
 from googledata.models import Property, QueryDay, SearchDay
+from publishing.models import Publication, PublishConnection
 from sites.models import Page, PageKeyword, PageUrl, Site, SitePage
 
 from .helpers import send
@@ -388,6 +389,96 @@ def test_a_share_link_skips_only_when_it_can_edit(ready):
             send(Client(), "put", f"/api/shared/{link.token}/draft/links-skipped", body).status_code == status
         )
     assert got(client, brief)["skipped"] == ["https://example.com/au/cars"]
+
+
+def test_a_page_is_found_by_its_title_or_address(ready, monkeypatch):
+    client, site, brief = ready
+
+    def found(q: str, by: Client = client) -> list[str]:
+        response = by.get(f"/api/briefs/{brief.id}/link-pages", {"q": q})
+        assert response.status_code == 200, response.content
+        return [p["address"].removeprefix("https://example.com/au/") for p in response.json()["pages"]]
+
+    Page.objects.filter(id=by_path("/au/cars").id).update(title="Car hire in Perth | Example")
+    # Not a page the brief shares a term with, so only this finds it.
+    Page.objects.filter(id=by_path("/au/hotels").id).update(title="Contact  us", h1="Say hello")
+    assert found("CONTACT") == found("us contact") == found("hello") == found("/au/hotels") == ["hotels"]
+    # For words selected in the draft, any of them will do, most first.
+    said = client.get(f"/api/briefs/{brief.id}/link-pages", {"q": "contact perth hire", "any_word": "true"})
+    assert [p["address"].rsplit("/", 1)[1] for p in said.json()["pages"]] == ["cars", "hotels"]
+    assert found("contact cars") == found("") == found("\0") == found("100%") == found("c_r") == []
+    assert found("au/")[0] == "hotels" and len(found("au/")) == 3
+    Page.objects.filter(id=by_path("/au/flights").id).update(title="Straße")
+    assert found("Straße") == ["flights"]
+    monkeypatch.setattr(links, "FOUND", 2)
+    said = client.get(f"/api/briefs/{brief.id}/link-pages", {"q": "example.com"}).json()
+    assert len(said["pages"]) == 2 and said["more"] is True
+
+    # One left out by its owner is not offered, nor is the draft's own page.
+    Page.objects.filter(id=by_path("/au/cars").id).update(excluded=True)
+    assert found("car hire") == []
+    Brief.objects.filter(id=brief.id).update(page_id=by_path("/au/hotels").id)
+    assert found("contact") == []
+    Brief.objects.filter(id=brief.id).update(page_id=None)
+    sent = published(brief)
+    # A post is known only by where it went, however that is spelt.
+    for link in ("https://example.com/au/hotels", "https://www.example.com/au/hotels/"):
+        sent.post_link = link
+        sent.save()
+        assert found("contact") == []
+    sent.post_link = ""
+    sent.save()
+    assert found("contact") == ["hotels"]
+    Brief.objects.filter(id=brief.id).update(site_id=None)
+    assert found("flights") == []
+
+
+def test_words_selected_find_whole_words_before_the_start_of_others(ready, monkeypatch):
+    client, site, brief = ready
+
+    def titles(q: str) -> list[str]:
+        said = client.get(f"/api/briefs/{brief.id}/link-pages", {"q": q, "any_word": "true"}).json()
+        return [p["title"] for p in said["pages"]]
+
+    pages = [by_path(f"/au/{name}").id for name in ("cars", "hotels", "flights")]
+    for id_, title in zip(pages, ("Cars for hire in Perth for visitors", "Care 1", "Scary"), strict=True):
+        Page.objects.filter(id=id_).update(title=title, h1="")
+    assert titles("car|cars") == ["Cars for hire in Perth for visitors", "Care 1"]
+    monkeypatch.setattr(links, "CLOSE", 1)
+    assert titles("car|cars") == ["Cars for hire in Perth for visitors"]
+    Page.objects.filter(id=pages[1]).update(title="Café (new)")
+    assert titles("cafe") == titles("café") == ["Café (new)"]
+    Page.objects.filter(id=pages[2]).update(title="東京の寿司")
+    assert titles("寿司") == ["東京の寿司"]
+    assert titles("|") == titles("| ||") == []
+    # No word breaks the pattern.
+    assert titles("[ ( \\ * zzz") == ["Café (new)"]
+
+
+def published(brief: Brief) -> Publication:
+    with transaction.atomic():
+        hold_workspace(brief.workspace_id)
+        connection = PublishConnection.objects.create(
+            workspace=brief.workspace,
+            site_id=brief.site_id,
+            name="Blog",
+            rest_root="https://example.com/wp-json/",
+            password="abcdEFGH1234ijklMNOP5678",
+        )
+        return Publication.objects.create(workspace=brief.workspace, brief=brief, connection=connection)
+
+
+def test_only_someone_who_can_write_finds_pages(ready):
+    _, _, brief = ready
+    at = f"/api/briefs/{brief.id}/link-pages?q=flights"
+    assert [_login(f"{who}@example.com").get(at).status_code for who in ("mel", "gus", "vic")] == [
+        200,
+        200,
+        403,
+    ]
+    for can_edit, status in ((True, 200), (False, 403)):
+        link = ShareLink.objects.create(workspace=brief.workspace, brief=brief, can_edit=can_edit)
+        assert Client().get(f"/api/shared/{link.token}/link-pages?q=flights").status_code == status
 
 
 def test_a_copy_and_an_export_carry_what_was_skipped(ready):

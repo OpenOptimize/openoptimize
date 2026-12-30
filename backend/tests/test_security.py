@@ -54,6 +54,7 @@ OPEN = {
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("GET", "/api/shared/{token}/site-icons"),
     ("GET", "/api/shared/{token}/link-targets"),
+    ("GET", "/api/shared/{token}/link-pages"),
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/draft/facts/choice"),

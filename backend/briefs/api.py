@@ -21,7 +21,7 @@ from django.db.models.functions import Greatest, Lower
 from django.http import HttpRequest
 from django.middleware.csrf import get_token
 from django.utils import timezone
-from ninja import NinjaAPI, Router, Schema, Status
+from ninja import NinjaAPI, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from ninja.utils import check_csrf
@@ -408,6 +408,18 @@ class LinksOut(Schema):
     # Every address of the draft's own page.
     own: list[str]
     skipped: list[str]
+
+
+class LinkPageOut(Schema):
+    address: str
+    title: str
+
+
+class LinkPagesOut(Schema):
+    """Pages of the brief's site found by their title or address, for a writer linking by hand."""
+
+    pages: list[LinkPageOut]
+    more: bool
 
 
 class LinkSkipIn(Schema):
@@ -862,6 +874,11 @@ def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
         "own": found.own,
         "skipped": skipped,
     }
+
+
+def _find_pages(brief: Brief, asked: str, any_word: bool) -> dict:
+    pages, more = links.find(brief, asked, any_word)
+    return {"pages": pages, "more": more}
 
 
 def _skip_link(
@@ -1712,6 +1729,13 @@ def get_link_targets(request: HttpRequest, brief_id: UUID):
     return _links(brief, figures=place.allows(Action.MANAGE), known=place.allows(Action.SEE_ALL))
 
 
+@private.get("/briefs/{brief_id}/link-pages", response=LinkPagesOut)
+def find_link_pages(
+    request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=1000), any_word: bool = False
+):
+    return _find_pages(_brief(request, brief_id, Action.WRITE), q, any_word)
+
+
 @private.put("/briefs/{brief_id}/draft/links-skipped", response=LinksSkipped)
 def skip_link(request: HttpRequest, brief_id: UUID, payload: LinkSkipIn):
     brief = _brief(request, brief_id, Action.WRITE)
@@ -2179,6 +2203,16 @@ def ignore_shared_facts(request: HttpRequest, token: str, payload: FactIgnoreIn)
 @shared.get("/{token}/link-targets", response=LinksOut)
 def get_shared_link_targets(request: HttpRequest, token: str):
     return _links(_linked_brief(_link(request, token, "read")), figures=False, known=False)
+
+
+@shared.get("/{token}/link-pages", response=LinkPagesOut)
+def find_shared_link_pages(
+    request: HttpRequest, token: str, q: str = Query("", max_length=1000), any_word: bool = False
+):
+    link = _link(request, token, "read")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _find_pages(_linked_brief(link), q, any_word)
 
 
 @shared.put("/{token}/draft/links-skipped", response=LinksSkipped)

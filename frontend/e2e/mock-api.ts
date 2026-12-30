@@ -237,6 +237,11 @@ export class MockApi {
   /** The pages the draft could link to, for someone signed in and through the shared link. Set to have them fail with this. */
   linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], skipped: [] }
   linkPagesFail = ''
+  /** Every page of the site that was read, for a search, and the searches made. */
+  linkable: { address: string; title: string }[] = []
+  pageSearches: string[] = []
+  findDelay = 0
+  findFails = false
   /** Set to have the server refuse a skip with this. */
   skipRefused = ''
   /** How long the pages take to come, and a skip to be saved. The pages are as they were when asked for. */
@@ -588,6 +593,16 @@ export class MockApi {
       const then = this.linkPages
       if (this.linkPagesDelay) await new Promise((r) => setTimeout(r, this.linkPagesDelay))
       return this.linkPagesFail ? json({ detail: this.linkPagesFail }, 503) : json(then)
+    }
+    if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-pages` || path === `/shared/${VIEW_TOKEN}/link-pages`)) {
+      const asked = new URL(request.url()).searchParams.get('q') ?? ''
+      this.pageSearches.push(asked)
+      const any = new URL(request.url()).searchParams.get('any_word') === 'true'
+      if (this.findDelay) await new Promise((r) => setTimeout(r, this.findDelay))
+      if (this.findFails) return json({ detail: 'Down' }, 500)
+      const words = asked.toLowerCase().split(/\s+/).filter(Boolean)
+      const pages = words.length ? this.linkable.filter((p) => words[any ? 'some' : 'every']((w) => w.split('|').some((form) => `${p.title} ${p.address}`.toLowerCase().includes(form)))) : []
+      return json({ pages: pages.slice(0, 20), more: pages.length > 20 })
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {
       if (this.skipRefused) return json({ detail: this.skipRefused }, 409)
