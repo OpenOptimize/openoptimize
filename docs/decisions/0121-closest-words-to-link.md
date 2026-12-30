@@ -13,7 +13,7 @@ those. With six published articles as drafts and hand-written terms, 36 pages we
   `close`, so whoever shows it can ask for a second look. On the same articles, words are found for 16 of the 36.
 - **The term needs two words or more**, and stock phrases are left out as before. One word fits too many pages.
 - **The name of the business doesn't count.** In "Contact us | Sydney Gutter Guards" it would offer the contact page wherever gutter guards come up.
-  A part that different titles share is left out, and so is the name in the site's address, unless that name is a term of the brief.
+  A part that different titles share, or different H1s, is left out, and so is the name in the site's address, unless that name is a term of the brief.
 - **The brief's own keyword is never offered this way.** The draft should be found for it, not send it to another page.
 - **Another page's name stays that page's**, and words that already lead to a page lead to no other. Two pages can be offered the same words until
   one is linked, because a person chooses.
@@ -27,6 +27,8 @@ those. With six published articles as drafts and hand-written terms, 36 pages we
 ## Consequences
 
 - A business name with nothing to set it apart, as in "Contact Sydney Gutter Guards", is only known when the site's address has it. Otherwise such a page is still offered.
+- Two pages about the same thing whose titles differ only at the end, as in "… gutter guards | Acme AU" and "… gutter guards | Acme NZ", look as if
+  they share a label, so neither is offered that way. Titles alone can't tell the two apart.
 - A common term, such as "product pages", offers the same few pages again and again. That is why these are kept apart from good matches.
 - Standing in each page's most clicked search for a target keyword found no more pages on those articles. It changed the order and the words.
 - Scorer `0.11.0`. No score changes: a test holds the example draft to its scores under 0.7.0.
