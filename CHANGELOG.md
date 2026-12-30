@@ -14,12 +14,44 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Bringing in a live page brings its SEO title, meta description and slug**, unless you have filled them in.
-- **The side panel switches between Brief and Publishing.** Publishing was Properties. Its search preview now follows
-  Google's layout, with the site's icon and name, and cuts a title or description that is too long with "...". The day a brief was built moved to the ⋯ menu. See decision 0119.
-- **Pressing an image no longer moves the page**, and the terms list has one tidy header.
-- **Know when your site turns OpenOptimize away.** **Pages**, **Opportunities** and a page that couldn't be scored say so,
-  with a link to how to let it in. Owners and admins see the count. Before, only the list of sites in **Settings** did.
+## 1.8.0
+
+**Before you upgrade:** take a database backup, as always. If you have imported Search Console, the first
+run after upgrading fills in the new splits in the background. That can take many hours, and a busy site
+needs nearly twice the room. Icons for the websites a brief lists now come from Google, fetched by your
+server; set `OPENOPTIMIZE_SITE_ICONS=0` to turn that off.
+
+**Terms and content scores do not change.** Builder 0.21.0, scorer 0.10.0. Choose **Rebuild brief** in an
+older brief's **More** menu to see the words it left out and the exact AI answers behind its facts.
+
+### Sites
+
+- **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
+  chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
+  part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.
+- **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
+  with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
+  several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
+  See decision 0114.
+- **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
+  position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
+  dismiss them. See decision 0115.
+- **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
+  of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
+  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
+  the figures. See decision 0110.
+- **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  starts from it. See decision 0111.
+- **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
+  from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
+  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  sites are scored at once. See decision 0112.
+- **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
+  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
+  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
+  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
 - **Choose any dates.** The dates on **Overview**, **Pages** and **Search Console** open a calendar that shows which days
   have figures. Pick from ten ranges or any two days, and compare with the period before, last year or
   dates of your own. See decision 0118.
@@ -27,35 +59,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   **Opportunities** offer to read them there, so their titles show. **Titles** switches between titles and addresses. A dial in
   the **Content score** column scores that page alone, with the cost shown first. Your own sites have their icons in the menu
   and **All sites**.
-- **Easier on a phone, and fewer words.** Tapping a field on an iPhone no longer zooms the page. People and All sites fit
-  a phone screen. Explanations across the app are shorter. The guide has the detail. Checkboxes and menus
-  follow the dark theme, and every sort menu says it is one.
-- **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
-  chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
-  part leads to the screen it came from. **All sites** shows each site's clicks, opportunities and import. See decision 0116.
-- **Find ideas for new pages.** **Content ideas**, in **Opportunities**, lists the queries Google shows your site for below
-  position 20 that none of your pages is about. Build a brief for one or several, with the cost shown first, or
-  dismiss them. See decision 0115.
-- **See what to work on next.** Each site has an **Opportunities** screen: pages losing clicks, and pages close to the top,
-  with why each is there and, once there's enough data, an estimate of the clicks it could bring. Build briefs for
-  several at once with the cost shown first, assign them to a guest writer, or dismiss them. The limits can be changed for each site.
-  See decision 0114.
-- **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
-  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
-  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
-  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
-- **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
-  from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
-  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
-  sites are scored at once. See decision 0112.
-- **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
-  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
-  starts from it. See decision 0111.
-- **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
-  of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
-  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
-  live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
-  the figures. See decision 0110.
+- **Know when your site turns OpenOptimize away.** **Pages**, **Opportunities** and a page that couldn't be scored say so,
+  with a link to how to let it in. Owners and admins see the count. Before, only the list of sites in **Settings** did.
 - **Adding a site takes a minute.** Choose a Search Console property and the name, address and main country
   are filled in, with a site for each country folder if it has them. Or type any address, even one you
   have no Google access to. Its pages and the past 16 months of figures come in by themselves, at no
@@ -63,23 +68,64 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Settings has an Integrations section.** Google Search Console and WordPress are signed in to in one
   place, in place of Publishing. It lists every Search Console property your account can read and the
   sites that use each one, with **Create site** beside the rest. Old links still work. See decision 0095.
-- **Search Console answers say more plainly what they lack.** A period with days that were never imported is
-  marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
-  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
-  Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
-- **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
-  no longer asked for split by split. What is stored is the same.
+
+### Building a brief
+
+- **Set a brief up while it builds.** Write the instructions, pick the folder and set the target score on the screen that
+  shows the progress, which now names the page being read. See decision 0100.
+- **Search for related keywords while you choose the pages.** **Choose pages** offers the searches Google relates to
+  yours. Pick some and their results join the list, with your ticks kept. Each one costs one more search. See decision 0101.
+- **Add your own pages.** Type addresses under **Choose pages**, or under **Pages** in a brief already built, to count them
+  with the ranking pages. A search that finds too few pages now asks for some of yours instead of failing. See decision 0104.
+- **Every website has its icon beside it.** See decision 0098.
+
+### The brief panel
+
+- **See every term in one table.** The table button beside **Terms** opens them all, with weights, ranges and
+  your count. Search it, sort it by any column and copy it to a spreadsheet.
+- **See the words a brief left out, and why.** The table's **Left out** tab lists them with the pages using each. Tick any to
+  add them in one rebuild, with no new search. See decision 0102.
+- **Compare the draft with the ranking pages.** **Compare** shows words, headings, paragraphs, images and reading grade
+  beside the usual range and beside every page read.
+- **Set your own targets.** From **Compare**, set a word goal and ranges for headings, paragraphs and images. Your
+  ranges count in the score at once, are marked "Set by you" and survive a rebuild. See decision 0097.
+- **See where each AI fact came from.** A fact opens to the answers that said it and the pages they cited. **How these
+  facts were found** gives the question and how many answers came back. **Pages** shows which AI products cite each
+  ranking page.
+- **Send questions and headings to the instructions.** Each line in **Outline** has a button that adds it for the writer.
+  See decision 0099.
+- **Copy or download the brief as Markdown**, from the ⋯ menu. The instructions are included. See decision 0103.
+
+### The editor
+
+- **Bringing in a live page brings its SEO title, meta description and slug**, unless you have filled them in.
+- **The side panel switches between Brief and Publishing.** Publishing was Properties. Its search preview now follows
+  Google's layout, with the site's icon and name, and cuts a title or description that is too long with "...". The day a
+  brief was built moved to the ⋯ menu. See decision 0119.
+- **Pressing an image no longer moves the page**, and the terms list has one tidy header.
+- **Easier on a phone, and fewer words.** Tapping a field on an iPhone no longer zooms the page. People and All sites fit
+  a phone screen. Explanations across the app are shorter. The guide has the detail. Checkboxes and menus
+  follow the dark theme, and every sort menu says it is one.
+
+### Search Console
+
+- **Import every split Search Console gives**: a page's searches by country and device together,
+  search appearance by country, device and search, branded searches where Google tells them apart,
+  and figures by hour. Google keeps hours for about 10 days, so they build up from now on. After
+  upgrading, the automatic import fills in the rest for the days you have. That can take many hours,
+  and a busy site needs nearly twice the room. See decision 0093.
 - **Ask an AI agent about your Search Console figures.** The MCP server has five new tools: list your sites,
   see what is stored, query it by any mix of page, search, country, device, search appearance, brand, day or
   hour with filters and a period to compare with, and find pages losing clicks and searches close to
   the top. The same is in the API. It reads what is stored, so it costs nothing and can go back further
   than Google does, and each answer says what it leaves out. Only an owner's or admin's token can. See
   decision 0094.
-- **Import every split Search Console gives**: a page's searches by country and device together,
-  search appearance by country, device and search, branded searches where Google tells them apart,
-  and figures by hour. Google keeps hours for about 10 days, so they build up from now on. After
-  upgrading, the automatic import fills in the rest for the days you have. That can take many hours,
-  and a busy site needs nearly twice the room. See decision 0093.
+- **Search Console answers say more plainly what they lack.** A period with days that were never imported is
+  marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
+  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
+  Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
+- **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
+  no longer asked for split by split. What is stored is the same.
 
 ## 1.7.0
 
