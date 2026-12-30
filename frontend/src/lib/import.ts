@@ -10,10 +10,13 @@ export type ImportJob = {
   title?: string
   description?: string
   slug?: string
+  /** What the page says when it is shared, where that is something else. */
+  social_title?: string
+  social_description?: string
   error: string
 }
 
-export type ImportedPage = { html: string; title: string; description: string; slug: string }
+export type ImportedPage = { html: string; title: string; description: string; slug: string; socialTitle: string; socialDescription: string }
 
 export const IMPORT_POLL_MS = 1000
 /** Long enough for a busy worker to reach it; a worker that is not running never will. */
@@ -94,5 +97,5 @@ export async function runImport(
     if (left() <= 0) throw new Error(late)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
-  return { html: job.html, title: job.title ?? '', description: job.description ?? '', slug: job.slug ?? '' }
+  return { html: job.html, title: job.title ?? '', description: job.description ?? '', slug: job.slug ?? '', socialTitle: job.social_title ?? '', socialDescription: job.social_description ?? '' }
 }

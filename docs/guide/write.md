@@ -68,6 +68,10 @@ and none of it scored:
   description in the draft, and you can change it.
 - **Excerpt** is a short summary, with a plain count of its characters. It has
   no range, as it is not scored.
+- **Social sharing** is what people see when the page's address is shared. Press
+  it to open a preview and the **Social title**, **Social description** and
+  **Social image**. Left blank, they use the SEO title, meta description and
+  featured image. Each site cuts long text at its own length.
 
 Members, guests and writing share links can change them. Viewers and view-only
 links can read them, and see the switch only once something is set.

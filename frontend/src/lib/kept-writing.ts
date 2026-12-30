@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import type { DraftBody } from './types'
+import type { DraftBody, PropertiesBody } from './types'
 
 /**
  * Writing a tab could not save because the session moved to a different workspace. It is kept
@@ -69,6 +69,10 @@ export function keptText(kept: KeptWriting): string {
     if (kept.draft.slug) parts.push(`/${kept.draft.slug}`)
     if (kept.draft.properties?.excerpt) parts.push(kept.draft.properties.excerpt)
     if (kept.draft.properties?.featured.alt) parts.push(kept.draft.properties.featured.alt)
+    // Kept by the version before, it has none.
+    const social = kept.draft.properties?.social as Partial<PropertiesBody['social']> | undefined
+    if (social?.title) parts.push(social.title)
+    if (social?.description) parts.push(social.description)
     parts.push(text(kept.draft.doc))
   }
   if (kept.writer) parts.push(text(kept.writer))

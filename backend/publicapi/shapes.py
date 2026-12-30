@@ -18,15 +18,23 @@ def _weights_of(brief: Brief) -> dict | None:
 
 
 def bearer_properties(properties: dict | None) -> dict | None:
-    """The properties with an uploaded featured image's address changed to the one a token can
-    open: the app's own address needs a session, which a token does not have."""
+    """The properties with an uploaded featured or social image's address changed to the one a token
+    can open: the app's own address needs a session, which a token does not have."""
     if properties is None:
         return None
-    resolved = properties["featured"]["resolved"]
-    if resolved is None or resolved["id"] is None:
-        return properties
-    mine = {**resolved, "url": f"/api/v1/uploads/{resolved['id']}"}
-    return {**properties, "featured": {**properties["featured"], "resolved": mine}}
+
+    def mine(image: dict) -> dict:
+        resolved = image["resolved"]
+        if resolved is None or resolved["id"] is None:
+            return image
+        return {**image, "resolved": {**resolved, "url": f"/api/v1/uploads/{resolved['id']}"}}
+
+    social = properties["social"]
+    return {
+        **properties,
+        "featured": mine(properties["featured"]),
+        "social": {**social, "image": mine(social["image"])},
+    }
 
 
 def _draft_of(brief: Brief):

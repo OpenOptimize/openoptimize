@@ -243,20 +243,27 @@ def _indent(text: str, pad: str) -> str:
 
 
 def to_markdown(
-    doc: dict | None, *, title: str = "", description: str = "", image_src: Callable[[str], str] = str
+    doc: dict | None,
+    *,
+    title: str = "",
+    description: str = "",
+    social_title: str = "",
+    social_description: str = "",
+    social_image: str = "",
+    image_src: Callable[[str], str] = str,
 ) -> str:
-    """The draft as Markdown, with its SEO title and description as front matter when written."""
+    """The draft as Markdown, with the page fields that were written as front matter."""
     writer = _Writer(image_src)
-    title, description = title.strip(), description.strip()
-    front = ""
-    if title or description:
-        # A JSON string is a valid YAML double-quoted string, so any title survives.
-        front = "---\n"
-        if title:
-            front += f"title: {json.dumps(title, ensure_ascii=False)}\n"
-        if description:
-            front += f"description: {json.dumps(description, ensure_ascii=False)}\n"
-        front += "---\n\n"
+    fields = {
+        "title": title.strip(),
+        "description": description.strip(),
+        "social_title": social_title.strip(),
+        "social_description": social_description.strip(),
+        "social_image": image_src(social_image) if social_image else "",
+    }
+    # A JSON string is a valid YAML double-quoted string, so any title survives.
+    lines = [f"{name}: {json.dumps(value, ensure_ascii=False)}\n" for name, value in fields.items() if value]
+    front = f"---\n{''.join(lines)}---\n\n" if lines else ""
     try:
         body = writer.blocks(doc.get("content")) if isinstance(doc, dict) else ""
     except (_TooBig, RecursionError, TypeError, AttributeError, ValueError):

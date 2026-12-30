@@ -166,6 +166,22 @@ describe('page properties in exports', () => {
     expect(body).toBe('<body>\n<p>Body</p>\n</body>\n</html>\n')
   })
 
+  it('carry the social fields only when set, and share those over the page’s own', () => {
+    const OTHER = '2f0e0000-0000-4000-8000-000000000000'
+    const both = linkAddresses('https://oo.example', 'tok', () => ({ [ID]: `/api/uploads/${ID}/l1nk/k3y`, [OTHER]: `/api/uploads/${OTHER}/l1nk/k3y` }))
+    const shared = pageOf(meta, '', { ...NO_PROPERTIES, socialTitle: ' Clean "gutters" ', socialDescription: 'Do it safely.', socialImage: OTHER }, doc, both.outside, both)
+    expect(toMarkdown(doc, both.outside, shared).split('---\n')[1]).toBe(
+      `title: "Gutter guide"\ndescription: "What it costs."\nimage: "https://oo.example/api/uploads/${ID}/l1nk/k3y"\nimage_alt: "A clean gutter"\nsocial_title: "Clean \\"gutters\\""\nsocial_description: "Do it safely."\nsocial_image: "https://oo.example/api/uploads/${OTHER}/l1nk/k3y"\n`,
+    )
+    const html = toHtml('<p>Body</p>', shared)
+    expect(html).toContain('<title>Gutter guide</title>')
+    expect(html).toContain('<meta property="og:title" content="Clean &quot;gutters&quot;">')
+    expect(html).toContain('<meta property="og:description" content="Do it safely.">')
+    expect(html).toContain(`<meta property="og:image" content="https://oo.example/api/uploads/${OTHER}/l1nk/k3y">`)
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
+    expect(html.match(/og:image/g)).toHaveLength(1)
+  })
+
   it('leave out every field that is empty, so a draft with none is exported as before', () => {
     const empty = pageOf({ title: '', description: '' }, '  ', NO_PROPERTIES, { type: 'doc', content: [{ type: 'paragraph', content: [text('Body')] }] }, addresses.outside, addresses, 'example.com.au')
     expect(empty).toEqual({ title: '', description: '' })
