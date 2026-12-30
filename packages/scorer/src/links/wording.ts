@@ -13,21 +13,21 @@ const OPENERS = set('a an the your our my their his her its this these those som
 /** A question, or a sentence of its own, which does not fit in another. */
 const SENTENCE = set(
   "i you we they he she it me us them is are am was were be been being do does did don't doesn't didn't can can't cannot could will won't would should shouldn't must may might shall " +
-    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here not never please",
+    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here now not never please",
 )
 /** What a title says of itself and not of its subject. */
 const ABOUT_ITSELF = set(
   'complete ultimate definitive essential comprehensive beginner beginners simple easy quick full step steps guide guides introduction intro overview tutorial tutorials tip tips trick tricks way ways ' +
     'thing things reason reasons idea ideas example examples mistake mistakes everything anything something need know learn understand understanding best top great good better new free latest update updates ' +
     'faq faqs frequently asked question questions answer answers article post blog page welcome home more read see find get getting started start all part chapter episode lesson checklist explained ' +
-    'common important expert professional advice project projects recent quote quotes owners people pros cons do dos donts meet about contact us team help services service privacy policy terms conditions shipping returns add cart checkout view products account login sitemap',
+    'coming soon hiring request opening hours common important expert professional advice project projects recent quote quotes owners people pros cons do dos donts meet about contact us team help services service privacy policy terms conditions shipping returns add cart checkout view products account login sitemap',
 )
 /** What says something was done to the subject, at the end: "leaf blowers compared". */
 const DONE = set('reviewed compared explained tested ranked rated revealed answered')
-/** What finishes a thought: "turn old jeans" says little without "into a bag", and "prevent paint" without "from peeling". */
-const FINISHES = set('into onto from')
+/** What finishes a thought: "turn old jeans" says little without "into a bag", "prevent paint" without "from peeling", and "convert word" without "to PDF". */
+const FINISHES = set('into onto from to')
 /** The first half of a name with a joining word in it: "ride on mowers", "walk in wardrobes", "trade in offers", "ready to wear". */
-const BOUND = set('ride carry slip walk built trade sit stand plug clip push pull bolt screw roll drop drive log sign check opt pop fold hook tie stick step build start pick follow lock wash print click add ready free friendly made work')
+const BOUND = set('ride carry slip walk built trade sit stand plug clip push pull bolt screw roll drop drive log sign check opt pop fold hook tie stick step build start pick follow lock wash print click add ready free friendly made work all')
 /** What joins two of a kind. What follows any other joining word is only about what comes before it. */
 const ANDS = set('and or & +')
 /** What no phrase cut out of a longer one can end with. */
@@ -47,7 +47,7 @@ const COUNTED = set('way factor course axis ball stroke phase hour hours star be
 const NAMES = new Map(
   (
     'Google Sheets|Google Docs|Google Drive|Google Ads|Google Analytics|Google Maps|Google Business Profile|Search Console|Facebook Ads|Google Workspace|Google Pixel|Microsoft Office|Microsoft Excel|Melbourne Cup|Microsoft Teams|Apple Pay|Apple Watch|New Zealand|New York|New South Wales|' +
-    'South Australia|Western Australia|Northern Territory|South Africa|United States|United Kingdom|Hong Kong|Gold Coast|Sunshine Coast|Los Angeles|San Francisco|Black Friday|Cyber Monday|' +
+    'South Australia|Western Australia|Northern Territory|South Africa|United States|United Kingdom|Hong Kong|Gold Coast|Sunshine Coast|Los Angeles|San Francisco|Bondi Beach|Port Melbourne|North Sydney|Black Friday|Cyber Monday|' +
     'Google|Facebook|Instagram|LinkedIn|YouTube|TikTok|Pinterest|WhatsApp|Reddit|Twitter|Shopify|WordPress|WooCommerce|Webflow|Squarespace|Wix|Magento|Drupal|HubSpot|Mailchimp|Klaviyo|Salesforce|Airtable|Zapier|Xero|MYOB|QuickBooks|' +
     'PayPal|Wi-Fi|Coca-Cola|Amazon|eBay|Etsy|Microsoft|Gmail|ChatGPT|OpenAI|GitHub|GitLab|Docker|Kubernetes|Postgres|PostgreSQL|MySQL|MongoDB|JavaScript|TypeScript|Figma|Canva|Photoshop|iPhone|iPad|Android|' +
     'SEO|API|APIs|CRM|HTML|CSS|URL|URLs|PDF|SaaS|B2B|B2C|GST|DIY|HVAC|USB|HTTPS|SQL|JSON|CSV|' +
@@ -76,6 +76,9 @@ function inSentenceCase(words: string[]): boolean {
 /** A word that is no name in lower case, each side of a hyphen by itself: "Eco-Friendly", "DIY-Friendly" and "T-Shirt". */
 const lowered = (word: string): string =>
   word.split('-').map((w, i, all) => (/\p{Lu}/u.test(w.slice(1)) || (i === 0 && all.length > 1 && /^[^\P{Lu}E]$/u.test(w)) ? w : w.toLowerCase())).join('-')
+
+/** Whether a word can end the name of a thing before "and": "kiln drying" or "roof repairs", where "stainless steel" may describe what comes next. */
+const ends = (word: string): boolean => /ing$|[^s]s$/.test(word)
 
 /** How often a site writes each word with a capital mid-sentence, less how often without. */
 export type Casing = Map<string, number>
@@ -138,7 +141,7 @@ export function wordingsIn(part: string, casing: Casing): string[] {
   let to = words.length
   // "How to clean gutters" is about cleaning them.
   if ((words[0] === 'how' || words[0] === 'when' || words[0] === 'where') && words[1] === 'to') from = 2
-  else if ((words[0] === 'what' || words[0] === 'who') && (words[1] === 'is' || words[1] === 'are')) from = 2
+  else if (words[0] === 'what' && (words[1] === 'is' || words[1] === 'are')) from = 2
   const clause = words.findIndex((w, i) => i >= from && CLAUSES.has(w))
   if (clause >= 0) to = clause
   const countsList = (i: number) => {
@@ -162,7 +165,7 @@ export function wordingsIn(part: string, casing: Casing): string[] {
     const run = words.slice(start, end)
     if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing) || run.at(-1) === 'of' || run.includes('about')) return null
     const next = words[end] ?? ''
-    if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next) || (BOUND.has(run.at(-1)!) && next !== 'and' && next !== 'or'))) return null
+    if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next))) return null
     return inSentence(whole.slice(start, end), whole, start, casing)
   }
   if (clause < 0 && to - from <= MOST_WORDS) {
@@ -172,6 +175,8 @@ export function wordingsIn(part: string, casing: Casing): string[] {
 
   // Half of "baking without yeast" says the opposite, half of "rye vs wheat" only one side, and half of "step by step" says nothing.
   for (let i = from; i < to; i++) if (/^(without|vs|versus)$/.test(words[i]!) || (JOINERS.has(words[i]!) && (JOINERS.has(words[i + 1]!) || words[i - 1] === words[i + 1]))) return []
+  // "How to get your baby to sleep" and "ways to save water in the garden" say half of it when cut.
+  if (from === 2 && words[1] === 'to') return []
   const found: string[] = []
   let said = false
   for (let start = from; start < to; ) {
@@ -184,6 +189,13 @@ export function wordingsIn(part: string, casing: Casing): string[] {
     // "Pros and cons of timber decking" is about the decking.
     const of = words.indexOf('of', start)
     if (of > start && of < end && words.slice(start, of).every(saysNothing)) first = of + 1
+    const next = words[end] ?? ''
+    if (end < to && !ANDS.has(next) && next !== 'about' && BOUND.has(words[end - 1]!)) break
+    // "Stainless steel and glass balustrades" is not about stainless steel.
+    if (end < to && ANDS.has(next) && !ends(words[end - 1]!)) break
+    // What a guide or tips are for can be the reader: "tips for first home buyers", but not "tips for growing tomatoes".
+    if (words[start - 1] === 'for' && !words.slice(start, end).some((w) => w.endsWith('ing'))) break
+    if (words[start - 1] === 'to' && end < to && words[start - 2] !== 'guide' && words[start - 2] !== 'introduction') break
     const text = read(first, end, true)
     if (text) found.push(text)
     if (!words.slice(start, end).every(saysNothing)) said = true

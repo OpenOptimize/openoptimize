@@ -437,6 +437,8 @@ function wordingFor(named: Named, owners: Owners, topics: Set<string>, mainKeywo
       const key = keyOf(text)
       if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
       if (whole.some((t) => t.name === key)) return true
+      // "Average cost" could be about anything.
+      if (mainWords(key.split(' ')).length < 2) return false
       return key !== mainKeyword && !theirs(key, owners.starts) && !hasName(key)
     })
     // "Expert tips" is no name for "Expert tips for house painting" when the brief is about painting.

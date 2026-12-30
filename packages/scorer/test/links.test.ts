@@ -461,22 +461,23 @@ describe('which words to link', () => {
     expect(rows(s)).toEqual([['/rye/', 'dismissed'], ['/rye-flour-guide/', 'suggested', 'Rye flour']])
   })
 
-  it('knows the words it said to write once the draft has them', () => {
-    const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')])]
+  it('has a place for the words it said to write once the draft has them, to be checked', () => {
+    const pages = [page('/a', [title('Rye Flour Storage for Home Bakers and Schools')])]
     expect(suggest(pages, p('Nothing.'))).toEqual([['/a', 'no_anchor', 'rye flour storage']])
-    const after = suggestLinks(targetsOf(pages), [p('Rye flour storage matters. Plan your rye flour storage.')]).suggestions[0]
-    expect(after).toMatchObject({ state: 'suggested', phrase: 'rye flour storage', source: 'title', sources: ['title'], anchor: { block: 0, from: 0 } })
-    expect(after!.state === 'suggested' && after!.places.length).toBe(2)
+    const targets = targetsOf(pages)
+    const { suggestions, closest } = suggestLinks(targets, [p('Rye flour storage matters. Plan your rye flour storage.')])
+    expect(suggestions[0]).toMatchObject({ state: 'close', term: 'rye flour storage', source: 'title', anchor: { block: 0, from: 0 } })
+    expect(suggestions[0]!.state === 'close' && closest[suggestions[0]!.termId]!.map((x) => x.from)).toEqual([0, 37])
     // Not while the only ones are linked elsewhere.
     const link = { block: 0, from: 0, to: 17, address: 'https://other.example/' }
-    expect(rows(suggestLinks(targetsOf(pages), [p('Rye flour storage.')], [link]).suggestions)).toEqual([['/a', 'no_anchor', null]])
+    expect(rows(suggestLinks(targets, [p('Rye flour storage.')], [link]).suggestions)).toEqual([['/a', 'no_anchor', null]])
   })
 
-  it('takes the words it said to write before a term inside them, but not a term by itself', () => {
+  it('takes the words it said to write before a shorter term inside them', () => {
     const about = (keyword: string) => ({ ...brief, keyword, terms: [{ ...brief.terms[0]!, id: 't', term: 'rye flour', variants: ['rye flour'] }] })
     const on = (title_: string, text: string, keyword = 'bread') => suggestLinks(linkTargets(about(keyword), [page('/a', [title(title_)])]).targets, [p(text)]).suggestions[0]
-    expect(on('Rye Flour Storage and Oven Heating Times', 'Rye flour storage matters.')).toMatchObject({ state: 'suggested', anchor: { text: 'Rye flour storage' } })
-    expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Rye flour matters.')).toMatchObject({ state: 'close' })
+    expect(on('Rye Flour Storage for Home Bakers and Schools', 'Rye flour storage matters.')).toMatchObject({ state: 'close', term: 'rye flour storage' })
+    expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Rye flour matters.')).toMatchObject({ state: 'close', termId: 't' })
     expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Nothing.')).toMatchObject({ state: 'no_anchor', phrase: 'rye flour' })
     // The brief's own keyword is what the draft itself should be found for.
     expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Nothing.', 'rye flour')).toMatchObject({ state: 'no_anchor', phrase: null })
@@ -498,7 +499,7 @@ describe('which words to link', () => {
   })
 
   it('takes the part of a title the brief is about, or the main heading when the title has none', () => {
-    expect(suggest([page('/a', [title('Oven heating times and stoneground rye flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'stoneground rye flour']])
+    expect(suggest([page('/a', [title('Choosing the Right Loaf Tins and Rye Flour Jars')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'rye flour jars']])
     // Half of a title is no name for it when the brief is about the other half.
     expect(suggest([page('/a', [title('Save Money With Stoneground Rye Flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', null]])
     expect(suggest([page('/a', [title('Why Does Rye Flour Go Stale'), h1('Keeping rye flour fresh')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'keeping rye flour fresh']])

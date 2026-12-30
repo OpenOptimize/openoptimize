@@ -23,7 +23,7 @@ describe('words to try writing', () => {
     ['Plumber in Newcastle', 'plumber in Newcastle'],
     ['Water Tanks That Last for Decades', 'water tanks'],
     ['DIY Gutter Guard Kit', 'DIY gutter guard kit'],
-    ['Connect Google Sheets to Your Shop Till', 'connect Google Sheets'],
+    ['Google Sheets Formulas for Shop Tills', 'Google Sheets formulas'],
     ["Sydney's Best Bakeries", "Sydney's best bakeries"],
     ['Carpet and Upholstery Cleaning in Fremantle', 'carpet and upholstery cleaning'],
     ['Pros and Cons of Timber Decking', 'timber decking'],
@@ -57,6 +57,8 @@ describe('words to try writing', () => {
     'Step by Step Sourdough Bread Recipe', 'Made to Measure Curtains and Blinds', 'Work from Home Jobs in Perth and Hobart', 'Door to Door Airport Shuttle',
     'Best Ride On Mowers for Large Lawns', 'Custom Walk In Wardrobes for Small Homes', 'Used Car Trade In Offers in Sydney', 'Best Work From Home Jobs in Australia',
     'How to Prevent Paint From Peeling in Bathrooms', 'Common Mistakes When Buying Solar Panels', 'Important Questions Before You Buy Solar Panels',
+    'Stainless Steel and Glass Balustrades', 'Small Business and Startup Loans', 'Work Health and Safety Policy', 'How to Get Your Baby to Sleep Through the Night',
+    'How to Convert Word to PDF in Seconds', 'Expert Advice for New Parents', 'Tips for First Home Buyers', 'Best All in One Printers for Small Business', 'Coming Soon',
     'Rye Flour vs Wheat Flour', 'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
     'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
   ])('nothing for "%s"', (title) => {

@@ -11,12 +11,12 @@ go in a sentence.
 
 - **Two to four words, in order, from the page's title, or else its H1.** Never a search, a target keyword or an address: people type those without the
   small words a sentence needs.
-- **A long title is cut only at a joining word.** Cut anywhere else, half of it can mean something different.
+- **A long title is cut only at a joining word.** Cut anywhere else, half of it can mean something different. At "and" it is cut only after a word that can end a name ("kiln drying and timber grading", not "stainless steel and glass balustrades").
 - **No line is better than a poor one.** Questions, sentences and words that only describe the page give nothing.
 - **Names keep their capitals by fixed rules:** how the site writes the word mid-sentence, then a short list of places and brands. A title with a
   capital on every word doesn't say which are names, so a name that is on neither comes out in lower case. The list leaves out names that are also common words.
 - **Only what the page is about.** Who or what it is for ("small homes" in "Dog beds for small homes") is another subject, and would match drafts that have nothing to do with the page.
-- **The words count as the page's own once they are written**, so writing them in a paragraph gives a place for the link. That is why words with another page's name in them are left out: that page would take the place.
+- **Written, they put the page under *Check the fit*,** with a place for the link, and never under *Good matches*. Part of a title can mean something wider than the page. Words with another page's name in them are left out, as that page would take the place.
 
 ## Consequences
 

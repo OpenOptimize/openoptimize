@@ -13,7 +13,7 @@ export type PlaceShown = { words: string; sentence: string; block: string }
 export type LinkPage = {
   address: string
   title: string
-  /** `good` has the page's own words, `check` only a term the brief and its title share, `no_words` none that are free. */
+  /** `good` has the page's own words, `check` only a term of the brief or a few words that its title has, `no_words` none that are free. */
   state: 'good' | 'check' | 'no_words' | 'linked' | 'skipped'
   /** The brief's terms the page is about, the heaviest first: why it is listed. */
   terms: string[]
@@ -131,7 +131,7 @@ export function linksIn(targets: LinkTarget[], doc: PMNode, options: SuggestOpti
     place: 'anchor' in s ? named(s.anchor) : null,
     places: optionsOf(s, closest).map(named),
     phrase: s.state === 'close' ? s.term : 'phrase' in s ? s.phrase : null,
-    source: 'source' in s ? s.source : null,
+    source: 'source' in s ? (s.source ?? null) : null,
   }))
   return { pages, places }
 }

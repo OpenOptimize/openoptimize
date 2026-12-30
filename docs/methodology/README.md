@@ -895,26 +895,26 @@ H1. Never a search, target keyword, address, subheading or term. The rules are i
 
 - Two to four words, in the title's order, from the part of it that names the page. A part that long is used whole ("Gutter specialists in Sydney").
   A longer one is cut only at a joining word, such as "and", "for" or "with": "Kiln drying and timber grading" gives "kiln drying".
-  One with nowhere to cut gives nothing. A lone word before "and" stays with what follows ("carpet and upholstery cleaning").
-- "How to", "a guide to", a count of a list ("7 gutter guard myths", not "8 ball pool tables") and a year at the end are left off. So is a clause ("water tanks that last").
+  What comes before "and" has to end in "ing" or "s": "Stainless steel and glass balustrades" gives nothing. So does one with nowhere to cut. A lone word before "and" stays with what follows ("carpet and upholstery cleaning").
+- "How to", "a guide to", a count before words such as "myths", "ways" or "tips" ("7 gutter guard myths", not "8 ball pool tables") and a year at the end are left off. So is a clause ("water tanks that last").
 - Nothing when a cut would change the meaning: a title that starts with a joining word ("In ground pools for small backyards"), "step by step",
   "best ride on mowers for large lawns", "how to stop paint from peeling", two things compared with "vs", or anything with "without" or after "substitutes for".
 - Nothing from a question or a sentence ("Do gutter guards work"), nor words that only describe the page ("Frequently asked questions").
-- Never who or what the page is for: "Dog beds for small homes" gives "dog beds", and never "small homes".
+- Never who or what the page is for, so what comes after "for" is used only when nothing else is said and it has an "-ing" word ("Tips for growing tomatoes"): "Dog beds for small homes" gives "dog beds", and never "small homes".
 - Of two pieces, the one with a word of the brief's terms or keyword. When only the part left off has one, nothing: "Expert tips for house painting" isn't called "expert tips".
 - Lower case, except for names: a word with a capital in a title that has few, a word the site's own titles and headings write with one mid-sentence,
   one in capitals ("DIY"), and a fixed list of places, brands and the like. A name none of these knows is put in lower case.
 - Not the brief's own keyword, unless it is the whole name of the page, nor words with another page's name in them or that another page's name starts with, nor words already
   given to another page.
 
-Once a paragraph has those words free the page is Suggested, unless they are only a term of the brief, which makes it Close.
+Once a paragraph has those words free the page is Close, with every place they are, unless a term of the brief with as many words is there.
 
 Each page is then one of:
 
 | State | Meaning |
 |---|---|
 | Suggested | The words, where they are, and where they came from |
-| Close | The draft has none of its own words free, but has a term its title shares, and every place that term is |
+| Close | The draft has none of its own words free, but has a term its title shares or the words it was given to try, and every place they are |
 | Linked | The draft links to it already |
 | No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. It may have words to try writing |
 | Dismissed | The writer turned it down, which frees its words for other pages. One of them can have its whole name, and still not part of it |

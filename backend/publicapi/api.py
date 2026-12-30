@@ -834,10 +834,10 @@ class LinkPageOut(Schema):
     address: str
     title: str
     state: Literal["good", "check", "no_words", "linked", "skipped"] = Field(
-        description="`good`: the draft has the page's own words. `check`: it only has a term the brief "
-        "and the page's title, main heading or target keyword share, so read the sentence first. "
-        "`no_words`: nothing in the draft fits "
-        "yet. `linked`: the draft links to it. `skipped`: someone set it aside."
+        description="`good`: the draft has the page's own words. `check`: it only has a term of the "
+        "brief, or a few words, also in the page's title, main heading or target keyword, "
+        "so read the sentence first. `no_words`: nothing in the draft fits yet. "
+        "`linked`: the draft links to it. `skipped`: someone set it aside."
     )
     terms: list[str] = Field(description="The brief's terms the page is about: why it is listed.")
     competes: bool = Field(description="The page's target keyword is the brief's, so the two may compete.")

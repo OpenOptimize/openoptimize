@@ -10,7 +10,7 @@ const STATES = ['good', 'check', 'no_words', 'linked', 'skipped'] as const
 
 const HEADINGS: Record<LinkPage['state'], string> = {
   good: "Good matches: the draft has the page's own words",
-  check: "Check the fit: the draft only has a term the brief shares with the page's title, main heading or target keyword, so read the sentence first",
+  check: "Check the fit: the draft only has a term of the brief, or a few words, also in the page's title, main heading or target keyword, so read the sentence first",
   no_words: 'No words yet: nothing in the draft fits',
   linked: 'Linked already',
   skipped: 'Skipped',

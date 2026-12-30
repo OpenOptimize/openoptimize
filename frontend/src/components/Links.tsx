@@ -19,7 +19,7 @@ const PLAIN = 'h-7 rounded-lg px-2 text-[12.5px] font-medium text-muted-foregrou
 const STEPPER = 'tool size-7! pointer-coarse:size-9!'
 const GROUPS: { kind: LinkKind; name: string; about: string }[] = [
   { kind: 'good', name: 'Good matches', about: 'Your draft already uses the page’s own words.' },
-  { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term that is also in the page’s title, main heading or target keyword. It may mean something wider than the page, so read the sentence first.' },
+  { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term, or a few words, also in the page’s title, main heading or target keyword. They may mean something wider than the page, so read the sentence first.' },
   { kind: 'none', name: 'No words yet', about: 'The page is related, but your paragraphs have no words for it yet. Write a line about it to link it.' },
 ]
 const SOURCES: Record<LinkSource, string> = {

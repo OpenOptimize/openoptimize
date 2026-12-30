@@ -99,3 +99,12 @@ describe('the links a draft has to its site', () => {
     expect(siteLinksIn([], linked, ['bakery.example']).map((l) => l.address)).toEqual([`${SITE}/shop`])
   })
 })
+
+describe('words a page was given to try writing', () => {
+  it('are a place to check once the draft has them, with where they came from', () => {
+    const targets = linkTargets(brief, [{ address: `${SITE}/jars`, title: 'Rye Flour Jars for Home Bakers', profile: { anchors: [{ text: 'Rye Flour Jars for Home Bakers and Schools', sources: ['title'] }] } }]).targets
+    const page = (text: string) => linksIn(targets, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }).pages[0]
+    expect(page('Nothing.')).toMatchObject({ state: 'no_words', phrase: 'rye flour jars', source: 'title' })
+    expect(page('We sell rye flour jars.')).toMatchObject({ state: 'check', phrase: 'rye flour jars', source: 'title', place: '0:8-22', places: ['0:8-22'] })
+  })
+})

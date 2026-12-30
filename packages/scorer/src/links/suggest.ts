@@ -44,8 +44,8 @@ export type LinkSuggestion = {
 } & (
   /** The draft has the page's own words. `anchor` is the best place, and `places` every one, in reading order. */
   | { state: 'suggested'; anchor: LinkPlace; phrase: string; source: LinkSource; sources: LinkSource[]; places: LinkOption[] }
-  /** The draft has only a term of the brief that the page's title, H1 or target keyword has too: someone has to say if it fits. */
-  | { state: 'close'; anchor: LinkPlace; term: string; termId: string }
+  /** The draft has only part of the page's name: a term of the brief, or with a `source` the few words it was said to write. Someone has to say if it fits. */
+  | { state: 'close'; anchor: LinkPlace; term: string; termId: string; source?: LinkSource }
   /** The draft links to the page already: here is the first link. */
   | { state: 'linked'; anchor: LinkPlace }
   /** Worth linking to, but the draft has none of its words. `phrase` is a few words to write, when its title or H1 has some that would fit a sentence. */
@@ -236,34 +236,16 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     unplaced.push({ row: suggestions.length, target: i })
     suggestions.push({ ...about, state: 'no_anchor', phrase: null, source: null })
   })
-  // Words the writer was told to write are the page's own once they are there. A term of the brief's by itself is not.
-  for (let n = 0; n < unplaced.length; n++) {
-    const { row, target } = unplaced[n]!
-    const { wording, shared } = targets[target]!
-    const at = wordings[target]
-    if (!wording || !at || taken.has(at.key) || shared.some((s) => termAt.get(s.id)?.keys.includes(at.key))) continue
-    const uses = usesOf(at.index, wording.text).filter((u) => !busy.get(u.block)?.some((b) => overlaps(u, b)) && !insideName(u, target))
-    const use = uses.find((u) => !splitsName(u, target)) ?? uses[0]
-    if (!use) continue
-    taken.add(at.key)
-    fill(use)
-    const { address, title, relevance, competes } = targets[target]!
-    suggestions[row] = { address, title, relevance, shared, ...(competes ? { competes } : {}), state: 'suggested', anchor: textAt(use), phrase: wording.text, source: wording.source, sources: [wording.source], places: [] }
-    found.push({ row, target, key: at.key })
-    unplaced.splice(n--, 1)
-  }
   const inOrder = (a: Place, b: Place) => a.block - b.block || a.from - b.from
   const isFree = (u: Place) => !busy.get(u.block)?.some((b) => overlaps(u, b))
   for (const { row, target, key } of found) {
     const s = suggestions[row]!
     if (s.state !== 'suggested') continue
     const places: LinkOption[] = [{ ...s.anchor, phrase: s.phrase, source: s.source }]
-    const { wording } = targets[target]!
-    const written = wording && wordings[target]!.key === key ? [{ ...wordings[target]!, phrase: wording }] : []
-    for (const own of [...written, ...phrases[target]!.map((p, n) => ({ ...p, phrase: targets[target]!.phrases[n]! }))]) {
+    for (const [n, own] of phrases[target]!.entries()) {
       // The page's pick is the one phrase that is taken and still its own.
       if (taken.has(own.key) && own.key !== key) continue
-      const { phrase } = own
+      const phrase = targets[target]!.phrases[n]!
       for (const u of usesOf(own.index, phrase.text)) {
         if (isFree(u) && !insideName(u, target) && !splitsName(u, target) && !places.some((x) => overlaps(u, x))) places.push({ ...textAt(u), phrase: phrase.text, source: phrase.source })
       }
@@ -272,6 +254,10 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   }
 
   // Terms last, so no page is offered words that another page goes by or has been given.
+  const isSpare = (u: LinkPlace): boolean => {
+    const kept = named.get(u.block)?.some((n) => overlaps(u, n) && !(within(n, u) && (n.free || !within(u, n))))
+    return !taken.has(keyOf(u.text)) && isFree(u) && !kept
+  }
   const termUses = unplaced.some(({ target }) => targets[target]!.shared.some((s) => s.spellings)) ? usesIn(terms) : new Map<number, Use[]>()
   const placesOf = new Map<string, LinkOption[]>()
   const placesFor = (s: SharedTerm): LinkOption[] => {
@@ -281,10 +267,8 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     places = (termUses.get(index) ?? [])
       .map(textAt)
       .filter((u) => {
-        const key = keyOf(u.text)
-        const as = s.spellings![spelled.indexOf(key)]
-        const kept = named.get(u.block)?.some((n) => overlaps(u, n) && !(within(n, u) && (n.free || !within(u, n))))
-        return as !== undefined && sameWords(as, u.text) && !taken.has(key) && isFree(u) && !kept
+        const as = s.spellings![spelled.indexOf(keyOf(u.text))]
+        return as !== undefined && sameWords(as, u.text) && isSpare(u)
       })
       .map((u) => ({ ...u, phrase: s.term, source: null }))
     placesOf.set(s.id, places)
@@ -300,7 +284,20 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       const words = places.length ? keyOf(places[0]!.text).split(' ').length : 0
       if (words > (best?.words ?? 0)) best = { term, places, words }
     }
-    const { address, title, relevance, shared, competes } = about
+    const { address, title, relevance, shared, competes, wording } = about
+    const at = wordings[target]
+    // Words the writer was told to write have a place once they are there. They are only part of a title, so they can fit no better than a term.
+    if (wording && at && at.key.split(' ').length > (best?.words ?? 0)) {
+      const places = usesOf(at.index, wording.text).map(textAt).filter(isSpare).map((u) => ({ ...u, phrase: wording.text, source: wording.source }))
+      if (places.length) {
+        const { block, from, to, text } = places[0]!
+        // No id of a term has a space in it.
+        const termId = `title ${address}`
+        closest[termId] = places
+        suggestions[row] = { address, title, relevance, shared, ...(competes ? { competes } : {}), state: 'close', anchor: { block, from, to, text }, term: wording.text, termId, source: wording.source }
+        continue
+      }
+    }
     const why = { address, title, relevance, shared, ...(competes ? { competes } : {}) }
     if (best) {
       const { block, from, to, text } = best.places[0]!
@@ -308,8 +305,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       suggestions[row] = { ...why, state: 'close', anchor: { block, from, to, text }, term: best.term.term, termId: best.term.id }
       continue
     }
-    const { wording } = about
-    const key = wordings[target]?.key
+    const key = at?.key
     if (!wording || key === undefined || taken.has(key) || offered.has(key)) {
       suggestions[row] = { ...why, state: 'no_anchor', phrase: null, source: null }
       continue
