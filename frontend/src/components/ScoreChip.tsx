@@ -21,7 +21,8 @@ export function ScoreChip({ score, target, open, onOpen, plain = false, ref }: {
   return (
     <button ref={ref} type="button" aria-label={scoreChipLabel(score, open)} title={open ? 'Close the brief' : 'Open the brief'} aria-expanded={open} className="score-chip flex-none" onClick={onOpen}>
       <Ring value={score} target={target} />
-      {score !== null && <span aria-hidden>{score}</span>}
+      {/* Its room is kept before the first score is in, so the buttons beside it never move under a press. */}
+      <span aria-hidden className="min-w-[2ch] text-center">{score}</span>
     </button>
   )
 }
