@@ -9,9 +9,9 @@ Open a ready brief with an empty draft and choose **Import from URL**. Paste the
 full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
 and scores the saved draft against the brief. The page's SEO title, meta
-description and slug come too, unless you have already filled them in. The dialog shows what it is
-doing while the page is read in the background. If it can't read the page,
-it says why and you can choose **Try again**.
+description and slug come too, unless you have already filled them in. The dialog
+shows what it is doing while the page is read in the background. If it can't read
+the page, it says why and you can choose **Try again**.
 
 ![The Import a published page dialog with a Page URL field containing a sample web address and an Import page button.](./images/import-from-url.webp)
 
@@ -21,7 +21,9 @@ service returned an unreadable page, you can retry the direct read during
 that time.
 
 To score a page against a brief that already has a draft, [duplicate the
-brief](manage-briefs.md#duplicate) and import into the copy.
+brief](manage-briefs.md#duplicate) and import into the copy. For a page of your own
+site, **Optimise** in [Pages](site-pages.md#start-work-on-a-page) builds the brief and
+imports the page in one go.
 
 The draft is an editable copy. Pictures load from their original addresses.
 If the page cannot be read, check that it opens without signing in. You can
@@ -84,12 +86,12 @@ them: Markdown as `title` and `description` in front matter, HTML as the
 page's `<title>` and description meta tag, and Word as the file's title and
 description. **Copy draft** copies the draft alone.
 
-They also carry the draft's page properties from the Publishing pane, as the
-draft stands. A property you have not set is left out, and none of them is
+They also carry the slug, excerpt and featured image, as the draft stands. One you
+have not set is left out, and none of them is
 ever written into the text, so pasting a file into a CMS never pastes a slug or
 an excerpt into the page.
 
-| Property | Markdown front matter | HTML head | Word |
+| Field | Markdown front matter | HTML head | Word |
 | --- | --- | --- | --- |
 | Title and description | `title`, `description` | `<title>`, `description` meta tag, and `og:title`, `og:description` | The file's title and description |
 | Slug | `slug` | `<meta name="openoptimize:slug">`, and `og:url` when the brief has a site | Custom property `slug` |

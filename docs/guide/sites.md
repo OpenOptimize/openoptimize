@@ -3,30 +3,34 @@ title: Sites
 description: Tell OpenOptimize which websites your workspace writes for, the parts of the web each one covers and the countries it is written for.
 ---
 
-A **site** is a website your workspace writes for. Owners and admins set them
-up under **Settings**, in **Sites**. A site never changes who can open a
+A **site** is a website your workspace writes for. Each one gets its own screens in
+the menu. Owners and admins set sites up under **Settings**, in **Sites**. A site never changes who can open a
 brief: that still depends on each person's role and the briefs they are given.
 
 A site's pages are found from its sitemaps, then read, so OpenOptimize knows
 what each one is about. A site can take figures from
 [Google Search Console](search-console.md), and a
-[WordPress connection](publish-to-wordpress.md) belongs to a site. Internal link
-suggestions will attach to sites too.
+[WordPress connection](publish-to-wordpress.md) belongs to a site.
 
 ## Add a site
 
-Press **Add site**, then start one of two ways:
+Press **Add site**, in the menu or in **Settings → Sites**. Once you have a site,
+it's under the site's name in the menu. Start one of two ways:
 
 - **From Search Console.** Choose a property your connected Google account can
   read. Its address, name and main country are filled in for you to check. If
   the property has a folder for each country, such as `/au/` and `/nz/`, you are
   offered a site for each. Its figures for the past 16 months start coming in.
-- **By its address.** Type any website, whether or not you have it in Search
+- **Or any website.** Type its address, whether or not it is in Search
   Console, and choose its main country. If a connected account has a property
   for it, you can use its figures too.
 
+![The Add a site dialog with three Search Console properties to choose from, one chosen, and its address, name and main country filled in.](./images/add-site.webp)
+
 Its pages are then found by themselves. None of this costs anything. If one of
 several sites can't be added, none is, and the form says why.
+
+To see the titles of the pages it finds, [read them](#read-a-sites-pages) next.
 
 You can add Search Console to a site later, from the site's row. See
 [Import figures for a site](search-console.md#import-figures-for-a-site).
@@ -136,3 +140,5 @@ disconnected; its posts stay.
 Keep each client in a workspace of their own, and add that client's sites
 there. A site is not a way to keep clients apart: everyone in a workspace sees
 all of its sites.
+
+Next: [Google Search Console](search-console.md).
