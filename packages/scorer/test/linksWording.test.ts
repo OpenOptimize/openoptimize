@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { casingOf, wordingsIn } from '../src/links/wording.ts'
 
 const none = casingOf([])
-const first = (title: string, site: string[] = []) => wordingsIn(title, casingOf(site)).find((w) => !w.aside)?.text ?? null
+const first = (title: string, site: string[] = []) => wordingsIn(title, casingOf(site))[0] ?? null
 
 describe('words to try writing', () => {
   it.each([
@@ -55,6 +55,8 @@ describe('words to try writing', () => {
     'Commercial Kitchen Exhaust Hood Cleaning', 'stoneground rye flour jar oven shelf', 'Do Gutter Guards Work', 'Why Your Gutters Overflow', 'Gutters', 'Frequently Asked Questions',
     'In Ground Swimming Pools for Small Backyards', 'Under Sink Water Filter Installation', 'On Site Welding and Fabrication', 'Over 50s Travel Insurance for Cruises',
     'Step by Step Sourdough Bread Recipe', 'Made to Measure Curtains and Blinds', 'Work from Home Jobs in Perth and Hobart', 'Door to Door Airport Shuttle',
+    'Best Ride On Mowers for Large Lawns', 'Custom Walk In Wardrobes for Small Homes', 'Used Car Trade In Offers in Sydney', 'Best Work From Home Jobs in Australia',
+    'How to Prevent Paint From Peeling in Bathrooms', 'Common Mistakes When Buying Solar Panels', 'Important Questions Before You Buy Solar Panels',
     'Rye Flour vs Wheat Flour', 'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
     'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
   ])('nothing for "%s"', (title) => {
@@ -76,8 +78,12 @@ describe('words to try writing', () => {
     expect(first('Stone mills of Dunmarra')).toBe('stone mills of Dunmarra')
   })
 
-  it('marks what a title only mentions', () => {
-    expect(wordingsIn('Buy Dry Firewood With Free Delivery', none)).toEqual([{ text: 'buy dry firewood', aside: false }, { text: 'free delivery', aside: true }])
-    expect(wordingsIn('Kiln Drying and Timber Grading', none)).toEqual([{ text: 'kiln drying', aside: false }, { text: 'timber grading', aside: false }])
+  it('gives what a title is about and never who or what it is for', () => {
+    expect(wordingsIn('Dog Beds for Small Homes and Large Yards', none)).toEqual(['dog beds'])
+    expect(wordingsIn('Kiln Drying and Timber Grading', none)).toEqual(['kiln drying', 'timber grading'])
+  })
+
+  it('learns no name from a business name', () => {
+    expect(first('Plumbing Repairs and Drain Cleaning', ['What our customers say about Bright Plumbing'])).toBe('plumbing repairs')
   })
 })

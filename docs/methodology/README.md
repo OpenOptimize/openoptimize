@@ -898,15 +898,16 @@ H1. Never a search, target keyword, address, subheading or term. The rules are i
   One with nowhere to cut gives nothing. A lone word before "and" stays with what follows ("carpet and upholstery cleaning").
 - "How to", "a guide to", a count of a list ("7 gutter guard myths", not "8 ball pool tables") and a year at the end are left off. So is a clause ("water tanks that last").
 - Nothing when a cut would change the meaning: a title that starts with a joining word ("In ground pools for small backyards"), "step by step",
-  "work from home jobs in Perth", two things compared with "vs", or anything with "without" or after "substitutes for".
+  "best ride on mowers for large lawns", "how to stop paint from peeling", two things compared with "vs", or anything with "without" or after "substitutes for".
 - Nothing from a question or a sentence ("Do gutter guards work"), nor words that only describe the page ("Frequently asked questions").
-- The piece with a word of the brief's terms goes first, then the first piece that is what the title is about: in "Firewood with free delivery" that is never "free delivery".
+- Never who or what the page is for: "Dog beds for small homes" gives "dog beds", and never "small homes".
+- Of two pieces, the one with a word of the brief's terms or keyword. When only the part left off has one, nothing: "Expert tips for house painting" isn't called "expert tips".
 - Lower case, except for names: a word with a capital in a title that has few, a word the site's own titles and headings write with one mid-sentence,
   one in capitals ("DIY"), and a fixed list of places, brands and the like. A name none of these knows is put in lower case.
-- Not the brief's own keyword, unless it is the whole name of the page, nor words that are another page's name or that another page's name starts with, nor words already
+- Not the brief's own keyword, unless it is the whole name of the page, nor words with another page's name in them or that another page's name starts with, nor words already
   given to another page.
 
-Once the draft has those words the page is Suggested, unless they are only a term of the brief, which makes it Close.
+Once a paragraph has those words free the page is Suggested, unless they are only a term of the brief, which makes it Close.
 
 Each page is then one of:
 

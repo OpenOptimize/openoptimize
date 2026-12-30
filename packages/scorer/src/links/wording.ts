@@ -20,18 +20,18 @@ const ABOUT_ITSELF = set(
   'complete ultimate definitive essential comprehensive beginner beginners simple easy quick full step steps guide guides introduction intro overview tutorial tutorials tip tips trick tricks way ways ' +
     'thing things reason reasons idea ideas example examples mistake mistakes everything anything something need know learn understand understanding best top great good better new free latest update updates ' +
     'faq faqs frequently asked question questions answer answers article post blog page welcome home more read see find get getting started start all part chapter episode lesson checklist explained ' +
-    'pros cons do dos donts meet about contact us team help services service privacy policy terms conditions shipping returns add cart checkout view products account login sitemap',
+    'common important expert professional advice project projects recent quote quotes owners people pros cons do dos donts meet about contact us team help services service privacy policy terms conditions shipping returns add cart checkout view products account login sitemap',
 )
 /** What says something was done to the subject, at the end: "leaf blowers compared". */
 const DONE = set('reviewed compared explained tested ranked rated revealed answered')
-/** What finishes a thought: "turn old jeans" says little without "into a bag". */
-const FINISHES = set('into onto')
-/** "Water dripping from the ceiling" says little cut before this, where "kiln drying in winter" is fine. */
-const FROM = set('from through')
+/** What finishes a thought: "turn old jeans" says little without "into a bag", and "prevent paint" without "from peeling". */
+const FINISHES = set('into onto from')
+/** The first half of a name with a joining word in it: "ride on mowers", "walk in wardrobes", "trade in offers", "ready to wear". */
+const BOUND = set('ride carry slip walk built trade sit stand plug clip push pull bolt screw roll drop drive log sign check opt pop fold hook tie stick step build start pick follow lock wash print click add ready free friendly made work')
 /** What joins two of a kind. What follows any other joining word is only about what comes before it. */
 const ANDS = set('and or & +')
 /** What no phrase cut out of a longer one can end with. */
-const UNFINISHED = set('getting going coming making using having taking looking trying keeping doing putting letting get go come make use have take look try keep put let more less most least up out off down away better very too every each all any new best top good free own other of the a an your our my their its this these those')
+const UNFINISHED = set('getting going coming making using having taking looking trying keeping doing putting letting get go come make use have take look try keep put let more less most least dos up out off down away better very too every each all any new best top good free own other of the a an your our my their its this these those')
 /** What a list is of, when a number starts it: "7 gutter guard myths". Any other number stays, as in "8 ball pool tables". */
 const LISTED = set('best top great good easy simple quick ways tips tricks reasons ideas things steps myths mistakes facts signs benefits questions examples types kinds rules secrets hacks lessons problems causes')
 /** After one of these the title is about something else: "substitutes for rye flour". */
@@ -46,7 +46,7 @@ const COUNTED = set('way factor course axis ball stroke phase hour hours star be
  */
 const NAMES = new Map(
   (
-    'Google Sheets|Google Docs|Google Drive|Google Ads|Google Analytics|Google Maps|Google Business Profile|Search Console|Facebook Ads|Microsoft Excel|Microsoft Teams|Apple Pay|Apple Watch|New Zealand|New York|New South Wales|' +
+    'Google Sheets|Google Docs|Google Drive|Google Ads|Google Analytics|Google Maps|Google Business Profile|Search Console|Facebook Ads|Google Workspace|Google Pixel|Microsoft Office|Microsoft Excel|Melbourne Cup|Microsoft Teams|Apple Pay|Apple Watch|New Zealand|New York|New South Wales|' +
     'South Australia|Western Australia|Northern Territory|South Africa|United States|United Kingdom|Hong Kong|Gold Coast|Sunshine Coast|Los Angeles|San Francisco|Black Friday|Cyber Monday|' +
     'Google|Facebook|Instagram|LinkedIn|YouTube|TikTok|Pinterest|WhatsApp|Reddit|Twitter|Shopify|WordPress|WooCommerce|Webflow|Squarespace|Wix|Magento|Drupal|HubSpot|Mailchimp|Klaviyo|Salesforce|Airtable|Zapier|Xero|MYOB|QuickBooks|' +
     'PayPal|Wi-Fi|Coca-Cola|Amazon|eBay|Etsy|Microsoft|Gmail|ChatGPT|OpenAI|GitHub|GitLab|Docker|Kubernetes|Postgres|PostgreSQL|MySQL|MongoDB|JavaScript|TypeScript|Figma|Canva|Photoshop|iPhone|iPad|Android|' +
@@ -87,8 +87,10 @@ export function casingOf(texts: Iterable<string>): Casing {
     for (const part of text.split(/[:;|–—()[\]?!.,"“”/]+|\s[-·•»]\s/)) {
       const words = split(part)
       if (!inSentenceCase(words)) continue
-      for (const w of words.slice(1)) {
-        const by = capital(w) ? 1 : lower(w) ? -1 : 0
+      for (const [i, w] of words.entries()) {
+        if (i === 0) continue
+        // Two in a row are one name, and neither is known to be a name alone: "Byron Bay" says nothing of "bay windows".
+        const by = capital(w) ? (capital(words[i - 1]!) && i > 1) || capital(words[i + 1] ?? '') ? 0 : 1 : lower(w) ? -1 : 0
         if (by) casing.set(plain(w), (casing.get(plain(w)) ?? 0) + by)
       }
     }
@@ -123,15 +125,12 @@ function inSentence(words: string[], whole: string[], first: number, casing: Cas
   return out.join(' ')
 }
 
-/** `aside` when it follows what the title is about: "free delivery" in "Firewood with free delivery". */
-export type Wording = { text: string; aside: boolean }
-
 /**
  * Two to four words to write for a page, from one part of its title, best first. A part that short is taken
  * whole. A longer one is cut only where a joining word stands, so "Kiln drying and timber grading"
  * gives "kiln drying", and one with nowhere to cut gives none.
  */
-export function wordingsIn(part: string, casing: Casing): Wording[] {
+export function wordingsIn(part: string, casing: Casing): string[] {
   const whole = split(part)
   const words = whole.map(plain)
   if (words.some((w) => !/^[\p{L}\p{N}][\p{L}\p{N}\p{M}'+#.-]*$|^[&+]$/u.test(w))) return []
@@ -163,18 +162,17 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
     const run = words.slice(start, end)
     if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing) || run.at(-1) === 'of' || run.includes('about')) return null
     const next = words[end] ?? ''
-    if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next) || (FROM.has(next) && run.at(-1)!.endsWith('ing')))) return null
+    if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next) || (BOUND.has(run.at(-1)!) && next !== 'and' && next !== 'or'))) return null
     return inSentence(whole.slice(start, end), whole, start, casing)
   }
   if (clause < 0 && to - from <= MOST_WORDS) {
     const text = read(from, to, false)
-    if (text) return [{ text, aside: false }]
+    if (text) return [text]
   }
 
   // Half of "baking without yeast" says the opposite, half of "rye vs wheat" only one side, and half of "step by step" says nothing.
   for (let i = from; i < to; i++) if (/^(without|vs|versus)$/.test(words[i]!) || (JOINERS.has(words[i]!) && (JOINERS.has(words[i + 1]!) || words[i - 1] === words[i + 1]))) return []
-  const found: Wording[] = []
-  let aside = false
+  const found: string[] = []
   let said = false
   for (let start = from; start < to; ) {
     let end = start
@@ -187,12 +185,10 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
     const of = words.indexOf('of', start)
     if (of > start && of < end && words.slice(start, of).every(saysNothing)) first = of + 1
     const text = read(first, end, true)
-    if (text) found.push({ text, aside })
+    if (text) found.push(text)
     if (!words.slice(start, end).every(saysNothing)) said = true
-    // "Work from home jobs" is not about home jobs, nor "substitutes for rye flour" about the flour.
-    const alone = end === start + 1 && !saysNothing(words[start]!)
-    if (alone || words.slice(start, end).some((w) => INSTEAD.has(w))) break
-    if (said && !ANDS.has(words[end] ?? '')) aside = true
+    // What comes next is only who or what it is for: "small homes" in "Dog beds for small homes".
+    if (words.slice(start, end).some((w) => INSTEAD.has(w)) || (said && !ANDS.has(words[end] ?? ''))) break
     start = end + 1
   }
   return found

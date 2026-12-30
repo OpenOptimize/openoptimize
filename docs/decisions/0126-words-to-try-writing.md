@@ -15,7 +15,8 @@ go in a sentence.
 - **No line is better than a poor one.** Questions, sentences and words that only describe the page give nothing.
 - **Names keep their capitals by fixed rules:** how the site writes the word mid-sentence, then a short list of places and brands. A title with a
   capital on every word doesn't say which are names, so a name that is on neither comes out in lower case. The list leaves out names that are also common words.
-- **The words count as the page's own once they are written**, so writing them in a paragraph gives a place for the link.
+- **Only what the page is about.** Who or what it is for ("small homes" in "Dog beds for small homes") is another subject, and would match drafts that have nothing to do with the page.
+- **The words count as the page's own once they are written**, so writing them in a paragraph gives a place for the link. That is why words with another page's name in them are left out: that page would take the place.
 
 ## Consequences
 

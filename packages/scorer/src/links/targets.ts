@@ -240,7 +240,8 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
       // A name too long to link still says whose words it starts with.
       const name = vague || half || ownName ? null : parts[0]?.name
-      if (name && !parts[0]!.asks) for (const s of ['title', 'h1'] as const) if (sources.includes(s)) named.said.push({ text: withoutSite(parts[0]!.text, host, topics), source: s })
+      // "#1 bathroom renovator" and "$99 repairs" lose their sign.
+      if (name && !parts[0]!.asks && !/^\s*[#$£€]/.test(a.text)) for (const s of ['title', 'h1'] as const) if (sources.includes(s)) named.said.push({ text: withoutSite(parts[0]!.text, host, topics), source: s })
       if (name && sources.some((s) => NAMING.includes(s))) named.titles.push({ name, part: parts.length > 1 && !sources.includes('slug') })
     }
     // Google shows inner pages for the business's own name too. A search says what this page is about
@@ -368,7 +369,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   const owners: Owners = { words: [], called, exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
   // The words of each whole name, one word only when it is what the brief is about.
   owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
-  const casing = casingOf(pages.flatMap((p) => (p.profile?.anchors ?? []).filter((a) => inName(a.sources) || a.sources.includes('h2')).map((a) => a.text)))
+  const casing = casingOf(pages.flatMap((p) => (p.profile?.anchors ?? []).filter((a) => inName(a.sources) || a.sources.includes('h2')).map((a) => withoutSite(a.text, hostName(p.address), topics))))
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
@@ -416,27 +417,31 @@ function belongsElsewhere(key: string, names: Map<string, Named | null>, named: 
 }
 
 /**
- * A few words to write for a page, from its title or else its H1: those with a word of the brief's first, then
- * the first that is what the title is about. Never the whole name of another page, nor words that two pages' names start with.
+ * A few words to write for a page, from its title or else its H1: those with a word of the brief's, or the first when
+ * the title has none. Never with another page's name in them, nor words that another page's name starts with.
  */
 function wordingFor(named: Named, owners: Owners, topics: Set<string>, mainKeyword: string, casing: Casing): LinkTarget['wording'] {
   const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))
   const whole = named.titles.filter((t) => !t.part)
-  for (const source of ['title', 'h1'] as const) {
-    const fits = named.said
-      .filter((s) => s.source === source)
-      .flatMap((s) => s.text.split(' | '))
-      .flatMap((text) => wordingsIn(text, casing))
-      .filter(({ text }) => {
-        const key = keyOf(text)
-        if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
-        if (whole.some((t) => t.name === key)) return true
-        // The brief's own keyword is what the draft should be found for.
-        const free = (names: Map<string, Named | null>) => !names.has(key) || names.get(key) === named
-        return key !== mainKeyword && !owners.exact.has(key) && free(owners.called) && free(owners.starts)
-      })
-    const best = fits.find((f) => tokenize(f.text).some((w) => topicWords.has(w))) ?? fits.find((f) => !f.aside)
-    if (best) return { text: best.text, source }
+  // The brief's own keyword is what the draft should be found for.
+  const onTopic = (text: string) => tokenize(text).some((w) => topicWords.has(w) || own.has(w))
+  const own = new Set(mainWords(mainKeyword.split(' ')))
+  const theirs = (key: string, names: Map<string, Named | null>) => names.has(key) && names.get(key) !== named
+  // A page called by some of the words would be given them first.
+  const hasName = (key: string) => {
+    const words = key.split(' ')
+    return words.some((_, from) => words.some((_, to) => to >= from && theirs(words.slice(from, to + 1).join(' '), owners.called)))
+  }
+  for (const { text: said, source } of [...named.said].sort((a, b) => rank(a.source) - rank(b.source))) {
+    const fits = said.split(' | ').flatMap((text) => wordingsIn(text, casing)).filter((text) => {
+      const key = keyOf(text)
+      if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
+      if (whole.some((t) => t.name === key)) return true
+      return key !== mainKeyword && !theirs(key, owners.starts) && !hasName(key)
+    })
+    // "Expert tips" is no name for "Expert tips for house painting" when the brief is about painting.
+    const text = fits.find(onTopic) ?? (onTopic(said) ? undefined : fits[0])
+    if (text) return { text, source }
   }
   return undefined
 }

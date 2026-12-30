@@ -484,16 +484,23 @@ describe('which words to link', () => {
 
   it('never says to write what another page is called', () => {
     const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye flour storage')])]
-    expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', 'oven heating times'])
+    expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', null])
   })
 
   it('leaves the name another page has before a colon to that page', () => {
     const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye Flour Storage: Costs and Times')])]
-    expect(Object.fromEntries(suggest(pages, p('Nothing.')).map((r) => [r[0], r[2]]))).toEqual({ '/a': 'oven heating times', '/b': null })
+    expect(Object.fromEntries(suggest(pages, p('Nothing.')).map((r) => [r[0], r[2]]))).toEqual({ '/a': null, '/b': null })
+  })
+
+  it('never says to write words with another page’s name in them, which that page would take', () => {
+    const pages = [page('/a', [title('Best Rye Flour for Big Families')]), page('/b', [title('Rye flour')])]
+    expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', null])
   })
 
   it('takes the part of a title the brief is about, or the main heading when the title has none', () => {
-    expect(suggest([page('/a', [title('Save money with stoneground rye flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'stoneground rye flour']])
+    expect(suggest([page('/a', [title('Oven heating times and stoneground rye flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'stoneground rye flour']])
+    // Half of a title is no name for it when the brief is about the other half.
+    expect(suggest([page('/a', [title('Save Money With Stoneground Rye Flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', null]])
     expect(suggest([page('/a', [title('Why Does Rye Flour Go Stale'), h1('Keeping rye flour fresh')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'keeping rye flour fresh']])
     expect(suggest([page('/a', [title('Why Does Rye Flour Go Stale'), search('stale rye flour jar oven')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', null]])
   })
