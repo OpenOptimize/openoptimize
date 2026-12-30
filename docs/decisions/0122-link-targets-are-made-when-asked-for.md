@@ -16,7 +16,7 @@ seconds on a large site. The list goes out of date when the brief is rebuilt, a 
 - **Every page is ranked, the best 500 are kept, and the full count is given.** 500 is what the editor can check on each edit.
 - **The draft's own page is left out**, at every address it is known by, and so is every page the draft was published to.
 - **A skipped page is saved with the draft**, by its address, and can be brought back by any address the page has had, or one the scorer takes for the same page. It stays there if the site is changed, so it is still skipped if the site comes back.
-- **Everyone who can open the draft gets the site's name and the titles and addresses of these pages**: members, viewers, guests on the briefs given to them, and
+- **Everyone who can open the draft gets the site's name, its home address and the titles and addresses of these pages**: members, viewers, guests on the briefs given to them, and
   share links. They can't choose links without them. Guests still get no list of sites, no site settings and no site id. This eases 0053.
 - **Search Console figures go to owners and admins only.** Others may still be offered words that are a search, because the words are often the
   best ones. They get no clicks or impressions, and searches of the same length come in A to Z order, so the order gives no figures away.

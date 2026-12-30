@@ -18,7 +18,7 @@ export type FindPages = (words: string) => Promise<FoundPages>
 /** What the server gives: the pages worth checking, and what this draft has set aside. */
 export type LinksData = {
   state: 'no_site' | 'no_brief' | 'unread' | 'ready'
-  site: { id: string | null; name: string } | null
+  site: { id: string | null; name: string; home: string } | null
   read: number
   related: number
   targets: LinkTarget[]
@@ -52,8 +52,11 @@ export type LinkRow = {
   impressions: number | null
   shared: string[]
   competes: boolean
+  /** Whether the link at `places[0]` was put in from here, so it can be taken out again from here. */
+  mine: boolean
 }
-export type LinkInDraft = { address: string; title: string | null; place: LinkPlace }
+/** `page` is the page's own address, where it is one of those listed. */
+export type LinkInDraft = { address: string; page: string | null; title: string | null; place: LinkPlace }
 
 /** Words the writer selected, to link by hand, and where they lead now. */
 export type Picked = { from: number; to: number; text: string; href: string | null }
@@ -77,7 +80,7 @@ export type LinksControl = {
   spot: (place: LinkPlace) => LinkSpot | null
   show: (place: LinkPlace | null, scroll?: boolean) => void
   add: (row: LinkRow, place: LinkPlace) => boolean
-  undo: (row: LinkRow) => void
+  undo: (row: LinkRow) => boolean
   remove: (link: LinkInDraft) => void
   skip: (address: string, skipped: boolean) => void
   /** The words selected in the draft, where they can carry a link. */
@@ -89,51 +92,65 @@ export type LinksControl = {
   find?: FindPages
   /** Look at the site again: its pages may have been read since. */
   reload: () => void
-  history: (back: boolean) => void
+  /** Whether there was anything to undo, or do again. */
+  history: (back: boolean) => boolean
 }
 
 // --- the words being looked at ------------------------------------------------------------------
 
 type Range = { from: number; to: number }
-const spotKey = new PluginKey<DecorationSet>('linkSpot')
+/** The words marked, and where each link put in from the panel is now, by the page it leads to. */
+type Kept = { spot: DecorationSet; added: Record<string, Range> }
+const spotKey = new PluginKey<Kept>('linkSpot')
+type Told = { spot?: Range | null; added?: Range & { address: string } }
 
 /** Marks the words a link could go on while its row is being looked at. Part of the view, never of the draft. */
 export const LinkSpotMark = Extension.create({
   name: 'linkSpot',
-  addProseMirrorPlugins: () => [new Plugin<DecorationSet>({
+  addProseMirrorPlugins: () => [new Plugin<Kept>({
     key: spotKey,
     state: {
-      init: () => DecorationSet.empty,
+      init: () => ({ spot: DecorationSet.empty, added: {} }),
       apply: (tr, was) => {
-        const next = tr.getMeta(spotKey) as Range | null | undefined
-        if (next === undefined) {
-          // The writer has gone back to writing.
-          if (tr.selectionSet && !tr.docChanged) return DecorationSet.empty
-          return was.map(tr.mapping, tr.doc)
-        }
-        return next ? DecorationSet.create(tr.doc, [Decoration.inline(next.from, next.to, { class: 'found-current' })]) : DecorationSet.empty
+        const told = tr.getMeta(spotKey) as Told | undefined
+        let { added } = was
+        if (tr.docChanged) added = Object.fromEntries(Object.entries(added).map(([address, r]) => [address, { from: tr.mapping.map(r.from, 1), to: tr.mapping.map(r.to, -1) }]))
+        if (told?.added) added = { ...added, [told.added.address]: { from: told.added.from, to: told.added.to } }
+        const next = told?.spot
+        if (next) return { added, spot: DecorationSet.create(tr.doc, [Decoration.inline(next.from, next.to, { class: 'found-current link-spot' })]) }
+        // The writer has gone back to writing.
+        if (next === null || (tr.selectionSet && !tr.docChanged)) return { added, spot: DecorationSet.empty }
+        return { added, spot: was.spot.map(tr.mapping, tr.doc) }
       },
     },
-    props: { decorations: (state) => spotKey.getState(state) },
+    props: { decorations: (state) => spotKey.getState(state)?.spot },
   })],
 })
 
 function mark(editor: Editor, range: Range | null) {
-  if (!range && spotKey.getState(editor.state) === DecorationSet.empty) return
-  editor.view.dispatch(editor.state.tr.setMeta(spotKey, range).setMeta('addToHistory', false).setMeta('skipTrailingNode', true))
+  if (!range && spotKey.getState(editor.state)?.spot === DecorationSet.empty) return
+  editor.view.dispatch(editor.state.tr.setMeta(spotKey, { spot: range } satisfies Told).setMeta('addToHistory', false).setMeta('skipTrailingNode', true))
 }
 
 // --- finding ------------------------------------------------------------------------------------
 
 type Found = { doc: Node; texts: string[]; rows: LinkRow[]; inDraft: LinkInDraft[] }
 
-export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: string): Found {
+const meets = (a: Range | null, b: Range) => a !== null && a.from < b.to && b.from < a.to
+
+export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: string, added: Record<string, Range> = {}): Found {
   const json = doc.toJSON() as PMNode
   const { suggestions, closest } = suggestLinksFromDoc(data.targets, json, { dismissed: skipped, own: data.own })
   const targets = new Map(data.targets.map((t) => [t.address, t]))
+  const inDraft = siteLinksIn(data.targets, json, [...data.own, ...(data.site ? [data.site.home] : []), ...(host ? [host] : [])]).map((l) => ({ address: l.address, page: l.target?.address ?? null, title: l.target?.title ?? null, place: l }))
   const rows = suggestions.map((s): LinkRow => {
-    const about = { address: s.address, title: s.title, shared: s.shared.map((t) => t.term), competes: s.competes ?? false, best: 0, phrase: null, source: null, impressions: null }
-    if (s.state === 'linked') return { ...about, kind: 'none', state: 'linked', places: [s.anchor] }
+    const about = { address: s.address, title: s.title, shared: s.shared.map((t) => t.term), competes: s.competes ?? false, best: 0, phrase: null, source: null, impressions: null, mine: false }
+    if (s.state === 'linked') {
+      // The one put in from here, where it is still there: the writer may have linked the page elsewhere too.
+      const put = added[s.address]
+      const mine = put && inDraft.find((l) => l.page === s.address && meets(rangeOf(doc, l.place), put))
+      return { ...about, kind: 'none', state: 'linked', places: [mine ? mine.place : s.anchor], mine: Boolean(mine) }
+    }
     if (s.state === 'dismissed') return { ...about, kind: 'none', state: 'skipped', places: [] }
     if (s.state === 'no_anchor') return { ...about, kind: 'none', state: 'open', places: [], phrase: s.phrase, source: s.source }
     const places = s.state === 'suggested' ? s.places : closest[s.termId]!
@@ -142,7 +159,6 @@ export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: 
     const phrase = targets.get(s.address)?.phrases.find((p) => p.text === s.phrase)
     return { ...about, kind: 'good', state: 'open', places, best, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
   })
-  const inDraft = siteLinksIn(data.targets, json, [...data.own, ...(host ? [host] : [])]).map((l) => ({ address: l.address, title: l.target?.title ?? null, place: l }))
   return { doc, texts: sourcedBlocksFromDoc(json).map((b) => b.text), rows, inDraft }
 }
 
@@ -157,7 +173,7 @@ function rangeOf(doc: Node, place: LinkPlace): Range | null {
 }
 
 /** The same words in a draft that has changed since: those nearest to where they were. */
-function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
+export function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
   const far = (p: LinkPlace) => Math.abs(p.block - was.block) * 1e6 + Math.abs(p.from - was.from)
   return places.filter((p) => p.text === was.text).sort((a, b) => far(a) - far(b))[0]
 }
@@ -222,14 +238,22 @@ const LOOK_AGAIN_AFTER = 200
 export function useLinks(editor: Editor | null, source: LinksSource | undefined, doc: JSONContent, canEdit: boolean, afresh: unknown, host?: string) {
   // Skips made so far. An answer asked for before the latest knows nothing of it.
   const made = useRef(0)
+  const saving = useRef(0)
   const { data: loaded, error, reload } = useLoad(async () => {
-    const skips = made.current
+    // Nor does one asked for while an earlier skip is still being saved.
+    const skips = saving.current ? null : made.current
     return source ? { data: await source.load(), skips } : null
   }, [source, afresh])
   const data = loaded?.data ?? null
   const send = useMemo(() => {
     const skip = source?.skip
-    return skip && canEdit ? async ([address]: string[], skipped: boolean) => (await skip(address!, skipped)).skipped : undefined
+    return skip && canEdit ? async ([address]: string[], skipped: boolean) => {
+      try {
+        return (await skip(address!, skipped)).skipped
+      } finally {
+        saving.current--
+      }
+    } : undefined
   }, [source, canEdit])
   const skips = useSaid<string[], boolean>([], send, withSkipped, 'That was not saved. Try again.')
   const { said: skipped, reset } = skips
@@ -240,7 +264,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const ready = data?.state === 'ready' ? data : null
   const look = useCallback(() => {
     if (!ready || !editor || editor.isDestroyed) return null
-    const next = findLinks(editor.state.doc, ready, skipped, host)
+    const next = findLinks(editor.state.doc, ready, skipped, host, spotKey.getState(editor.state)?.added)
     latest.current = next
     setFound(next)
     return next
@@ -280,15 +304,15 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const same = at && (at === found ? place : again([...at.rows.flatMap((r) => r.places), ...at.inDraft.map((l) => l.place)], place))
     const range = same && rangeOf(at.doc, same)
     mark(editor, range || null)
-    if (range && scroll) editor.view.dom.querySelector('.found-current')?.scrollIntoView({ block: 'center' })
+    if (range && scroll) editor.view.dom.querySelector('.link-spot')?.scrollIntoView({ block: 'center' })
   }, [editor, found, now])
 
-  const change = useCallback((range: Range | null | undefined, href: string | null) => {
+  const change = useCallback((range: Range | null | undefined, href: string | null, page?: string) => {
     if (!editor || editor.isDestroyed || !editor.isEditable || !range) return false
     const link = editor.schema.marks.link!
     // A step of its own to undo, however soon after typing.
     const tr = closeHistory(editor.state.tr)
-    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, null))
+    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? { added: { ...range, address: page } } : {}) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -297,7 +321,10 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
     const same = at && mine?.state === 'open' ? (at === found ? place : again(mine.places, place)) : undefined
-    if (!at || !same || !change(rangeOf(at.doc, same), row.address)) return false
+    // The same words in another sentence were not what was read.
+    const read = (from: Found | null, p: LinkPlace) => from && sentenceAt(from.texts[p.block]!, p)
+    if (!at || !same || (at !== found && read(at, same) !== read(found, place))) return false
+    if (!change(rangeOf(at.doc, same), row.address, row.address)) return false
     setAdded((was) => ({ ...was, [row.address]: row.kind }))
     return true
   }, [now, found, change])
@@ -305,7 +332,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const unlink = useCallback((row: LinkRow) => {
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
-    if (at && mine?.state === 'linked') change(rangeOf(at.doc, mine.places[0]!), null)
+    return Boolean(at && mine?.state === 'linked' && mine.mine && change(rangeOf(at.doc, mine.places[0]!), null))
   }, [now, change])
 
   const remove = useCallback((link: LinkInDraft) => {
@@ -325,8 +352,9 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const addPicked = useCallback((address: string) => {
     const chosen = editor && !editor.isDestroyed ? pickedIn(editor.state) : null
     const row = now()?.rows.find((r) => r.address === address)
-    if (!chosen || !change(chosen, address)) return false
-    if (row?.state === 'open') setAdded((was) => ({ ...was, [address]: row.kind }))
+    const listed = row?.state === 'open'
+    if (!chosen || !change(chosen, address, listed ? address : undefined)) return false
+    if (listed) setAdded((was) => ({ ...was, [address]: row.kind }))
     clearSelection(chosen.to)
     return true
   }, [editor, now, change, clearSelection])
@@ -337,12 +365,12 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   }, [editor])
 
   const say = skips.say
-  const skip = useCallback((address: string, on: boolean) => { made.current++; say?.([address], on) }, [say])
+  const skip = useCallback((address: string, on: boolean) => { if (!say) return; made.current++; saving.current++; say([address], on) }, [say])
   const history = useCallback((back: boolean) => {
-    if (!editor?.isEditable) return
-    const go = back ? undo : redo
-    go(editor.state, editor.view.dispatch)
+    if (!editor?.isEditable) return false
+    const done = (back ? undo : redo)(editor.state, editor.view.dispatch)
     look()
+    return done
   }, [editor, look])
 
   // No button for a brief with no site, or one still being built. A failure keeps what was there.

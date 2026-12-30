@@ -69,6 +69,12 @@ test('on a phone, a sentence shows its words in the draft, and the panel comes b
   await page.getByRole('button', { name: /Open the brief\.$/ }).click()
   await expect(panel(page).getByRole('button', { name: 'Back' })).toBeVisible()
   await expect(row(page, GUARDS)).toBeInViewport()
+  await expect(row(page, GUARDS).getByTitle('Show in the draft')).toBeFocused()
+  // Only that once: the next time it opens on the scores.
+  await panel(page).getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Hide brief' }).click()
+  await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+  await expect(panel(page).getByRole('button', { name: /^Links: / })).toBeVisible()
 })
 
 test('a link never moves the score, and is saved with the draft', async ({ page, api }) => {
@@ -126,7 +132,7 @@ test('a large site shows a few at a time, and says how many there are', async ({
 
 test('someone who can only view sees the lists and no way to change them', async ({ page, api }) => {
   set(api)
-  api.linkPages.site = { id: null, name: 'Gutter People' }
+  api.linkPages.site = { id: null, name: 'Gutter People', home: HOME }
   api.linkPages.skipped = [`${HOME}/ladders`]
   await open(page, 1440, `/s/${VIEW_TOKEN}`)
   await expect(row(page, GUARDS)).toContainText('Fit gutter guards before autumn.')
@@ -144,12 +150,12 @@ test('a guest writer adds and skips, and is told who reads the pages', async ({ 
   await open(page, 1440)
   await row(page, GUARDS).getByRole('button', { name: /^Skip/ }).click()
   await expect.poll(() => api.linkPages.skipped).toEqual([`${HOME}/guards`])
-  api.linkPages = { ...api.linkPages, state: 'unread', site: { id: null, name: 'Gutter People' }, read: 0, related: 0, targets: [], skipped: [] }
+  api.linkPages = { ...api.linkPages, state: 'unread', site: { id: null, name: 'Gutter People', home: HOME }, read: 0, related: 0, targets: [], skipped: [] }
   await open(page, 1440)
   await expect(panel(page)).toContainText('Ask an owner or admin to read them.')
   await expect(panel(page).getByRole('link', { name: /Pages screen/ })).toHaveCount(0)
   api.role = 'owner'
-  api.linkPages.site = { id: 's1', name: 'Gutter People' }
+  api.linkPages.site = { id: 's1', name: 'Gutter People', home: HOME }
   await open(page, 1440)
   await expect(panel(page).getByRole('link', { name: /Pages screen/ })).toHaveAttribute('href', '/sites/s1/pages')
 })
@@ -178,4 +184,65 @@ test('no related page says so', async ({ page, api }) => {
   api.linkPages = { ...api.linkPages, related: 0, targets: [] }
   await open(page, 1440)
   await expect(panel(page)).toContainText('No page read on this site shares this brief’s terms.')
+})
+
+test('undo takes out the link put in from the row, not another to the same page', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await row(page, GUARDS).getByRole('button', { name: `Next place: ${GUARDS}` }).click()
+  await row(page, GUARDS).getByRole('button', { name: /^Add link/ }).click()
+  // The writer links the page themselves, higher up.
+  await draft(page).locator('p', { hasText: 'Filler paragraph 5 ' }).dblclick({ position: { x: 12, y: 12 } })
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByLabel('Page or address').fill(`${HOME}/guards`)
+  await page.getByRole('button', { name: 'Add link', exact: true }).click()
+  await expect(inDraft(page, '/guards')).toHaveText(['Filler', 'gutter guards'])
+  await page.keyboard.press('ArrowRight')
+  await expect(row(page, GUARDS)).toContainText('Good gutter guards keep it clear.')
+  await row(page, GUARDS).getByRole('button', { name: /^Undo link/ }).click()
+  await expect(inDraft(page, '/guards')).toHaveText(['Filler'])
+  // What is left was not put in from here.
+  await expect(row(page, GUARDS)).toContainText('Linked')
+  await expect(row(page, GUARDS).getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
+})
+
+test('a place chosen stays chosen when the same words are written above it', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await row(page, GUARDS).getByRole('button', { name: `Next place: ${GUARDS}` }).click()
+  await draft(page).locator('p', { hasText: 'Filler paragraph 5 ' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' New gutter guards here.')
+  await expect(row(page, GUARDS)).toContainText('3 of 3')
+  await expect(row(page, GUARDS)).toContainText('Good gutter guards keep it clear.')
+})
+
+test('a skip is kept when an older list of pages arrives after it', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await expect(row(page, GUARDS)).toBeVisible()
+  api.skipDelay = 300
+  api.linkPagesDelay = 900
+  await row(page, GUARDS).getByRole('button', { name: /^Skip/ }).click()
+  await panel(page).getByRole('button', { name: 'Back' }).click()
+  const late = page.waitForResponse((r) => r.url().includes('/link-targets'))
+  await panel(page).getByRole('button', { name: /^Links: / }).click()
+  await late
+  await expect(panel(page).getByRole('button', { name: 'Skipped 1' })).toBeVisible()
+  await expect(row(page, GUARDS)).toHaveCount(0)
+})
+
+test('a sentence is scrolled to while Find is open, and the draft’s own page is a whole address', async ({ page, api }) => {
+  set(api)
+  api.linkPages.own = ['gutters.example.com.au/mine', `${HOME}/mine`]
+  await open(page, 1440)
+  await expect(panel(page).getByRole('link', { name: '/mine' })).toHaveAttribute('href', `${HOME}/mine`)
+  await page.getByRole('button', { name: 'Find and replace' }).click()
+  await page.getByRole('search').getByRole('textbox').first().fill('autumn')
+  await row(page, GUARDS).getByRole('button', { name: `Next place: ${GUARDS}` }).click()
+  await row(page, GUARDS).getByTitle('Show in the draft').click()
+  await expect(draft(page).locator('.link-spot')).toBeInViewport()
+  // Still marked once the pointer has left the row.
+  await page.mouse.move(5, 5)
+  await expect(draft(page).locator('.link-spot')).toHaveText('gutter guards')
 })

@@ -96,7 +96,7 @@ count towards the structure checks. The title does not.
 ## Links
 
 Select the text and choose **Link**, then enter the address and choose **Add
-link**. With nothing selected, the address itself becomes the link. Put the
+link**. If the brief has a site, you can type a page's title there and choose the page. With nothing selected, the address itself becomes the link. Put the
 cursor in a link to change or remove it.
 
 ### Link to your other pages
@@ -113,6 +113,9 @@ page's title to see its address and why it is listed.
 
 **Add link** puts the link in. **Undo**, or undo in the editor, takes it out. **Skip** sets a page aside for this draft, and you can bring it back
 from **Skipped**. **In draft** lists every link the draft has to the site.
+
+To link words of your own, select them in the draft while **Links** is open. The list changes to the pages closest to those words. Use **Find a page** to
+search every page of the site that has been read. Selecting words in a link changes where the whole link goes.
 
 Pages are matched on words and not on meaning, and no AI is used. A link never changes a score. Up to 500 pages are checked, the most related first.
 Search Console searches help find the words, but only owners and admins see how often each was shown.

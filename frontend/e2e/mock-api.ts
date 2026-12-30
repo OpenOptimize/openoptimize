@@ -238,10 +238,13 @@ export class MockApi {
   linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], skipped: [] }
   linkPagesFail = ''
   /** Every page of the site that was read, for a search, and the searches made. */
-  sitePages: { address: string; title: string }[] = []
+  linkable: { address: string; title: string }[] = []
   pageSearches: string[] = []
   /** Set to have the server refuse a skip with this. */
   skipRefused = ''
+  /** How long the pages take to come, and a skip to be saved. The pages are as they were when asked for. */
+  linkPagesDelay = 0
+  skipDelay = 0
   /** Set to have the server refuse a change to the brief's own targets, with this message. */
   targetsRefused = ''
   /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
@@ -585,18 +588,21 @@ export class MockApi {
       return json({ facts_ticked: this.ticked, facts_missing: this.unticked })
     }
     if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-targets` || path === `/shared/${VIEW_TOKEN}/link-targets`)) {
-      return this.linkPagesFail ? json({ detail: this.linkPagesFail }, 503) : json(this.linkPages)
+      const then = this.linkPages
+      if (this.linkPagesDelay) await new Promise((r) => setTimeout(r, this.linkPagesDelay))
+      return this.linkPagesFail ? json({ detail: this.linkPagesFail }, 503) : json(then)
     }
     if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-pages` || path === `/shared/${VIEW_TOKEN}/link-pages`)) {
       const asked = new URL(request.url()).searchParams.get('q') ?? ''
       this.pageSearches.push(asked)
       const words = asked.toLowerCase().split(/\s+/).filter(Boolean)
-      const pages = words.length ? this.sitePages.filter((p) => words.every((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
+      const pages = words.length ? this.linkable.filter((p) => words.every((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
       return json({ pages: pages.slice(0, 20), more: pages.length > 20 })
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {
       if (this.skipRefused) return json({ detail: this.skipRefused }, 409)
       const { address, skipped } = request.postDataJSON() as { address: string; skipped: boolean }
+      if (this.skipDelay) await new Promise((r) => setTimeout(r, this.skipDelay))
       this.linkPages = { ...this.linkPages, skipped: [...this.linkPages.skipped.filter((a) => a !== address), ...(skipped ? [address] : [])] }
       return json({ skipped: this.linkPages.skipped })
     }
