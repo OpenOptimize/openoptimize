@@ -126,6 +126,8 @@ class RowOut(Schema):
     score_old: bool
     # Why the last try to score it failed.
     score_error: str
+    # That was the site turning the read away, which its owner can put right.
+    score_refused: bool
     # The brief for its keyword was built to score it, so building one costs nothing more.
     paid: bool
     now: NumbersOut | None
@@ -273,6 +275,7 @@ def _row(row: sitepages.Row, paid: set[str]) -> dict:
         "score_at": row.measured,
         "score_old": row.score_old,
         "score_error": row.score_error,
+        "score_refused": row.score_error == scoring.TURNED_AWAY,
         "paid": keywords.spelled(row.target.keyword) in paid,
         "now": row.found,
         "before": row.found["previous"] if row.found else None,

@@ -478,6 +478,8 @@ export type SitePageRow = {
   score_old: boolean
   /** Why the last try to score it failed. */
   score_error: string
+  /** That was the site turning the read away. */
+  score_refused: boolean
   /** The brief for its keyword was built to score it, so building one costs nothing more. */
   paid: boolean
   now: Numbers | null

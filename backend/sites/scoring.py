@@ -41,6 +41,7 @@ from .models import KeywordBrief, Page, PageScore, Site
 log = logging.getLogger(__name__)
 
 JOB_KIND = "score_pages"
+TURNED_AWAY = "The site turned OpenOptimize away, so this page couldn’t be read."
 FAILED = "Something went wrong scoring this page. Try again."
 NO_ACCESS = "The person who started this can no longer do it."
 ACTIVE = (Job.Status.QUEUED, Job.Status.RUNNING)
@@ -272,7 +273,8 @@ def _score(
         )
     html = extract(source.html, source.final_url or source.url) if source.html else None
     if not html:
-        raise _Unscored(jobs.UNREADABLE)
+        refused = source.error in [f"HTTP {status}" for status in indexing.REFUSALS]
+        raise _Unscored(TURNED_AWAY if refused else jobs.UNREADABLE)
     if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
         raise _Unscored("That page is too long to score.")
     doc = draftdoc.from_html(html)

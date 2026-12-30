@@ -6,6 +6,7 @@ import { usd } from '@/lib/format'
 import { useCan } from '@/lib/session'
 import { count, loadSites } from '@/lib/sites'
 import type { Site } from '@/lib/types'
+import { TurnedAway } from './TurnedAway'
 
 const KEPT = 'openoptimize.page-titles'
 
@@ -77,11 +78,13 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
     const done = site.index_read + site.index_failed + site.index_excluded
     return <Notice>Reading pages…{site.index_total > 0 && ` ${count(done)} of ${count(site.index_total)}`}</Notice>
   }
-  if (!none) return null
+  const away = can('manage') && <TurnedAway site={site} />
+  if (!none) return away || null
   const failed = problem || (site.index_status === 'failed' && site.index_error)
   return (
     <>
       {failed && <Notice tone="over">{failed}</Notice>}
+      {away}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
         <span>Page titles aren’t loaded yet.{can('manage') && ` Reading the pages is usually free${site.read_cost_max > 0 ? `, and ${usd(site.read_cost_max)} at most` : ''}.`}</span>
         {can('manage') && <button type="button" className="btn max-sm:h-10" disabled={busy} onClick={() => void start()}>Read pages</button>}
