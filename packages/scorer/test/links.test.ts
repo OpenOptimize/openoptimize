@@ -567,6 +567,11 @@ describe('which pages have closest words', () => {
     for (const name of ['Sydney Gutter Guards Pty. Ltd.', 'Sydney Gutter Guards and Roof Plumbing Services Pty Ltd']) {
       expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(`${n} | ${name}`)])), 'Fit gutter guards.'), name).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
     }
+    expect(states(guards, [page('/a', [title('Contact us | Sydney Gutter Guards')]), page('/b', [title('Careers | The Sydney Gutter Guards')])], 'Fit gutter guards.')).toEqual(['no_anchor', 'no_anchor'])
+    // Two pages with one title are not two pages with a label.
+    for (const text of ['Everything you should know about buying gutter guards', 'Everything you should know about buying gutter guards | Acme']) {
+      expect(states(guards, ['/au/guards', '/nz/guards', '/fr/guards', '/uk/guards'].map((path) => page(path, [title(text)])), 'Fit gutter guards.'), text).toEqual(['close', 'close', 'close', 'close'])
+    }
     // One page alone is known by the address of the site.
     const alone = { ...page('/contact', [title('Contact us | Sydney Gutter Guards')]), address: 'https://sydneygutterguards.example/contact' }
     expect(states(guards, [alone], 'Fit gutter guards.')).toEqual(['no_anchor'])
@@ -577,6 +582,7 @@ describe('which pages have closest words', () => {
     const guards = [term(['gutter guards'])]
     const on = (host: string, text: string) => states(guards, [{ ...page('/a', [title(text)]), address: `https://${host}/a` }], 'Fit gutter guards.')
     expect(on('acme.example', 'How Acme tests the gutter guards we sell')).toEqual(['close'])
+    expect(on('acme.example', 'İİİİ Acme gutter guards for a roof of any kind')).toEqual(['close'])
     expect(on('gutterguards.example', 'All about cleaning your gutter guards in winter')).toEqual(['close'])
     expect(on('sydneygutterguards.example', 'Ask Sydney Gutter Guards about a job on your roof')).toEqual(['no_anchor'])
   })
