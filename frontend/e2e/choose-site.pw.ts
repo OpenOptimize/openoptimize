@@ -1,7 +1,7 @@
 import { BRIEF_ID } from './mock-api.ts'
 import type { MockApi } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { draft, GUARDS, HOME, inDraft, LADDERS, open, panel, row, set } from './links-site.ts'
+import { draft, GUARDS, HOME, inDraft, LADDERS, open, page_, panel, row, set } from './links-site.ts'
 import type { Site } from '../src/lib/types.ts'
 
 // Issue #73: which site a brief is for, and which of its pages, chosen from the Links view.
@@ -116,6 +116,29 @@ test('a list that can’t be loaded after the page is set says so', async ({ pag
   await panel(page).getByRole('button', { name: 'Try again' }).click()
   await expect(row(page, GUARDS)).toHaveCount(0)
   await expect(panel(page).getByRole('alert')).toHaveCount(0)
+  await expect(panel(page).getByRole('status').first()).toHaveText('The list is up to date.')
+  await expect(panel(page).locator('.seg [aria-pressed="true"]')).toBeFocused()
+})
+
+test('going back to writing while a site’s links load is not undone later', async ({ page, api }) => {
+  sites(api)
+  set(api, Array.from({ length: 20 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
+  api.linkPagesOf.s2 = { ...api.linkPages, site: { id: 's2', name: 'Roof People', home: 'https://roofs.example.com.au' } }
+  await open(page, 1440)
+  await panel(page).getByRole('button', { name: 'Change site' }).click()
+  api.linkPagesDelay = 800
+  await page.getByRole('button', change('Roof People')).click()
+  await expect(panel(page).getByText('Loading…')).toBeVisible()
+  await draft(page).click()
+  await expect(panel(page).getByRole('button', { name: 'Change site' })).toBeEnabled()
+  const more = panel(page).getByRole('button', { name: /^Show more/ })
+  await expect(more.last()).toBeVisible()
+  while (await more.count()) {
+    await more.last().focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(100)
+    await expect(panel(page).getByRole('button', { name: 'Change site' })).not.toBeFocused()
+  }
 })
 
 test('a read turned down for one site is not said of another', async ({ page, api }) => {
@@ -150,7 +173,7 @@ for (const width of [390, 1440]) {
 test('a change that is refused is said, and nothing moves', async ({ page, api }) => {
   sites(api)
   await open(page, 1440)
-  api.siteRefused = 'That site no longer exists. Reload and try again.'
+  api.siteRefused = 'That site no longer exists. Choose another.'
   await panel(page).getByRole('button', { name: 'Change site' }).click()
   await page.getByRole('button', change('Roof People')).click()
   await expect(panel(page).getByRole('alert')).toHaveText(api.siteRefused)

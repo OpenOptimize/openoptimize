@@ -63,6 +63,7 @@ export function useReading(site: Site | undefined, changed: () => void) {
     const timer = window.setInterval(() => void loadSites(), 3000)
     return () => window.clearInterval(timer)
   }, [working, id])
+  useEffect(() => setProblem(null), [id])
   const start = async () => {
     if (!site) return
     setBusy(site.id)

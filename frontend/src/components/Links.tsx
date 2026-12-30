@@ -204,17 +204,22 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   const [saving, setSaving] = useState(false)
   const [refused, setRefused] = useState('')
   // Saved, but the list on screen is from before.
-  const [stale, setStale] = useState(false)
+  const [stale, setStale] = useState<LinksData | null>(null)
   const again = async (): Promise<LinksData | null> => {
     const got = await l.reload()
-    setStale(!got)
+    setStale(got ? null : latest.current.data)
     return got
+  }
+  const tryAgain = async () => {
+    if (!(await again())) return
+    next.current = { address: null, does: '' }
+    setSaid('The list is up to date.')
   }
   /** Saves what the brief is for. True once it is. */
   const say = async (change: Promise<void>): Promise<boolean> => {
     setSaving(true)
     setRefused('')
-    setStale(false)
+    setStale(null)
     try {
       await change
       return true
@@ -277,14 +282,19 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   const next = useRef<{ address: string | null; does: string } | null>(null)
   useLayoutEffect(() => {
     const active = document.activeElement
-    if (!next.current || (active && active !== document.body && active.isConnected)) return
+    if (!next.current) return
+    const elsewhere = Boolean(active && active !== document.body && active.isConnected)
     const { address, does } = next.current
     if (does === 'site') {
-      // Once there is something to choose it with again.
-      const change = list.current?.querySelector<HTMLElement>('[data-site]:not(:disabled)')
-      if (change) next.current = null
-      return change?.focus()
+      // Once there is something to choose it with again. Done with then even if the writer has gone
+      // elsewhere, or a later press would bring them back here.
+      const change = saving ? null : list.current?.querySelector<HTMLElement>('[data-site]:not(:disabled)')
+      if (!change) return
+      next.current = null
+      if (!elsewhere) change.focus()
+      return
     }
+    if (elsewhere) return
     next.current = null
     const row = address === null ? null : list.current?.querySelector(`[data-row="${CSS.escape(address)}"]`)
     const to = row?.querySelector<HTMLElement>(`[data-do="${does}"]`) ?? row?.querySelector<HTMLElement>('button') ?? list.current?.querySelector<HTMLElement>('.seg [aria-pressed="true"]') ?? list.current?.querySelector<HTMLElement>('[data-clear]') ?? list.current?.querySelector<HTMLElement>('input')
@@ -388,7 +398,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     </div>
   )
   const trouble = refused ? <p className="mt-3 text-[12.5px] text-over" role="alert">{refused}</p>
-    : stale && <p className="mt-3 text-[12.5px] text-over" role="alert">That was saved, but this list could not be loaded again. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void again()}>Try again</button></p>
+    : stale && stale === data && <p className="mt-3 text-[12.5px] text-over" role="alert">That was saved, but this list could not be loaded again. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void tryAgain()}>Try again</button></p>
   if (data.state === 'no_site') {
     return framed(
       <>

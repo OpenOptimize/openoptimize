@@ -638,7 +638,7 @@ def hold(workspace_id, site_id: UUID | None) -> None:
         )
         found = cursor.fetchone() is not None
     if not found:
-        raise HttpError(400, "That site no longer exists. Reload and try again.")
+        raise HttpError(400, "That site no longer exists. Choose another.")
 
 
 def page_held(workspace_id, site_id: UUID | None, page_id: UUID) -> UUID:
