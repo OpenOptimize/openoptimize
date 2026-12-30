@@ -29,6 +29,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   (decision 0120).
 - Importing a page brings its social title and description when they differ from its SEO title and meta description.
 - The HTML download asks X for a large image when the page has one.
+- Moving to a field low in **Publishing**, or in any other scrolling panel, no longer shifts the whole app up.
 
 ## 1.8.0
 

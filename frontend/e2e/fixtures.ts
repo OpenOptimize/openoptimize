@@ -102,8 +102,10 @@ export async function expectControlsUnclipped(region: Locator) {
 
 /** The page itself never scrolls sideways: wide content scrolls in its own region. */
 export async function expectNoPageOverflow(page: Page) {
-  const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+  const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth, tall: document.documentElement.scrollHeight, window: document.documentElement.clientHeight }))
   expect(sizes.scroll, 'the page is wider than the window').toBeLessThanOrEqual(sizes.client)
+  // Only panels scroll. A taller page lets focus shift the whole app, with no way to scroll it back.
+  expect(sizes.tall, 'the page is taller than the window').toBeLessThanOrEqual(sizes.window)
 }
 
 /**
