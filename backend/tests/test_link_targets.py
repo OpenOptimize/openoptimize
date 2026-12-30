@@ -39,6 +39,7 @@ def data(*terms: str, keyword: str = "bali holidays") -> dict:
         ],
         "weights": {"coverage": 50, "usage": 20, "structure": 30},
         "checks": [],
+        "competitors": [],
     }
 
 

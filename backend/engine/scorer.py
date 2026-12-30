@@ -140,3 +140,14 @@ def ai_average(pages: list[dict], weights: dict | None = None) -> dict | None:
 def link_targets(brief: dict, pages: list[dict], own: list[str]) -> list[dict]:
     """The site's pages a draft from this brief could link to, the most relevant first."""
     return call({"op": "link_targets", "brief": _for_scoring(brief), "pages": pages, "own": own})["targets"]
+
+
+def links_in(targets: list[dict], doc: dict, skipped: list[str]) -> dict:
+    """Each page a draft could link to, with every place for the link and its sentence."""
+    return call({"op": "links_in", "targets": targets, "doc": doc, "options": {"dismissed": skipped}})
+
+
+def add_link(targets: list[dict], doc: dict, skipped: list[str], address: str, place: str | None) -> dict:
+    """The document with a link to a page put in it, or `refused` and why."""
+    asked = {"op": "add_link", "targets": targets, "doc": doc, "address": address, "place": place}
+    return call({**asked, "options": {"dismissed": skipped}})

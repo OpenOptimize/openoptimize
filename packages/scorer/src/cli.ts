@@ -18,9 +18,12 @@
 //   { "op": "link_targets", "brief": Brief, "pages": SitePage[], "own"?: string[] } -> LinkTargets
 //   { "op": "suggest_links", "targets": LinkTarget[], "doc": TiptapDoc, "options"?: SuggestOptions } -> LinkSuggestions
 //   { "op": "suggest_links", "targets": LinkTarget[], "blocks": Block[], "links"?: DraftLink[], "closed"?: Place[], "options"?: SuggestOptions } -> LinkSuggestions
+//   { "op": "links_in", "targets": LinkTarget[], "doc": TiptapDoc, "options"?: SuggestOptions } -> DraftLinks
+//   { "op": "add_link", "targets": LinkTarget[], "doc": TiptapDoc, "address": string, "place"?: string, "options"?: SuggestOptions } -> LinkAdded | LinkRefused
 //   { "op": "version" }                                      -> { scorer, schema }
 import { readReply, requestsFor, type AiRequest } from './ai/check.ts'
 import { aiAverage, aiScore, type AiInput, type AiPageParts, type AiWeights } from './ai/score.ts'
+import { addLink, linksIn } from './links/draft.ts'
 import { suggestLinks, suggestLinksFromDoc, type DraftLink, type Place, type SuggestOptions } from './links/suggest.ts'
 import { linkTargets, type LinkTarget, type SitePage } from './links/targets.ts'
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
@@ -41,6 +44,8 @@ type Request =
   | { op: 'ai_read'; replies: { reply: string; request: Pick<AiRequest, 'facts' | 'shown'> }[] }
   | { op: 'link_targets'; brief: Brief; pages: SitePage[]; own?: string[] | null }
   | { op: 'suggest_links'; targets: LinkTarget[]; doc?: unknown; blocks?: Block[]; links?: DraftLink[] | null; closed?: Place[] | null; options?: SuggestOptions | null }
+  | { op: 'links_in'; targets: LinkTarget[]; doc: unknown; options?: SuggestOptions | null }
+  | { op: 'add_link'; targets: LinkTarget[]; doc: unknown; address: string; place?: string | null; options?: SuggestOptions | null }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
   | { op: 'reading'; docs: Block[][] }
@@ -76,6 +81,10 @@ function handle(req: Request): unknown {
     case 'suggest_links':
       if (req.blocks) return suggestLinks(req.targets, req.blocks, req.links ?? [], req.options ?? {}, req.closed ?? [])
       return suggestLinksFromDoc(req.targets, (req.doc ?? {}) as never, req.options ?? {})
+    case 'links_in':
+      return linksIn(req.targets, (req.doc ?? {}) as never, req.options ?? {})
+    case 'add_link':
+      return addLink(req.targets, (req.doc ?? {}) as never, req.address, req.place, req.options ?? {})
     case 'count': {
       const m = compile(req.terms)
       const counts: number[][] = []

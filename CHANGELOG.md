@@ -20,6 +20,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   a page's own words, it offers a term the brief and the page's title share. It can also read a page's target keyword. See decision 0121.
   The server keeps the pages each draft could link to, and which of them a writer skipped. Guests and share links can read the site's name and those
   pages' titles for the briefs they have. Search Console figures stay with owners and admins. See decision 0122. Nothing shows in the editor yet.
+- **Internal links through the API.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
+  it. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).
 
 ## 1.8.0
 
