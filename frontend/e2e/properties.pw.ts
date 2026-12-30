@@ -60,7 +60,7 @@ for (const size of SIZES) {
     const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
     await excerpt.fill('Clear a gutter safely, from the downpipe back.')
     await expect(pane.getByText('46 characters')).toBeVisible()
-    await expect.poll(() => api.savedDraft?.properties).toEqual({ excerpt: 'Clear a gutter safely, from the downpipe back.', featured: { mode: 'first', alt: 'Leaves in a gutter' } })
+    await expect.poll(() => api.savedDraft?.properties).toEqual({ excerpt: 'Clear a gutter safely, from the downpipe back.', featured: { mode: 'first', alt: 'Leaves in a gutter' }, social: { title: '', description: '', image: { mode: 'featured' } } })
 
     // Choosing another image of the draft, and then one uploaded just now.
     await pane.getByRole('radio', { name: 'Choose an image' }).check()
@@ -84,6 +84,69 @@ for (const size of SIZES) {
     await pane.getByRole('button', { name: /In search results/ }).click()
     await expect(fields.getByRole('textbox', { name: 'SEO title' })).toBeFocused()
   })
+}
+
+for (const size of [SIZES[0], SIZES[2]]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`at ${size.name} width, ${colorScheme}, what a shared link shows can be previewed and changed`, async ({ page, api }) => {
+      api.withImages = true
+      api.siteHost = 'example.com.au'
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width: size.width, height: size.height })
+      await page.goto(`/briefs/${BRIEF_ID}`)
+      const seo = page.getByRole('region', { name: 'SEO title and meta description' })
+      await seo.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning, step by step')
+      await seo.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely.')
+      await openPanel(page, size.width)
+      await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+      const social = page.getByRole('region', { name: 'Social sharing' })
+      const fold = social.getByRole('button', { name: 'Social sharing' })
+      await expect(fold).toHaveAttribute('aria-expanded', 'false')
+      await fold.focus()
+      await page.keyboard.press('Enter')
+      await expect(fold).toHaveAttribute('aria-expanded', 'true')
+
+      // Blank, it is the page's own title, description and featured image.
+      const preview = social.getByRole('figure', { name: 'When shared' })
+      await expect(preview).toContainText('example.com.au')
+      await expect(preview).toContainText('Gutter cleaning, step by step')
+      await expect(preview).toContainText('Clear a gutter safely.')
+      await expect(preview.getByRole('img')).toHaveAttribute('src', `/api/uploads/${IMAGE_ONE}`)
+      const shape = await box(preview.getByRole('img'))
+      expect(shape.width / shape.height).toBeCloseTo(1.91, 1)
+      await social.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `test-results/properties/social-blank-${size.name}-${colorScheme}.png` })
+
+      const title = social.getByRole('textbox', { name: 'Social title' })
+      await expect(title).toHaveAttribute('placeholder', 'Gutter cleaning, step by step')
+      await page.keyboard.press('Tab')
+      await expect(title).toBeFocused()
+      await page.keyboard.type('Your gutters are full')
+      await social.getByRole('textbox', { name: 'Social description' }).fill('Clear them from the ground, one downpipe at a time. '.repeat(4))
+      await expect(preview).toContainText('Your gutters are full')
+      await expect(preview.getByText(/^Clear them.* \.\.\.$/)).toBeVisible()
+
+      await social.getByRole('radio', { name: 'Choose an image' }).check()
+      await social.getByRole('button', { name: 'Use A clean downpipe' }).click()
+      await expect(preview.getByRole('img')).toHaveAttribute('src', `/api/uploads/${IMAGE_TWO}`)
+      await expect.poll(() => api.savedDraft?.properties?.social.image).toEqual({ mode: 'chosen', image: IMAGE_TWO })
+      expect(api.savedDraft?.properties?.social.title).toBe('Your gutters are full')
+      expect(api.savedDraft?.properties?.featured.mode).toBe('first')
+      await expectNoPageOverflow(page)
+      await preview.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `test-results/properties/social-set-${size.name}-${colorScheme}.png` })
+
+      await social.getByRole('radio', { name: 'Same as the featured image' }).check()
+      await expect.poll(() => api.savedDraft?.properties?.social.image).toEqual({ mode: 'featured' })
+
+      // Used, it is open the next time.
+      await page.reload()
+      await openPanel(page, size.width)
+      // The score opens the drawer on the brief.
+      if (size.width < 1024) await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+      await expect(title).toHaveValue('Your gutters are full')
+    })
+  }
 }
 
 test('the choice of Brief or Properties is remembered, and the score chip always opens the brief', async ({ page }) => {
@@ -143,7 +206,7 @@ test('a view-only link sees the pane, read only, when a property is set, and not
   await expect(page.getByRole('textbox', { name: 'Draft' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Show in the side panel' })).toHaveCount(0)
 
-  api.viewProperties = { excerpt: 'Set by the writer.', featured: { mode: 'none', image: null, alt: '', resolved: null } }
+  api.viewProperties = { excerpt: 'Set by the writer.', featured: { mode: 'none', image: null, alt: '', resolved: null }, social: { title: 'Shared as this.', description: '', image: { mode: 'featured', image: null, resolved: null } } }
   await page.reload()
   await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
   const pane = page.getByTestId('properties-pane')
@@ -152,6 +215,9 @@ test('a view-only link sees the pane, read only, when a property is set, and not
   await expect(excerpt).toBeDisabled()
   await expect(pane.getByRole('radio', { name: 'None' })).toBeChecked()
   await expect(pane.getByRole('radio', { name: 'None' })).toBeDisabled()
+  await expect(pane.getByRole('textbox', { name: 'Social title' })).toHaveValue('Shared as this.')
+  await expect(pane.getByRole('textbox', { name: 'Social title' })).toBeDisabled()
+  await expect(pane.getByRole('radio', { name: 'Same as the featured image' })).toBeDisabled()
   await expect(pane.getByRole('button', { name: 'Upload a new image' })).toHaveCount(0)
   expect(api.writes).toEqual([])
 })

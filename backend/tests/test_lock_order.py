@@ -1674,7 +1674,9 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
         workspace=workspace, brief_id=brief_id, name="a.png", kind="image/png", size=1, data=b"x"
     )
     # The draft's chosen featured image points at an upload the delete removes.
-    Draft.objects.filter(brief_id=brief_id).update(featured_mode="chosen", featured_upload=chosen)
+    Draft.objects.filter(brief_id=brief_id).update(
+        featured_mode="chosen", featured_upload=chosen, social_mode="chosen", social_upload=chosen
+    )
     WebhookDelivery.objects.create(workspace=workspace, webhook=hook, event="brief.ready", payload={})
     folder = Folder.objects.create(workspace=workspace, name="Acme")
     tag = Tag.objects.create(workspace=workspace, name="Launch")

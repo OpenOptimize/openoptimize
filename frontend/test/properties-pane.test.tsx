@@ -28,7 +28,7 @@ function show(props: Partial<Parameters<typeof PropertiesPane>[0]> = {}) {
   root = createRoot(host)
   const onChange = vi.fn()
   const onJump = vi.fn()
-  act(() => root?.render(<PropertiesPane brief={{ checks: [] }} meta={{ title: '', description: '' }} slug="" keyword="how to clean gutters" doc={doc} addresses={keptAddresses} value={NO_PROPERTIES} editable onChange={onChange} onJump={onJump} {...props} />))
+  act(() => root?.render(<PropertiesPane brief={{ checks: [] }} meta={{ title: '', description: '' }} slug="" keyword="how to clean gutters" doc={doc} addresses={keptAddresses} value={NO_PROPERTIES} editable onJump={onJump} {...props} onChange={(patch) => onChange({ ...(props.value ?? NO_PROPERTIES), ...patch })} />))
   return { host, onChange, onJump }
 }
 const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
@@ -63,6 +63,74 @@ describe('the Publishing pane', () => {
     const { host, onJump } = show()
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label^="In search results"]')!.click())
     expect(onJump).toHaveBeenCalledTimes(1)
+  })
+
+  describe('social sharing', () => {
+    const heading = (host: HTMLElement) => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Social sharing')!
+    const fold = (host: HTMLElement) => act(() => heading(host).click())
+    const named = (host: HTMLElement, name: string) => {
+      const id = [...host.querySelectorAll('label')].find((l) => l.textContent === name)!.htmlFor
+      return host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id="${id}"]`)!
+    }
+    const preview = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="social-preview"]')!
+
+    it('stays folded until it is opened or used', () => {
+      const { host } = show()
+      expect(heading(host).getAttribute('aria-expanded')).toBe('false')
+      expect(preview(host)).toBeNull()
+      fold(host)
+      expect(heading(host).getAttribute('aria-expanded')).toBe('true')
+      act(() => root?.unmount())
+      expect(preview(show({ value: { ...NO_PROPERTIES, socialTitle: 'Set' } }).host)).not.toBeNull()
+    })
+
+    it('shows the page’s own title, description and featured image while its fields are blank', () => {
+      const { host } = show({ meta: { title: 'Gutters', description: 'Clear them.' }, host: 'example.com.au' })
+      fold(host)
+      expect(preview(host).textContent).toBe('example.com.auGuttersClear them.')
+      expect(preview(host).querySelector('img')!.getAttribute('src')).toContain(ONE)
+      expect(named(host, 'Social title').placeholder).toBe('Gutters')
+      expect(named(host, 'Social description').placeholder).toBe('Clear them.')
+    })
+
+    it('shows its own fields over the page’s, cut as a link preview is', () => {
+      const { host } = show({ meta: { title: 'Gutters', description: '' }, value: { ...NO_PROPERTIES, socialTitle: 'Gutter '.repeat(20), socialDescription: 'Short.', socialImage: TWO } })
+      expect(preview(host).textContent).toMatch(/^Your site(Gutter ){10}\.\.\.Short\.$/)
+      expect(preview(host).querySelector('img')!.getAttribute('src')).toContain(TWO)
+    })
+
+    it('changes only what was edited', () => {
+      const value = { ...NO_PROPERTIES, excerpt: 'Kept.' }
+      const { host, onChange } = show({ value })
+      fold(host)
+      type(named(host, 'Social title'), 'Mine')
+      expect(onChange).toHaveBeenLastCalledWith({ ...value, socialTitle: 'Mine' })
+      type(named(host, 'Social description'), 'More')
+      expect(onChange).toHaveBeenLastCalledWith({ ...value, socialDescription: 'More' })
+    })
+
+    it('saves no choice of image until one is picked', () => {
+      const { host, onChange } = show()
+      fold(host)
+      const section = host.querySelector<HTMLElement>('[data-testid="social-sharing"]')!
+      act(() => section.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click())
+      expect(onChange).not.toHaveBeenCalled()
+      act(() => section.querySelector<HTMLButtonElement>('button[aria-label="Use Downpipe"]')!.click())
+      expect(onChange).toHaveBeenLastCalledWith({ ...NO_PROPERTIES, socialImage: TWO })
+    })
+
+    it('each list has its own name, and offers what the other one chose', () => {
+      const { host } = show({ doc: { type: 'doc', content: [] }, value: { ...NO_PROPERTIES, mode: 'chosen', image: ONE, socialImage: TWO } })
+      const lists = [...host.querySelectorAll('ul')]
+      expect(lists.map((l) => l.getAttribute('aria-label'))).toEqual(['Images to choose for the featured image', 'Images to choose for the social image'])
+      for (const list of lists) for (const id of [ONE, TWO]) expect(list.querySelector(`img[src*="${id}"]`)).not.toBeNull()
+    })
+
+    it('can be read but not changed by a viewer', () => {
+      const { host } = show({ editable: false, value: { ...NO_PROPERTIES, socialTitle: 'Set' } })
+      const section = host.querySelector<HTMLElement>('[data-testid="social-sharing"]')!
+      for (const el of section.querySelectorAll<HTMLInputElement>('input, textarea')) expect(el.disabled).toBe(true)
+    })
   })
 
   it('shows the first image in the draft, automatic, with its description as the alt text', () => {
@@ -132,7 +200,7 @@ describe('the Publishing pane', () => {
   })
 
   it('is read only, with no upload, when it cannot be edited', () => {
-    const value: Properties = { excerpt: 'Set.', mode: 'chosen', image: ONE, alt: 'Alt' }
+    const value: Properties = { ...NO_PROPERTIES, excerpt: 'Set.', mode: 'chosen', image: ONE, alt: 'Alt' }
     const { host } = show({ value, editable: false, upload: { send: vi.fn(), maxBytes: 1000 } })
     for (const el of host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement>('input, textarea, ul button')) expect(el.disabled).toBe(true)
     expect(host.querySelector('input[type=file]')).toBeNull()

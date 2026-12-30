@@ -417,7 +417,7 @@
           },
           "left_out": {
             "additionalProperties": true,
-            "description": "What to look over in a post that was sent. `seo` names fields the site didn't keep, or has no plugin for if `seo_nowhere` is there. `adopted` means an earlier try had made the post, so nothing was written this time, and `older` that it lacks changes made to the draft since.",
+            "description": "What to look over in a post that was sent. `seo` names fields the site didn't keep, or has no plugin for if `seo_nowhere` is there: `title`, `description`, `social_title`, `social_description` or `social_image`. `adopted` means an earlier try had made the post, so nothing was written this time, and `older` that it lacks changes made to the draft since.",
             "title": "Left Out",
             "type": "object"
           },
@@ -716,7 +716,7 @@
                 "type": "null"
               }
             ],
-            "description": "The draft's excerpt and featured image, with the image `first` or `chosen` comes to."
+            "description": "The draft's excerpt, featured image and social sharing fields, with the image each mode comes to."
           },
           "questions": {
             "items": {
@@ -2599,6 +2599,16 @@
                 "type": "null"
               }
             ]
+          },
+          "social": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SocialIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "PropertiesIn",
@@ -2612,11 +2622,15 @@
           },
           "featured": {
             "$ref": "#/components/schemas/FeaturedOut"
+          },
+          "social": {
+            "$ref": "#/components/schemas/SocialOut"
           }
         },
         "required": [
           "excerpt",
-          "featured"
+          "featured",
+          "social"
         ],
         "title": "PropertiesOut",
         "type": "object"
@@ -3778,6 +3792,144 @@
         "title": "SiteRow",
         "type": "object"
       },
+      "SocialImageIn": {
+        "description": "`image` is an upload of this brief, and only goes with `chosen`.",
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "featured",
+                  "chosen"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          }
+        },
+        "title": "SocialImageIn",
+        "type": "object"
+      },
+      "SocialImageOut": {
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "mode": {
+            "enum": [
+              "featured",
+              "chosen"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedImage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "image",
+          "resolved"
+        ],
+        "title": "SocialImageOut",
+        "type": "object"
+      },
+      "SocialIn": {
+        "description": "Any key left out is kept. A blank title or description uses the page's own.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SocialImageIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "SocialIn",
+        "type": "object"
+      },
+      "SocialOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "image": {
+            "$ref": "#/components/schemas/SocialImageOut"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "image"
+        ],
+        "title": "SocialOut",
+        "type": "object"
+      },
       "Source": {
         "description": "A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of\nthe one it is named for, and an address can be shown in several at once.",
         "enum": [
@@ -4609,7 +4761,7 @@
     },
     "/api/v1/briefs/{brief_id}/draft": {
       "get": {
-        "description": "The draft as the editor saves it. `properties` holds the excerpt and the featured image,\nwith `featured.resolved` saying which image \"first\" or \"chosen\" comes to. None of the page\nfields is part of the score except the SEO title and meta description.",
+        "description": "The draft as the editor saves it. `properties` holds the excerpt and the featured image,\nwith `featured.resolved` saying which image \"first\" or \"chosen\" comes to, and `social`, what\na shared link shows. A blank `social` field uses the SEO title, meta description or featured\nimage. None of the page fields is part of the score except the SEO title and meta description.",
         "operationId": "publicapi_api_get_draft",
         "parameters": [
           {
@@ -4643,7 +4795,7 @@
         "summary": "Read a brief's draft with its SEO title, meta description, slug and properties"
       },
       "put": {
-        "description": "Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft\nchanged since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`\n(or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`\nis an upload id of this brief and goes only with the mode `chosen`.",
+        "description": "Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft\nchanged since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`\n(or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`\nand `social.image.image` are upload ids of this brief and go only with the mode `chosen`.",
         "operationId": "publicapi_api_save_draft",
         "parameters": [
           {
@@ -4920,7 +5072,7 @@
     },
     "/api/v1/briefs/{brief_id}/publications/{connection_id}": {
       "put": {
-        "description": "Nothing is sent. The slug, excerpt and featured image are the draft's own fields.",
+        "description": "Nothing is sent. The slug, excerpt, images and social fields are the draft's own.",
         "operationId": "publicapi_api_set_publication",
         "parameters": [
           {

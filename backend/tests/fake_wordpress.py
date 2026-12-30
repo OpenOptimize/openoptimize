@@ -33,6 +33,35 @@ def elsewhere(work: Callable) -> Any:
         return pool.submit(run).result(timeout=20)
 
 
+AIOSEO = {
+    "title": None,
+    "description": None,
+    "og_title": None,
+    "og_description": None,
+    "og_image_type": "default",
+    "og_image_custom_url": None,
+}
+# The meta each plugin adds to every post, as it answers for one with nothing filled in.
+SEO_META = {
+    "yoast": {
+        "_yoast_wpseo_title": "",
+        "_yoast_wpseo_metadesc": "",
+        "_yoast_wpseo_opengraph-title": "",
+        "_yoast_wpseo_opengraph-description": "",
+        "_yoast_wpseo_opengraph-image": "",
+        "_yoast_wpseo_opengraph-image-id": "",
+    },
+    "seopress": {
+        "_seopress_titles_title": "",
+        "_seopress_titles_desc": "",
+        "_seopress_social_fb_title": "",
+        "_seopress_social_fb_desc": "",
+        "_seopress_social_fb_img": "",
+        "_seopress_social_fb_img_attachment_id": 0,
+    },
+}
+
+
 class FakeWordPress:
     def __init__(self) -> None:
         self.posts: list[dict] = []
@@ -208,14 +237,11 @@ class FakeWordPress:
     def _create(self, kind: str, body: dict) -> dict:
         meta: dict = {}
         more: dict = {}
-        if self.seo == "yoast":
-            meta = {"_yoast_wpseo_title": "", "_yoast_wpseo_metadesc": ""}
-        elif self.seo == "seopress":
-            meta = {"_seopress_titles_title": "", "_seopress_titles_desc": ""}
+        if self.seo in SEO_META:
+            meta = dict(SEO_META[self.seo])
         elif self.seo == "aioseo":
             more["aioseo_meta_data"] = {
-                "title": None,
-                "description": None,
+                **AIOSEO,
                 **body.get("aioseo_meta_data", {}),
             }
         # It drops keys it doesn't know, and says nothing.
@@ -273,12 +299,8 @@ class FakeWordPress:
         """One SEO plugin off and another on. No post is saved: each just answers with other fields,
         as WordPress 7.2 does."""
         self.seo = plugin
-        names = {
-            "yoast": ("_yoast_wpseo_title", "_yoast_wpseo_metadesc"),
-            "seopress": ("_seopress_titles_title", "_seopress_titles_desc"),
-        }
         for row in self.posts:
-            row["meta"] = dict.fromkeys(names.get(plugin, ()), "")
+            row["meta"] = dict(SEO_META.get(plugin, {}))
             row.pop("aioseo_meta_data", None)
             if plugin == "aioseo":
                 # Nothing kept for this post yet.
@@ -309,7 +331,7 @@ class FakeWordPress:
         if "excerpt" in body:
             plain["excerpt"] = {"raw": body["excerpt"]}
         if "aioseo_meta_data" in body and "aioseo_meta_data" in row:
-            kept = row["aioseo_meta_data"] or {"title": None, "description": None}
+            kept = row["aioseo_meta_data"] or dict(AIOSEO)
             plain["aioseo_meta_data"] = kept | body["aioseo_meta_data"]
         self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)
         return self._read(post_id)

@@ -479,6 +479,9 @@ class SentOut(Schema):
     excerpt: str
     seo_title: str
     description: str
+    social_title: str
+    social_description: str
+    social_image: bool
     categories: list[str]
     tags: list[str]
     featured: bool
@@ -712,6 +715,10 @@ def what_was_sent(request: HttpRequest, brief_id: UUID, attempt_id: UUID):
         "title": html.unescape(sent["title"]),
         "seo_title": sent["seo"]["title"],
         "description": sent["seo"]["description"],
+        # One sent before 1.9 has none.
+        "social_title": sent["seo"].get("social_title", ""),
+        "social_description": sent["seo"].get("social_description", ""),
+        "social_image": bool(sent["seo"].get("social_image")),
         "categories": names.get("categories", []),
         "tags": names.get("tags", []),
         "featured": bool(sent["featured_media"]),

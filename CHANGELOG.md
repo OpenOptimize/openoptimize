@@ -23,6 +23,13 @@ A brief keeps the builder version it was built with until you rebuild it.
   Guests and share links can read the site's name and those pages' titles for the briefs they have. Search Console figures stay with owners and admins.
 - **Internal links through the API and MCP.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
   it. An AI agent can do the same with `get_links`, `add_link` and `skip_link`. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).
+- **Social sharing** in **Publishing** sets the title, description and image people see when a page is shared,
+  with a preview. Left blank, they use the SEO title, meta description and featured image. They go with the
+  exports, the API and the MCP server, and to WordPress through Yoast SEO, Rank Math, All in One SEO or SEOPress.
+  The SEO Framework can't take them from outside, so the send window says so and has buttons to copy the text
+  (decision 0120).
+- Importing a page brings its social title and description when they differ from its SEO title and meta description.
+- The HTML download asks X for a large image when the page has one.
 
 ## 1.8.0
 

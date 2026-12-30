@@ -64,6 +64,11 @@ def test_a_new_draft_has_no_slug_no_excerpt_and_the_first_image(ready):
     assert draft["properties"] == {
         "excerpt": "",
         "featured": {"mode": "first", "image": None, "alt": "", "resolved": None},
+        "social": {
+            "title": "",
+            "description": "",
+            "image": {"mode": "featured", "image": None, "resolved": None},
+        },
     }
 
 
@@ -466,6 +471,11 @@ def test_the_public_api_reads_and_saves_every_property(ready):
     assert after["properties"] == {
         "excerpt": "Short",
         "featured": {"mode": "none", "image": None, "alt": "Nothing", "resolved": None},
+        "social": {
+            "title": "",
+            "description": "",
+            "image": {"mode": "featured", "image": None, "resolved": None},
+        },
     }
     # The title and description were left out, so they are kept.
     assert after["seo_title"] == first["seo_title"] and after["description"] == first["description"]

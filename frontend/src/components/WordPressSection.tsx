@@ -139,7 +139,7 @@ function Sent({ briefId, id }: { briefId: string; id: string }) {
   if (!data) return <p className={quiet}>Loading…</p>
   const facts = [
     ['Title', data.title], ['Slug', data.slug], ['Status', STATUS[data.status] ?? data.status], ['Excerpt', data.excerpt],
-    ['SEO title', data.seo_title], ['Meta description', data.description], ['Categories', data.categories.join(', ')], ['Tags', data.tags.join(', ')],
+    ['SEO title', data.seo_title], ['Meta description', data.description], ['Social title', data.social_title], ['Social description', data.social_description], ['Social image', data.social_image ? 'One of its own' : ''], ['Categories', data.categories.join(', ')], ['Tags', data.tags.join(', ')],
     ['Images', `${data.images}${data.featured ? ', with a featured image' : ''}`],
   ].filter(([, value]) => value)
   return (

@@ -318,7 +318,7 @@ test('a brief for a page brings the live page in by itself, once', async ({ page
 test('a page brought in fills the empty SEO fields and slug, and keeps what was written', async ({ page, api }) => {
   api.bringIn = 'https://www.example.com/guides/gutter-guide-1/'
   api.importFails = 'That page couldn’t be read.'
-  api.importSays = { title: 'Gutters | Example', description: 'Clear a gutter safely.', slug: 'Gutter_Guide-1' }
+  api.importSays = { title: 'Gutters | Example', description: 'Clear a gutter safely.', slug: 'Gutter_Guide-1', social_title: 'Your gutters are full', social_description: 'Here is what to do.' }
   await page.goto(`/briefs/${BRIEF_ID}`)
   await expect(page.getByText('That page couldn’t be read.')).toBeVisible()
   await page.getByRole('textbox', { name: 'Meta description' }).fill('Mine.')
@@ -328,7 +328,7 @@ test('a page brought in fills the empty SEO fields and slug, and keeps what was 
   await expect(page.getByRole('textbox', { name: 'SEO title' })).toHaveValue('Gutters | Example')
   await expect(page.getByRole('textbox', { name: 'Meta description' })).toHaveValue('Mine.')
   await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue('gutter-guide-1')
-  await expect.poll(() => api.savedDraft).toMatchObject({ seo_title: 'Gutters | Example', description: 'Mine.', slug: 'gutter-guide-1' })
+  await expect.poll(() => api.savedDraft).toMatchObject({ seo_title: 'Gutters | Example', description: 'Mine.', slug: 'gutter-guide-1', properties: { social: { title: 'Your gutters are full', description: 'Here is what to do.' } } })
 })
 
 test('a site that turns reads away says so here, with how to let them in', async ({ page, api }) => {

@@ -9,9 +9,11 @@ Open a ready brief with an empty draft and choose **Import from URL**. Paste the
 full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
 and scores the saved draft against the brief. The page's SEO title, meta
-description and slug come too, unless you have already filled them in. The dialog
-shows what it is doing while the page is read in the background. If it can't read
-the page, it says why and you can choose **Try again**.
+description and slug come too, unless you have already filled them in. So do its
+social title and description, when they differ from the page's own SEO title and
+meta description. The dialog shows what it is doing while the page is read in the
+background. If it can't read the page, it says why and you can choose **Try
+again**.
 
 ![The Import a published page dialog with a Page URL field containing a sample web address and an Import page button.](./images/import-from-url.webp)
 
@@ -98,12 +100,16 @@ an excerpt into the page.
 | Excerpt | `excerpt` | `<meta name="openoptimize:excerpt">` | Custom property `excerpt` |
 | Featured image | `image`, with its address outside the app | `og:image` | Custom property `image` |
 | Featured image alt text | `image_alt` | | Custom property `image_alt` |
+| Social title and description | `social_title`, `social_description` | `og:title`, `og:description` | Custom properties `social_title`, `social_description` |
+| Social image | `social_image`, with its address outside the app | `og:image` | Custom property `social_image` |
+
+The `og:` tags are what a shared link shows. They use the social fields where
+you set them, and otherwise the SEO title, meta description and featured image.
 
 HTML has no standard tags for a slug or an excerpt, so those two use names
 OpenOptimize makes up. `og:url` is the site's address and the slug together, so
-it is left out when the brief has no site or no slug. The other fields a later
-version adds (canonical address and social text) will use the names `canonical`,
-`social_title`, `social_description` and `social_image`.
+it is left out when the brief has no site or no slug. A canonical address, which
+a later version adds, will use the name `canonical`.
 
 Word files are made in your browser, so nothing is sent to the server. Tables
 keep a repeating header row. A picture is placed in the file at its size and
