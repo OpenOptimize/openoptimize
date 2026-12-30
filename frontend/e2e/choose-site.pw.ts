@@ -74,7 +74,7 @@ for (const width of [390, 1440]) {
         await field.click()
         await page.getByRole('option', { name: pick }).click()
       }
-      await page.getByLabel('Keyword').fill('gutter guards')
+      await page.getByRole('textbox', { name: 'Keyword' }).fill('gutter guards')
       await page.getByRole('button', { name: /^Build brief/ }).click()
       await expect(page).toHaveURL(new RegExp(BRIEF_ID))
       expect(api.briefsAsked.at(-1)).toMatchObject({ site: sent })
