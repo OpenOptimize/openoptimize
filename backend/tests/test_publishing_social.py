@@ -412,6 +412,23 @@ def test_the_same_words_as_theirs_are_not_asked_about(owner, wp, connected, brie
     assert (attempt.asked, attempt.error) == ("", "")
 
 
+@pytest.mark.parametrize("same", [True, False])
+def test_the_image_that_is_there_already_is_not_asked_about(owner, wp, connected, brief, same):
+    own, other = picture(brief, "roof.png"), picture(brief, "gutter.png")
+    write(brief, image(f"/api/uploads/{own.id}"), image(f"/api/uploads/{other.id}"))
+    publication, _ = sent(owner, brief, connected)
+    there = next(m for m in wp.media if "roof" in m["source_url"])
+    wp.posts[0]["meta"] |= {
+        "_yoast_wpseo_opengraph-image": there["source_url"],
+        "_yoast_wpseo_opengraph-image-id": str(there["id"]),
+    }
+    from_before(publication)
+    Draft.objects.update(social_mode="chosen", social_upload=own if same else other)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("" if same else "changed", "")
+    assert len(wp.media) == 2
+
+
 def test_a_new_plugin_with_a_copy_of_them_is_not_an_edit(owner, wp, connected, brief, card):
     sent(owner, brief, connected)
     url = wp.media[0]["source_url"]

@@ -967,7 +967,11 @@ def _seo_to_write(sending: Sending, saved: PublishConnection) -> dict:
     draft = drafts.first()
     if draft is None:
         raise jobs.Gone
-    sent = {"seo": {"plugin": saved.seo_plugin_used, **_seo_of(draft, {})}}
+    # Where an image sent before went, so one that is there already is known as the same.
+    rows = PublishedMedia.objects.in_workspace(sending.workspace)
+    known = rows.filter(connection=saved, upload_id=draft.social_upload_id)
+    media = {str(row.upload_id): Media(row.media_id, row.address) for row in known}
+    sent = {"seo": {"plugin": saved.seo_plugin_used, **_seo_of(draft, media)}}
     return sent | {"cleared": _to_clear(sending, sent)}
 
 
