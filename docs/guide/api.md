@@ -105,7 +105,7 @@ back to `choosing`: `error` says so, and each page's `note` in `found` says why.
 
 A brief's answer includes `cost`: what its builds and imports have cost so
 far, in US dollars, split into search, AI answers and pages. It is `null`
-when the token was made by someone who is not an owner. If the workspace
+when the token was made by someone who is not an owner or admin. If the workspace
 has a monthly budget and creating a brief, choosing its pages or covering more searches could take the
 month over it, the request returns HTTP 409 with the estimate and the budget
 left under `budget`, and nothing starts. A token made by an owner or admin can send the
@@ -308,7 +308,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
-![The Add webhook dialog with a URL field, checkboxes for brief.ready, brief.failed and brief.choosing events, and an Add webhook button.](./images/api-webhook-dialog.webp)
+![The Add webhook dialog with a URL field, a tick box for each of the six events, brief.ready and brief.failed ticked, and an Add webhook button.](./images/api-webhook-dialog.webp)
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
@@ -505,4 +505,4 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 
 It is told what the figures leave out, so that it can pass that on.
 
-Next: [How the score works](score.md).
+Next: [Export or delete a workspace](export-or-delete.md).
