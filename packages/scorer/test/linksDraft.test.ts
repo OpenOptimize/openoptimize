@@ -43,6 +43,24 @@ describe('the links in a draft, for the API', () => {
     expect(score(brief, blocksFromDoc(other.doc)).score).toBe(score(brief, blocksFromDoc(draft)).score)
   })
 
+  it('needs a place for a page that is only a loose fit', () => {
+    expect(addLink(targets, draft, `${SITE}/mill`)).toEqual({ refused: 'choose' })
+    expect(addLink(targets, draft, `${SITE}/mill`, '0:30-40')).toMatchObject({ words: 'stone mill', sentence: 'A stone mill helps.' })
+  })
+
+  it('cuts a very long sentence at a space, and stays quick with thousands of places', () => {
+    const long = doc(text(`${'plain words '.repeat(40)}rye flour${' more words'.repeat(40)}`))
+    const [only] = Object.values(linksIn(targets, long).places)
+    expect(only!.sentence).toMatch(/^… (plain|words) .* rye flour more .* (more|words) …$/)
+    expect(only!.sentence.length).toBeLessThan(420)
+
+    const many = doc(text('We sell rye flour here. '.repeat(5000)))
+    const started = performance.now()
+    const { places } = linksIn(targets, many)
+    expect(performance.now() - started).toBeLessThan(5000)
+    expect([Object.keys(places).length, new Set(Object.values(places).map((p) => p.sentence))]).toEqual([5000, new Set(['We sell rye flour here.'])])
+  })
+
   it('says why it can’t', () => {
     const linked = addLink(targets, draft, `${SITE}/rye`)
     expect(addLink(targets, (linked as { doc: PMNode }).doc, `${SITE}/rye`)).toEqual({ refused: 'linked' })

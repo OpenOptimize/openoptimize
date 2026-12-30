@@ -877,7 +877,7 @@ def _skip_link(
             raise HttpError(404, "Brief not found")
         kept = links.skipping(brief, draft.links_skipped, address, skipped)
         if kept is None:
-            raise HttpError(409, "That page is no longer in the site. Reload to get the latest.")
+            raise HttpError(409, "That page is not one this draft could link to now.")
         draft.links_skipped = kept
         draft.save(update_fields=["links_skipped", "updated"])
         return {"skipped": kept}
