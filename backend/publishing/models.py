@@ -196,7 +196,7 @@ class Publication(WorkspaceOwned):
     # What that send is doing now, in words for the person waiting.
     progress = models.CharField(max_length=200, blank=True, default="")
 
-    # The post as WordPress last reported it. All empty until the first send.
+    # The post as WordPress last reported it. All empty until the first send, or until it is linked.
     post_id = models.BigIntegerField(null=True, blank=True)
     post_link = models.CharField(max_length=ADDRESS_MAX, null=True, blank=True)
     post_type = models.CharField(max_length=60, null=True, blank=True)
@@ -207,6 +207,10 @@ class Publication(WorkspaceOwned):
     post_date = models.DateTimeField(null=True, blank=True)
     # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
+
+    # The post was there already and this was pointed at it, instead of making one. Its address stays
+    # as it is while the draft has no slug of its own.
+    linked = models.BooleanField(default=False)
 
     # What the post held when a send last wrote to it (`posts.as_it_is`). If it holds anything else,
     # someone has edited it. Empty when that isn't known, and then an update has to ask.

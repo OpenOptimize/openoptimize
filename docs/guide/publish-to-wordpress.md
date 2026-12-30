@@ -102,6 +102,26 @@ be sent and warns you if there is no slug or featured image. Choose
 
 ![The Send to WordPress dialog, listing the type, status, categories, tags, slug, featured image and excerpt before anything is sent.](./images/publish-confirm.webp)
 
+### If the page is already on your site
+
+Before a first send, OpenOptimize looks for the page the draft came from, such as
+one you brought in with **Import page** or a page the brief is for. It also looks for any
+post or page that has the draft's slug already. If it finds one, you choose:
+
+- **Update the live page** (or **Update the post**) replaces its text with your draft. The
+  dialog says whether WordPress keeps the old version. The featured image,
+  categories, author and date stay as they are unless you set them here. The
+  address stays too, unless the draft has a slug of its own, and then the dialog
+  shows the old address and the new one.
+- **Send as a new draft** leaves that page alone and makes another post.
+
+To choose the post yourself, open **Publishing** and choose **Update an existing post**
+in the **WordPress** section. Paste its address or type words from its title. **Unlink** undoes
+that until you send something. Linking changes nothing in WordPress.
+
+The home page can't be found by its address, so look for it by title. A page made with a page
+builder may ignore the new text and keep showing the builder's own, so check it after you update.
+
 If the site doesn't answer, OpenOptimize tries three times over about two
 minutes. A lost answer never makes a second post: it looks for the first one
 before it tries again.
@@ -150,7 +170,8 @@ guesses wrong, change it under **Edit**.
 ## Update it later
 
 The button now says **Update in WordPress**. It updates the same post, and never
-makes a second one.
+makes a second one. The first update of a post you linked always asks before it
+replaces what is there.
 
 If someone changed the post in WordPress since your last send, nothing is
 written, and you choose:

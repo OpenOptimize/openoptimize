@@ -516,6 +516,16 @@ describe('WordPress', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('names the post that is there already', async () => {
+    const base = publication('conflict')
+    const found = { id: 12, type: 'page', title: 'Dog beds', status: 'publish', slug: 'dog-beds', by: 'source' as const }
+    const exists = { ...base, conflict: { ...base.conflict!, why: 'exists' as const, detail: 'It is there already.', link: 'https://example.com/dog-beds/', found, choices: [{ overwrite: 'abc', live: true }, { as_new: true }] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: exists }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('The draft was brought in from: "Dog beds" (page, publish) https://example.com/dog-beds/')
+    expect(said).toContain('- {"overwrite":"abc","live":true}')
+  })
+
   it('sends again with the choice', async () => {
     const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
     await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', overwrite: 'abc' })

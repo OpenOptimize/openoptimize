@@ -7,8 +7,8 @@ import type { ImageAddresses } from '@/lib/image-address'
 import { draftImages, featuredOf, socialImageOf, type Properties } from '@/lib/properties'
 import { api } from '@/lib/api'
 import { endsAs, goesLive, siteTime, standing, whyNotLive } from '@/lib/publish'
-import { ASKED, DEFAULTS, leftOut, sentAs, seoNames, STATUS, type SendState } from '@/lib/sending'
-import type { Asks, SendAnswers, SeoField } from '@/lib/types'
+import { askedOf, DEFAULTS, leftOut, onlyLinked, sentAs, seoNames, STATUS, type SendState } from '@/lib/sending'
+import type { Asks, FoundPost, SendAhead, SendAnswers, SeoField } from '@/lib/types'
 import { savedSlug, slugOf } from '@/lib/slug'
 
 /** The page as it is on the screen now. */
@@ -55,17 +55,59 @@ function SeoByHand({ page, fields }: { page: SendPage; fields: SeoField[] }) {
   )
 }
 
-const without = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
+export const without = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+/** An address with letters outside a to z as they read. */
+const plainly = (address: string) => { try { return decodeURI(address) } catch { return address } }
+
+/** That a live page would move, and from where to where. Nothing if it stays put. */
+function Moves({ link, was, now }: { link: string; was: string; now: string }) {
+  if (!was || !now || was === now) return null
+  const from = without(plainly(link))
+  const at = from.lastIndexOf(was)
+  const to = at < 0 ? now : from.slice(0, at) + now + from.slice(at + was.length)
+  return <p className="break-words [overflow-wrap:anywhere]" data-testid="address-moves">Its live address would change from <span className="font-medium">{at < 0 ? was : from}</span> to <span className="font-medium">{to}</span>.</p>
+}
+
+/** A post that is there already, which this draft may be meant for, and what can be done about it.
+ *  `kind` is its type's name, and `wanted` the type a new one would be. `barred` is why this person
+ *  can't update it. `becomes` is what updating it would also do. */
+function Exists({ found, kind, wanted, own, becomes, barred }: { found: FoundPost; kind: string; wanted: string; own: string; becomes: string; barred: string }) {
+  const live = found.status === 'publish'
+  const what = found.type === 'page' ? 'page' : 'post'
+  const source = found.by === 'source'
+  const can = found.can_update && !barred
+  return (
+    <div className="grid gap-2.5" data-testid="exists">
+      <p className="font-medium">{source ? 'This draft came from a page on this site.' : `Another ${what} already uses this address.`}</p>
+      <div className="grid gap-0.5 rounded-[10px] bg-muted px-3 py-2">
+        <p className="font-medium break-words">{found.title || 'No title'}</p>
+        {found.link && <p className="min-w-0 text-[13px]"><OpenPost href={found.link}><span className="break-all">{without(plainly(found.link))}</span></OpenPost></p>}
+        <p className="text-[13px] text-muted-foreground">{kind} · {STATUS[found.status] ?? found.status}</p>
+      </div>
+      {!source && <p className="text-muted-foreground">{found.type === wanted ? 'WordPress would give a new draft another address.' : 'WordPress lets a page and a post share one address, and then visitors see only one of them.'}</p>}
+      {can && (
+        <p className="text-muted-foreground">
+          Updating replaces all the text on that {what} with this draft. {found.keeps_versions ? 'WordPress keeps the old version.' : 'WordPress has no old version of it, so what is there now can’t be got back.'} Its featured image, categories, author and date stay as they are unless you set them here.
+        </p>
+      )}
+      {can && live && <Moves link={found.link} was={found.slug} now={own} />}
+      {can && becomes && <p>{becomes}</p>}
+      {found.other && <p>The brief “{found.other}” last sent to it.</p>}
+      {!found.can_update ? <p>The WordPress user this site is connected as can’t edit it.</p> : barred && <p>{barred}</p>}
+    </div>
+  )
+}
 
 /** The send stopped before writing anything: what it found, and what can be done about it. `going`
  *  is what overwriting it puts live, and where and when, which has to be `ready` to be read first.
  *  `starts` is whether a new post would be a draft instead of live. `barred` is why this person can't. */
-function Choose({ asks, live, starts, going, ready, barred, busy, onSend, onCancel }: { asks: Asks; live: boolean; starts: boolean; going: ReactNode; ready: boolean; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
+function Choose({ asks, said, live, starts, going, ready, barred, busy, onSend, onCancel }: { asks: Asks; said: string; live: boolean; starts: boolean; going: ReactNode; ready: boolean; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
   const changed = asks.why === 'changed' || asks.why === 'unsure'
   return (
     <>
       <div className="grid gap-2" role="alert">
-        <p className="font-medium">{ASKED[asks.why]}</p>
+        <p className="font-medium">{said}</p>
         {changed && (
           <p className="text-muted-foreground">
             {asks.keeps_versions
@@ -89,19 +131,23 @@ function Choose({ asks, live, starts, going, ready, barred, busy, onSend, onCanc
   )
 }
 
-/** Where a post will be once it is live, asked of the site when `ask` is set. Null while it is. */
-function useAddress(briefId: string | undefined, connection: string | undefined, slug: string, changes: string, ask: boolean) {
-  const [found, setFound] = useState<string | null>(null)
+const UNTOLD: SendAhead = { address: '', found: null, missing: '' }
+
+/** What the site says before anything is sent, asked when `ask` is set: where the post will be once it
+ *  is live, and whether it is there already. Null while it is asked. If it can't say, the send itself
+ *  looks again. */
+function useAhead(briefId: string | undefined, connection: string | undefined, slug: string, changes: string, ask: boolean) {
+  const [told, setTold] = useState<SendAhead | null>(null)
   useEffect(() => {
     if (!ask || !briefId || !connection) return
     let gone = false
-    setFound(null)
-    api.get<{ address: string }>(`/publishing/briefs/${briefId}/connections/${connection}/address?slug=${encodeURIComponent(slug)}`)
-      .then((got) => got.address, () => '')
-      .then((address) => { if (!gone) setFound(address) })
+    setTold(null)
+    api.get<SendAhead>(`/publishing/briefs/${briefId}/connections/${connection}/address?slug=${encodeURIComponent(slug)}`)
+      .then((got) => ({ ...UNTOLD, ...got }), () => UNTOLD)
+      .then((got) => { if (!gone) setTold(got) })
     return () => { gone = true }
   }, [briefId, connection, slug, changes, ask])
-  return found
+  return told
 }
 
 /** The confirm step: what will be sent, as the Publishing pane and the draft hold it. No fields of its own. */
@@ -119,13 +165,17 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   // It goes live, or on or off the calendar, because of this send.
   const going = goesLive(ends) && (ends !== current || ends === 'future')
   const own = savedSlug(page.slug)
-  const address = useAddress(state.briefId, to?.id, own, `${filing.post_type} ${ends} ${filing.date} ${there?.slug} ${row?.asks?.version}`, open && going)
+  const looking = open && (going || !there)
+  const ahead = useAhead(state.briefId, to?.id, own, `${filing.post_type} ${ends} ${filing.date} ${there?.slug} ${row?.asks?.version}`, looking)
+  const address = ahead?.address ?? null
   if (!to) return null
   const sent = pressed || asked
   const press = (given: SendAnswers) => { setSent(true); setAnswers(given); void send(to.id, filing, given) }
   const close = () => { setSent(false); setAnswers({}); onOpenChange(false) }
   const failed = busy ? '' : problem || (sent && row?.error)
   const asks = !busy && sent && !failed ? row?.asks : null
+  // One the send found, or else one found on opening this.
+  const found = asks ? (asks.why === 'exists' ? asks.found ?? null : null) : there || busy || failed ? null : ahead?.found ?? null
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const takes = (taxonomy: string) => type?.taxonomies.includes(taxonomy) ?? false
   const featured = featuredOf(page.props, page.doc, page.addresses)
@@ -136,25 +186,33 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const seo = set.flatMap(([field, value]) => (value ? [field] : []))
   // Blank ones aren't sent, so they aren't listed.
   const social = to.seo === 'no' ? [] : seo.filter((f) => f.startsWith('social_'))
+  // A post that was there before the draft keeps its address while the draft has no slug.
+  const slug = own || (there?.linked ? there.slug : '')
   const warnings = [
-    ...(own ? [] : [`There is no slug, so the keyword’s is used: ${slugOf(page.keyword) || 'WordPress will make one'}.`]),
-    ...(featured ? [] : ['There is no featured image.']),
+    ...(slug || found ? [] : [`There is no slug, so the keyword’s is used: ${slugOf(page.keyword) || 'WordPress will make one'}.`]),
+    ...(featured || found ? [] : ['There is no featured image.']),
     ...(featured && !featured.own ? ['The featured image is on another website, so it won’t be set.'] : []),
     ...(outside ? [outside === 1 ? 'One image is from another website and will stay there.' : `${outside} images are from other websites and will stay there.`] : []),
     ...(to.seo === 'unconfirmed' && seo.length ? [`This site can’t confirm the ${seoNames(seo)}, so check ${seo.length > 1 ? 'them' : 'it'} after sending.`] : []),
   ]
-  const facts: [string, ReactNode][] = [
+  // These three depend on what is chosen about the post that was found.
+  const placed: [string, ReactNode][] = found ? [] : [
     ['Type', type?.name ?? filing.post_type],
     ['Status', current && ends === current && goesLive(ends) && !going ? `Stays ${STATUS[ends].toLowerCase()}` : STATUS[ends] ?? ends],
+    ['Slug', <span className="break-all">{slug || slugOf(page.keyword) || 'Made by WordPress'}</span>],
+  ]
+  const all: [string, ReactNode][] = [
+    ...placed,
     ...(takes('category') ? [['Categories', filing.categories.map((c) => c.name).join(', ') || 'The site’s default'] as [string, ReactNode]] : []),
     ...(takes('post_tag') ? [['Tags', filing.tags.map((c) => c.name).join(', ') || 'None'] as [string, ReactNode]] : []),
-    ['Slug', <span className="break-all">{own || slugOf(page.keyword) || 'Made by WordPress'}</span>],
     ['Featured image', featured ? <img src={featured.shown} alt={featured.alt || 'Featured image'} className="h-14 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]" /> : 'None'],
     ['Excerpt', excerpt || 'None'],
     ...(social.includes('social_title') ? [['Social title', socialTitle.trim()] as [string, ReactNode]] : []),
     ...(social.includes('social_description') ? [['Social description', socialDescription.trim()] as [string, ReactNode]] : []),
     ...(social.includes('social_image') ? [['Social image', <img src={socialImageOf(page.props, page.doc, page.addresses)!.shown} alt="Social image" className="h-14 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]" />] as [string, ReactNode]] : []),
   ]
+  // What isn't set here is left as it is in a post that is there, so it says nothing of it.
+  const facts = found ? all.filter(([, value]) => value !== 'None' && value !== 'The site’s default') : all
   const barred = goesLive(ends) ? whyNotLive(to, filing.post_type) : ''
   // The date it already has there, when nobody has chosen another here.
   const date = filing.status === 'future' ? filing.date : there?.date ?? null
@@ -170,7 +228,20 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
       {address && !current.match(/^(future|publish|private)$/) && ' WordPress adds a number if another post has that address.'}
     </p>
   )
-  const ready = !undated && !(going && address === null)
+  const ready = !undated && !(looking && ahead === null)
+  // What updating the one that was found leaves it as, and does at once.
+  const left = found ? endsAs(filing.status, standing(found.status)) : ''
+  const turns = found && goesLive(left) && left !== found.status
+    ? left === 'future' ? 'Status is set to Scheduled in Publishing, so updating it schedules it too.' : `Status is set to ${STATUS[left]} in Publishing, so updating it publishes it ${left === 'private' ? 'privately' : 'at once'}.`
+    : ''
+  const update = async () => {
+    if (!found) return
+    const given = { overwrite: found.version, live: goesLive(left) }
+    if (asks) return press(given)
+    const linked = await state.link(to.id, found)
+    // Its type is the post's from here on.
+    if (linked) { setSent(true); setAnswers(given); void send(to.id, { ...DEFAULTS, ...linked.settings }, given) }
+  }
   const post = pressed && !busy && !failed && !asks ? there : null
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else close() }}>
@@ -188,14 +259,24 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )
-          : asks ? <Choose asks={asks} live={live} starts={going} barred={barred} going={goingLive} ready={ready} busy={busy} onSend={press} onCancel={close} /> : (
+          : asks && !found ? <Choose asks={asks} said={askedOf(row!, asks)} live={live} starts={going} barred={barred} going={goingLive} ready={ready} busy={busy} onSend={press} onCancel={close} /> : (
             <>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
-                {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="line-clamp-3 break-words">{value}</dd></div>)}
-              </dl>
+              {found && (
+                <Exists
+                  found={found} kind={to.post_types.find((t) => t.type === found.type)?.name ?? found.type} wanted={filing.post_type} own={own} becomes={turns}
+                  barred={goesLive(left) ? whyNotLive(to, found.type) : ''}
+                />
+              )}
+              {facts.length > 0 && (
+                <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 ${found ? 'border-t pt-3' : ''}`}>
+                  {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="line-clamp-3 break-words">{value}</dd></div>)}
+                </dl>
+              )}
+              {!found && ahead?.missing && !there && <p className="break-words" data-testid="missing">This draft came from <span className="break-all">{without(plainly(ahead.missing))}</span>, which could not be found on this site. It will be sent as a new post.</p>}
               {live && there?.link && !failed && <p>This post is live at <OpenPost href={there.link}><span className="break-all">{without(there.link)}</span></OpenPost>. Updating it changes that page at once.</p>}
-              {goingLive}
-              {barred && <p>{barred}</p>}
+              {live && own && own !== there!.asked_slug && <Moves link={there!.link} was={there!.slug} now={own} />}
+              {!found && goingLive}
+              {!found && barred && <p>{barred}</p>}
               {warnings.length > 0 && (
                 <ul className="grid gap-1.5 text-[13px] text-muted-foreground" aria-label="Before you send">
                   {warnings.map((text) => <li key={text} className="flex gap-2"><TriangleAlert className="mt-0.5 size-3.5 flex-none text-warn" aria-hidden /><span className="min-w-0 break-words">{text}</span></li>)}
@@ -207,11 +288,18 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
                   <SeoByHand page={page} fields={seo} />
                 </div>
               )}
+              {looking && !ahead && !busy && !failed && <p role="status" className="text-muted-foreground">Checking what is on the site…</p>}
               {busy && sent && <p role="status">{row?.progress || 'Saving the draft'}…</p>}
               {failed && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{failed}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); setAnswers({}); onChange() }}>Change in Publishing</button>
-                <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>
+                {found
+                  ? <span className="ml-auto flex flex-wrap justify-end gap-2">
+                    <button type="button" className="btn" disabled={busy || adding} onClick={() => press({ as_new: true })}>Send as a new draft</button>
+                    {/* Two posts at one address may have nothing to do with each other, so neither is suggested. */}
+                    {found.can_update && !(goesLive(left) && whyNotLive(to, found.type)) && <button type="button" className={found.by === 'source' ? primary : 'btn'} disabled={busy || adding} onClick={() => void update()}>{found.status === 'publish' ? 'Update the live page' : `Update the ${found.type === 'page' ? 'page' : 'post'}`}</button>}
+                  </span>
+                  : <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>}
               </div>
             </>
           )}
@@ -223,7 +311,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
 /** How each send stands, in a row under the header. */
 export function SendNote({ state, quiet, onChoose }: { state: SendState; quiet: boolean; onChoose: (connection: string) => void }) {
   const { info, problem, send, busy, adding } = state
-  const shown = info.publications.flatMap((p) => { const to = info.connections.find((c) => c.id === p.connection); return to && (p.sending || p.error || p.asks || p.post) ? [{ ...p, to }] : [] })
+  const shown = info.publications.flatMap((p) => { const to = info.connections.find((c) => c.id === p.connection); return to && (p.sending || p.error || p.asks || (p.post && !onlyLinked(p))) ? [{ ...p, to }] : [] })
   if (!shown.length && (!problem || quiet)) return null
   return (
     <div className="grid flex-none gap-1 border-b px-4 py-1.5 text-[12.5px] text-muted-foreground max-sm:px-3" role="status" data-testid="send-status">
@@ -233,7 +321,7 @@ export function SendNote({ state, quiet, onChoose }: { state: SendState; quiet: 
             ? <span>Sending to {r.to.name} · {r.progress}</span>
             : r.asks && !r.error
               ? <>
-                <span><span className="text-over">Not sent</span> to {r.to.name}. {ASKED[r.asks.why]}</span>
+                <span><span className="text-over">Not sent</span> to {r.to.name}. {askedOf(r, r.asks)}</span>
                 <button type="button" className="font-medium text-foreground underline underline-offset-2 disabled:opacity-60" disabled={busy} onClick={() => onChoose(r.connection)}>Choose what to do</button>
               </>
             : r.post && !r.error

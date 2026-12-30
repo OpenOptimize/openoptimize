@@ -1052,12 +1052,27 @@ class PublicationSettingsIn(Schema):
     tags: list[TermIn] | None = Field(default=None, max_length=100)
 
 
+class FoundPostOut(Schema):
+    id: int
+    type: str
+    title: str
+    status: str
+    slug: str
+    by: Literal["source", "slug"] = Field(
+        description="How it was found: `source` is the page the draft was brought in from, `slug` is a "
+        "post or page with the slug the draft would ask for."
+    )
+
+
 class ConflictOut(Schema):
-    why: Literal["changed", "unsure", "trashed", "deleted", "live"]
+    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists"]
     detail: str
     link: str
     keeps_versions: bool = Field(
         description="Whether WordPress has an old version of the post to go back to."
+    )
+    found: FoundPostOut | None = Field(
+        default=None, description="The post that is there already. Given only when `why` is `exists`."
     )
     choices: list[dict] = Field(
         description="What can be done: send again with one of these as the body. Empty if a token "
@@ -1130,13 +1145,14 @@ class SendIn(Schema):
     overwrite: str = Field(
         default="",
         max_length=64,
-        description="Write over a post changed in WordPress: the value the conflict gave. It covers the "
-        "version found then, and not a later one.",
+        description="Write over a post changed in WordPress, or one that was there already: the value the "
+        "conflict gave. It covers the version found then, and not a later one.",
     )
     as_new: bool = Field(
         default=False,
-        description="After a conflict, make a new post and leave the old one. It starts as a draft if it "
-        "would have gone live, or if the old one is still there.",
+        description="Make a new post and leave the old one, after a conflict or on a first send. It "
+        "starts as a draft if it would have gone live, or if the old one is still there. On a first "
+        "send it is always a draft, and no post already there is looked for.",
     )
 
 
@@ -1217,7 +1233,8 @@ def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, 
     """It is sent in the background: read the publication, or have a webhook tell you, until the
     attempt's `status` is `sent`, `failed` or `conflict`.
 
-    A `conflict` means the post isn't as the last send left it, and nothing was written. The
+    A `conflict` means the post isn't as the last send left it, or that a first send found one there
+    this draft may be meant for (`exists`). Nothing was written. The
     publication's `conflict` says why, and lists what you can do: send again with one of its
     `choices` as the body.
 

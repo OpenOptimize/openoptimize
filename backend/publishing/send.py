@@ -31,7 +31,7 @@ from accounts.models import User, Workspace
 from briefs import jobs, properties, render, uploads
 from briefs.models import FEATURED_NONE, SOCIAL_CHOSEN, Brief, Draft, Job, Upload
 
-from . import connect, posts, signals, times
+from . import connect, existing, posts, signals, times
 from .models import (
     Publication,
     PublishAttempt,
@@ -83,14 +83,16 @@ class Why:
     TRASHED = "trashed"
     DELETED = "deleted"
     LIVE = "live"
+    # A post is there already that this draft may be meant for.
+    EXISTS = "exists"
 
 
 class Ask(Exception):
     """Someone has to choose before anything is written."""
 
-    def __init__(self, why: str, post: Post | None = None) -> None:
+    def __init__(self, why: str, post: Post | None = None, match: existing.Match | None = None) -> None:
         super().__init__(why)
-        self.why, self.post = why, post
+        self.why, self.post, self.match = why, post, match
 
 
 @dataclass
@@ -134,6 +136,10 @@ NO_TOKENS = (
 )
 NEEDS_LIVE = "This would publish, schedule or change a live post. Send `live` as true to go ahead."
 TOKEN_GONE = "The access token that sent this was revoked."
+NOT_THEIRS = (
+    "The WordPress user this site is connected as can't edit that post. Send a new draft, or reconnect "
+    "as an Editor."
+)
 ONLY_ADMINS = "Only owners and admins can publish live on this site, or change what is live there."
 
 
@@ -210,7 +216,9 @@ def start(
     live, which nobody should put on a site without having seen it.
 
     The last three are the person's answers to an `Ask`. `overwrite` is when the post was last
-    changed, as they were shown it, so a change made after that is asked about again."""
+    changed, as they were shown it, so a change made after that is asked about again. After
+    `Why.EXISTS` it links the draft to the post that was found. `as_new` makes a new draft whatever
+    is there, and may be given before anything was asked."""
     attempt_id = uuid4()
     # First, as a job comes before the rest in the lock order. Undone with the transaction if not.
     job = jobs.enqueue(
@@ -222,6 +230,7 @@ def start(
             "user_id": str(user.pk),
             "overwrite": overwrite,
             "live": live,
+            "as_new": as_new,
         }
         | ({"token_id": str(token_id)} if token_id else {}),
     )
@@ -255,16 +264,22 @@ def start(
     if found.sending:
         raise Busy("This draft is already being sent.")
     why = found.asks.get("why")
-    if as_new and why not in (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED):
+    if as_new and found.sent and why not in (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED):
         raise Busy("This draft already has a post there. Update that one.")
     filing = {name: (default_settings() | found.settings)[name] for name in FILING}
     if shown is not None and _plainly(shown) != _plainly(filing):
         raise Busy("Someone has changed how this is filed. Check the choices, then send.")
+    if why == Why.EXISTS and overwrite == found.asks["version"] and not as_new:
+        if not found.asks["found"]["can_update"]:
+            raise Busy(NOT_THEIRS)
+        link(found, _as_asked(found.asks))
+        # It stays the type it is.
+        filing["post_type"] = found.post_type
     # What was agreed to is what goes, whatever is chosen while it waits its turn.
     # Beside a post someone else has been working on, the new one starts as a draft. So does one
-    # that would go live at an address nobody has been shown.
+    # that would go live at an address nobody has been shown, or beside one found there.
     status, current = filing["status"], stands(found) if found.sent and not as_new else ""
-    if as_new and (why in (Why.CHANGED, Why.UNSURE) or status in GOES_LIVE):
+    if as_new and (not found.sent or why in (Why.CHANGED, Why.UNSURE) or status in GOES_LIVE):
         status = "draft"
     ends = becomes(status, current) if current else status
     if needs_leave(ends):
@@ -295,6 +310,50 @@ def start(
     found.sending, found.progress, found.chosen = True, "Waiting to start", timezone.now()
     found.save(update_fields=["sending", "progress", "chosen"])
     return found
+
+
+def link(row: Publication, post: dict) -> None:
+    """Point a publication at a post that is there already. Nothing is written in WordPress. Call it
+    with the row held. How the post was left isn't known, so the first update has to be agreed to."""
+    for name, value in post.items():
+        setattr(row, name, value)
+    row.linked, row.left, row.filled, row.asks = True, {}, [], {}
+    row.settings = default_settings() | row.settings | {"post_type": row.post_type}
+    row.save(update_fields=[*post, "linked", "left", "filled", "asks", "settings"])
+    # A post an earlier try may have made isn't the one that was picked.
+    attempts = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row)
+    attempts.update(create_began=None)
+
+
+def unlink(row: Publication) -> None:
+    """Undo `link`. Call it with the row held."""
+    names = ("post_id", "post_link", "post_type", "post_status", "post_slug", "post_date", "post_modified")
+    for name in names:
+        setattr(row, name, None)
+    row.linked, row.left, row.filled, row.asks = False, {}, [], {}
+    row.save(update_fields=[*names, "linked", "left", "filled", "asks"])
+
+
+def only_linked(row: Publication) -> bool:
+    """Whether it was linked to its post and nothing has gone there from here, or may have."""
+    if not row.linked or row.sending or row.sent_at is not None:
+        return False
+    attempts = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row)
+    return not attempts.filter(update_began__isnull=False).exists()
+
+
+def _as_asked(asks: dict) -> dict:
+    """The post a question was about, as it was found."""
+    found = asks["found"]
+    return {
+        "post_id": found["id"],
+        "post_link": asks["link"],
+        "post_type": found["type"],
+        "post_status": found["status"],
+        "post_slug": found["slug"],
+        "post_date": datetime.fromisoformat(found["date"]) if found["date"] else None,
+        "post_modified": None,
+    }
 
 
 def _now() -> datetime:
@@ -444,7 +503,11 @@ def _send(sending: Sending) -> None:
         if made is None and sending.attempt.action == PublishAttempt.Action.UPDATE:
             made = _update(sending, client, saved)
         elif made is None:
+            _look(sending, client, saved)
             payload = sending.attempt.sent or _prepare(sending, client, saved, sending.attempt.status)
+            if payload["media"]:
+                # The images can take minutes, and someone may have made it since.
+                _look(sending, client, saved)
             made = _create(sending, client, saved, payload)
     else:
         made = client.read(sending.attempt.sent["rest_base"], sending.attempt.post_id)
@@ -453,6 +516,26 @@ def _send(sending: Sending) -> None:
             # changed there since.
             sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
     _finish(sending, client, made)
+
+
+def _look(sending: Sending, client: Client, saved: PublishConnection) -> None:
+    """Stop to ask if the post this would make seems to be there already. A person is asked before
+    they send, but a script isn't, and someone else can make it meanwhile."""
+    if sending.job.payload.get("as_new"):
+        return
+    _say(sending, "Looking for the post on the site")
+    brief = (
+        Brief.objects.in_workspace(sending.workspace)
+        .select_related("draft", "page")
+        .filter(id=sending.publication.brief_id)
+        .first()
+    )
+    if brief is None:
+        raise jobs.Gone
+    slug = brief.draft.slug or properties.slug_of(brief.keyword)
+    match = existing.look(client, saved, existing.source_of(brief, saved), slug).match
+    if match is not None:
+        raise Ask(Why.EXISTS, match.post, match)
 
 
 # --- what is sent -----------------------------------------------------------------------------
@@ -510,7 +593,7 @@ def _prepare(
         # The moment, not the site's clock: that way nothing depends on its zone staying the same.
         "date_gmt": sending.job.payload.get("when", ""),
         "title": post["title_html"],
-        "slug": draft.slug or properties.slug_of(brief.keyword),
+        "slug": slug_for(sending.publication, draft.slug, brief.keyword),
         "excerpt": excerpt,
         "content": post["content"],
         "content_hash": hashlib.sha256(post["content"].encode()).hexdigest(),
@@ -529,9 +612,22 @@ def _prepare(
     if last is not None:
         sent |= {
             "cleared": _to_clear(sending, sent),
-            "slug_kept": all(one.get("slug") == sent["slug"] for one in last),
+            "slug_kept": all(slug == sent["slug"] for slug in _slugs_asked(sending.publication, last)),
         }
     return sent
+
+
+def slug_for(publication: Publication | None, slug: str, keyword: str) -> str:
+    """The slug to ask for. A post that was there before the draft keeps its own unless the draft has
+    one: the keyword's would move a live page."""
+    there = (publication.post_slug or "") if publication is not None and publication.linked else ""
+    return slug or there or properties.slug_of(keyword)
+
+
+def _slugs_asked(publication: Publication, last: list[dict]) -> list[str | None]:
+    """The slugs these sends asked for. A linked post nothing was sent to has the one it came with."""
+    slugs = [one.get("slug") for one in last]
+    return [publication.post_slug, *slugs[1:]] if publication.linked and not last[0] else slugs
 
 
 def _to_clear(sending: Sending, sent: dict) -> list[str]:
@@ -1023,13 +1119,11 @@ def _stop(sending: Sending, ask: Ask) -> None:
     post = ask.post
     asks = {"why": ask.why}
     if post is not None:
-        asks |= {
-            "version": posts.version(post),
-            "link": post.link,
-            # Without any, what is there now can't be got back.
-            "keeps_versions": bool(post.revisions),
-        }
-        found = {name: value for name, value in _as_reported(post).items() if name in FOUND}
+        asks |= as_asked(post)
+        found = {name: value for name, value in as_reported(post).items() if name in FOUND}
+        if ask.match is not None:
+            # It isn't this draft's post, or not yet.
+            asks["found"], found = as_found(ask.match), {}
     else:
         found = {"post_status": ask.why}
     with jobs.leased(sending.job):
@@ -1040,6 +1134,31 @@ def _stop(sending: Sending, ask: Ask) -> None:
         jobs.finish(sending.job)
 
 
+def as_asked(post: Post) -> dict:
+    """What someone needs to know to agree to writing over it, and to say which version they saw."""
+    return {
+        "version": posts.version(post),
+        "link": post.link,
+        # Without any, what is there now can't be got back.
+        "keeps_versions": bool(post.revisions),
+    }
+
+
+def as_found(match: existing.Match) -> dict:
+    """A post that is there already, for the person to know it by."""
+    post = match.post
+    return {
+        "id": post.id,
+        "type": post.type,
+        "title": posts.title(post),
+        "status": post.status,
+        "slug": post.slug,
+        "date": post.date.isoformat() if post.date and post.status == SCHEDULED else "",
+        "by": match.by,
+        "can_update": match.can_update,
+    }
+
+
 def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None) -> None:
     """Write down the post, holding the job. `before` is what it was, if this updated it."""
     publications, attempts = _rows(sending)
@@ -1048,9 +1167,12 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
     if _by_rank_math(sent):
         filled |= {f"seo_{name}" for name in _seo_cleared(sent)}
     refiled = {}
-    if sending.publication.sent and post.id != sending.publication.post_id:
-        # A new post in place of another. Left at Published, say, Status would have the next
-        # update put it live.
+    replaced = sending.publication.sent and post.id != sending.publication.post_id
+    if replaced:
+        refiled["linked"] = False
+    if replaced or sending.job.payload.get("as_new"):
+        # A new post in place of another, or beside one. Left at Published, say, Status would have
+        # the next update put it live.
         refiled["settings"] = sending.publication.settings | {"status": sent["status"]}
     written = posts.seo_written(sent)
     left = posts.as_it_is(post) | {
@@ -1064,7 +1186,7 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         gone = posts.out_of_sight(post, held)
         left["seo"] = {name: words for name, words in gone.items() if words} | left["seo"]
     changed = publications.filter(id=sending.publication.id).update(
-        **_as_reported(post),
+        **as_reported(post),
         **refiled,
         left=left,
         filled=sorted(filled),
@@ -1092,13 +1214,14 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
     sending.attempt.sent = sent
     sending.publication.filled = [] if _by_rank_math(sent) else sorted(filled)
     sending.publication.settings = refiled.get("settings", sending.publication.settings)
+    sending.publication.linked = refiled.get("linked", sending.publication.linked)
 
 
 def _by_rank_math(sent: dict) -> bool:
     return sent["seo"]["plugin"] == SeoPlugin.RANK_MATH
 
 
-def _as_reported(post: Post) -> dict:
+def as_reported(post: Post) -> dict:
     # A binned post's slug is renamed `…__trashed` by WordPress. It isn't one to keep.
     slug = {} if post.status == "trash" else {"post_slug": post.slug}
     return slug | {
@@ -1153,7 +1276,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
         left_out["featured"] = True
     with jobs.leased(sending.job):
         publications, attempts = _rows(sending)
-        reported = _as_reported(made)
+        reported = as_reported(made)
         # How it was when this wrote to it stands. Anything since is someone's edit, made while this
         # was finishing, and an update has to ask about it.
         del reported["post_modified"]

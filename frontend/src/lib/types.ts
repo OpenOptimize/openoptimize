@@ -374,7 +374,13 @@ export type Filing = { post_type: string; status: string; date: string | null; c
 export type SeoField = 'title' | 'description' | 'social_title' | 'social_description' | 'social_image'
 export type LeftOut = { seo?: SeoField[]; seo_still?: SeoField[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
 /** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
-export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
+export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists'; version: string; link: string; keeps_versions: boolean; found?: FoundPost | null }
+/** A post on the site already. `by` is what found it: the page the draft came from, or its slug.
+ *  `other` is the keyword of another brief here that last sent to it. */
+export type FoundPost = { id: number; type: string; title: string; link: string; status: string; slug: string; by: 'source' | 'slug'; can_update: boolean; version: string; keeps_versions: boolean; other: string }
+/** What the site says before anything is sent. `missing` is the page the draft came from, if it isn't there. */
+export type SendAhead = { address: string; found: FoundPost | null; missing: string }
+export type ListedPost = { id: number; type: string; title: string; link: string; status: string }
 /** The person's answers to that. */
 export type SendAnswers = { overwrite?: string; live?: boolean; as_new?: boolean }
 export type Publication = {
@@ -385,8 +391,9 @@ export type Publication = {
   error: string
   left_out: LeftOut
   asks: Asks | null
-  /** `asked_slug` is the one sent; WordPress may have given it another. */
-  post: { link: string; edit_link: string; status: string; date: string | null; slug: string; asked_slug: string } | null
+  /** `asked_slug` is the one sent; WordPress may have given it another. `linked` is a post that was
+   *  there before the draft, which can be unlinked until something is sent to it. */
+  post: { link: string; edit_link: string; status: string; date: string | null; slug: string; asked_slug: string; linked?: boolean; can_unlink?: boolean } | null
   sent_at: string | null
 }
 /** A brief's WordPress section. People who only read get `seen` and nothing else. */

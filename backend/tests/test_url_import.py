@@ -117,6 +117,8 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
     payload = {"url": ORIGINAL}
     imported = run_import(owner, f"{ready_draft}/import", payload)
     assert imported.status_code == 200, imported.content
+    # Where a first send to WordPress looks for the page.
+    assert Brief.objects.get().imported_from == DESTINATION
     fragment = imported.json()["html"]
     page = html.fromstring(fragment)
     assert page.findtext(".//h1") == "Refreshing a sourdough starter"

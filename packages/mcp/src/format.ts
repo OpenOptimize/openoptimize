@@ -292,10 +292,12 @@ export function formatSend(p: Publication, attempt: SendAttempt): string {
     return [`${said} ${attempt.post_status}${when}: ${attempt.link}`, ...toCheck(attempt.left_out)].join('\n')
   }
   if (attempt.status === 'conflict' && p.conflict) {
+    const there = p.conflict.found
     const kept = p.conflict.keeps_versions ? 'WordPress keeps what an overwrite replaces.' : 'Overwriting loses what is there now.'
     const choices = p.conflict.choices.map((c) => `- ${JSON.stringify(c)}`)
     return [
       p.conflict.detail,
+      ...(there ? [`${there.by === 'source' ? 'The draft was brought in from' : 'It has the slug this draft would ask for'}: "${there.title}" (${there.type}, ${there.status}) ${p.conflict.link}`] : []),
       ...(p.conflict.choices.some((c) => c.overwrite) ? [kept] : []),
       ...(choices.length ? ['Ask the person which they want. Then call send_to_wordpress again with one of these added:', ...choices] : ['API tokens can\'t change what is live on this site, so someone has to do it on screen.']),
     ].join('\n')

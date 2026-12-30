@@ -105,10 +105,11 @@ def full(brief: Brief, host: str = "") -> dict:
 
 CONFLICTS = {
     Why.CHANGED: "The post was changed in WordPress after it was last sent. Nothing was sent.",
-    Why.UNSURE: "The post in WordPress may have been changed after it was last sent. Nothing was sent.",
+    Why.UNSURE: "The post may have been changed in WordPress. Nothing was sent.",
     Why.TRASHED: "The post is in the bin in WordPress. Nothing was sent.",
     Why.DELETED: "The post is no longer in WordPress. Nothing was sent.",
     Why.LIVE: "The post is live in WordPress, so updating it changes the page at once. Nothing was sent.",
+    Why.EXISTS: "A post this draft may be meant for is already in WordPress. Nothing was sent.",
 }
 
 
@@ -118,13 +119,15 @@ def _conflict(row: Publication) -> dict | None:
         return None
     why, version = row.asks["why"], row.asks.get("version", "")
     wanted = (default_settings() | row.settings)["status"]
-    going = needs_leave(becomes(wanted, stands(row)))
+    found = row.asks.get("found")
+    going = needs_leave(becomes(wanted, found["status"] if found else stands(row)))
     live = {"live": True} if going else {}
     # Only what a token could do here.
     barred = going and not row.connection.tokens_publish_live
     if why == Why.LIVE:
         choices = [] if barred else [{"live": True}]
-    elif why in (Why.CHANGED, Why.UNSURE):
+    elif why in (Why.CHANGED, Why.UNSURE, Why.EXISTS):
+        barred = barred or bool(found and not found["can_update"])
         choices = [*([] if barred else [{"overwrite": version, **live}]), {"as_new": True}]
     else:
         choices = [{"as_new": True}]
@@ -133,6 +136,7 @@ def _conflict(row: Publication) -> dict | None:
         "detail": CONFLICTS[why],
         "link": row.asks.get("link", ""),
         "keeps_versions": row.asks.get("keeps_versions", False),
+        "found": found and {name: found[name] for name in ("id", "type", "title", "status", "slug", "by")},
         "choices": choices,
     }
 

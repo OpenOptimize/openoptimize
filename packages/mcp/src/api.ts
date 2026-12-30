@@ -212,10 +212,12 @@ export type PublicationSettingsInput = { post_type?: string; status?: PostStatus
 export type SendInput = { settings?: PublicationSettingsInput; revision?: number; live?: boolean; overwrite?: string; as_new?: boolean }
 
 export type Conflict = {
-  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'
+  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists'
   detail: string
   link: string
   keeps_versions: boolean
+  /** The post that is there already, when `why` is `exists`. */
+  found?: { id: number; type: string; title: string; status: string; slug: string; by: 'source' | 'slug' } | null
   /** Each is the body to send again with. */
   choices: SendInput[]
 }

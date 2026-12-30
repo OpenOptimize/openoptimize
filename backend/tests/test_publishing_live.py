@@ -461,24 +461,29 @@ def address(client, brief, connected, slug="gutter-guards"):
     return client.get(path, {"slug": slug})
 
 
+def told(client, brief, connected, slug="gutter-guards") -> str:
+    return address(client, brief, connected, slug).json()["address"]
+
+
 def test_the_address_it_will_have(owner, wp, connected, brief):
-    assert address(owner, brief, connected).json() == {"address": ""}  # nothing to go by
+    assert told(owner, brief, connected) == ""  # nothing to go by
     wp.add_post("Another", "another", date_gmt="2025-06-01T00:00:00")
     go(owner, brief, connected, "future")
-    assert address(owner, brief, connected).json() == {"address": f"{SITE}/2027/01/gutter-guards/"}
+    assert told(owner, brief, connected) == f"{SITE}/2027/01/gutter-guards/"
     assert address(owner, brief, connected, "").json()["address"].endswith("/best-gutter-guards/")
     wp.address = f"{SITE}/?p=1"
-    assert address(owner, brief, connected).json() == {"address": ""}
+    assert told(owner, brief, connected) == ""
 
 
 def test_the_address_of_a_post_that_is_there(owner, wp, connected, brief):
     wp.address = f"{SITE}/news/%postname%/"
     wp.add_post("Another", "best-gutter-guards")
-    sent(owner, brief, connected)
+    press(owner, brief, connected, as_new=True)
+    work()
     # The slug WordPress gave it, unless another is about to be asked for.
     asked = PublishAttempt.objects.get().sent["slug"]
-    assert address(owner, brief, connected, asked).json() == {"address": f"{SITE}/news/best-gutter-guards-2/"}
-    assert address(owner, brief, connected, "other").json() == {"address": f"{SITE}/news/other/"}
+    assert told(owner, brief, connected, asked) == f"{SITE}/news/best-gutter-guards-2/"
+    assert told(owner, brief, connected, "other") == f"{SITE}/news/other/"
 
 
 @pytest.mark.parametrize(
@@ -495,7 +500,7 @@ def test_the_address_of_a_post_that_is_there(owner, wp, connected, brief):
 def test_an_address_with_anothers_words_in_it_is_not_told(owner, wp, connected, brief, pattern, then):
     wp.address = f"{SITE}{pattern}"
     wp.add_post("Another", "another", categories=[3])
-    assert address(owner, brief, connected).json() == {"address": f"{SITE}{then}" if then else ""}
+    assert told(owner, brief, connected) == (f"{SITE}{then}" if then else "")
 
 
 def test_a_new_page_is_not_put_under_another(owner, wp, connected, brief):
@@ -503,24 +508,24 @@ def test_a_new_page_is_not_put_under_another(owner, wp, connected, brief):
     wp.address = f"{SITE}/%postname%/"
     wp.add_post("Top", "top", type="page")
     wp.add_post("Team", "team", type="page", parent=wp.posts[0]["id"])
-    assert address(owner, brief, connected).json() == {"address": f"{SITE}/gutter-guards/"}
+    assert told(owner, brief, connected) == f"{SITE}/gutter-guards/"
     del wp.posts[0]
-    assert address(owner, brief, connected).json() == {"address": ""}
+    assert told(owner, brief, connected) == ""
 
 
 def test_a_post_moved_to_another_category_or_kept_on_its_day(owner, wp, connected, brief):
     wp.address = f"{SITE}/{{category}}/%postname%/"
     sent(owner, brief, connected)
     go(owner, brief, connected, "publish")
-    assert address(owner, brief, connected, "new").json() == {"address": f"{SITE}/uncategorised/new/"}
+    assert told(owner, brief, connected, "new") == f"{SITE}/uncategorised/new/"
     keep(owner, brief, connected, categories=[{"id": 3, "name": "Gutters"}])
-    assert address(owner, brief, connected, "new").json() == {"address": ""}
+    assert told(owner, brief, connected, "new") == ""
     # Scheduled there, and kept so from here.
     wp.address = f"{SITE}/{{y}}/{{m}}/%postname%/"
     keep(owner, brief, connected, status="draft", categories=[])
     wp.edit(wp.posts[0], status="future", date_gmt="2027-03-01T09:00:00")
     Publication.objects.update(post_status="future", post_date=datetime(2027, 3, 1, 9, tzinfo=UTC))
-    assert address(owner, brief, connected, "new").json() == {"address": f"{SITE}/2027/03/new/"}
+    assert told(owner, brief, connected, "new") == f"{SITE}/2027/03/new/"
 
 
 def test_the_address_is_for_those_who_send(owner, wp, workspace, connected, brief):

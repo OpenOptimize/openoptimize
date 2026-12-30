@@ -1154,6 +1154,17 @@
             "title": "Detail",
             "type": "string"
           },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundPostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post that is there already. Given only when `why` is `exists`."
+          },
           "keeps_versions": {
             "description": "Whether WordPress has an old version of the post to go back to.",
             "title": "Keeps Versions",
@@ -1169,7 +1180,8 @@
               "unsure",
               "trashed",
               "deleted",
-              "live"
+              "live",
+              "exists"
             ],
             "title": "Why",
             "type": "string"
@@ -1933,6 +1945,49 @@
           "values"
         ],
         "title": "FilterIn",
+        "type": "object"
+      },
+      "FoundPostOut": {
+        "properties": {
+          "by": {
+            "description": "How it was found: `source` is the page the draft was brought in from, `slug` is a post or page with the slug the draft would ask for.",
+            "enum": [
+              "source",
+              "slug"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "status",
+          "slug",
+          "by"
+        ],
+        "title": "FoundPostOut",
         "type": "object"
       },
       "GroupOut": {
@@ -3711,7 +3766,7 @@
         "properties": {
           "as_new": {
             "default": false,
-            "description": "After a conflict, make a new post and leave the old one. It starts as a draft if it would have gone live, or if the old one is still there.",
+            "description": "Make a new post and leave the old one, after a conflict or on a first send. It starts as a draft if it would have gone live, or if the old one is still there. On a first send it is always a draft, and no post already there is looked for.",
             "title": "As New",
             "type": "boolean"
           },
@@ -3723,7 +3778,7 @@
           },
           "overwrite": {
             "default": "",
-            "description": "Write over a post changed in WordPress: the value the conflict gave. It covers the version found then, and not a later one.",
+            "description": "Write over a post changed in WordPress, or one that was there already: the value the conflict gave. It covers the version found then, and not a later one.",
             "maxLength": 64,
             "title": "Overwrite",
             "type": "string"
@@ -5128,7 +5183,7 @@
     },
     "/api/v1/briefs/{brief_id}/publications/{connection_id}/send": {
       "post": {
-        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, and nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
+        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, or that a first send found one there\nthis draft may be meant for (`exists`). Nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
         "operationId": "publicapi_api_send_publication",
         "parameters": [
           {

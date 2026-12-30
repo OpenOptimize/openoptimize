@@ -36,6 +36,13 @@ POST_FIELDS = (
 )
 # And what is compared to tell whether someone has changed it.
 WHOLE_FIELDS = f"{POST_FIELDS},content.raw,excerpt.raw,categories,tags,featured_media"
+# Enough to say which post it is.
+NAMING_FIELDS = "id,link,status,type,slug,date_gmt,modified_gmt,title"
+# How many posts a search by title lists of each type.
+FOUND_MAX = 10
+# What WordPress says when its user may not edit a post, or any of its type.
+NOT_THEIRS = frozenset({"rest_forbidden_context", "rest_cannot_edit"})
+TITLE_MAX = 300
 # How much of WordPress's own message is looked at, tags and all.
 SAID_MAX = 4000
 # What WordPress says when it refuses a post before making anything. After any other refusal one
@@ -448,6 +455,22 @@ class Client:
                 return _post(row, 200)
         return None
 
+    def those(self, rest_base: str, query: dict, *, editable: bool = True) -> list[Post]:
+        """The posts of one type that `query` picks, whatever their status, that the user may edit.
+        Without `editable`, the ones anyone can read. The trash is never among them."""
+        query = {"_fields": NAMING_FIELDS, "per_page": 100} | query
+        if editable:
+            query |= {"status": "any", "context": "edit"}
+        answer = self._ask("GET", f"wp/v2/{rest_base}", query=query)
+        try:
+            rows = _rows(self._checked(answer, "the post", NEEDS["posts"]))
+        except Refusal as e:
+            # An Author may not list pages this way, and a type can be taken off the site.
+            if e.code in NOT_THEIRS or e.code == "rest_no_route":
+                return []
+            raise
+        return [post for post in (_post(row, 200) for row in rows) if post.status != "trash"]
+
     # --- SEO fields ---------------------------------------------------------------------
 
     def rank_math(self, post_id: int, seo: dict, cleared: Sequence[str] = ()) -> None:
@@ -509,6 +532,19 @@ def _post(data: Any, code: int) -> Post:
         revision=linked("predecessor-version", "id") or (0 if count == 0 else None),
         revisions=count,
         date=_moment(data.get("date_gmt")),
+    )
+
+
+def title(post: Post) -> str:
+    """Its title as it reads. Someone who may not edit it is given it as HTML."""
+    said = post.data.get("title")
+    said = said if isinstance(said, dict) else {}
+    raw = said.get("raw")
+    rendered = said.get("rendered")
+    if isinstance(raw, str):
+        return _words(raw)[:TITLE_MAX]
+    return (
+        _words(re.sub(r"<[^<>]*>", "", rendered[:SAID_MAX]))[:TITLE_MAX] if isinstance(rendered, str) else ""
     )
 
 

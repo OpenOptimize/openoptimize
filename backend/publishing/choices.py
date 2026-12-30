@@ -7,6 +7,7 @@ import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import unquote
 from uuid import UUID
@@ -17,9 +18,9 @@ from accounts.models import Workspace
 from briefs import properties
 from briefs.models import Brief
 
-from . import connect, send, times
+from . import connect, existing, send, times
 from .models import Publication, PublishConnection, SeoPlugin, default_settings
-from .posts import Client, Pattern, Refusal, SignedOut
+from .posts import Client, Pattern, Post, Refusal, SignedOut
 from .requests import SignIn
 
 TAXONOMIES = {"categories": "category", "tags": "post_tag"}
@@ -112,13 +113,39 @@ def keep(
     return found
 
 
-def address(workspace: Workspace, brief_id: UUID, connection_id: UUID, slug: str) -> str:
-    """Where the post will be once it is live, or "" where that can't be told: a site with plain
-    addresses, or nothing on it yet to read the pattern from. `slug` is the draft's as it is on
-    screen."""
+@dataclass(frozen=True)
+class Ahead:
+    """What the site says before a draft is sent."""
+
+    # Where the post will be once it is live. Empty where that can't be told.
+    address: str
+    found: existing.Found
+    # The keyword of another brief here that last sent to the post that was found.
+    other: str = ""
+
+
+def ahead(workspace: Workspace, brief_id: UUID, connection_id: UUID, slug: str) -> Ahead:
+    """Where the post will be, and whether one is there already that this draft may be meant for.
+    `slug` is the draft's as it is on screen."""
     saved, client = _client(workspace, connection_id)
     row = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id, connection=saved).first()
-    brief = Brief.objects.in_workspace(workspace).get(id=brief_id)
+    brief = Brief.objects.in_workspace(workspace).select_related("page").get(id=brief_id)
+    found, other = existing.Found(), ""
+    with _asking(workspace, saved):
+        address = _address(client, saved, row, brief, slug)
+        if (row is None or not row.sent) and not existing.may_be_lost(row):
+            wanted = slug or properties.slug_of(brief.keyword)
+            found = existing.look(client, saved, existing.source_of(brief, saved), wanted)
+    if found.match is not None:
+        other = existing.last_sent_by(row, saved, found.match.post.id)
+    return Ahead(address, found, other)
+
+
+def _address(
+    client: Client, saved: PublishConnection, row: Publication | None, brief: Brief, slug: str
+) -> str:
+    """Where the post will be once it is live, or "" where that can't be told: a site with plain
+    addresses, or nothing on it yet to read the pattern from."""
     now = default_settings() | (row.settings if row else {})
     current = send.stands(row) if row is not None and row.sent else ""
     there = current not in ("", "trash", "deleted")
@@ -127,13 +154,8 @@ def address(workspace: Workspace, brief_id: UUID, connection_id: UUID, slug: str
         return ""
     author = None if "edit_others_posts" in saved.capabilities else saved.remote_user_id
     began = timezone.now()
-    try:
-        with _in_turn():
-            found = client.address(kind["rest_base"], row.post_id if there else None, author)
-    except SignedOut:
-        connect.mark_refused(workspace, saved.id, began)
-        raise
-    slug = slug or properties.slug_of(brief.keyword)
+    found = client.address(kind["rest_base"], row.post_id if there else None, author)
+    slug = send.slug_for(row if there else None, slug, brief.keyword)
     if there and slug == send.last_asked(row):
         # It won't be asked for again, so it keeps the one WordPress gave it.
         slug = row.post_slug or slug
@@ -217,6 +239,18 @@ def _client(workspace: Workspace, connection_id: UUID) -> tuple[PublishConnectio
     return saved, Client(saved.rest_root, SignIn(saved.login, password), seconds=LIST_SECONDS)
 
 
+@contextmanager
+def _asking(workspace: Workspace, saved: PublishConnection) -> Iterator[None]:
+    """Ask the site while someone waits, and note a password it no longer takes."""
+    began = timezone.now()
+    try:
+        with _in_turn():
+            yield
+    except SignedOut:
+        connect.mark_refused(workspace, saved.id, began)
+        raise
+
+
 def can_add(saved: PublishConnection, kind: str) -> bool:
     """Whether its user may make a new one. Whoever may write a post may add a tag."""
     return kind == "tags" or "manage_categories" in saved.capabilities
@@ -225,13 +259,8 @@ def can_add(saved: PublishConnection, kind: str) -> bool:
 def terms(workspace: Workspace, connection_id: UUID, kind: str, search: str) -> list[dict]:
     """The site's categories or tags whose names hold `search`: the first hundred by name."""
     saved, client = _client(workspace, connection_id)
-    began = timezone.now()
-    try:
-        with _in_turn():
-            return client.terms(kind, search)
-    except SignedOut:
-        connect.mark_refused(workspace, saved.id, began)
-        raise
+    with _asking(workspace, saved):
+        return client.terms(kind, search)
 
 
 def add_term(workspace: Workspace, connection_id: UUID, kind: str, name: str) -> dict:
@@ -239,10 +268,60 @@ def add_term(workspace: Workspace, connection_id: UUID, kind: str, name: str) ->
     saved, client = _client(workspace, connection_id)
     if not can_add(saved, kind):
         raise Refusal("The WordPress user can't add categories: it needs the “manage_categories” permission.")
-    began = timezone.now()
+    with _asking(workspace, saved):
+        return client.add_term(kind, name)
+
+
+# --- a post that is there already -------------------------------------------------------------------
+
+
+def find_posts(workspace: Workspace, connection_id: UUID, text: str) -> list[Post]:
+    """The post at an address, or those whose titles hold what was typed."""
+    saved, client = _client(workspace, connection_id)
+    typed = text if "://" in text else f"https://{text}"
+    is_address = "://" in text or existing.on_site(typed, saved)
+    if is_address and not existing.on_site(typed, saved):
+        raise Refused("That address isn't on this site.")
+    with _asking(workspace, saved):
+        if not is_address:
+            return existing.titled(client, saved, text)
+        post = existing.by_address(client, saved, typed)
+        return [post] if post is not None else []
+
+
+def read_post(workspace: Workspace, connection_id: UUID, kind: str, post_id: int) -> Post:
+    """A post someone picked, as it is now, if it can be linked to."""
+    saved, client = _client(workspace, connection_id)
     try:
-        with _in_turn():
-            return client.add_term(kind, name)
-    except SignedOut:
-        connect.mark_refused(workspace, saved.id, began)
+        with _asking(workspace, saved):
+            post = existing.whole(client, saved, kind, post_id)
+    except Refusal as e:
+        if e.code == "rest_post_invalid_id":
+            raise Refused("That post is no longer in WordPress.") from e
         raise
+    if post is None:
+        raise Refused(send.NOT_THEIRS)
+    if post.status == "trash":
+        raise Refused("That post is in the trash in WordPress.")
+    return post
+
+
+def link(workspace: Workspace, brief_id: UUID, connection_id: UUID, post: Post) -> Publication:
+    """Have this draft update that post from now on. Nothing is written in WordPress. Call it in a
+    transaction with the person's role held."""
+    found = keep(workspace, brief_id, connection_id, {}, manages=False)
+    if found.sending:
+        raise Refused("It is being sent now. Change this once that is done.")
+    if found.sent and not send.only_linked(found):
+        raise Refused("This draft already has a post there.")
+    send.link(found, send.as_reported(post))
+    return found
+
+
+def unlink(workspace: Workspace, brief_id: UUID, connection_id: UUID) -> Publication:
+    """Undo that, while nothing has been sent to it. Called as `link` is."""
+    found = keep(workspace, brief_id, connection_id, {}, manages=False)
+    if not send.only_linked(found):
+        raise Refused("This draft has been sent to that post, so it can't be unlinked.")
+    send.unlink(found)
+    return found

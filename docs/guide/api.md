@@ -270,7 +270,9 @@ The answer is the attempt, with `status` as `sending`. Read
 - `failed`: `error` says why. Nothing was sent.
 - `conflict`: the post is not as the last send left it, so nothing was
   written. Someone may have edited it in WordPress, put it in the bin or
-  published it. The publication's `conflict` says which, and lists `choices`.
+  published it. Or `why` is `exists`: this would be the first send, and the page the
+  draft came from, or a post with its slug, is on the site already. `found` says which.
+  The publication's `conflict` says why, and lists `choices`.
   Each is a body to send again with:
 
 ```json
@@ -283,7 +285,9 @@ The answer is the attempt, with `status` as `sending`. Read
 ```
 
 `overwrite` writes over the version that was found, and not one saved after it.
-`as_new` makes a new post and leaves the old one where it is. If the new one
+After `exists`, it links the draft to that post and updates it, now and from then on.
+`as_new` makes a new post and leaves the old one where it is. You can also give it on a
+first send, to make a new draft without looking for one that is there. If the new one
 starts as a draft, the publication's `status` setting becomes `draft` too.
 
 **Going live.** A token can publish, schedule or change a live post only where

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import type { Asks, Filing, LeftOut, Publication, SendAnswers, SendChoice, SendingInfo, SeoField, SiteTerm } from './types'
+import type { Asks, Filing, LeftOut, ListedPost, Publication, SendAnswers, SendChoice, SendingInfo, SeoField, SiteTerm } from './types'
 import { siteTime } from './publish'
 import { useLoad } from './useLoad'
 
@@ -18,11 +18,18 @@ export const sentAs = (post: { status: string; date: string | null }, zone: stri
 /** Why it stopped, as a sentence. */
 export const ASKED: Record<Asks['why'], string> = {
   changed: 'The post was changed in WordPress after it was last sent.',
-  unsure: 'An answer from WordPress was lost, so the post there may have been changed since.',
+  unsure: 'OpenOptimize can’t tell whether the post was changed in WordPress.',
   trashed: 'The post is in the bin in WordPress.',
   deleted: 'The post is no longer in WordPress.',
   live: 'The post is live now.',
+  exists: 'A post this draft may be meant for is already there.',
 }
+
+/** Linked to a post that was there already, and nothing has been sent to it yet. */
+export const onlyLinked = (row: Publication) => Boolean(row.post?.linked && !row.sent_at)
+
+/** The same for a send of this draft's, which may be the first to a post that was there already. */
+export const askedOf = (row: Publication, asks: Asks) => (asks.why === 'unsure' && onlyLinked(row) ? 'This is the first update of a post that was already there.' : ASKED[asks.why])
 
 const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.message : otherwise)
 
@@ -136,9 +143,31 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
     }
   }
 
+  const [linking, setLinking] = useState(false)
+  const relink = async (ask: () => Promise<Publication>, otherwise: string) => {
+    setLinking(true)
+    setProblem(null)
+    try {
+      const row = await ask()
+      place(row, { chosen: row.connection })
+      return row
+    } catch (e) {
+      setProblem(words(e, otherwise))
+      return null
+    } finally {
+      setLinking(false)
+    }
+  }
+  const at = (connection: string) => `/publishing/briefs/${briefId}/connections/${connection}/link`
+  /** Have the draft update a post that is there already. Nothing is written in WordPress. */
+  const link = (connection: string, post: Pick<ListedPost, 'id' | 'type'>) => relink(() => api.put<Publication>(at(connection), { type: post.type, id: post.id }), 'Could not link that post. Try again.')
+  const unlink = (connection: string) => relink(() => api.delete<Publication>(at(connection)), 'Could not unlink it. Try again.')
+
   return {
     briefId,
     info,
+    link,
+    unlink,
     /** The connection the section shows, how it is filed there, and how its send stands. */
     to,
     row,
@@ -149,7 +178,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
     /** Show another connection, without choosing it for good. */
     pick: setPicked,
     send,
-    busy: starting || sending,
+    busy: starting || sending || linking,
     problem,
     clear: () => setProblem(null),
   }

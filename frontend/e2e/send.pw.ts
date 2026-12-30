@@ -311,7 +311,7 @@ test('a post that may have been changed is asked about the same way', async ({ p
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: 'Choose what to do' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('alert')).toContainText('may have been changed since')
+  await expect(dialog.getByRole('alert')).toContainText('can’t tell whether the post was changed')
   await expect(dialog.getByRole('button', { name: 'Send as a new draft' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Overwrite' }).click()
   await expect.poll(() => api.publishing.at(-1)?.body).toMatchObject({ overwrite: 'a1b2' })

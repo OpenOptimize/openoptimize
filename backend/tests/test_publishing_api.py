@@ -172,13 +172,47 @@ def test_an_edit_in_wordpress_is_a_conflict_with_the_choices(api, wp, connected,
 
 
 def test_or_a_new_post_is_made_beside_it(api, wp, connected, brief):
-    assert api("post", f"{at(brief, connected)}/send", {"as_new": True}).status_code == 409
     go(api, brief, connected)
+    assert api("post", f"{at(brief, connected)}/send", {"as_new": True}).status_code == 409
     wp.edit(wp.posts[0], status="trash")
     found = go(api, brief, connected)
     assert found["conflict"]["why"] == "trashed" and found["conflict"]["choices"] == [{"as_new": True}]
     found = go(api, brief, connected, **found["conflict"]["choices"][0])
     assert len(wp.posts) == 2 and wp.posts[0]["status"] == "trash" and found["post"]["status"] == "draft"
+
+
+def test_a_post_that_is_there_already_is_a_conflict(api, wp, connected, brief):
+    link = "https://wp.example.test/guards/"
+    page = wp.add_post("Guards", "best-gutter-guards", type="page", status="publish", link=link)
+    found = go(api, brief, connected)
+    conflict = found["conflict"]
+    assert (conflict["why"], conflict["link"], found["post"]) == ("exists", link, None)
+    assert conflict["found"] == {
+        "id": page["id"],
+        "type": "page",
+        "title": "Guards",
+        "status": "publish",
+        "slug": "best-gutter-guards",
+        "by": "slug",
+    }
+    # It is live, and a token may not change what is.
+    assert conflict["choices"] == [{"as_new": True}]
+    allow()
+    overwrite, as_new = go(api, brief, connected)["conflict"]["choices"]
+    assert overwrite.keys() == {"overwrite", "live"} and as_new == {"as_new": True}
+    refused = api("post", f"{at(brief, connected)}/send", {"overwrite": overwrite["overwrite"]})
+    assert refused.status_code == 409 and "`live`" in refused.json()["detail"]
+    found = go(api, brief, connected, **overwrite)
+    assert found["conflict"] is None and found["post"]["id"] == page["id"] and len(wp.posts) == 1
+    assert found["settings"]["post_type"] == "page" and "slug" not in page["body"]
+
+
+def test_a_new_draft_can_be_asked_for_from_the_start(api, wp, connected, brief):
+    allow()
+    wp.add_post("Guards", "best-gutter-guards")
+    found = go(api, brief, connected, as_new=True, settings={"status": "publish"})
+    assert found["conflict"] is None and len(wp.posts) == 2
+    assert (found["post"]["status"], found["settings"]["status"]) == ("draft", "draft")
 
 
 def test_the_choices_for_a_live_post_are_enough_to_change_it(api, wp, connected, brief):

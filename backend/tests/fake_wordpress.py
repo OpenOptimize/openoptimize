@@ -73,18 +73,22 @@ class FakeWordPress:
         self.seo = "yoast"
         self.rank_math: dict[int, dict] = {}
         self.contributor = False
+        # Whether its user may edit what others wrote. If not, they are given only what is public.
+        self.edits_others = True
         self.keeps_versions = True
         # How it makes addresses, for the pattern it gives with a post.
         self.address = f"{SITE}/{{y}}/{{m}}/%postname%/"
         self._next = 40
-        self._faults: list[tuple[str, str, Any, bool]] = []
+        self._faults: list[tuple[str, str, Any, bool, str]] = []
 
     # --- going wrong ------------------------------------------------------------------------
 
-    def fails(self, method: str, path: str, answer: Any, *, times: int = 1, after: bool = False) -> None:
+    def fails(
+        self, method: str, path: str, answer: Any, *, times: int = 1, after: bool = False, asking: str = ""
+    ) -> None:
         """The next requests that match get this answer or error. With `after`, the work is done
-        first and only its answer is lost."""
-        self._faults += [(method, path, answer, after)] * times
+        first and only its answer is lost. `asking` is something the query has to hold."""
+        self._faults += [(method, path, answer, after, asking)] * times
 
     def calls(self, method: str, path: str) -> list[httpx.Request]:
         return [r for r in self.requests if r.method == method and re.search(path, self.path(r))]
@@ -98,7 +102,13 @@ class FakeWordPress:
         self.now += timedelta(seconds=1)
         assert request.headers["authorization"].startswith("Basic ")
         fault = next(
-            (f for f in self._faults if f[0] == request.method and re.fullmatch(f[1], self.path(request))),
+            (
+                f
+                for f in self._faults
+                if f[0] == request.method
+                and re.fullmatch(f[1], self.path(request))
+                and f[4] in str(request.url.query)
+            ),
             None,
         )
         if fault is not None:
@@ -205,7 +215,9 @@ class FakeWordPress:
     def add_post(self, title: str, slug: str = "", **more: Any) -> dict:
         """A post as WordPress would make it: a taken slug gets a number."""
         self._next += 1
-        taken, given, n = {p["slug"] for p in self.posts}, slug, 2
+        # A page can have a post's slug.
+        kind = more.get("type", "post")
+        taken, given, n = {p["slug"] for p in self.posts if p["type"] == kind}, slug, 2
         while given and given in taken:
             given, n = f"{slug}-{n}", n + 1
         at, body = self.now.strftime("%Y-%m-%dT%H:%M:%S"), more.get("body", {})
@@ -265,17 +277,38 @@ class FakeWordPress:
         return {"status": status} | ({"date_gmt": date} if date else {})
 
     def _list(self, kind: str, query) -> list[dict]:
-        assert query["status"] == "any" and query["context"] == "edit"
-        rows = [p for p in self.posts if p["type"] == kind.removesuffix("s")]
+        rows = [p for p in self.posts if p["type"] == kind.removesuffix("s") and p["status"] != "trash"]
+        editing = query.get("context") == "edit"
+        if editing:
+            assert query["status"] == "any"
+            rows = [p for p in rows if self._theirs(p)]
+        else:
+            assert "status" not in query  # which is what is published
+            rows = [p for p in rows if p["status"] == "publish"]
+        if "slug" in query:
+            rows = [p for p in rows if p["slug"] == query["slug"]]
+        if "include" in query:
+            rows = [p for p in rows if str(p["id"]) == query["include"]]
+        if "search" in query:
+            assert query["search_columns"] == "post_title"
+            rows = [p for p in rows if query["search"].lower() in p["title"]["raw"].lower()]
         rows = [p for p in rows if str(p["author"]) == query.get("author", str(p["author"]))]
         rows = [p for p in rows if str(p["parent"]) == query.get("parent", str(p["parent"]))]
         rows = sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
+        if not editing:
+            named = ("id", "link", "status", "type", "slug", "date_gmt", "modified_gmt")
+            return [{k: row[k] for k in named} | {"title": {"rendered": row["title"]["raw"]}} for row in rows]
         return [row | self._pattern(row) for row in rows]
+
+    def _theirs(self, row: dict) -> bool:
+        return self.edits_others or row["author"] == 2
 
     def _read(self, post_id: int) -> Any:
         row = next((p for p in self.posts if p["id"] == post_id), None)
         if row is None:
             return refused(404, "rest_post_invalid_id", "Invalid post ID.")
+        if not self._theirs(row):
+            return refused(403, "rest_forbidden_context", "Sorry, you are not allowed to edit this post.")
         old = row["revisions"]
         links = {"version-history": [{"count": len(old)}]}
         if old:

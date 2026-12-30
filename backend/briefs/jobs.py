@@ -30,7 +30,7 @@ from engine.fetch import fetch, page_key
 from engine.targets import set_targets, targets_of
 
 from . import aicheck, signals
-from .models import Brief, Draft, Job, WorkspaceQuerySet
+from .models import IMPORTED_FROM_MAX, Brief, Draft, Job, WorkspaceQuerySet
 
 log = logging.getLogger(__name__)
 
@@ -766,6 +766,10 @@ def import_page(job: Job) -> None:
     fields = page_fields(source.html, source.final_url or source.url)
     with leased(job):
         _current(job).update(result={"html": html, "fields": fields}, progress="")
+        # Where the draft came from, so that sending it can offer to update that page.
+        address = source.final_url or source.url
+        mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+        mine.update(imported_from=address if len(address) <= IMPORTED_FROM_MAX else "")
         finish(job)
 
 
