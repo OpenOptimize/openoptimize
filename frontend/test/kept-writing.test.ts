@@ -29,6 +29,6 @@ it('copies the slug with the rest when the writing cannot be put back', () => {
 })
 
 it('copies the excerpt and alt text too', () => {
-  const properties = { excerpt: 'An excerpt.', featured: { mode: 'first' as const, alt: 'An alt' } }
-  expect(keptText({ draft: { ...body('Some words.'), properties }, at: 0 })).toBe('Title\n\nAn excerpt.\n\nAn alt\n\nSome words.')
+  const properties = { excerpt: 'An excerpt.', featured: { mode: 'first' as const, alt: 'An alt' }, social: { title: 'A social title.', description: 'A social description.', image: { mode: 'featured' as const } } }
+  expect(keptText({ draft: { ...body('Some words.'), properties }, at: 0 })).toBe('Title\n\nAn excerpt.\n\nAn alt\n\nA social title.\n\nA social description.\n\nSome words.')
 })

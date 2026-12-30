@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/react'
-import { ImagePlus } from 'lucide-react'
+import { ChevronDown, ImagePlus } from 'lucide-react'
 import { SiteMark } from './SiteIcon'
 import { guides, type Brief, type PageMeta } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
 import { cutTo } from '@/lib/cut'
 import { uploadIdOf, type ImageAddresses } from '@/lib/image-address'
 import { IMAGE_TYPES, limitText } from '@/lib/image'
-import { ALT_MAX, EXCERPT_MAX, choices, featuredOf, type FeaturedMode, type Properties } from '@/lib/properties'
+import { ALT_MAX, EXCERPT_MAX, SOCIAL_DESCRIPTION_MAX, SOCIAL_TITLE_MAX, choices, featuredOf, socialImageOf, socialSet, type DraftImage, type FeaturedMode, type Properties } from '@/lib/properties'
 import { savedSlug } from '@/lib/slug'
 
 const label = 'text-[12.5px] font-semibold text-muted-foreground'
@@ -55,20 +55,22 @@ function Text({ id, value, onChange, ...rest }: { id: string; value: string; onC
   return <input ref={input} id={id} className={field} value={text} onChange={(e) => { setText(e.target.value); onChange(e.target.value) }} onBlur={() => setText(value)} {...rest} />
 }
 
-function Featured({ value, doc, addresses, editable, onChange, upload }: { value: Properties; doc: JSONContent; addresses: ImageAddresses; editable: boolean; onChange: (next: Properties) => void; upload?: { send: (file: File) => Promise<string>; maxBytes: number } }) {
-  const ids = useId()
+type Uploading = { send: (file: File) => Promise<string>; maxBytes: number }
+
+const alike = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase()
+
+/** The images to choose from: the draft's own, after any chosen already that the text does not show (a header image is often not in the body). */
+function listOf(doc: JSONContent, addresses: ImageAddresses, chosen: (string | null)[]): DraftImage[] {
+  const options = choices(doc, addresses.owns)
+  const more = chosen.filter((id, n): id is string => id !== null && !options.some((o) => alike(o.id, id)) && chosen.findIndex((other) => alike(other, id)) === n)
+  return [...more.map((id) => ({ src: `/api/uploads/${id}`, id, alt: '' })), ...options]
+}
+
+/** The images that can be chosen, and a way to add one. */
+function Picker({ listed, chosen, addresses, editable, upload, onChoose }: { listed: DraftImage[]; chosen: string | null; addresses: ImageAddresses; editable: boolean; upload?: Uploading; onChoose: (image: string) => void }) {
   const picker = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const featured = featuredOf(value, doc, addresses)
-  const options = choices(doc, addresses.owns)
-  // "Choose an image" with nothing to choose yet waits for an upload, and is not saved as a choice until there is one.
-  const [waiting, setWaiting] = useState(false)
-  // A chosen image that the text does not show (a header image is often not in the body) still has its place in the list.
-  const listed = value.image && !options.some((o) => o.id?.toLowerCase() === value.image?.toLowerCase())
-    ? [{ src: `/api/uploads/${value.image}`, id: value.image, alt: '' }, ...options]
-    : options
-  const choose = (image: string) => { setWaiting(false); onChange({ ...value, mode: 'chosen', image }) }
   const send = async (file: File | undefined) => {
     if (!file || !upload) return
     setError(null)
@@ -76,7 +78,7 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
     setBusy(true)
     try {
       const id = uploadIdOf(await upload.send(file))
-      if (id) choose(id)
+      if (id) onChoose(id)
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 412)) setError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
     } finally {
@@ -84,13 +86,44 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
     }
   }
   return (
+    <div className="grid gap-2">
+      {listed.length > 0 && (
+        <ul className="grid grid-cols-3 gap-1.5" aria-label="Images to choose from">
+          {listed.map((image) => (
+            <li key={image.id}>
+              <button type="button" disabled={!editable} aria-pressed={alike(image.id, chosen)} aria-label={image.alt ? `Use ${image.alt}` : 'Use this image'} onClick={() => image.id && onChoose(image.id)} className="block aspect-square w-full overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:shadow-[inset_0_0_0_2px_var(--ring)] disabled:opacity-70">
+                <img src={addresses.shown(image.src)} alt="" className="size-full object-cover" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable && upload && (
+        <>
+          <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} hidden onChange={(e) => { void send(e.target.files?.[0]); e.target.value = '' }} />
+          <button type="button" className="btn justify-center" disabled={busy} title={limitText(upload.maxBytes)} onClick={() => picker.current?.click()}><ImagePlus className="size-4" />{busy ? 'Uploading…' : 'Upload a new image'}</button>
+        </>
+      )}
+      {error && <p role="alert" className="text-[12.5px] text-destructive">{error}</p>}
+    </div>
+  )
+}
+
+function Featured({ value, doc, addresses, editable, onChange, upload }: { value: Properties; doc: JSONContent; addresses: ImageAddresses; editable: boolean; onChange: (patch: Partial<Properties>) => void; upload?: Uploading }) {
+  const ids = useId()
+  const featured = featuredOf(value, doc, addresses)
+  // "Choose an image" with nothing to choose yet waits for an upload, and is not saved as a choice until there is one.
+  const [waiting, setWaiting] = useState(false)
+  const listed = listOf(doc, addresses, [value.image])
+  const choose = (image: string) => { setWaiting(false); onChange({ mode: 'chosen', image }) }
+  return (
     <section aria-labelledby={`${ids}-heading`} className="grid gap-2">
       <h3 id={`${ids}-heading`} className={label}>Featured image</h3>
       <div role="radiogroup" aria-labelledby={`${ids}-heading`} className="grid gap-1">
         {MODES.map(({ mode, text }) => (
           <label key={mode} className="flex items-center gap-2 text-[14px]">
             <input type="radio" name={`${ids}-mode`} className="size-4 accent-(--brand)" checked={mode === 'chosen' ? value.mode === 'chosen' || waiting : value.mode === mode && !waiting} disabled={!editable || (mode === 'chosen' && !listed.length && !upload)} onChange={() => {
-              if (mode !== 'chosen') { setWaiting(false); return onChange({ ...value, mode, image: null }) }
+              if (mode !== 'chosen') { setWaiting(false); return onChange({ mode, image: null }) }
               const image = value.image ?? listed[0]?.id ?? null
               if (image) choose(image)
               else setWaiting(true)
@@ -104,32 +137,11 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
       ) : (
         <p className="text-[13px] text-muted-foreground">{value.mode === 'none' ? 'This page has no featured image.' : 'No image in the draft yet. Add one, or choose one below.'}</p>
       )}
-      {(value.mode === 'chosen' || waiting) && (
-        <div className="grid gap-2">
-          {listed.length > 0 && (
-            <ul className="grid grid-cols-3 gap-1.5" aria-label="Images to choose from">
-              {listed.map((image) => (
-                <li key={image.id}>
-                  <button type="button" disabled={!editable} aria-pressed={image.id?.toLowerCase() === value.image?.toLowerCase()} aria-label={image.alt ? `Use ${image.alt}` : 'Use this image'} onClick={() => image.id && choose(image.id)} className="block aspect-square w-full overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:shadow-[inset_0_0_0_2px_var(--ring)] disabled:opacity-70">
-                    <img src={addresses.shown(image.src)} alt="" className="size-full object-cover" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {editable && upload && (
-            <>
-              <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} hidden onChange={(e) => { void send(e.target.files?.[0]); e.target.value = '' }} />
-              <button type="button" className="btn justify-center" disabled={busy} title={limitText(upload.maxBytes)} onClick={() => picker.current?.click()}><ImagePlus className="size-4" />{busy ? 'Uploading…' : 'Upload a new image'}</button>
-            </>
-          )}
-          {error && <p role="alert" className="text-[12.5px] text-destructive">{error}</p>}
-        </div>
-      )}
+      {(value.mode === 'chosen' || waiting) && <Picker listed={listed} chosen={value.image} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
       {featured && (
         <div className="grid gap-1">
           <label htmlFor={`${ids}-alt`} className={label}>Alt text</label>
-          <Text id={`${ids}-alt`} aria-describedby={`${ids}-alt-note`} value={value.alt || featured.alt} maxLength={ALT_MAX} disabled={!editable} placeholder="What the image shows" onChange={(alt) => onChange({ ...value, alt })} />
+          <Text id={`${ids}-alt`} aria-describedby={`${ids}-alt-note`} value={value.alt || featured.alt} maxLength={ALT_MAX} disabled={!editable} placeholder="What the image shows" onChange={(alt) => onChange({ alt })} />
           <span id={`${ids}-alt-note`} className="text-[12.5px] text-muted-foreground">{value.alt ? 'Set for the featured image.' : 'From the image in the draft, until you change it.'}</span>
         </div>
       )}
@@ -152,9 +164,78 @@ function Excerpt({ value, editable, onChange }: { value: string; editable: boole
   )
 }
 
+// About as much as a link preview shows before it cuts. Each site has its own limit.
+const SHARED_TITLE = 70
+const SHARED_DESCRIPTION = 110
+
+/** How the page looks when its address is shared. Folded until used, as the page's own title, description and image usually do. */
+function Social({ value, meta, host, doc, addresses, editable, onChange, upload }: { value: Properties; meta: PageMeta; host?: string; doc: JSONContent; addresses: ImageAddresses; editable: boolean; onChange: (patch: Partial<Properties>) => void; upload?: Uploading }) {
+  const ids = useId()
+  const used = socialSet(value)
+  const [open, setOpen] = useState(used)
+  // An import can fill them in while this is folded. Emptying them doesn't fold it under the cursor.
+  useEffect(() => { if (used) setOpen(true) }, [used])
+  const [waiting, setWaiting] = useState(false)
+  const image = socialImageOf(value, doc, addresses)
+  const listed = listOf(doc, addresses, [value.socialImage, value.image])
+  const choose = (socialImage: string) => { setWaiting(false); onChange({ socialImage }) }
+  const title = cutTo(value.socialTitle.trim() || meta.title, SHARED_TITLE)
+  const description = cutTo(value.socialDescription.trim() || meta.description, SHARED_DESCRIPTION)
+  const choosing = value.socialImage !== null || waiting
+  const radio = 'size-4 accent-(--brand)'
+  return (
+    <section aria-labelledby={`${ids}-heading`} className="grid gap-2" data-testid="social-sharing">
+      <h3 id={`${ids}-heading`} className={label}>
+        <button type="button" aria-expanded={open} aria-controls={open ? `${ids}-fields` : undefined} onClick={() => setOpen(!open)} className="-mt-1 flex w-full items-center gap-1.5 rounded-lg py-1 text-left hover:text-foreground">
+          Social sharing
+          <ChevronDown className={`ml-auto size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+      </h3>
+      {open && (
+        <div id={`${ids}-fields`} className="grid gap-3">
+          <p id={`${ids}-note`} className="text-[13px] text-muted-foreground">Leave these blank to use the SEO title, meta description and featured image.</p>
+          <figure aria-label="When shared" className="grid min-w-0 overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)]" data-testid="social-preview">
+            {image
+              ? <img src={image.shown} alt={image.alt} className="aspect-[1.91/1] w-full object-cover" />
+              : <span className="grid aspect-[1.91/1] place-items-center bg-muted text-[13px] text-muted-foreground">No image</span>}
+            <figcaption className="grid min-w-0 gap-0.5 px-3 py-2.5">
+              <span className="truncate text-[12px] text-muted-foreground">{host || 'Your site'}</span>
+              <span className={`break-words text-[14.5px] font-semibold leading-snug ${title ? '' : 'text-muted-foreground'}`}>{title || 'No SEO title yet'}</span>
+              <span className="break-words text-[13px] leading-snug text-muted-foreground">{description || 'No meta description yet'}</span>
+            </figcaption>
+          </figure>
+          <div className="grid gap-1.5">
+            <label htmlFor={`${ids}-title`} className={label}>Social title</label>
+            <input id={`${ids}-title`} aria-describedby={`${ids}-note`} className={field} value={value.socialTitle} maxLength={SOCIAL_TITLE_MAX} disabled={!editable} placeholder={meta.title.trim() || 'The SEO title'} onChange={(e) => onChange({ socialTitle: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor={`${ids}-description`} className={label}>Social description</label>
+            <textarea id={`${ids}-description`} aria-describedby={`${ids}-note`} rows={3} className={`${field} resize-y leading-normal`} value={value.socialDescription} maxLength={SOCIAL_DESCRIPTION_MAX} disabled={!editable} placeholder={meta.description.trim() || 'The meta description'} onChange={(e) => onChange({ socialDescription: e.target.value })} />
+          </div>
+          <div className="grid gap-2">
+            <span id={`${ids}-image`} className={label}>Social image</span>
+            <div role="radiogroup" aria-labelledby={`${ids}-image`} className="grid gap-1">
+              <label className="flex items-center gap-2 text-[14px]">
+                <input type="radio" name={`${ids}-mode`} className={radio} checked={!choosing} disabled={!editable} onChange={() => { setWaiting(false); onChange({ socialImage: null }) }} />
+                Same as the featured image
+              </label>
+              <label className="flex items-center gap-2 text-[14px]">
+                {/* Nothing is chosen for them: the first image is what the featured image is already. */}
+                <input type="radio" name={`${ids}-mode`} className={radio} checked={choosing} disabled={!editable || (!listed.length && !upload)} onChange={() => setWaiting(true)} />
+                Choose an image
+              </label>
+            </div>
+            {choosing && <Picker listed={listed} chosen={value.socialImage} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 /**
  * The page's own fields that are not part of the search result: the featured image with its alt
- * text, and the excerpt. One scrolling card, so a short screen reaches all of it. None of it is scored.
+ * text, the excerpt, and how the page looks when it is shared. One scrolling card, so a short screen reaches all of it. None of it is scored.
  */
 export function PropertiesPane({ brief, meta, slug, keyword, host, siteName, doc, addresses, value, editable, onChange, upload, onJump, children }: {
   brief: Pick<Brief, 'checks'>
@@ -167,8 +248,9 @@ export function PropertiesPane({ brief, meta, slug, keyword, host, siteName, doc
   addresses: ImageAddresses
   value: Properties
   editable: boolean
-  onChange: (next: Properties) => void
-  upload?: { send: (file: File) => Promise<string>; maxBytes: number }
+  /** Only what changed: an image can finish uploading after something else here was edited. */
+  onChange: (patch: Partial<Properties>) => void
+  upload?: Uploading
   onJump: () => void
   /** The WordPress section, where the person may see it. */
   children?: ReactNode
@@ -177,7 +259,8 @@ export function PropertiesPane({ brief, meta, slug, keyword, host, siteName, doc
     <div className="card flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="properties-pane">
       <Preview brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} onJump={onJump} />
       <Featured value={value} doc={doc} addresses={addresses} editable={editable} onChange={onChange} upload={upload} />
-      <Excerpt value={value.excerpt} editable={editable} onChange={(excerpt) => onChange({ ...value, excerpt })} />
+      <Excerpt value={value.excerpt} editable={editable} onChange={(excerpt) => onChange({ excerpt })} />
+      <Social value={value} meta={meta} host={host} doc={doc} addresses={addresses} editable={editable} onChange={onChange} upload={upload} />
       {children}
       <p className="text-[12.5px] text-muted-foreground">None of this is scored.</p>
     </div>
