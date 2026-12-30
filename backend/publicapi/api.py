@@ -845,7 +845,7 @@ class LinkPageOut(Schema):
     source: str | None = Field(
         description="Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, "
         "`h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` "
-        "(either of those two, when the person who made the token may not see Search Console figures). "
+        "(a search, when the person who made the token may not see Search Console figures). "
         "Null for a term of the brief."
     )
     impressions: int | None = Field(

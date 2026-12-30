@@ -232,7 +232,7 @@ and the score doesn't change. After each link, read the list again: the best pla
 without it.
 
 No AI chooses these, so the same draft gives the same list. If you use an AI agent, it can weigh them up by meaning. Only a token made by an owner or admin is told
-which phrases are Search Console searches, and how often each was shown.
+how often a Search Console search was shown. For anyone else a search has `other` as its `source`.
 
 ### Send a draft to WordPress
 
