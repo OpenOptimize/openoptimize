@@ -31,8 +31,9 @@ function Preview({ brief, meta, slug, keyword, host, siteName, onJump }: { brief
             {(host || path) && <span className="truncate text-[12px] text-muted-foreground">{host && `https://${host}`}{path && ` › ${path}`}</span>}
           </span>
         </span>
-        <span className={`line-clamp-2 break-words text-[18px] leading-[1.3] ${title ? 'text-(--result-link)' : 'text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
-        <span className="line-clamp-4 break-words text-[14px] leading-[1.45] text-muted-foreground">{description || 'No meta description yet'}</span>
+        {/* Only the keyword standing in is held to two lines: a title is already cut, and a second cut would contradict the count. */}
+        <span className={`break-words text-[18px] leading-[1.3] ${title ? 'text-(--result-link)' : 'line-clamp-2 text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
+        <span className="break-words text-[14px] leading-[1.45] text-muted-foreground">{description || 'No meta description yet'}</span>
       </button>
     </section>
   )
