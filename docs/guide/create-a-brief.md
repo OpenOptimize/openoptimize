@@ -4,7 +4,7 @@ description: Enter a keyword, add extra keywords, set the search and choose whic
 ---
 
 Choose **New brief** in the menu. To start from a page your site already has, use
-**Optimise** in [Pages](site-pages.md#start-work-on-a-page) instead.
+**Optimize** in [Pages](site-pages.md#start-work-on-a-page) instead.
 
 ## Enter the keyword
 

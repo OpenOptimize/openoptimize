@@ -38,7 +38,7 @@ narrow pass can be seen for what it is.
   evenly through the rest, so less agreed facts are tested too.
 - **Labels:** by [the written rule](ai-match-labels.md).
 - **Differences:** settled by the rule, with the reason recorded beside each. They are close calls, so the results are
-  also given for only the cases where both labellers agreed from the start. The pass mark is judged on the full set.
+  also given for only the cases where both labelers agreed from the start. The pass mark is judged on the full set.
 
 ## Result: nothing passes
 
@@ -81,7 +81,7 @@ either. So the frozen choices did not hide a setting that would have passed.
 
 ## How far the labels can be trusted
 
-Both labellers read every draft without seeing the other's labels. One was Codex, the other Claude.
+Both labelers read every draft without seeing the other's labels. One was Codex, the other Claude.
 
 | group | cases | same label | kappa |
 |---|---|---|---|
@@ -90,21 +90,21 @@ Both labellers read every draft without seeing the other's labels. One was Codex
 | held-out, pages | 336 | 84.2% | 0.71 |
 | held-out, planted drafts | 112 | 83.0% | 0.74 |
 
-- **The two labellers would not pass against each other.** Take Codex's labels as the truth on the held-out drafts, and
+- **The two labelers would not pass against each other.** Take Codex's labels as the truth on the held-out drafts, and
   Claude's "covered" is right 83% of the time (181 of 219). Two careful readers with the same written rule still disagree
   on about one case in six. This is agreement between two
-  readers, not a proven ceiling, but it shows how much of the question is a matter of judgement.
+  readers, not a proven ceiling, but it shows how much of the question is a matter of judgment.
 - **The differences were settled by the Claude session that ran this spike,** by the rule, before any held-out result was
   seen. On the held-out drafts it sided with the Claude labels 52 times and with the Codex labels 20 times. Codex then
   settled the same differences without seeing those answers, and agreed on 35 of 72 (14 of 43 on the tuning drafts).
   They are close calls, and a person could fairly settle many of them the other way.
 - **The result does not depend on them.** With Codex's settling instead, the judge falls to 81% / 93% and the trained mix
-  to 90% / 37%. On only the cases both labellers agreed on from the start, the judge gets 89% / 100% and the trained mix
+  to 90% / 37%. On only the cases both labelers agreed on from the start, the judge gets 89% / 100% and the trained mix
   94% / 40%. Nothing passes in any version.
-- **The judge has a head start.** It is from the same family as one labeller and as the settler. Against the Codex labels
+- **The judge has a head start.** It is from the same family as one labeler and as the settler. Against the Codex labels
   alone it is right 76% of the time on the held-out drafts.
 - **The rule did not say how to treat either-or facts,** such as "use steel wool or sandpaper". A draft with only one of
-  them was labelled missing, as if both were needed. A review found this after the held-out check, so the labels were left
+  them was labeled missing, as if both were needed. A review found this after the held-out check, so the labels were left
   as they were. Five of the judge's 30 wrong answers are of this kind. Counting all five as right would put it at 89.8% on
   all held-out drafts (221 of 246) and 89.4% on the pages (177 of 198): still under the mark, by a hair. Whether the judge
   is just over or just under 90% is more than this set can settle.
@@ -185,7 +185,7 @@ are three ways to go:
   [AI search advice](README.md#ai-search-advice) (answers first, sections, question headings, lists or tables, title and
   description) need no matcher and always give the same result. They look at the shape of the draft, not whether the
   opening holds the right facts. Nothing in this spike tests whether they matter to AI answers, so their weight would be a
-  judgement. [Decision 0039](../decisions/0039-ai-search-readiness.md) gives them no number, so it would change too.
+  judgment. [Decision 0039](../decisions/0039-ai-search-readiness.md) gives them no number, so it would change too.
 - **C. The #208 split,** with a sentence attached to every tick. The writer would have to pick a sentence for each fact
   ticked by hand.
 
@@ -206,8 +206,8 @@ in a coding session, not through the app, so its cost and time were not measured
 - **Two of the 20 tuning pages had changed** slightly since the first spike (cast iron and drains, one sentence fewer each).
 - **F0.5** is described above in the usual way, as counting precision twice as much as recall. In the formula itself,
   precision carries four times the weight.
-- **One worked example in the labelling rule is arguable.** It treats "most paint is touch dry in an hour or two" as said of
-  oil-based paint too. The page is kept as the labellers read it.
+- **One worked example in the labeling rule is arguable.** It treats "most paint is touch dry in an hour or two" as said of
+  oil-based paint too. The page is kept as the labelers read it.
 - **Memory, time and image size for the app were not measured,** because no method passed. The small models ran in Python
   with PyTorch, not in the Node runtime the app would use, so small score differences are possible. The Qwen models ran in
   Ollama.
@@ -219,7 +219,7 @@ in a coding session, not through the app, so its cost and time were not measured
 - **One model was skipped:** Vectara's hallucination checker, because it runs its own code when it loads.
 - **A sheet of 100 cases for a person to check** is made by `src/m3/sheet.ts`. It has not been filled in yet.
 
-**Licences.** MIT: bge-small-en-v1.5, both large DeBERTa entailment models and the three MiniCheck models. Apache-2.0:
+**Licenses.** MIT: bge-small-en-v1.5, both large DeBERTa entailment models and the three MiniCheck models. Apache-2.0:
 nli-deberta-v3-base, bge-reranker-v2-m3 and Qwen 3.5.
 
 ## Full table

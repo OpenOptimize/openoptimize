@@ -4,11 +4,11 @@
 
 ## Context
 
-Access came from the organisation. A login's `Membership` made it an owner or a
-member of an organisation, and `workspace_for()` returned that organisation's
-first workspace. That held while every install had one organisation with one
+Access came from the organization. A login's `Membership` made it an owner or a
+member of an organization, and `workspace_for()` returned that organization's
+first workspace. That held while every install had one organization with one
 workspace, and broke with a second: someone invited to workspace B would land
-in A and see everything there, and an owner in one organisation could make a
+in A and see everything there, and an owner in one organization could make a
 reset link for a login that also belonged to another.
 
 An agency also needs people with less than full access: clients who read the
@@ -18,20 +18,20 @@ are (decisions 0031 and 0042).
 
 ## Decision
 
-- **Five roles.** Owner and admin are organisation roles, on `Membership.role`.
+- **Five roles.** Owner and admin are organization roles, on `Membership.role`.
   Member, viewer and guest are workspace roles, on a new `WorkspaceAccess` row
   that links a membership to one workspace.
 
   | Role | Reaches | Can |
   | --- | --- | --- |
-  | Owner | Every workspace of the organisation | Everything. An organisation can have several. |
-  | Admin | Every workspace of the organisation | Everything except giving or taking the owner role, changing, removing, restoring or resetting an owner, and deleting the workspace |
+  | Owner | Every workspace of the organization | Everything. An organization can have several. |
+  | Admin | Every workspace of the organization | Everything except giving or taking the owner role, changing, removing, restoring or resetting an owner, and deleting the workspace |
   | Member | The workspaces they have a row for | Every brief: make, change, share, delete, assign guests; see who is in the workspace |
   | Viewer | The workspaces they have a row for | Read every brief and its images. Nothing that changes anything. |
   | Guest | The workspaces they have a row for | Read and write only the briefs assigned to them: the draft, the writer's brief and images |
 
-  A guest can hold rows in several workspaces of one organisation, and belong to
-  several organisations. Workspace settings (the score split), access tokens,
+  A guest can hold rows in several workspaces of one organization, and belong to
+  several organizations. Workspace settings (the score split), access tokens,
   webhooks and exports are an owner's or admin's. Billing does not exist yet;
   when it does, it is an owner's.
 - **A guest's writing stops short of the brief itself.** Renaming it, its
@@ -51,7 +51,7 @@ are (decisions 0031 and 0042).
   read. Every route, job, export, webhook and public API path asks it. A test
   fails if any other module reads memberships, access rows or assignments,
   except the few that change them (listed in the test with a reason). Another
-  calls every signed-in route as someone in the organisation with no access to
+  calls every signed-in route as someone in the organization with no access to
   the workspace, and every route that changes something as a viewer, and
   expects each to refuse and change nothing.
 - **A brief assignment table** (`BriefAssignment`) says which guests work on
@@ -63,7 +63,7 @@ are (decisions 0031 and 0042).
   can open, so nobody is ever left in one they have lost. `POST
   /api/session/workspace` moves to another the login can open. Self-hosted
   installs have one workspace and show no switcher; a guest in two
-  organisations moves between them from "My briefs".
+  organizations moves between them from "My briefs".
 - **Tokens and webhooks act as their maker can now.** A token reads only the
   briefs its maker can read and changes only what they can change, asked on
   every request: a token whose maker became a viewer reads but changes
@@ -72,18 +72,18 @@ are (decisions 0031 and 0042).
   Jobs that build or import ask whether the person who queued them may still
   change the brief.
 - **Removing someone suspends their membership** (`Membership.suspended`). They
-  lose every workspace of the organisation at once, their name stays on their
+  lose every workspace of the organization at once, their name stays on their
   work, their tokens are revoked and their webhooks turned off. If no other
   live membership is left, their login is switched off and every session it
   has ends; their password is kept, so a restore lets them sign in as before.
   An owner or admin restores them, with the role they had, within 90 days
   (`SUSPENDED_DAYS`); only an owner restores an owner. After that the worker's
   housekeeping deletes the membership, its access rows and assignments, and
-  the login too unless another organisation or a row of work still names it.
-  Anyone can leave an organisation the same way.
+  the login too unless another organization or a row of work still names it.
+  Anyone can leave an organization the same way.
 - **There is always an owner.** A sole owner can't leave, be demoted or be
-  removed while anyone else is in the organisation, and can't leave an
-  organisation that has nobody else (deleting the workspace is the way to close
+  removed while anyone else is in the organization, and can't leave an
+  organization that has nobody else (deleting the workspace is the way to close
   it). There is no way to delete a login yet; when there is, the same rule
   applies.
 - **Invites can go to a login that already exists.** The invite carries any of
@@ -93,22 +93,22 @@ are (decisions 0031 and 0042).
   are not signed in to, and the password is never touched. A new login is made
   as before. Someone already in the workspace can't be invited to it, and
   someone removed is restored rather than invited.
-- **Reset links stay in their organisation.** An owner or admin makes one only
+- **Reset links stay in their organization.** An owner or admin makes one only
   for a login whose memberships, suspended ones included, are all in their
-  organisation. Otherwise the screen says only the person can change the
+  organization. Otherwise the screen says only the person can change the
   password, or whoever runs the server can use the `reset_link` command, which
   is unchanged. This is checked again, with the login held, when the link is
-  made and when it is used, so a login that joins another organisation in
+  made and when it is used, so a login that joins another organization in
   between can't be reset through it. Making a link ends only this
-  organisation's older unused links.
+  organization's older unused links.
 - **The upgrade changes nobody's access.** The migration gives every member a
-  member row for each workspace of their organisation (one, on every install
+  member row for each workspace of their organization (one, on every install
   so far), and owners stay owners. A test builds a 1.1 database, upgrades it
   and checks each person's role. Going back is refused once anyone is an
   admin, viewer, guest, removed or a member of only some workspaces, since 1.1
   would give them more.
 - **Lock order is kept** (decision 0040, rule 1). Changing a role, removing,
-  restoring and leaving hold every workspace of the organisation, then its
+  restoring and leaving hold every workspace of the organization, then its
   memberships, then the login, then access rows and the public API's rows.
   Assigning a guest holds the workspace, the guest's membership, then the
   brief. Accepting an invite holds the workspace, the login's membership
@@ -180,7 +180,7 @@ are (decisions 0031 and 0042).
   membership, so a role changed meanwhile never turns a stored image into an
   error.
 - **Deleting a workspace leaves the others alone.** People who still work in
-  another workspace, of this organisation or another, stay signed in, the
+  another workspace, of this organization or another, stay signed in, the
   owner who deleted it included, and move to it; only those left with nowhere
   to work, or whose account goes, are signed out.
 - **A switched-off login is never taken over.** An invite to the email of a

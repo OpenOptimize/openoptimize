@@ -256,7 +256,7 @@ optionally [Firecrawl](https://firecrawl.dev) for pages that cannot be read
 with a plain request, and [Google's Natural Language service](https://cloud.google.com/natural-language)
 for words to add to a brief. You supply your own keys; see `.env.example`.
 
-## Licence
+## License
 
 MIT, except the [`ee/`](ee) directory, which is reserved for commercially
 licensed features and is currently empty. See [LICENSE](LICENSE).

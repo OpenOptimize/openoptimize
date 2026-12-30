@@ -46,7 +46,7 @@ to open them again. Your browser remembers the choice for every brief.
 In briefs built from version 0.6, both fields are scored: the keyword in
 each, and the length of each, worth 15 points of 100 together. In an older
 brief the lengths are a guide only, and hovering one says so. The fields do
-not count towards terms, and the draft's own title is still its heading 1.
+not count toward terms, and the draft's own title is still its heading 1.
 
 ## Publishing
 
@@ -100,7 +100,7 @@ Hover any button to see its shortcut.
 
 A new draft starts on an empty title. Type it first: it becomes the heading 1.
 Use heading 2 for main sections and 3 to 6 for what sits under them. Subheadings
-count towards the structure checks. The title does not.
+count toward the structure checks. The title does not.
 
 ## Links
 
@@ -151,7 +151,7 @@ an empty item to leave the list.
 Choose **Table** to insert a table with a header row. With the cursor inside
 one, the same button adds or deletes rows and columns, turns the header row
 on or off and deletes the table. Tab moves to the next cell and adds a row at
-the end. Words in a cell count towards terms like any other words.
+the end. Words in a cell count toward terms like any other words.
 
 ## Images
 
@@ -173,7 +173,7 @@ Select an image to change it:
   flag. Leave it empty only for decoration.
 - **Caption** is shown under the image.
 - **Small**, **Medium**, **Large** and **Full** set its width, or drag the
-  corner. The three buttons beside them align it left, centre or right.
+  corner. The three buttons beside them align it left, center or right.
 - **Replace** swaps the file and keeps the description and caption.
 - **Remove** takes it out of the draft.
 
@@ -196,7 +196,7 @@ Open a term in the brief panel and use **Previous use** and **Next use** to
 step through each place it appears. The marks and the counts come from the
 same matching, so they always agree.
 
-![The editor with the brief's terms underlined in the draft in green, amber and orange, matching the colours in the brief panel.](./images/editor-term-highlights.webp)
+![The editor with the brief's terms underlined in the draft in green, amber and orange, matching the colors in the brief panel.](./images/editor-term-highlights.webp)
 
 ## Highlighter
 

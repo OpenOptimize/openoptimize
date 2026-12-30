@@ -12,7 +12,7 @@ sandbox. The app had to carry that look over rather than redraw it.
 
 - **React 19, Vite, Tailwind 4, Tiptap 3.** Components come from shadcn's
   Base UI set, copied into `frontend/src/components/ui` as shadcn intends.
-- **Tokens first.** Every colour, font and radius lives in
+- **Tokens first.** Every color, font and radius lives in
   `frontend/src/styles/inset.css`. `base.css` holds structure for the draft
   and the evidence panels and reads only those tokens. A new screen is built
   from these; a new value means a new token and a reason.
@@ -25,17 +25,17 @@ sandbox. The app had to carry that look over rather than redraw it.
   polling while a brief builds.
 - **Draft saves** are debounced and carry the draft's revision. A tab that is
   behind gets told to reload instead of overwriting newer work.
-- **Export** to Markdown is a small serialiser of the editor's document
+- **Export** to Markdown is a small serializer of the editor's document
   (`frontend/src/lib/export.ts`); HTML comes from the editor itself.
 - **Fonts and icons.** Inter, Geist Mono and Bricolage Grotesque (SIL Open
-  Font Licence 1.1; Bricolage Grotesque was added with the brand, record 0010),
+  Font License 1.1; Bricolage Grotesque was added with the brand, record 0010),
   bundled through Fontsource so nothing loads from a third party at run time.
   Lucide icons (ISC). The OFL covers the font files only and places no
   condition on the software that bundles them.
 - **The menu shows only what exists.** Later tools get a menu entry in the
   pull request that builds them.
 
-A licence check of the frontend's shipped dependencies on 2026-12-12 found
+A license check of the frontend's shipped dependencies on 2026-12-12 found
 MIT, ISC, Apache-2.0 and the two OFL fonts. Bricolage Grotesque, added on
 2026-12-13, is the third.
 

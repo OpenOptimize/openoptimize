@@ -16,6 +16,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 **Terms and content scores do not change.** Scorer 0.11.0.
 
+- **American spelling.** The app, the user guide and these notes now use American spelling. Stored and public names,
+  such as API fields and page addresses, are unchanged.
 - **Link a draft to your other pages.** Choose **Links** in the brief panel to see which pages of the brief's site the draft could link to, with the words
   and the sentence for each. Add a link with one press, undo it, or skip the page.
   Select words in the draft to link them to any page that has been read. The toolbar's **Link** finds pages by title too. No AI is used, and a link never changes a score.
@@ -59,15 +61,15 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   dismiss them. See decision 0115.
 - **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
   of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
-  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  sort it, filter it by any figure and export it. **Optimize** builds a brief for a page and brings the
   live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
   the figures. See decision 0110.
 - **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
-  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimize**
   starts from it. See decision 0111.
 - **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
   from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
-  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  and optimizing a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
   sites are scored at once. See decision 0112.
 - **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
   Google's: one chart over queries, pages, countries, devices or dates, for web, image, video, news, Discover and
@@ -147,7 +149,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   decision 0094.
 - **Search Console answers say more plainly what they lack.** A period with days that were never imported is
   marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
-  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
+  refuses, such as generative AI by query, says so instead of giving 0. A misspelled field in a Search
   Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
 - **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
   no longer asked for split by split. What is stored is the same.
@@ -189,7 +191,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 
 ### Terms and Google's language data
 
-- **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
+- **Words Google recognizes can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
   sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
@@ -206,7 +208,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **A new layout for the brief panel.** Target keywords are always listed, above the terms.
   With Google's language data the terms have **All**, **NLP** and **Other** tabs, and **To do
   only** is its own switch. A term's view shows Google's salience and type beside the counts
-  from each ranking page, and **View all entities** lists every word Google recognised with
+  from each ranking page, and **View all entities** lists every word Google recognized with
   the reason any was left out. The content score and the AI search score sit side by side at
   the top, and each shows its parts as points out of their share, such as "14 of 70". Outline,
   Pages and Readability are small buttons under them. Neither score's number changes. See
@@ -285,7 +287,7 @@ remove it if you set it.
 ### Google Search Console
 
 - **Connect Google Search Console** in Settings, Sites, for the whole
-  organisation or for one workspace. OpenOptimize asks for read-only access and
+  organization or for one workspace. OpenOptimize asks for read-only access and
   nothing else. It needs Google keys of your own, which the new guide page
   explains.
 - **Import Search Console figures for a site.** Choose its properties and how far
@@ -341,7 +343,7 @@ settings or drafts.
   draft's length, for drafts already saved too. Versions 1.0.0 to 1.5.0 are
   affected. See
   [GHSA-xff3-vpqx-7w33](https://github.com/OpenOptimize/openoptimize/security/advisories/GHSA-xff3-vpqx-7w33).
-- **More ways of writing an uploaded image's address are recognised,** so a
+- **More ways of writing an uploaded image's address are recognized,** so a
   private image key pasted into a draft is removed more reliably.
 
 The builder and scorer versions are the same as in 1.5.0.
@@ -522,7 +524,7 @@ Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
 under 0.4.0.
 
 **Before you upgrade:** take a database backup. Access moves from the
-organisation to each workspace; everyone keeps the access they had, and
+organization to each workspace; everyone keeps the access they had, and
 owners stay owners.
 
 ### Briefs
@@ -555,7 +557,7 @@ owners stay owners.
   members of their workspace.
 - Removing someone, or leaving, can be undone for 90 days. Invites can go to an
   email that already has a login: the person signs in, then accepts.
-- Reset links work only for a login that is in no other organisation.
+- Reset links work only for a login that is in no other organization.
 - Access tokens, webhooks and invites act with what their maker can do now.
 - A tab left on one workspace while another tab switches stops saving and
   asks you to reload. What you had not saved is kept in the browser and
@@ -816,7 +818,7 @@ can keep showing it from their own cache.
   A delivery can still arrive twice after a restart, so deduplicate on its ID.
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on
-  just before it sends. The address lookup now counts towards the 10-second
+  just before it sends. The address lookup now counts toward the 10-second
   deadline.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
@@ -897,7 +899,7 @@ once before its first Sync replaces a draft that has content.
 
 ### Briefs
 
-- The keyword is always an essential term, from once upwards, even when few
+- The keyword is always an essential term, from once upward, even when few
   pages use it word for word. A keyword over four words also keeps its
   longest part that three or more pages use across equivalent spellings.
 - Equivalent terms earn credit once per use, including terms that were added
@@ -911,7 +913,7 @@ once before its first Sync replaces a draft that has content.
   water system").
 - A ranking page whose readable text is under a tenth of what the page shows
   is marked in the list of pages, so you can untick it. Parts of a page marked
-  as hidden do not count towards what it shows.
+  as hidden do not count toward what it shows.
 
 ### Running it
 
@@ -943,7 +945,7 @@ These fix GHSA-7vwr-m6qx-vmwh. See decision 0031.
 
 - Revoking a share link takes effect at once. A draft save, writer's brief
   save or image upload that had already passed the link check when you
-  revoked is now refused, instead of landing afterwards.
+  revoked is now refused, instead of landing afterward.
 - The Google Docs sidebar's browser access is limited to Apps Script sidebars
   (`https://n-...-0lu-script.googleusercontent.com`), not every Google
   address. `OPENOPTIMIZE_ADDON_APPS_SCRIPT=false` allows only the exact

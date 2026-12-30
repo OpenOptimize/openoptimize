@@ -31,7 +31,7 @@ when it was last used. **Revoke** stops a token at once.
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
 someone who is staying. Their webhooks are turned off and pending deliveries
-are cancelled.
+are canceled.
 
 Treat a token like a password. Anyone who has it can read and create briefs in
 your workspace and send drafts to your WordPress sites, and creating a brief runs searches that
@@ -370,7 +370,7 @@ again. Deduplicate on its ID, as below.
 
 Every delivery has an `OpenOptimize-Signature` header like
 `t=1765941120,v1=5f2b…`. `v1` is an HMAC-SHA256, in hex, of the `t` value, a
-full stop and the raw body, keyed with the signing secret. Verify the
+period and the raw body, keyed with the signing secret. Verify the
 signature and require a recent timestamp before using the body. This Python
 function checks both and returns the signed delivery ID.
 

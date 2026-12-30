@@ -46,7 +46,7 @@ one to see which search it came from, how many pages are listed under it, and
 its figures. The main keyword also shows its checks: in the title, in the
 first 100 words, in the SEO title and in the meta description.
 
-The keywords count towards the score like any term. They are listed apart, so
+The keywords count toward the score like any term. They are listed apart, so
 **Terms** holds only the coverage terms.
 
 A keyword with no count says why. A brief built before keywords were kept as
@@ -128,19 +128,19 @@ only read, see the words and reasons and cannot add them.
 ### NLP and Other
 
 If the install has a Google key, the terms have three tabs. **NLP** holds the
-terms Google's Natural Language service also recognises on the ranking pages.
+terms Google's Natural Language service also recognizes on the ranking pages.
 **Other** holds the rest. **All** shows both. A term in **NLP** shows Google's
 salience for it: how central Google reads the word as being to a page.
 
-The link at the top of the **NLP** tab, such as **View all 24 entities**, lists every word Google recognised
-on two or more pages, and any of your terms it recognised on one. A word that
+The link at the top of the **NLP** tab, such as **View all 24 entities**, lists every word Google recognized
+on two or more pages, and any of your terms it recognized on one. A word that
 is not a term has the reason beside it. Open one to add it as a term.
 
 ### Words from Google
 
-If the install has a Google key, the list can include words Google recognises
+If the install has a Google key, the list can include words Google recognizes
 on at least three of the ranking pages that were not found otherwise. They
-have an amount and a weight and count towards the score like any other term. A
+have an amount and a weight and count toward the score like any other term. A
 few may not suit your piece: leave those out. See
 [Google language data](install.md#google-language-data).
 
@@ -150,7 +150,7 @@ says so, because rebuilding can change your draft's score.
 ### Leave a term out
 
 If a term does not belong in your piece, open it and choose **Leave out**, at the
-bottom. It stops counting towards the score, and the other terms keep their
+bottom. It stops counting toward the score, and the other terms keep their
 weights. Left-out terms are listed at the bottom under **Left out**. Click one
 to use it again.
 
@@ -236,7 +236,7 @@ A view-only link shows them but cannot change them.
 
 ChatGPT often guesses where its reader is, and Gemini could. If your keyword
 names no city or state, a sentence about one that only they gave is left out.
-A suburb or small town in your keyword may not be recognised, so add its city
+A suburb or small town in your keyword may not be recognized, so add its city
 or state to keep local facts.
 
 A brief built before December 2026 may also list Perplexity and Claude. They

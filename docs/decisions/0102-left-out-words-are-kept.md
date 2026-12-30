@@ -25,7 +25,7 @@ limit, and could only type it in and see. Only Google's words had a reason
 - **No limit on how many.** The list is ordered instead: words that only missed the limit, then the
   rest, then everyday words and words that are not nouns, each by TF-IDF.
 - **Words that are never a candidate alone are listed, phrases are not.** "Deionised" is worth
-  explaining. Every run of neighbouring words on three pages is not.
+  explaining. Every run of neighboring words on three pages is not.
 - **Ticked words are added in one rebuild**, through the same request as typing one in.
 - **A change of terms never searches again.** The rebuild reads the pages the brief already reads. A
   search that is not saved, as for the sample brief, is taken from the brief itself, and so are its AI

@@ -4,7 +4,7 @@ A survey of what commercial content tools say publicly about how they pick terms
 
 Labels: **[V]** vendor docs or blog, **[3P]** third party, **[inf]** our inference. "ND" means not disclosed in the sources we could reach. No vendor publishes a full formula except MarketMuse (nearly complete) and Rankability (top-level weights). Vendors change their products and their docs; treat this as a snapshot, and correct it by pull request.
 
-Source access caveats: Frase's legacy help centre (help.frase.io) now redirects to new docs that no longer describe Topic Score; some MarketMuse help pages returned 404 / certificate errors on fetch, so those rows rely on search-index snippets of the vendor pages (marked *snippet*). The Search Engine Land article returned 403 (snippet only). The Originality.ai study URL now serves a product page.
+Source access caveats: Frase's legacy help center (help.frase.io) now redirects to new docs that no longer describe Topic Score; some MarketMuse help pages returned 404 / certificate errors on fetch, so those rows rely on search-index snippets of the vendor pages (marked *snippet*). The Search Engine Land article returned 403 (snippet only). The Originality.ai study URL now serves a product page.
 
 ---
 
@@ -14,11 +14,11 @@ Source access caveats: Frase's legacy help centre (help.frase.io) now redirects 
 |---|---|
 | Competitors | Top 10 organic results for keyword + location are listed (load 10 more on demand); default selection is the 5 of the top 10 with the highest Content Score. Minimum 3 distinct domains or the score can be 0. Users told to drop intent mismatches, authority-only rankers and word-count outliers. A separate doc says the Editor benchmarks against the "top 20 pages" (inconsistent across docs). [V] |
 | Term extraction | Terms ranked by "prominence" in competitor content and relevance to the topic; NLP entities/sentiment via Google's NLP API or Surfer's own NLP engine depending on language. N-gram method ND. [V] |
-| Term weight | Sorted by relevance; high-impact terms that appear consistently across top pages are prioritised. Formula ND. [V] |
+| Term weight | Sorted by relevance; high-impact terms that appear consistently across top pages are prioritized. Formula ND. [V] |
 | Usage ranges | Audit docs: lower bound = average of selected competitors, upper bound = the highest-using competitor; density is rescaled to your current word count. "True Density" is named but never defined. Hyperlinked (anchor) text is excluded from counts. [V] |
 | Headings | Terms can be flagged as heading terms; exact keyword in H1 and keywords above the fold matter. [V] |
-| Score composition | 0-100, combining an SEO Score and an AI Search Score (Facts Coverage + Upfront Intent Alignment). Weights ND. Term use is stated to weigh more than structure. Max achievable score changes when competitors/terms/structure are customised. [V] |
-| Overuse | Docs warn against over-optimising a single term and say mechanically "turning boxes green" can lower the score; penalty mechanics ND. [V] |
+| Score composition | 0-100, combining an SEO Score and an AI Search Score (Facts Coverage + Upfront Intent Alignment). Weights ND. Term use is stated to weigh more than structure. Max achievable score changes when competitors/terms/structure are customized. [V] |
+| Overuse | Docs warn against over-optimizing a single term and say mechanically "turning boxes green" can lower the score; penalty mechanics ND. [V] |
 | Words/images/headings | Word count, heading count, paragraphs and images (with alt text) contribute, but are "not the primary drivers". [V] |
 | Targets | <33 poor, 33-66 partial, >66 ready; aim 10-20 points above competitors, not 100. [V] |
 
@@ -29,12 +29,12 @@ Sources: https://docs.surferseo.com/en/articles/5700317-what-is-content-score ·
 | Item | What is public |
 |---|---|
 | Competitors | Top 30 ranking pages form the corpus (vendor says this dampens outliers); user picks competitors from the SERP. [V] |
-| Term extraction | Vendor blog describes TF-IDF over the competitor corpus plus BM25-style length normalisation and saturation, then an ML "reranking" step (co-occurrence, intent). N-gram details and any external NLP API ND. [V] |
+| Term extraction | Vendor blog describes TF-IDF over the competitor corpus plus BM25-style length normalization and saturation, then an ML "reranking" step (co-occurrence, intent). N-gram details and any external NLP API ND. [V] |
 | Term weight | TF-IDF/BM25 score; surfaced as must-have vs recommended tiers. Basic vs extended term sets are visible in the UI but their relative weights are ND (third-party guides describe both as tracked used/target). [V]/[3P] |
 | Usage ranges | Per-term recommended range "based on top-ranking competitors", scaled by document length; exact rule ND. [V] |
 | Headings | Separate checks for partial query match in meta title, description, H1 and H2; score rises with terms in text *and* headings. [V] |
-| Score composition | 0-100; checklist = query matches in title/description/H1/H2, suggested-term usage, text length, over-optimisation. Weights ND. [V] |
-| Overuse | Red state for overused terms; an over-optimisation detector based on a BM25 saturation curve. [V] |
+| Score composition | 0-100; checklist = query matches in title/description/H1/H2, suggested-term usage, text length, over-optimization. Weights ND. [V] |
+| Overuse | Red state for overused terms; an over-optimization detector based on a BM25 saturation curve. [V] |
 | Words | Target length = average of top pages adjusted for topic; length is a checklist item. Images ND. [V] |
 
 Sources: https://neuronwriter.com/faqs/what-is-content-score-and-what-the-main-text-parameters-are-displayed-in-the-editor/ · https://neuronwriter.com/how-neuronwriter-uses-tf-idf-bm25-to-measure-true-content-relevance/ · https://neuronwriter.com/faqs/what-are-nlp-terms-in-neuronwriter-and-how-to-apply-them/ · [3P] https://marcandrews.com/neuronwriter-content-score-explained-improve-your-seo/
@@ -43,7 +43,7 @@ Sources: https://neuronwriter.com/faqs/what-is-content-score-and-what-the-main-t
 
 | Item | What is public |
 |---|---|
-| Competitors | Legacy docs: top 20 Google results for the query (*snippet*); user can deselect sources. Frase's own 2026 blog describes the classic model as analysing the top 20-30 results. [V] |
+| Competitors | Legacy docs: top 20 Google results for the query (*snippet*); user can deselect sources. Frase's own 2026 blog describes the classic model as analyzing the top 20-30 results. [V] |
 | Term extraction | "Topics" = phrases the top pages use; method ND. Current docs: keywords only count on whole-word matches. [V] |
 | Usage targets | Legacy: each topic shows your count vs the **average** count across sources (e.g. 0/1 → 1/1) (*snippet*). [V] |
 | Score composition | Legacy Topic Score: percentage reflecting topic coverage vs those averages; formula ND. Current product: separate 0-100 SEO, GEO and E-E-A-T scores; SEO covers keyword placement (esp. headings), heading hierarchy, section depth, links. Weights ND. [V] |
@@ -72,8 +72,8 @@ Sources: https://www.clearscope.io/support/how-does-clearscope-grade-your-conten
 | Item | What is public |
 |---|---|
 | Corpus | Topic model built from hundreds to thousands of documents on the subject, not only the SERP; the top 20 SERP results are used separately to set target/average score and word count (*snippet*). [V] |
-| Terms | Model returns 50 related topics ranked by relevance. Algorithm ND (proprietary topic modelling). [V] |
-| Usage ranges | "Suggested mentions" bands: 0, 1-2, 3-10, 10+ (colour-coded); vendor says this is not keyword density (*snippet*). [V] |
+| Terms | Model returns 50 related topics ranked by relevance. Algorithm ND (proprietary topic modeling). [V] |
+| Usage ranges | "Suggested mentions" bands: 0, 1-2, 3-10, 10+ (color-coded); vendor says this is not keyword density (*snippet*). [V] |
 | Score composition | **Disclosed**: 1 point per mention of a topic, capped at 2 per topic; 50 topics x 2 = 100 (*snippet*). [V] |
 | Overuse | Capped at 2 mentions per topic, so repetition earns nothing. [V] |
 | Targets | Target Score = recommended minimum derived from top-20 competitors; Average Score also shown; target word count with roughly ±10% guidance. Word count is not in the score. [V] |
@@ -88,7 +88,7 @@ Sources: https://help.marketmuse.com/support/solutions/articles/80001167786-what
 | Terms | Keyword, variations and contextual terms counted per page section; optional Google NLP API entities/categories dashboard (shared vs missing entities). [V] |
 | Usage ranges | "Important Terms Range" per section; derivation ND. [V] |
 | Score composition | Percentage. In brief mode, a section earns full credit once its important-term count is inside the range; closer to range = higher. Section weights ND. Signals mode scores against competitor comparison data. [V] |
-| Overuse | Being in range can still hide over-optimised individual terms; an optional re-score includes over-optimised terms. [V] |
+| Overuse | Being in range can still hide over-optimized individual terms; an optional re-score includes over-optimized terms. [V] |
 | Targets | ~80% typically enough; 100% not always advisable because competitors make mistakes. [V] |
 
 Sources: https://www.pageoptimizer.pro/help/what-is-a-good-score-in-pop · https://www.pageoptimizer.pro/help/understanding-and-managing-over-optimization-in-pop-after-recent-updates · https://www.pageoptimizer.pro/help/who-should-i-pick-as-a-competitor · https://www.pageoptimizer.pro/help/pop-google-entities-dashboard
@@ -112,7 +112,7 @@ Sources: https://www.semrush.com/kb/814-seo-writing-assistant · https://www.sem
 |---|---|
 | Competitors | Top-ranking pages, grouped by detected search intent; user picks the intent or specific pages. Count ND. [V] |
 | Unit of scoring | AI-identified **topics**, not terms. Each topic gets a 0-100 coverage score for your draft and for each competitor. [V] |
-| Score composition | 0-100; 100 = full coverage of all topics found in top pages. How coverage is measured (embeddings, LLM judgement) ND; We found no vendor confirmation of cosine similarity. [V] |
+| Score composition | 0-100; 100 = full coverage of all topics found in top pages. How coverage is measured (embeddings, LLM judgment) ND; We found no vendor confirmation of cosine similarity. [V] |
 | Overuse | Vendor states term variants and keyword stuffing do not raise the score. [V] |
 | Not scored | Title tag and meta description; adding keywords to headers said not to help. Word count shown only as competitor context. [V] |
 
@@ -176,8 +176,8 @@ Sources: https://ahrefs.com/blog/seo-content-score-study/ · https://surfer.ai/b
 ## Known failure modes
 
 - **Pasteable scores / stuffing.** Ahrefs reports that in some tools pasting the term list alone yields a near-perfect score. Coverage caps and overuse flags are the vendor responses. https://ahrefs.com/blog/seo-content-score-study/
-- **Over-optimisation hidden by "in range".** POP concedes a 100% page can still be over-optimised on specific terms; Surfer says chasing 100 can hurt. (sources above)
-- **Homogenised content.** Frase's own post-mortem: matching the SERP average made pages converge on the same terms and structure. https://frase.io/blog/content-optimization-is-dead
+- **Over-optimization hidden by "in range".** POP concedes a 100% page can still be over-optimized on specific terms; Surfer says chasing 100 can hurt. (sources above)
+- **Homogenized content.** Frase's own post-mortem: matching the SERP average made pages converge on the same terms and structure. https://frase.io/blog/content-optimization-is-dead
 - **Outliers and intent mismatch skew targets.** One 9,000-word page among 1,000-word pages produces unrealistic guidance (Surfer); branded queries cluster on few domains and can zero the score. (Surfer docs above)
 - **Term noise and brand names.** Tools ship blacklists/mute buttons (Surfer, Dashword) and Rankability explicitly filters competitor names, which implies raw extraction regularly surfaces them [inf]. We found no vendor quantifying the noise rate.
 - **Boilerplate contamination.** Surfer excludes anchor text and warns that nav/footer text changes scores between its own tools; Watson-era Clearscope stripped sidebars/footers.

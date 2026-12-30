@@ -19,8 +19,8 @@ cameras also backed each other, which made a fact no answer had given. Facts are
   the Acme Two. So is "Acme Two – $399". A price as a heading straight under the name does not close it; one further
   down opens a price band, which names nothing.
 - **A side of the thing keeps the thing.** "Battery life" under "Acme Two" gives "Acme Two, battery life: ...".
-- **No name, no fact.** Under "My top picks", or under no heading, a remark is dropped. A labelled line
-  that says something whole ("Typical price: $80 to $120 per metre", "Why it matters: Primer helps paint stick") stays.
+- **No name, no fact.** Under "My top picks", or under no heading, a remark is dropped. A labeled line
+  that says something whole ("Typical price: $80 to $120 per meter", "Why it matters: Primer helps paint stick") stays.
   When two or more labels come round again under one heading, they are the details of things no heading named, and go.
 - **Remarks match only on the same thing.** Every word of one name must be in the other: "S340" and "S340 Pro" can match,
   "S340" and "E340" cannot. The name is then set aside, so two remarks are not alike for naming one product.

@@ -82,7 +82,7 @@ that the bar names: real all and pages, and each half, all and pages. The
 |---|---|---|---|---|---|---|---|---|---|
 | 0. Spike 1 as run in #230 | local models | 85% / 54% | 82% / 44% | 90% / 76% | 95% / 47% | 70% / 49% | 61% / 38% | – | no |
 | 1. Spike 1 models, wider search for passages | local models | 79% / 59% | 78% / 50% | 81% / 80% | 91% / 53% | 63% / 54% | 59% / 46% | 98% / 92% | no |
-| 2. Words, normalised | deterministic | 64% / 65% | 68% / 73% | 53% / 49% | 81% / 79% | 50% / 59% | 47% / 59% | 83% / 86% | no |
+| 2. Words, normalized | deterministic | 64% / 65% | 68% / 73% | 53% / 49% | 81% / 79% | 50% / 59% | 47% / 59% | 83% / 86% | no |
 | 3. Words + amounts + opposites | deterministic | 73% / 69% | 81% / 78% | 55% / 49% | 93% / 86% | 56% / 57% | 59% / 62% | 88% / 81% | no |
 | 4. Embedding similarity only | local model | 68% / 70% | 73% / 79% | 56% / 51% | 81% / 83% | 58% / 66% | 59% / 70% | 80% / 93% | no |
 | 5. Words or base entailment model | local models | 78% / 65% | 75% / 61% | 84% / 76% | 93% / 66% | 58% / 56% | 50% / 51% | 96% / 92% | no |
@@ -132,7 +132,7 @@ number in the tables.
    closest by meaning, passages of one or two sentences, instead of three
    passages. Finds more, but makes more wrong calls. Methods 1, 4, 5 and 6 all
    use this shortlist of passages.
-2. **Words, normalised.** Australian and US spellings are folded ("mould"
+2. **Words, normalized.** Australian and US spellings are folded ("mould"
    and "mold", "tyre" and "tire", "-ise" and "-ize") and words are stemmed.
    Numbers are left out of the word count and not checked at all, so "two
    hours" and "two minutes" look alike here; method 3 adds the amount check. A fact is covered when one to three adjacent sentences
@@ -182,8 +182,8 @@ stemming in method 2 already covers more widely. Real synonyms ("emulsion" and
 ## Why they fail
 
 **The two halves are different problems.** The tuning keywords' pages cover
-most facts (paint, tyre, kettle: 18 to 21 of 24). The check keywords' pages
-cover few (chicken 5, cast iron 6, mould 6, credit score 7 of 24). When few
+most facts (paint, tire, kettle: 18 to 21 of 24). The check keywords' pages
+cover few (chicken 5, cast iron 6, mold 6, credit score 7 of 24). When few
 facts are covered, the near misses outnumber the hits, and every method's
 precision drops. A writer's draft can look like either, so a matcher has to
 work on both.
@@ -206,7 +206,7 @@ Error types for method 3, with short examples:
   effect" against "high humidity can slow drying". Opposites catch "faster"
   and "slower", not "little effect".
 - **Page titles as facts.** "!How to Clean a Cast Iron Skillet to Maintain
-  Seasoning..." is matched by the page's own title and labelled missing.
+  Seasoning..." is matched by the page's own title and labeled missing.
 
 The entailment models add the opposite failure: they miss plain restatements
 with a different frame (#230 found the same). The large model finds a little
@@ -233,7 +233,7 @@ These are the blockers before any method can be judged against a 90% bar:
    "covered" when the page states most of it on some keywords, and "missing"
    on others (a fact listing gloves, eye protection and a P2 mask, against a
    page that names only a mask and gloves). Write the rule down, and have a person label at
-   least 100 cases with it, or two labellers with their agreement measured.
+   least 100 cases with it, or two labelers with their agreement measured.
    The current labels are from model agents with one person's review (#230).
 3. **More keywords where pages cover few facts.** That is where every method
    went wrong.
@@ -266,7 +266,7 @@ call was made for this spike.
   No other model family was tried.
 - Only 6 true contradictions sit on published pages.
 - The planted drafts, keywords and labels are the same as #230's; nothing was
-  relabelled here.
+  relabeled here.
 - No brief was built, so the brief's own term variants were not tried.
 
 ## How to run

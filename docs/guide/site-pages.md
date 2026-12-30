@@ -6,7 +6,7 @@ description: Every page of your site with its Search Console figures, how to fin
 **Pages**, under your site's name in the menu, lists every page of the
 site, so you can see how each is doing and pick what to work on next.
 
-![The Pages screen: a row for each page with its title, address, target keyword, an Optimise or Continue button, content score, queries, and clicks, impressions, CTR and position with their changes.](./images/site-pages.webp)
+![The Pages screen: a row for each page with its title, address, target keyword, an Optimize or Continue button, content score, queries, and clicks, impressions, CTR and position with their changes.](./images/site-pages.webp)
 
 ## What each page shows
 
@@ -51,7 +51,7 @@ same score out of 100 you'd see if you brought the page into the editor.
    keyword are skipped.
 3. Carry on with something else. It runs in the background, and **Stop** ends it and keeps the scores so far.
 
-Nothing is added to **Briefs**. If you optimise a page later, the brief already paid for is used, so
+Nothing is added to **Briefs**. If you optimize a page later, the brief already paid for is used, so
 you only pay to read the page.
 
 - Rest the pointer on a score, or open the page, to see when it was measured.
@@ -65,7 +65,7 @@ A score doesn't change when you edit the page on your site. Score it again after
 
 Select the dates at the top right, then a range such as **Last 28 days** or **Last month**, or
 any two days on the calendar. Days you have no figures for are crossed out, and days before or after
-your figures are greyed out.
+your figures are grayed out.
 
 **Compare with** takes the period before, last year, or dates of your own. **Previous period** and **Last year** are
 offered once every day of them is stored. Your own dates can be a different length: the chart sets the first
@@ -98,7 +98,7 @@ they add up to less than the page's total.
 
 ## Start work on a page
 
-- **Optimise** builds a brief for the page. It starts with the page's target keyword, which
+- **Optimize** builds a brief for the page. It starts with the page's target keyword, which
   you can change first. The most it can cost is shown. When the brief is ready, your
   live page is brought into the draft to edit. Nothing changes on your site.
 - **Continue** opens the brief the page already has.

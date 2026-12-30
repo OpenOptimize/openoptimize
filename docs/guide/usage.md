@@ -62,7 +62,7 @@ To remove it, choose **Turn off**.
 With a budget set, OpenOptimize checks before anything that costs money starts:
 building or rebuilding a brief, finding its pages, changing its terms in a way
 that rebuilds it, importing a page into a draft, checking a draft's AI search
-score, and reading, scoring or optimising a site's pages. If what has been spent
+score, and reading, scoring or optimizing a site's pages. If what has been spent
 this month plus the most that work could cost would go over the budget, you see
 the estimate and what is left before anything starts:
 

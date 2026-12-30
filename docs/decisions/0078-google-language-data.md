@@ -47,7 +47,7 @@ outside model, so the same text could get a different answer next year.
 What a brief keeps, in `google`: either `error`, or `entities`, each with `id`, `name`, `type`, `salience` (averaged over
 every page read), `pages` (`page` counts from 0 in the order the pages were read, with `salience` and `mentions`),
 `wikipedia` and `mid` when Google gives them, and either `term` (the term's id) or `out` (why it is not one: `pages`,
-`common`, `place`, `brand` or `repeat`). A term Google recognises has `google`, its entity's id, whether or not our own
+`common`, `place`, `brand` or `repeat`). A term Google recognizes has `google`, its entity's id, whether or not our own
 rules had found it. Words found on one page are only counted, in `unlisted`: they are most of what Google returns.
 
 Builder version `0.17.0`. The scorer is unchanged.

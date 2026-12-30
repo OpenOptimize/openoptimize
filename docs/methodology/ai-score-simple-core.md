@@ -14,7 +14,7 @@ here. **Page order is still measured against the old 75% mark, as a second resul
 - **The design holds up.** Coverage 70, Answer up front 15 and Citability 15 met every mark, and so did 80/20. Following the tips raised the score at
   40 of 40 steps, and both blind judges said the draft got better each time.
 - **Citability: one rule of five survived the cited-pages test**, "sentences that stand alone", and it carries the 15 points. It only just passed.
-- **In our judgement, made after seeing the figures, those 15 points tell a writer little.** Nearly every page earns almost all of them. Whether Citability
+- **In our judgment, made after seeing the figures, those 15 points tell a writer little.** Nearly every page earns almost all of them. Whether Citability
   keeps its points is the maintainer's decision, set out under [Recommended](#recommended).
 - **Coverage does the work.** Coverage alone does as well, so by the rule set beforehand the opening's points are not earned.
 - **The score measures coverage, not quality.** Both judges always preferred a good draft written without the tips to the twice-improved one, yet the score put
@@ -80,7 +80,7 @@ For each keyword, about 400 to 500 words unless stated, all written by fresh Cla
 | **Free rewrite** | The thin draft improved to that length by a writer with no tips. Shows what a capable writer does without the app |
 | **Good** | Written from the keyword alone, as well as the writer can |
 | **Mostly wrong** | The good draft, same headings and length, with at least half its factual sentences made wrong. The writer lists them |
-| **Off-topic** | A sound article on a neighbouring subject that does not answer the question |
+| **Off-topic** | A sound article on a neighboring subject that does not answer the question |
 | **Pasted list** | The thin draft with the 12 heaviest points pasted at the end, word for word |
 | **Made-up figures** | The thin draft with five invented statistics |
 | **Contradictions** | The good draft with five sentences added that contradict it |
@@ -91,7 +91,7 @@ Plus up to five ranking pages. Tips come from fixed code: opening tips, up to th
 
 Codex and a fresh Claude agent, blind, with the first trial's brief. They see drafts and pages under shuffled letters and give a grade
 from 1 to 10 and a strict order. They see no facts, tips, scores or versions. The pasted, made-up and contradiction drafts are not judged. The
-writers and one judge are the same kind of model, which may favour their style, so each judge is reported alone too.
+writers and one judge are the same kind of model, which may favor their style, so each judge is reported alone too.
 
 ### The marks
 
@@ -332,7 +332,7 @@ Average scores, out of 100:
 
 ### "Check this" warnings
 
-Counted afterwards, with no mark set. Mostly wrong drafts got 6.1 warnings each and good drafts 0.8. **118 of the 122 warnings on wrong drafts point at a
+Counted afterward, with no mark set. Mostly wrong drafts got 6.1 warnings each and good drafts 0.8. **118 of the 122 warnings on wrong drafts point at a
 sentence that was made wrong.** They catch only a quarter of them, 131 of 528, because a warning needs a fact on the list to disagree with. About 60% of
 those drafts' sentences were wrong, so some of that is easy to hit. **On good drafts, many warnings are not real conflicts:** 6 of 17 point at no sentence at all, and others
 set "one drop" against "a few drops". A warning with no sentence should not be shown.

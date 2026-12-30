@@ -10,7 +10,7 @@ can do. Only owners and admins have it.
 
 | Role | Can |
 | --- | --- |
-| **Owner** | Everything, in every workspace of the organisation. There can be several. |
+| **Owner** | Everything, in every workspace of the organization. There can be several. |
 | **Admin** | Everything in every workspace, except changing, removing or resetting an owner, giving the owner role and deleting a workspace. |
 | **Member** | Every brief in this workspace: make, change, share and delete them, and give briefs to guests. Not people, settings, tokens or webhooks. |
 | **Viewer** | Reads every brief in this workspace. Changes nothing. |
@@ -21,7 +21,7 @@ Viewers and guests don't see share links. Only owners and admins see the list
 of people, in **Settings**, **People**. A guest's menu has **My briefs**
 instead of the full list.
 
-An organisation always has at least one owner. The only owner can't be made
+An organization always has at least one owner. The only owner can't be made
 anything else, be removed or leave while anyone else is in it.
 
 ## Invite someone
@@ -51,7 +51,7 @@ person.
 Invite the person as a **Guest** first. Then open the brief, choose
 **Share**, and tick them under **Guests with a login**. Untick them to take
 the brief away. They see only the briefs ticked for them, in **My briefs**,
-across every organisation that has given them one.
+across every organization that has given them one.
 
 A guest has a login of their own. To share a brief with a writer who has no
 login, use a share link instead (see [Share a brief](share.md)).
@@ -59,18 +59,18 @@ login, use a share link instead (see [Share a brief](share.md)).
 ## Change a role, remove or restore someone
 
 An owner or admin changes a person's role in the list, or chooses
-**Remove**. Removing someone takes away every workspace of the organisation
+**Remove**. Removing someone takes away every workspace of the organization
 at once, ends their access tokens and turns off their webhooks. If they are
-in no other organisation, they are signed out everywhere. Their briefs and
+in no other organization, they are signed out everywhere. Their briefs and
 their name on them stay.
 
-Removed people are listed under **Removed from the organisation** for 90
+Removed people are listed under **Removed from the organization** for 90
 days, in each workspace they had. Choose **Restore** to give them back the
 role they had; their password still works. After 90 days they are deleted for good, or sooner if every
 workspace they had is deleted. Only an owner can remove or restore an owner.
 
-To leave an organisation yourself, open **Account** and choose **Leave the
-organisation**. An owner or admin can restore you for 90 days.
+To leave an organization yourself, open **Account** and choose **Leave the
+organization**. An owner or admin can restore you for 90 days.
 
 ## Reset someone's password
 
@@ -79,8 +79,8 @@ reset link**, and sends them the link, or chooses **Send by email** when mail
 is set up. It works once and for 24 hours. Their current password keeps
 working until they use the link.
 
-This works only for a login that belongs to this organisation alone. Someone
-who is also in another organisation changes their own password, or whoever
+This works only for a login that belongs to this organization alone. Someone
+who is also in another organization changes their own password, or whoever
 runs the server makes a link with the command below.
 
 Whoever makes the link sees it even when it is emailed, so they could use it

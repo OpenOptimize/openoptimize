@@ -17,7 +17,7 @@ keys, someone has to [add them](#add-google-keys-to-your-install) first.
 
 1. Open **Settings → Integrations** and find **Google Search Console**.
 2. Press **Connect Google** and choose who can use it: every workspace in the
-   organisation, or this workspace only. Use the second for a client who shares
+   organization, or this workspace only. Use the second for a client who shares
    their own Google account.
 3. Choose a Google account that can already see your sites in Search Console,
    and allow the access. If Google shows a box for Search Console, tick it.
@@ -184,7 +184,7 @@ It's for owners and admins.
 ![The Search Console screen for a site: total clicks, impressions, CTR and position above a chart with the dates before dashed, and a table of queries with their clicks, impressions, CTR and position.](./images/site-search-console.webp)
 
 - **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
-  on or off. The dates you compare with are dashed in the same colour. Point at the chart, or select it and use the arrow keys, to read a day.
+  on or off. The dates you compare with are dashed in the same color. Point at the chart, or select it and use the arrow keys, to read a day.
 - **A dotted end** is days Google may still change. They aren't in any total, and are never compared.
 - **A gap** is a day with no figures. Longer periods are drawn by the week.
 - **Search type** is in Google's words. A type is listed once your site has had any figures for it. **Generative AI** sits
@@ -197,7 +197,7 @@ The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or *
 - **Any position** narrows queries to the top 3, 4 to 10, 11 to 20 or lower, with how many there are of each.
 - Select a query to see its own chart and the pages Google showed for it. Select a page for the same details as on
   [Pages](site-pages.md#look-closer-at-one-page), or a country or device to see only that.
-- **Optimise** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
+- **Optimize** and **Continue** work as they do on Pages. Beside a query, they're for the page that got the most from it.
 - **Export** gives you the whole table as you've filtered it.
 
 Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
@@ -273,7 +273,7 @@ screens around now and then, so a name may differ slightly.
 5. Under **Data access**, add the scope
    `https://www.googleapis.com/auth/webmasters.readonly`.
 6. Under **Clients**, create a client of type **Web application**. Paste the
-   redirect address into **Authorised redirect URIs**, exactly as copied.
+   redirect address into **Authorized redirect URIs**, exactly as copied.
 7. Copy the client ID and client secret straight away: Google shows the secret
    once.
 8. Put both in `.env`:

@@ -7,9 +7,9 @@ description: The pages of your site most worth your time, ideas for new ones, an
 of Search Console figures beside the 28 days before. It's for owners and admins, once Search Console is
 [connected](search-console.md).
 
-The screen has two lists: **Pages to optimise** and **Content ideas**. Switch between them at the top.
+The screen has two lists: **Pages to optimize** and **Content ideas**. Switch between them at the top.
 
-![Pages to optimise in Opportunities: each page with an Optimise or Continue button, why it is there, its potential clicks, content score, clicks, impressions and position.](./images/site-opportunities.webp)
+![Pages to optimize in Opportunities: each page with an Optimize or Continue button, why it is there, its potential clicks, content score, clicks, impressions and position.](./images/site-opportunities.webp)
 
 ## Why a page is there
 
@@ -33,9 +33,9 @@ and the list starts with the most impressions.
 
 ## Start work
 
-- **Optimise** builds a brief for the page, and **Continue** opens the one it has, as in
+- **Optimize** builds a brief for the page, and **Continue** opens the one it has, as in
   [Pages](site-pages.md#start-work-on-a-page).
-- Tick several pages and select **Optimise** to build a brief for each. The most it can cost is shown first. Pages without a
+- Tick several pages and select **Optimize** to build a brief for each. The most it can cost is shown first. Pages without a
   target keyword are skipped. A brief you start on its own goes ahead of these.
 - **Assign** builds any briefs needed and gives them all to a [guest](people.md). You see it when your workspace has guests.
 - **Dismiss** takes pages off the list. **Dismissed** shows them, and **Bring back** returns them.

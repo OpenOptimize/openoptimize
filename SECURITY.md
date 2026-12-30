@@ -61,7 +61,7 @@ otherwise.
 - An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
   WebP, whatever it is named. The server decodes the image and strips camera
   EXIF fields such as location, capture date and device model before storing
-  it. Embedded ICC colour profiles are kept and can include device details.
+  it. Embedded ICC color profiles are kept and can include device details.
   The server serves the result as that type with `nosniff` and a sandboxing
   `Content-Security-Policy`, so it cannot run as a page. Anyone with an image's
   address can see it: the address holds a random id and is the proof of access,
@@ -123,7 +123,7 @@ checked, and how:
 - **Logs and errors:** API keys are sent as headers and are not logged. Error
   pages give no detail with `DJANGO_DEBUG` off.
 - **Dependencies:** the packages that ship were checked against GitHub's
-  advisory database through the repository's alerts, and their licences read.
+  advisory database through the repository's alerts, and their licenses read.
 - **Backup and restore:** the steps in the README were tried on a copy.
 
 Known and accepted, so you can plan around them:

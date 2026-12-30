@@ -212,7 +212,7 @@ A site shows **Needs reconnecting** when WordPress stops accepting the
 password, when the person who connected it leaves the workspace, or when the
 install's [link key](install.md#the-link-key) changes. Nothing is sent until an owner or admin chooses
 **Reconnect**. Posts already sent stay matched to their briefs. Revoke the old
-password in the WordPress profile afterwards, as reconnecting doesn't.
+password in the WordPress profile afterward, as reconnecting doesn't.
 
 To disconnect a site, choose the bin beside it. That deletes OpenOptimize's copy
 of the password and changes nothing in WordPress, so revoke the password in the
