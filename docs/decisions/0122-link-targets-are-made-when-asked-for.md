@@ -22,6 +22,7 @@ seconds on a large site. The list goes out of date when the brief is rebuilt, a 
   best ones. They get no clicks or impressions, and searches of the same length come in A to Z order, so the order gives no figures away.
   The words are marked `other`, and nothing on screen says they are a search, though someone who reads the API's answer can tell. This eases 0111.
   Hiding that too would mean offering writers different, weaker words from the ones owners get.
+  Of two searches of the same length in one draft, owners are offered the one shown more and others the first in the alphabet.
 - **Skipping needs the right to write**: guests and share links that can edit, not viewers.
 
 ## Consequences
