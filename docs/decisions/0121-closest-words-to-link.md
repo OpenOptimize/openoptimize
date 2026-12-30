@@ -13,7 +13,7 @@ those. With six published articles as drafts and hand-written terms, 36 pages we
   `close`, so whoever shows it can ask for a second look. On the same articles, words are found for 16 of the 36.
 - **The term needs two words or more**, and stock phrases are left out as before. One word fits too many pages.
 - **The name of the business doesn't count.** In "Contact us | Sydney Gutter Guards" it would offer the contact page wherever gutter guards come up.
-  A part of a title that several pages have is left out, and so is the name in the site's address.
+  A part that different titles share is left out, and so is the name in the site's address, unless that name is a term of the brief.
 - **The brief's own keyword is never offered this way.** The draft should be found for it, not send it to another page.
 - **Another page's name stays that page's**, and words that already lead to a page lead to no other. Two pages can be offered the same words until
   one is linked, because a person chooses.

@@ -885,7 +885,7 @@ until one of them picks it or is linked by it. A place that would split another 
 
 **The closest words** (from scorer `0.11.0`). A page with none of its own words in the draft is offered the uses of one brief term it shares: the one with
 the most words in its first free place, then the most points. The term has two words or more that say something ("wi-fi" and "10 years" have one), is in the page's
-title, H1 or target keyword, and is not the brief's own keyword. The parts of a title that other pages have too, and the site's name, don't count: "Contact us | Sydney Gutter
+title, H1 or target keyword, and is not the brief's own keyword. The parts that different titles share, and the site's name, don't count: "Contact us | Sydney Gutter
 Guards" is not about gutter guards. The rules above for hyphens, headings, code and links hold. Words that are another listed page's name, or that lead to another page already, are left out.
 Two pages may be offered the same words until one is linked. These are weaker, so they are kept apart.
 
