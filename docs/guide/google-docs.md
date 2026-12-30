@@ -12,7 +12,7 @@ browser using the same scorer as the web editor.
 - A [share link](share.md) (`/s/<token>`) for the brief. Writers need no
   OpenOptimize account.
 - If the writer is outside your computer or local network, your OpenOptimize
-  install must be served over `https://` first — see
+  install must be served over `https://` first. See
   [Running it on a server](install.md#running-it-on-a-server).
 
 ## Add the sidebar to a Google Doc
