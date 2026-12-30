@@ -13,7 +13,8 @@ The scorer knows which of the site's pages a draft could link to, and where. A w
 - **Pages are in three groups**: *Good matches* has the page's own words, *Check the fit* only a term the two share, and *No words yet* has wording to try. Each says what it means.
 - **Every link is added by a press, and there is no "Add all".** A match on words isn't a match on meaning, so someone reads each sentence.
 - **A row stays where it was once its link is added**, with Undo in place of Add link, so the list doesn't move under the pointer. Each link is one step in the editor's own undo.
-  Undo takes out only the link put in from that row. One the writer made to the same page stays.
+  Undo takes out only the link put in from that row. One the writer made to the same page stays. A link whose words were cut, and then pasted or
+  brought back, counts as the writer's own: the row says Linked and has no Undo.
 - **The draft is matched in the browser**, a moment after typing stops, with the same scorer the server runs. The pages come once, and again when the view is opened.
 - **"In draft" lists every link to the site**, whoever added it and whether or not its page was read. A link to another website isn't listed.
 - **Words are marked in the draft while a row is looked at.** The mark is part of the view and is never saved.
