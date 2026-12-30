@@ -137,6 +137,11 @@ def ai_average(pages: list[dict], weights: dict | None = None) -> dict | None:
     return call({"op": "ai_average", "pages": pages, "weights": weights})
 
 
+def address_keys(texts: list[str]) -> list[str | None]:
+    """One spelling of each address, as links compare them, or None for one that leads to no page."""
+    return call({"op": "address_keys", "addresses": texts})
+
+
 def link_targets(brief: dict, pages: list[dict], own: list[str]) -> list[dict]:
     """The site's pages a draft from this brief could link to, the most relevant first."""
     return call({"op": "link_targets", "brief": _for_scoring(brief), "pages": pages, "own": own})["targets"]

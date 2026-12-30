@@ -276,29 +276,29 @@ def test_a_page_let_in_while_the_list_is_made_is_in_the_next(ready, monkeypatch)
     assert paths(got(client, brief)) == {"flights", "hotels", "cars"}
 
 
-def test_the_order_and_source_of_words_say_nothing_of_clicks():
+def test_the_order_of_searches_says_nothing_of_clicks():
     def phrase(text: str, *sources: str, **figures: int) -> dict:
         return {"text": text, "source": sources[0], "sources": list(sources), **figures}
 
-    phrases = [
-        phrase("trips to bali", "title", "search", impressions=90),
+    def said(*phrases: dict) -> list[dict]:
+        return links.shown([{"phrases": list(phrases)}], False)[0]["phrases"]
+
+    title, term = phrase("trips to bali", "title", "search", impressions=90), phrase("beach bars", "term")
+    fly, fares = (
         phrase("fly bali", "search", impressions=50),
         phrase("bali fares", "search", "h2", impressions=9),
-        phrase("when to go", "h2"),
-        phrase("beach bars", "term"),
-    ]
-    target = {"address": "https://example.com/au/bali", "phrases": phrases}
-    assert links.shown([target], True) == [target]
-    assert links.shown([target], False)[0]["phrases"] == [
+    )
+    wifi = phrase("bali wi-fi fares", "search", impressions=70)
+    plain = [
         phrase("trips to bali", "title", "other"),
+        phrase("bali wi-fi fares", "other"),
         phrase("bali fares", "other", "h2"),
         phrase("fly bali", "other"),
-        phrase("when to go", "h2"),
-        phrase("beach bars", "other"),
+        term,
     ]
-    mixed = [phrase("fly bali", "search"), phrase("cheap seats", "h2"), phrase("bali bars", "term")]
-    said = links.shown([{**target, "phrases": mixed}], False)[0]["phrases"]
-    assert [p["text"] for p in said] == ["bali bars", "fly bali", "cheap seats"]
+    # Whichever was clicked more.
+    assert said(title, wifi, fly, fares, term) == said(title, wifi, fares, fly, term) == plain
+    assert links.shown([{"phrases": [title, fly]}], True) == [{"phrases": [title, fly]}]
 
 
 def test_another_workspaces_pages_never_come_in(ready, place):  # noqa: F811
@@ -357,6 +357,9 @@ def test_a_skipped_page_that_moved_can_be_brought_back(ready):
     Draft.objects.filter(brief=brief).update(links_skipped=[old, "http://example.com/au/cars"])
     assert skip(client, brief, new, False).json() == {"skipped": ["http://example.com/au/cars"]}
     assert skip(client, brief, "https://example.com/au/cars", False).json() == {"skipped": []}
+    # The scorer takes these for one page, so either brings it back.
+    Draft.objects.filter(brief=brief).update(links_skipped=["https://www.example.com/au/cars/", old])
+    assert skip(client, brief, "https://example.com/au/cars", False).json() == {"skipped": [old]}
 
 
 def test_only_a_page_that_can_be_suggested_is_skipped(ready):
