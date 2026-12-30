@@ -572,6 +572,13 @@ describe('which pages have closest words', () => {
     for (const text of ['Everything you should know about buying gutter guards', 'Everything you should know about buying gutter guards | Acme']) {
       expect(states(guards, ['/au/guards', '/nz/guards', '/fr/guards', '/uk/guards'].map((path) => page(path, [title(text)])), 'Fit gutter guards.'), text).toEqual(['close', 'close', 'close', 'close'])
     }
+    // Nor are they when the H1 is that title without its ending.
+    const about = 'Everything you should know about buying gutter guards'
+    for (const ending of [' | Acme', ': 2026 prices']) {
+      expect(states(guards, ['/au/guards', '/nz/guards'].map((path) => page(path, [title(about + ending), { text: about, sources: ['h1'] }])), 'Fit gutter guards.'), ending).toEqual(['close', 'close'])
+    }
+    // A logo marked up as the H1 is still only the name of the business.
+    expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(`${n} | Sydney Gutter Guards`), { text: 'Sydney Gutter Guards', sources: ['h1'] }])), 'Fit gutter guards.')).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
     // One page alone is known by the address of the site.
     const alone = { ...page('/contact', [title('Contact us | Sydney Gutter Guards')]), address: 'https://sydneygutterguards.example/contact' }
     expect(states(guards, [alone], 'Fit gutter guards.')).toEqual(['no_anchor'])
