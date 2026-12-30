@@ -1,0 +1,355 @@
+"""The pages of its site a brief's draft could link to: docs/decisions/0122. Every site, query and
+number here is made up."""
+
+import json
+from datetime import timedelta
+
+import pytest
+from django.db import transaction
+from django.test import Client
+from django.utils import timezone
+
+from accounts.models import Workspace, hold_workspace
+from briefs import links
+from briefs.models import Brief, Draft, LinkTargets, ShareLink
+from engine import scorer
+from googledata.models import Property
+from sites.models import Page, PageKeyword, PageUrl, Site, SitePage
+
+from .helpers import send
+from .test_search_console_pages import FLIGHTS, NEWEST, SITE, hold, join
+from .test_site_index import by_path, fixture_site, read  # noqa: F401 - a fixture
+from .test_site_pages import make_site, site_web  # noqa: F401 - a fixture
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import _login, place  # noqa: F401 - a fixture
+from .test_workspace_export_delete import _export
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+TERMS = ("bali", "bali hotels", "car hire", "cheap flights")
+
+
+def data(*terms: str, keyword: str = "bali holidays") -> dict:
+    return {
+        "keyword": keyword,
+        "keywordTokens": keyword.split(),
+        "terms": [
+            {"id": t.replace(" ", "-"), "term": t, "variants": [t], "weight": 1, "min": 1, "max": 3}
+            for t in terms
+        ],
+        "weights": {"coverage": 50, "usage": 20, "structure": 30},
+        "checks": [],
+    }
+
+
+@pytest.fixture
+def ready(place, fixture_site):  # noqa: F811
+    """The guest's brief, written for a site whose three pages have been read."""
+    client, site, *_ = fixture_site
+    read(client, site)
+    brief = place["briefs"]["mine"]
+    Brief.objects.filter(id=brief.id).update(site_id=site["id"], data=data(*TERMS), status="ready")
+    return client, site, Brief.objects.get(id=brief.id)
+
+
+def at(brief: Brief) -> str:
+    return f"/api/briefs/{brief.id}/link-targets"
+
+
+def got(client: Client, brief: Brief) -> dict:
+    response = client.get(at(brief))
+    assert response.status_code == 200, response.content
+    return response.json()
+
+
+def paths(said: dict) -> set[str]:
+    return {t["address"].removeprefix("https://example.com/au/") for t in said["targets"]}
+
+
+def skip(client: Client, brief: Brief, address: str, skipped: bool = True):
+    body = {"address": address, "skipped": skipped}
+    return send(client, "put", f"/api/briefs/{brief.id}/draft/links-skipped", body)
+
+
+@pytest.fixture
+def made(monkeypatch):
+    """Each time the scorer was asked for a list."""
+    calls = []
+    real = scorer.link_targets
+    monkeypatch.setattr(scorer, "link_targets", lambda *a: calls.append(a) or real(*a))
+    return calls
+
+
+def test_a_brief_with_a_site_gets_its_pages_and_keeps_them(ready, made):
+    client, site, brief = ready
+    said = got(client, brief)
+    assert (said["state"], said["read"], said["related"]) == ("ready", 3, 3)
+    assert said["site"] == {"id": site["id"], "name": site["name"]}
+    assert paths(said) == {"flights", "hotels", "cars"}
+    hotels = next(t for t in said["targets"] if t["address"].endswith("hotels"))
+    assert hotels["title"] == "Bali hotels" and hotels["phrases"][0]["source"] == "title"
+    assert got(client, brief) == said and len(made) == 1
+    assert LinkTargets.objects.get().workspace_id == brief.workspace_id
+
+
+def test_the_list_is_made_again_when_anything_it_came_from_changes(ready, made):
+    client, site, brief = ready
+    page = by_path("/au/cars")
+    briefs = Brief.objects.filter(id=brief.id)
+    own = {"workspace_id": brief.workspace_id}
+
+    def again(change, expected: set[str]) -> None:
+        before = len(made)
+        change()
+        assert paths(got(client, brief)) == expected
+        assert len(made) == before + 1
+        got(client, brief)
+        assert len(made) == before + 1
+
+    every = {"flights", "hotels", "cars"}
+    again(lambda: None, every)
+    again(lambda: briefs.update(data=data("car hire")), {"cars"})
+    again(lambda: briefs.update(data=data(*TERMS)), every)
+    again(lambda: Page.objects.filter(id=page.id).update(excluded=True), {"flights", "hotels"})
+    again(lambda: Page.objects.filter(id=page.id).update(excluded=False), every)
+    again(
+        lambda: Page.objects.filter(id=page.id).update(profile={"anchors": [], "terms": []}), every - {"cars"}
+    )
+    again(lambda: Site.objects.filter(id=site["id"]).update(exclude=["/au/hotels"]), {"flights"})
+    again(lambda: Site.objects.filter(id=site["id"]).update(exclude=[]), {"flights", "hotels"})
+    # A target keyword puts a page in the list, and names it.
+    again(
+        lambda: PageKeyword.objects.create(
+            **own, site_id=site["id"], page=by_path("/au/flights"), keyword="Bali airfares"
+        ),
+        {"flights", "hotels"},
+    )
+    flights = next(t for t in got(client, brief)["targets"] if t["address"].endswith("flights"))
+    assert {"text": "Bali airfares", "source": "keyword", "sources": ["keyword"]} in flights["phrases"]
+    again(
+        lambda: PageUrl.objects.create(**own, page=page, key="example.com/x", host="example.com", path="/x"),
+        {"flights", "hotels"},
+    )
+    again(lambda: SitePage.objects.filter(page=by_path("/au/hotels")).delete(), {"flights"})
+
+
+def test_another_page_that_has_a_brief_is_named_by_its_keyword(ready):
+    client, _, brief = ready
+    other = Brief.objects.create(
+        workspace_id=brief.workspace_id, keyword="Bali holidays", country="AU", page=by_path("/au/cars")
+    )
+    Draft.objects.create(workspace_id=brief.workspace_id, brief=other)
+    said = got(client, brief)
+    assert [t["address"] for t in said["targets"] if t.get("competes")] == ["https://example.com/au/cars"]
+
+
+def test_the_drafts_own_page_is_left_out(ready):
+    client, _, brief = ready
+    Brief.objects.filter(id=brief.id).update(page=by_path("/au/hotels"))
+    said = got(client, brief)
+    assert paths(said) == {"flights", "cars"} and "https://example.com/au/hotels" in said["own"]
+
+
+def test_the_site_can_change_and_go(ready):
+    client, site, brief = ready
+    hotels = "https://example.com/au/hotels"
+    assert skip(client, brief, hotels).status_code == 200
+    other = make_site(
+        client, name="Other", home="https://example.org/", scopes=[{"host": "example.org", "path": "/"}]
+    )
+    changed = send(client, "patch", f"/api/briefs/{brief.id}", {"site": other["id"]})
+    assert changed.status_code == 200, changed.content
+    said = got(client, brief)
+    assert (said["state"], said["site"]["name"], said["targets"]) == ("unread", "Other", [])
+    assert skip(client, brief, hotels).status_code == 409
+    send(client, "patch", f"/api/briefs/{brief.id}", {"site": None})
+    said = got(client, brief)
+    assert (said["state"], said["site"], said["targets"]) == ("no_site", None, [])
+    # What was skipped is still, should the site come back.
+    send(client, "patch", f"/api/briefs/{brief.id}", {"site": site["id"]})
+    assert got(client, brief)["skipped"] == [hotels]
+
+
+def test_a_brief_not_built_yet_has_none(ready):
+    client, _, brief = ready
+    Brief.objects.filter(id=brief.id).update(data=None)
+    assert got(client, brief)["state"] == "no_brief"
+
+
+def test_only_the_best_are_kept_and_all_are_counted(ready, monkeypatch):
+    client, _, brief = ready
+    monkeypatch.setattr(links, "KEPT", 2)
+    said = got(client, brief)
+    assert (len(said["targets"]), said["related"]) == (2, 3)
+
+
+def test_a_failed_scorer_is_said_and_nothing_is_kept(ready, monkeypatch):
+    client, _, brief = ready
+
+    def fail(*_):
+        raise scorer.ScorerError("no")
+
+    monkeypatch.setattr(scorer, "link_targets", fail)
+    assert client.get(at(brief)).status_code == 503
+    assert not LinkTargets.objects.exists()
+
+
+# --- who sees what ------------------------------------------------------------------------
+
+
+def test_each_role_sees_what_it_may(ready, place):  # noqa: F811
+    owner, site, brief = ready
+    hold(site, SITE, {NEWEST: [(FLIGHTS, "bali airfares", 5, 50, 2.0)]})
+    join(site)
+
+    def words(said: dict) -> dict:
+        flights = next(t for t in said["targets"] if t["address"].endswith("flights"))
+        return next(p for p in flights["phrases"] if p["text"] == "bali airfares")
+
+    for who in (owner, _login("ada@example.com")):
+        assert words(got(who, brief)) == {
+            "text": "bali airfares",
+            "source": "search",
+            "sources": ["search"],
+            "impressions": 50,
+        }
+    link = ShareLink.objects.create(workspace=brief.workspace, brief=brief, can_edit=False)
+    outside = Client().get(f"/api/shared/{link.token}/link-targets")
+    assert outside.status_code == 200, outside.content
+    mel, vic, gus = (got(_login(f"{who}@example.com"), brief) for who in ("mel", "vic", "gus"))
+    for said in (mel, vic, gus, outside.json()):
+        # Still offered the words, and told nothing of the figures.
+        assert words(said) == {"text": "bali airfares", "source": "other", "sources": ["other"]}
+        assert "impressions" not in json.dumps(said) and '"search"' not in json.dumps(said)
+        assert said["site"]["name"] == site["name"] and len(said["targets"]) == 3
+    assert mel["site"]["id"] == vic["site"]["id"] == site["id"]
+    assert gus["site"]["id"] is None and outside.json()["site"]["id"] is None
+    # A guest has the briefs given to them and no others.
+    Brief.objects.filter(id=place["briefs"]["theirs"].id).update(site_id=site["id"], data=data(*TERMS))
+    assert _login("gus@example.com").get(at(place["briefs"]["theirs"])).status_code == 404
+
+
+def test_new_searches_make_the_list_again(ready, made):
+    client, site, brief = ready
+    got(client, brief)
+    hold(site, SITE, {NEWEST: [(FLIGHTS, "bali airfares", 5, 50, 2.0)]})
+    join(site)
+    said = got(client, brief)
+    assert len(made) == 2 and "bali airfares" in json.dumps(said)
+    hold(site, SITE, {NEWEST - timedelta(days=1): [(FLIGHTS, "island trips to bali", 90, 900, 1.0)]})
+    join(site)
+    assert "island trips to bali" in json.dumps(got(client, brief)) and len(made) == 3
+    Property.objects.all().delete()
+    got(client, brief)
+    assert len(made) == 4
+
+
+def test_another_workspaces_pages_never_come_in(ready, place):  # noqa: F811
+    client, site, brief = ready
+    other = Workspace.objects.create(name="Theirs", organisation=place["a"].organisation)
+    now = timezone.now()
+    page = Page.objects.create(
+        workspace=other,
+        address="https://example.com/au/theirs",
+        first_seen=now,
+        last_seen=now,
+        read_at=now,
+        text_hash="x",
+        profile_version=2,
+        profile={"anchors": [{"text": "Bali hotels", "sources": ["title"]}], "terms": []},
+    )
+    SitePage.objects.create(workspace=other, site_id=site["id"], page=page)
+    assert paths(got(client, brief)) == {"flights", "hotels", "cars"}
+    theirs = Site.objects.create(workspace=other, name="Theirs", home="https://example.com/")
+    Brief.objects.filter(id=brief.id).update(site=theirs)
+    assert got(client, brief)["state"] == "no_site"
+    assert client.get(at(place["briefs"]["elsewhere"])).status_code == 404
+
+
+# --- skipping -----------------------------------------------------------------------------
+
+
+def test_a_skipped_page_is_saved_with_the_draft_and_comes_back(ready, place):  # noqa: F811
+    client, _, brief = ready
+    hotels, cars = "https://example.com/au/hotels", "https://example.com/au/cars"
+    assert skip(client, brief, hotels).json() == {"skipped": [hotels]}
+    gus = _login("gus@example.com")
+    assert skip(gus, brief, cars).json() == {"skipped": [hotels, cars]}
+    assert skip(client, brief, cars).json() == {"skipped": [hotels, cars]}
+    said = got(client, brief)
+    # It stays in the list: the scorer is told to pass it over.
+    assert said["skipped"] == [hotels, cars] and len(said["targets"]) == 3
+    assert Draft.objects.get(brief=brief).revision == 0
+    assert skip(client, brief, hotels, False).json() == {"skipped": [cars]}
+    assert skip(client, brief, "https://example.com/elsewhere").status_code == 409
+    assert skip(_login("vic@example.com"), brief, hotels).status_code == 403
+    assert skip(gus, place["briefs"]["theirs"], hotels).status_code == 404
+
+
+def test_a_share_link_skips_only_when_it_can_edit(ready):
+    client, _, brief = ready
+    body = {"address": "https://example.com/au/cars", "skipped": True}
+    for can_edit, status in ((False, 403), (True, 200)):
+        link = ShareLink.objects.create(workspace=brief.workspace, brief=brief, can_edit=can_edit)
+        assert (
+            send(Client(), "put", f"/api/shared/{link.token}/draft/links-skipped", body).status_code == status
+        )
+    assert got(client, brief)["skipped"] == ["https://example.com/au/cars"]
+
+
+def test_a_copy_and_an_export_carry_what_was_skipped(ready):
+    client, _, brief = ready
+    skip(client, brief, "https://example.com/au/cars")
+    got(client, brief)
+    copy = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
+    assert copy.status_code == 201, copy.content
+    assert got(client, Brief.objects.get(id=copy.json()["id"]))["skipped"] == ["https://example.com/au/cars"]
+    files, _ = _export(client)
+    assert {tuple(d["links_skipped"]) for d in json.loads(files["drafts.json"])} >= {
+        ("https://example.com/au/cars",)
+    }
+
+
+def test_ten_thousand_pages_are_ranked_in_good_time(ready):
+    client, site, brief = ready
+    own = {"workspace_id": brief.workspace_id}
+    now = timezone.now()
+
+    def profile(n: int) -> dict:
+        words = [f"bali {w} {n}" for w in ("villas", "tours", "beaches", "temples", "markets", "surfing")]
+        heads = [{"text": w, "sources": ["h2"]} for w in words]
+        return {
+            "anchors": [{"text": f"Guide {n} to Bali", "sources": ["title", "h1"]}, *heads],
+            "terms": [{"text": w, "key": w, "uses": 3, "pages": 1, "weight": 1.5} for w in words],
+            "candidates": [{"text": w, "uses": 3} for w in words * 3],
+        }
+
+    many = [
+        Page(
+            **own,
+            address=f"https://example.com/au/p{n}",
+            title=f"Guide {n} to Bali",
+            first_seen=now,
+            last_seen=now,
+            read_at=now,
+            text_hash="x",
+            profile_version=2,
+            profile=profile(n),
+        )
+        for n in range(10_000)
+    ]
+    with transaction.atomic():
+        hold_workspace(brief.workspace_id)
+        Page.objects.bulk_create(many, batch_size=1000)
+        SitePage.objects.bulk_create(
+            [SitePage(**own, site_id=site["id"], page=p) for p in many], batch_size=1000
+        )
+    start = timezone.now()
+    said = got(client, brief)
+    first = timezone.now() - start
+    start = timezone.now()
+    assert got(client, brief) == said
+    later = timezone.now() - start
+    assert (said["read"], said["related"], len(said["targets"])) == (10_003, 10_003, 500)
+    print(f"first {first.total_seconds():.2f}s later {later.total_seconds():.2f}s")
+    assert first < timedelta(seconds=30) and later < timedelta(seconds=10)

@@ -1690,14 +1690,14 @@ def ignore_facts(request: HttpRequest, brief_id: UUID, payload: FactIgnoreIn):
     return _ignore_facts(brief, payload.facts, payload.ignored, by=(request.user.pk, Action.WRITE))
 
 
-@private.get("/briefs/{brief_id}/links", response=LinksOut)
-def get_links(request: HttpRequest, brief_id: UUID):
+@private.get("/briefs/{brief_id}/link-targets", response=LinksOut)
+def get_link_targets(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
     place = people_api.place_of(request)
     return _links(brief, figures=place.allows(Action.MANAGE), known=place.allows(Action.SEE_ALL))
 
 
-@private.put("/briefs/{brief_id}/draft/links/skipped", response=LinksSkipped)
+@private.put("/briefs/{brief_id}/draft/links-skipped", response=LinksSkipped)
 def skip_link(request: HttpRequest, brief_id: UUID, payload: LinkSkipIn):
     brief = _brief(request, brief_id, Action.WRITE)
     return _skip_link(brief, payload.address, payload.skipped, by=(request.user.pk, Action.WRITE))
@@ -2159,12 +2159,12 @@ def ignore_shared_facts(request: HttpRequest, token: str, payload: FactIgnoreIn)
     return _ignore_facts(_linked_brief(link), payload.facts, payload.ignored, link)
 
 
-@shared.get("/{token}/links", response=LinksOut)
-def get_shared_links(request: HttpRequest, token: str):
+@shared.get("/{token}/link-targets", response=LinksOut)
+def get_shared_link_targets(request: HttpRequest, token: str):
     return _links(_linked_brief(_link(request, token, "read")), figures=False, known=False)
 
 
-@shared.put("/{token}/draft/links/skipped", response=LinksSkipped)
+@shared.put("/{token}/draft/links-skipped", response=LinksSkipped)
 def skip_shared_link(request: HttpRequest, token: str, payload: LinkSkipIn):
     link = _link(request, token, "save")
     if not link.can_edit:

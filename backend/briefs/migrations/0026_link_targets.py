@@ -5,6 +5,15 @@ import uuid
 from django.db import migrations, models
 
 
+# The list stays in its brief's workspace, whatever writes it (decision 0060).
+KEY = "briefs_linktargets_brief_same_workspace"
+ADD_KEY = (
+    f'ALTER TABLE "briefs_linktargets" ADD CONSTRAINT "{KEY}" FOREIGN KEY ("workspace_id", "brief_id") '
+    'REFERENCES "briefs_brief" ("workspace_id", "id") DEFERRABLE INITIALLY DEFERRED;'
+)
+DROP_KEY = f'ALTER TABLE "briefs_linktargets" DROP CONSTRAINT "{KEY}";'
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -32,4 +41,5 @@ class Migration(migrations.Migration):
                 'abstract': False,
             },
         ),
+        migrations.RunSQL(ADD_KEY, DROP_KEY),
     ]

@@ -126,6 +126,10 @@ BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
 BODIES = {
+    ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): {
+        "address": "https://example.com/",
+        "skipped": True,
+    },
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("PATCH", "/api/briefs/{brief_id}/targets"): {"words": 900},
