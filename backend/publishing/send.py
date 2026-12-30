@@ -501,7 +501,8 @@ def _prepare(
         post = render.wordpress(draft.doc, brief, "", given)
     except render.RenderError as e:
         raise _unrenderable(e) from e
-    excerpt = draft.excerpt or (draft.description if saved.description_as_excerpt else "")
+    # Spaces alone are nothing, and would empty the one in WordPress.
+    excerpt = draft.excerpt.strip() or (draft.description.strip() if saved.description_as_excerpt else "")
     sent = {
         "post_type": kind["type"],
         "rest_base": kind["rest_base"],
