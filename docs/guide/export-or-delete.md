@@ -77,3 +77,5 @@ organisation shares stays until its last workspace is deleted.
 Search results and pages that OpenOptimize has fetched are kept in a shared
 cache on the server (`.cache/`), not in the workspace, so they stay. On an
 install with one workspace, the next visit shows first-run setup.
+
+Next: [How the score works](score.md).
