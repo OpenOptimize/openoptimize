@@ -33,8 +33,8 @@ title, meta description and featured image, with no way to say something else, a
   | The SEO Framework | Not sent | Not sent |
 
   The names were read in each plugin's own source: Yoast SEO 29.2-RC5, Rank Math 1.0.285, All in One SEO 5.0.7,
-  SEOPress 10.5.2 and The SEO Framework 5.2.3. The last has the fields but opens none of them to the REST API. The
-  plugins' separate X fields are left alone.
+  SEOPress 10.5.2 and The SEO Framework 5.2.3. The last has the fields but opens none of them to the REST API.
+- **The plugins' separate X fields are left alone.** Whether X uses these fields instead is the plugin's own setting.
 - **What a site can't take is said** before the send, with buttons to copy the text, and what it didn't keep is said
   after. Yoast takes these fields only while its Open Graph setting is on. Rank Math can't confirm them.
 - **Rank Math shows none of its fields**, so what someone typed there can't be seen. A draft with a social field set
@@ -43,8 +43,9 @@ title, meta description and featured image, with no way to say something else, a
   would write over them, the send asks first. Otherwise they are left alone and don't count as a change, and are
   remembered, so a later send that would write over one asks then. The same goes for the image source All in One SEO
   fills in when a site moves to it from another plugin.
-- **An import brings the page's `og:title` and `og:description` only when they differ** from its title and meta
-  description, and into empty fields. `og:image` is not brought in: a social image has to be the brief's own upload,
+- **An import brings the page's `og:title` and `og:description` only when they differ** from its own title and meta
+  description, and into empty fields. Where the page has no title or meta description of its own, the matching one is
+  left out, as SEO plugins fill it in by themselves, often with the start of the page. `og:image` is not brought in: a social image has to be the brief's own upload,
   and an import keeps pictures at their own address.
 
 ## Consequences

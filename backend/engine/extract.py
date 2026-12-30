@@ -368,7 +368,10 @@ def _shared_texts(doc_html: str) -> tuple[str, str]:
 
 def page_fields(doc_html: str, url: str) -> dict[str, str]:
     """A published page's own search title, meta description and the last part of its address, and
-    what it says when it is shared where that is something else."""
+    what it says when it is shared where that is something else.
+
+    A shared text with no title or description of the page's own to differ from is not brought: SEO
+    plugins fill it in by themselves, often with the start of the page."""
     title, description = (_CONTROL.sub("", text) for text in shown_texts(doc_html))
     # A page with no title of its own may still have a drawing with one, such as "Close menu".
     if title and not _has_title(doc_html):
@@ -386,8 +389,8 @@ def page_fields(doc_html: str, url: str) -> dict[str, str]:
         "title": title,
         "description": description,
         "slug": slug,
-        "social_title": "" if social_title == title else social_title,
-        "social_description": "" if social_description == description else social_description,
+        "social_title": social_title if title and social_title != title else "",
+        "social_description": social_description if description and social_description != description else "",
     }
 
 

@@ -1687,6 +1687,20 @@ def test_what_a_page_says_when_shared_comes_only_where_it_is_something_else():
     assert shared(title.format("")) == ("", "")
 
 
+def test_a_shared_text_a_plugin_filled_in_by_itself_is_not_brought():
+    def shared(own: str) -> tuple[str, str]:
+        metas = "<meta property='og:title' content='Gutters'>"
+        metas += "<meta property='og:description' content='Start at the downpipe and [&hellip;]'>"
+        found = page_fields(f"<head>{own}{metas}</head><p>Text</p>", ORIGINAL)
+        return found["social_title"], found["social_description"]
+
+    title, description = "<title>Clean gutters</title>", "<meta name='description' content='{}'>"
+    assert shared("") == ("", "")
+    assert shared(title) == ("Gutters", "")
+    assert shared(title + description.format(" ")) == ("Gutters", "")
+    assert shared(description.format("Do it safely.")) == ("", "Start at the downpipe and […]")
+
+
 def test_more_than_a_draft_can_hold_is_cut(owner, ready_draft, web):
     _, _, replies = web
     head = f"<title>{'t' * 400}</title><meta name='description' content='{'d' * 1200}'>"

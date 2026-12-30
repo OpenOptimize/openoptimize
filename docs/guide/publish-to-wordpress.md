@@ -137,7 +137,12 @@ description into an empty excerpt**.
 
 A social field you leave blank isn't sent, and the plugin uses its own default.
 If you clear one that was sent before, it is cleared in WordPress too. Yoast SEO
-takes the social fields only while its **Open Graph data** setting is on.
+takes the social fields only while its **Open Graph data** setting is on. Rank
+Math ignores a social image under 200 by 200 pixels.
+
+X can show something else. SEOPress and All in One SEO use their own X settings
+until you turn on their option to use the Facebook data for X. Yoast SEO and
+Rank Math use these fields for X already.
 
 OpenOptimize works out which plugin the site has when you connect it. If it
 guesses wrong, change it under **Edit**.
