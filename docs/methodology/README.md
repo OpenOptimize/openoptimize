@@ -881,11 +881,12 @@ a full stop or any other mark the matcher stops at. So a name with one inside, s
 Nor does "&" match "and": "Heating & Cooling" is not found in "heating and cooling".
 
 Every other place the page's own words are free is listed too, in reading order. A phrase two pages share is listed for both
-until one of them picks it or is linked by it.
+until one of them picks it or is linked by it. A place that would split another page's name is left out.
 
 **The closest words** (from scorer `0.11.0`). A page with none of its own words in the draft is offered the uses of one brief term it shares: the one with
-the most words, then the most points. The term has two words or more that say something, is in the page's title, H1 or target keyword, and is not the brief's
-own keyword. The rules above for hyphens, headings, code and links hold. Words that are another listed page's name, or that lead to another page already, are left out.
+the most words in its first free place, then the most points. The term has two words or more that say something ("wi-fi" and "10 years" have one), is in the page's
+title, H1 or target keyword, and is not the brief's own keyword. The parts of a title that other pages have too, or that hold the site's name, don't count: "Contact us | Sydney Gutter
+Guards" is not about gutter guards. The rules above for hyphens, headings, code and links hold. Words that are another listed page's name, or that lead to another page already, are left out.
 Two pages may be offered the same words until one is linked. These are weaker, so they are kept apart.
 
 Each page is then one of:
@@ -896,7 +897,7 @@ Each page is then one of:
 | Close | The draft has none of its own words free, but has a term its title shares, and every place that term is |
 | Linked | The draft links to it already |
 | No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
-| Dismissed | The writer turned it down, which frees its words for other pages. They still can't link part of its name |
+| Dismissed | The writer turned it down, which frees its words for other pages. One of them can have its whole name, and still not part of it |
 
 ## Where OpenOptimize follows the field, and where it differs
 
