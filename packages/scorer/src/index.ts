@@ -10,5 +10,5 @@ export { aiScore, aiAverage, AI_WEIGHTS, type AiPageParts, type AiAverage, MIN_P
 export { pointsOf, type AiFact, type AiPoint } from './ai/points.ts'
 export { requestsFor, readReply, type AiLabel, type AiTick, type AiRequest } from './ai/check.ts'
 export { linkTargets, LINK_SOURCES, type LinkPhrase, type LinkSource, type LinkTarget, type LinkTargets, type PageProfile, type SharedTerm, type SitePage } from './links/targets.ts'
-export { suggestLinks, suggestLinksFromDoc, type DraftLink, type LinkPlace, type LinkSuggestion, type LinkSuggestions, type Place, type SuggestOptions } from './links/suggest.ts'
+export { suggestLinks, suggestLinksFromDoc, type DraftLink, type LinkOption, type LinkPlace, type LinkSuggestion, type LinkSuggestions, type Place, type SuggestOptions } from './links/suggest.ts'
 export { addressKey } from './links/address.ts'

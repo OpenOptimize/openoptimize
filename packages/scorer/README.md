@@ -47,7 +47,7 @@ Internal link suggestions are separate again: which of a site's own pages a draf
 import { linkTargets, suggestLinksFromDoc } from '@openoptimize/scorer'
 
 const { targets } = linkTargets(brief, pages) // pages with the profiles the site index stores
-suggestLinksFromDoc(targets, editor.getJSON()).suggestions
+suggestLinksFromDoc(targets, editor.getJSON()).suggestions // each with `places`. A weaker `close` one has them in `closest`, by term
 ```
 
 Keep the `targets` list and pass the same one each time: its phrases are prepared once.

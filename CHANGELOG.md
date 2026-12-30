@@ -14,8 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-**Terms and content scores do not change.**
+**Terms and content scores do not change.** Scorer 0.11.0.
 
+- **Groundwork for internal links in the editor.** The scorer now finds every place a link to another of your pages could go. When a draft has none of
+  a page's own words, it offers a term the brief and the page's title share. It can also read a page's target keyword. See decision 0121.
 - **Social sharing** in **Publishing** sets the title, description and image people see when a page is shared,
   with a preview. Left blank, they use the SEO title, meta description and featured image. They go with the
   exports, the API and the MCP server, and to WordPress through Yoast SEO, Rank Math, All in One SEO or SEOPress.
