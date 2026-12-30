@@ -472,7 +472,7 @@ that names it.
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
-excerpt and featured image, mark a draft done, send one to a connected
+excerpt and featured image, link a draft to your other pages, mark a draft done, send one to a connected
 WordPress site, and answer questions from your Search Console figures, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
@@ -495,7 +495,8 @@ MCP settings:
 ```
 
 The agent can then score a draft written in Markdown against a brief, and
-see which terms are missing. With a site's Search Console imported, ask it things like:
+see which terms are missing. Ask it to "link this draft to our other pages where it helps
+the reader" and it reads the suggestions, picks the ones that make sense and adds them. With a site's Search Console imported, ask it things like:
 
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"

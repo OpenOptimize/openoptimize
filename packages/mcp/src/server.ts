@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
 import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
+import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
 import { fail, guarded, ok } from './results.ts'
 import { registerSearchConsole } from './searchConsole.ts'
@@ -49,6 +50,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'OpenOptimize builds a content brief from the pages ranking for a keyword, then scores a draft against it out of 100. ' +
         'Typical flow: create_brief, then wait_for_brief, then get_brief for the terms and word count, write the draft, and score_draft it. ' +
         'save_draft stores a draft with its slug, excerpt and featured image, and get_draft reads it back. ' +
+        'Once a draft is saved, get_links lists the pages of the same site it could link to, add_link links one and skip_link sets one aside. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
         'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start.',
@@ -421,6 +423,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     ),
   )
 
+  registerLinks(server, api)
   registerSearchConsole(server, api)
 
   return server
