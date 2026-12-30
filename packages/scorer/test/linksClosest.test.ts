@@ -33,6 +33,8 @@ describe('pages for words a writer selected', () => {
     }
     expect(sharesWords('car', 'Care homes')).toBe(false)
     expect(of('box boxes hire', 'Box', 'Hire a box')).toEqual(['Hire a box', 'Box'])
+    expect(wordsToFind('boxes and a box')).toHaveLength(1)
+    expect(of('boxes, a box and gutters for hire', 'Box', 'Gutter hire')).toEqual(['Gutter hire', 'Box'])
   })
 
   it('uses general words and years when there are no others', () => {

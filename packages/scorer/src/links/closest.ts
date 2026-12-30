@@ -18,14 +18,23 @@ function formsOf(word: string, token: string): string[] {
   return [...new Set([...ones, ...many, ...(token === written ? [] : [written])])]
 }
 
-/** Each word of a text that counts, once, in every form. */
+/** Each word of a text that counts, once, in every form. "Box" and "boxes" are one word. */
 function wordsIn(text: string, counted: (tokens: string[]) => string[]): string[][] {
-  const found = new Map<string, string[]>()
+  const found: string[][] = []
+  const known = new Map<string, string[]>()
   for (const word of wordsOf(text)) {
     const [token] = counted(tokenize(word))
-    if (token && !found.has(token)) found.set(token, formsOf(word, token))
+    if (!token) continue
+    const forms = formsOf(word, token)
+    let same = forms.map((form) => known.get(form)).find(Boolean)
+    if (!same) found.push((same = []))
+    for (const form of forms) {
+      if (known.has(form)) continue
+      known.set(form, same)
+      same.push(form)
+    }
   }
-  return [...found.values()]
+  return found
 }
 
 /** What to look pages up by: each of these words that counts, in every form a title could have it, joined by "|". */
