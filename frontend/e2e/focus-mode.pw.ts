@@ -290,6 +290,18 @@ for (const width of [390, 1366]) {
   })
 }
 
+for (const width of [360, 640]) {
+  test(`at ${width} px the bar stays put when the first score arrives`, async ({ page }) => {
+    await openEditor(page, width)
+    const chip = bar(page).getByRole('button', { name: /^Score \d\d of/ })
+    await expect(chip).toBeVisible()
+    const scored = await box(focusButton(page))
+    // As it is before there is a score.
+    await chip.locator('span').last().evaluate((el) => { el.textContent = '' })
+    expect(await box(focusButton(page))).toEqual(scored)
+  })
+}
+
 test('with reduced motion nothing slides', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openEditor(page, 390)

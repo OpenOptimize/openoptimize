@@ -13,7 +13,7 @@ const scrollerOf = (el: HTMLElement): HTMLElement | null => {
 const SETTLES = 300
 
 /** The person has taken over, or a menu or drag has, after which no release may come. */
-const STOPS = ['wheel', 'touchmove', 'keydown', 'dragstart', 'contextmenu'] as const
+const STOPS = ['wheel', 'touchmove', 'keydown', 'dragstart', 'contextmenu', 'pointerdown'] as const
 
 /** The longest a press is held for, in ms. */
 const LONGEST = 3000

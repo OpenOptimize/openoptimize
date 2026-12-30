@@ -120,6 +120,8 @@ test('a missing image can still be selected, described and removed', async ({ pa
   await expect(flag(page)).toHaveCount(0)
   await expect(figure(page).getByText('A ladder against a gutter')).toBeAttached()
   const remove = page.getByRole('button', { name: 'Remove', exact: true })
+  // A pressed image is held in place for a moment (lib/hold.ts), which undoes a scroll made by a script.
+  await page.waitForTimeout(500)
   await remove.scrollIntoViewIfNeeded()
   expect(await reachable(remove)).toBe(true)
   await remove.click()
