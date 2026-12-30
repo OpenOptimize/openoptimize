@@ -79,6 +79,7 @@ export function stubFetch(answers: { status?: number; body: unknown }[]) {
 const properties = {
   excerpt: 'How to groom a dog.',
   featured: { mode: 'first', image: null, alt: '', resolved: { id: 'u1', url: '/api/uploads/u1', alt: 'A brush' } },
+  social: { title: 'Meet the groomers', description: '', image: { mode: 'chosen', image: 'u2', resolved: { id: 'u2', url: '/api/uploads/u2', alt: '' } } },
 } as const
 
 export const savedDraft: Draft = {

@@ -25,7 +25,7 @@ afterEach(() => {
 })
 
 const draft = (extra: Partial<DraftState> = {}): DraftState => ({ doc: { type: 'doc', content: [{ type: 'paragraph' }] }, seo_title: '', description: '', revision: 1, score: null, words: 0, scorer: 'test', updated: '2026-12-01T00:00:00Z', ...extra })
-const saved = (props: { excerpt?: string; mode?: 'first' | 'none' | 'chosen' }) => ({ excerpt: props.excerpt ?? '', featured: { mode: props.mode ?? 'first', image: null, alt: '', resolved: null } })
+const saved = (props: { excerpt?: string; mode?: 'first' | 'none' | 'chosen' }) => ({ excerpt: props.excerpt ?? '', featured: { mode: props.mode ?? 'first', image: null, alt: '', resolved: null }, social: { title: '', description: '', image: { mode: 'featured' as const, image: null, resolved: null } } })
 
 async function open(canEdit: boolean, state: DraftState, narrow = false) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow && query === '(width < 64rem)', media: query, addEventListener() {}, removeEventListener() {} }))

@@ -818,3 +818,17 @@ def test_nothing_is_ever_deleted_or_unpublished(owner, wp, connected, brief, pos
     again(owner, brief, connected, live=True)
     assert not [r for r in wp.requests if r.method in ("DELETE", "PUT", "PATCH")]
     assert all(b'"trash"' not in r.content for r in wp.requests) and post["status"] == "publish"
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_an_excerpt_of_only_spaces_does_not_empty_theirs(owner, wp, connected, brief, copied):
+    PublishConnection.objects.update(description_as_excerpt=copied)
+    Draft.objects.update(excerpt="", description="")
+    sent(owner, brief, connected)
+    wp.edit(wp.posts[0], excerpt={"raw": "Theirs"})
+    again(owner, brief, connected)
+    again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert wp.posts[0]["excerpt"]["raw"] == "Theirs"
+    Draft.objects.update(excerpt=" ", description=" \n")
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and wp.posts[0]["excerpt"]["raw"] == "Theirs"

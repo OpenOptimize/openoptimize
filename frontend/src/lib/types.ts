@@ -259,12 +259,14 @@ export type BriefPage = {
 /** What a draft's featured image comes to: the first image in the text, the chosen upload or none. Read-only. */
 export type ResolvedImage = { id: string | null; url: string; alt: string }
 export type FeaturedImage = { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: ResolvedImage | null }
+/** How the page looks when it is shared (decision 0120). Blank uses the SEO title and meta description, and `featured` the featured image. */
+export type SocialSharing = { title: string; description: string; image: { mode: 'featured' | 'chosen'; image: string | null; resolved: ResolvedImage | null } }
 /** The page properties saved with the draft (decision 0054). Never part of the score. */
-export type PageProperties = { excerpt: string; featured: FeaturedImage }
+export type PageProperties = { excerpt: string; featured: FeaturedImage; social: SocialSharing }
 export type DraftState = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PageProperties; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; facts_missing?: string[]; facts_ignored?: string[]; ai_check?: AiCheck | null; done?: DoneInfo | null }
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
 /** The page properties a save sends. `image` goes only with the mode `chosen`. */
-export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string } }
+export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string }; social: { title: string; description: string; image: { mode: 'featured' } | { mode: 'chosen'; image: string } } }
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
 /** Instructions for the writer, kept beside the draft. Never scored, never part of a draft export. */
 export type WriterBrief = { doc: JSONContent; revision: number }
@@ -362,14 +364,15 @@ export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'st
   /** The site's own, which every time here is by. */
   time_zone: string
   can_add_categories: boolean
-  /** Whether the site takes the SEO title and meta description, takes them without confirming it, or doesn't. */
+  /** Whether the site takes the SEO and social sharing fields, takes them without confirming it, or doesn't. */
   seo: 'yes' | 'unconfirmed' | 'no'
   description_as_excerpt: boolean
 }
 export type SiteTerm = { id: number; name: string }
 /** `date` is when to publish it if it is scheduled, by the site's clock: "2027-01-05T09:00". */
 export type Filing = { post_type: string; status: string; date: string | null; categories: SiteTerm[]; tags: SiteTerm[] }
-export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
+export type SeoField = 'title' | 'description' | 'social_title' | 'social_description' | 'social_image'
+export type LeftOut = { seo?: SeoField[]; seo_still?: SeoField[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
 /** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
 export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
 /** The person's answers to that. */
@@ -407,7 +410,7 @@ export type SendAttempt = {
   left_out: LeftOut
   asked: '' | Asks['why']
 }
-export type SentPost = { title: string; slug: string; status: string; excerpt: string; seo_title: string; description: string; categories: string[]; tags: string[]; featured: boolean; images: number; content: string }
+export type SentPost = { title: string; slug: string; status: string; excerpt: string; seo_title: string; description: string; social_title: string; social_description: string; social_image: boolean; categories: string[]; tags: string[]; featured: boolean; images: number; content: string }
 
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */

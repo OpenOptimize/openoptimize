@@ -189,6 +189,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         brief=brief,
         seo_title=f"{tag} title",
         description=f"{tag} description",
+        social_title=f"{tag} shared",
+        social_mode="chosen",
+        social_upload=upload,
+        links_skipped=[f"https://example.com/{tag}"],
         doc={
             "type": "doc",
             "content": [

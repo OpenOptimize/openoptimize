@@ -484,6 +484,47 @@ test('SEO fields the site can’t take can be copied', async ({ page, api, conte
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('A title to copy')
 })
 
+for (const width of [390, 1366]) {
+  test(`at ${width} px the social fields are listed before they are sent, and named when the site can’t take them`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 844 })
+    api.connections = [connection()]
+    api.withImages = true
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    // Left blank, they aren't sent, so they aren't listed.
+    await page.getByRole('button', { name: 'Send to WordPress' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Excerpt')
+    await expect(dialog).not.toContainText('Social')
+    await page.keyboard.press('Escape')
+
+    if (width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+    await page.getByRole('button', { name: 'Publishing', exact: true }).click()
+    const social = page.getByTestId('social-sharing')
+    await social.getByRole('button', { name: 'Social sharing' }).click()
+    await social.getByRole('textbox', { name: 'Social title' }).fill('Your gutters are full')
+    await social.getByRole('radio', { name: 'Choose an image' }).check()
+    await social.getByRole('button', { name: 'Use A clean downpipe' }).click()
+    await expect.poll(() => api.savedDraft?.properties?.social.image.mode).toBe('chosen')
+    if (width < 1024) await page.getByRole('button', { name: 'Hide brief' }).click()
+    await page.getByRole('button', { name: 'Send to WordPress' }).click()
+    await expect(dialog).toContainText('Social title')
+    await expect(dialog).toContainText('Your gutters are full')
+    await expect(dialog).not.toContainText('Social description')
+    await expect(dialog.getByRole('img', { name: 'Social image' })).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.screenshot({ path: `test-results/send/social-${width}.png` })
+    await page.keyboard.press('Escape')
+
+    api.choice = { seo: 'no' }
+    await page.reload()
+    await page.getByRole('button', { name: 'Send to WordPress' }).click()
+    await expect(dialog).toContainText('no SEO plugin that takes the social title and social image. Add them by hand.')
+    await expect(dialog.getByRole('button', { name: 'Copy social title' })).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.screenshot({ path: `test-results/send/social-none-${width}.png` })
+  })
+}
+
 test('a draft that is not saved is not sent', async ({ page, api }) => {
   api.connections = [connection()]
   api.failSaves = true

@@ -442,7 +442,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         drafts.close()
         for draft in (
             Draft.objects.in_workspace(workspace)
-            .only("id", "brief_id", "doc", "seo_title", "description")
+            .only(
+                "id",
+                "brief_id",
+                "doc",
+                "seo_title",
+                "description",
+                "social_title",
+                "social_description",
+                "social_upload_id",
+            )
             .iterator(chunk_size=50)
         ):
             text(
@@ -452,6 +461,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                         clean_doc(draft.doc),
                         title=redactor.text(draft.seo_title),
                         description=redactor.text(draft.description),
+                        social_title=redactor.text(draft.social_title),
+                        social_description=redactor.text(draft.social_description),
+                        social_image=f"/api/uploads/{draft.social_upload_id}"
+                        if draft.social_upload_id
+                        else "",
                         image_src=image_src(1),
                     )
                 ),

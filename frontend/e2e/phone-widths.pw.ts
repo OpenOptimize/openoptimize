@@ -118,4 +118,12 @@ test.describe('on a touch screen', () => {
       expect(small).toEqual([])
     })
   }
+
+  test('nor is one in Social sharing', async ({ page }) => {
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+    await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+    await page.getByRole('button', { name: 'Social sharing' }).click()
+    for (const name of ['Social title', 'Social description']) await expect(page.getByRole('textbox', { name })).toHaveCSS('font-size', '16px')
+  })
 })

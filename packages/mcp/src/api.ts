@@ -154,7 +154,14 @@ export type FeaturedImage = {
 }
 
 /** What a page says besides its title and description. Saved with the draft, never scored. */
-export type PageProperties = { excerpt: string; featured: FeaturedImage }
+export type PageProperties = { excerpt: string; featured: FeaturedImage; social?: SocialSharing }
+
+/** What a shared link shows. Blank uses the SEO title and meta description. An older install has none. */
+export type SocialSharing = {
+  title: string
+  description: string
+  image: { mode: 'featured' | 'chosen'; image: string | null; resolved: FeaturedImage['resolved'] }
+}
 
 export type Draft = {
   doc: Record<string, unknown>
@@ -175,7 +182,7 @@ export type DraftInput = {
   seo_title?: string
   description?: string
   slug?: string
-  properties?: { excerpt?: string; featured?: { mode?: FeaturedImage['mode']; image?: string; alt?: string } }
+  properties?: { excerpt?: string; featured?: { mode?: FeaturedImage['mode']; image?: string; alt?: string }; social?: { title?: string; description?: string; image?: { mode?: SocialSharing['image']['mode']; image?: string } } }
 }
 
 export type DraftSaved = { revision: number; slug: string; properties: PageProperties; score: number | null; words: number; scorer: string }

@@ -238,7 +238,19 @@ export function formatProperties(slug: string, p: PageProperties): string {
   const featured = p.featured
   const image = featured.resolved ? `${featured.resolved.url}${featured.resolved.alt ? ` (alt: ${featured.resolved.alt})` : ''}` : 'no image'
   const how = featured.mode === 'first' ? 'first image in the draft' : featured.mode === 'none' ? 'none' : 'chosen upload'
-  return [`Slug: ${slug || '(none yet)'}`, `Excerpt: ${p.excerpt || '(none)'}`, `Featured image: ${how}, ${image}`].join('\n')
+  const social = p.social
+  return [
+    `Slug: ${slug || '(none yet)'}`,
+    `Excerpt: ${p.excerpt || '(none)'}`,
+    `Featured image: ${how}, ${image}`,
+    ...(social
+      ? [
+          `Social title: ${social.title || '(none, uses the SEO title)'}`,
+          `Social description: ${social.description || '(none, uses the meta description)'}`,
+          `Social image: ${social.image.mode === 'chosen' ? `chosen upload, ${social.image.resolved?.url ?? 'no image'}` : 'same as the featured image'}`,
+        ]
+      : []),
+  ].join('\n')
 }
 
 export function formatConnections(connections: Connection[]): string {
@@ -251,14 +263,19 @@ export function formatConnections(connections: Connection[]): string {
     .join('\n')
 }
 
-const named = (fields: unknown) => (Array.isArray(fields) ? fields.map((f) => (f === 'title' ? 'SEO title' : 'meta description')).join(' and ') : '')
+const SEO_NAMES: Record<string, string> = { title: 'SEO title', description: 'meta description', social_title: 'social title', social_description: 'social description', social_image: 'social image' }
+
+function named(fields: unknown): string {
+  const names = Array.isArray(fields) ? fields.map((f) => SEO_NAMES[String(f)] ?? String(f)) : []
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''
+}
 
 /** What to look over after a post was sent, from the attempt's `left_out`. */
 function toCheck(what: Record<string, unknown>): string[] {
   return [
     ...(what.seo_nowhere ? [`The ${named(what.seo)} could not be sent: the site has no SEO plugin that takes them.`] : what.seo ? [`Check the ${named(what.seo)} in WordPress: the site did not confirm it was kept.`] : []),
     ...(what.seo_still ? [`The ${named(what.seo_still)} may still be filled in there.`] : []),
-    ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but the site can\'t confirm them.'] : []),
+    ...(what.seo_unconfirmed ? ['The SEO fields were sent, but the site can\'t confirm them.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
     ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among its revisions.'] : []),
     ...(what.unchecked ? ['The post could not be checked after it was sent, so look it over.'] : []),

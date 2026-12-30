@@ -4,11 +4,11 @@ import type { PageMeta } from '@openoptimize/scorer'
 import { Check, Copy, ExternalLink, Send as SendIcon, TriangleAlert } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { ImageAddresses } from '@/lib/image-address'
-import { draftImages, featuredOf, type Properties } from '@/lib/properties'
+import { draftImages, featuredOf, socialImageOf, type Properties } from '@/lib/properties'
 import { api } from '@/lib/api'
 import { endsAs, goesLive, siteTime, standing, whyNotLive } from '@/lib/publish'
-import { ASKED, DEFAULTS, leftOut, sentAs, STATUS, type SendState } from '@/lib/sending'
-import type { Asks, SendAnswers } from '@/lib/types'
+import { ASKED, DEFAULTS, leftOut, sentAs, seoNames, STATUS, type SendState } from '@/lib/sending'
+import type { Asks, SendAnswers, SeoField } from '@/lib/types'
 import { savedSlug, slugOf } from '@/lib/slug'
 
 /** The page as it is on the screen now. */
@@ -43,12 +43,14 @@ export function SendButton({ state, onOpen }: { state: SendState; onOpen: () => 
 }
 
 /** The SEO fields the site can't take, or did not keep, to paste in by hand. */
-function SeoByHand({ meta, fields }: { meta: PageMeta; fields: ('title' | 'description')[] }) {
-  const shown = fields.filter((f) => meta[f].trim())
+function SeoByHand({ page, fields }: { page: SendPage; fields: SeoField[] }) {
+  // An image can't be pasted: it is named in the text beside this.
+  const texts = { title: page.meta.title, description: page.meta.description, social_title: page.props.socialTitle, social_description: page.props.socialDescription, social_image: '' }
+  const shown = fields.filter((f) => texts[f].trim())
   if (!shown.length) return null
   return (
     <div className="flex flex-wrap gap-2">
-      {shown.map((f) => <CopyText key={f} text={meta[f].trim()} what={f === 'title' ? 'SEO title' : 'meta description'} />)}
+      {shown.map((f) => <CopyText key={f} text={texts[f].trim()} what={seoNames([f])} />)}
     </div>
   )
 }
@@ -129,13 +131,17 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const featured = featuredOf(page.props, page.doc, page.addresses)
   const outside = new Set(draftImages(page.doc).filter((i) => i.id === null).map((i) => i.src)).size
   const excerpt = page.props.excerpt.trim() || (to.description_as_excerpt ? page.meta.description.trim() : '')
-  const hasSeo = Boolean(page.meta.title.trim() || page.meta.description.trim())
+  const { socialTitle, socialDescription, socialImage } = page.props
+  const set: [SeoField, unknown][] = [['title', page.meta.title.trim()], ['description', page.meta.description.trim()], ['social_title', socialTitle.trim()], ['social_description', socialDescription.trim()], ['social_image', socialImage]]
+  const seo = set.flatMap(([field, value]) => (value ? [field] : []))
+  // Blank ones aren't sent, so they aren't listed.
+  const social = to.seo === 'no' ? [] : seo.filter((f) => f.startsWith('social_'))
   const warnings = [
     ...(own ? [] : [`There is no slug, so the keyword’s is used: ${slugOf(page.keyword) || 'WordPress will make one'}.`]),
     ...(featured ? [] : ['There is no featured image.']),
     ...(featured && !featured.own ? ['The featured image is on another website, so it won’t be set.'] : []),
     ...(outside ? [outside === 1 ? 'One image is from another website and will stay there.' : `${outside} images are from other websites and will stay there.`] : []),
-    ...(to.seo === 'unconfirmed' && hasSeo ? ['This site can’t confirm the SEO title and meta description, so check them after sending.'] : []),
+    ...(to.seo === 'unconfirmed' && seo.length ? [`This site can’t confirm the ${seoNames(seo)}, so check ${seo.length > 1 ? 'them' : 'it'} after sending.`] : []),
   ]
   const facts: [string, ReactNode][] = [
     ['Type', type?.name ?? filing.post_type],
@@ -145,6 +151,9 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
     ['Slug', <span className="break-all">{own || slugOf(page.keyword) || 'Made by WordPress'}</span>],
     ['Featured image', featured ? <img src={featured.shown} alt={featured.alt || 'Featured image'} className="h-14 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]" /> : 'None'],
     ['Excerpt', excerpt || 'None'],
+    ...(social.includes('social_title') ? [['Social title', socialTitle.trim()] as [string, ReactNode]] : []),
+    ...(social.includes('social_description') ? [['Social description', socialDescription.trim()] as [string, ReactNode]] : []),
+    ...(social.includes('social_image') ? [['Social image', <img src={socialImageOf(page.props, page.doc, page.addresses)!.shown} alt="Social image" className="h-14 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]" />] as [string, ReactNode]] : []),
   ]
   const barred = goesLive(ends) ? whyNotLive(to, filing.post_type) : ''
   // The date it already has there, when nobody has chosen another here.
@@ -175,7 +184,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
             <div className="grid gap-3" role="status">
               <p><span className="font-medium text-good">Sent</span>{sentAs(post, to.time_zone)}. <OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>
               {leftOut(row!.left_out).map((text) => <p key={text} className="text-muted-foreground">{text}</p>)}
-              <SeoByHand meta={page.meta} fields={row!.left_out.seo ?? []} />
+              <SeoByHand page={page} fields={row!.left_out.seo ?? []} />
               <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )
@@ -192,10 +201,10 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
                   {warnings.map((text) => <li key={text} className="flex gap-2"><TriangleAlert className="mt-0.5 size-3.5 flex-none text-warn" aria-hidden /><span className="min-w-0 break-words">{text}</span></li>)}
                 </ul>
               )}
-              {to.seo === 'no' && hasSeo && (
+              {to.seo === 'no' && seo.length > 0 && (
                 <div className="grid gap-2">
-                  <p className="text-[13px] text-muted-foreground">This site has no SEO plugin that takes the SEO title and meta description. Copy them across by hand.</p>
-                  <SeoByHand meta={page.meta} fields={['title', 'description']} />
+                  <p className="text-[13px] text-muted-foreground">This site has no SEO plugin that takes the {seoNames(seo)}. Add {seo.length > 1 ? 'them' : 'it'} by hand.</p>
+                  <SeoByHand page={page} fields={seo} />
                 </div>
               )}
               {busy && sent && <p role="status">{row?.progress || 'Saving the draft'}…</p>}
