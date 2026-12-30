@@ -24,6 +24,9 @@ const GENERIC = new Set(tokenize('best top cost price guide review tip'))
 /** The words of a name that say what the page is about: no function words, generic words or bare numbers. */
 export const mainWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t) && !GENERIC.has(t) && !/^\d+$/.test(t))
 
+/** Every word but function words, for a name with no main words: "price guide", or "2025". */
+export const contentWords = (tokens: string[]): string[] => tokens.filter((t) => t !== BREAK && !EDGE.has(t))
+
 /**
  * Whether words the matcher found are the phrase's own. It ignores capitals and plurals, so "IT
  * support" also finds "it supports", and "cleaning WA" finds "cleaning was". A word written in

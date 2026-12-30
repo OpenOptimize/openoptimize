@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { BRIEF_ID, VIEW_TOKEN, type MockApi } from './mock-api.ts'
 import { expect, expectControlsUnclipped, expectNoPageOverflow, test } from './fixtures.ts'
-import { draft, GUARDS, HOME, open, panel, row, set, spot } from './links-site.ts'
+import { draft, GUARDS, HOME, open, page_, panel, row, set, spot } from './links-site.ts'
 
 // Issue #73: linking words the writer picked to any page of the site.
 
@@ -89,6 +89,39 @@ test('words that touch a link take all of it, and Undo on a row never loses the 
   await expect(draft(page).locator(`a[href="${HOME}/ladders"]`)).toHaveCount(1)
 })
 
+test('a link of the writer’s own is not offered to Undo because one was put there before', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  const fit = async () => { await pick(page, 'They pay for themselves.', 'themselves'.length, 1); await expect(panel(page)).toContainText('Link “themselves” to') }
+  await fit()
+  await panel(page).getByRole('button', { name: 'Link to Roof ladder hire' }).click()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(draft(page).locator('a')).toHaveCount(0)
+  await fit()
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Page or address' }).fill('https://other.example.org/x')
+  await page.getByRole('button', { name: 'Add link', exact: true }).click()
+  await expect(draft(page).locator('a')).toHaveCount(1)
+  await fit()
+  await panel(page).getByRole('button', { name: 'Change the link to Roof ladder hire' }).click()
+  await expect(row(page, 'Roof ladder hire')).toContainText('Linked')
+  await expect(row(page, 'Roof ladder hire').getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
+})
+
+test('letting go of words goes back to where the lists were', async ({ page, api }) => {
+  set(api, Array.from({ length: 30 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
+  await open(page, 1440)
+  await panel(page).getByRole('button', { name: /^Show more/ }).click()
+  const last = panel(page).locator('[data-row]').last()
+  await last.scrollIntoViewIfNeeded()
+  const before = (await last.boundingBox())!.y
+  await pick(page, 'They pay for themselves.', 'themselves'.length, 1)
+  await expect(panel(page).getByText('Link “themselves” to')).toBeInViewport()
+  await page.keyboard.press('ArrowRight')
+  await expect(last).toBeInViewport()
+  expect(Math.abs((await last.boundingBox())!.y - before)).toBeLessThan(3)
+})
+
 test('pages are listed once they are all known, by any of the words in any form', async ({ page, api }) => {
   set(api)
   api.linkable = [{ address: `${HOME}/pay`, title: 'Themselves' }, { address: `${HOME}/ladders/`, title: 'Roof ladder hire' }]
@@ -98,7 +131,7 @@ test('pages are listed once they are all known, by any of the words in any form'
   await expect(panel(page)).toContainText('Looking for pages…')
   await expect(panel(page).getByRole('listitem')).toHaveCount(0)
   await expect(panel(page).getByRole('listitem').first()).toContainText('Themselves')
-  expect(api.pageSearches).toEqual(['themselve'])
+  expect(api.pageSearches).toEqual(['themselv'])
   await panel(page).getByRole('button', { name: 'Clear the selected words' }).press('Enter')
   await expect(panel(page).getByRole('button', { name: /^Suggested/ })).toBeFocused()
   await panel(page).getByRole('textbox', { name: 'Find a page' }).fill('roof')

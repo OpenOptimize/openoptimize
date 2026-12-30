@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
@@ -65,13 +66,17 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
     if site is None or not words:
         return [], False
     rows = _readable(brief.workspace, site)
-    named = [Q(title__icontains=word) | Q(h1__icontains=word) for word in words]
     if any_word:
-        having = [Case(When(q, then=1), default=0, output_field=IntegerField()) for q in named]
-        rows = rows.annotate(having=sum(having, Value(0))).filter(having__gt=0)
+        starts = [_starting(word) for word in words]
+        rows = rows.annotate(
+            # Whole words of the title first: "car" is also how "care" starts.
+            whole=_count(_named(start + r"(y|e?s|ies)?\M") for start in starts),
+            having=_count(Q(title__iregex=start) | Q(h1__iregex=start) for start in starts),
+        ).filter(having__gt=0)
     else:
-        for word, q in zip(words, named, strict=True):
-            rows = rows.filter(q | Q(address__icontains=word))
+        for word in words:
+            has = Q(title__icontains=word) | Q(h1__icontains=word) | Q(address__icontains=word)
+            rows = rows.filter(has)
     own = _own(brief)
     # Where a post went is a whole address, and the index holds keys.
     keys = {*own, *(_key(a) for a in own)} - {""}
@@ -84,7 +89,7 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
         default=2,
         output_field=IntegerField(),
     )
-    first = ["-having"] if any_word else [nearest]
+    first = ["-whole", "-having"] if any_word else [nearest]
     rows = rows.exclude(id__in=itself).order_by(*first, Length("title"), "address")
     rules = joining.rules_of(brief.workspace_id, site)
     limit = CLOSE if any_word else FOUND
@@ -102,6 +107,26 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
         others = set(_others([p["address"] for p in out], own))
         out = [p for p in out if p["address"] in others]
     return out, more
+
+
+# Letters a title may write with an accent where the words asked for have none.
+ACCENTS = {"a": "àáâãäå", "c": "ç", "e": "èéêë", "i": "ìíîï", "n": "ñ", "o": "òóôõöø", "u": "ùúûü"}
+
+
+def _starting(word: str) -> str:
+    """A pattern for a word that starts like this."""
+    letters = (f"[{c}{ACCENTS[c]}]" if c in ACCENTS else re.escape(c) for c in word)
+    return ("" if not word[0].isalnum() else r"\m") + "".join(letters)
+
+
+def _named(pattern: str) -> Q:
+    """The page's name has it. A page with no title goes by its main heading."""
+    return Q(title__iregex=pattern) | Q(title="", h1__iregex=pattern)
+
+
+def _count(having: Iterable[Q]) -> Any:
+    cases = (Case(When(q, then=1), default=0, output_field=IntegerField()) for q in having)
+    return sum(cases, Value(0))
 
 
 def _titled(site: Site, title: str, h1: str) -> str:

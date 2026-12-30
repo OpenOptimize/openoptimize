@@ -343,8 +343,8 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     look()
   }, [editor, now, look])
 
-  /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. */
-  const change = useCallback((range: Range | Range[] | null | undefined, href: string | null, page?: string) => {
+  /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. `not` is one a link is put in for that was not from here. */
+  const change = useCallback((range: Range | Range[] | null | undefined, href: string | null, page?: string, not?: string) => {
     const ranges = Array.isArray(range) ? range : range ? [range] : []
     if (!editor || editor.isDestroyed || !editor.isEditable || !ranges.length) return false
     const link = editor.schema.marks.link!
@@ -354,7 +354,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
       if (href === null) tr.removeMark(from, to, link)
       else tr.addMark(from, to, link.create({ href }))
     }
-    editor.view.dispatch(tr.setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...ranges[0]!, address: page } }) : {}) } satisfies Told))
+    editor.view.dispatch(tr.setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...ranges[0]!, address: page } }) : { undone: not }) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -402,7 +402,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const listed = row?.state === 'open'
     // Undo on its row takes a link out. It can't put back one that was there before, so it is not offered for these.
     const fresh = listed && !chosen?.replaces.length
-    if (!chosen || !change(chosen, address, fresh ? address : undefined)) return false
+    if (!chosen || !change(chosen, address, fresh ? address : undefined, address)) return false
     if (listed) setAdded((was) => ({ ...was, [address]: row.kind }))
     clearSelection(chosen.to)
     return true

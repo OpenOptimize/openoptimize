@@ -16,7 +16,16 @@ describe('pages for words a writer selected', () => {
     expect(wordsToFind('Batteries and more batteries')).toEqual(['batter', 'more'])
     expect(wordsToFind('café')).toEqual(['cafe', 'café'])
     expect(wordsToFind('Straße')).toEqual(['straße'])
+    expect(wordsToFind('boxes')).toEqual(['box'])
     expect(wordsToFind('of the')).toEqual([])
+  })
+
+  it('uses general words and years when there are no others', () => {
+    expect(wordsToFind('the price guide')).toEqual(['price', 'guide'])
+    expect(wordsToFind('gutter price guide')).toEqual(['gutter'])
+    expect(wordsToFind('2025')).toEqual(['2025'])
+    expect(sharesWords('2025', 'Rebates 2025')).toBe(true)
+    expect(of('price guide', 'Gutter guards', 'Gutter price guide', 'Price guide')).toEqual(['Price guide', 'Gutter price guide', 'Gutter guards'])
   })
 
   it('says whether a title has any of the words', () => {

@@ -89,6 +89,12 @@ const short = (words: string) => (words.length > 80 ? `${words.slice(0, 80).trim
 /** One spelling of an address, so the same page is known however a link to it was written. */
 const keyOf = (address: string, home: string) => addressKey(address.startsWith('/') && !address.startsWith('//') && URL.canParse(address, home) ? new URL(address, home).href : address)
 
+/** What scrolls the panel's lists. */
+function scrollerOf(at: Element): Element | null {
+  for (let el = at.parentElement; el; el = el.parentElement) if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el
+  return null
+}
+
 /** Pages to choose from: for the words selected, the closest first, or those that have what was typed. */
 function Finder({ l, home, typed, setTyped, onLink, onClear }: { l: LinksControl; home: string; typed: string; setTyped: (typed: string) => void; onLink: (page: FoundPage) => void; onClear: () => void }) {
   const heading = useId()
@@ -109,8 +115,18 @@ function Finder({ l, home, typed, setTyped, onLink, onClear }: { l: LinksControl
     return closestPages(text, [...l.rows.map(({ address, title }) => ({ address, title })), ...(found?.pages ?? []).filter((p) => !have.has(p.address))]).slice(0, STEP)
   }, [searching, waiting, text, found, l.rows])
   const picking = picked !== null
-  // Further down the lists, what took their place would be out of sight.
-  useEffect(() => { if (picking) top.current?.scrollIntoView({ block: 'nearest' }) }, [picking])
+  // Further down the lists, what took their place would be out of sight. How far down is read before they go, and gone back to after.
+  const left = useRef<number | null>(null)
+  if (picking && left.current === null && top.current) left.current = scrollerOf(top.current)?.scrollTop ?? null
+  useLayoutEffect(() => {
+    if (picking) {
+      top.current?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    const scroller = top.current && scrollerOf(top.current)
+    if (scroller && left.current !== null) scroller.scrollTop = left.current
+    left.current = null
+  }, [picking])
   const now = picked && picked.href !== null ? keyOf(picked.href, home) : null
   const replaces = picked?.replaces ?? []
   const pages = `${count(near.length)} ${near.length === 1 ? 'page' : 'pages'}`
