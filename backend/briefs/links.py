@@ -17,8 +17,21 @@ from functools import cache
 from typing import Any
 from uuid import UUID
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import connection, transaction
-from django.db.models import Case, IntegerField, Max, Q, QuerySet, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    F,
+    Func,
+    IntegerField,
+    Max,
+    Q,
+    QuerySet,
+    UUIDField,
+    Value,
+    When,
+)
 from django.db.models.functions import Length
 
 from accounts.models import Workspace, hold_workspace
@@ -66,7 +79,7 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
     site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
     if site is None or not words:
         return [], False
-    rows = _readable(brief.workspace, site)
+    rows = _readable(brief.workspace, _listed(brief.workspace, site))
     if any_word:
         patterns = [_patterns(word) for word in words]
         rows = rows.annotate(
@@ -223,7 +236,8 @@ def skipping(brief: Brief, held: list[str], address: str, skipped: bool) -> list
     site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
     if site is None or not _kept_by(joining.rules_of(brief.workspace_id, site), address):
         return None
-    return [*kept, address] if _readable(brief.workspace, site).filter(address=address).exists() else None
+    listed = _listed(brief.workspace, site, page__address=address)
+    return [*kept, address] if _readable(brief.workspace, listed).exists() else None
 
 
 def page_at(workspace: Workspace, address: str) -> UUID | None:
@@ -256,11 +270,27 @@ def _kept_by(rules: joining.Rules, address: str) -> bool:
     return rules.keeps(address, key[1], key[2])
 
 
-def _readable(workspace: Workspace, site: Site) -> QuerySet[Page]:
-    """The site's pages that were read and have what the scorer needs."""
-    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id).values("page_id")
+def _listed(workspace: Workspace, site: Site, **only: str) -> list[UUID]:
+    """The pages the site lists. Fetched, so that no query has to join them to the pages: until Postgres
+    has measured the tables again after a site is read, it can take both for tiny and compare every page
+    with every listing, which took 23 seconds for 10,000 pages."""
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, **only)
+    return list(listed.values_list("page_id", flat=True))
+
+
+def _readable(workspace: Workspace, listed: list[UUID]) -> QuerySet[Page]:
+    """Those of the listed pages that were read and have what the scorer needs."""
     pages = Page.objects.in_workspace(workspace)
-    return pages.filter(indexing.ELIGIBLE, id__in=listed, profile_version__isnull=False)
+    return pages.filter(_among("id", listed), indexing.ELIGIBLE, profile_version__isnull=False)
+
+
+def _among(column: str, ids: list[UUID]) -> Func:
+    """Whether the column is one of the ids. They go as one array, as `__in` sends each by itself, which
+    took seconds for 100,000."""
+    held = Value(ids, output_field=ArrayField(UUIDField()))
+    return Func(
+        F(column), held, template="%(expressions)s)", arg_joiner=" = ANY(", output_field=BooleanField()
+    )
 
 
 @cache
@@ -294,9 +324,8 @@ class _Pages:
     def __init__(self, workspace: Workspace, site: Site) -> None:
         self.workspace, self.site = workspace, site
         self.rules = joining.rules_of(workspace.id, site)
-        listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id).values("page_id")
-        self.listed = listed
-        self.rows = _readable(workspace, site).order_by("id")
+        self.listed = _listed(workspace, site)
+        self.rows = _readable(workspace, self.listed).order_by("id")
         found = self.rows.values_list("id", "address")
         self.ids: set[UUID] = {id_ for id_, address in found if _kept_by(self.rules, address)}
         self.count = len(self.ids)
@@ -313,7 +342,8 @@ class _Pages:
         return last, [sorted(str(p.id) for p in used), len(days), last, newest]
 
     def _keywords(self) -> tuple[dict[UUID, str], dict[UUID, str]]:
-        of_briefs = keywords.of_briefs(self.workspace, self.listed)
+        written = Brief.objects.in_workspace(self.workspace).filter(_among("page_id", self.listed))
+        of_briefs = keywords.of_briefs(self.workspace, set(written.values_list("page_id", flat=True)))
         chosen = keywords.chosen(self.workspace, self.site.id)
         return chosen, {page: keyword for page, (_, keyword) in of_briefs.items()}
 
@@ -351,7 +381,7 @@ class _Pages:
             if row[0] in self.ids
         ]
         aliases: dict[UUID, list[str]] = defaultdict(list)
-        known = PageUrl.objects.in_workspace(self.workspace).filter(page__in=self.listed)
+        known = PageUrl.objects.in_workspace(self.workspace).filter(_among("page_id", self.listed))
         for page_id, key in known.order_by("key").values_list("page_id", "key"):
             aliases[page_id].append(key)
         _, briefs = self._keywords()

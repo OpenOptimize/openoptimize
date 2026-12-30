@@ -5,8 +5,9 @@ import json
 from datetime import timedelta
 
 import pytest
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.models import Workspace, hold_workspace
@@ -494,7 +495,18 @@ def test_a_copy_and_an_export_carry_what_was_skipped(ready):
     }
 
 
-def test_ten_thousand_pages_are_ranked_in_good_time(ready):
+def rows_read() -> int:
+    """How many rows Postgres has read from every table so far."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_stat_force_next_flush()")
+        cursor.execute("SELECT SUM(seq_tup_read + COALESCE(idx_tup_fetch, 0)) FROM pg_stat_user_tables")
+        return int(cursor.fetchone()[0])
+
+
+def test_the_work_grows_in_line_with_the_pages(ready, made):
+    """Counted, not timed, as a busy machine can take many times longer. The suite's own time limit
+    stops a run that hangs. A join of the pages to the site's list is looked for by name: Postgres
+    may do it quickly or compare every page with every listing, by what it last knew of their sizes."""
     client, site, brief = ready
     own = {"workspace_id": brief.workspace_id}
     now = timezone.now()
@@ -508,35 +520,60 @@ def test_ten_thousand_pages_are_ranked_in_good_time(ready):
             "candidates": [{"text": w, "uses": 3} for w in words * 3],
         }
 
-    many = [
-        Page(
-            **own,
-            address=f"https://example.com/au/p{n}",
-            title=f"Guide {n} to Bali",
-            first_seen=now,
-            last_seen=now,
-            read_at=now,
-            text_hash="x",
-            profile_version=2,
-            profile=profile(n),
-        )
-        for n in range(10_000)
-    ]
-    with transaction.atomic():
-        hold_workspace(brief.workspace_id)
-        Page.objects.bulk_create(many, batch_size=1000)
-        SitePage.objects.bulk_create(
-            [SitePage(**own, site_id=site["id"], page=p) for p in many], batch_size=1000
-        )
-    start = timezone.now()
-    said = got(client, brief)
-    first = timezone.now() - start
-    start = timezone.now()
-    assert got(client, brief) == said
-    later = timezone.now() - start
-    assert (said["read"], said["related"], len(said["targets"])) == (10_003, 10_003, 500)
-    print(f"first {first.total_seconds():.2f}s later {later.total_seconds():.2f}s")
-    assert first < timedelta(seconds=30) and later < timedelta(seconds=10)
+    def add(numbers: range) -> None:
+        many = [
+            Page(
+                **own,
+                address=f"https://example.com/au/p{n}",
+                title=f"Guide {n} to Bali",
+                first_seen=now,
+                last_seen=now,
+                read_at=now,
+                text_hash="x",
+                profile_version=2,
+                profile=profile(n),
+            )
+            for n in numbers
+        ]
+        with transaction.atomic():
+            hold_workspace(brief.workspace_id)
+            Page.objects.bulk_create(many, batch_size=1000)
+            SitePage.objects.bulk_create(
+                [SitePage(**own, site_id=site["id"], page=p) for p in many], batch_size=1000
+            )
+
+    def work(ask) -> tuple[int, int]:
+        """The queries it takes, and the rows they read."""
+        before = rows_read()
+        with CaptureQueriesContext(connection) as queries:
+            ask()
+        both = [q["sql"] for q in queries if '"sites_page"' in q["sql"] and '"sites_sitepage"' in q["sql"]]
+        assert not both, both[0][:500]
+        return len(queries), rows_read() - before
+
+    def opened(pages: int) -> list[tuple[int, int]]:
+        said: list[dict] = []
+        calls = len(made)
+        first = work(lambda: said.append(got(client, brief)))
+        assert len(made) == calls + 1
+        later = work(lambda: said.append(got(client, brief)))
+        # Nothing has changed, so nothing is ranked again.
+        assert said[0] == said[1] and len(made) == calls + 1
+        assert (said[0]["read"], said[0]["related"], len(said[0]["targets"])) == (pages, pages, 500)
+        found = work(lambda: links.find(brief, "guide bali"))
+        return [first, later, found]
+
+    # What is only looked up once is out of the way first.
+    got(client, brief)
+    links.find(brief, "guide bali")
+    add(range(1_000))
+    small = opened(1_003)
+    add(range(1_000, 10_000))
+    large = opened(10_003)
+    for (few, read_few), (many, read_many) in zip(small, large, strict=True):
+        # Ten times the pages: a few more rows are fine, a hundred times as many are not.
+        assert many == few and read_many < 15 * read_few, (small, large)
+        assert read_many < 20 * 10_003, (small, large)
 
 
 # --- what the brief is for ----------------------------------------------------------------
