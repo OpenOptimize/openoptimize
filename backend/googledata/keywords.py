@@ -18,6 +18,7 @@ from uuid import UUID
 from django.db import connection
 from django.db.models import QuerySet
 
+from briefs.models import Brief
 from sites.models import PageKeyword, PageUrl, Site
 
 from . import figures
@@ -80,6 +81,12 @@ def spelled(keyword: str) -> str:
 def chosen(workspace, site_id) -> dict[UUID, str]:
     rows = PageKeyword.objects.in_workspace(workspace).filter(site_id=site_id)
     return dict(rows.values_list("page_id", "keyword"))
+
+
+def of_briefs(workspace, page_ids) -> dict[UUID, tuple[UUID, str]]:
+    """The brief of each page, and its keyword. The one worked on last, when a page has several."""
+    briefs = Brief.objects.in_workspace(workspace).filter(page_id__in=page_ids).order_by("updated", "id")
+    return {page: (id_, keyword) for page, id_, keyword in briefs.values_list("page_id", "id", "keyword")}
 
 
 def recent(last: date) -> Period:

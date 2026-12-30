@@ -19,7 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, LinkTargets, Schedule, ShareLink, Tag, Upload
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -87,6 +87,7 @@ LOCK_ORDER = (
     ShareLink,
     BriefTag,
     Draft,
+    LinkTargets,
     Upload,
     Publication,
     PublishAttempt,
@@ -111,6 +112,7 @@ ORDER = (
     PublishedMedia,
     Publication,
     PublishConnection,
+    LinkTargets,
     # A draft's featured image points at an upload, so the draft goes first.
     Draft,
     Upload,

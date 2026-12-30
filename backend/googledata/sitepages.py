@@ -17,7 +17,6 @@ from uuid import UUID
 from django.db import connection
 from django.db.models import QuerySet
 
-from briefs.models import Brief
 from sites.models import Page, PageScore, PageUrl, Site, SitePage
 
 from . import figures, keywords, query, upkeep
@@ -273,10 +272,8 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
         id_: Row(id_, address, " ".join((title or h1).split()))
         for id_, address, title, h1 in pages.values_list("id", "address", "title", "h1")
     }
-    # The one worked on last, when a page has several.
-    briefs = Brief.objects.in_workspace(workspace).filter(page_id__in=listed).order_by("updated", "id")
     of_brief: dict[UUID, str] = {}
-    for page_id, brief_id, keyword in briefs.values_list("page_id", "id", "keyword"):
+    for page_id, (brief_id, keyword) in keywords.of_briefs(workspace, listed).items():
         if page_id in rows:
             rows[page_id].brief, of_brief[page_id] = brief_id, keyword
     site = Site.objects.in_workspace(workspace).get(id=site_id)

@@ -135,3 +135,8 @@ def ai_score(ai: dict, text: dict) -> dict:
 def ai_average(pages: list[dict], weights: dict | None = None) -> dict | None:
     """The ranking pages' average AI search score, or None with too few pages to say."""
     return call({"op": "ai_average", "pages": pages, "weights": weights})
+
+
+def link_targets(brief: dict, pages: list[dict], own: list[str]) -> list[dict]:
+    """The site's pages a draft from this brief could link to, the most relevant first."""
+    return call({"op": "link_targets", "brief": _for_scoring(brief), "pages": pages, "own": own})["targets"]
