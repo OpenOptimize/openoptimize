@@ -482,6 +482,8 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   const linking = useLinks(editor, linkPages, doc, canEdit && !conflict && !importSaving, brief, host)
   // A phone's panel went away to show some words in the draft: it comes back to the row they were in.
   const [backToLinks, setBackToLinks] = useState(false)
+  // Once only: after that the panel opens where it always does.
+  useEffect(() => { if (shown) setBackToLinks(false) }, [shown])
   const showLink = () => { setBackToLinks(true); closeDrawer() }
   const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved', autosave.reason)
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.

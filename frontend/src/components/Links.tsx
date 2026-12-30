@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { LinkPlace, LinkSource } from '@openoptimize/scorer'
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
-import type { LinkKind, LinkRow, LinksControl, LinkSpot, LinksTab } from '@/lib/links'
+import { again, type LinkKind, type LinkRow, type LinksControl, type LinkSpot, type LinksTab } from '@/lib/links'
 import { shortAddress } from '@/lib/sites'
 import { Explained } from './Evidence'
 import { SiteMark } from './SiteIcon'
@@ -16,7 +16,7 @@ const STEPPER = 'tool size-7! pointer-coarse:size-9!'
 const GROUPS: { kind: LinkKind; name: string; about: string }[] = [
   { kind: 'good', name: 'Good matches', about: 'Your draft already uses the page’s own words.' },
   { kind: 'check', name: 'Check the fit', about: 'Your draft uses a term that is also in the page’s title, main heading or target keyword. It may mean something wider than the page, so read the sentence first.' },
-  { kind: 'none', name: 'No words yet', about: 'The page is related, but nothing in your draft names it. Write a line about it to link it.' },
+  { kind: 'none', name: 'No words yet', about: 'The page is related, but your paragraphs have no words for it yet. Write a line about it to link it.' },
 ]
 const SOURCES: Record<LinkSource, string> = {
   keyword: 'The page’s target keyword', title: 'The page’s title', h1: 'The page’s main heading', h2: 'A subheading on the page', slug: 'The page’s address',
@@ -35,25 +35,27 @@ function Sentence({ spot, onShow }: { spot: LinkSpot | null; onShow: () => void 
   )
 }
 
-type ItemProps = { row: LinkRow; l: LinksControl; home: string; show: (address: string, place: LinkPlace) => void; onAdd: (row: LinkRow, place: LinkPlace) => void; onUndo: (row: LinkRow) => void; onSkip: (row: LinkRow) => void }
+type ItemProps = { row: LinkRow; l: LinksControl; home: string; show: (address: string, place: LinkPlace) => void; look: (place: LinkPlace | null) => void; onAdd: (row: LinkRow, place: LinkPlace) => void; onUndo: (row: LinkRow) => void; onSkip: (row: LinkRow) => void }
 
-function Item({ row, l, home, show, onAdd, onUndo, onSkip }: ItemProps) {
+function Item({ row, l, home, show, look, onAdd, onUndo, onSkip }: ItemProps) {
   // Which place, once the person has stepped to one. Until then it is the best, even as that moves.
-  const [stepped, setStepped] = useState<number | null>(null)
+  const [stepped, setStepped] = useState<LinkPlace | null>(null)
   const [why, setWhy] = useState(false)
   const linked = row.state === 'linked'
-  const at = linked ? 0 : Math.min(stepped ?? row.best, Math.max(row.places.length - 1, 0))
+  const name = row.title || shortAddress(row.address, home)
+  const still = stepped && again(row.places, stepped)
+  const at = linked ? 0 : still ? row.places.indexOf(still) : row.best
   const place = row.places[at]
   const step = (by: number) => {
     const next = (at + by + row.places.length) % row.places.length
-    setStepped(next)
-    l.show(row.places[next]!)
+    setStepped(row.places[next]!)
+    look(row.places[next]!)
   }
   const words = row.source ? SOURCES[row.source] : `The term “${row.phrase}”`
   return (
-    <li data-row={row.address} className="px-3 py-2.5" onMouseEnter={() => place && !linked && l.show(place)} onMouseLeave={() => l.show(null)}>
+    <li data-row={row.address} className="px-3 py-2.5" onMouseEnter={() => place && !linked && look(place)} onMouseLeave={() => look(null)}>
       <button type="button" data-do="title" aria-expanded={why} onClick={() => setWhy(!why)} className="flex w-full items-start gap-2 text-left font-medium hover:underline">
-        <span className="min-w-0 flex-1 break-words">{row.title || shortAddress(row.address, home)}</span>
+        <span className="min-w-0 flex-1 break-words">{name}</span>
         <ChevronDown className={`mt-0.5 size-4 flex-none text-muted-foreground transition-transform ${why ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {row.competes && <p className="mt-0.5 text-[12.5px] text-over">Has the same target keyword as this draft, so the two may compete.</p>}
@@ -70,17 +72,17 @@ function Item({ row, l, home, show, onAdd, onUndo, onSkip }: ItemProps) {
           {linked ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-good"><Check className="size-4" aria-hidden />Linked</span>
-              <button key="undo" type="button" data-do="undo" className={`${SMALL} ml-auto`} aria-label={`Undo link: ${row.title}`} onClick={() => onUndo(row)}>Undo</button>
+              {row.mine && <button key="undo" type="button" data-do="undo" className={`${SMALL} ml-auto`} aria-label={`Undo link: ${name}`} onClick={() => onUndo(row)}>Undo</button>}
             </>
           ) : (
             <>
-              {l.canEdit && place && <button key="add" type="button" data-do="add" className={SMALL} aria-label={`Add link: ${row.title}`} onClick={() => onAdd(row, place)}>Add link</button>}
-              {l.canEdit && <button key="skip" type="button" data-do="skip" className={PLAIN} aria-label={`Skip: ${row.title}`} onClick={() => onSkip(row)}>Skip</button>}
+              {l.canEdit && place && <button key="add" type="button" data-do="add" className={SMALL} aria-label={`Add link: ${name}`} onClick={() => onAdd(row, place)}>Add link</button>}
+              {l.canEdit && <button key="skip" type="button" data-do="skip" className={PLAIN} aria-label={`Skip: ${name}`} onClick={() => onSkip(row)}>Skip</button>}
               {row.places.length > 1 && (
                 <span className="ml-auto flex items-center text-[12.5px] tabular-nums text-muted-foreground">
-                  <button type="button" className={STEPPER} aria-label={`Previous place: ${row.title}`} title="Previous place" onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
+                  <button type="button" className={STEPPER} aria-label={`Previous place: ${name}`} title="Previous place" onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
                   <span role="status">{at + 1} of {row.places.length}</span>
-                  <button type="button" className={STEPPER} aria-label={`Next place: ${row.title}`} title="Next place" onClick={() => step(1)}><ChevronRight className="size-4" /></button>
+                  <button type="button" className={STEPPER} aria-label={`Next place: ${name}`} title="Next place" onClick={() => step(1)}><ChevronRight className="size-4" /></button>
                 </span>
               )}
             </>
@@ -115,7 +117,8 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     if (from) {
       const row = list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"]`)
       row?.scrollIntoView({ block: 'center' })
-      row?.querySelector<HTMLElement>('[data-do="sentence"]')?.focus({ preventScroll: true })
+      // Once the panel has put the focus where it does on opening.
+      requestAnimationFrame(() => row?.querySelector<HTMLElement>('[data-do="sentence"]')?.focus({ preventScroll: true }))
     }
     return () => { if (!covers.current) latest.current.show(null) }
   }, [view])
@@ -138,7 +141,15 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     return rows[at + 1] ?? rows[at - 1] ?? null
   }
 
+  // Words chosen stay marked when the pointer leaves their row, until another row is looked at.
+  const chosen = useRef(false)
+  const look = (place: LinkPlace | null) => {
+    if (!place && chosen.current) return
+    chosen.current = false
+    l.show(place)
+  }
   const show = (address: string, place: LinkPlace) => {
+    chosen.current = true
     if (!onShow) return l.show(place, true)
     view.current.from = address
     onShow()
@@ -147,21 +158,22 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   }
   const onAdd = (row: LinkRow, place: LinkPlace) => {
     next.current = { address: row.address, does: 'undo' }
-    setSaid(l.add(row, place) ? `Linked “${place.text}” to ${row.title}.` : 'Those words have changed, so nothing was linked.')
+    setSaid(l.add(row, place) ? `Linked “${place.text}” to ${row.title || row.address}.` : 'Those words have changed, so nothing was linked.')
   }
   const onUndo = (row: LinkRow) => {
     next.current = { address: row.address, does: 'add' }
-    l.undo(row)
-    setSaid(`Link to ${row.title} taken out.`)
+    setSaid(l.undo(row) ? `Link to ${row.title || row.address} taken out.` : 'That link has changed, so nothing was taken out.')
   }
   const onSkip = (row: LinkRow) => {
     next.current = { address: neighbour(row.address), does: 'title' }
     l.show(null)
     l.skip(row.address, true)
-    setSaid(`Skipped ${row.title}.`)
+    setSaid(`Skipped ${row.title || row.address}.`)
   }
   // Undo works from here too: after a press, the draft does not have the focus.
   const onKeyDown = (e: KeyboardEvent) => {
+    // Focus moves from Add link to Undo and back, so a key held down would do both over and over.
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) return e.preventDefault()
     const key = e.key.toLowerCase()
     if (!(e.metaKey || e.ctrlKey) || e.altKey || (key !== 'z' && key !== 'y') || (key === 'y' && e.metaKey) || !l.canEdit) return
     e.preventDefault()
@@ -169,14 +181,16 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     const active = document.activeElement
     const address = active?.closest<HTMLElement>('[data-row]')?.dataset.row
     if (address) next.current = { address, does: back ? 'add' : 'undo' }
-    l.history(back)
-    setSaid(back ? 'Undone.' : 'Redone.')
+    const done = l.history(back)
+    setSaid(done ? (back ? 'Undone.' : 'Redone.') : back ? 'Nothing to undo.' : 'Nothing to redo.')
   }
 
   if (!data) {
     return <><p className="text-over" role="alert">{l.failed}</p><button type="button" className="btn mt-3" onClick={l.reload}>Try again</button></>
   }
-  const home = data.targets[0]?.address ?? data.own[0] ?? ''
+  const home = data.site?.home ?? ''
+  // The server knows it by other spellings too, some with no "https://".
+  const own = data.own.find((a) => /^https?:/i.test(a))
   const site = data.site && (
     <div className="flex items-center gap-2.5">
       <SiteMark site={{ name: data.site.name, home }} />
@@ -204,11 +218,11 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     <div ref={list} onKeyDown={onKeyDown}>
       <span className="sr-only" role="status">{said}</span>
       {site}
-      {data.own[0] && <p className="mt-3 break-words text-[12.5px] text-muted-foreground">This draft is for <a className="text-foreground underline underline-offset-2" href={data.own[0]} target="_blank" rel="noreferrer noopener">{shortAddress(data.own[0], home)}</a></p>}
+      {own && <p className="mt-3 break-words text-[12.5px] text-muted-foreground">This draft is for <a className="text-foreground underline underline-offset-2" href={own} target="_blank" rel="noreferrer noopener">{shortAddress(own, home)}</a></p>}
       {l.error && <p className="mt-3 text-[12.5px] text-over" role="alert">{l.error}</p>}
       <div className="seg mt-4" role="group" aria-label="Which links">
         {([['suggested', 'Suggested', open.length], ['draft', 'In draft', l.inDraft.length], ['skipped', 'Skipped', skipped.length]] as const).map(([key, name, n]) => (
-          <button key={key} type="button" aria-pressed={tab === key} className="pointer-coarse:h-9!" onClick={() => setTab(key)}>{name} <span className="font-normal tabular-nums opacity-70">{count(n)}</span></button>
+          <button key={key} type="button" aria-pressed={tab === key} className="pointer-coarse:h-9!" onClick={() => { chosen.current = false; l.show(null); setTab(key) }}>{name} <span className="font-normal tabular-nums opacity-70">{count(n)}</span></button>
         ))}
       </div>
 
@@ -218,7 +232,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
             <section key={kind} className="mt-4" aria-label={name}>
               <h3 className="flex items-center justify-between text-[12.5px] font-medium"><Explained label={name}>{about}</Explained><span className="font-normal tabular-nums text-muted-foreground">{count(rows.length)}</span></h3>
               <ul className="box mt-1.5 divide-y">
-                {rows.slice(0, shown[kind]).map((r) => <Item key={r.address} row={r} l={l} home={home} show={show} onAdd={onAdd} onUndo={onUndo} onSkip={onSkip} />)}
+                {rows.slice(0, shown[kind]).map((r) => <Item key={r.address} row={r} l={l} home={home} show={show} look={look} onAdd={onAdd} onUndo={onUndo} onSkip={onSkip} />)}
               </ul>
               {rows.length > shown[kind] && <button type="button" className="btn mt-2 w-full justify-center" aria-label={`Show more: ${name}`} onClick={() => setShown({ ...shown, [kind]: shown[kind] + STEP })}>Show {Math.min(STEP, rows.length - shown[kind])} more</button>}
             </section>
@@ -250,7 +264,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
           {skipped.map((r) => (
             <li key={r.address} data-row={r.address} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1 break-words font-medium">{r.title || shortAddress(r.address, home)}</span>
-              {l.canEdit && <button type="button" className={`${SMALL} flex-none`} aria-label={`Bring back: ${r.title}`} onClick={() => { next.current = { address: neighbour(r.address), does: '' }; l.skip(r.address, false); setSaid(`Brought back ${r.title}.`) }}>Bring back</button>}
+              {l.canEdit && <button type="button" className={`${SMALL} flex-none`} aria-label={`Bring back: ${r.title || shortAddress(r.address, home)}`} onClick={() => { next.current = { address: neighbour(r.address), does: '' }; l.skip(r.address, false); setSaid(`Brought back ${r.title || r.address}.`) }}>Bring back</button>}
             </li>
           ))}
         </ul>

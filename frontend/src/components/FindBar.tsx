@@ -23,7 +23,7 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
     }
   }, [editor])
 
-  const show = () => requestAnimationFrame(() => editor.view.dom.querySelector('.found-current')?.scrollIntoView({ block: 'center' }))
+  const show = () => requestAnimationFrame(() => editor.view.dom.querySelector('.found-current:not(.link-spot)')?.scrollIntoView({ block: 'center' }))
   const step = (by: number) => {
     editor.view.dispatch(setFind(editor.state.tr, { index: find.index + by }))
     show()
