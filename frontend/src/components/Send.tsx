@@ -153,7 +153,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const doing = ends === 'publish' ? 'Publish now' : ends === 'private' ? 'Publish privately' : 'Schedule'
   const where = address === null ? 'an address that is being looked up' : address ? <span className="font-medium break-words [overflow-wrap:anywhere]">{without(address)}</span> : 'an address WordPress will choose'
   // Said before anything goes live, whichever button does it.
-  const goingLive = !going || barred ? null : undated ? <p>Choose when it goes live in Properties first.</p> : (
+  const goingLive = !going || barred ? null : undated ? <p>Choose when it goes live in Publishing first.</p> : (
     <p data-testid="going-live">
       {ends === 'publish' && <>This publishes it on <span className="font-medium">{to.name}</span> at once, for anyone to see, at {where}.</>}
       {ends === 'private' && <>This publishes it on <span className="font-medium">{to.name}</span> at {where}. Only people who log in to WordPress and may see private posts will see it.</>}
@@ -201,7 +201,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               {busy && sent && <p role="status">{row?.progress || 'Saving the draft'}…</p>}
               {failed && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{failed}</p>}
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); setAnswers({}); onChange() }}>Change in Properties</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); setAnswers({}); onChange() }}>Change in Publishing</button>
                 <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>
               </div>
             </>

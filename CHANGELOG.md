@@ -18,13 +18,15 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 **Before you upgrade:** take a database backup, as always. If you have imported Search Console, the first
 run after upgrading fills in the new splits in the background. That can take many hours, and a busy site
-needs nearly twice the room. Icons for the websites a brief lists now come from Google, fetched by your
-server; set `OPENOPTIMIZE_SITE_ICONS=0` to turn that off.
+needs nearly twice the room. Icons for your sites and the websites a brief lists now come from Google, fetched
+by your server; set `OPENOPTIMIZE_SITE_ICONS=0` to turn that off.
 
 **Terms and content scores do not change.** Builder 0.21.0, scorer 0.10.0. Choose **Rebuild brief** in an
 older brief's **More** menu to see the words it left out and the exact AI answers behind its facts.
 
 ### Sites
+
+**Opportunities**, **Search Console** and the figures on **Overview** and **Pages** are for owners and admins.
 
 - **See how a site is doing at a glance.** A site opens on **Overview**: clicks, impressions, CTR and position, each with its own
   chart beside the dates before, then the pages to work on, top queries, and pages gaining and losing clicks. Every
@@ -49,9 +51,10 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
   sites are scored at once. See decision 0112.
 - **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
-  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video and news search and for
-  generative AI. Compare dates as far back as you've imported, filter by country and device, see what is growing or declining,
-  and start on a page from any row. Pages can now show 16 months too, or no comparison. See decision 0113.
+  Google's: one chart over queries, pages, countries, devices or dates, for web, image, video, news, Discover and
+  Google News, with multimodal and generative AI where Google has them. Compare dates as far back as you've imported,
+  filter by country and device, see what is growing or declining, and start on a page from its query or page
+  row. Pages can now show 16 months too, or no comparison. See decision 0113.
 - **Choose any dates.** The dates on **Overview**, **Pages** and **Search Console** open a calendar that shows which days
   have figures. Pick from ten ranges or any two days, and compare with the period before, last year or
   dates of your own. See decision 0118.
@@ -59,12 +62,12 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   **Opportunities** offer to read them there, so their titles show. **Titles** switches between titles and addresses. A dial in
   the **Content score** column scores that page alone, with the cost shown first. Your own sites have their icons in the menu
   and **All sites**.
-- **Know when your site turns OpenOptimize away.** **Pages**, **Opportunities** and a page that couldn't be scored say so,
-  with a link to how to let it in. Owners and admins see the count. Before, only the list of sites in **Settings** did.
+- **Know when your site turns OpenOptimize away.** A page that couldn't be scored says so, with a link to how to let it in.
+  Owners and admins also see it on **Pages** and **Opportunities**, with the count.
 - **Adding a site takes a minute.** Choose a Search Console property and the name, address and main country
-  are filled in, with a site for each country folder if it has them. Or type any address, even one you
-  have no Google access to. Its pages and the past 16 months of figures come in by themselves, at no
-  cost. Sitemaps, reading speed and the rest are under **Edit**. See decision 0096.
+  are filled in, with a site for each country folder if it has them. The past 16 months of figures come in by
+  themselves. Or type any address, even one you have no Google access to, and its pages come in without
+  figures. Neither costs anything. Sitemaps, reading speed and the rest are under **Edit**. See decision 0096.
 - **Settings has an Integrations section.** Google Search Console and WordPress are signed in to in one
   place, in place of Publishing. It lists every Search Console property your account can read and the
   sites that use each one, with **Create site** beside the rest. Old links still work. See decision 0095.
@@ -76,7 +79,10 @@ older brief's **More** menu to see the words it left out and the exact AI answer
 - **Search for related keywords while you choose the pages.** **Choose pages** offers the searches Google relates to
   yours. Pick some and their results join the list, with your ticks kept. Each one costs one more search. See decision 0101.
 - **Add your own pages.** Type addresses under **Choose pages**, or under **Pages** in a brief already built, to count them
-  with the ranking pages. A search that finds too few pages now asks for some of yours instead of failing. See decision 0104.
+  with the ranking pages. With **Choose pages** on, a search that finds too few now asks for some of yours instead of
+  failing. See decision 0104.
+- **The API and AI agents can do the same.** Cover related searches and add your own pages through the API or the MCP
+  server, and set your own targets through the API.
 - **Every website has its icon beside it.** See decision 0098.
 
 ### The brief panel
