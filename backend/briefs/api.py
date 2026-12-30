@@ -371,6 +371,72 @@ class EditorDraftIn(DraftIn):
     source: Literal["import"] | None = None
 
 
+class VersionLabelOut(Schema):
+    what: str
+    # Only on a version someone named.
+    name: str = ""
+    by: str
+    link: bool
+    at: datetime
+
+
+class SavedByOut(Schema):
+    """Who last saved the text, and how. `by` is blank on a draft from before history was kept."""
+
+    at: datetime
+    by: str
+    link: bool
+    via: str
+    words: int
+    score: int | None
+
+
+class VersionOut(SavedByOut):
+    id: UUID
+    labels: list[VersionLabelOut]
+
+
+class VersionsOut(Schema):
+    versions: list[VersionOut]
+    more: bool
+    now: SavedByOut
+    # The share link that used most of links' room, once it is used up. Null until then.
+    filled_by: str | None
+
+
+class VersionFullOut(VersionOut):
+    doc: dict
+    seo_title: str
+    description: str
+    slug: str
+    properties: page_properties.PropertiesOut
+    facts_ticked: list[str]
+    facts_missing: list[str]
+    # What it was scored against has changed since.
+    brief_changed: bool
+
+
+class VersionNameIn(Schema):
+    name: str = Field(max_length=80)
+
+
+class NameDraftIn(VersionNameIn):
+    revision: int
+
+
+Part = Literal["text", "seo_title", "description", "slug", "excerpt", "featured", "social", "facts"]
+
+
+class RestoreIn(Schema):
+    revision: int
+    parts: list[Part] = Field(min_length=1, max_length=8)
+
+
+class RestoredOut(DraftOut):
+    # The version that holds what was there before, for an undo.
+    kept: UUID
+
+
 class FactTickIn(Schema):
     # A fact's text, as the brief's `ai.facts` gives it.
     fact: str = Field(max_length=facts.FACT_MAX)
@@ -745,6 +811,22 @@ def _check_doc(doc: dict, what: str) -> None:
         raise HttpError(413, f"{what} too long to save")
 
 
+def _score(brief: Brief, draft: Draft) -> None:
+    """Score the draft as it is about to be saved. A brief with no data yet leaves it as it was."""
+    if not brief.data:
+        return
+    try:
+        result = scorer.score_doc(brief.data, draft.doc, draft.seo_title, draft.description)
+    except scorer.ScorerError:
+        # The old score and count belong to the old revision. No score is better than
+        # one that does not match (docs/decisions/0038); the next save scores it again.
+        draft.score, draft.words, draft.scorer = None, 0, ""
+    else:
+        draft.score = result["score"]
+        draft.words = result["words"]
+        draft.scorer = result["scorer"]
+
+
 def _save_draft(
     brief: Brief,
     payload: DraftIn,
@@ -792,17 +874,7 @@ def _save_draft(
         # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
         # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
         # rebuild that succeeds rescores under the same locks.
-        if brief.data:
-            try:
-                result = scorer.score_doc(brief.data, payload.doc, draft.seo_title, draft.description)
-            except scorer.ScorerError:
-                # The old score and count belong to the old revision. No score is better than
-                # one that does not match (docs/decisions/0038); the next save scores it again.
-                draft.score, draft.words, draft.scorer = None, 0, ""
-            else:
-                draft.score = result["score"]
-                draft.words = result["words"]
-                draft.scorer = result["scorer"]
+        _score(brief, draft)
         draft.save()
         if label is not None:
             history.mark(brief, draft, label, saver)
@@ -1766,6 +1838,131 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: EditorDraftIn):
             saver=history.Saver.person(request.user),
             label=history.Label.IMPORTED if payload.source == "import" else None,
         )
+
+
+# Earlier versions (decisions 0127 and 0128). Only people who can change the brief: a guest, a viewer or a
+# share link would see text taken out before they were let in, and who else has worked on it.
+
+VERSIONS_SHOWN = 100
+
+
+def _saved_by(row: Draft | DraftVersion, at: datetime) -> dict:
+    return {
+        "at": at,
+        "by": row.saved_by_name,
+        "link": row.saved_link is not None,
+        "via": row.saved_via,
+        "words": row.words,
+        "score": row.score,
+    }
+
+
+def _version_out(version: DraftVersion) -> dict:
+    return {"id": version.id, "labels": version.labels, **_saved_by(version, history.shown_at(version))}
+
+
+def _version(brief: Brief, version_id: UUID, lock: bool = False) -> DraftVersion:
+    rows = history.drafts_of(brief)
+    version = (rows.select_for_update() if lock else rows).filter(id=version_id).first()
+    if version is None:
+        raise HttpError(404, "That version is no longer here")
+    return version
+
+
+@private.get("/briefs/{brief_id}/versions", response=VersionsOut)
+def list_versions(request: HttpRequest, brief_id: UUID, key: bool = False, before: UUID | None = None):
+    """Newest first. `key` leaves out those kept by themselves, and `before` goes on from a version."""
+    brief = _brief(request, brief_id, Action.CHANGE)
+    rows = history.drafts_of(brief)
+    if key:
+        rows = rows.exclude(labels=[])
+    if before is not None:
+        last = _version(brief, before)
+        rows = rows.filter(Q(created__lt=last.created) | Q(created=last.created, id__lt=last.id))
+    found = list(rows.defer("doc")[: VERSIONS_SHOWN + 1])
+    draft = brief.draft
+    return {
+        "versions": [_version_out(version) for version in found[:VERSIONS_SHOWN]],
+        "more": len(found) > VERSIONS_SHOWN,
+        "now": _saved_by(draft, draft.saved_at or draft.updated),
+        "filled_by": history.link_filling(brief, draft),
+    }
+
+
+@private.post("/briefs/{brief_id}/versions", response={201: VersionOut})
+def name_draft(request: HttpRequest, brief_id: UUID, payload: NameDraftIn):
+    """Keep the draft as it is now under a name."""
+    name = payload.name.strip()
+    if not name:
+        raise HttpError(400, "Give this version a name")
+    brief = _brief(request, brief_id, Action.CHANGE)
+    with transaction.atomic():
+        brief, draft = _hold_draft(brief, (request.user.pk, Action.CHANGE))
+        if payload.revision != draft.revision:
+            raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+        version = history.name_draft(brief, draft, name, history.Saver.person(request.user))
+        if version is None:
+            raise HttpError(400, "There is nothing in the draft to keep yet")
+        return Status(201, _version_out(version))
+
+
+@private.get("/briefs/{brief_id}/versions/{version_id}", response=VersionFullOut)
+def get_version(request: HttpRequest, brief_id: UUID, version_id: UUID):
+    brief = _brief(request, brief_id, Action.CHANGE)
+    version = _version(brief, version_id)
+    held = history.held_in(brief, version)
+    host = request.get_host()
+    return {
+        **_version_out(version),
+        "doc": uploads.kept_doc(held.doc, host, brief),
+        "seo_title": held.seo_title,
+        "description": held.description,
+        "slug": held.slug,
+        "properties": page_properties.out(brief, held, host),
+        "facts_ticked": held.facts_ticked,
+        "facts_missing": held.facts_missing,
+        "brief_changed": history.brief_changed(brief, version),
+    }
+
+
+@private.put("/briefs/{brief_id}/versions/{version_id}/name", response=VersionOut)
+def name_version(request: HttpRequest, brief_id: UUID, version_id: UUID, payload: VersionNameIn):
+    """Name a version, or take its name away when blank."""
+    brief = _brief(request, brief_id, Action.CHANGE)
+    with transaction.atomic():
+        brief = _lock(brief, by=(request.user.pk, Action.CHANGE))
+        version = _version(brief, version_id, lock=True)
+        history.rename(version, payload.name.strip(), history.Saver.person(request.user))
+        return _version_out(version)
+
+
+@private.post("/briefs/{brief_id}/versions/{version_id}/restore", response=RestoredOut)
+def restore_version(request: HttpRequest, brief_id: UUID, version_id: UUID, payload: RestoreIn):
+    """Put parts of a version back as a new save, keeping the draft as it was first. All or nothing."""
+    brief = _brief(request, brief_id, Action.CHANGE)
+    host = request.get_host()
+    with transaction.atomic():
+        brief, draft = _hold_draft(brief, (request.user.pk, Action.CHANGE))
+        if payload.revision != draft.revision:
+            raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+        version = _version(brief, version_id)
+        kept = history.restore(brief, draft, version, payload.parts, history.Saver.person(request.user))
+        # A key or token that has been made since is taken out, as from any text saved.
+        draft.doc = uploads.kept_doc(draft.doc, host, brief)
+        draft.revision += 1
+        _score(brief, draft)
+        draft.save()
+        brief.draft = draft
+        return {**_draft(brief, host), "kept": kept.id}
+
+
+def _hold_draft(brief: Brief, by: tuple[UUID, Action]) -> tuple[Brief, Draft]:
+    """The brief and then its draft, held for a write."""
+    brief = _lock(brief, by=by)
+    draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+    if draft is None:
+        raise HttpError(404, "Brief not found")
+    return brief, draft
 
 
 @private.put("/briefs/{brief_id}/draft/facts", response=FactsTicked)

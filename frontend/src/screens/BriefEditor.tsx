@@ -20,7 +20,8 @@ import { Centered, useCan } from '@/lib/session'
 import { useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useSites } from '@/lib/sites'
 import { generateJSON, type JSONContent } from '@tiptap/react'
-import type { BriefFull, Cost, DoneInfo, DraftBody, Saved } from '@/lib/types'
+import type { HistorySource } from '@/components/History'
+import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
@@ -155,6 +156,16 @@ export function BriefEditor() {
     })
     return { sites, choose: (site) => say({ site }).then(() => setChosen((n) => n + 1)), forPage: (page) => say({ page }) }
   }, [changes, sites, id, inTurn, changeLoaded])
+  const history = useMemo<HistorySource>(() => {
+    const at = `/briefs/${id}/versions`
+    return {
+      list: (only, before) => api.get<VersionList>(`${at}?key=${only === 'key'}${before ? `&before=${before}` : ''}`),
+      read: (version) => api.get<VersionFull>(`${at}/${version}`),
+      nameDraft: (name, revision) => api.post<VersionRow>(at, { name, revision }),
+      name: (version, name) => api.put<VersionRow>(`${at}/${version}/name`, { name }),
+      restore: (version, parts, revision) => api.post<Restored>(`${at}/${version}/restore`, { parts, revision }),
+    }
+  }, [id])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
@@ -228,6 +239,7 @@ export function BriefEditor() {
       ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}
       wordpress={can('see_all') ? { briefId: brief.id, manages: can('manage') } : undefined}
+      history={changes ? history : undefined}
       pages={changes ? { error: brief.error, rebuild } : undefined}
       edit={changes ? {
         added: brief.terms_added,

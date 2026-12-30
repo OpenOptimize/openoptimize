@@ -19,13 +19,14 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import URLResolver, clear_url_caches, get_resolver, re_path, resolve
 from django.urls import path as url_path
+from django.utils import timezone
 from django.utils.regex_helper import normalize
 from ninja import NinjaAPI
 from ninja.openapi.views import default_home
 from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
-from briefs.models import Brief, Draft, Folder, ShareLink, Tag, Upload
+from briefs.models import Brief, Draft, DraftVersion, Folder, ShareLink, Tag, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
@@ -142,6 +143,9 @@ BODIES = {
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("POST", "/api/briefs/{brief_id}/also"): {"also": ["a keyword"]},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("POST", "/api/briefs/{brief_id}/versions"): {"name": "mine", "revision": 0},
+    ("PUT", "/api/briefs/{brief_id}/versions/{version_id}/name"): {"name": "mine"},
+    ("POST", "/api/briefs/{brief_id}/versions/{version_id}/restore"): {"parts": ["text"], "revision": 0},
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): {"fact": "a fact", "ticked": True},
     ("PUT", "/api/shared/{token}/draft/facts"): {"fact": "a fact", "ticked": True},
     ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): {"facts": ["a fact"], "choice": "covered"},
@@ -316,8 +320,21 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         connected_by=stranger,
     )
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
+    version = DraftVersion.objects.create(
+        workspace=other,
+        brief=theirs,
+        created=timezone.now(),
+        revision=0,
+        last_revision=0,
+        fingerprint="",
+        size=1,
+        doc=DOC,
+        featured_mode="first",
+        social_mode="featured",
+    )
     address = fill(
         path,
+        version_id=version.id,
         property_id=kept.id,
         connection_id=connected.id,
         brief_id=theirs.id,

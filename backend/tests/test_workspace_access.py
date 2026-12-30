@@ -36,7 +36,7 @@ from accounts.models import (
 )
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
-from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
+from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -217,7 +217,20 @@ def _ids(place) -> dict:
     attempt = PublishAttempt.objects.create(
         workspace=a, publication=publication, connection=connected, action="create", status="draft"
     )
+    version = DraftVersion.objects.create(
+        workspace=a,
+        brief=brief,
+        created=timezone.now(),
+        revision=0,
+        last_revision=0,
+        fingerprint="",
+        size=1,
+        doc=DOC,
+        featured_mode="first",
+        social_mode="featured",
+    )
     return {
+        "version_id": version.id,
         "attempt_id": attempt.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
@@ -260,6 +273,8 @@ def _unchanged(place, ids) -> None:
     assert not Job.objects.filter(kind="publish").exists()
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
+    version = DraftVersion.objects.get()
+    assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
     assert not Draft.objects.filter(done_at__isnull=False).exists()
     assert Brief.objects.filter(workspace=place["a"]).count() == 2
@@ -374,6 +389,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): 409,  # nor is this one
     ("PUT", "/api/briefs/{brief_id}/draft/facts/ignored"): 409,  # nor this one
     ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): 409,  # the page is not in its site
+    ("POST", "/api/briefs/{brief_id}/versions"): 400,  # nothing is written yet
     ("POST", "/api/briefs/{brief_id}/draft/check"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PATCH", "/api/briefs/{brief_id}/targets"): 409,  # nor for this

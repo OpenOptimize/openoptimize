@@ -31,8 +31,10 @@ A brief keeps the builder version it was built with until you rebuild it.
   (decision 0120).
 - Importing a page brings its social title and description when they differ from its SEO title and meta description.
 - The HTML download asks X for a large image when the page has one.
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+  kept first, and the restore can be undone. For owners, admins and members (decision 0128).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
-  export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
+  export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0127).
 - Moving to a field low in **Publishing**, or in any other scrolling panel, no longer shifts the whole app up.
 

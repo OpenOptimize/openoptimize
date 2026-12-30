@@ -30,8 +30,8 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
     const saved = await send(facts, choice)
     return read(saved.facts_ticked, saved.facts_missing)
   }), [send, read])
-  const { said, say, error, saver } = useSaid(initial, save, withChoice, 'That tick was not saved. Try again.')
-  return { choices: said, choose: say, error, saver }
+  const { said, say, error, saver, reset } = useSaid(initial, save, withChoice, 'That tick was not saved. Try again.')
+  return { choices: said, choose: say, error, saver, reset }
 }
 
 const withIgnored = (now: string[], facts: string[], ignored: boolean) => {
