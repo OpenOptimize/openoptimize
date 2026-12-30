@@ -16,6 +16,7 @@ function sites(api: MockApi) {
   set(api)
   api.sites = [site('s1', 'Gutter People', HOME), site('s2', 'Roof People', 'https://roofs.example.com.au', { page_count: 1200, read_cost_max: 6 })]
   api.linkPagesOf = { s1: api.linkPages }
+  api.setOnBrief.site = { id: 's1', name: 'Gutter People', host: 'gutters.example.com.au' }
 }
 const none = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], page: null, skipped: [] } as const
 const change = (name: string) => ({ name, exact: true }) as const
@@ -33,6 +34,8 @@ for (const width of [390, 1440]) {
     await panel(page).getByRole('button', { name: 'Change site' }).click()
     await expect(page.getByRole('button', change('Gutter People'))).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', change('Roof People')).click()
+    await expect(panel(page).getByRole('button', { name: 'Change site' })).toBeFocused()
+    await expect(panel(page).getByRole('status').first()).toHaveText('This brief is for Roof People.')
     // The old suggestions go and the link in the draft stays.
     await expect(row(page, GUARDS)).toHaveCount(0)
     await expect(panel(page)).toContainText('Pages not read yet')
@@ -79,6 +82,68 @@ for (const width of [390, 1440]) {
       await expect(page).toHaveURL(new RegExp(BRIEF_ID))
       expect(api.briefsAsked.at(-1)).toMatchObject({ site: sent })
     }
+  })
+}
+
+test('a site chosen again after another tab changed it is loaded again', async ({ page, api }) => {
+  sites(api)
+  await open(page, 1440)
+  await expect(row(page, GUARDS)).toBeVisible()
+  // Elsewhere, the brief is given the other site, and then none.
+  for (const now of [{ ...none, state: 'unread', site: { id: 's2', name: 'Roof People', home: 'https://roofs.example.com.au' } }, none] as const) {
+    api.linkPages = { ...now, targets: [], own: [], skipped: [] }
+    await panel(page).getByRole('button', { name: 'Back', exact: true }).click()
+    await panel(page).getByRole('button', { name: /^Links: / }).click()
+    await expect(row(page, GUARDS)).toHaveCount(0)
+    if (now.site) await panel(page).getByRole('button', { name: 'Change site' }).click()
+    await page.getByRole('button', change('Gutter People')).click()
+    await expect(row(page, GUARDS)).toBeVisible()
+  }
+  await panel(page).getByRole('button', { name: 'Change site' }).click()
+  await page.getByRole('button', change('No site')).press('Enter')
+  await expect(panel(page).getByRole('heading', { name: 'Which site is this for?' })).toBeFocused()
+})
+
+test('a list that can’t be loaded after the page is set says so', async ({ page, api }) => {
+  sites(api)
+  await open(page, 1440)
+  await row(page, GUARDS).getByRole('button', { name: GUARDS, exact: true }).click()
+  api.linkPagesFail = 'Down'
+  await row(page, GUARDS).getByRole('button', { name: /^This draft is for this page/ }).click()
+  await expect(panel(page).getByRole('alert')).toContainText('That was saved, but this list could not be loaded again.')
+  await expect(panel(page).getByRole('status').first()).not.toContainText('no longer suggested')
+  api.linkPagesFail = ''
+  await panel(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(row(page, GUARDS)).toHaveCount(0)
+  await expect(panel(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('a read turned down for one site is not said of another', async ({ page, api }) => {
+  sites(api)
+  Object.assign(api.sites[0]!, { page_count: 40 })
+  const unread = (id: string, name: string, home: string) => ({ ...none, state: 'unread' as const, site: { id, name, home }, targets: [], own: [], skipped: [] })
+  api.linkPagesOf = { s1: unread('s1', 'Gutter People', HOME) }
+  api.linkPages = unread('s2', 'Roof People', 'https://roofs.example.com.au')
+  api.readRefused = 'Another site is being read.'
+  await open(page, 1440)
+  await panel(page).getByRole('button', { name: 'Read 1,200 pages' }).click()
+  await panel(page).getByRole('button', { name: 'Change site' }).click()
+  await page.getByRole('button', change('Gutter People')).click()
+  await expect(panel(page).getByRole('button', { name: 'Read 40 pages' })).toBeEnabled()
+  await page.waitForTimeout(1000)
+  await expect(panel(page).getByRole('alert')).toHaveCount(0)
+})
+
+for (const width of [390, 1440]) {
+  test(`at ${width} px a long site name stays in its box on New brief`, async ({ page, api }) => {
+    sites(api)
+    api.sites[0]!.name = 'The Very Long Name of a Gutter and Roofing Company of Greater Western Australia'
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/briefs/new')
+    const field = (await page.getByRole('combobox', { name: 'Site' }).boundingBox())!
+    const box = (await page.locator('.box').first().boundingBox())!
+    expect(field.x + field.width).toBeLessThan(box.x + box.width)
+    await expectNoPageOverflow(page)
   })
 }
 

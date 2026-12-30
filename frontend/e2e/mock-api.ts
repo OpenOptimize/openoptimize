@@ -309,6 +309,8 @@ export class MockApi {
   blocks: Record<string, unknown>[] = []
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
+  /** Set to turn down a read of a site's pages, a moment after it is asked for. */
+  readRefused = ''
   /** What a view-only link shows of the page properties, as saved. */
   viewProperties: { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: null } } | null = null
   /** The slug a view-only link shows. */
@@ -535,7 +537,7 @@ export class MockApi {
             ...(sent ? { properties: { excerpt: sent.excerpt, featured: { mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, resolved: null } } } : {}),
           }
         : {}
-      const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
+      const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : (this.setOnBrief.site ?? null)
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
       // A brief waiting for its pages has not been built yet: it has no data.
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null, ...this.choosingWith } : {}
@@ -870,6 +872,10 @@ export class MockApi {
     }
     if (method === 'POST' && /^\/sites\/[^/]+\/read-pages/.test(path)) {
       this.siteReads.push(path + (url.search ?? ''))
+      if (this.readRefused) {
+        await new Promise((r) => setTimeout(r, 800))
+        return json({ detail: this.readRefused }, 409)
+      }
       const site = this.sites.find((s) => path === `/sites/${s.id}/read-pages`)
       if (!site) return json({ detail: 'That site no longer exists.' }, 404)
       if (this.readOverBudget && !url.searchParams.has('over_budget')) {

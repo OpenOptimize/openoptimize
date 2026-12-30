@@ -14,7 +14,7 @@ Every new brief was written for the default site and the app had no way to say o
 - **Changing the site changes what is suggested and nothing in the draft.** Links already there stay, and so does what was skipped.
 - **"This draft is for this page" saves the brief's page**, the one a brief made from a site's page already has. So it does what that does: the page isn't
   suggested, the brief's keyword is that page's target keyword unless another was set, and an empty draft brings in the live copy. **Clear** undoes the choice, though not an import.
-- **A brief's page is always one of its site's.** When the site changes to one without that page, the page is cleared. "No site" leaves it.
+- **A brief with a site has a page only from that site.** When the site changes to one without that page, the page is cleared. "No site" keeps it, in case the site is put back.
 - **A page the draft was published to is still left out** whether or not it was chosen, and has no Clear.
 - **Owners and admins can read the site's pages from Links**, with the most it could cost, and the same question when it could go over the budget. Others are told to ask one of them.
 

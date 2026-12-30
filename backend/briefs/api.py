@@ -329,7 +329,7 @@ class BriefPatch(Schema):
     site: UUID | None = None
     # The address of the live page the brief is for, which has to be one of its site's. Sent as null,
     # it is for none. Left out, it stays, unless the site changes to one without that page.
-    page: str | None = Field(default=None, max_length=2048)
+    page: str | None = Field(default=None, min_length=1, max_length=2048)
 
 
 class BriefPage(Schema):

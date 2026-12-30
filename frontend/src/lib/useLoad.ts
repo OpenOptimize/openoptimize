@@ -17,19 +17,22 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   // The deps the data on screen answers.
   const answered = useRef(0)
 
-  const reload = useCallback(async () => {
+  /** False when it could not be loaded. */
+  const reload = useCallback(async (): Promise<boolean> => {
     const at = asked.current
     const number = ++sent.current
     try {
       const data = await latest.current()
-      if (at !== asked.current || number < shown.current) return
+      if (at !== asked.current || number < shown.current) return true
       shown.current = number
       answered.current = at
       setState((s) => ({ ...s, data, error: null, loading: false, asked: at }))
+      return true
     } catch (e) {
-      if (at !== asked.current || number < shown.current) return
+      if (at !== asked.current || number < shown.current) return true
       const error = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong. Try again.')
       setState((s) => ({ ...s, error, failed: at, loading: false }))
+      return false
     }
   }, [])
 

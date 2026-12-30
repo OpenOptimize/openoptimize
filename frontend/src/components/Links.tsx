@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { addressKey, closestPages, sharesWords, wordsToFind, type LinkPlace, type LinkSource } from '@openoptimize/scorer'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router'
-import { useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinkSpot, type LinksTab } from '@/lib/links'
+import { useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinksData, type LinkSpot, type LinksTab } from '@/lib/links'
 import { ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { loadSites, shortAddress, useSites } from '@/lib/sites'
@@ -203,13 +203,20 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   const [choosing, setChoosing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [refused, setRefused] = useState('')
-  /** Saves what the brief is for. True once it is, and the pages are those that go with it. */
-  const say = async (change: Promise<void>, after?: () => Promise<void>): Promise<boolean> => {
+  // Saved, but the list on screen is from before.
+  const [stale, setStale] = useState(false)
+  const again = async (): Promise<LinksData | null> => {
+    const got = await l.reload()
+    setStale(!got)
+    return got
+  }
+  /** Saves what the brief is for. True once it is. */
+  const say = async (change: Promise<void>): Promise<boolean> => {
     setSaving(true)
     setRefused('')
+    setStale(false)
     try {
       await change
-      await after?.()
       return true
     } catch (e) {
       setRefused(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
@@ -222,22 +229,24 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     setChoosing(false)
     if (!choice || id === (data?.site?.id ?? null)) return
     l.show(null)
+    next.current = { address: null, does: 'site' }
     if (await say(choice.choose(id))) setSaid(id ? `This brief is for ${name}.` : 'This brief is for no site.')
   }
   const onOwn = async (row: LinkRow) => {
     if (!choice || saving) return
     const to = neighbour(row.address)
     l.show(null)
-    if (await say(choice.forPage(row.address), l.reload)) {
+    if ((await say(choice.forPage(row.address))) && (await again())) {
       next.current = { address: to, does: 'title' }
       setSaid(`This draft is for ${row.title || row.address}. It is no longer suggested.`)
     }
   }
   const clearOwn = async () => {
     if (!choice) return
-    if (await say(choice.forPage(null), l.reload)) {
+    const got = (await say(choice.forPage(null))) && (await again())
+    if (got) {
       next.current = { address: null, does: '' }
-      setSaid('Cleared. The page can be suggested again.')
+      setSaid(got.own.length ? 'Cleared. A page this draft was published to is still left out.' : 'Cleared. The page can be suggested again.')
     }
   }
   const unread = data?.state === 'unread'
@@ -270,6 +279,12 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     const active = document.activeElement
     if (!next.current || (active && active !== document.body && active.isConnected)) return
     const { address, does } = next.current
+    if (does === 'site') {
+      // Once there is something to choose it with again.
+      const change = list.current?.querySelector<HTMLElement>('[data-site]:not(:disabled)')
+      if (change) next.current = null
+      return change?.focus()
+    }
     next.current = null
     const row = address === null ? null : list.current?.querySelector(`[data-row="${CSS.escape(address)}"]`)
     const to = row?.querySelector<HTMLElement>(`[data-do="${does}"]`) ?? row?.querySelector<HTMLElement>('button') ?? list.current?.querySelector<HTMLElement>('.seg [aria-pressed="true"]') ?? list.current?.querySelector<HTMLElement>('[data-clear]') ?? list.current?.querySelector<HTMLElement>('input')
@@ -339,9 +354,11 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     setSaid(done ? (back ? 'Undone.' : 'Redone.') : back ? 'Nothing to undo.' : 'Nothing to redo.')
   }
 
-  if (!data && !l.failed) return <Quiet>Loading…</Quiet>
+  // The same element whatever is shown, so what it says is read out as the rest changes.
+  const framed = (children: ReactNode) => <div ref={list} onKeyDown={onKeyDown}><span className="sr-only" role="status">{said}</span>{children}</div>
+  if (!data && !l.failed) return framed(<Quiet>Loading…</Quiet>)
   if (!data) {
-    return <><p className="text-over" role="alert">{l.failed}</p><button type="button" className="btn mt-3" onClick={() => void l.reload()}>Try again</button></>
+    return framed(<><p className="text-over" role="alert">{l.failed}</p><button type="button" className="btn mt-3" onClick={() => void l.reload()}>Try again</button></>)
   }
   const home = data.site?.home ?? ''
   // The server knows it by other spellings too, some with no "https://".
@@ -355,7 +372,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       </span>
       {choice && (
         <Popover open={choosing} onOpenChange={setChoosing}>
-          <PopoverTrigger render={<button type="button" className={SMALL} disabled={saving} aria-label="Change site" />}>Change</PopoverTrigger>
+          <PopoverTrigger render={<button type="button" className={SMALL} disabled={saving} data-site aria-label="Change site" />}>Change</PopoverTrigger>
           <PopoverContent align="end" className="max-h-80 w-60 gap-0.5 overflow-y-auto p-1.5 text-[13.5px]">
             {[...choice.sites, null].map((s) => {
               const on = (s?.id ?? null) === data.site!.id
@@ -370,13 +387,12 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       )}
     </div>
   )
-  const status = <span className="sr-only" role="status">{said}</span>
-  const trouble = refused && <p className="mt-3 text-[12.5px] text-over" role="alert">{refused}</p>
+  const trouble = refused ? <p className="mt-3 text-[12.5px] text-over" role="alert">{refused}</p>
+    : stale && <p className="mt-3 text-[12.5px] text-over" role="alert">That was saved, but this list could not be loaded again. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void again()}>Try again</button></p>
   if (data.state === 'no_site') {
-    return (
+    return framed(
       <>
-        {status}
-        <h3 className="font-medium">Which site is this for?</h3>
+        <h3 className="font-medium outline-none" data-site tabIndex={-1}>Which site is this for?</h3>
         <p className="mt-0.5 text-muted-foreground">Its pages are offered as links while you write.</p>
         {trouble}
         <ul className="box mt-3 divide-y">
@@ -388,9 +404,8 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     )
   }
   if (data.state !== 'ready') {
-    return (
+    return framed(
       <>
-        {status}
         {site}
         {trouble}
         {reading.failed && <p className="mt-3 text-[12.5px] text-over" role="alert">{reading.failed}</p>}
@@ -411,9 +426,8 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   // A row stays where it was once its link is added, so the list does not move under the pointer.
   const inGroup = (kind: LinkKind) => l.rows.filter((r) => (r.state === 'linked' ? l.added[r.address] === kind : r.state === 'open' && r.kind === kind))
   const groups = GROUPS.map((g) => ({ ...g, rows: inGroup(g.kind) })).filter((g) => g.rows.length > 0)
-  return (
-    <div ref={list} onKeyDown={onKeyDown}>
-      {status}
+  return framed(
+    <>
       {site}
       {trouble}
       {own && <p className="mt-3 break-words text-[12.5px] text-muted-foreground">This draft is for <a className="text-foreground underline underline-offset-2" href={own} target="_blank" rel="noreferrer noopener">{shortAddress(own, home)}</a>{choice && data.page && <> · <button type="button" disabled={saving} className="font-medium text-foreground hover:underline" aria-label="Clear the page this draft is for" onClick={() => void clearOwn()}>Clear</button></>}</p>}
@@ -470,6 +484,6 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
         </ul>
       ))}
       </>}
-    </div>
+    </>,
   )
 }

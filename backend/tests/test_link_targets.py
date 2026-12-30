@@ -581,6 +581,7 @@ def test_the_page_goes_with_a_site_that_does_not_have_it(ready):
     assert got(client, brief)["page"] is None
     for page in ("https://example.org/none", "https://nowhere.example/", "not an address"):
         assert change(client, brief, page=page).status_code == 400
+    assert change(client, brief, page="").status_code == 422
     change(client, brief, site=None)
     assert change(client, brief, page=hotels).status_code == 400
 

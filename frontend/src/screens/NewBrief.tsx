@@ -5,7 +5,7 @@ import { Notice } from '@/components/Head'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { useSites } from '@/lib/sites'
+import { loadSites, useSites } from '@/lib/sites'
 import type { BriefFull } from '@/lib/types'
 import { useTitle } from '@/lib/page'
 
@@ -16,7 +16,7 @@ const LAST_MARKET = 'openoptimize.market'
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { code: string; name: string }[] }) {
   return (
     <Select value={value} onValueChange={(v) => v && onChange(v)} items={options.map((o) => ({ value: o.code, label: o.name }))}>
-      <SelectTrigger aria-label={label} className="h-8 gap-2 rounded-lg px-3 font-medium text-[13.5px]"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} className="h-8 max-w-full gap-2 rounded-lg px-3 font-medium text-[13.5px]"><SelectValue className="block! min-w-0 truncate" /></SelectTrigger>
       <SelectContent>{options.map((o) => <SelectItem key={o.code} value={o.code}>{o.name}</SelectItem>)}</SelectContent>
     </Select>
   )
@@ -32,7 +32,7 @@ export function NewBrief() {
   const { sites } = useSites()
   // The default site, until another is picked.
   const [picked, setPicked] = useState<string | null>(null)
-  const site = picked ?? sites?.find((s) => s.is_default)?.id ?? NO_SITE
+  const site = (picked === NO_SITE || sites?.some((s) => s.id === picked) ? picked : null) ?? sites?.find((s) => s.is_default)?.id ?? NO_SITE
   const [choosePages, setChoosePages] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -56,6 +56,8 @@ export function NewBrief() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
       setBusy(false)
+      // It may be that the site has gone.
+      void loadSites()
     }
   }
 
@@ -92,7 +94,7 @@ export function NewBrief() {
                 <span className="min-w-0 max-w-[55%]"><Pick label="Site" value={site} onChange={setPicked} options={[...sites.map((s) => ({ code: s.id, name: s.name })), { code: NO_SITE, name: 'No site' }]} /></span>
               </div>
             )}
-            <label className="flex items-center gap-4 rounded-t-[inherit] px-4 py-3 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+            <label className={`flex items-center gap-4 ${sites?.length ? '' : 'rounded-t-[inherit]'} px-4 py-3 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5`}>
               <span className="w-28 flex-none font-medium max-sm:w-auto">Also cover</span>
               <input aria-describedby="also-hint" value={alsoText} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional, separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
               <span id="also-hint" className="flex-none text-[12.5px] text-muted-foreground">{also.length > 0 ? `${also.length + 1} searches` : 'One search each'}</span>

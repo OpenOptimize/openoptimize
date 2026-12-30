@@ -105,8 +105,8 @@ export type LinksControl = {
   /** Keeps the selected words marked in the draft while the writer is away from it. */
   markPicked: () => void
   find?: FindPages
-  /** Look at the site again: its pages may have been read since. */
-  reload: () => Promise<void>
+  /** Look at the site again: its pages may have been read since. Null when it could not be loaded. */
+  reload: () => Promise<LinksData | null>
   /** Whether there was anything to undo, or do again. */
   history: (back: boolean) => boolean
 }
@@ -275,11 +275,13 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   // Skips made so far. An answer asked for before the latest knows nothing of it.
   const made = useRef(0)
   const saving = useRef(0)
-  const { data: loaded, error, reload } = useLoad(async () => {
+  const got = useRef<LinksData | null>(null)
+  const { data: loaded, error, reload: loadAgain } = useLoad(async () => {
     // Nor does one asked for while an earlier skip is still being saved.
     const skips = saving.current ? null : made.current
-    return source ? { data: await source.load(), skips, source } : null
+    return source ? { data: (got.current = await source.load()), skips, source } : null
   }, [source, afresh])
+  const reload = useCallback(async () => ((await loadAgain()) ? got.current : null), [loadAgain])
   // What came for the site the brief had before says nothing of the one it has now.
   const changing = Boolean(loaded && source && loaded.source !== source)
   const data = changing ? null : (loaded?.data ?? null)

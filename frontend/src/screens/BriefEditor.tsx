@@ -136,14 +136,16 @@ export function BriefEditor() {
   const ignoreFacts = useCallback((facts: string[], ignored: boolean) => api.put<{ facts_ignored: string[] }>(`/briefs/${id}/draft/facts/ignored`, { facts, ignored }), [id])
   const reads = can('manage')
   const siteId = brief?.site?.id
-  // Asked for again when the brief's site changes: they are that site's pages.
+  // Asked for again when the brief's site changes: they are that site's pages. And each time one is chosen, as another
+  // tab may have changed it since this screen loaded.
+  const [chosen, setChosen] = useState(0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const linkPages = useMemo<LinksSource>(() => ({
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
     find: (words, any) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
-  }), [id, reads, siteId])
+  }), [id, reads, siteId, chosen])
   const { sites } = useSites()
   const siteChoice = useMemo<SiteChoice | undefined>(() => {
     if (!changes || !sites) return undefined
@@ -151,7 +153,7 @@ export function BriefEditor() {
       const { site, bring_in } = await api.patch<BriefFull>(`/briefs/${id}`, change)
       changeLoaded((b) => (b.id.toLowerCase() === id.toLowerCase() ? { ...b, site, bring_in } : b))
     })
-    return { sites, choose: (site) => say({ site }), forPage: (page) => say({ page }) }
+    return { sites, choose: (site) => say({ site }).then(() => setChosen((n) => n + 1)), forPage: (page) => say({ page }) }
   }, [changes, sites, id, inTurn, changeLoaded])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])

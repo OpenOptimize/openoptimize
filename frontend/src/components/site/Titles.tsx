@@ -46,8 +46,9 @@ export function readPages(site: Site): Promise<unknown> {
 
 /** How reading or finding a site's pages is going, watched until it is done, and a way to start reading. */
 export function useReading(site: Site | undefined, changed: () => void) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  // Kept with the site each is about, as another can be shown before an answer comes.
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null)
   const reading = site?.index_status === 'queued' || site?.index_status === 'finding'
   const finding = site?.find_status === 'queued' || site?.find_status === 'finding'
   const latest = useRef(changed)
@@ -62,22 +63,21 @@ export function useReading(site: Site | undefined, changed: () => void) {
     const timer = window.setInterval(() => void loadSites(), 3000)
     return () => window.clearInterval(timer)
   }, [working, id])
-  useEffect(() => setProblem(''), [id])
   const start = async () => {
     if (!site) return
-    setBusy(true)
-    setProblem('')
+    setBusy(site.id)
+    setProblem(null)
     try {
       await readPages(site)
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+      setProblem({ id: site.id, text: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' })
     }
     await loadSites()
-    setBusy(false)
+    setBusy((now) => (now === site.id ? null : now))
   }
   const done = site ? site.index_read + site.index_failed + site.index_excluded : 0
   const progress = finding ? 'Finding pages…' : reading ? `Reading pages…${site!.index_total > 0 ? ` ${count(done)} of ${count(site!.index_total)}` : ''}` : ''
-  return { progress, busy, failed: problem || (site?.index_status === 'failed' ? site.index_error : ''), start }
+  return { progress, busy: busy !== null && busy === id, failed: (problem?.id === id && problem?.text) || (site?.index_status === 'failed' ? site.index_error : ''), start }
 }
 
 /** While no page has a title: why, and a way to bring them in. And how reading or finding pages is going. */
