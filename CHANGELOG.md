@@ -98,7 +98,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
 - **Set a brief up while it builds.** Write the instructions, pick the folder and set the target score on the screen that
   shows the progress, which now names the page being read. See decision 0100.
 - **Search for related keywords while you choose the pages.** **Choose pages** offers the searches Google relates to
-  yours. Pick some and their results join the list, with your ticks kept. Each one costs one more search. See decision 0101.
+  yours. Pick some and their results join the list, with your selections kept. Each one costs one more search. See decision 0101.
 - **Add your own pages.** Type addresses under **Choose pages**, or under **Pages** in a brief already built, to count them
   with the ranking pages. With **Choose pages** on, a search that finds too few now asks for some of yours instead of
   failing. See decision 0104.
@@ -110,7 +110,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
 
 - **See every term in one table.** The table button beside **Terms** opens them all, with weights, ranges and
   your count. Search it, sort it by any column and copy it to a spreadsheet.
-- **See the words a brief left out, and why.** The table's **Left out** tab lists them with the pages using each. Tick any to
+- **See the words a brief left out, and why.** The table's **Left out** tab lists them with the pages using each. Select any to
   add them in one rebuild, with no new search. See decision 0102.
 - **Compare the draft with the ranking pages.** **Compare** shows words, headings, paragraphs, images and reading grade
   beside the usual range and beside every page read.
@@ -167,11 +167,11 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 
 - **AI search score.** A second score out of 100 beside the content score in the brief panel:
   70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
-  being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
-  fixed rules turn the ticks into the number, and you can change any tick. The first check on a brief
+  being clear and quotable. Press **Check the draft** to have a small language model mark the facts;
+  fixed rules turn the marks into the number, and you can change any mark. The first check on a brief
   costs about 4 US cents and later ones about 1. **Lines of the draft go to Google's Gemini through your
   DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
-  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
+  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; marks already made are
   kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0084.
 - **Facts about different products are separate points** in the AI search score (builder 0.19.0, scorer
   0.9.0). Covering one camera's night vision no longer covers another's. Rebuild a brief to get this.
@@ -182,7 +182,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Facts name the product they are about** (builder 0.18.0). "Excellent for driveways and backyards"
   under a camera's name now reads "Acme Two: excellent for driveways and backyards", and one that no
   heading names is left out. The same remark on two products is two facts, so a "best ..." keyword
-  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A tick on
+  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A mark on
   a fact whose wording changes is dropped. See decision 0089.
 - **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
   the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
@@ -221,7 +221,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Readability has a reading grade** (builder 0.20.0, scorer 0.10.0): Flesch-Kincaid, beside the ranking
   pages' own. It never changes a score. Rebuild a brief to get the pages' grades.
 - **Rebuild a brief from the same pages.** **Rebuild brief** is now in the brief's **More** menu, and works in
-  **Pages** without changing a tick. Use it after an upgrade to get the current terms and AI facts in an
+  **Pages** without changing a selection. Use it after an upgrade to get the current terms and AI facts in an
   older brief. **Pages** says when an older version built the brief. A rebuild uses the saved search,
   pages and AI answers, and keeps the draft.
 
@@ -250,7 +250,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Search Console history is only deleted on purpose.** Taking a property off its last site, or
   deleting that site, used to delete its figures. Now they are kept unless you ask, and listed
   in Settings, Sites for any site to use again. Deleting them names what is lost and needs the
-  property's name typed. Reconnecting with another Google account carries on with the same
+  property's name typed. Reconnecting with another Google account continues with the same
   history. See decision 0086.
 
 ## 1.6.0
@@ -292,7 +292,7 @@ remove it if you set it.
   explains.
 - **Import Search Console figures for a site.** Choose its properties and how far
   back to go. The import runs in the background, keeps to Google's limits, and
-  can be stopped and carried on. A whole-domain property is cut down to what the
+  can be stopped and continued. A whole-domain property is cut down to what the
   site covers, and a page in two properties is counted once. Figures are added up
   page by page, so impressions can be a little higher than the total Google shows.
 - **See what Search Console says about a site**: its last 28 days, and every
@@ -315,7 +315,7 @@ Rebuild a brief to get these. The builder goes from 0.9.0 to 0.14.0.
 - **Cleaner facts.** A fact now says what it is about: "Oil-Based Paints, touch dry: 6-8
   hours" instead of "Touch Dry: 6-8 hours". Page titles, bare list entries and sentences
   that only make sense after another are left out, and no two facts contradict each other.
-  A place a website guessed its reader is in does not become a fact. A tick on a fact whose
+  A place a website guessed its reader is in does not become a fact. A mark on a fact whose
   wording changes is dropped. See decision 0067.
 - **More prices and times.** Answers that give nearly the same amount ("$300 to $900" and
   "$350 to $900") now back each other, and amounts in tables and headings are read. See
@@ -575,9 +575,9 @@ owners stay owners.
   each length. Your browser remembers the choice.
 - **What AI answers say**: the facts AI answers repeat for the keyword, as a
   checklist in the brief panel. Each shows the engines that said it and how
-  many answers. Tick a fact once your draft covers it; the panel counts the
-  ticks ("4 of 6 ticked"). It is your own checklist: nothing is matched
-  automatically, and it never changes the score. Ticks are saved with the
+  many answers. Mark a fact once your draft covers it; the panel counts the
+  marks ("4 of 6 marked"). It is your own checklist: nothing is matched
+  automatically, and it never changes the score. Marks are saved with the
   draft, copied when a brief is duplicated, included in a workspace export,
   and can be changed through a share link that can edit the draft. Briefs
   built before builder 0.8.0 have no facts until they are rebuilt. See
@@ -601,7 +601,7 @@ owners stay owners.
   server has a `set_done` tool and shows `done` in `get_brief` and
   `list_briefs`. A workspace export includes the state.
 - Reading a brief (`GET /api/v1/briefs/{id}`) returns `facts`, each with its
-  engines, how many answers said it, and whether the writer ticked it. The
+  engines, how many answers said it, and whether the writer marked it. The
   MCP server's `get_brief` lists them too.
 
 ### Running it
@@ -768,12 +768,12 @@ can keep showing it from their own cache.
   open but show **Can't copy**. Ended links no longer send their token to
   the Links screen. See decision 0042.
 - New `manage.py end_sessions` signs everyone out and ends every unused
-  password reset link, for when a database backup may have got out: a backup
+  password reset link, for when a database backup may have leaked: a backup
   holds the sessions of everyone signed in. See
   "If a backup gets out" in the install guide.
 - New `manage.py end_links` ends every share link, for when an older backup
   (which holds links readable), a backup together with its link key, or a
-  session from any backup may have got out. The install guide also lists the
+  session from any backup may have leaked. The install guide also lists the
   access tokens, invites and people to check if an owner's session was used.
 - Django's query log stays off at every log level, so session keys and link
   tokens never reach the logs.
@@ -912,7 +912,7 @@ once before its first Sync replaces a draft that has content.
   no longer dropped as a piece of a longer name ("hot water" beside "hot
   water system").
 - A ranking page whose readable text is under a tenth of what the page shows
-  is marked in the list of pages, so you can untick it. Parts of a page marked
+  is marked in the list of pages, so you can clear it. Parts of a page marked
   as hidden do not count toward what it shows.
 
 ### Running it

@@ -945,7 +945,7 @@ describe('Google Docs sidebar first connection', () => {
     expect(button(reopened.container, 'Sync to OpenOptimize').disabled).toBe(false)
   })
 
-  it('connects straight away when the brief has no draft yet', async () => {
+  it('connects right away when the brief has no draft yet', async () => {
     const put = vi.fn(() => savedDraft(2))
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
       init?.method === 'PUT' ? put() : serverBrief(emptyDraft(1)),

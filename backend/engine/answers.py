@@ -78,7 +78,7 @@ class AnswerError(RuntimeError):
         self.cost = cost
         self.lasting = lasting
         self.maybe_charged = maybe_charged
-        # A busy moment that cost nothing: worth asking again straight away.
+        # A busy moment that cost nothing: worth asking again right away.
         self.passing = passing and not (cost > 0 or lasting or maybe_charged)
 
 
@@ -577,7 +577,7 @@ def _without_sources(line: str) -> str:
 
 
 # ChatGPT's page can end with a form about the reader: a question in bold or as a
-# heading, then its options, ticked or not ("- [x] 3 to 4 people"). More parts can
+# heading, then its options, checked or not ("- [x] 3 to 4 people"). More parts can
 # follow with only a label ("**Roof height**"), or the form can start with one.
 _QUESTION = re.compile(r"\s*(?:#+\s.*\?\W*|\*\*.*\?\s*\*\*\s*)")
 _BOLD_LABEL = re.compile(r"\s*\*\*[^*]+\*\*\s*")
@@ -608,7 +608,7 @@ def _is_form(label: str, below: list[str], in_form: bool) -> bool:
         return True
     if not _BOLD_LABEL.fullmatch(label):
         return False
-    # A checklist has tick boxes too, but none ticked for the reader.
+    # A checklist has checkboxes too, but none checked for the reader.
     ticked = [bool(re.search(r"\[[xX]\]", line)) for line in options if _TICK_BOX.match(line)]
     if in_form and not any(re.search(r"[$€£¥]", line) for line in options):
         return True  # with prices it is the answer again: "Typical costs"
@@ -651,11 +651,11 @@ def _power(m: re.Match[str]) -> str:
     return "²" if "2" in m.groups() else "³"
 
 
-def _as_shown(math: re.Match[str]) -> str:
-    text = math.group(2)
+def _as_shown(formula: re.Match[str]) -> str:
+    text = formula.group(2)
     sum_ = re.fullmatch(r"[\w\s.,+=*/-]*[+=][\w\s.,+=*/-]*", text)
     if re.search(r"\s", text) and not sum_ and not re.search(r"\\[a-z]|\^", text):
-        return math.group(0)  # two prices in a sentence, not a formula
+        return formula.group(0)  # two prices in a sentence, not a formula
     text = re.sub(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}", r"\1", text)
     text = re.sub(r"(?<=\d)(?=\\[dt]?frac)", " ", text)
     text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", text)

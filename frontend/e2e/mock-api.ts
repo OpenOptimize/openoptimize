@@ -261,7 +261,7 @@ export class MockApi {
   targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
-  /** The draft's ticked facts, as the server keeps them between reloads. */
+  /** The draft's marked facts, as the server keeps them between reloads. */
   ticked: string[] = []
   /** The facts the writer says the check got wrong. */
   unticked: string[] = []

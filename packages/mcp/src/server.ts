@@ -81,7 +81,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Get a brief',
       description:
-        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer ticked or set aside. While it is choosing, it lists the pages found.',
+        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer marked as covered or set aside. While it is choosing, it lists the pages found.',
       inputSchema: { id: z.string().min(1).describe('The brief ID') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -421,14 +421,14 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
             publication = await api.getPublication(started.publication_id)
           } catch (e) {
             if (signal?.aborted) throw e
-            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It carries on without you: do not send it again now. Look at publication ${started.publication_id} later.`)
+            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It continues without you: do not send it again now. Look at publication ${started.publication_id} later.`)
           }
           const attempt = publication.attempts.find((a) => a.id === started.id) ?? started
           if (attempt.status !== 'sending' || waited >= limitMs) {
             const { attempts: _, ...rest } = publication
             const structured = { publication: rest, attempt }
             if (attempt.status === 'sending') {
-              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It carries on without you: do not send it again now.`, structured)
+              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It continues without you: do not send it again now.`, structured)
             }
             const said = formatSend(publication, attempt)
             return attempt.status === 'sent' ? ok(said, structured) : { ...fail(said), structuredContent: structured }

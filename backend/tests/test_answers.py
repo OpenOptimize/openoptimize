@@ -2452,7 +2452,7 @@ def test_a_conversion_without_its_task_is_not_bought_again_at_once(keys, monkeyp
     assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None
 
 
-# ---- Facts that can be ticked and checked (decision 0067) ----------------------
+# ---- Facts that can be marked and checked (decision 0067) ----------------------
 # The lines below are the ones behind the bad facts in
 # packages/ai-match-spike/real, laid out as the engines write them.
 

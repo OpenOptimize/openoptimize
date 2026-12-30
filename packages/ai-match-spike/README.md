@@ -84,14 +84,14 @@ node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a p
 
 ## Spike 4
 
-Automatic ticks from a small, cheap language model, and the score worked out from them. The write-up is in
+Automatic marks from a small, cheap language model, and the score worked out from them. The write-up is in
 [`docs/methodology/ai-match-spike-4.md`](../../docs/methodology/ai-match-spike-4.md), and the labeling rule in
 [`docs/methodology/ai-match-labels-2.md`](../../docs/methodology/ai-match-labels-2.md).
 
 - `set4/held-out/`: facts, page addresses with hashes, and planted drafts for five new keywords. No page text.
 - `set4/vague.json`: facts dropped as too vague. `labels-practice-changes.json`: spike 3 labels the new rule changes.
 - `set4/labels-held-out.json`: the settled labels. `settling-held-out.json`: the three readings of each disputed one.
-- `set4/answers/`: every model's ticks, sentence numbers, cost and time on the final check. No text.
+- `set4/answers/`: every model's marks, sentence numbers, cost and time on the final check. No text.
 - `src/m4/`: `REQUESTS` holds page text, so it goes outside any git repository. `ask.py` spends money for a request that
   is not in the cache.
 
@@ -112,7 +112,7 @@ write-up is in [`docs/methodology/ai-score-trial.md`](../../docs/methodology/ai-
 
 - `set5/judge.md`: what the judges were asked. `judges-*.json`: their grades and orders. `judge-key-*.json`: which letter was
   which draft.
-- `set5/practice-ticks.json`: the model's saved ticks on spike 3's drafts, as `[label, sentence numbers]`.
+- `set5/practice-ticks.json`: the model's saved marks on spike 3's drafts, as `[label, sentence numbers]`.
 - `BLOCKS` and the judges' files hold page text, so they go outside any git repository.
 
 ```bash
@@ -136,7 +136,7 @@ marks and results are in [`docs/methodology/ai-score-simple-core.md`](../../docs
 - `set6/keywords.json`: the keywords, chosen before anything was bought. `facts/`: each one's facts and its ranking pages'
   addresses and hashes. No page text.
 - `set6/drafts/KEYWORD/VERSION.txt`: every draft, written for this test. `changed-*.json`: the sentences made wrong.
-- `set6/checks/`: the model's ticks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
+- `set6/checks/`: the model's marks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
 - `set6/judge.md`, `judge-key-*.json`, `judges-*.json`: what the judges were asked, which letter was which, and what they said.
 - `set6/cited.json`, `cited-parts.json`: the top 30 pages for each keyword, who cites them, and how they score on each part. No page text. Fetched on 23 December 2026.
 - The facts were made with builder 0.12.0 (`main` at `3f086ee`). A later builder gives other lists.

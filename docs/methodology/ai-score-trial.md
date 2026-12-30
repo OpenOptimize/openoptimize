@@ -223,7 +223,7 @@ and the wrong egg advice, graded 3, scored 69.
 What the writer would see:
 
 - **Good.**
-  1. "Check your daily amounts. Some AI answers say 3.7 liters for men and 2.7 for women. Others agree with you." (24 points are in
+  1. "Check your daily amounts. Some AI answers say 3.7 litres for men and 2.7 for women. Others agree with you." (24 points are in
      all the facts not ticked.)
   2. "Give more of the facts you cover early. Most come after the first 30% of the page." (7 points)
 - **Middling.**

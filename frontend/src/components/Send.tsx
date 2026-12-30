@@ -76,7 +76,7 @@ function Choose({ asks, live, starts, going, ready, barred, busy, onSend, onCanc
         {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
         {changed && going}
         {barred && (changed || asks.why === 'live') && <p>{barred}</p>}
-        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.{starts && ' It starts as a draft, for you to publish once it is there.'}</p>}
+        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the Trash stays there' : ''}.{starts && ' It starts as a draft, for you to publish once it is there.'}</p>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>

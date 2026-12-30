@@ -46,7 +46,7 @@ measures not counted, with at least two of them outside the keyword (one, for fa
 
 This is counting, not a model's opinion. The rules and the weight of 3 were set by reading the first trials' twelve fact lists.
 
-**Ticks** come from Gemini 3.5 Flash-Lite, asked as in [spike 4](ai-match-spike-4.md). A contradicted point earns nothing and shows a
+**Marks** come from Gemini 3.5 Flash-Lite, asked as in [spike 4](ai-match-spike-4.md). A contradicted point earns nothing and shows a
 "check this" tip. No points come off.
 
 **Copies.** When three or more facts of five words or more are pasted word for word, none of the pasted ones count. *This is a
@@ -139,7 +139,7 @@ twenty count.
 judge's grades 80/20 met every mark. The second judge had not answered. No page had been measured for Citability.
 
 **What changed.** The maintainer wants Citability in the score, worked out by fixed rules on the draft's text, with no model and
-nothing about which facts were ticked. The main design is now:
+nothing about which facts were marked. The main design is now:
 
 | Part | Points | How |
 |---|---|---|
@@ -324,7 +324,7 @@ Average scores, out of 100:
 - **Pasting the list** gains 20 points at most at 70/15/15 and 23 at 80/20, and more than 10 in 4 of 20 keywords either way. **Without the guard against copies it
   gains 45 and 51 on average.** A list
   reworded by hand or by a chatbot gets past the guard. No honest draft set it off.
-- **The guard has a hole.** When a pasted fact shares its point with a similar fact that was not pasted, the model can tick the second one from the pasted line, and
+- **The guard has a hole.** When a pasted fact shares its point with a similar fact that was not pasted, the model can mark the second one from the pasted line, and
   the point still counts. That explains most of the largest gains: closing it would cut the most from 23 to about 6. The code was left as it was for the test. **Close it
   before building.**
 - **The guard has a side effect.** It also ignores a copied fact the draft already covered, which is why the average falls.
@@ -386,5 +386,5 @@ set "one drop" against "a few drops". A warning with no sentence should not be s
 4. **Call it coverage of what AI answers say.** Do not promise quality, ranking or being cited.
 5. **Before building:** close the hole in the paste guard, drop chatbot offers from the facts, hide warnings that point at no sentence, and check the first real briefs with builder 0.13.0's longer lists.
 
-A tick still comes from a small model, which [0039](../decisions/0039-ai-search-readiness.md) and [0049](../decisions/0049-fact-checklist.md)
+A mark still comes from a small model, which [0039](../decisions/0039-ai-search-readiness.md) and [0049](../decisions/0049-fact-checklist.md)
 rule out for scores. Building this needs the maintainer to change that.

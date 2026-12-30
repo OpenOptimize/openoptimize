@@ -54,7 +54,7 @@ skipped, with the reason kept and shown, when it is:
 
 The search asks for the first 20 results. For some keywords those are mostly
 one site's pages, videos and social posts. When fewer than eight of them are
-readable, one more search asks for the first 50 and reading carries on down
+readable, one more search asks for the first 50 and reading continues down
 the list, up to 24 page fetches in all. A brief still needs at least three
 readable pages.
 
@@ -76,9 +76,9 @@ keyword only.
 
 **Choosing the pages yourself.** With "Choose pages" switched on, the build
 stops after the searches and lists each keyword's results, with the ones
-above already ticked. The brief then reads exactly the ticked pages: at least
+above already selected. The brief then reads exactly the selected pages: at least
 three, with no upper limit. The skip rules become notes beside each result
-rather than rules: a second page from one site or a video can be ticked on
+rather than rules: a second page from one site or a video can be selected on
 purpose. No deeper search is made, and the pages left out are recorded as
 "Not chosen". The build uses the same cached searches, so choosing costs no
 further request. The main keyword's related searches are listed there too.
@@ -89,7 +89,7 @@ been given at the start.
 **Adding your own pages.** Addresses can be added to the list, for a page the
 search did not give (builder `0.21.0`, decision
 [0104](../decisions/0104-pages-added-by-address.md)). An added page that is
-ticked counts like any other: its words join the term choice, the ranges, the
+selected counts like any other: its words join the term choice, the ranges, the
 word range and the structure checks, as a page for the main keyword. It has no
 place in the results, so its rank is 0, and it is marked as added. The goals
 for the length of the SEO title and meta description leave it out, since they
@@ -97,8 +97,8 @@ come from what the search results show. For the added page's own score, its
 `<title>` and meta description stand in for what a search would have shown.
 
 **Changing the pages afterward.** A built brief lists every result under
-"Pages", with the ones it read ticked, each with its word count and its own
-score. Ticking a different set and rebuilding works the brief out again from
+"Pages", with the ones it read selected, each with its word count and its own
+score. Selecting a different set and rebuilding works the brief out again from
 exactly those pages, by the same rules as choosing them up front. It makes no
 new search. The draft is kept and scored against the new brief. If the
 rebuild cannot finish, the brief stays as it was and says why.
@@ -146,7 +146,7 @@ else changes. The case behind this rule was a computer repair page with about
 reviews widget, which the extractor is right to leave out; most of the rest
 was a list of suburbs. So the extractor is not changed: the mark tells the
 writer that the page's terms and counts may be missing much of what it says,
-and they can untick it (builder `0.7.0`).
+and they can clear it (builder `0.7.0`).
 
 ### 3. Collect candidate terms
 
@@ -801,7 +801,7 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 - **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
 - **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
-  facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
+  facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still mark one that was not pasted.
 - **The ranking pages' average** is the mean of each part over up to five pages, checked as a draft is, then weighted by the
   workspace's split. Fewer than three pages give no average.
 - **No score** is given for a language other than English, for fewer than 8 points, or before the first check. Nor is it given when too few

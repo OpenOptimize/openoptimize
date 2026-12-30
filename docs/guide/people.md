@@ -49,8 +49,8 @@ person.
 ## Give a brief to a guest
 
 Invite the person as a **Guest** first. Then open the brief, choose
-**Share**, and tick them under **Guests with a login**. Untick them to take
-the brief away. They see only the briefs ticked for them, in **My briefs**,
+**Share**, and select them under **Guests with a login**. Clear them to take
+the brief away. They see only the briefs selected for them, in **My briefs**,
 across every organization that has given them one.
 
 A guest has a login of their own. To share a brief with a writer who has no

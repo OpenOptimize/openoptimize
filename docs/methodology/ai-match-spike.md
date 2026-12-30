@@ -144,7 +144,7 @@ printed is the one that drove the call):
 
 - **Covered is trustworthy.** 109 of 111 covered calls were right. The two wrong
   ones were planted contradictions that read like a paraphrase of the fact ("1.2
-  liters" against "2.7 liters", and "water lightly every day" against "soak
+  litres" against "2.7 litres", and "water lightly every day" against "soak
   thoroughly but less often"). Both had entailment about 0.8 and contradiction
   about 1.0. A rule that lets a very high contradiction override a moderate
   entailment might catch them, but it was not tried and could cost correct
@@ -204,8 +204,8 @@ in the same command, so the two are side by side.
 - **Keywords:** 10 everyday how-to and fact keywords, none from the
   hand-written set: how to clean a cast iron pan, how long to cook a whole
   chicken, how to unblock a drain, how often to water indoor plants, how to get
-  rid of mold in the bathroom, how much sleep do adults need, how to change a
-  flat tire, what is a good credit score in australia, how long does paint take
+  rid of mould in the bathroom, how much sleep do adults need, how to change a
+  flat tyre, what is a good credit score in australia, how long does paint take
   to dry, how to descale a kettle.
 - **Facts:** sampled on 20 December 2026 with the brief builder's AI-answer step
   from #210 (builder 0.8.0, at `a2d6c35`), AU settings: Google's AI Overview, AI
@@ -373,7 +373,7 @@ the first and fourth; its own limits are in [Real pages](#real-pages).
   years" is labeled missing although the rule of 72 in the draft implies it with
   one division, which an NLI model does not do; the draft also keeps the formula
   with a compounding frequency while another sentence says frequency makes no
-  difference. Boil-egg planted: "about eight minutes gives a jammy center" is
+  difference. Boil-egg planted: "about eight minutes gives a jammy centre" is
   labeled covered, but the changed sentence saying six minutes is already hard
   sits awkwardly with it. Rest-steak planted: "pour the resting juices back" is
   labeled missing, but the planted sentence saying resting makes no difference

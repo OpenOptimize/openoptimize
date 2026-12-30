@@ -53,7 +53,7 @@ function Pages({ site }: { site: Site }) {
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const [problem, setProblem] = useState('')
-  // The pages ticked, kept while the list is paged or filtered.
+  // The pages selected, kept while the list is paged or filtered.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   // Those to ask about scoring: some pages, or 'rest' for all not scored yet.
   const [scoring, setScoring] = useState<string[] | 'rest' | null>(null)

@@ -380,7 +380,7 @@ def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, mo
         assert got == {"one": True, "two": False}
         assert one.still_held()
     finally:
-        # Never left running: it would carry on into the next test's storage.
+        # Never left running: it would continue into the next test's storage.
         if second.ident is not None:
             second.join()
         one.release()

@@ -26,7 +26,7 @@ type Said = { tone: 'low' | 'over'; text: string; remove?: boolean }
 const OUTCOMES: Record<string, Said> = {
   connected: { tone: 'low', text: 'Google is connected.' },
   denied: { tone: 'over', text: 'Not connected: access was refused on Google’s screen.' },
-  scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for Search Console, and it was left unticked. Try again and tick it.' },
+  scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for Search Console, and it was left unchecked. Try again and check it.' },
   expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If Google isn’t shown as connected below, try again.' },
   moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },

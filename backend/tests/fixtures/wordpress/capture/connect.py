@@ -43,7 +43,7 @@ if phase == "http":
         "connect",
         "http-authorize-application-screen",
         anon.send("GET", "/wp-admin/authorize-application.php?app_name=OpenOptimize"),
-        "Logged out: the Authorise application screen sends the person to log in first.",
+        "Logged out: the Authorize application screen sends the person to log in first.",
     )
     sys.exit()
 
@@ -59,7 +59,7 @@ save(
     "rest-root",
     anon.send("GET", f"/wp-json/?{ROOT_FIELDS}"),
     "REST root: name, timezone_string, namespaces and the authentication "
-    "block that advertises the Authorise application screen.",
+    "block that advertises the Authorize application screen.",
 )
 save(
     "connect",

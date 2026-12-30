@@ -20,7 +20,7 @@ keys, someone has to [add them](#add-google-keys-to-your-install) first.
    organization, or this workspace only. Use the second for a client who shares
    their own Google account.
 3. Choose a Google account that can already see your sites in Search Console,
-   and allow the access. If Google shows a box for Search Console, tick it.
+   and allow the access. If Google shows a box for Search Console, check it.
 
 If Google says it **hasn't verified this app**, that is about the keys your own
 install uses, not about your data. If you or your team made them, choose
@@ -41,13 +41,13 @@ A site [added from a property](sites.md#add-a-site) is importing already. For an
 
 1. In **Settings → Sites**, press **Search Console** on the site's row, then
    **Choose properties**.
-2. Tick every property that holds the site's pages. Those that look like part of
+2. Select every property that holds the site's pages. Those that look like part of
    the site come first.
 3. Choose how far back to go, up to the 16 months Google keeps, and press
    **Import**.
 
 The import runs in the background. You can close the window, or press **Stop** and
-carry on later: finished days are kept, and only missing ones are fetched. It goes
+continue later: finished days are kept, and only missing ones are fetched. It goes
 in two steps:
 
 1. **Web search**, newest day first. This is what OpenOptimize uses now, and it's ready
@@ -56,7 +56,7 @@ in two steps:
    after 16 months. This step is the longer one.
 
 A big site can take many hours, because Google limits how much can be read at once.
-When it asks for a pause, the import waits and carries on by itself.
+When it asks for a pause, the import waits and continues by itself.
 
 The window says which days you have. Google's final figures usually run two or three
 days behind, and sometimes longer.
@@ -77,7 +77,7 @@ further.
 - **Import new days automatically** in the window turns it off or on for one property. If
   several sites use the property, it changes for all of them.
 - **Stop** ends only the import under way. The next one still runs, within about six hours.
-- It uses the workspace's Google connection, so it carries on when the person who
+- It uses the workspace's Google connection, so it continues when the person who
   started it leaves. Any owner or admin can turn it off.
 - An automatic import gives way to anyone's own import or page reading waiting for its
   turn. It never holds up a brief.
@@ -218,13 +218,13 @@ days may be nowhere else.
 | Take a property off its last site, or delete that site | Stop | Kept, unless you choose **Delete the history** |
 
 If the connection was lost, connect again with any Google account that can read the
-property. It carries on from what you have and fills in the days it missed, if Google
+property. It continues from what you have and fills in the days it missed, if Google
 still has them. If the site then says the account can't read the property, open
-**Choose properties**, tick it and save.
+**Choose properties**, select it and save.
 
 History that no site uses is listed in **Settings → Sites** under **Kept Search Console
 history**. To use it again, open **Search Console** on any site in the workspace, press
-**Choose properties** and tick it. It works even while Google is disconnected.
+**Choose properties** and select it. It works even while Google is disconnected.
 
 To delete it, press **Delete** in that list. You have to type the property's name. It is
 deleted at once and can't be brought back: Google can only give you the last 16 months
@@ -274,7 +274,7 @@ screens around now and then, so a name may differ slightly.
    `https://www.googleapis.com/auth/webmasters.readonly`.
 6. Under **Clients**, create a client of type **Web application**. Paste the
    redirect address into **Authorized redirect URIs**, exactly as copied.
-7. Copy the client ID and client secret straight away: Google shows the secret
+7. Copy the client ID and client secret right away: Google shows the secret
    once.
 8. Put both in `.env`:
 

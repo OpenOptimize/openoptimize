@@ -31,7 +31,7 @@ Then attach them to a Google Doc:
 1. Open the Google Doc and choose **Extensions → Apps Script**.
 2. Rename the Apps Script project from `Untitled project` to `OpenOptimize` so
    it appears under that name in the Google Docs menu.
-3. Open **Project Settings** (the gear icon) and tick **Show "appsscript.json"
+3. Open **Project Settings** (the gear icon) and select **Show "appsscript.json"
    manifest file in editor**.
 4. In the **Editor** tab:
    - Replace `Code.gs` with `packages/google-docs/dist/Code.gs`.

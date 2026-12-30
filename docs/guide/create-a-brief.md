@@ -41,22 +41,22 @@ By default the brief reads the first ten readable results for the main
 keyword. Switch on **Choose pages** to decide for yourself. The button
 becomes **Find pages**, and the build stops after the search.
 
-You then see each keyword's results with the usual choice already ticked.
-Tick the pages you want, open any result to look at it, and choose
+You then see each keyword's results with the usual choice already selected.
+Select the pages you want, open any result to look at it, and choose
 **Build brief**. Pick at least three. Choosing costs no extra search.
 
 Videos, forums, shops and thin pages are left out of the default choice. You
-can still tick one on purpose, and a note beside each result says why it was
+can still select one on purpose, and a note beside each result says why it was
 left out.
 
-![The screen for choosing pages: related searches with one picked and a Search for 1 more keyword button, six search results with ticks and a video left unticked, and Add your own pages with one page added.](./images/choose-pages.webp)
+![The screen for choosing pages: related searches with one picked and a Search for 1 more keyword button, six search results with checkboxes and a video left cleared, and Add your own pages with one page added.](./images/choose-pages.webp)
 
 ### Add your own pages
 
 To read a page the search did not list, type its address under **Add your own
 pages**, one address a line, and choose **Add**. It is listed as **Added by
-you** and ticked, and counts like any other ticked page. An address the list
-already has is ticked there instead of being added again.
+you** and selected, and counts like any other selected page. An address the list
+already has is selected there instead of being added again.
 
 Only public web pages work: not a page behind a sign-in, or one on your own
 network. If an added page cannot be read, the finished brief lists it with the
@@ -71,7 +71,7 @@ well, then choose **Search for 1 more keyword**. The button counts the ones you
 picked. Each one costs one more search.
 
 You come back to the same screen with the new results added. The pages you had
-ticked are still ticked. If the search fails, you get back what you had, with
+selected are still selected. If the search fails, you get back what you had, with
 the reason. With no related searches, the list is not shown.
 
 ## While it builds

@@ -762,7 +762,7 @@ def test_imports_that_meet_have_looked_at_every_day_between(ask, owner, fake):  
     quiet_days = {"start": str(old + timedelta(days=10)), "end": str(old + timedelta(days=20))}
     # As if each day had come in on its own, so that only the imports themselves can say.
     SearchPart.objects.filter(kind="total", day=old).update(imported=noon(old + timedelta(days=3)))
-    # A shorter one carries on from it, and so does one under way.
+    # A shorter one continues from it, and so does one under way.
     fetch(owner, site)
     assert Property.objects.get().unbroken_since == since
     Property.objects.update(status="importing", by_itself=True)

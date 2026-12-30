@@ -221,7 +221,7 @@ def callback(request: HttpRequest):
     """Where WordPress sends the person back, with a new password in the address.
 
     The address is hidden in the logs (`config.redact`), and this answers with a move to a clean
-    one straight away, whatever happened. So it checks who is asking itself: an error page would
+    one right away, whatever happened. So it checks who is asking itself: an error page would
     leave the password in the address bar."""
     place = access.current(request)
     if place is None:
@@ -652,7 +652,7 @@ def list_terms(
 
 @router.post("/connections/{connection_id}/terms", response={201: TermOut})
 def add_term(request: HttpRequest, connection_id: UUID, payload: NewTermIn):
-    """Make a category or tag in WordPress straight away."""
+    """Make a category or tag in WordPress right away."""
     workspace = allowed(request, Action.CHANGE).workspace
     name = payload.name.strip()
     if not name:

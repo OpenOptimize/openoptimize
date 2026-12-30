@@ -1240,17 +1240,17 @@ REGRESSIONS = {
         _link_lock_released_early,
         "a write through a share link without the link held",
     ),
-    "shared tick without its link lock": (
+    "shared mark without its link lock": (
         _shared_tick,
         _no_link_lock,
         "a write through a share link without the link held",
     ),
-    "shared tick with its link lock given up first": (
+    "shared mark with its link lock given up first": (
         _shared_tick,
         _link_lock_released_early,
         "a write through a share link without the link held",
     ),
-    "shared tick with its draft read before its lock": (
+    "shared mark with its draft read before its lock": (
         _shared_tick,
         lambda monkeypatch: _without_locks_on(monkeypatch, Draft),
         "briefs_draft read before it was locked",
@@ -1352,7 +1352,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert started.status_code == 202, started.content
     _work()
 
-    # Saves, ticks, renames, terms, retries, page choices and a duplicate in the app.
+    # Saves, marks, renames, terms, retries, page choices and a duplicate in the app.
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
     _with_a_fact(brief_id)
     tick = {"fact": FACT, "ticked": True}

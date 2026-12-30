@@ -124,7 +124,7 @@ Images in the media library belong to your site. The published page keeps them
 after the brief is deleted here.
 
 If you want the meta description used when the excerpt is empty, choose **Edit**
-beside the site in **Settings → Integrations** and tick **Copy the meta
+beside the site in **Settings → Integrations** and select **Copy the meta
 description into an empty excerpt**.
 
 ### SEO plugins
@@ -166,11 +166,11 @@ written, and you choose:
 
 ![The dialog shown when a post was changed in WordPress, with Cancel, Send as a new draft and Overwrite.](./images/publish-changed.webp)
 
-If the post is in the bin or was deleted, you can send a new one in its place.
+If the post is in the Trash or was deleted, you can send a new one in its place.
 It starts as a draft if it would have gone live, and **Status** in Publishing
 then says Draft too.
 
-OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
+OpenOptimize never deletes anything in WordPress, takes a post out of the Trash or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post
 where it is.
 
@@ -196,7 +196,7 @@ opened it, nothing is published until you have looked at their changes.
 | --- | --- | --- |
 | Owners and admins | Yes | Yes |
 | Members | Yes | Yes, unless the site is set to **Owners and admins only** |
-| API tokens | Yes | Only if **API tokens can publish live** is ticked, and the person who made the token can |
+| API tokens | Yes | Only if **API tokens can publish live** is selected, and the person who made the token can |
 | Guests, viewers and shared links | No | No |
 
 Both settings are under **Edit** beside the site in **Settings → Integrations**.
@@ -214,7 +214,7 @@ install's [link key](install.md#the-link-key) changes. Nothing is sent until an 
 **Reconnect**. Posts already sent stay matched to their briefs. Revoke the old
 password in the WordPress profile afterward, as reconnecting doesn't.
 
-To disconnect a site, choose the bin beside it. That deletes OpenOptimize's copy
+To disconnect a site, choose the trash icon beside it. That deletes OpenOptimize's copy
 of the password and changes nothing in WordPress, so revoke the password in the
 WordPress profile too. Deleting the site under **Settings → Sites** disconnects
 its WordPress as well.

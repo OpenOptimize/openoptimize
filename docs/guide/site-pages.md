@@ -31,7 +31,7 @@ With Search Console, each page starts with a suggestion: the search that best ma
 if none does, one it already does well for. A page with a brief has that brief's keyword.
 
 Select the keyword to change it. Pick one of the page's own queries, shown with its clicks and position,
-or type another. A tick marks a keyword a person chose, and it's never changed for you. If another query
+or type another. A check mark shows a keyword a person chose, and it's never changed for you. If another query
 later gets the page far more clicks, it's shown underneath for you to consider. **Remove my choice** goes back to
 the suggestion.
 
@@ -45,18 +45,18 @@ competing with each other.
 A content score tells you how well a live page covers its target keyword, before you decide to work on it. It's the
 same score out of 100 you'd see if you brought the page into the editor.
 
-1. Select **Score pages** for every page not scored yet, or tick the ones you want and select **Score**.
+1. Select **Score pages** for every page not scored yet, or select the ones you want and select **Score**.
    For one page, select the dial in its **Content score** column.
 2. Check the cost. It's the most it can be, and nothing is spent until you agree. Pages without a target
    keyword are skipped.
-3. Carry on with something else. It runs in the background, and **Stop** ends it and keeps the scores so far.
+3. Do something else in the meantime. It runs in the background, and **Stop** ends it and keeps the scores so far.
 
 Nothing is added to **Briefs**. If you optimize a page later, the brief already paid for is used, so
 you only pay to read the page.
 
 - Rest the pointer on a score, or open the page, to see when it was measured.
 - **Old keyword** means the target keyword has changed since. Select the dial beside it to score the page again.
-- **Couldn't score** means the last try failed. Open the page to see why. The other pages carry on.
+- **Couldn't score** means the last try failed. Open the page to see why. The other pages continue.
   If your site turned OpenOptimize away, [let it read your site](read-your-site.md).
 
 A score doesn't change when you edit the page on your site. Score it again after a change.

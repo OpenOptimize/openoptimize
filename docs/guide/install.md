@@ -95,7 +95,7 @@ The first visit asks you to set up the install:
 
 That account owns the install. You are signed in at once.
 
-Create it straight away. Whoever reaches a new install first becomes its
+Create it right away. Whoever reaches a new install first becomes its
 owner. To add colleagues, see [People and accounts](people.md).
 
 ### Create the owner from the server instead
@@ -466,12 +466,12 @@ for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
 under **Settings → API and webhooks**, so receivers stop trusting the old secrets. This
 matters most when the backup was made before webhook secrets were encrypted,
-or when the link key got out with it.
+or when the link key leaked with it.
 
 End every share link too if any of these is true:
 
 - the backup was made before share links were encrypted;
-- the link key may have got out with it, such as a copy of `.env` or the data
+- the link key may have leaked with it, such as a copy of `.env` or the data
   volume beside the database. Changing the key afterward does not help: anyone
   who already read the links keeps them;
 - someone may have used a session from it, since a session can copy links
@@ -490,7 +490,7 @@ owner's, it could have left a way back in that outlasts the session. Check:
 - **Settings → API and webhooks**: revoke any access token you don't recognize, and any
   webhook you didn't add.
 - **Settings → Integrations**: disconnect any website you didn't connect. If the link key
-  got out with the backup, also revoke each website's OpenOptimize password in
+  leaked with the backup, also revoke each website's OpenOptimize password in
   WordPress, under **Users → Profile → Application Passwords**, then reconnect it.
 - **Settings → People**: remove anyone you don't recognize, and cancel any invite you
   didn't send.

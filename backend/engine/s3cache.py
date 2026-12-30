@@ -385,7 +385,7 @@ class RemoteLock:
     def release(self) -> None:
         self._stop.set()
         # Not waited for under a lock: a renewal stalled on the storage must not
-        # keep the holder from carrying on. One still running gives back its own write.
+        # keep the holder from continuing. One still running gives back its own write.
         if self._renewer is not None:
             self._renewer.join(timeout=30)
             self._renewer = None

@@ -43,11 +43,11 @@ otherwise.
   ([decision 0044](docs/decisions/0044-webhook-secrets-sealed-at-rest.md));
   an older copy holds them readable. If the link key is lost or changed,
   webhooks have to be made again, or the old key set back. If a copy may have
-  got out, `manage.py end_sessions` signs everyone out (and ends
+  leaked, `manage.py end_sessions` signs everyone out (and ends
   unused password reset links) and `manage.py end_links` ends every share
   link. Also end and remake webhooks, most of all if the copy was made before
-  their secrets were sealed or the link key got out with it. Ending links
-  matters too if the link key got out with the copy, since changing the key
+  their secrets were sealed or the link key leaked with it. Ending links
+  matters too if the link key leaked with the copy, since changing the key
   does not stop links already read. A session that was used may have made
   access tokens or invites, so check those as well; the install guide's backup
   section has the steps.

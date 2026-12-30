@@ -70,7 +70,7 @@ to let the plain reads through.
 Match on the user agent containing `OpenOptimizeBot`. Typical places to do it:
 
 - **Cloudflare.** Under **Security**, **WAF**, add a custom rule: when
-  *User Agent* contains `OpenOptimizeBot`, choose **Skip** and tick the bot
+  *User Agent* contains `OpenOptimizeBot`, choose **Skip** and select the bot
   protection and rate limiting you use. If **Bot Fight Mode** is on, it can't
   be skipped by a rule: turn it off for the site or use **Super Bot Fight
   Mode**, which can.

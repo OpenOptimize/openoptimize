@@ -204,8 +204,8 @@ must be able to change it.
 
 Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),
-how many answers (`answers`), and whether the writer ticked it as covered in
-the draft (`ticked`). The ticks are the writer's own checklist, the same ones
+how many answers (`answers`), and whether the writer marked it as covered in
+the draft (`ticked`). The marks are the writer's own checklist, the same ones
 the editor shows. They count in the AI search score, not in the content score.
 `ignored` is true for a fact someone set aside as not for this draft. Leave it
 out of what you suggest. It still counts as not covered. The AI search score's
@@ -269,7 +269,7 @@ The answer is the attempt, with `status` as `sending`. Read
   post lacks the changes made since: send again.
 - `failed`: `error` says why. Nothing was sent.
 - `conflict`: the post is not as the last send left it, so nothing was
-  written. Someone may have edited it in WordPress, put it in the bin or
+  written. Someone may have edited it in WordPress, put it in the Trash or
   published it. The publication's `conflict` says which, and lists `choices`.
   Each is a body to send again with:
 
@@ -316,7 +316,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
-![The Add webhook dialog with a URL field, a tick box for each of the six events, brief.ready and brief.failed ticked, and an Add webhook button.](./images/api-webhook-dialog.webp)
+![The Add webhook dialog with a URL field, a checkbox for each of the six events, brief.ready and brief.failed selected, and an Add webhook button.](./images/api-webhook-dialog.webp)
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
@@ -358,7 +358,7 @@ share a total deadline of 10 seconds. Other HTTP statuses, connection errors
 and temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
 2 hours, 6 hours and 12 hours. A host that does not exist is retried for the
 first four tries, in case it is new, then fails the delivery. A disallowed
-address fails the delivery straight away. Redirects are not followed.
+address fails the delivery right away. Redirects are not followed.
 **Turn off** cancels pending deliveries. The delivery history stays in the list.
 
 Only one attempt of a delivery is sent at a time. A delivery can still arrive

@@ -47,7 +47,7 @@ test('the list is narrowed and sorted on the server', async ({ page, api }) => {
   await expect.poll(() => api.opportunitiesAsked.at(-1)).toEqual({ why: 'losing', q: 'part', sort: 'clicks', direction: 'desc' })
 })
 
-test('ticked pages are built once the cost is seen', async ({ page, api }) => {
+test('selected pages are built once the cost is seen', async ({ page, api }) => {
   api.optimizeCost = { to_build: 1, have_brief: 1, without_keyword: 1, cost: 0.03 }
   await open(page)
   await page.getByLabel('Select every page listed').check()

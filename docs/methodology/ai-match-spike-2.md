@@ -182,8 +182,8 @@ stemming in method 2 already covers more widely. Real synonyms ("emulsion" and
 ## Why they fail
 
 **The two halves are different problems.** The tuning keywords' pages cover
-most facts (paint, tire, kettle: 18 to 21 of 24). The check keywords' pages
-cover few (chicken 5, cast iron 6, mold 6, credit score 7 of 24). When few
+most facts (paint, tyre, kettle: 18 to 21 of 24). The check keywords' pages
+cover few (chicken 5, cast iron 6, mould 6, credit score 7 of 24). When few
 facts are covered, the near misses outnumber the hits, and every method's
 precision drops. A writer's draft can look like either, so a matcher has to
 work on both.

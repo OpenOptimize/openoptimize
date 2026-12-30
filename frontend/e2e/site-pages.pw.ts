@@ -70,7 +70,7 @@ test('a site has its icon in the menu and the list of sites, or its first letter
   await expect(page.getByRole('row', { name: /Shop/ }).getByText('S', { exact: true })).toBeVisible()
 })
 
-test('one site opens straight away, and without one there is a way to add it', async ({ page, api }) => {
+test('one site opens right away, and without one there is a way to add it', async ({ page, api }) => {
   await page.goto('/sites')
   await expect(page).toHaveURL('/sites/s1/overview')
   api.sites = []

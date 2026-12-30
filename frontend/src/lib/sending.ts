@@ -9,7 +9,7 @@ const POLL_MS = 1500
 export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }
 
 /** A post's status in WordPress's words, and in the middle of a sentence. */
-export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin', deleted: 'Deleted' }
+export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the Trash', deleted: 'Deleted' }
 export const AS: Record<string, string> = { draft: 'as a draft', pending: 'for review', publish: 'as published', private: 'as private', future: 'as scheduled' }
 
 /** What a post was sent as, to follow "Sent", with its time if it is scheduled. */
@@ -19,7 +19,7 @@ export const sentAs = (post: { status: string; date: string | null }, zone: stri
 export const ASKED: Record<Asks['why'], string> = {
   changed: 'The post was changed in WordPress after it was last sent.',
   unsure: 'An answer from WordPress was lost, so the post there may have been changed since.',
-  trashed: 'The post is in the bin in WordPress.',
+  trashed: 'The post is in the Trash in WordPress.',
   deleted: 'The post is no longer in WordPress.',
   live: 'The post is live now.',
 }
@@ -91,7 +91,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
   const now = useRef({ to, filing })
   now.current = { to, filing }
   const [adding, setAdding] = useState(false)
-  /** Make a category or tag in WordPress and choose it. It carries on if the pane is closed, and
+  /** Make a category or tag in WordPress and choose it. It continues if the pane is closed, and
    *  nothing can be sent until it is there to be seen. */
   const add = async (site: SendChoice, kind: 'categories' | 'tags', name: string) => {
     setAdding(true)

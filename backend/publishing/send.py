@@ -736,7 +736,7 @@ def _body(sent: dict, post: Post | None = None, clock: datetime | None = None) -
         if sent["slug_kept"]:
             del body["slug"]
         # Said again, it could take a post someone is publishing at this moment back to a draft, or
-        # out of the bin.
+        # out of the Trash.
         if post.status == sent["status"] and "date_gmt" not in body:
             del body["status"]
         elif sent["status"] == LIVE and post.date and post.date > (now := clock or timezone.now()):

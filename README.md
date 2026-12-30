@@ -215,7 +215,7 @@ full walkthrough.
 
 ### Before you put it on the internet
 
-- Create the first account straight away: whoever reaches a new install
+- Create the first account right away: whoever reaches a new install
   first becomes its owner.
 - Serve it over https — using the `tunnel` profile above or your own reverse
   proxy — and set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,

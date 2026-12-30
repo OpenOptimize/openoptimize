@@ -165,7 +165,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   edit?: TermsControl
   /** Instructions for the writer, shown beside the draft. Never scored, never part of a draft export. */
   writerBrief?: WriterBriefControl
-  /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
+  /** Saves the writer's mark on what AI answers say. Left out where the marks can only be seen. */
   chooseFacts?: ChooseFacts
   ignoreFacts?: IgnoreFacts
   /** Where the pages of the site this draft could link to come from. */
