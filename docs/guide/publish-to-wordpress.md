@@ -38,7 +38,7 @@ that if **Approve in WordPress** can't be used. In your WordPress profile, find
 WordPress user name and paste the password in. It is not the password you log
 in with.
 
-![The Integrations settings with one connected site, showing its site, WordPress user, SEO plugin and who can publish live.](./images/publish-settings.webp)
+![WordPress in the Integrations settings with one connected site, showing its site, WordPress user, SEO plugin, who can publish live and who connected it.](./images/publish-settings.webp)
 
 ### Use an Editor, not an administrator
 
@@ -88,7 +88,7 @@ section holds:
 - **Categories** and **Tags**, looked up on the site. Type a new name to add it
   there. An Editor can add both; an Author can only add tags.
 
-![The WordPress section of the Publishing pane, with the type, status, categories and tags.](./images/publish-properties.webp)
+![The WordPress section of Publishing, with Send to, Type, Status, Categories and Tags.](./images/publish-properties.webp)
 
 The featured image and excerpt are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
@@ -164,7 +164,7 @@ OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post
 where it is.
 
-**Publishing history** in the Publishing pane lists the last 50 sends: who, when, how it
+**Publishing history** in Publishing lists the last 50 sends: who, when, how it
 went, and what was sent.
 
 ## Publish live
