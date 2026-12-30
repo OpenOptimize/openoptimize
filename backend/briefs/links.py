@@ -11,6 +11,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cache
 from typing import Any
 from uuid import UUID
 
@@ -60,7 +61,7 @@ def of(brief: Brief) -> Links:
     if not pages.count:
         return Links("unread", site)
     own = _own(brief)
-    made_from = _digest([RULES, scorer.version(), brief.data, own, pages.said()])
+    made_from = _digest([RULES, _scorer(), brief.data, own, pages.said()])
     held = LinkTargets.objects.in_workspace(workspace).filter(brief=brief).first()
     if held is None or held.made_from != made_from:
         found = scorer.link_targets(brief.data, pages.gathered(), own)
@@ -103,6 +104,12 @@ def listed(brief: Brief, address: str) -> bool:
     """Whether the brief's site has a page at this address."""
     pages = SitePage.objects.in_workspace(brief.workspace).filter(site_id=brief.site_id)
     return pages.filter(page__workspace=brief.workspace, page__address=address).exists()
+
+
+@cache
+def _scorer() -> dict[str, Any]:
+    """Its versions, which can't change while the server runs. Asking starts Node."""
+    return scorer.version()
 
 
 def _digest(parts: Any) -> str:

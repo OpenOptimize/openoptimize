@@ -222,6 +222,16 @@ def test_each_role_sees_what_it_may(ready, place):  # noqa: F811
         assert words(said) == {"text": "bali airfares", "source": "other", "sources": ["other"]}
         assert "impressions" not in json.dumps(said) and '"search"' not in json.dumps(said)
         assert said["site"]["name"] == site["name"] and len(said["targets"]) == 3
+
+    def offered(said: dict) -> list:
+        blocks = [{"type": "p", "text": "Compare bali airfares, then book car hire in Bali."}]
+        op = {"op": "suggest_links", "targets": said["targets"], "blocks": blocks, "links": None}
+        found = scorer.call({**op, "closed": None, "options": None})["suggestions"]
+        return [(s["address"], s["state"], s.get("anchor")) for s in found]
+
+    # The same words in the same places, whoever is writing.
+    assert offered(mel) == offered(got(owner, brief))
+    assert "bali airfares" in json.dumps(offered(mel))
     assert mel["site"]["id"] == vic["site"]["id"] == site["id"]
     assert gus["site"]["id"] is None and outside.json()["site"]["id"] is None
     # A guest has the briefs given to them and no others.
