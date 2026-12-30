@@ -7,8 +7,11 @@ import type { Brief } from '../types.ts'
 import { addressKey, hostName, isHome, keysOf } from './address.ts'
 import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, partsOf, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
 
-/** Where a link's words came from, strongest first: this order settles phrases of the same length. */
-export const LINK_SOURCES = ['keyword', 'title', 'h1', 'search', 'h2', 'slug', 'term'] as const
+/**
+ * Where a link's words came from, strongest first: this order settles phrases of the same length.
+ * `other` is a search, for a reader who may not see Search Console figures (docs/decisions/0122).
+ */
+export const LINK_SOURCES = ['keyword', 'title', 'h1', 'search', 'other', 'h2', 'slug', 'term'] as const
 export type LinkSource = (typeof LINK_SOURCES)[number]
 
 /** What the site index stores in `Page.profile` (`backend/engine/profile.py`), as far as links read it. */

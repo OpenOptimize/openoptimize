@@ -53,10 +53,12 @@ OPEN = {
     ("GET", "/api/google/callback"),
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("GET", "/api/shared/{token}/site-icons"),
+    ("GET", "/api/shared/{token}/link-targets"),
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/draft/facts/choice"),
     ("PUT", "/api/shared/{token}/draft/facts/ignored"),
+    ("PUT", "/api/shared/{token}/draft/links-skipped"),
     ("PUT", "/api/shared/{token}/done"),
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
@@ -126,6 +128,10 @@ BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
 BODIES = {
+    ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): {
+        "address": "https://example.com/",
+        "skipped": True,
+    },
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("PATCH", "/api/briefs/{brief_id}/targets"): {"words": 900},
@@ -141,6 +147,7 @@ BODIES = {
     ("PUT", "/api/shared/{token}/draft/facts/ignored"): {"facts": ["a fact"], "ignored": True},
     ("POST", "/api/briefs/{brief_id}/draft/check"): {"revision": 0},
     ("PUT", "/api/briefs/{brief_id}/done"): {"done": True},
+    ("PUT", "/api/shared/{token}/draft/links-skipped"): {"address": "https://example.com/", "skipped": True},
     ("PUT", "/api/shared/{token}/done"): {"done": True},
     ("PUT", "/api/v1/briefs/{brief_id}/done"): {"done": True},
     ("PUT", "/api/v1/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},

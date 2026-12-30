@@ -26,6 +26,7 @@ says what each page is found for, but not which of those matters.
 - **Another search is offered over a chosen one** only with twice its clicks and at least 10 more.
 - **Suggestions are made from Search Console figures, so only those who may see figures see them.** Everyone else
   sees the keywords that were chosen or came from a brief.
+  Since [0122](0122-link-targets-are-made-when-asked-for.md), everyone may be offered those words for a link, without the figures.
 
 This picks one search from a list. It has no part in choosing a brief's terms or in a score, which stay in
 `backend/engine` and `packages/scorer`.

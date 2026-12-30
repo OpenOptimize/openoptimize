@@ -373,6 +373,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): 409,  # nor is this one
     ("PUT", "/api/briefs/{brief_id}/draft/facts/ignored"): 409,  # nor this one
+    ("PUT", "/api/briefs/{brief_id}/draft/links-skipped"): 409,  # the page is not in its site
     ("POST", "/api/briefs/{brief_id}/draft/check"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PATCH", "/api/briefs/{brief_id}/targets"): 409,  # nor for this
