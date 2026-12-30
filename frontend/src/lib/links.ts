@@ -337,14 +337,17 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   }, [editor, now, look])
 
   /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. */
-  const change = useCallback((range: Range | null | undefined, href: string | null, page?: string) => {
-    if (!editor || editor.isDestroyed || !editor.isEditable || !range) return false
+  const change = useCallback((range: Range | Range[] | null | undefined, href: string | null, page?: string) => {
+    const ranges = Array.isArray(range) ? range : range ? [range] : []
+    if (!editor || editor.isDestroyed || !editor.isEditable || !ranges.length) return false
     const link = editor.schema.marks.link!
     // A step of its own to undo, however soon after typing.
     const tr = closeHistory(editor.state.tr)
-    // From a row, only the link to its page goes: the writer may have linked words among these elsewhere.
-    const gone = page ? link.create({ href: page }) : link
-    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, gone) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...range, address: page } }) : {}) } satisfies Told))
+    for (const { from, to } of ranges) {
+      if (href === null) tr.removeMark(from, to, link)
+      else tr.addMark(from, to, link.create({ href }))
+    }
+    editor.view.dispatch(tr.setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...ranges[0]!, address: page } }) : {}) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -365,10 +368,11 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const unlink = useCallback((row: LinkRow) => {
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
-    const range = at && mine?.state === 'linked' && mine.mine ? rangeOf(at.doc, mine.places[0]!) : null
     const put = editor && spotKey.getState(editor.state)?.added[row.address]
-    // All of it, where the words have been split over two paragraphs since.
-    return Boolean(range && put && change({ from: Math.min(range.from, put.from), to: Math.max(range.to, put.to) }, null, row.address))
+    if (!at || !put || mine?.state !== 'linked') return false
+    // Each part of it that still leads to the page, where its words were split over two paragraphs or some linked elsewhere since.
+    const parts = at.inDraft.filter((l) => l.page === row.address).map((l) => rangeOf(at.doc, l.place)).filter((r): r is Range => r !== null && meets(r, put))
+    return change(parts, null, row.address)
   }, [editor, now, change])
 
   const remove = useCallback((link: LinkInDraft) => {

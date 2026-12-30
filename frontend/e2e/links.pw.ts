@@ -206,6 +206,19 @@ test('undo takes out the link put in from the row, not another to the same page'
   await expect(row(page, GUARDS).getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
 })
 
+test('undo takes out a link whose address was spelt another way since', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await row(page, GUARDS).getByRole('button', { name: /^Add link/ }).click()
+  await inDraft(page, '/guards').click()
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByLabel('Page or address').fill(`${HOME}/guards/`)
+  await page.getByRole('button', { name: 'Update link' }).click()
+  await expect(inDraft(page, '/guards/')).toHaveCount(1)
+  await row(page, GUARDS).getByRole('button', { name: /^Undo link/ }).click()
+  await expect(draft(page).locator('a')).toHaveCount(0)
+})
+
 test('a place chosen stays chosen when the same words are written above it', async ({ page, api }) => {
   set(api)
   await open(page, 1440)
