@@ -1997,7 +1997,11 @@ def _linked_brief(link: ShareLink) -> Brief:
 @private.get("/briefs/{brief_id}/site-icons", response=sites_api.IconsOut)
 def brief_site_icons(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
-    return site_icons.wanted(brief.workspace, site_icons.of_brief(brief))
+    hosts = site_icons.of_brief(brief)
+    # The brief's own site, for the search preview. A guest is not told which it is.
+    if brief.site_id and access.can(request.user.pk, Action.SEE_ALL, brief.workspace):
+        hosts += filter(None, [site_icons.host_of(brief.site.home)])
+    return site_icons.wanted(brief.workspace, hosts)
 
 
 @shared.get("/{token}/site-icons", response=sites_api.IconsOut)

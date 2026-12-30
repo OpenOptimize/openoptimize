@@ -1663,6 +1663,8 @@ def test_a_page_names_its_own_title_description_and_slug(url, slug):
         "slug": slug,
     }
     assert page_fields("<p>Text</p>", url)["title"] == ""
+    drawing = "<head></head><body><svg><title>Close menu</title></svg><h1>Real</h1></body>"
+    assert page_fields(drawing, url)["title"] == ""
 
 
 def test_more_than_a_draft_can_hold_is_cut(owner, ready_draft, web):

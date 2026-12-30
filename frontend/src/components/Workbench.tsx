@@ -301,10 +301,12 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   }
   // Why the server did not keep the slug it was sent, while the rest was saved: shown under the slug field.
   const [slugNote, setSlugNote] = useState<string | null>(null)
+  const lastNote = useRef<string | null>(null)
   // A body is built at every edit and only the last is sent, so the slug is noted when a save is made, not when a body is.
   const autosave = useAutosave(draft.revision, async (sent: DraftBody, revision: number) => {
     if (sent.slug !== undefined) keptSlug.current = sent.slug
     const saved = await save(sent, revision)
+    lastNote.current = saved.slug_note ?? null
     // A reply for a slug the writer has since changed says nothing about the one now in the box.
     if (sent.slug === undefined) setSlugNote(null)
     else if (sent.slug === (unusable(current.current.slug) ? sent.slug : savedSlug(current.current.slug))) setSlugNote(saved.slug_note ?? null)
@@ -461,6 +463,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       setDoc(sent.doc)
       setMeta(filled.meta)
       setSlug(filled.slug)
+      setSlugNote(lastNote.current)
       editor.unregisterPlugin(importing)
       editor.commands.setContent(sent.doc, { emitUpdate: false })
     } finally {
@@ -650,7 +653,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
           </Popover>}
           {!focus && <button ref={focusOn} type="button" aria-label="Focus mode" title={`Focus mode (${FOCUS_KEYS})`} aria-pressed={false} className="tool flex-none" onClick={toggleFocus}><Maximize2 className="size-4" /></button>}
           {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With the
-              Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
+              Brief | Publishing switch, the chip always opens it on Brief: a tap on a score wants the score. */}
           {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
         </div>
         <DoneNote state={doneState} />
@@ -744,7 +747,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
               </div>
             ) : <span className="font-semibold">Brief</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
-            <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore />}</BriefExportContext.Provider>
+            <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore built={brief.fetchedAt} />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
             ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>

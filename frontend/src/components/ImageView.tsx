@@ -82,7 +82,7 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
 
   return (
     <NodeViewWrapper className="image-block" data-align={attrs.align ?? undefined} data-selected={selected || undefined}>
-      <figure ref={figure} onPointerDownCapture={(e) => { if (!selected && editor.isEditable) holdInPlace(e.currentTarget) }} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined} data-sized={width ? '' : undefined}>
+      <figure ref={figure} onPointerDownCapture={(e) => { if (!selected && editor.isEditable && e.button === 0 && !e.ctrlKey) holdInPlace(e.currentTarget) }} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined} data-sized={width ? '' : undefined}>
         <img src={shown} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} hidden={broken} onError={() => setFailed(shown)} onLoad={() => setFailed(null)} />
         {broken && <div className="image-broken"><span>This image could not be loaded</span>{attrs.alt && <span className="sr-only">: {attrs.alt}</span>}</div>}
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}

@@ -44,7 +44,7 @@ describe('the Publishing pane', () => {
     expect(preview.textContent).toBe('Eexample.com.auhttps://example.com.au › guttersGutters, step by stepClear them safely.')
     act(() => root?.unmount())
     const bare = show()
-    expect(bare.host.querySelector('button[aria-label^="In search results"]')!.textContent).toBe('?Your sitehow to clean guttersNo meta description yet')
+    expect(bare.host.querySelector('button[aria-label^="In search results"]')!.textContent).toBe('YYour sitehow to clean guttersNo meta description yet')
   })
 
   it('jumps to the SEO fields when the preview is pressed', () => {

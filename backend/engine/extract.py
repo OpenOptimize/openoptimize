@@ -342,9 +342,21 @@ def shown_texts(doc_html: str) -> tuple[str, str]:
 _FILE_ENDING = re.compile(r"\.(?:html?|php|aspx?|jsp|cfm)$", re.IGNORECASE)
 
 
+def _has_title(doc_html: str) -> bool:
+    try:
+        tree = lxml_html.fromstring(_XML_DECLARATION.sub("", doc_html, count=1))
+    except (ValueError, etree.LxmlError):
+        return False
+    first = tree.find(".//title")
+    return first is not None and not any(el.tag == "svg" for el in first.iterancestors())
+
+
 def page_fields(doc_html: str, url: str) -> dict[str, str]:
     """A published page's own search title, meta description and the last part of its address."""
     title, description = (_CONTROL.sub("", text) for text in shown_texts(doc_html))
+    # A page with no title of its own may still have a drawing with one, such as "Close menu".
+    if title and not _has_title(doc_html):
+        title = ""
     try:
         parts = [part for part in urlsplit(url).path.split("/") if part]
     except ValueError:

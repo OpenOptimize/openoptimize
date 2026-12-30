@@ -22,7 +22,7 @@ function Preview({ meta, slug, keyword, host, siteName, onJump }: { meta: PageMe
       <h3 id="preview-heading" className={label}>In search results</h3>
       <button type="button" onClick={onJump} aria-label="In search results. Go to the SEO fields above the draft." className="grid min-w-0 gap-2 rounded-lg px-3 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent">
         <span className="flex min-w-0 items-center gap-2.5">
-          <SiteMark site={{ name: siteName || host || '?', home: host ? `https://${host}` : '' }} size={28} round />
+          <SiteMark site={{ name: siteName || host || 'Your site', home: host ? `https://${host}` : '' }} size={28} round />
           <span className="grid min-w-0 leading-tight">
             <span className="truncate text-[14px]">{siteName || host || 'Your site'}</span>
             {(host || path) && <span className="truncate text-[12px] text-muted-foreground">{host && `https://${host}`}{path && ` › ${path}`}</span>}
