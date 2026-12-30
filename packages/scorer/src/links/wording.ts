@@ -13,7 +13,7 @@ const OPENERS = set('a an the your our my their his her its this these those som
 /** A question, or a sentence of its own, which does not fit in another. */
 const SENTENCE = set(
   "i you we they he she it me us them is are am was were be been being do does did don't doesn't didn't can can't cannot could will won't would should shouldn't must may might shall " +
-    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here now not never please",
+    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here now not never please gets says wins closes opens launches announces reveals",
 )
 /** What a title says of itself and not of its subject. */
 const ABOUT_ITSELF = set(
@@ -118,8 +118,8 @@ function inSentence(words: string[], whole: string[], first: number, casing: Cas
     const word = words[i]!
     const known = NAMES.get(plain(word).replace(/'s$/, ''))
     if (known && /['’]s$/i.test(word)) out.push(known + word.slice(-2).toLowerCase())
-    // The "C" of "vitamin C".
-    else if (!shouted && /^\p{Lu}$/u.test(word) && first + i > 0) out.push(word)
+    // The "C" of "vitamin C", "C#" and "U shaped".
+    else if (!shouted && /^\p{Lu}[#+]*$/u.test(word)) out.push(word)
     else if ((own && first + i > 0) || (casing.get(plain(word)) ?? 0) > 0) out.push(shouted ? word[0] + word.slice(1).toLowerCase() : word)
     // "DIY" and "iPhone" are written so anywhere.
     else out.push(shouted ? word.toLowerCase() : lowered(word))

@@ -483,6 +483,18 @@ describe('which words to link', () => {
     expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Nothing.', 'rye flour')).toMatchObject({ state: 'no_anchor', phrase: null })
   })
 
+  it('never says to write what another page can be linked by, which would take the place', () => {
+    const jars = (name: string) => page('/jars', [title(name)])
+    const other = (source: 'h2' | 'search' | 'term') => page('/other', [title('Loaf Tins and Rye Flour for Home Bakers'), { text: 'Rye flour', sources: [source] }])
+    for (const source of ['h2', 'search', 'term'] as const) {
+      for (const name of ['Cheap Rye Flour for Farms', 'Rye Flour for Farms and Stables']) {
+        const row = suggest([jars(name), other(source)], p('Nothing.')).find(([address]) => address === '/jars')
+        expect(row).toEqual(['/jars', 'no_anchor', null])
+      }
+    }
+    expect(suggest([jars('Cheap Rye Flour for Farms')], p('Nothing.'))).toEqual([['/jars', 'no_anchor', 'cheap rye flour']])
+  })
+
   it('never says to write what another page is called', () => {
     const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye flour storage')])]
     expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', null])

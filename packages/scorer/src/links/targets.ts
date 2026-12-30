@@ -371,6 +371,8 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
   const casing = casingOf(pages.flatMap((p) => (p.profile?.anchors ?? []).filter((a) => inName(a.sources) || a.sources.includes('h2')).map((a) => withoutSite(a.text, hostName(p.address), topics))))
   const targets: LinkTarget[] = []
+  const listed: Named[] = []
+  const linkedBy: Owners['called'] = new Map()
   for (const named of read) {
     const { page } = named
     const aliases = [...named.aliases]
@@ -391,17 +393,26 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
     })
     if (!shared.length) continue
     shared.sort((a, b) => b.points - a.points || byText(a.id, b.id))
-    const wording = wordingFor(named, owners, topics, mainKeyword, casing)
+    const phrases = phrasesOf(named, owners, topics)
+    for (const p of phrases) {
+      const key = keyOf(p.text)
+      linkedBy.set(key, linkedBy.has(key) ? null : named)
+    }
+    listed.push(named)
     targets.push({
       address: page.address,
       title: page.title || (['title', 'h1'].map((s) => anchors.find((a) => a.sources.includes(s))?.text).find(Boolean) ?? ''),
       aliases,
       relevance: round(relevance),
       shared,
-      phrases: phrasesOf(named, owners, topics),
-      ...(wording ? { wording } : {}),
+      phrases,
       ...(page.keyword && !page.keyword.suggested && mainKeyword && keyOf(page.keyword.text) === mainKeyword ? { competes: true as const } : {}),
     })
+  }
+  // Once every page's phrases are known, as those of another page would be given the words first.
+  for (const [i, named] of listed.entries()) {
+    const wording = wordingFor(named, owners, linkedBy, topics, mainKeyword, casing)
+    if (wording) targets[i]!.wording = wording
   }
   targets.sort((a, b) => b.relevance - a.relevance || byAddress(a, b))
   return { scorer: SCORER_VERSION, targets }
@@ -418,19 +429,19 @@ function belongsElsewhere(key: string, names: Map<string, Named | null>, named: 
 
 /**
  * A few words to write for a page, from its title or else its H1: those with a word of the brief's, or the first when
- * the title has none. Never with another page's name in them, nor words that another page's name starts with.
+ * the title has none. Never with another page's name in them or a phrase it can be linked by, nor words that another page's name starts with.
  */
-function wordingFor(named: Named, owners: Owners, topics: Set<string>, mainKeyword: string, casing: Casing): LinkTarget['wording'] {
+function wordingFor(named: Named, owners: Owners, linkedBy: Owners['called'], topics: Set<string>, mainKeyword: string, casing: Casing): LinkTarget['wording'] {
   const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))
   const whole = named.titles.filter((t) => !t.part)
   // The brief's own keyword is what the draft should be found for.
   const onTopic = (text: string) => tokenize(text).some((w) => topicWords.has(w) || own.has(w))
   const own = new Set(mainWords(mainKeyword.split(' ')))
   const theirs = (key: string, names: Map<string, Named | null>) => names.has(key) && names.get(key) !== named
-  // A page called by some of the words would be given them first.
+  // A page called or linked by some of the words would be given them first.
   const hasName = (key: string) => {
     const words = key.split(' ')
-    return words.some((_, from) => words.some((_, to) => to >= from && theirs(words.slice(from, to + 1).join(' '), owners.called)))
+    return words.some((_, from) => words.some((_, to) => to >= from && [owners.called, linkedBy].some((names) => theirs(words.slice(from, to + 1).join(' '), names))))
   }
   for (const { text: said, source } of [...named.said].sort((a, b) => rank(a.source) - rank(b.source))) {
     const fits = said.split(' | ').flatMap((text) => wordingsIn(text, casing)).filter((text) => {

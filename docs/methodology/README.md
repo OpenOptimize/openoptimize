@@ -904,8 +904,8 @@ H1. Never a search, target keyword, address, subheading or term. The rules are i
 - Of two pieces, the one with a word of the brief's terms or keyword. When only the part left off has one, nothing: "Expert tips for house painting" isn't called "expert tips".
 - Lower case, except for names: a word with a capital in a title that has few, a word the site's own titles and headings write with one mid-sentence,
   one in capitals ("DIY"), and a fixed list of places, brands and the like. A name none of these knows is put in lower case.
-- Not the brief's own keyword, unless it is the whole name of the page, nor words with another page's name in them or that another page's name starts with, nor words already
-  given to another page.
+- Not the brief's own keyword, unless it is the whole name of the page, nor words with another page's name in them, or a phrase another page can be linked by, or that another page's name starts with.
+  Two pages are never told to write the same words. Once written, those words can be a place for both to be checked, as a shared term is.
 
 Once a paragraph has those words free the page is Close, with every place they are, unless a term of the brief with as many words is there.
 

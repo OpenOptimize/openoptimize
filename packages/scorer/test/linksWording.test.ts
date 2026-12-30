@@ -46,6 +46,7 @@ describe('words to try writing', () => {
     ['Breton Stripe Tops', 'breton stripe tops'],
     ['ROOF REPAIRS', 'roof repairs'],
     ['Bread with Vitamin C', 'bread with vitamin C'],
+    ['U Shaped Kitchens', 'U shaped kitchens'],
     ['500 Gram Rye Flour', '500 gram rye flour'],
   ])('%s', (title, words) => {
     expect(first(title)).toBe(words)
@@ -59,6 +60,7 @@ describe('words to try writing', () => {
     'How to Prevent Paint From Peeling in Bathrooms', 'Common Mistakes When Buying Solar Panels', 'Important Questions Before You Buy Solar Panels',
     'Stainless Steel and Glass Balustrades', 'Small Business and Startup Loans', 'Work Health and Safety Policy', 'How to Get Your Baby to Sleep Through the Night',
     'How to Convert Word to PDF in Seconds', 'Expert Advice for New Parents', 'Tips for First Home Buyers', 'Best All in One Printers for Small Business', 'Coming Soon',
+    'Council Closes Library', 'First House in Street Gets Solar',
     'Rye Flour vs Wheat Flour', 'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
     'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
   ])('nothing for "%s"', (title) => {
