@@ -81,6 +81,11 @@ describe('the link tools', () => {
     expect(text(got)).not.toContain('Rye flour ovens')
   })
 
+  it('says when none are in the states asked for', async () => {
+    const { call } = await connect([{ body: { ...links, pages: links.pages.filter((p) => p.state !== 'linked') } }])
+    expect(text(await call('get_links', { id: 'b1', states: ['linked'] }))).toContain('None are linked.')
+  })
+
   it('gives each place once, however many pages and places there are', async () => {
     const names = Array.from({ length: 500 }, (_, n) => `${n}:0-9`)
     const places = Object.fromEntries(names.map((n) => [n, { words: 'rye flour', sentence: 'Rye flour is dark!', block: 'p' }]))
