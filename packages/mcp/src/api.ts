@@ -45,6 +45,32 @@ export type TermOut = {
 // `ignored` was set aside as not for this draft; a server older than 1.7.0 does not send it.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean; ignored?: boolean }
 
+/** A page a draft could link to. `place` and `places` are keys of the answer's `places`. */
+export type LinkPage = {
+  address: string
+  title: string
+  state: 'good' | 'check' | 'no_words' | 'linked' | 'skipped'
+  terms: string[]
+  competes: boolean
+  place: string | null
+  places: string[]
+  phrase: string | null
+  source: string | null
+  impressions: number | null
+}
+export type LinkPlace = { words: string; sentence: string; block: string }
+export type DraftLinks = {
+  brief_id: string
+  revision: number
+  state: 'no_site' | 'no_brief' | 'unread' | 'ready'
+  site: string | null
+  read: number
+  related: number
+  pages: LinkPage[]
+  places: Record<string, LinkPlace>
+}
+export type LinkAdded = { revision: number; score: number | null; words: number; address: string; place: LinkPlace }
+
 type Original = { min: number; max?: number | null }
 type OwnRange = { min: number; max: number; original: Original | null }
 export type Targets = {
@@ -389,6 +415,18 @@ export class OpenOptimizeApi {
 
   saveDraft(id: string, input: DraftInput): Promise<DraftSaved> {
     return this.#request('PUT', `/briefs/${encodeURIComponent(id)}/draft`, input)
+  }
+
+  getLinks(id: string): Promise<DraftLinks> {
+    return this.#request('GET', `/briefs/${encodeURIComponent(id)}/links`)
+  }
+
+  addLink(id: string, link: { address: string; revision: number; place?: string }): Promise<LinkAdded> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/links`, link)
+  }
+
+  skipLink(id: string, address: string, skipped: boolean): Promise<{ skipped: string[] }> {
+    return this.#request('PUT', `/briefs/${encodeURIComponent(id)}/links/skipped`, { address, skipped })
   }
 
   setDone(id: string, done: boolean): Promise<BriefSummary> {
