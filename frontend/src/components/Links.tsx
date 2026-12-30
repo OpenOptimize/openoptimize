@@ -150,7 +150,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   }
   const onStep = (row: LinkRow, by: number) => {
     chosen.current = false
-    l.step(row, (row.at + by + row.places.length) % row.places.length)
+    l.step(row, by)
   }
   const onAdd = (row: LinkRow, place: LinkPlace) => {
     next.current = { address: row.address, does: 'undo' }

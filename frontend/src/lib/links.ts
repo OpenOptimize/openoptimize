@@ -71,8 +71,8 @@ export type LinksControl = {
   view: RefObject<LinksPlace>
   spot: (place: LinkPlace) => LinkSpot | null
   show: (place: LinkPlace | null, scroll?: boolean) => void
-  /** Choose which of its places a row shows, and mark it. */
-  step: (row: LinkRow, at: number) => void
+  /** Show the next of a row's places, or the one before, and mark it. */
+  step: (row: LinkRow, by: number) => void
   add: (row: LinkRow, place: LinkPlace) => boolean
   undo: (row: LinkRow) => boolean
   remove: (link: LinkInDraft) => void
@@ -259,17 +259,17 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     if (range && scroll) editor.view.dom.querySelector('.link-spot')?.scrollIntoView({ block: 'center' })
   }, [editor, found, now])
 
-  const step = useCallback((row: LinkRow, to: number) => {
-    const place = row.places[to]
-    if (!editor || editor.isDestroyed || !place) return
+  const step = useCallback((row: LinkRow, by: number) => {
+    if (!editor || editor.isDestroyed) return
     // Before the next look, the draft can be newer than the places on screen.
     const at = now()
-    const same = at && (at === found ? place : again(at.rows.find((r) => r.address === row.address)?.places ?? [], place))
-    const range = same && rangeOf(at.doc, same)
+    const mine = at?.rows.find((r) => r.address === row.address)
+    const place = mine?.places[(mine.at + by + mine.places.length) % mine.places.length]
+    const range = at && place && rangeOf(at.doc, place)
     if (!range) return
     editor.view.dispatch(quietly(editor.state.tr.setMeta(spotKey, { spot: range, stepped: { ...range, address: row.address } } satisfies Told)))
     look()
-  }, [editor, found, now, look])
+  }, [editor, now, look])
 
   /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. */
   const change = useCallback((range: Range | null | undefined, href: string | null, page?: string) => {
@@ -277,7 +277,9 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const link = editor.schema.marks.link!
     // A step of its own to undo, however soon after typing.
     const tr = closeHistory(editor.state.tr)
-    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...range, address: page } }) : {}) } satisfies Told))
+    // From a row, only the link to its page goes: the writer may have linked words among these elsewhere.
+    const gone = page ? link.create({ href: page }) : link
+    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, gone) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...range, address: page } }) : {}) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -285,10 +287,11 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const add = useCallback((row: LinkRow, place: LinkPlace) => {
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
-    const same = at && mine?.state === 'open' ? (at === found ? place : again(mine.places, place)) : undefined
     // The same words in another sentence were not what was read.
     const read = (from: Found | null, p: LinkPlace) => from && sentenceAt(from.texts[p.block]!, p)
-    if (!at || !same || (at !== found && read(at, same) !== read(found, place))) return false
+    const same = !at || mine?.state !== 'open' ? undefined
+      : at === found ? place : [mine.places[mine.at], again(mine.places, place)].find((p) => p?.text === place.text && read(at, p) === read(found, place))
+    if (!at || !same) return false
     if (!change(rangeOf(at.doc, same), row.address, row.address)) return false
     setAdded((was) => ({ ...was, [row.address]: row.kind }))
     return true
