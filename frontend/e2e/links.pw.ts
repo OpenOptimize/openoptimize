@@ -232,8 +232,16 @@ test('undo takes out a link split over two paragraphs, and one made after it is 
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await expect(inDraft(page, '/guards')).toHaveCount(2)
+  // A link of the writer's own to another page, among them.
+  await inDraft(page, '/guards').last().dblclick({ position: { x: 45, y: 8 } })
+  await page.getByRole('button', { name: 'Link', exact: true }).click()
+  await page.getByLabel('Page or address').fill('https://council.example.org/')
+  await page.getByRole('button', { name: /^(Add|Save|Change|Update) link$/ }).click()
+  await expect(draft(page).locator('a[href="https://council.example.org/"]')).toHaveCount(1)
+  await page.keyboard.press('ArrowRight')
   await row(page, GUARDS).getByRole('button', { name: /^Undo link/ }).click()
   await expect(inDraft(page, '/guards')).toHaveCount(0)
+  await expect(draft(page).locator('a[href="https://council.example.org/"]')).toHaveCount(1)
 })
 
 test('a skip is kept when an older list of pages arrives after it', async ({ page, api }) => {
