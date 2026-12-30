@@ -14,6 +14,11 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+**Terms and content scores do not change.** Scorer 0.11.0.
+
+- **Groundwork for internal links in the editor.** The scorer now finds every place a link to another of your pages could go. When a draft has none of
+  a page's own words, it offers a term the brief and the page's title share. It can also read a page's target keyword. See decision 0121.
+
 ## 1.8.0
 
 **Before you upgrade:** take a database backup, as always. If you have imported Search Console, the first

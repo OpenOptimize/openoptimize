@@ -479,6 +479,195 @@ describe('which words to link', () => {
   })
 })
 
+describe('every place a link could go', () => {
+  it('lists each place for the page’s own words in reading order, and keeps the best as the anchor', () => {
+    const flour = page('/flour/', [title('Rye flour'), h2('Rye flour bread')])
+    const [s] = suggestLinks(targetsOf([flour]), [p('Rye flour is dark.'), p('Try rye flour bread, or more rye flour.')]).suggestions
+    expect(s?.state === 'suggested' && [s.anchor.text, s.places.map((x) => [x.block, x.text, x.phrase, x.source])]).toEqual([
+      'rye flour bread',
+      [[0, 'Rye flour', 'Rye flour', 'title'], [1, 'rye flour bread', 'Rye flour bread', 'h2'], [1, 'rye flour', 'Rye flour', 'title']],
+    ])
+  })
+
+  it('leaves out places in a link, a heading or another page’s pick', () => {
+    const pages = [page('/a', [title('Rye flour'), search('dark flour')]), page('/b', [title('Spelt flour'), search('dark flour')]), page('/c', [title('Our favourite flour')])]
+    const blocks: Block[] = [p('Rye flour and rye flour.'), { type: 'h2', text: 'Rye flour' }, p('Dark flour. Spelt flour. Dark flour.')]
+    const got = suggestLinks(targetsOf(pages), blocks, [{ block: 0, from: 0, to: 4, address: 'https://elsewhere.example' }]).suggestions
+    expect(got.map((s) => 'places' in s && s.places.map((x) => `${x.block}:${x.from} ${x.text}`))).toEqual([['0:14 rye flour', '2:0 Dark flour', '2:25 Dark flour'], ['2:0 Dark flour', '2:12 Spelt flour', '2:25 Dark flour'], false])
+  })
+
+  it('lists no place that is another page’s pick, nor its words anywhere', () => {
+    const pages = [page('/a', [title('Rye flour')], ['dark flour']), page('/b', [title('Spelt flour'), search('dark flour')])]
+    const got = suggestLinks(targetsOf([{ ...pages[0]!, keyword: { text: 'dark flour' } }, pages[1]!]), [p('Dark flour. Spelt flour. Dark flour.')]).suggestions
+    expect(got.map((s) => [s.address.slice(SITE.length), 'places' in s && s.places.map((x) => x.text)])).toEqual([['/a', ['Dark flour', 'Dark flour']], ['/b', ['Spelt flour']]])
+  })
+
+  it('gives each place its text nodes', () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rye flour, rye ' }, { type: 'text', text: 'flour', marks: [{ type: 'bold' }] }] }] } as unknown as PMNode
+    const [s] = suggestLinksFromDoc(targetsOf([page('/a', [title('Rye flour')])]), doc).suggestions
+    expect(s?.state === 'suggested' && s.places.map((x) => x.pieces!.length)).toEqual([1, 2])
+  })
+})
+
+describe('the closest words', () => {
+  const term = (id: string, variants: string[], weight = 1) => ({ ...brief.terms[0]!, id, term: variants[0]!, variants, weight })
+  const wide: Brief = { ...brief, keyword: 'bread at home', terms: [term('rye-flour', ['rye flour', 'flour made of rye'], 3), term('flour', ['flour'], 2), term('home', ['bread at home'], 2), term('mill', ['stone mill'])] }
+  const at = (pages: SitePage[], blocks: Block[], links: Parameters<typeof suggestLinks>[2] = []) => suggestLinks(linkTargets(wide, pages).targets, blocks, links).suggestions
+  const milling = page('/milling/', [title('Seven steps for milling rye flour with a stone mill today')])
+
+  it('offers a term of the brief that the page’s title has, marked as close', () => {
+    const { suggestions, closest } = suggestLinks(linkTargets(wide, [milling]).targets, [p('Buy Rye flours. Flour made of rye keeps.')])
+    const [s] = suggestions
+    expect(s).toMatchObject({ state: 'close', term: 'rye flour', termId: 'rye-flour', anchor: { block: 0, from: 4, to: 14, text: 'Rye flours' } })
+    expect(closest['rye-flour']!.map((x) => [x.text, x.phrase, x.source])).toEqual([['Rye flours', 'rye flour', null], ['Flour made of rye', 'rye flour', null]])
+  })
+
+  it('takes the page’s own words over a term', () => {
+    expect(at([page('/a', [title('Dark rye flour')])], [p('Rye flour. Dark rye flour.')]).map((s) => s.state)).toEqual(['suggested'])
+  })
+
+  it('needs two words, in the title, H1 or target keyword, that say something', () => {
+    expect(at([page('/a', [title('Our many favourite kinds of flour for baking')])], [p('Flour.')]).map((s) => s.state)).toEqual(['no_anchor'])
+    expect(at([page('/a', [title('Baking'), h2('Rye flour')])], [p('Rye flour.')]).map((s) => s.state)).toEqual(['no_anchor'])
+    const stock: Brief = { ...wide, terms: [term('get-started', ['get started'])] }
+    expect(suggestLinks(linkTargets(stock, [page('/a', [title('How to get started with a bakery of your own')])]).targets, [p('Get started.')]).suggestions.map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('never offers the brief’s own keyword to another page', () => {
+    expect(at([page('/a', [title('Everything we know about baking bread at home')])], [p('Bake bread at home.')]).map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('leaves words that are another page’s name, in a heading or already linked', () => {
+    const named = page('/rye/', [title('Rye flour')])
+    expect(at([milling, named], [p('Rye flour.')]).map((s) => [s.address.slice(SITE.length), s.state])).toEqual([['/milling/', 'no_anchor'], ['/rye/', 'suggested']])
+    expect(at([milling], [{ type: 'h2', text: 'Rye flour' }]).map((s) => s.state)).toEqual(['no_anchor'])
+    // Once the writer links them, the same words lead nowhere else.
+    expect(at([milling], [p('Rye flour. Rye flour.')], [{ block: 0, from: 0, to: 9, address: `${SITE}/other` }]).map((s) => s.state)).toEqual(['no_anchor'])
+  })
+
+  it('may offer the same words for two pages until one is linked', () => {
+    const other = page('/other/', [title('What nobody tells you about buying rye flour in bulk')])
+    expect(at([milling, other], [p('Rye flour.')]).map((s) => s.state)).toEqual(['close', 'close'])
+    expect(at([milling, other], [p('Rye flour. Rye flour.')], [{ block: 0, from: 0, to: 9, address: `${SITE}/other` }]).map((s) => s.state)).toEqual(['no_anchor', 'linked'])
+  })
+})
+
+describe('which pages have closest words', () => {
+  const term = (variants: string[], weight = 1) => ({ ...brief.terms[0]!, id: variants[0]!.replaceAll(' ', '-'), term: variants[0]!, variants, weight })
+  const on = (terms: Brief['terms'], pages: SitePage[], text: string, options = {}) => suggestLinks(linkTargets({ ...brief, keyword: 'downpipe repair', terms }, pages).targets, [p(text)], [], options).suggestions
+  const states = (...args: Parameters<typeof on>) => on(...args).map((s) => s.state)
+
+  it('takes no notice of the name of the business, wherever a title has it', () => {
+    const guards = [term(['gutter guards'])]
+    const names = ['Contact us', 'Privacy policy', 'Careers']
+    for (const written of [(n: string) => `${n} | Sydney Gutter Guards`, (n: string) => `Sydney Gutter Guards | ${n}`, (n: string) => `${n} | Gutter guards`]) {
+      expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(written(n)), { text: n, sources: ['h1'] }])), 'Fit gutter guards.'), written('')).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+    }
+    // Even one too long to link, or with a stop in it.
+    for (const name of ['Sydney Gutter Guards Pty. Ltd.', 'Sydney Gutter Guards and Roof Plumbing Services Pty Ltd']) {
+      expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(`${n} | ${name}`)])), 'Fit gutter guards.'), name).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+    }
+    expect(states(guards, [page('/a', [title('Contact us | Sydney Gutter Guards')]), page('/b', [title('Careers | The Sydney Gutter Guards')])], 'Fit gutter guards.')).toEqual(['no_anchor', 'no_anchor'])
+    // Two pages with one title are not two pages with a label.
+    for (const text of ['Everything you should know about buying gutter guards', 'Everything you should know about buying gutter guards | Acme']) {
+      expect(states(guards, ['/au/guards', '/nz/guards', '/fr/guards', '/uk/guards'].map((path) => page(path, [title(text)])), 'Fit gutter guards.'), text).toEqual(['close', 'close', 'close', 'close'])
+    }
+    // Nor are they when the H1 is that title without its ending.
+    const about = 'Everything you should know about buying gutter guards'
+    for (const ending of [' | Acme', ': 2026 prices']) {
+      expect(states(guards, ['/au/guards', '/nz/guards'].map((path) => page(path, [title(about + ending), { text: about, sources: ['h1'] }])), 'Fit gutter guards.'), ending).toEqual(['close', 'close'])
+    }
+    // A logo marked up as the H1 is still only the name of the business.
+    expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(`${n} | Sydney Gutter Guards`), { text: 'Sydney Gutter Guards', sources: ['h1'] }])), 'Fit gutter guards.')).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+    // So is one no title has, however long, and one that only the home page's title has.
+    for (const name of ['Sydney Gutter Guards and Roof Plumbing Services Pty Ltd', 'Sydney Gutter Guards Pty. Ltd.', 'Sydney Gutter Guards']) {
+      const logo = (path: string, text: string) => page(path, [title(text), { text: name, sources: ['h1'] }])
+      expect(states(guards, names.map((n) => logo(`/${n.replace(' ', '-')}`, n)), 'Fit gutter guards.'), name).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+      expect(states(guards, [logo('/', `${name} | Home`), logo('/contact', 'Contact us'), logo('/careers', 'Careers')], 'Fit gutter guards.'), name).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+    }
+    expect(states(guards, [page('/a', [title('Contact us | Sydney Gutter Guards'), { text: 'Contact us', sources: ['h1'] }]), page('/b', [title('Careers'), { text: 'Careers | Sydney Gutter Guards', sources: ['h1'] }])], 'Fit gutter guards.')).toEqual(['no_anchor', 'no_anchor'])
+    // One page alone is known by the address of the site.
+    const alone = { ...page('/contact', [title('Contact us | Sydney Gutter Guards')]), address: 'https://sydneygutterguards.example/contact' }
+    expect(states(guards, [alone], 'Fit gutter guards.')).toEqual(['no_anchor'])
+    expect(states(guards, [page('/a', [title('Everything we have learned about gutter guards | Acme')]), page('/b', [title('Contact us | Acme')])], 'Fit gutter guards.')).toEqual(['close'])
+  })
+
+  it('leaves out only the name of the site, and not when the brief has it as a term', () => {
+    const guards = [term(['gutter guards'])]
+    const on = (host: string, text: string) => states(guards, [{ ...page('/a', [title(text)]), address: `https://${host}/a` }], 'Fit gutter guards.')
+    expect(on('acme.example', 'How Acme tests the gutter guards we sell')).toEqual(['close'])
+    expect(on('acme.example', 'İİİİ Acme gutter guards for a roof of any kind')).toEqual(['close'])
+    expect(on('gutterguards.example', 'All about cleaning your gutter guards in winter')).toEqual(['close'])
+    expect(on('sydneygutterguards.example', 'Ask Sydney Gutter Guards about a job on your roof')).toEqual(['no_anchor'])
+  })
+
+  it('goes by the words found, not by the longest way to say the term', () => {
+    const terms = [term(['rye flour', 'flour made of rye']), term(['old stone mill'], 5)]
+    expect(on(terms, [page('/a', [title('Seven steps for milling rye flour with an old stone mill today')])], 'An old stone mill. Rye flour.')[0]).toMatchObject({ state: 'close', term: 'old stone mill' })
+  })
+
+  it('needs two words in the title as well, and a hyphen or a number does not make two', () => {
+    expect(states([term(['plumbing service', 'plumber'])], [page('/a', [title('Everything you should ask before you hire a plumber today')])], 'A plumbing service.')).toEqual(['no_anchor'])
+    expect(states([term(['wi-fi'])], [page('/a', [title('Everything you should know about wi-fi before you buy')])], 'Wi-fi.')).toEqual(['no_anchor'])
+    expect(states([term(['10 years'])], [page('/a', [title('Everything we have learned over 10 years of roofing')])], 'In 10 years.')).toEqual(['no_anchor'])
+  })
+
+  it('leaves its wording for another page', () => {
+    const pages = [page('/milling/', [title('Seven steps for milling rye flour with a stone mill today'), search('dark flour')]), page('/x/', [title('Everything a baker could ever want to know about it'), search('dark flour')], ['flour'])]
+    expect(on([term(['rye flour']), term(['flour'])], pages, 'Rye flour.')).toMatchObject([{ state: 'close' }, { state: 'no_anchor', phrase: 'dark flour' }])
+  })
+
+  it('has the whole name of a page that was dismissed, and still no part of it', () => {
+    const milling = page('/milling/', [title('Seven steps for milling rye flour with a stone mill today')])
+    const dismissed = { dismissed: [`${SITE}/rye`] }
+    expect(states([term(['rye flour'])], [milling, page('/rye', [title('Rye flour')])], 'Rye flour.', dismissed)).toEqual(['dismissed', 'close'])
+    // A page the draft links to keeps its name, whatever was said of it before.
+    const link = [{ block: 1, from: 0, to: 4, address: `${SITE}/rye` }]
+    const both = linkTargets({ ...brief, keyword: 'downpipe repair', terms: [term(['rye flour'])] }, [milling, page('/rye', [title('Rye flour')])]).targets
+    expect(suggestLinks(both, [p('Rye flour.'), p('Here.')], link, dismissed).suggestions.map((s) => s.state)).toEqual(['linked', 'no_anchor'])
+    expect(states([term(['rye flour'])], [milling, page('/rye', [title('Rye flour bread')])], 'Rye flour bread.', dismissed)).toEqual(['dismissed', 'no_anchor'])
+  })
+
+  it('gives the places once, however many pages have the term', () => {
+    const pages = Array.from({ length: 50 }, (_, i) => page(`/${i}`, [title(`Everything we have learned in town ${i} about gutter guards`)]))
+    const doc = { type: 'doc', content: Array.from({ length: 40 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'Fit gutter guards.' }] })) } as unknown as PMNode
+    const got = suggestLinksFromDoc(linkTargets({ ...brief, terms: [term(['gutter guards'])] }, pages).targets, doc)
+    expect(got.suggestions.every((s) => s.state === 'close' && !('places' in s) && s.anchor.pieces!.length === 1)).toBe(true)
+    expect(got.closest['gutter-guards']!.map((x) => x.pieces!.length)).toEqual(Array(40).fill(1))
+  })
+})
+
+describe('a page’s target keyword', () => {
+  const plain = page('/a', [title('Everything a baker could want to know')], ['flour'])
+  const withKeyword = (text: string, suggested = false): SitePage => ({ ...plain, keyword: { text, ...(suggested ? { suggested } : {}) } })
+
+  it('names the page as its title does, for its place in the list and for the words', () => {
+    expect(targetsOf([plain])[0]).toMatchObject({ relevance: 1, phrases: [] })
+    const [t] = targetsOf([withKeyword('dark flour')])
+    expect(t).toMatchObject({ relevance: 2, phrases: [{ text: 'dark flour', source: 'keyword', sources: ['keyword'] }] })
+    expect(suggest([withKeyword('dark flour')], p('We like dark flour.'))).toEqual([['/a', 'suggested', 'dark flour']])
+    expect(targetsOf([withKeyword('flour')])[0]!.phrases.map((x) => x.text)).toEqual(['flour'])
+  })
+
+  it('is only a search when it was suggested', () => {
+    expect(targetsOf([withKeyword('dark flour', true)])[0]).toMatchObject({ relevance: 1, phrases: [{ text: 'dark flour', source: 'search' }] })
+    expect(targetsOf([withKeyword(brief.keyword, true)])[0]).not.toHaveProperty('competes')
+  })
+
+  it('says when it is the brief’s keyword too', () => {
+    const [t] = targetsOf([withKeyword('How to make Sourdough Starters')])
+    expect(t!.competes).toBe(true)
+    expect(suggestLinks([t!], [p('Nothing.')]).suggestions[0]!.competes).toBe(true)
+    expect(targetsOf([withKeyword('dark flour')])[0]).not.toHaveProperty('competes')
+  })
+
+  it('does not bring in a page that was not read, and is no label when two pages share it', () => {
+    expect(targetsOf([{ address: `${SITE}/x`, profile: null, keyword: { text: 'flour' } }])).toEqual([])
+    const two = ['/a', '/b'].map((path) => ({ ...page(path, [title('Flour mill')]), keyword: { text: 'dark flour' } }))
+    expect(suggest(two, p('We sell dark flour.')).map((r) => r[1])).toEqual(['suggested', 'no_anchor'])
+  })
+})
+
 describe('a document', () => {
   const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, marks })
   const link = (href: string) => ({ type: 'link', attrs: { href } })
