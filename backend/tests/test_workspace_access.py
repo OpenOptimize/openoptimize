@@ -370,6 +370,9 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     # Nothing answers at the site's address.
     ("GET", "/api/publishing/connections/{connection_id}/terms"): 502,
     ("POST", "/api/publishing/connections/{connection_id}/terms"): 502,
+    # The connection has no types of post, and nothing is linked.
+    ("PUT", "/api/publishing/briefs/{brief_id}/connections/{connection_id}/link"): 409,
+    ("DELETE", "/api/publishing/briefs/{brief_id}/connections/{connection_id}/link"): 409,
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): 409,  # nor is this one
     ("PUT", "/api/briefs/{brief_id}/draft/facts/ignored"): 409,  # nor this one

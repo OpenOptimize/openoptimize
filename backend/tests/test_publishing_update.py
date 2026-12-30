@@ -689,7 +689,7 @@ def test_words_written_in_the_library_stay(owner, wp, connected, brief):
 def test_what_a_lost_update_filled_in_can_be_emptied(owner, wp, connected, brief, post):
     write(brief, paragraph("Words."), excerpt="Short", slug="short", revision=5)
     wp.fails("POST", WRITES, LOST, after=True)
-    signing_in = "GET", "wp/v2/users/me", web_page(503), False
+    signing_in = "GET", "wp/v2/users/me", web_page(503), False, ""
     update = wp._update
 
     def then_down(post_id, body):

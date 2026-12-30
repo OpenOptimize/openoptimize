@@ -691,9 +691,7 @@ def unlink_post(request: HttpRequest, brief_id: UUID, connection_id: UUID):
 
 
 @router.get("/connections/{connection_id}/posts", response=ListedPostsOut)
-def list_posts(
-    request: HttpRequest, connection_id: UUID, search: str = Query(min_length=1, max_length=ADDRESS_MAX)
-):
+def list_posts(request: HttpRequest, connection_id: UUID, search: str = Query("", max_length=ADDRESS_MAX)):
     """The site's posts at an address or with these words in their titles, asked for now."""
     workspace = allowed(request, Action.CHANGE).workspace
     with said_plainly():

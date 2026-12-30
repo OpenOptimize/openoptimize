@@ -278,6 +278,8 @@ def add_term(workspace: Workspace, connection_id: UUID, kind: str, name: str) ->
 def find_posts(workspace: Workspace, connection_id: UUID, text: str) -> list[Post]:
     """The post at an address, or those whose titles hold what was typed."""
     saved, client = _client(workspace, connection_id)
+    if not text.strip():
+        return []
     typed = text if "://" in text else f"https://{text}"
     is_address = "://" in text or existing.on_site(typed, saved)
     if is_address and not existing.on_site(typed, saved):
@@ -321,6 +323,8 @@ def link(workspace: Workspace, brief_id: UUID, connection_id: UUID, post: Post) 
 def unlink(workspace: Workspace, brief_id: UUID, connection_id: UUID) -> Publication:
     """Undo that, while nothing has been sent to it. Called as `link` is."""
     found = keep(workspace, brief_id, connection_id, {}, manages=False)
+    if not (found.sent and found.linked):
+        raise Refused("This draft isn't linked to a post that was there before it.")
     if not send.only_linked(found):
         raise Refused("This draft has been sent to that post, so it can't be unlinked.")
     send.unlink(found)
