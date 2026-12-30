@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { ImagePlus } from 'lucide-react'
 import { SiteMark } from './SiteIcon'
-import type { PageMeta } from '@openoptimize/scorer'
+import { guides, type Brief, type PageMeta } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
+import { cutTo } from '@/lib/cut'
 import { uploadIdOf, type ImageAddresses } from '@/lib/image-address'
 import { IMAGE_TYPES, limitText } from '@/lib/image'
 import { ALT_MAX, EXCERPT_MAX, choices, featuredOf, type FeaturedMode, type Properties } from '@/lib/properties'
@@ -13,10 +14,12 @@ const label = 'text-[12.5px] font-semibold text-muted-foreground'
 const field = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
 
 /** The page's entry as Google shows it on a phone, which is about as wide as this panel. */
-function Preview({ meta, slug, keyword, host, siteName, onJump }: { meta: PageMeta; slug: string; keyword: string; host?: string; siteName?: string; onJump: () => void }) {
+function Preview({ brief, meta, slug, keyword, host, siteName, onJump }: { brief: Pick<Brief, 'checks'>; meta: PageMeta; slug: string; keyword: string; host?: string; siteName?: string; onJump: () => void }) {
   const path = savedSlug(slug)
-  const title = meta.title.trim()
-  const description = meta.description.trim()
+  // Cut at the most each may run to, so the preview shows what the counts above the draft warn of.
+  const most = guides(brief)
+  const title = cutTo(meta.title, most.title.max)
+  const description = cutTo(meta.description, most.description.max)
   return (
     <section aria-labelledby="preview-heading" className="grid gap-1.5">
       <h3 id="preview-heading" className={label}>In search results</h3>
@@ -28,8 +31,9 @@ function Preview({ meta, slug, keyword, host, siteName, onJump }: { meta: PageMe
             {(host || path) && <span className="truncate text-[12px] text-muted-foreground">{host && `https://${host}`}{path && ` › ${path}`}</span>}
           </span>
         </span>
-        <span className={`line-clamp-2 break-words text-[18px] leading-[1.3] ${title ? 'text-(--result-link)' : 'text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
-        <span className="line-clamp-4 break-words text-[14px] leading-[1.45] text-muted-foreground">{description || 'No meta description yet'}</span>
+        {/* Only the keyword standing in is held to two lines: a title is already cut, and a second cut would contradict the count. */}
+        <span className={`break-words text-[18px] leading-[1.3] ${title ? 'text-(--result-link)' : 'line-clamp-2 text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
+        <span className="break-words text-[14px] leading-[1.45] text-muted-foreground">{description || 'No meta description yet'}</span>
       </button>
     </section>
   )
@@ -152,7 +156,8 @@ function Excerpt({ value, editable, onChange }: { value: string; editable: boole
  * The page's own fields that are not part of the search result: the featured image with its alt
  * text, and the excerpt. One scrolling card, so a short screen reaches all of it. None of it is scored.
  */
-export function PropertiesPane({ meta, slug, keyword, host, siteName, doc, addresses, value, editable, onChange, upload, onJump, children }: {
+export function PropertiesPane({ brief, meta, slug, keyword, host, siteName, doc, addresses, value, editable, onChange, upload, onJump, children }: {
+  brief: Pick<Brief, 'checks'>
   meta: PageMeta
   slug: string
   keyword: string
@@ -170,7 +175,7 @@ export function PropertiesPane({ meta, slug, keyword, host, siteName, doc, addre
 }) {
   return (
     <div className="card flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="properties-pane">
-      <Preview meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} onJump={onJump} />
+      <Preview brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} onJump={onJump} />
       <Featured value={value} doc={doc} addresses={addresses} editable={editable} onChange={onChange} upload={upload} />
       <Excerpt value={value.excerpt} editable={editable} onChange={(excerpt) => onChange({ ...value, excerpt })} />
       {children}

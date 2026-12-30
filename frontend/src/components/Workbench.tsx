@@ -750,7 +750,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore built={brief.fetchedAt} />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
-            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
+            ? <PropertiesPane brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>

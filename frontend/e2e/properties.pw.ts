@@ -41,6 +41,13 @@ for (const size of SIZES) {
     await expect(preview).toContainText('example.com.au › gutter-cleaning')
     await expect(preview).toContainText('Gutter cleaning, step by step')
     await expect(preview).toContainText('Clear a gutter safely.')
+    // Past the length to aim for, both are cut as Google cuts them.
+    await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning step by step '.repeat(4))
+    await fields.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely from the ground. '.repeat(8))
+    await expect(preview.getByText(/^Gutter cleaning.* \.\.\.$/)).toBeVisible()
+    await expect(preview.getByText(/^Clear a gutter.* \.\.\.$/)).toBeVisible()
+    await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning, step by step')
+    await fields.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely.')
 
     // The featured image is the draft's first, and its alt text comes from the draft.
     await expect(pane.getByRole('radio', { name: 'First image in the draft (automatic)' })).toBeChecked()

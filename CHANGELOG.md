@@ -16,7 +16,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 - **Bringing in a live page brings its SEO title, meta description and slug**, unless you have filled them in.
 - **The side panel switches between Brief and Publishing.** Publishing was Properties. Its search preview now follows
-  Google's layout, with the site's icon and name. The day a brief was built moved to the ⋯ menu. See decision 0119.
+  Google's layout, with the site's icon and name, and cuts a title or description that is too long with "...". The day a brief was built moved to the ⋯ menu. See decision 0119.
 - **Pressing an image no longer moves the page**, and the terms list has one tidy header.
 - **Know when your site turns OpenOptimize away.** **Pages**, **Opportunities** and a page that couldn't be scored say so,
   with a link to how to let it in. Owners and admins see the count. Before, only the list of sites in **Settings** did.
