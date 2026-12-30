@@ -235,13 +235,18 @@ export class MockApi {
   /** Held back this long before a change of terms is answered. */
   termsDelay = 0
   /** The pages the draft could link to, for someone signed in and through the shared link. Set to have them fail with this. */
-  linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], skipped: [] }
+  linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], page: null, skipped: [] }
   linkPagesFail = ''
   /** Every page of the site that was read, for a search, and the searches made. */
   linkable: { address: string; title: string }[] = []
   pageSearches: string[] = []
   /** Set to have the server refuse a skip with this. */
   skipRefused = ''
+  /** What was said of the brief's site and page, what each site's pages are, and every page of the one in use. */
+  siteChoices: { site?: string | null; page?: string | null }[] = []
+  siteRefused = ''
+  linkPagesOf: Record<string, LinksData> = {}
+  linkPagesAll: LinksData['targets'] = []
   /** How long the pages take to come, and a skip to be saved. The pages are as they were when asked for. */
   linkPagesDelay = 0
   skipDelay = 0
@@ -656,7 +661,15 @@ export class MockApi {
       return json({ revision: revision + 1 })
     }
     if (method === 'PATCH' && path === `/briefs/${BRIEF_ID}`) {
-      const { folder, target } = request.postDataJSON() as { folder?: string | null; target?: number }
+      const { folder, target, site, page } = request.postDataJSON() as { folder?: string | null; target?: number; site?: string | null; page?: string | null }
+      if (site !== undefined || page !== undefined) this.siteChoices.push({ site, page })
+      if (this.siteRefused) return json({ detail: this.siteRefused }, 400)
+      if (site !== undefined) {
+        const chosen = this.sites.find((s) => s.id === site)
+        this.setOnBrief.site = chosen ? { id: chosen.id, name: chosen.name, host: new URL(chosen.home).hostname } : null
+        this.linkPages = this.linkPagesOf[site ?? ''] ?? { state: chosen ? 'unread' : 'no_site', site: chosen ? { id: chosen.id, name: chosen.name, home: chosen.home } : null, read: 0, related: 0, targets: [], own: [], page: null, skipped: [] }
+      }
+      if (page !== undefined) this.linkPages = { ...this.linkPages, page, own: page ? [page] : [], targets: this.linkPagesAll.filter((t) => t.address !== page) }
       if (folder !== undefined) this.setOnBrief.folder = this.folders.find((f) => f.id === folder) ?? null
       if (target !== undefined) this.setOnBrief.target = target
       return json({ ...fullBrief(this), ...this.setOnBrief, status: this.building ? 'building' : 'ready' })

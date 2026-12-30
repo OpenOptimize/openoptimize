@@ -44,25 +44,27 @@ export function readPages(site: Site): Promise<unknown> {
   return send(path)
 }
 
-/** While no page has a title: why, and a way to bring them in. And how reading or finding pages is going. */
-export function ReadTitles({ site, none, changed }: { site: Site; none: boolean; changed: () => void }) {
-  const can = useCan()
+/** How reading or finding a site's pages is going, watched until it is done, and a way to start reading. */
+export function useReading(site: Site | undefined, changed: () => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const reading = site.index_status === 'queued' || site.index_status === 'finding'
-  const finding = site.find_status === 'queued' || site.find_status === 'finding'
+  const reading = site?.index_status === 'queued' || site?.index_status === 'finding'
+  const finding = site?.find_status === 'queued' || site?.find_status === 'finding'
   const latest = useRef(changed)
   latest.current = changed
   const working = reading || finding
-  const was = useRef(working)
+  const id = site?.id
+  const was = useRef({ id, working })
   useEffect(() => {
-    if (was.current && !working) latest.current()
-    was.current = working
+    if (was.current.working && !working && was.current.id === id) latest.current()
+    was.current = { id, working }
     if (!working) return
     const timer = window.setInterval(() => void loadSites(), 3000)
     return () => window.clearInterval(timer)
-  }, [working])
+  }, [working, id])
+  useEffect(() => setProblem(''), [id])
   const start = async () => {
+    if (!site) return
     setBusy(true)
     setProblem('')
     try {
@@ -73,14 +75,18 @@ export function ReadTitles({ site, none, changed }: { site: Site; none: boolean;
     await loadSites()
     setBusy(false)
   }
-  if (finding) return <Notice>Finding pages…</Notice>
-  if (reading) {
-    const done = site.index_read + site.index_failed + site.index_excluded
-    return <Notice>Reading pages…{site.index_total > 0 && ` ${count(done)} of ${count(site.index_total)}`}</Notice>
-  }
+  const done = site ? site.index_read + site.index_failed + site.index_excluded : 0
+  const progress = finding ? 'Finding pages…' : reading ? `Reading pages…${site!.index_total > 0 ? ` ${count(done)} of ${count(site!.index_total)}` : ''}` : ''
+  return { progress, busy, failed: problem || (site?.index_status === 'failed' ? site.index_error : ''), start }
+}
+
+/** While no page has a title: why, and a way to bring them in. And how reading or finding pages is going. */
+export function ReadTitles({ site, none, changed }: { site: Site; none: boolean; changed: () => void }) {
+  const can = useCan()
+  const { progress, busy, failed, start } = useReading(site, changed)
+  if (progress) return <Notice>{progress}</Notice>
   const away = can('manage') && <TurnedAway site={site} />
   if (!none) return away || null
-  const failed = problem || (site.index_status === 'failed' && site.index_error)
   return (
     <>
       {failed && <Notice tone="over">{failed}</Notice>}

@@ -5,10 +5,12 @@ import { Notice } from '@/components/Head'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { useSites } from '@/lib/sites'
 import type { BriefFull } from '@/lib/types'
 import { useTitle } from '@/lib/page'
 
 const devices = [{ code: 'desktop', name: 'Desktop' }, { code: 'mobile', name: 'Mobile' }]
+const NO_SITE = 'none'
 const LAST_MARKET = 'openoptimize.market'
 
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { code: string; name: string }[] }) {
@@ -27,6 +29,10 @@ export function NewBrief() {
   const [country, setCountry] = useState(() => localStorage.getItem(LAST_MARKET) ?? 'AU')
   const [device, setDevice] = useState('desktop')
   const [alsoText, setAlsoText] = useState('')
+  const { sites } = useSites()
+  // The default site, until another is picked.
+  const [picked, setPicked] = useState<string | null>(null)
+  const site = picked ?? sites?.find((s) => s.is_default)?.id ?? NO_SITE
   const [choosePages, setChoosePages] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +50,7 @@ export function NewBrief() {
     setBusy(true)
     setError('')
     try {
-      const brief = await api.post<BriefFull>('/briefs', { keyword, country, language: 'en', device, also, choose_pages: choosePages })
+      const brief = await api.post<BriefFull>('/briefs', { keyword, country, language: 'en', device, also, choose_pages: choosePages, ...(sites?.length ? { site: site === NO_SITE ? null : site } : {}) })
       localStorage.setItem(LAST_MARKET, country)
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
@@ -79,6 +85,13 @@ export function NewBrief() {
             <span className="basis-full text-[12.5px] text-muted-foreground">Takes about two minutes. Uses one DataForSEO search per keyword, and one more if the results are thin.</span>
           </div>
           <div className="box mt-5 divide-y">
+            {sites && sites.length > 0 && (
+              <div className="flex items-center gap-4 px-4 py-2 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
+                <span className="w-28 flex-none font-medium max-sm:w-auto max-sm:flex-1">Site</span>
+                <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">Where the page will go. Its pages are offered as links while you write.</span>
+                <span className="min-w-0 max-w-[55%]"><Pick label="Site" value={site} onChange={setPicked} options={[...sites.map((s) => ({ code: s.id, name: s.name })), { code: NO_SITE, name: 'No site' }]} /></span>
+              </div>
+            )}
             <label className="flex items-center gap-4 rounded-t-[inherit] px-4 py-3 has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
               <span className="w-28 flex-none font-medium max-sm:w-auto">Also cover</span>
               <input aria-describedby="also-hint" value={alsoText} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional, separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />

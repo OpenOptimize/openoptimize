@@ -27,7 +27,7 @@ import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
 import { useSend } from '@/lib/sending'
-import { useLinks, type LinksSource } from '@/lib/links'
+import { useLinks, type LinksSource, type SiteChoice } from '@/lib/links'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useAiCheck, useFactChoices, useIgnoredFacts, type ChooseFacts, type IgnoreFacts } from './AiScore'
 import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
@@ -136,7 +136,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, linkPages, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, siteChoice, linkPages, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -168,6 +168,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   ignoreFacts?: IgnoreFacts
   /** Where the pages of the site this draft could link to come from. */
   linkPages?: LinksSource
+  siteChoice?: SiteChoice
   /** The AI search score's split and the ranking pages' parts. `checks` is the brief's id where this person can start a check. */
   ai: { weights: AiWeights; pages: AiPage[] | null; checks?: string }
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
@@ -479,7 +480,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   const scored = useScore(brief, doc, meta, aiInput)
   const result = scored?.result ?? null
   const conflict = autosave.state === 'conflict'
-  const linking = useLinks(editor, linkPages, doc, canEdit && !conflict && !importSaving, brief, host)
+  const linking = useLinks(editor, linkPages, doc, canEdit && !conflict && !importSaving, brief, host, siteChoice)
   // A phone's panel went away to show some words in the draft: it comes back to the row they were in.
   const [backToLinks, setBackToLinks] = useState(false)
   // Once only: after that the panel opens where it always does.
