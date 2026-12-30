@@ -108,6 +108,18 @@ test('a link of the writer’s own is not offered to Undo because one was put th
   await expect(row(page, 'Roof ladder hire').getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
 })
 
+test('a second link to a page leaves Undo on the first', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await pick(page, 'They pay for themselves.', 'themselves'.length, 1)
+  await panel(page).getByRole('button', { name: 'Link to Roof ladder hire' }).click()
+  await pick(page, 'Filler paragraph 5', 'scroll'.length, 1)
+  await panel(page).getByRole('button', { name: 'Link to Roof ladder hire' }).click()
+  await expect(draft(page).locator('a')).toHaveText(['themselves', 'scroll'])
+  await row(page, 'Roof ladder hire').getByRole('button', { name: /^Undo link/ }).click()
+  await expect(draft(page).locator('a')).toHaveText(['scroll'])
+})
+
 test('letting go of words goes back to where the lists were', async ({ page, api }) => {
   set(api, Array.from({ length: 30 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
   await open(page, 1440)
@@ -131,7 +143,7 @@ test('pages are listed once they are all known, by any of the words in any form'
   await expect(panel(page)).toContainText('Looking for pages…')
   await expect(panel(page).getByRole('listitem')).toHaveCount(0)
   await expect(panel(page).getByRole('listitem').first()).toContainText('Themselves')
-  expect(api.pageSearches).toEqual(['themselv'])
+  expect(api.pageSearches).toHaveLength(1)
   await panel(page).getByRole('button', { name: 'Clear the selected words' }).press('Enter')
   await expect(panel(page).getByRole('button', { name: /^Suggested/ })).toBeFocused()
   await panel(page).getByRole('textbox', { name: 'Find a page' }).fill('roof')

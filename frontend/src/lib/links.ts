@@ -242,13 +242,14 @@ export function pickedIn({ selection, doc, schema }: EditorState): Picked | null
 const FIND_AFTER = 250
 // Selecting stops and starts more than typing does, and each look-up counts towards a share link's limit.
 const PICKED_AFTER = 400
-/** As much as the server takes. */
+/** As much as is looked for. The server takes 1,000. */
 const LONGEST = 300
+const LONGEST_PICKED = 1000
 
 /** Pages found for what was typed, a moment after typing stops. Null until there is an answer for it. With `any`, for words that were selected. */
 export function useFound(find: FindPages | undefined, typed: string, any = false): { found: FoundPages | null; failed: boolean } {
   // By whole characters: half an emoji can't be sent.
-  const words = Array.from(typed.trim()).slice(0, LONGEST).join('')
+  const words = Array.from(typed.trim()).slice(0, any ? LONGEST_PICKED : LONGEST).join('')
   const [answer, setAnswer] = useState<{ words: string; any: boolean; found: FoundPages | null } | null>(null)
   useEffect(() => {
     if (!find || !words) return
@@ -416,7 +417,10 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const listed = row?.state === 'open'
     // Undo on its row takes a link out. It can't put back one that was there before, so it is not offered for these.
     const fresh = listed && !chosen?.replaces.length
-    if (!chosen || !change(chosen, address, fresh ? address : undefined, address)) return false
+    const put = editor && spotKey.getState(editor.state)?.added[address]
+    // Nor for one put in here before, where the writer has linked those words themselves since.
+    const lost = chosen?.replaces.length && put && meets(put, chosen) ? address : undefined
+    if (!chosen || !change(chosen, address, fresh ? address : undefined, lost)) return false
     if (listed) setAdded((was) => ({ ...was, [address]: row.kind }))
     clearSelection(chosen.to)
     return true

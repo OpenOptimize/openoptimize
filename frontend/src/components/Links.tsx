@@ -125,7 +125,8 @@ function Finder({ l, home, typed, setTyped, onLink, onClear }: { l: LinksControl
   if (picking && left.current === null && top.current) left.current = scrollerOf(top.current)?.scrollTop ?? null
   useLayoutEffect(() => {
     if (picking) {
-      top.current?.scrollIntoView({ block: 'nearest' })
+      // Pages searched for stay where they are.
+      if (!searching) top.current?.scrollIntoView({ block: 'nearest' })
       return
     }
     const scroller = top.current && scrollerOf(top.current)

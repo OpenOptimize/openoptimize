@@ -59,19 +59,20 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
     """The site's pages with every one of these words in their title, main heading or address, and
     whether there are more. With `any_word`, those with any of them in their title or main heading,
     most first. It reaches every page read. This only looks pages up: which of them is closest to
-    some words is the scorer's to say, and so is which words are worth looking for."""
+    some words is the scorer's to say, and so is which words are worth looking for, in which forms."""
     # Not `casefold`, which spells "ß" as "ss" where the database does not.
-    words = list(dict.fromkeys(asked.replace("\0", " ").lower().split()))[:12]
+    words = list(dict.fromkeys(asked.replace("\0", " ").lower().split()))
+    words = [word for word in words if not any_word or word.strip("|")][:12]
     site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
     if site is None or not words:
         return [], False
     rows = _readable(brief.workspace, site)
     if any_word:
-        starts = [_starting(word) for word in words]
+        patterns = [_patterns(word) for word in words]
         rows = rows.annotate(
             # Whole words of the title first: "car" is also how "care" starts.
-            whole=_count(_named(start + r"(y|e?s|ies)?\M") for start in starts),
-            having=_count(Q(title__iregex=start) | Q(h1__iregex=start) for start in starts),
+            whole=_count(_named(whole) for whole, _ in patterns),
+            having=_count(Q(title__iregex=start) | Q(h1__iregex=start) for _, start in patterns),
         ).filter(having__gt=0)
     else:
         for word in words:
@@ -113,10 +114,22 @@ def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], 
 ACCENTS = {"a": "àáâãäå", "c": "ç", "e": "èéêë", "i": "ìíîï", "n": "ñ", "o": "òóôõöø", "u": "ùúûü"}
 
 
-def _starting(word: str) -> str:
-    """A pattern for a word that starts like this."""
-    letters = (f"[{c}{ACCENTS[c]}]" if c in ACCENTS else re.escape(c) for c in word)
-    return ("" if not word[0].isalnum() else r"\m") + "".join(letters)
+# Scripts that run words together, where a word can start and end anywhere.
+RUN_TOGETHER = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]")
+
+
+def _patterns(word: str) -> tuple[str, str]:
+    """For a word in any of its forms, joined by "|": a title that has it whole, and one with a word
+    that starts like it."""
+    forms = "|".join(
+        "".join(f"[{c}{ACCENTS[c]}]" if c in ACCENTS else re.escape(c) for c in form)
+        for form in word.split("|")
+        if form
+    )
+    # Nothing can start or end at a sign.
+    start = r"\m" if word[0].isalnum() and not RUN_TOGETHER.search(word) else ""
+    end = r"\M" if start and word[-1].isalnum() else ""
+    return f"{start}({forms}){end}", f"{start}({forms})"
 
 
 def _named(pattern: str) -> Q:

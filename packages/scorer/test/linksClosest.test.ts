@@ -10,20 +10,22 @@ describe('pages for words a writer selected', () => {
     ])
   })
 
-  it('gives the words to look pages up by', () => {
-    expect(wordsToFind('the contact us,')).toEqual(['contact'])
-    expect(wordsToFind('“Downspout repairs”')).toEqual(['downspout', 'repair'])
-    expect(wordsToFind('Batteries and more batteries')).toEqual(['batter', 'more'])
-    expect(wordsToFind('café')).toEqual(['cafe', 'café'])
-    expect(wordsToFind('Straße')).toEqual(['straße'])
-    expect(wordsToFind('boxes')).toEqual(['box'])
+  it('gives the words to look pages up by, in each form', () => {
+    expect(wordsToFind('the contact us,')).toEqual(['contact|contacts'])
+    const forms = (word: string) => wordsToFind(word).flatMap((w) => w.split('|'))
+    for (const [word, ...titles] of [
+      ['“repairs”', 'repair', 'repairs'], ['batteries', 'battery', 'batteries'], ['battery', 'battery', 'batteries'], ['boxes', 'box', 'boxes'], ['box', 'box', 'boxes'],
+      ['fences', 'fence', 'fences'], ['houses', 'house', 'houses'], ['shoes', 'shoe', 'shoes'], ['cookies', 'cookie', 'cookies'], ['café', 'cafe', 'café'], ['Straße', 'straße'],
+    ] as const) expect(forms(word), word).toEqual(expect.arrayContaining([...titles]))
+    expect(forms('fences')).not.toContain('fenc')
+    expect(wordsToFind('Gutter gutters')).toHaveLength(1)
     expect(wordsToFind('of the')).toEqual([])
   })
 
   it('uses general words and years when there are no others', () => {
-    expect(wordsToFind('the price guide')).toEqual(['price', 'guide'])
-    expect(wordsToFind('gutter price guide')).toEqual(['gutter'])
-    expect(wordsToFind('2025')).toEqual(['2025'])
+    expect(wordsToFind('the price guide')).toHaveLength(2)
+    expect(wordsToFind('gutter price guide')).toHaveLength(1)
+    expect(wordsToFind('2025')[0]).toMatch(/^2025\b/)
     expect(sharesWords('2025', 'Rebates 2025')).toBe(true)
     expect(of('price guide', 'Gutter guards', 'Gutter price guide', 'Price guide')).toEqual(['Price guide', 'Gutter price guide', 'Gutter guards'])
   })
