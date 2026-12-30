@@ -125,7 +125,11 @@ exist.
 ## The default site
 
 The first site you add is the default. New briefs are written for it,
-including briefs made through the API. To change it, edit another site and
+including briefs made through the API, unless you choose another. In the app, pick it
+under **Site** on the New brief screen. To change the site of a brief you have,
+open **Links** in its brief panel and choose **Change**.
+
+To change the default, edit another site and
 tick **Default site for new briefs**. If you delete the default, the oldest
 site left becomes the default.
 

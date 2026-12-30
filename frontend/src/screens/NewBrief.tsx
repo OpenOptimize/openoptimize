@@ -88,7 +88,7 @@ export function NewBrief() {
             {sites && sites.length > 0 && (
               <div className="flex items-center gap-4 px-4 py-2 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
                 <span className="w-28 flex-none font-medium max-sm:w-auto max-sm:flex-1">Site</span>
-                <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">Where the page will go. Its pages are offered as links while you write.</span>
+                <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">Its pages are offered as links while you write.</span>
                 <span className="min-w-0 max-w-[55%]"><Pick label="Site" value={site} onChange={setPicked} options={[...sites.map((s) => ({ code: s.id, name: s.name })), { code: NO_SITE, name: 'No site' }]} /></span>
               </div>
             )}

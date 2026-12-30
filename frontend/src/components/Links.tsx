@@ -62,7 +62,7 @@ function Item({ row, l, home, show, look, onStep, onAdd, onUndo, onSkip, onOwn }
           {row.phrase && <div><dt>Words from</dt><dd className="min-w-0 break-words">{words}{row.impressions !== null && `, shown ${count(row.impressions)} ${row.impressions === 1 ? 'time' : 'times'}`}</dd></div>}
         </dl>
       )}
-      {why && onOwn && <button type="button" className={`${PLAIN} mb-0.5`} aria-label={`This draft is for this page: ${name}`} onClick={() => onOwn(row)}>This draft is for this page</button>}
+      {why && onOwn && <button type="button" className={`${PLAIN} -ml-2 mb-0.5`} aria-label={`This draft is for this page: ${name}`} onClick={() => onOwn(row)}>This draft is for this page</button>}
       {place ? <Sentence spot={l.spot(place)} onShow={() => show(row.address, place)} /> : row.phrase && <p className="mt-1 break-words text-muted-foreground">Try writing “{row.phrase}”</p>}
       {(l.canEdit || (!linked && row.places.length > 1)) && (
         <div className="mt-2 flex min-h-7 items-center gap-1.5">

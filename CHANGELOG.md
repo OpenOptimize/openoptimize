@@ -18,8 +18,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 - **Link a draft to your other pages.** Choose **Links** in the brief panel to see which pages of the brief's site the draft could link to, with the words
   and the sentence for each. Add a link with one press, undo it, or skip the page.
-  Select words in the draft to link them to any page that has been read. The toolbar's **Link** finds pages by title too. No AI is used, and a link never changes a score. See
-  [the guide](docs/guide/write.md#link-to-your-other-pages) and decisions 0121 to 0124.
+  Select words in the draft to link them to any page that has been read. The toolbar's **Link** finds pages by title too. No AI is used, and a link never changes a score.
+  Choose the site when you make a brief, or from **Links**. There you can also say which live page the draft is for, so it isn't suggested. See
+  [the guide](docs/guide/write.md#link-to-your-other-pages) and decisions 0121 to 0125.
   Guests and share links can read the site's name and those pages' titles for the briefs they have. Search Console figures stay with owners and admins.
 - **Internal links through the API and MCP.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
   it. An AI agent can do the same with `get_links`, `add_link` and `skip_link`. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).

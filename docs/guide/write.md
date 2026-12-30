@@ -122,6 +122,12 @@ from **Skipped**. **In draft** lists every link the draft has to the site.
 To link words of your own, select them in the draft while **Links** is open. The list changes to the pages closest to those words. Use **Find a page** to
 search every page of the site that has been read. Selecting words in a link changes where the whole link goes.
 
+**Change** beside the site's name writes the brief for another site. The suggestions change and the links in your draft stay. If the brief has no site, **Links** asks for one.
+If the site's pages have not been read, owners and admins can read them there and see the most it could cost.
+
+If your draft is for a page that is already live, open that page's row and choose **This draft is for this page**. It is no longer suggested. If the draft is empty,
+the live page's text is brought in. **Clear** undoes the choice.
+
 Pages are matched on words and not on meaning, and no AI is used. A link never changes a score. Up to 500 pages are checked, the most related first.
 Search Console searches help find the words, but only owners and admins see how often each was shown.
 
