@@ -108,12 +108,37 @@ function withKeyword(page: SitePage): SitePage {
  * The starts of titles and H1s that more than one page has: "Acme Roofing" in "Acme Roofing | Gutter guards",
  * "Case study" in "Case study: a bakery". A label, not the name of any page it starts. `whole` holds those that
  * are all of the title or H1 on more than one page, such as a logo marked up as the H1. `parts` holds
- * every word of any part more than one page has, wherever it stands: "Sydney Gutter Guards" in "Contact us | Sydney Gutter Guards".
+ * those that different titles share, wherever they stand: "Sydney Gutter Guards" in "Contact us | Sydney Gutter Guards".
  */
 function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string>; parts: Set<string> } {
   const cores = (parts: Part[]) => parts.flatMap((p) => p.core?.key ?? [])
   const first = (text: string) => cores(namingParts(text).slice(0, 1))
-  return { starts: sharedKeys(pages, first), whole: sharedKeys(pages, (text) => (namingParts(text).length === 1 ? first(text) : [])), parts: sharedKeys(pages, (text) => partsOf(text).map((p) => p.tokens.join(' '))) }
+  return { starts: sharedKeys(pages, first), whole: sharedKeys(pages, (text) => (namingParts(text).length === 1 ? first(text) : [])), parts: sharedParts(pages) }
+}
+
+/** What a part of a title is known by, however long it is. */
+const partKey = (p: Part): string => p.name ?? p.tokens.join(' ')
+
+/** The parts that two pages have in titles that differ. Two pages with one title, as for two countries, share what it says and no label. */
+function sharedParts(pages: SitePage[]): Set<string> {
+  const labels = new Set<string>()
+  const seen = new Map<string, { id: string; title: string }[]>()
+  for (const page of pages) {
+    const id = addressKey(page.address) ?? page.address
+    for (const a of page.profile?.anchors ?? []) {
+      if (!inName(a.sources)) continue
+      const keys = partsOf(a.text).map(partKey)
+      const title = keys.join(' | ')
+      for (const key of keys) {
+        if (labels.has(key)) continue
+        const had = seen.get(key) ?? []
+        if (had.some((h) => h.id !== id && h.title !== title)) labels.add(key)
+        // Until then all of them are one page's or have one title, so a few stand for the rest.
+        else if (had.length < 3 && !had.some((h) => h.id === id && h.title === title)) seen.set(key, [...had, { id, title }])
+      }
+    }
+  }
+  return labels
 }
 
 /** The keys, of those `keysIn` finds in a title or H1, that more than one page has. */
@@ -199,7 +224,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
         // "Contact us | Sydney Gutter Guards" is not about gutter guards, whatever the brief is about.
         for (const p of all) {
           if (sources.includes('keyword')) named.about.push(...p.tokens, BREAK)
-          else if (!labels.parts.has(p.tokens.join(' '))) named.about.push(...tokenize(withoutSite(p.text, host, topics)), BREAK)
+          else if (!labels.parts.has(partKey(p))) named.about.push(...tokenize(withoutSite(p.text, host, topics)), BREAK)
         }
       }
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords((vague ? parts : parts.slice(0, 1)).flatMap((p) => p.tokens))) named.names.add(w)
@@ -255,14 +280,17 @@ function siteNameIn(text: string, host: string, topics: Set<string>): { from: nu
   if (!host) return null
   // A phrase has lost the "the" it starts with, and "&" may stand for "and".
   const names = [host, host.replace(/^the/, '')]
-  const found = [...text.toLowerCase().matchAll(/[\p{L}\p{N}]+|&/gu)]
+  const found = [...text.matchAll(/[\p{L}\p{N}]+|&/gu)]
   for (const words of [found.filter((w) => w[0] !== '&'), found]) {
-    const written = words.map((w) => (w[0] === '&' ? 'and' : w[0]))
+    const written = words.map((w) => (w[0] === '&' ? 'and' : w[0].toLowerCase()))
     // An address often adds a place to the name: "acmeplumbingbrisbane". Only a search for the name alone is
     // known by its start: "hot water repairs" is no search for "hotwaterheroes".
     const isName = (run: string[]) => names.includes(run.join('')) || (run.length > 1 && run.length === words.length && names.some((name) => name.startsWith(run.join(''))))
     for (let from = 0; from < words.length; from++) {
+      let length = 0
       for (let to = from + 1; to <= words.length; to++) {
+        length += written[to - 1]!.length
+        if (length > host.length) break
         const run = written.slice(from, to)
         if (isName(run) && !topics.has(tokenize(run.join(' ')).join(' '))) return { from: words[from]!.index, to: words[to - 1]!.index + words[to - 1]![0].length }
       }
