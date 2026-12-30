@@ -15,6 +15,8 @@ import { PagesPanel } from './Pages'
 import { CompareView } from './Compare'
 import { compareSummary } from '@/lib/compare'
 import { AiScoreEvidence, type AiControl } from './AiScore'
+import { LinksView } from './Links'
+import { linksSummary, type LinksControl } from '@/lib/links'
 import { aiSummary } from '@/lib/ai-score'
 import type { TargetChange } from '@/lib/targets'
 import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
@@ -35,7 +37,7 @@ const ENTITY = 'entity:'
 // What opened a view, when that was a row of the All terms table.
 const TABLE = 'all-terms'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'compare', 'readability']
+const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'links', 'compare', 'readability']
 // What sits over a view and closes before it on Escape.
 const OVER = '[data-explains], [data-closes-first]'
 const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -75,9 +77,9 @@ function ScoreCard({ opens, name, score, shown, numberLabel, label, line, good, 
   )
 }
 
-export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, ai, writer }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; ai?: AiControl; writer?: WriterBriefPanel }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, ai, writer, links, onShowLink, start }: { links?: LinksControl; /** Set where the panel covers the draft: takes it away. */ onShowLink?: () => void; /** The view to open on. */ start?: string; brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; ai?: AiControl; writer?: WriterBriefPanel }) {
   // The views opened one from another, the last one showing: the entity list, then a word in it.
-  const [stack, setStack] = useState<string[]>([])
+  const [stack, setStack] = useState<string[]>(start ? [start] : [])
   const open = stack.at(-1) ?? null
   const openNow = useRef(open)
   openNow.current = open
@@ -87,7 +89,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const panel = useRef<HTMLDivElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   // What opened each view in the stack, and the one to return to once a view has closed.
-  const openers = useRef<(string | null)[]>([])
+  const openers = useRef<(string | null)[]>(start ? [start] : [])
   const returnTo = useRef<string | null | undefined>(undefined)
   // Safari does not focus a button on click, so the click itself says what opened a view.
   const pressed = useRef<HTMLElement | null>(null)
@@ -249,7 +251,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const term = keyword ? terms.find((t) => t.id === keyword.term?.id) : terms.find((t) => TERM + t.id === open)
   const entity = open?.startsWith(ENTITY) ? entities.find((e) => ENTITY + e.id === open) : undefined
   // A brief rebuilt under an open view can take its term or entity away: step back rather than show another view under its name.
-  const gone = Boolean(result) && open !== null && !VIEWS.includes(open) && !entity && !keyword && !brief.terms.some((t) => TERM + t.id === open)
+  const gone = Boolean(result) && open !== null && (open === 'links' ? !links : !VIEWS.includes(open)) && !entity && !keyword && !brief.terms.some((t) => TERM + t.id === open)
   useEffect(() => { if (gone) back() })
 
   // One frame for every state of the panel, so a view stays as it is when the first score arrives.
@@ -316,7 +318,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   )
   const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
   const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'compare' ? 'Compare' : 'Content score'
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'compare' ? 'Compare' : open === 'links' ? 'Links' : 'Content score'
 
   return frame(
     <>
@@ -324,7 +326,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         leftOut={edit && { busy, error: failed, note: google?.text, add: async (words) => { const done = await change(off, [...edit.added, ...words]); if (done) setTable(false); return done }, useAgain: (t) => change(off.filter((o) => o !== t), edit.added) }} />
       {open ? (
         <>
-          {bar(title)}
+          {bar(title, open === 'links' ? <span className="text-[12px] text-muted-foreground">not scored</span> : undefined)}
           {/* Each view starts at its top: the scroller is not shared between them. It is `relative` so text for screen
               readers only, which is taken out of the flow, stays inside it and cannot make the page itself taller. */}
           <div key={open} className="relative min-h-0 flex-1 overflow-y-auto p-5">
@@ -342,6 +344,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} instructions={coverInto} />
               : open === 'compare' ? <CompareView brief={brief} result={result} setTargets={edit?.setTargets} />
+              : open === 'links' && links ? <LinksView l={links} onShow={onShowLink} />
               : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
                 : <ScoreEvidence brief={brief} result={result} target={target} canChange={Boolean(edit)} />}
@@ -375,6 +378,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 ...(writer && hasWriter ? [{ key: 'writer', label: 'Instructions', summary: unread ? 'Changed since you read them' : writerBlank ? 'Nothing written yet' : 'What the writer was asked for', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read${own ? `, ${own} added by you` : ''}`, alert: Boolean(pages.error) }] : []),
+                ...(links ? [{ key: 'links', label: 'Links', summary: linksSummary(links), alert: Boolean(links.failed) }] : []),
                 { key: 'compare', label: 'Compare', summary: compareSummary(brief, result) },
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (

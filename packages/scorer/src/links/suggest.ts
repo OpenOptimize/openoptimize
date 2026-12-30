@@ -305,7 +305,7 @@ function wordingOf(phrases: LinkPhrase[], keyed: { key: string }[], used: (key: 
 type Mark = { type?: string; attrs?: { href?: unknown } | null }
 
 /** Each block's links, and the places no link can go: its code, and the gaps between paragraphs. */
-function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; closed: Place[] } {
+export function marksIn(doc: PMNode, blocks: SourcedBlock[]): { links: DraftLink[]; closed: Place[] } {
   const links: DraftLink[] = []
   const closed: Place[] = []
   blocks.forEach((b, block) => {

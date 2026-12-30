@@ -36,7 +36,7 @@ export function setTerms(tr: Transaction, change: Change): Transaction {
 const LOOK_AGAIN_AFTER = 150
 
 /** Where a text node starts, from the child indexes that lead to it. */
-function startOf(doc: Node, path: number[]): number | null {
+export function startOf(doc: Node, path: number[]): number | null {
   let node = doc
   let inside = 0
   let before = 0

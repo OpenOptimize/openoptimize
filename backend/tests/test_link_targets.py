@@ -85,7 +85,7 @@ def test_a_brief_with_a_site_gets_its_pages_and_keeps_them(ready, made):
     client, site, brief = ready
     said = got(client, brief)
     assert (said["state"], said["read"], said["related"]) == ("ready", 3, 3)
-    assert said["site"] == {"id": site["id"], "name": site["name"]}
+    assert said["site"] == {"id": site["id"], "name": site["name"], "home": site["home"]}
     assert paths(said) == {"flights", "hotels", "cars"}
     hotels = next(t for t in said["targets"] if t["address"].endswith("hotels"))
     assert hotels["title"] == "Bali hotels" and hotels["phrases"][0]["source"] == "title"

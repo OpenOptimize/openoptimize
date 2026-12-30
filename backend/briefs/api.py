@@ -389,9 +389,10 @@ class FactsIgnored(Schema):
 
 
 class LinkSiteOut(Schema):
-    # Null for a guest or through a share link: they are told its name and nothing else of it.
+    # Null for a guest or through a share link: they can't open the site's own screens.
     id: UUID | None
     name: str
+    home: str
 
 
 class LinksOut(Schema):
@@ -851,9 +852,10 @@ def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
     except scorer.ScorerError:
         raise HttpError(503, "The pages to link to could not be worked out. Try again.") from None
     site = found.site
+    about = site and {"id": site.id if known else None, "name": site.name, "home": site.home}
     return {
         "state": found.state,
-        "site": None if site is None else {"id": site.id if known else None, "name": site.name},
+        "site": about,
         "read": found.read,
         "related": found.related,
         "targets": links.shown(found.targets, figures),

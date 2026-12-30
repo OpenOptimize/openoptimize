@@ -12,6 +12,7 @@ import { draftExtensions } from '@/lib/draft-schema'
 import { Find } from '@/lib/find'
 import { TermMarks } from '@/lib/terms'
 import { linkAddress } from '@/lib/link'
+import { LinkSpotMark } from '@/lib/links'
 import { cleanPaste } from '@/lib/paste'
 import { BriefPaste } from '@/lib/writer-brief'
 import { cn } from '@/lib/utils'
@@ -36,6 +37,7 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
       ...draftExtensions({ uploads: () => uploads.current, addresses: () => addresses.current }),
       Find.configure({ onOpen: () => onFind.current?.() }),
       TermMarks,
+      LinkSpotMark,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
       // A pasted brief table goes in like anything else. The person is then offered one click to move it out.
       BriefPaste.configure({ onPending: (on) => onBriefTable.current?.(on) }),

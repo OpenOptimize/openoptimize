@@ -27,6 +27,7 @@ import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { SendButton, SendDialog, SendNote } from './Send'
 import { WordPressSection } from './WordPressSection'
 import { useSend } from '@/lib/sending'
+import { useLinks, type LinksSource } from '@/lib/links'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useAiCheck, useFactChoices, useIgnoredFacts, type ChooseFacts, type IgnoreFacts } from './AiScore'
 import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
@@ -137,7 +138,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, linkPages, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -167,6 +168,8 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
   chooseFacts?: ChooseFacts
   ignoreFacts?: IgnoreFacts
+  /** Where the pages of the site this draft could link to come from. */
+  linkPages?: LinksSource
   /** The AI search score's split and the ranking pages' parts. `checks` is the brief's id where this person can start a check. */
   ai: { weights: AiWeights; pages: AiPage[] | null; checks?: string }
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
@@ -484,6 +487,12 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   const scored = useScore(brief, doc, meta, aiInput)
   const result = scored?.result ?? null
   const conflict = autosave.state === 'conflict'
+  const linking = useLinks(editor, linkPages, doc, canEdit && !conflict && !importSaving, brief, host)
+  // A phone's panel went away to show some words in the draft: it comes back to the row they were in.
+  const [backToLinks, setBackToLinks] = useState(false)
+  // Once only: after that the panel opens where it always does.
+  useEffect(() => { if (shown) setBackToLinks(false) }, [shown])
+  const showLink = () => { setBackToLinks(true); closeDrawer() }
   const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved', autosave.reason)
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
@@ -497,7 +506,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   useEffect(() => {
     if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
-  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver, ignoredFacts.saver])
+  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver, ignoredFacts.saver, linking.saver])
 
   // Another tab moved the session to a different workspace: this tab stops writing until it is
   // reloaded. What it had not saved is kept in the browser, with the revision it was written
@@ -762,7 +771,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>
-          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], frozen: writerConflict, revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
+          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], frozen: writerConflict, revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} links={linking.control} onShowLink={narrow ? showLink : undefined} start={narrow && backToLinks && linking.control ? 'links' : undefined} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
             score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,
