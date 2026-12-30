@@ -671,7 +671,8 @@ export class MockApi {
       const named = (name: string) => ({ what: 'named' as const, name, by: 'Test', link: false, at: WHEN })
       if (method === 'GET' && !id) {
         const key = url.searchParams.get('key') === 'true'
-        return json({ versions: this.versions.filter((v) => !key || v.labels.length).map(row), more: false, now: { at: WHEN, by: 'Sam', link: false, via: 'app', words: 9, score: 20 }, filled_by: this.linksFilledBy })
+        const before = this.versions.findIndex((v) => v.id === url.searchParams.get('before'))
+        return json({ versions: this.versions.slice(before + 1).filter((v) => !key || v.labels.length).map(row), more: false, now: { at: WHEN, by: 'Sam', link: false, via: 'app', words: 9, score: 20 }, filled_by: this.linksFilledBy })
       }
       if (method === 'POST' && !id) {
         const made: VersionFull = { ...this.versions[0]!, id: 'named', labels: [named(sent.name!)] }

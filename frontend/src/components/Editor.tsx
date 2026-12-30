@@ -1,4 +1,6 @@
 import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type JSONContent } from '@tiptap/react'
+import { createNodeFromContent } from '@tiptap/core'
+import type { Node as PMNode, Schema } from '@tiptap/pm/model'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
@@ -68,6 +70,9 @@ export function useWriterBriefEditor(opts: { doc: JSONContent; editable: boolean
     editorProps: { attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Instructions' }, transformPastedHTML: cleanPaste },
   })
 }
+
+/** The draft as the editor would hold it, without an editor. */
+export const readDoc = (doc: JSONContent, schema: Schema): PMNode => createNodeFromContent(starting(doc), schema) as PMNode
 
 /** A draft to read and copy from, never to type in. */
 export function useReader(opts: { doc: JSONContent; addresses?: ImageAddresses; label: string }) {

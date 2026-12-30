@@ -10,7 +10,7 @@ says so and tries again. Earlier versions are kept: see
 
 If the same draft is changed somewhere else, your copy turns read only and a
 bar offers **Reload the latest**. What you had typed is kept as an unsaved
-copy in [History](#earlier-versions), and the bar opens it for you. Through a
+copy in [History](#earlier-versions), and the bar shows you what differs. Through a
 share link, or as a guest, it is kept for the team instead.
 
 While the draft can't be saved, this browser keeps what you typed for a week
@@ -248,6 +248,10 @@ image. An import and marking the draft done are kept too, with a label.
 
 - Press a version to read it. Its score is worked out again with today's
   brief, and it says so when that differs from the score at the time.
+- **What it changed** marks what that version added and removed. **Changed
+  since** does the same against your draft now. Added words are underlined and
+  removed words are struck through. A bar beside a paragraph means its
+  formatting, a link or its place in a list changed.
 - **Name this version** gives the draft, or the version you have open, a name
   to find it by.
 - **Key moments** shows only versions with a name or a label.
