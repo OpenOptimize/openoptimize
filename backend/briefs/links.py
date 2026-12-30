@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Case, IntegerField, Max, Q, QuerySet, When
+from django.db.models import Case, IntegerField, Max, Q, QuerySet, Value, When
 from django.db.models.functions import Length
 
 from accounts.models import Workspace, hold_workspace
@@ -34,6 +34,8 @@ from .models import Brief, LinkTargets
 KEPT = 500
 # As many as a search for a page gives.
 FOUND = 20
+# As many as are looked up for words selected in the draft. The scorer then puts them in order.
+CLOSE = 60
 # Bumped when what is sent to the scorer changes, so lists made before are made again.
 RULES = 1
 
@@ -52,19 +54,28 @@ class Links:
     own: list[str] = field(default_factory=list)
 
 
-def find(brief: Brief, asked: str) -> tuple[list[dict], bool]:
+def find(brief: Brief, asked: str, any_word: bool = False) -> tuple[list[dict], bool]:
     """The site's pages with every one of these words in their title, main heading or address, and
-    whether there are more. It reaches every page read. This only looks pages up: which of them is
-    closest to some words is the scorer's to say."""
-    words = list(dict.fromkeys(asked.replace("\0", " ").casefold().split()))[:12]
+    whether there are more. With `any_word`, those with any of them in their title or main heading,
+    most first. It reaches every page read. This only looks pages up: which of them is closest to
+    some words is the scorer's to say, and so is which words are worth looking for."""
+    # Not `casefold`, which spells "ß" as "ss" where the database does not.
+    words = list(dict.fromkeys(asked.replace("\0", " ").lower().split()))[:12]
     site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
     if site is None or not words:
         return [], False
     rows = _readable(brief.workspace, site)
-    for word in words:
-        rows = rows.filter(Q(title__icontains=word) | Q(h1__icontains=word) | Q(address__icontains=word))
+    named = [Q(title__icontains=word) | Q(h1__icontains=word) for word in words]
+    if any_word:
+        having = [Case(When(q, then=1), default=0, output_field=IntegerField()) for q in named]
+        rows = rows.annotate(having=sum(having, Value(0))).filter(having__gt=0)
+    else:
+        for word, q in zip(words, named, strict=True):
+            rows = rows.filter(q | Q(address__icontains=word))
     own = _own(brief)
-    itself = PageUrl.objects.in_workspace(brief.workspace).filter(key__in=own).values("page_id")
+    # Where a post went is a whole address, and the index holds keys.
+    keys = {*own, *(_key(a) for a in own)} - {""}
+    itself = PageUrl.objects.in_workspace(brief.workspace).filter(key__in=keys).values("page_id")
     phrase = " ".join(words)
     # A title that starts with what was typed, then one that has it, then the rest.
     nearest = Case(
@@ -73,16 +84,24 @@ def find(brief: Brief, asked: str) -> tuple[list[dict], bool]:
         default=2,
         output_field=IntegerField(),
     )
-    rows = rows.exclude(id__in=itself).order_by(nearest, Length("title"), "address")
+    first = ["-having"] if any_word else [nearest]
+    rows = rows.exclude(id__in=itself).order_by(*first, Length("title"), "address")
     rules = joining.rules_of(brief.workspace_id, site)
+    limit = CLOSE if any_word else FOUND
     out: list[dict] = []
+    more = False
     for address, title, h1 in rows.values_list("address", "title", "h1").iterator(chunk_size=200):
         if not _kept_by(rules, address):
             continue
-        if len(out) == FOUND:
-            return out, True
+        if len(out) == limit:
+            more = True
+            break
         out.append({"address": address, "title": _titled(site, title, h1)})
-    return out, False
+    if own and out:
+        # The draft's own page again, by the scorer's keys: a post's address can differ by a closing slash.
+        others = set(_others([p["address"] for p in out], own))
+        out = [p for p in out if p["address"] in others]
+    return out, more
 
 
 def _titled(site: Site, title: str, h1: str) -> str:

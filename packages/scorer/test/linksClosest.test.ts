@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closestPages } from '../src/index.ts'
+import { closestPages, sharesWords, wordsToFind } from '../src/index.ts'
 
 const of = (words: string, ...titles: string[]) => closestPages(words, titles.map((title) => ({ title }))).map((p) => p.title)
 
@@ -8,6 +8,20 @@ describe('pages for words a writer selected', () => {
     expect(of('the gutter guard', 'Roof ladders', 'Cleaning gutters', 'Gutter guards and downpipes', 'Gutter guards')).toEqual([
       'Gutter guards', 'Gutter guards and downpipes', 'Cleaning gutters', 'Roof ladders',
     ])
+  })
+
+  it('gives the words to look pages up by', () => {
+    expect(wordsToFind('the contact us,')).toEqual(['contact'])
+    expect(wordsToFind('“Downspout repairs”')).toEqual(['downspout', 'repair'])
+    expect(wordsToFind('Batteries and more batteries')).toEqual(['batter', 'more'])
+    expect(wordsToFind('café')).toEqual(['cafe', 'café'])
+    expect(wordsToFind('Straße')).toEqual(['straße'])
+    expect(wordsToFind('of the')).toEqual([])
+  })
+
+  it('says whether a title has any of the words', () => {
+    expect(sharesWords('downspout repairs', 'Downspout repair in Perth')).toBe(true)
+    expect(sharesWords('downspout repairs', 'Contact us')).toBe(false)
   })
 
   it('keeps the order it was given for ties, and for words that say nothing', () => {

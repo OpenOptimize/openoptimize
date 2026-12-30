@@ -137,7 +137,7 @@ export function BriefEditor() {
   const linkPages = useMemo<LinksSource>(() => ({
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
-    find: (words) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words.slice(0, 300))}`),
+    find: (words, any) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
   }), [id, reads])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])

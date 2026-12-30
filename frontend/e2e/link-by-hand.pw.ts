@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
+import { BRIEF_ID, VIEW_TOKEN, type MockApi } from './mock-api.ts'
 import { expect, expectControlsUnclipped, expectNoPageOverflow, test } from './fixtures.ts'
 import { draft, GUARDS, HOME, open, panel, row, set, spot } from './links-site.ts'
 
@@ -25,7 +25,7 @@ for (const width of [390, 1440]) {
     if (width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     await panel(page).getByRole('button', { name: /^Links: / }).click()
     await expect(panel(page)).toContainText('Link “themselves” to')
-    // Pages known already are there at once, and the lists make way.
+    // The lists make way.
     await expect(row(page, GUARDS).getByRole('button', { name: `Link to ${GUARDS}` })).toBeVisible()
     await expect(panel(page).getByRole('button', { name: /^Suggested/ })).toHaveCount(0)
     await expectControlsUnclipped(panel(page))
@@ -64,6 +64,53 @@ test('the closest pages come first, and a link already there is changed whole', 
   await expect(row(page, 'Roof ladder hire')).toContainText('Linked')
   await panel(page).getByRole('button', { name: 'Clear the selected words' }).click()
   await expect(panel(page).getByRole('button', { name: /^Suggested/ })).toBeVisible()
+})
+
+/** A paragraph with a link of the writer's own in it: "Ask about [our roof ladders] today." */
+const withLink = (api: MockApi) => api.blocks.push({ type: 'paragraph', content: [{ type: 'text', text: 'Ask about ' }, { type: 'text', text: 'our roof ladders', marks: [{ type: 'link', attrs: { href: `${HOME}/old` } }] }, { type: 'text', text: ' today.' }] })
+
+test('words that touch a link take all of it, and Undo on a row never loses the link that was there', async ({ page, api }) => {
+  set(api)
+  withLink(api)
+  await open(page, 1440)
+  // "about our roof", which ends inside the link.
+  await pick(page, 'Ask about', 'about our roof'.length, ' ladders today.'.length)
+  await expect(panel(page)).toContainText('Link “about our roof ladders” to')
+  await expect(panel(page)).toContainText('Replaces the link to /old')
+  await panel(page).getByRole('button', { name: 'Change the link to Roof ladder hire' }).click()
+  await expect(draft(page).locator('a')).toHaveCount(1)
+  await expect(draft(page).locator(`a[href="${HOME}/ladders"]`)).toHaveText('about our roof ladders')
+  await expect(row(page, 'Roof ladder hire')).toContainText('Linked')
+  await expect(row(page, 'Roof ladder hire').getByRole('button', { name: /^Undo link/ })).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(draft(page).locator(`a[href="${HOME}/old"]`)).toHaveText('our roof ladders')
+  // From the panel still, as the words are selected again.
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(draft(page).locator(`a[href="${HOME}/ladders"]`)).toHaveCount(1)
+})
+
+test('pages are listed once they are all known, by any of the words in any form', async ({ page, api }) => {
+  set(api)
+  api.linkable = [{ address: `${HOME}/pay`, title: 'Themselves' }, { address: `${HOME}/ladders/`, title: 'Roof ladder hire' }]
+  api.findDelay = 600
+  await open(page, 1440)
+  await pick(page, 'They pay for themselves.', 'for themselves.'.length)
+  await expect(panel(page)).toContainText('Looking for pages…')
+  await expect(panel(page).getByRole('listitem')).toHaveCount(0)
+  await expect(panel(page).getByRole('listitem').first()).toContainText('Themselves')
+  expect(api.pageSearches).toEqual(['themselve'])
+  await panel(page).getByRole('button', { name: 'Clear the selected words' }).press('Enter')
+  await expect(panel(page).getByRole('button', { name: /^Suggested/ })).toBeFocused()
+  await panel(page).getByRole('textbox', { name: 'Find a page' }).fill('roof')
+  await panel(page).getByRole('button', { name: 'Clear the search' }).press('Enter')
+  await expect(panel(page).getByRole('textbox', { name: 'Find a page' })).toBeFocused()
+  // No title has the word, and then no answer at all.
+  await pick(page, 'Filler paragraph 5', 4, 1)
+  await expect(panel(page)).toContainText('No page’s title has these words.')
+  api.findFails = true
+  await pick(page, 'They pay for themselves.', 'pay for themselves'.length, 1)
+  await expect(panel(page).getByRole('alert')).toHaveText('Pages could not be looked up. Try again.')
+  await expect(row(page, GUARDS)).toBeVisible()
 })
 
 test('words across paragraphs are not one link, and a search alone lists pages', async ({ page, api }) => {

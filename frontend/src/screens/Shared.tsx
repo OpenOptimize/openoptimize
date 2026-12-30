@@ -45,7 +45,7 @@ export function Shared() {
   const linkPages = useMemo<LinksSource>(() => ({
     load: () => api.get<LinksData>(`/shared/${token}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/shared/${token}/draft/links-skipped`, { address, skipped }),
-    find: (words) => api.get<FoundPages>(`/shared/${token}/link-pages?q=${encodeURIComponent(words.slice(0, 300))}`),
+    find: (words, any) => api.get<FoundPages>(`/shared/${token}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
   }), [token])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/shared/${token}/done`, { done, revision }), [token])
   const maxUpload = data?.max_upload_bytes
