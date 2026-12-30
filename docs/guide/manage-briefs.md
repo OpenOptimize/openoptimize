@@ -5,7 +5,8 @@ description: Search, filter and sort the briefs list, group briefs in folders an
 
 **Briefs** in the menu lists every brief in your workspace, 50 to a page.
 The cards at the top count your briefs, how many are at their target, how many
-are with a writer and the average score.
+are with a writer and the average score. Each row shows a brief's status, writer, word
+count and score.
 
 ![The Briefs list with cards for briefs, at target, with a writer and average score, status filters, folder, tag and sort menus, and one brief with its status, word count and score.](./images/briefs-list.webp)
 

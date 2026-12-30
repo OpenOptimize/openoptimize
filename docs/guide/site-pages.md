@@ -6,7 +6,7 @@ description: Every page of your site with its Search Console figures, how to fin
 **Pages**, under your site's name in the menu, lists every page of the
 site, so you can see how each is doing and pick what to work on next.
 
-![The Pages screen: a row for each page with its title, address, target keyword, an Optimise or Continue button, content score, clicks, impressions, CTR, position and queries, each figure with its change.](./images/site-pages.webp)
+![The Pages screen: a row for each page with its title, address, target keyword, an Optimise or Continue button, content score, queries, and clicks, impressions, CTR and position with their changes.](./images/site-pages.webp)
 
 ## What each page shows
 

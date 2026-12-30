@@ -61,7 +61,7 @@ draft is never sent to this service.
 Google charges by units of 1,000 characters and gives 5,000 units a month free, as
 read in December 2026. A brief from ten pages used 142. See
 [Google's prices](https://cloud.google.com/natural-language/pricing) for what a unit costs
-after that. **Usage and budget** shows the units each brief used, not a price.
+after that. **Usage and budget** shows how many units the month used, not a price.
 
 **Settings → Scoring** shows whether it is on. The key covers every workspace on
 the install and is never shown.

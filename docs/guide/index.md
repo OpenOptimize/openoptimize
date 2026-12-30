@@ -41,8 +41,9 @@ server, and your briefs and drafts stay there.
 2. [Add your site](sites.md#add-a-site). Its pages are found for you.
 3. [Connect Search Console](search-console.md) to see clicks and positions. This
    is optional.
-4. Pick what to write. [Opportunities](opportunities.md) lists pages to improve and
-   ideas for new ones, or [create a brief](create-a-brief.md) for any keyword.
+4. Pick what to write. With Search Console connected, [Opportunities](opportunities.md)
+   lists pages to improve and ideas for new ones. You can also
+   [create a brief](create-a-brief.md) for any keyword.
 5. [Read the brief](read-a-brief.md), then [write](write.md) with the score beside
    you, or [send it to a writer](share.md).
 6. [Publish to WordPress](publish-to-wordpress.md), or

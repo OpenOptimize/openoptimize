@@ -176,7 +176,7 @@ whether yours is below, in or above it. **Scored** marks the figures the content
 score checks. **Guide** marks the ones that never change it. A reading grade
 under the range says "Easier", which is no fault.
 
-![Compare in the brief panel: words, headings, paragraphs, images and reading grade, each with your figure, the usual range and a Set your own link, then the same figures for each ranking page.](./images/brief-compare.webp)
+![Compare in the brief panel: words, headings, paragraphs, images and reading grade, each with your figure and the usual range, then the same figures for each ranking page.](./images/brief-compare.webp)
 
 Under that is every page the brief read, with the same figures and its own
 score. Choose a column heading or **Search position** to sort by it, and again to
