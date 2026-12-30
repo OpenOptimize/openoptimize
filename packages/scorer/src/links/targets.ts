@@ -9,7 +9,7 @@ import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, partsOf, sta
 
 /**
  * Where a link's words came from, strongest first: this order settles phrases of the same length.
- * `other` is a search, for a reader who may not see Search Console figures (docs/decisions/0122).
+ * `other` is a search or a phrase the page uses often, for a reader who may not see Search Console figures (docs/decisions/0122).
  */
 export const LINK_SOURCES = ['keyword', 'title', 'h1', 'search', 'other', 'h2', 'slug', 'term'] as const
 export type LinkSource = (typeof LINK_SOURCES)[number]
