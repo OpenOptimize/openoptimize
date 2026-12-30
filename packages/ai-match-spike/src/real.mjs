@@ -57,7 +57,7 @@ for (const d of drafts) {
   results.forEach((r, i) => {
     const { label, at } = d.labels[d.facts[i].id];
     // The real set says which sentences cover a fact, so a miss can be put down to retrieval
-    // (some labelled sentence was not among the passages the model was shown) or to the
+    // (some labeled sentence was not among the passages the model was shown) or to the
     // entailment score (all of them were).
     const seen = new Set(r.pairs.flatMap((p) => p.at));
     const shown = at.length ? at.every((j) => seen.has(j)) : null;
@@ -143,7 +143,7 @@ for (const c of rp) {
   const k = best(c.pairs, "contradiction");
   const counted = c.pairs.filter((p) => p.contradiction >= THRESHOLD && p.sim >= FLOOR);
   const shown = got === "covered" ? e : got === "contradicted" ? best(counted, "contradiction") : e;
-  // For a page, also give the sentences the labeller cited, to compare by hand.
+  // For a page, also give the sentences the labeler cited, to compare by hand.
   const where = c.kind === "page" ? `sentences ${shown.at.join("–")} (labelled at ${c.at.join(", ") || "none"})` : `"${shown.passage}"`;
   console.log(
     `- [${c.keyword} / ${c.kind}] label ${c.truth}, got ${got} (E ${e.entailment.toFixed(2)}, C ${k.contradiction.toFixed(2)} at sim ${k.sim.toFixed(2)}): "${c.fact}" ← ${where}`,

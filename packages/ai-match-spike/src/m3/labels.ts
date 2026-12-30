@@ -1,4 +1,4 @@
-// The labelling round of the third test set (#206). Throwaway spike code.
+// The labeling round of the third test set (#206). Throwaway spike code.
 //   labels.ts prep  tune|held-out|final DIR   one numbered file per draft, plus the rule, outside the repository
 //   labels.ts check tune|held-out|final DIR   which answers in DIR/codex and DIR/claude are missing or malformed
 //   labels.ts merge tune|held-out|final DIR   agreement, DIR/differ.txt to settle, and labels-HALF.json once DIR/settled.json has them all
@@ -13,7 +13,7 @@ import { loadSet, setDir as dir3, type Half, type Labels } from './cases.ts'
 const LABELS: Label[] = ['covered', 'contradicted', 'missing']
 const [what, half, to] = process.argv.slice(2) as [string, Half | 'final', string]
 if (!['prep', 'check', 'merge'].includes(what) || !['tune', 'held-out', 'final'].includes(half) || !to) throw new Error('usage: labels.ts prep|check|merge tune|held-out|final DIR')
-// "final" is spike 4's five new keywords, labelled by the second version of the rule.
+// "final" is spike 4's five new keywords, labeled by the second version of the rule.
 const setDir = half === 'final' ? dir4 : dir3
 const dir = checkOutputPath(to)
 const drafts = half === 'final' ? set4('final') : loadSet(half)

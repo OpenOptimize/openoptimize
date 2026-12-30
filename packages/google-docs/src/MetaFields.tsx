@@ -5,7 +5,7 @@ const TITLE_MAX = 300
 const DESCRIPTION_MAX = 1000
 const NO_WEIGHT = "A guide only: structure carries no weight in this brief's split"
 
-/** How long it is against the length to aim for, coloured like a term when the brief scores it. */
+/** How long it is against the length to aim for, colored like a term when the brief scores it. */
 function Length({ text, guide, scored, unweighted }: { text: string; guide: Guide; scored: boolean; unweighted: boolean }) {
   const aim = guide.min === guide.max ? `${guide.min}` : `${guide.min} to ${guide.max}`
   const have = chars(text)

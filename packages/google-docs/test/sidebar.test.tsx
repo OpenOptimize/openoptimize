@@ -1236,24 +1236,24 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     const { container } = await mountSidebar()
     await flush()
     // The workspace chose the split; a writer is not reminded of it beside every score (#274).
-    const labelled = (el: Element | null | undefined) => /custom weights/i.test(el?.textContent ?? '') || el?.querySelector('[aria-label^="Custom weights"]') != null
+    const labeled = (el: Element | null | undefined) => /custom weights/i.test(el?.textContent ?? '') || el?.querySelector('[aria-label^="Custom weights"]') != null
 
     serverRevision = 2
     await click(container, 'Sync to OpenOptimize')
     await flush()
     const conflict = container.querySelector('[role="alert"]')
     expect(conflict?.textContent).toContain('Score 10')
-    expect(labelled(conflict)).toBe(false)
+    expect(labeled(conflict)).toBe(false)
 
     await act(async () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('View newer draft'))!.click())
     const panel = Array.from(container.querySelectorAll('.ev')).find((el) => el.textContent?.includes('Newer draft in OpenOptimize'))
     expect(panel?.textContent).toContain('Score 10')
-    expect(labelled(panel)).toBe(false)
+    expect(labeled(panel)).toBe(false)
 
     await click(container, 'Overwrite with this Doc')
     await flush()
     const synced = container.querySelector('[role="status"]')
     expect(synced?.textContent).toContain('Synced · Score 70')
-    expect(labelled(synced)).toBe(false)
+    expect(labeled(synced)).toBe(false)
   })
 })

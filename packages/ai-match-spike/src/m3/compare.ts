@@ -91,7 +91,7 @@ if (mode === 'tune') {
     const ms = groups(g)
     console.log(`| ${family} | ${ms.map(cell).join(' | ')} | ${ms.every(passes) ? 'yes' : 'no'} |`)
   }
-  // The same again on only the cases both labellers called alike from the start (#206: close calls set aside).
+  // The same again on only the cases both labelers called alike from the start (#206: close calls set aside).
   const alike = (half: Half) => {
     const labels: Labels = JSON.parse(fs.readFileSync(path.join(setDir, `labels-${half}.json`), 'utf8'))
     return loadSet(half).flatMap((d) => d.facts.map((f) => labels[d.id][f.id].codex === labels[d.id][f.id].claude))
