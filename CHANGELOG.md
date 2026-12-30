@@ -14,6 +14,16 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+**Terms and content scores do not change.**
+
+- **Social sharing** in **Publishing** sets the title, description and image people see when a page is shared,
+  with a preview. Left blank, they use the SEO title, meta description and featured image. They go with the
+  exports, the API and the MCP server, and to WordPress through Yoast SEO, Rank Math, All in One SEO or SEOPress.
+  The SEO Framework can't take them from outside, so the send window says so and has buttons to copy the text
+  (decision 0120).
+- Importing a page brings its social title and description when they differ from its SEO title and meta description.
+- The HTML download asks X for a large image when the page has one.
+
 ## 1.8.0
 
 **Before you upgrade:** take a database backup, as always. If you have imported Search Console, the first

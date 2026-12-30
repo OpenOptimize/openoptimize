@@ -17,7 +17,7 @@ The download is a zip file. It holds:
 
 - every brief, as built, with its instructions;
 - every draft, as the editor stores it (JSON) and as Markdown with its SEO
-  title and description;
+  title, description and social sharing fields;
 - each brief's instructions as Markdown;
 - the images uploaded into drafts, which the Markdown drafts point to;
 - share links, with their label and what they allow, but not the part of the

@@ -145,7 +145,8 @@ up to 200 characters, empty until someone sets one) and `properties`:
   "slug": "sourdough-starter",
   "properties": {
     "excerpt": "How to make a starter at home.",
-    "featured": {"mode": "first", "image": null, "alt": "A jar of starter"}
+    "featured": {"mode": "first", "image": null, "alt": "A jar of starter"},
+    "social": {"title": "", "description": "", "image": {"mode": "featured", "image": null}}
   }
 }
 ```
@@ -159,9 +160,16 @@ or `chosen`. `image` is an upload id of the same brief and goes only with
 `chosen`. Reading a draft also gives `featured.resolved`: the image `first` or
 `chosen` comes to, as `{id, url, alt}`; for an uploaded image `url` is
 `/api/v1/uploads/{id}`, which a token can fetch (so can the `/api/uploads/{id}`
-addresses inside `doc`, once you swap the prefix). Send the `revision` you read: a draft
+addresses inside `doc`, once you swap the prefix).
+
+`social` is what a shared link shows. A blank `title` or `description` uses the
+SEO title or meta description. `image.mode` is `featured` (the featured image,
+the default) or `chosen`, with an upload id in `image`, and `image.resolved`
+says which image that comes to.
+
+Send the `revision` you read: a draft
 changed since is refused with HTTP 409. Any field you leave out, including any
-key inside `properties` or `featured`, is kept as it is; an empty string
+key inside `properties`, `featured` or `social`, is kept as it is; an empty string
 clears it. The token's owner must be able to edit the draft.
 
 A brief's `done` is null, or `{"at", "by", "edited_since"}` once its draft is
@@ -446,7 +454,7 @@ that names it.
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
-excerpt and featured image, mark a draft done, send one to a connected
+excerpt, featured image and social sharing fields, mark a draft done, send one to a connected
 WordPress site, and answer questions from your Search Console figures, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,

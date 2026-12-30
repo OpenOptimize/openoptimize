@@ -90,7 +90,7 @@ section holds:
 
 ![The WordPress section of the Publishing pane, with the type, status, categories and tags.](./images/publish-properties.webp)
 
-The featured image and excerpt are the draft's own, further up the same panel.
+The featured image, excerpt and social sharing fields are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
 [Write in the editor](write.md#seo-title-and-meta-description).
 
@@ -118,6 +118,7 @@ before it tries again.
 | Slug, or the keyword's if it is empty | The address. WordPress adds a number if it is taken, and **Use this** copies that back |
 | Excerpt | The excerpt |
 | SEO title and meta description | The site's SEO plugin, if it can take them |
+| Social title, description and image, where you set them | The same plugin's fields for Facebook or Open Graph |
 
 Images in the media library belong to your site. The published page keeps them
 after the brief is deleted here.
@@ -128,11 +129,15 @@ description into an empty excerpt**.
 
 ### SEO plugins
 
-| Plugin | SEO title and meta description |
+| Plugin | SEO title, meta description and social fields |
 | --- | --- |
 | Yoast SEO, All in One SEO, SEOPress | Sent, then read back. You are told if the site didn't keep one. |
 | Rank Math | Sent, but it can't confirm them. Check them in WordPress. |
-| The SEO Framework, another plugin or none | Not sent. WordPress has no place of its own for them. The dialog has **Copy SEO title** and **Copy meta description** buttons, so you can paste them in. |
+| The SEO Framework, another plugin or none | Not sent. WordPress has no place of its own for them. The dialog has a button to copy each text, so you can paste them in. Add a social image by hand. |
+
+A social field you leave blank isn't sent, and the plugin uses its own default.
+If you clear one that was sent before, it is cleared in WordPress too. Yoast SEO
+takes the social fields only while its **Open Graph data** setting is on.
 
 OpenOptimize works out which plugin the site has when you connect it. If it
 guesses wrong, change it under **Edit**.

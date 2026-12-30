@@ -26,5 +26,4 @@ see. A page brought in from a site arrived without its SEO title, meta descripti
 
 ## Consequences
 
-- Social title, description and image are still to come, as sections of Publishing under the names
-  `docs/guide/paste-and-export.md` keeps for them.
+- Social title, description and image came next, as a section of Publishing ([0120](0120-social-sharing.md)).
