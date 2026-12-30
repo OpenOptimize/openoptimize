@@ -17,7 +17,7 @@ export type DraftLink = Place & { address: string }
 export type SuggestOptions = {
   /** Addresses the writer dismissed. */
   dismissed?: string[]
-  /** Every address the draft itself is published at. */
+  /** Every address the draft itself is published at. A target at one is left out, and its name is still its own. */
   own?: string[]
   /** Also link words in subheadings. Never in the title. */
   inHeadings?: boolean
@@ -121,6 +121,10 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     if (key !== null && !linkedAt.has(key)) linkedAt.set(key, link)
   }
 
+  /** The draft's first link to a page. A link with no host names a page by its path. */
+  const linkTo = (i: number): DraftLink | undefined =>
+    [...keys[i]!].flatMap((k) => [linkedAt.get(k), linkedAt.get(pathOf(k))]).filter((l) => l !== undefined).sort((a, b) => a.block - b.block || a.from - b.from)[0]
+
   /** Each use a link could go on, by phrase or term. */
   const usesIn = (m: Matcher): Map<number, Use[]> => {
     const uses = new Map<number, Use[]>()
@@ -152,7 +156,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   // "Cast iron" in "cast iron skillet" is half the name of the page about skillets, so it is no place for another page's link.
   // `free` when the writer dismissed every page that goes by it: another page can have the whole name, and still not part of it.
   const named = new Map<number, (Place & { target: number | null; free: boolean })[]>()
-  const turnedDown = targets.map((_, i) => [...keys[i]!].some((k) => dismissed.has(k)))
+  const turnedDown = targets.map((_, i) => dismissed.size > 0 && [...keys[i]!].some((k) => dismissed.has(k)) && !linkTo(i))
   for (const [index, name] of names) {
     const target = name.targets.length === 1 ? name.targets[0]! : null
     const free = name.targets.every((i) => turnedDown[i])
@@ -194,8 +198,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     const mine = [...keys[i]!]
     if (mine.some((k) => own.has(k))) return
     const about = { address: target.address, title: target.title, relevance: target.relevance, shared: target.shared, ...(target.competes ? { competes: true as const } : {}) }
-    // A link with no host names a page by its path.
-    const link = mine.flatMap((k) => [linkedAt.get(k), linkedAt.get(pathOf(k))]).filter((l) => l !== undefined).sort((a, b) => a.block - b.block || a.from - b.from)[0]
+    const link = linkTo(i)
     if (link) {
       suggestions.push({ ...about, state: 'linked', anchor: textAt(link) })
       return

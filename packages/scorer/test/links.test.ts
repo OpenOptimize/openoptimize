@@ -563,10 +563,22 @@ describe('which pages have closest words', () => {
     for (const written of [(n: string) => `${n} | Sydney Gutter Guards`, (n: string) => `Sydney Gutter Guards | ${n}`, (n: string) => `${n} | Gutter guards`]) {
       expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(written(n)), { text: n, sources: ['h1'] }])), 'Fit gutter guards.'), written('')).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
     }
+    // Even one too long to link, or with a stop in it.
+    for (const name of ['Sydney Gutter Guards Pty. Ltd.', 'Sydney Gutter Guards and Roof Plumbing Services Pty Ltd']) {
+      expect(states(guards, names.map((n) => page(`/${n.replace(' ', '-')}`, [title(`${n} | ${name}`)])), 'Fit gutter guards.'), name).toEqual(['no_anchor', 'no_anchor', 'no_anchor'])
+    }
     // One page alone is known by the address of the site.
     const alone = { ...page('/contact', [title('Contact us | Sydney Gutter Guards')]), address: 'https://sydneygutterguards.example/contact' }
     expect(states(guards, [alone], 'Fit gutter guards.')).toEqual(['no_anchor'])
     expect(states(guards, [page('/a', [title('Everything we have learned about gutter guards | Acme')]), page('/b', [title('Contact us | Acme')])], 'Fit gutter guards.')).toEqual(['close'])
+  })
+
+  it('leaves out only the name of the site, and not when the brief has it as a term', () => {
+    const guards = [term(['gutter guards'])]
+    const on = (host: string, text: string) => states(guards, [{ ...page('/a', [title(text)]), address: `https://${host}/a` }], 'Fit gutter guards.')
+    expect(on('acme.example', 'How Acme tests the gutter guards we sell')).toEqual(['close'])
+    expect(on('gutterguards.example', 'All about cleaning your gutter guards in winter')).toEqual(['close'])
+    expect(on('sydneygutterguards.example', 'Ask Sydney Gutter Guards about a job on your roof')).toEqual(['no_anchor'])
   })
 
   it('goes by the words found, not by the longest way to say the term', () => {
@@ -589,6 +601,10 @@ describe('which pages have closest words', () => {
     const milling = page('/milling/', [title('Seven steps for milling rye flour with a stone mill today')])
     const dismissed = { dismissed: [`${SITE}/rye`] }
     expect(states([term(['rye flour'])], [milling, page('/rye', [title('Rye flour')])], 'Rye flour.', dismissed)).toEqual(['dismissed', 'close'])
+    // A page the draft links to keeps its name, whatever was said of it before.
+    const link = [{ block: 1, from: 0, to: 4, address: `${SITE}/rye` }]
+    const both = linkTargets({ ...brief, keyword: 'downpipe repair', terms: [term(['rye flour'])] }, [milling, page('/rye', [title('Rye flour')])]).targets
+    expect(suggestLinks(both, [p('Rye flour.'), p('Here.')], link, dismissed).suggestions.map((s) => s.state)).toEqual(['linked', 'no_anchor'])
     expect(states([term(['rye flour'])], [milling, page('/rye', [title('Rye flour bread')])], 'Rye flour bread.', dismissed)).toEqual(['dismissed', 'no_anchor'])
   })
 
