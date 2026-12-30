@@ -31,5 +31,7 @@ seconds on a large site. The list goes out of date when the brief is rebuilt, a 
   and checking it under 1.
 - A very large site takes longer and more memory: on a busy laptop, 30,000 made-up pages took 20 seconds and 0.8 GB the first time, and 100,000 took 34 seconds and
   2.2 GB. The scorer stops at 60 seconds, so a site of several hundred thousand pages may get an error in place of the list.
+- The ids of the site's pages are fetched and sent back as one array: the whole list is never joined to the pages in the database. Until Postgres measures its tables again after
+  a site is read, it can take them for tiny and compare every page with every listing: 10,000 pages then took up to 38 seconds to list and 23 to check.
 - Two people asking at once may both make the list, and each uses that memory. They make the same one.
 - The list is not in a workspace's export, as it can be made from what is. Skipped pages are.
