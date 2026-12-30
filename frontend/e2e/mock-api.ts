@@ -4,6 +4,7 @@
 import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
+import type { LinksData } from '../src/lib/links.ts'
 import type { PropertiesBody, AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -233,6 +234,11 @@ export class MockApi {
   termsSent: { off: string[]; added: string[] }[] = []
   /** Held back this long before a change of terms is answered. */
   termsDelay = 0
+  /** The pages the draft could link to, for someone signed in and through the shared link. Set to have them fail with this. */
+  linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], skipped: [] }
+  linkPagesFail = ''
+  /** Set to have the server refuse a skip with this. */
+  skipRefused = ''
   /** Set to have the server refuse a change to the brief's own targets, with this message. */
   targetsRefused = ''
   /** How long the answer to each change of targets takes, in order. The change itself is made at once. */
@@ -574,6 +580,15 @@ export class MockApi {
       if (choice === 'covered') this.ticked.push(...facts)
       if (choice === 'missing') this.unticked.push(...facts)
       return json({ facts_ticked: this.ticked, facts_missing: this.unticked })
+    }
+    if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-targets` || path === `/shared/${VIEW_TOKEN}/link-targets`)) {
+      return this.linkPagesFail ? json({ detail: this.linkPagesFail }, 503) : json(this.linkPages)
+    }
+    if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {
+      if (this.skipRefused) return json({ detail: this.skipRefused }, 409)
+      const { address, skipped } = request.postDataJSON() as { address: string; skipped: boolean }
+      this.linkPages = { ...this.linkPages, skipped: [...this.linkPages.skipped.filter((a) => a !== address), ...(skipped ? [address] : [])] }
+      return json({ skipped: this.linkPages.skipped })
     }
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/check`) {
       this.checks.push(request.postDataJSON() as { revision: number })

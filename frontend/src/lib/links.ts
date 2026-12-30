@@ -2,7 +2,7 @@
 // places; this file only turns them into positions in the editor, and puts links in and takes them out.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Extension, type Editor, type JSONContent } from '@tiptap/react'
-import { closeHistory } from '@tiptap/pm/history'
+import { closeHistory, redo, undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -148,6 +148,8 @@ function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
 
 const withSkipped = (now: string[], [address]: string[], skipped: boolean) => [...now.filter((a) => a !== address), ...(skipped ? [address!] : [])]
 
+const BEFORE = 80
+
 // Typing never waits for this: the draft is looked at again once it pauses.
 const LOOK_AGAIN_AFTER = 200
 
@@ -200,7 +202,10 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const sentence = sentenceAt(text, place)
     // The last place the sentence starts at or before the words is the one they are in.
     const start = Math.max(text.lastIndexOf(sentence, place.from), 0)
-    return { ...range, text: place.text, before: text.slice(start, place.from), after: text.slice(place.to, start + sentence.length) }
+    const before = text.slice(start, place.from)
+    // Three lines are shown, so a long way into a sentence is cut to keep the words in sight.
+    const near = before.length > BEFORE ? `… ${before.slice(-BEFORE).replace(/^\S*\s/, '')}` : before
+    return { ...range, text: place.text, before: near, after: text.slice(place.to, Math.min(start + sentence.length, place.to + 400)) }
   }, [found])
 
   const show = useCallback((place: LinkPlace | null, scroll = false) => {
@@ -232,7 +237,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     return true
   }, [now, found, change])
 
-  const undo = useCallback((row: LinkRow) => {
+  const unlink = useCallback((row: LinkRow) => {
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
     if (at && mine?.state === 'linked') change(rangeOf(at.doc, mine.places[0]!), null)
@@ -248,8 +253,8 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const skip = useCallback((address: string, on: boolean) => { made.current++; say?.([address], on) }, [say])
   const history = useCallback((back: boolean) => {
     if (!editor?.isEditable) return
-    if (back) editor.commands.undo()
-    else editor.commands.redo()
+    const go = back ? undo : redo
+    go(editor.state, editor.view.dispatch)
     look()
   }, [editor, look])
 
@@ -258,7 +263,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const control: LinksControl | undefined = has ? {
     data, failed: data ? '' : error!.message, error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
     pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, view,
-    spot, show, add, undo, remove, skip, reload, history,
+    spot, show, add, undo: unlink, remove, skip, reload, history,
   } : undefined
   return { control, saver: skips.saver }
 }

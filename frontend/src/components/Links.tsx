@@ -70,12 +70,12 @@ function Item({ row, l, home, show, onAdd, onUndo, onSkip }: ItemProps) {
           {linked ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-good"><Check className="size-4" aria-hidden />Linked</span>
-              <button type="button" data-do="undo" className={`${SMALL} ml-auto`} aria-label={`Undo link: ${row.title}`} onClick={() => onUndo(row)}>Undo</button>
+              <button key="undo" type="button" data-do="undo" className={`${SMALL} ml-auto`} aria-label={`Undo link: ${row.title}`} onClick={() => onUndo(row)}>Undo</button>
             </>
           ) : (
             <>
-              {l.canEdit && place && <button type="button" data-do="add" className={SMALL} aria-label={`Add link: ${row.title}`} onClick={() => onAdd(row, place)}>Add link</button>}
-              {l.canEdit && <button type="button" data-do="skip" className={PLAIN} aria-label={`Skip: ${row.title}`} onClick={() => onSkip(row)}>Skip</button>}
+              {l.canEdit && place && <button key="add" type="button" data-do="add" className={SMALL} aria-label={`Add link: ${row.title}`} onClick={() => onAdd(row, place)}>Add link</button>}
+              {l.canEdit && <button key="skip" type="button" data-do="skip" className={PLAIN} aria-label={`Skip: ${row.title}`} onClick={() => onSkip(row)}>Skip</button>}
               {row.places.length > 1 && (
                 <span className="ml-auto flex items-center text-[12.5px] tabular-nums text-muted-foreground">
                   <button type="button" className={STEPPER} aria-label={`Previous place: ${row.title}`} title="Previous place" onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
