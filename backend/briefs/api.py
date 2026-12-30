@@ -46,6 +46,7 @@ from publishing import holds as publish_holds
 from sites import api as sites_api
 from sites import icons as site_icons
 from sites import scoring
+from sites.models import SitePage
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -326,6 +327,9 @@ class BriefPatch(Schema):
     tags: list[UUID] | None = None
     # Sent as null, the brief is written for no site. Left out, it stays as it is.
     site: UUID | None = None
+    # The address of the live page the brief is for, which has to be one of its site's. Sent as null,
+    # it is for none. Left out, it stays, unless the site changes to one without that page.
+    page: str | None = Field(default=None, min_length=1, max_length=2048)
 
 
 class BriefPage(Schema):
@@ -405,8 +409,9 @@ class LinksOut(Schema):
     read: int
     related: int
     targets: list[dict]
-    # Every address of the draft's own page.
+    # Every address of the draft's own page, and the page someone said it is for, if they did.
     own: list[str]
+    page: str | None
     skipped: list[str]
 
 
@@ -872,8 +877,17 @@ def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
         "related": found.related,
         "targets": links.shown(found.targets, figures),
         "own": found.own,
+        "page": brief.page.address if brief.page_id else None,
         "skipped": skipped,
     }
+
+
+def _page_at(workspace: Workspace, site: UUID | None, address: str) -> UUID:
+    """The site's page at this address, held as `sites_api.page_held` holds it, or a refusal."""
+    page = links.page_at(workspace, address)
+    if site is None or page is None:
+        raise HttpError(400, "That page is not one of the site's. Reload and try again.")
+    return sites_api.page_held(workspace.id, site, page)
 
 
 def _find_pages(brief: Brief, asked: str, any_word: bool) -> dict:
@@ -1259,6 +1273,7 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
     workspace = _allowed_on(request, brief_id, Action.CHANGE)
     move = "folder" in payload.model_fields_set
     resite = "site" in payload.model_fields_set
+    repage = "page" in payload.model_fields_set
     with transaction.atomic():
         _still((request.user.pk, Action.CHANGE), workspace, brief_id)
         # New tag rows point at the workspace, so it is held first (decision 0040), then the
@@ -1268,6 +1283,11 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
         try:
             groups.hold_all(workspace.id, payload.folder if move else None, payload.tags)
             sites_api.hold(workspace.id, payload.site if resite else None)
+            # The page is held before the brief too, so its site is read ahead of the lock.
+            site = page = None
+            if repage and payload.page:
+                site = payload.site if resite else _workspace_brief(workspace, brief_id).site_id
+                page = _page_at(workspace, site, payload.page)
         except HttpError:
             # A brief that is not there is a 404, whatever folder, tag or site was sent with it.
             if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
@@ -1281,7 +1301,7 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
         if payload.title is not None:
             brief.title = " ".join(payload.title.split())
             fields.append("title")
-        if fields or (not move and not resite and payload.tags is None):
+        if fields or (not move and not resite and not repage and payload.tags is None):
             fields.append("updated")
         # Filing a brief is not an edit to it, so it leaves "Last edited" alone.
         if move:
@@ -1290,6 +1310,16 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
         if resite:
             brief.site_id = payload.site
             fields.append("site")
+            if payload.site and brief.page_id and not repage:
+                listed = SitePage.objects.in_workspace(workspace).filter(site_id=payload.site)
+                if not listed.filter(page_id=brief.page_id).exists():
+                    brief.page_id = None
+                    fields.append("page")
+        if repage:
+            if page and brief.site_id != site:
+                raise HttpError(409, "The brief's site was changed somewhere else. Reload and try again.")
+            brief.page_id = page
+            fields.append("page")
         brief.save(update_fields=fields)
         if payload.tags is not None:
             groups.set_tags(brief, payload.tags)

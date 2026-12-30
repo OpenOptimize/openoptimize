@@ -25,7 +25,8 @@ export const paragraph = (text: string, href?: string) => ({ type: 'paragraph', 
 export function set(api: MockApi, more: SitePage[] = []) {
   api.shapeBrief = shape
   const targets = linkTargets(shape(longBrief(4)), [...pages, ...more]).targets
-  api.linkPages = { state: 'ready', site: { id: 's1', name: 'Gutter People', home: HOME }, read: 40, related: targets.length, targets, own: [], skipped: [] }
+  api.linkPages = { state: 'ready', site: { id: 's1', name: 'Gutter People', home: HOME }, read: 40, related: targets.length, targets, own: [], page: null, skipped: [] }
+  api.linkPagesAll = targets
   api.blocks = [
     paragraph('Fit gutter guards before autumn. They pay for themselves.'),
     ...Array.from({ length: 12 }, (_, i) => paragraph(`Filler paragraph ${i + 1} so that the page is long enough to scroll.`)),

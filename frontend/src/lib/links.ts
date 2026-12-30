@@ -10,6 +10,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { sentenceAt, siteLinksIn, sourcedBlocksFromDoc, suggestLinksFromDoc, type LinkPlace, type LinkSource, type LinkTarget, type PMNode } from '@openoptimize/scorer'
 import { startOf } from './terms'
 import { useSaid } from './said'
+import type { Site } from './types'
 import { useLoad } from './useLoad'
 
 export type FoundPage = { address: string; title: string }
@@ -25,7 +26,16 @@ export type LinksData = {
   related: number
   targets: LinkTarget[]
   own: string[]
+  /** The page someone said the draft is for. The server can know the draft's own page without that. */
+  page: string | null
   skipped: string[]
+}
+/** Saying which site the brief is written for, and which of its pages. For someone who can change the brief. */
+export type SiteChoice = {
+  sites: Site[]
+  choose: (id: string | null) => Promise<void>
+  /** By the page's address, or null for none. */
+  forPage: (address: string | null) => Promise<void>
 }
 /** Where the pages come from, and how one is skipped where this person may. */
 export type LinksSource = {
@@ -78,6 +88,7 @@ export type LinksControl = {
   added: Record<string, LinkKind>
   canEdit: boolean
   pagesAt?: string
+  choice?: SiteChoice
   view: RefObject<LinksPlace>
   spot: (place: LinkPlace) => LinkSpot | null
   show: (place: LinkPlace | null, scroll?: boolean) => void
@@ -94,8 +105,8 @@ export type LinksControl = {
   /** Keeps the selected words marked in the draft while the writer is away from it. */
   markPicked: () => void
   find?: FindPages
-  /** Look at the site again: its pages may have been read since. */
-  reload: () => void
+  /** Look at the site again: its pages may have been read since. Null when it could not be loaded. */
+  reload: () => Promise<LinksData | null>
   /** Whether there was anything to undo, or do again. */
   history: (back: boolean) => boolean
 }
@@ -150,7 +161,7 @@ function mark(editor: Editor, range: Range | null) {
 
 // --- finding ------------------------------------------------------------------------------------
 
-type Found = { doc: Node; texts: string[]; rows: LinkRow[]; inDraft: LinkInDraft[] }
+type Found = { /** The home of the site these are of. */ of?: string; doc: Node; texts: string[]; rows: LinkRow[]; inDraft: LinkInDraft[] }
 
 const meets = (a: Range | null, b: Range) => a !== null && a.from < b.to && b.from < a.to
 
@@ -177,7 +188,7 @@ export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: 
     const phrase = targets.get(s.address)?.phrases.find((p) => p.text === s.phrase)
     return { ...about, kind: 'good', state: 'open', places, at, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
   })
-  return { doc, texts: sourcedBlocksFromDoc(json).map((b) => b.text), rows, inDraft }
+  return { of: data.site?.home, doc, texts: sourcedBlocksFromDoc(json).map((b) => b.text), rows, inDraft }
 }
 
 /** A place's words in the editor, from the text nodes the scorer says they sit in. */
@@ -260,16 +271,20 @@ const BEFORE = 80
 const LOOK_AGAIN_AFTER = 200
 
 /** `doc` is the draft as the screen has it, so a change to it is seen. The server is asked again when `afresh` changes. */
-export function useLinks(editor: Editor | null, source: LinksSource | undefined, doc: JSONContent, canEdit: boolean, afresh: unknown, host?: string) {
+export function useLinks(editor: Editor | null, source: LinksSource | undefined, doc: JSONContent, canEdit: boolean, afresh: unknown, host?: string, choice?: SiteChoice) {
   // Skips made so far. An answer asked for before the latest knows nothing of it.
   const made = useRef(0)
   const saving = useRef(0)
-  const { data: loaded, error, reload } = useLoad(async () => {
+  const got = useRef<LinksData | null>(null)
+  const { data: loaded, error, reload: loadAgain } = useLoad(async () => {
     // Nor does one asked for while an earlier skip is still being saved.
     const skips = saving.current ? null : made.current
-    return source ? { data: await source.load(), skips } : null
+    return source ? { data: (got.current = await source.load()), skips, source } : null
   }, [source, afresh])
-  const data = loaded?.data ?? null
+  const reload = useCallback(async () => ((await loadAgain()) ? got.current : null), [loadAgain])
+  // What came for the site the brief had before says nothing of the one it has now.
+  const changing = Boolean(loaded && source && loaded.source !== source)
+  const data = changing ? null : (loaded?.data ?? null)
   const send = useMemo(() => {
     const skip = source?.skip
     return skip && canEdit ? async ([address]: string[], skipped: boolean) => {
@@ -284,9 +299,10 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const { said: skipped, reset } = skips
   useEffect(() => { if (loaded && loaded.skips === made.current) reset(loaded.data.skipped) }, [loaded, reset])
 
-  const [found, setFound] = useState<Found | null>(null)
+  const [last, setFound] = useState<Found | null>(null)
   const latest = useRef<Found | null>(null)
   const ready = data?.state === 'ready' ? data : null
+  const found = ready && last?.of === ready.site?.home ? last : null
   const look = useCallback(() => {
     if (!ready || !editor || editor.isDestroyed) return null
     const next = findLinks(editor.state.doc, ready, skipped, host, spotKey.getState(editor.state))
@@ -426,11 +442,11 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     return done
   }, [editor, look])
 
-  // No button for a brief with no site, or one still being built. A failure keeps what was there.
-  const has = data ? data.state === 'unread' || data.state === 'ready' : Boolean(source && error)
+  // No button for a brief still being built, or one with no site for someone who can't choose it. A failure keeps what was there.
+  const has = data ? data.state === 'unread' || data.state === 'ready' || (data.state === 'no_site' && Boolean(choice?.sites.length)) : changing || Boolean(source && error)
   const control: LinksControl | undefined = has ? {
-    data, failed: data ? '' : error!.message, error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
-    pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, view,
+    data, failed: data ? '' : (error?.message ?? ''), error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
+    pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, choice, view,
     spot, show, step, add, undo: unlink, remove, skip, reload, history,
     picked, addPicked, unpick, markPicked, find: canEdit ? source?.find : undefined,
   } : undefined
@@ -440,7 +456,9 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
 /** One line for the button's tooltip. */
 export function linksSummary({ data, failed, rows, inDraft }: Pick<LinksControl, 'data' | 'failed' | 'rows' | 'inDraft'>): string {
   if (failed) return 'Could not be loaded'
-  if (data?.state !== 'ready') return 'Pages not read yet'
+  if (!data) return 'Loading'
+  if (data.state === 'no_site') return 'No site chosen'
+  if (data.state !== 'ready') return 'Pages not read yet'
   const toAdd = rows.filter((r) => r.state === 'open' && r.places.length).length
   return `${toAdd} to add · ${inDraft.length} in the draft`
 }

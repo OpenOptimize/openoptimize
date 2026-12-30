@@ -537,3 +537,60 @@ def test_ten_thousand_pages_are_ranked_in_good_time(ready):
     assert (said["read"], said["related"], len(said["targets"])) == (10_003, 10_003, 500)
     print(f"first {first.total_seconds():.2f}s later {later.total_seconds():.2f}s")
     assert first < timedelta(seconds=30) and later < timedelta(seconds=10)
+
+
+# --- what the brief is for ----------------------------------------------------------------
+
+
+def change(client: Client, brief: Brief, **body):
+    return send(client, "patch", f"/api/briefs/{brief.id}", body)
+
+
+def test_the_page_a_draft_is_for_is_not_suggested(ready):
+    client, site, brief = ready
+    hotels = "https://example.com/au/hotels"
+    assert got(client, brief)["page"] is None
+    answer = change(client, brief, page=hotels)
+    assert answer.status_code == 200, answer.content
+    said = got(client, brief)
+    assert said["page"] == hotels and hotels in said["own"] and paths(said) == {"flights", "cars"}
+    # Another change leaves it, and so does the same site.
+    change(client, brief, target=80)
+    change(client, brief, site=site["id"])
+    assert got(client, brief)["page"] == hotels
+    assert change(client, brief, page=None).status_code == 200
+    said = got(client, brief)
+    assert said["page"] is None and paths(said) == {"flights", "cars", "hotels"}
+
+
+def test_the_page_goes_with_a_site_that_does_not_have_it(ready):
+    client, site, brief = ready
+    hotels = "https://example.com/au/hotels"
+    change(client, brief, page=hotels)
+    other = make_site(
+        client, name="Other", home="https://example.org/", scopes=[{"host": "example.org", "path": "/"}]
+    )
+    # Not one of the other site's.
+    assert change(client, brief, site=other["id"], page=hotels).status_code == 400
+    assert Brief.objects.get(id=brief.id).site_id == Site.objects.get(id=site["id"]).id
+    # No site says nothing of the page, and the same site has it.
+    change(client, brief, site=None)
+    change(client, brief, site=site["id"])
+    assert got(client, brief)["page"] == hotels
+    assert change(client, brief, site=other["id"]).status_code == 200
+    assert got(client, brief)["page"] is None
+    for page in ("https://example.org/none", "https://nowhere.example/", "not an address"):
+        assert change(client, brief, page=page).status_code == 400
+    assert change(client, brief, page="").status_code == 422
+    change(client, brief, site=None)
+    assert change(client, brief, page=hotels).status_code == 400
+
+
+def test_only_someone_who_can_change_the_brief_says_what_it_is_for(ready):
+    _, site, brief = ready
+    hotels = "https://example.com/au/hotels"
+    assert change(_login("mel@example.com"), brief, page=hotels, site=site["id"]).status_code == 200
+    for who in ("vic", "gus"):
+        for body in ({"page": None}, {"site": None}):
+            assert change(_login(f"{who}@example.com"), brief, **body).status_code == 403
+    assert Brief.objects.get(id=brief.id).page.address == hotels

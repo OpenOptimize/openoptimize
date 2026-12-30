@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FoundPages, LinksData, LinksSource } from '@/lib/links'
+import type { FoundPages, LinksData, LinksSource, SiteChoice } from '@/lib/links'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
@@ -18,6 +18,7 @@ import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
 import { Centered, useCan } from '@/lib/session'
 import { useFocusFrame, useFocusMode } from '@/lib/focus'
+import { useSites } from '@/lib/sites'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, Cost, DoneInfo, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -134,12 +135,26 @@ export function BriefEditor() {
   const chooseFacts = useCallback((facts: string[], choice: AiChoice | null) => api.put<{ facts_ticked: string[]; facts_missing: string[] }>(`/briefs/${id}/draft/facts/choice`, { facts, choice }), [id])
   const ignoreFacts = useCallback((facts: string[], ignored: boolean) => api.put<{ facts_ignored: string[] }>(`/briefs/${id}/draft/facts/ignored`, { facts, ignored }), [id])
   const reads = can('manage')
+  const siteId = brief?.site?.id
+  // Asked for again when the brief's site changes: they are that site's pages. And each time one is chosen, as another
+  // tab may have changed it since this screen loaded.
+  const [chosen, setChosen] = useState(0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const linkPages = useMemo<LinksSource>(() => ({
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
     find: (words, any) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
-  }), [id, reads])
+  }), [id, reads, siteId, chosen])
+  const { sites } = useSites()
+  const siteChoice = useMemo<SiteChoice | undefined>(() => {
+    if (!changes || !sites) return undefined
+    const say = (change: { site: string | null } | { page: string | null }) => inTurn(async () => {
+      const { site, bring_in } = await api.patch<BriefFull>(`/briefs/${id}`, change)
+      changeLoaded((b) => (b.id.toLowerCase() === id.toLowerCase() ? { ...b, site, bring_in } : b))
+    })
+    return { sites, choose: (site) => say({ site }).then(() => setChosen((n) => n + 1)), forPage: (page) => say({ page }) }
+  }, [changes, sites, id, inTurn, changeLoaded])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
@@ -209,6 +224,7 @@ export function BriefEditor() {
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief, readAs: brief.id }}
       chooseFacts={writes ? chooseFacts : undefined} ignoreFacts={writes ? ignoreFacts : undefined}
       linkPages={linkPages}
+      siteChoice={siteChoice}
       ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}
       wordpress={can('see_all') ? { briefId: brief.id, manages: can('manage') } : undefined}

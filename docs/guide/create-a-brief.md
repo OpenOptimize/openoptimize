@@ -23,6 +23,9 @@ One set of settings applies to every search in the brief:
 
 ## Extra keywords
 
+If the workspace has [sites](sites.md), **Site** says which one the brief is for. It starts
+as the default site. Its pages are offered as links while you write.
+
 **Also cover** takes more keywords, separated by commas. Each one gets its own
 search, and the brief reads up to five more pages for it. Each extra keyword
 also becomes a term in the brief, so the draft is asked to use it.

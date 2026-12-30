@@ -226,6 +226,12 @@ def skipping(brief: Brief, held: list[str], address: str, skipped: bool) -> list
     return [*kept, address] if _readable(brief.workspace, site).filter(address=address).exists() else None
 
 
+def page_at(workspace: Workspace, address: str) -> UUID | None:
+    """The page known by this address, on whichever site."""
+    known = PageUrl.objects.in_workspace(workspace).filter(key=_key(address))
+    return known.values_list("page_id", flat=True).first()
+
+
 def _others(held: list[str], page: list[str]) -> list[str]:
     """Those the scorer takes for another page. It passes over more differences than the index does,
     such as a closing slash, and it is the one that leaves a skipped page out."""
