@@ -132,7 +132,7 @@ description into an empty excerpt**.
 | Plugin | SEO title, meta description and social fields |
 | --- | --- |
 | Yoast SEO, All in One SEO, SEOPress | Sent, then read back. You are told if the site didn't keep one. |
-| Rank Math | Sent, but it can't confirm them. Check them in WordPress. |
+| Rank Math | Sent, but it can't confirm them. Check them in WordPress. It doesn't show what is there either, so anything typed there is replaced without asking when the draft has that field filled in. |
 | The SEO Framework, another plugin or none | Not sent. WordPress has no place of its own for them. The dialog has a button to copy each text, so you can paste them in. Add a social image by hand. |
 
 A social field you leave blank isn't sent, and the plugin uses its own default.

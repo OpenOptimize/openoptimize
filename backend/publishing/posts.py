@@ -542,7 +542,7 @@ def unchanged(post: Post, left: dict, sent: dict) -> bool:
     unread = SEO_FIELDS if seo.get("plugin") == SeoPlugin.RANK_MATH else ()
     copies = {(field, _words(_plain(seo.get(field)))) for field in unread}
     same = all(now[name] == left.get(name) for name in now if name != "seo")
-    return same and _same_seo(post, left["seo"], copies, social=knows_social(left))
+    return same and _same_seo(post, left["seo"], left, copies)
 
 
 def knows_social(left: dict) -> bool:
@@ -550,8 +550,32 @@ def knows_social(left: dict) -> bool:
     return bool(left.get("social"))
 
 
-def holds_social(post: Post) -> bool:
-    return any(_field_of(name) in SOCIAL_FIELDS for name in _seo_held(post.data))
+def _was_seen(name: str, left: dict) -> bool:
+    """Whether a send that left the post like this would have written this field down."""
+    if _field_of(name) in SOCIAL_FIELDS and not knows_social(left):
+        return False
+    # Moving a site from another plugin fills this in by itself.
+    return name != _AIOSEO_SOURCE or left.get("plugin") == SeoPlugin.AIOSEO
+
+
+def unasked(post: Post, left: dict, heard: dict[str, str]) -> dict[str, str]:
+    """The social fields in WordPress that aren't an edit since the last send, but that nobody has
+    been asked about either. `heard` is what an update whose answer was lost wrote."""
+    new = {
+        name: words
+        for name, words in _seo_held(post.data).items()
+        if name not in left["seo"] and not _was_seen(name, left)
+    }
+    return {
+        name: words for name, words in (left.get("unasked", {}) | new).items() if heard.get(name) != words
+    }
+
+
+def goes_over(post: Post, plugin: str, fields: Sequence[str], found: dict[str, str]) -> bool:
+    """Whether writing these fields would replace one of `found`, or a new plugin's copy of it."""
+    held = _seo_held(post.data)
+    theirs = {(_field_of(name), words) for name, words in found.items()}
+    return any((field, held.get(name)) in theirs for field in fields for name in _seo_names(plugin, field))
 
 
 def seo_sent(sent: dict) -> dict[str, str]:
@@ -560,10 +584,11 @@ def seo_sent(sent: dict) -> dict[str, str]:
     return _seo_held(seo_payload(seo["plugin"], seo))
 
 
-def seo_emptied(sent: dict) -> set[str]:
-    """The SEO fields a send emptied, by the names a post holds them under."""
-    plugin, cleared = sent["seo"]["plugin"], sent.get("cleared", [])
-    return {_seo_name(plugin, n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
+def seo_written(sent: dict) -> set[str]:
+    """The SEO fields a send filled in or emptied, by the names a post holds them under."""
+    cleared = [n.removeprefix("seo_") for n in sent.get("cleared", []) if n.startswith("seo_")]
+    seo = sent["seo"]
+    return {name for field in (*seo_given(seo), *cleared) for name in _seo_names(seo["plugin"], field)}
 
 
 def out_of_sight(post: Post, seo: dict[str, str]) -> dict[str, str]:
@@ -578,18 +603,15 @@ def out_of_sight(post: Post, seo: dict[str, str]) -> dict[str, str]:
     return {name: words for name, words in seo.items() if not answered(name)}
 
 
-def _same_seo(
-    post: Post, expected: dict[str, str], known: set[tuple[str, str]] = frozenset(), *, social: bool = True
-) -> bool:
+def _same_seo(post: Post, expected: dict[str, str], left: dict, known: set[tuple[str, str]]) -> bool:
     """Whether the post holds the SEO fields it should. A change of plugin is not an edit: the old
-    one's fields go out of sight, and the new one may show a copy of them, or of `known`. Without
-    `social`, nobody wrote down which social fields it had, so one that isn't expected says nothing."""
+    one's fields go out of sight, and the new one may show a copy of them, or of `known`. A field the
+    last send would not have written down says nothing either: see `unasked`."""
     gone = out_of_sight(post, expected)
     copies = known | {(_field_of(name), words) for name, words in gone.items()}
 
     def counts(name: str, words: str) -> bool:
-        field = _field_of(name)
-        return (field, words) not in copies and (social or field not in SOCIAL_FIELDS)
+        return (_field_of(name), words) not in copies and _was_seen(name, left)
 
     now = {
         name: words for name, words in _seo_held(post.data).items() if name in expected or counts(name, words)
@@ -616,7 +638,8 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
         wanted["featured_media"] = sent["featured_media"] or 0
     if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
         wanted["slug"] = now["slug"]
-    kept = {name: value for name, value in left["seo"].items() if name not in seo_emptied(sent)}
+    written = seo_written(sent)
+    kept = {name: value for name, value in left["seo"].items() if name not in written}
     wanted["seo"] = kept | seo_sent(sent)
     # A plugin that took over since may show what was there before this update.
     before = {(_field_of(name), words) for name, words in out_of_sight(post, left["seo"]).items()}
@@ -625,7 +648,7 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
     return (
         post.status == sent["status"]
         and all(now[name] == wanted[name] for name in now if name not in ("modified", "seo"))
-        and _same_seo(post, wanted["seo"], before, social=knows_social(left))
+        and _same_seo(post, wanted["seo"], left, before)
     )
 
 
@@ -688,12 +711,14 @@ _NAMES = {
     ),
 }
 _IN_META = (SeoPlugin.YOAST, SeoPlugin.SEOPRESS)
+# Where All in One SEO takes the image from, when it isn't an address of its own.
+_AIOSEO_SOURCE = "aioseo_og_image_type"
 # What `_seo_held` calls each, and which field it is.
 _HELD = {
     (f"aioseo_{name}" if plugin == SeoPlugin.AIOSEO else name): field
     for plugin, names in _NAMES.items()
     for field, name in zip(SEO_FIELDS, names, strict=True)
-}
+} | {_AIOSEO_SOURCE: "social_image"}
 
 
 def _field_of(name: str) -> str:
@@ -702,8 +727,15 @@ def _field_of(name: str) -> str:
 
 
 def _plain(value: Any) -> str:
-    """A field as text: the social image is known by its address."""
-    return (value.get("url") or "") if isinstance(value, dict) else value or ""
+    """A field as text: the social image is known by its address. Spaces alone are nothing, as they
+    are everywhere else a draft is shown."""
+    return ((value.get("url") or "") if isinstance(value, dict) else value or "").strip()
+
+
+def seo_given(seo: dict) -> list[str]:
+    """Which of the fields have something in them."""
+    # A site with no plugin for it gives the image no address.
+    return [f for f in SEO_FIELDS if isinstance(seo.get(f), dict) or _plain(seo.get(f))]
 
 
 def _seo_held(data: dict) -> dict[str, str]:
@@ -716,6 +748,8 @@ def _seo_held(data: dict) -> dict[str, str]:
     if aioseo.get("og_image_type") != "custom_image":
         # It keeps the address of an image it has been told not to use.
         held.pop("aioseo_og_image_custom_url", None)
+        if aioseo.get("og_image_type") != "default":
+            held[_AIOSEO_SOURCE] = aioseo.get("og_image_type")
     return {name: words for name, value in held.items() if (words := _words(value))}
 
 
@@ -724,6 +758,12 @@ def _seo_name(plugin: str, field: str) -> str:
     names = _NAMES.get(plugin)
     name = names[SEO_FIELDS.index(field)] if names else f"{plugin}_{field}"
     return f"aioseo_{name}" if plugin == SeoPlugin.AIOSEO else name
+
+
+def _seo_names(plugin: str, field: str) -> list[str]:
+    """Everything `_seo_held` may call it, where writing it changes more than one thing."""
+    source = plugin == SeoPlugin.AIOSEO and field == "social_image"
+    return [_seo_name(plugin, field), *([_AIOSEO_SOURCE] if source else [])]
 
 
 def still_filled(post: Post, sent: dict, before: Post) -> list[str]:

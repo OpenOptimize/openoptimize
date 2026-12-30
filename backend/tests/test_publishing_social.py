@@ -7,6 +7,7 @@ import pytest
 from briefs.models import Draft
 from publishing.models import Publication, PublishConnection
 
+from .fake_wordpress import web_page
 from .test_publishing_send import (  # noqa: F401 - fixtures, used by name
     brief,
     connected,
@@ -18,7 +19,7 @@ from .test_publishing_send import (  # noqa: F401 - fixtures, used by name
     wp,
     write,
 )
-from .test_publishing_update import again, asks
+from .test_publishing_update import LOST, WRITES, again, asks
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -200,6 +201,164 @@ def test_one_filled_in_there_before_this_version(owner, wp, connected, brief, ou
     _, attempt = again(owner, brief, connected)
     assert attempt.asked == ("changed" if ours else "")
     assert wp.posts[0]["meta"]["_yoast_wpseo_opengraph-title"] == "Theirs"
+
+
+TITLE = "_yoast_wpseo_opengraph-title"
+
+
+def test_one_found_but_not_asked_about_is_remembered(owner, wp, connected, brief):
+    publication, _ = sent(owner, brief, connected)
+    meta = "_yoast_wpseo_opengraph-description"
+    wp.posts[0]["meta"] |= {TITLE: "Theirs", meta: "Theirs too"}
+    from_before(publication)
+    # Blank here: nothing to ask, however often it is sent.
+    for _ in range(2):
+        _, attempt = again(owner, brief, connected)
+        assert attempt.asked == ""
+    # The one that would be written over is asked about, and only then.
+    Draft.objects.update(social_title="Ours")
+    publication, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and wp.posts[0]["meta"][TITLE] == "Theirs"
+    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert attempt.asked == "" and wp.posts[0]["meta"][TITLE] == "Ours"
+    assert wp.posts[0]["meta"][meta] == "Theirs too"
+    Draft.objects.update(social_title="Ours again")
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "" and wp.posts[0]["meta"][TITLE] == "Ours again"
+
+
+def test_writing_one_field_does_not_ask_about_another(owner, wp, connected, brief):
+    publication, _ = sent(owner, brief, connected)
+    wp.posts[0]["meta"][TITLE] = "Theirs"
+    from_before(publication)
+    Draft.objects.update(social_description="Ours")
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "" and wp.posts[0]["meta"][TITLE] == "Theirs"
+    Draft.objects.update(social_title="Ours")
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and wp.posts[0]["meta"][TITLE] == "Theirs"
+
+
+def lose_the_next(wp) -> None:
+    """The next update lands, and WordPress is down before that can be found out."""
+    wp.fails("POST", WRITES, LOST, after=True)
+    wp.fails("GET", "wp/v2/users/me", web_page(503), times=2)
+    down = wp._faults.pop(), wp._faults.pop()
+    update = wp._update
+
+    def landed(post_id, body):
+        wp._faults += down
+        wp._update = update
+        return update(post_id, body)
+
+    wp._update = landed
+
+
+@pytest.mark.parametrize("theirs", ["", "Theirs"])
+def test_one_under_a_lost_update_from_before_this_version(owner, wp, connected, brief, theirs):
+    publication, _ = sent(owner, brief, connected)
+    wp.posts[0]["meta"][TITLE] = theirs
+    from_before(publication)
+    write(brief, paragraph("New words."), revision=4)
+    lose_the_next(wp)
+    publication, attempt = again(owner, brief, connected)
+    assert attempt.error and attempt.update_began and "social" not in publication.left
+    for attempt in publication.attempts.all():
+        for name in SOCIAL:
+            attempt.sent["seo"].pop(name, None)
+        attempt.save(update_fields=["sent"])
+    Draft.objects.update(social_title="Ours")
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == ("changed" if theirs else "") and not attempt.error
+    assert wp.posts[0]["meta"][TITLE] == (theirs or "Ours")
+
+
+def test_our_own_lost_update_is_not_asked_about(owner, wp, connected, brief):
+    publication, _ = sent(owner, brief, connected)
+    from_before(publication)
+    Draft.objects.update(social_title="Ours")
+    lose_the_next(wp)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.error and wp.posts[0]["meta"][TITLE] == "Ours"
+    Draft.objects.update(social_title="Ours again")
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and wp.posts[0]["meta"][TITLE] == "Ours again"
+
+
+@pytest.mark.parametrize("plugin", ["yoast", "seopress", "aioseo", "rank_math"])
+def test_spaces_alone_are_not_sent(owner, wp, connected, brief, plugin):
+    use(wp, plugin)
+    Draft.objects.update(seo_title=" ", description="\n", social_title=" ", social_description="  ")
+    publication, attempt = sent(owner, brief, connected)
+    assert asked_for(wp, plugin) == {} and not wp.rank_math
+    assert (attempt.left_out, publication.filled) == ({}, [])
+
+
+@pytest.mark.parametrize(("field", "name"), [("social_title", TITLE), ("seo_title", "_yoast_wpseo_title")])
+def test_spaces_alone_do_not_empty_theirs(owner, wp, connected, brief, field, name):
+    Draft.objects.update(**{field: ""})
+    sent(owner, brief, connected)
+    wp.edit(wp.posts[0], meta=wp.posts[0]["meta"] | {name: "Theirs"})
+    again(owner, brief, connected)
+    again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    Draft.objects.update(**{field: " "})
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "" and wp.posts[0]["meta"][name] == "Theirs"
+
+
+@pytest.mark.parametrize("source", ["featured", "attach"])
+def test_an_image_source_chosen_in_aioseo_is_an_edit(owner, wp, connected, brief, source):
+    use(wp, "aioseo")
+    sent(owner, brief, connected)
+    # Still on its default.
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == ""
+    post = wp.posts[0]
+    wp.edit(post, aioseo_meta_data=post["aioseo_meta_data"] | {"og_image_type": source})
+    made = picture(brief, "card.png", b"card")
+    Draft.objects.update(social_mode="chosen", social_upload=made)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and post["aioseo_meta_data"]["og_image_type"] == source
+    # Once agreed to, it is ours.
+    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert attempt.asked == "" and post["aioseo_meta_data"]["og_image_type"] == "custom_image"
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == ""
+
+
+def test_a_known_image_source_written_over_by_a_lost_update(owner, wp, connected, brief):
+    use(wp, "aioseo")
+    sent(owner, brief, connected)
+    post = wp.posts[0]
+    wp.edit(post, aioseo_meta_data=post["aioseo_meta_data"] | {"og_image_type": "featured"})
+    again(owner, brief, connected)
+    again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    made = picture(brief, "card.png", b"card")
+    Draft.objects.update(social_mode="chosen", social_upload=made)
+    lose_the_next(wp)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.error and post["aioseo_meta_data"]["og_image_type"] == "custom_image"
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+
+
+def test_an_image_source_a_move_to_aioseo_filled_in(owner, wp, connected, brief):
+    """Its import from another plugin sets one on every post, so by itself it is not an edit."""
+    sent(owner, brief, connected)
+    wp.switch_seo("aioseo")
+    wp.posts[0]["aioseo_meta_data"] = {
+        "title": "Gutter guards compared",
+        "description": "Which guards are worth it?",
+        "og_image_type": "content",
+    }
+    use(wp, "aioseo")
+    for _ in range(2):
+        _, attempt = again(owner, brief, connected)
+        assert (attempt.asked, attempt.error) == ("", "")
+    made = picture(brief, "card.png", b"card")
+    Draft.objects.update(social_mode="chosen", social_upload=made)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed"
 
 
 def test_a_new_plugin_with_a_copy_of_them_is_not_an_edit(owner, wp, connected, brief, card):

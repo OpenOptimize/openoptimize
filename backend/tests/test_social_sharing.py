@@ -81,6 +81,13 @@ def test_what_cannot_be_kept_is_refused(ready, social):  # noqa: F811
     assert _set(ready["client"], ready["brief"], **social).status_code == 400
 
 
+def test_spaces_around_the_text_are_dropped(ready):  # noqa: F811
+    client, brief = ready["client"], ready["brief"]
+    _set(client, brief, title="  Share me ", description=" \n ")
+    draft = Draft._base_manager.get(brief=brief)
+    assert (draft.social_title, draft.social_description) == ("Share me", "")
+
+
 def test_too_long_or_an_unknown_mode_is_refused(ready):  # noqa: F811
     client, brief = ready["client"], ready["brief"]
     for social in ({"title": "t" * 301}, {"description": "d" * 1001}, {"image": {"mode": "none"}}):

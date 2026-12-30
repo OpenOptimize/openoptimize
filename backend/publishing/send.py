@@ -29,7 +29,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.models import User, Workspace
 from briefs import jobs, properties, render, uploads
-from briefs.models import FEATURED_NONE, SOCIAL_CHOSEN, SOCIAL_FEATURED, Brief, Draft, Job, Upload
+from briefs.models import FEATURED_NONE, SOCIAL_CHOSEN, Brief, Draft, Job, Upload
 
 from . import connect, posts, signals, times
 from .models import (
@@ -102,6 +102,8 @@ class Sending:
     publication: Publication
     # SEO fields an update wrote without its answer reaching us, once it is known to have landed.
     heard_seo: dict = field(default_factory=dict)
+    # Social fields found in the post that nobody has been asked about.
+    unasked: dict = field(default_factory=dict)
 
     @property
     def workspace(self) -> Workspace:
@@ -516,11 +518,7 @@ def _prepare(
         "media": {upload_id: m.id for upload_id, m in media.items()},
         "seo": {
             "plugin": saved.seo_plugin_used,
-            "title": draft.seo_title,
-            "description": draft.description,
-            "social_title": draft.social_title,
-            "social_description": draft.social_description,
-            "social_image": _as_media(draft, media),
+            **_seo_of(draft, media),
         },
         "outside_images": post["outside_images"],
         "featured_outside": bool(featured and not featured["id"]),
@@ -541,7 +539,7 @@ def _prepare(
 
 def _filled(sent: dict) -> list[str]:
     names = [name for name in ("excerpt", "categories", "tags", "featured_media") if sent.get(name)]
-    return names + [f"seo_{name}" for name in posts.SEO_FIELDS if sent.get("seo", {}).get(name)]
+    return names + [f"seo_{name}" for name in posts.seo_given(sent.get("seo", {}))]
 
 
 def _unrenderable(error: render.RenderError) -> Exception:
@@ -587,6 +585,16 @@ def _social_image(draft: Draft, saved: PublishConnection) -> str | None:
     takes = saved.seo_plugin_used not in (SeoPlugin.NONE, SeoPlugin.SEO_FRAMEWORK)
     chosen = draft.social_mode == SOCIAL_CHOSEN and draft.social_upload_id
     return str(draft.social_upload_id) if takes and chosen else None
+
+
+def _seo_of(draft: Draft, media: dict[str, Media]) -> dict:
+    return {
+        "title": draft.seo_title,
+        "description": draft.description,
+        "social_title": draft.social_title,
+        "social_description": draft.social_description,
+        "social_image": _as_media(draft, media),
+    }
 
 
 def _as_media(draft: Draft, media: dict[str, Media]) -> dict | None:
@@ -843,7 +851,7 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     rest_base = last[0].get("rest_base") or _post_type(saved, publication.post_type or "post")["rest_base"]
     # Before the images, so nothing at all is written if there is something to ask.
     _say(sending, "Checking the post")
-    before = _as_left(sending, client, rest_base)
+    before = _as_left(sending, client, saved, rest_base)
     ends = becomes(attempt.status, before.status)
     if ends == SCHEDULED != before.status and not sending.job.payload["when"]:
         # Its time came, so it was taken to be live, but it was taken off the calendar there.
@@ -868,7 +876,7 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
         _ready_for(sending, ends)
         # Again, as the images can take minutes. WordPress has no way to say "only if unchanged",
         # so an edit in the moment left is looked for afterwards, among the post's old versions.
-        now = _as_left(sending, client, rest_base)
+        now = _as_left(sending, client, saved, rest_base)
         if posts.version(now) != posts.version(before) or now.status != before.status:
             raise Ask(Why.CHANGED, now)
         try:
@@ -919,7 +927,7 @@ def _written_anyway(sending: Sending, client: Client, rest_base: str, was: Post,
     return made
 
 
-def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
+def _as_left(sending: Sending, client: Client, saved: PublishConnection, rest_base: str) -> Post:
     """The post as it is now, if it may be written over. Raises `Ask` if not."""
     publication, answers = sending.publication, sending.job.payload
     try:
@@ -931,22 +939,31 @@ def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
     if post.status == "trash":
         raise Ask(Why.TRASHED, post)
     untouched = publication.left and posts.unchanged(post, publication.left, last_sent(publication))
-    if untouched and not posts.knows_social(publication.left) and posts.holds_social(post):
-        # Written in WordPress, before a send looked at them. One of ours would go over it.
-        untouched = not _writes_social(sending)
-    agreed = untouched or posts.version(post) == answers.get("overwrite")
-    ours = not agreed and _by_a_lost_update(sending, client, rest_base, post)
-    if not agreed and not ours:
+    agreed = posts.version(post) == answers.get("overwrite")
+    ours = not agreed and not untouched and _by_a_lost_update(sending, client, rest_base, post)
+    if not (agreed or untouched or ours):
         raise Ask(Why.CHANGED if publication.left else Why.UNSURE, post)
+    if publication.left:
+        found = posts.unasked(post, publication.left, sending.heard_seo)
+        if not agreed and posts.goes_over(post, *_seo_to_write(sending, saved), found):
+            raise Ask(Why.CHANGED, post)
+        # A yes was to what could be seen.
+        sending.unasked = posts.out_of_sight(post, found) if agreed else found
     # Not when it is this send that published it, before its answer was lost.
     if post.status == LIVE and not answers.get("live") and not (ours and sending.attempt.status == LIVE):
         raise Ask(Why.LIVE, post)
     return post
 
 
-def _writes_social(sending: Sending) -> bool:
+def _seo_to_write(sending: Sending, saved: PublishConnection) -> tuple[str, list[str]]:
+    """The plugin, and the fields this send has for it."""
+    if sent := sending.attempt.sent:
+        return sent["seo"]["plugin"], posts.seo_given(sent["seo"])
     drafts = Draft.objects.in_workspace(sending.workspace).filter(brief_id=sending.publication.brief_id)
-    return drafts.exclude(social_title="", social_description="", social_mode=SOCIAL_FEATURED).exists()
+    draft = drafts.first()
+    if draft is None:
+        raise jobs.Gone
+    return saved.seo_plugin_used, posts.seo_given(_seo_of(draft, {}))
 
 
 def _unheard(sending: Sending) -> list[PublishAttempt]:
@@ -969,8 +986,8 @@ def _by_a_lost_update(sending: Sending, client: Client, rest_base: str, post: Po
         if attempt.sent["seo"]["plugin"] == SeoPlugin.RANK_MATH:
             # It shows nothing of its fields, so they may have been changed.
             sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
-        emptied = dict.fromkeys(posts.seo_emptied(attempt.sent), "")
-        sending.heard_seo = emptied | posts.seo_sent(attempt.sent)
+        written = dict.fromkeys(posts.seo_written(attempt.sent), "")
+        sending.heard_seo = written | posts.seo_sent(attempt.sent)
         return True
     return False
 
@@ -1026,7 +1043,12 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         # A new post in place of another. Left at Published, say, Status would have the next
         # update put it live.
         refiled["settings"] = sending.publication.settings | {"status": sent["status"]}
-    left = posts.as_it_is(post) | {"social": True}
+    written = posts.seo_written(sent)
+    left = posts.as_it_is(post) | {
+        "social": True,
+        "plugin": sent["seo"]["plugin"],
+        "unasked": {name: words for name, words in sending.unasked.items() if name not in written},
+    }
     if post.id == sending.publication.post_id and sending.publication.left:
         # A plugin switched off now may be switched on again, with its fields as they were.
         held = sending.publication.left["seo"] | sending.heard_seo
@@ -1090,7 +1112,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     sent = sending.attempt.sent
     seo = sent["seo"]
     left_out: dict = dict(sending.attempt.left_out)
-    wanted = [name for name in posts.SEO_FIELDS if seo.get(name)]
+    wanted = posts.seo_given(seo)
     cleared = _seo_cleared(sent)
     plugin = seo["plugin"]
     _say(sending, "Checking the post")

@@ -252,9 +252,9 @@ def _apply_featured(brief: Brief, draft: Draft, featured: FeaturedIn) -> None:
 
 def _apply_social(brief: Brief, draft: Draft, social: SocialIn) -> None:
     if social.title is not None:
-        draft.social_title = _text(social.title, "social title")
+        draft.social_title = _text(social.title, "social title").strip()
     if social.description is not None:
-        draft.social_description = _text(social.description, "social description")
+        draft.social_description = _text(social.description, "social description").strip()
     if social.image is None:
         return
     mode = social.image.mode or draft.social_mode
