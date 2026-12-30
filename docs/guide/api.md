@@ -218,7 +218,7 @@ site's pages must have been [read](read-your-site.md). Each page has a `state`:
 | State | Meaning |
 |---|---|
 | `good` | The draft has the page's own words |
-| `check` | The draft only has a term the brief and the page's title share. Read the sentence before you link it |
+| `check` | The draft only has a term the brief shares with the page's title, main heading or target keyword. Read the sentence before you link it |
 | `no_words` | Nothing in the draft fits yet. `phrase` is wording to try |
 | `linked` | The draft links to it already |
 | `skipped` | Someone set it aside |
@@ -226,8 +226,9 @@ site's pages must have been [read](read-your-site.md). Each page has a `state`:
 `terms` says why a page is listed. `place` is the best place for the link and `places` is every one. Look each up in the answer's own
 `places` for its `words` and `sentence`.
 
-To add a link, send the page's `address` and the draft's `revision`, and a `place` if you don't want the best one. The words stay as they are
-and the score doesn't change. After each link, read the list again before you pick another place. To take a link out, save the draft
+To add a link, send the page's `address` and the draft's `revision`, and a `place` if you don't want the best one. A `check` page needs a
+`place`, so nothing is linked in a sentence you haven't read. The words stay as they are
+and the score doesn't change. After each link, read the list again: the best place for the next page may have changed. To take a link out, save the draft
 without it.
 
 No AI chooses these, so the same draft gives the same list. If you use an AI agent, it can weigh them up by meaning. Only a token made by an owner or admin is told

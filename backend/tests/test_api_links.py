@@ -8,6 +8,7 @@ from django.test import Client
 
 from briefs.models import Draft
 from publicapi.models import ApiToken
+from sites.models import Page
 
 from .test_link_targets import data, ready  # noqa: F401 - a fixture
 from .test_publicapi import bearer
@@ -183,6 +184,38 @@ def test_a_revoked_token_changes_nothing(api, monkeypatch):
     revision = Draft.objects.get(brief=brief).revision
     assert call("POST", body={"address": AU + "hotels", "revision": revision}).status_code == 403
     assert Draft.objects.get(brief=brief).revision == revision
+
+
+def test_a_page_skipped_meanwhile_is_not_linked(api, monkeypatch):
+    of, _, brief = api
+    from publicapi import api as public
+
+    call, real = of("ada"), public.scorer.add_link
+
+    def skipped_meanwhile(*args):
+        assert call("PUT", "/skipped", {"address": AU + "hotels", "skipped": True}).status_code == 200
+        return real(*args)
+
+    monkeypatch.setattr(public.scorer, "add_link", skipped_meanwhile)
+    revision = Draft.objects.get(brief=brief).revision
+    assert call("POST", body={"address": AU + "hotels", "revision": revision}).status_code == 409
+    assert Draft.objects.get(brief=brief).revision == revision
+
+
+def test_a_loose_fit_needs_its_place(api):
+    of, _, brief = api
+    Draft.objects.filter(brief=brief).update(doc=doc("Our car hire team can help."))
+    title = "Guides to Bali and car hire for families"
+    profile = {"anchors": [{"text": title, "sources": ["title", "h1"]}], "terms": []}
+    Page.objects.filter(address=AU + "cars").update(title=title, h1=title, profile=profile)
+    call = of("ada")
+    said = call("GET").json()
+    cars = by_page(said)["cars"]
+    assert cars["state"] == "check", cars
+    body = {"address": AU + "cars", "revision": said["revision"]}
+    refused = call("POST", body=body)
+    assert refused.status_code == 409 and "loose fit" in refused.json()["detail"]
+    assert call("POST", body={**body, "place": cars["place"]}).status_code == 200
 
 
 def test_a_brief_without_a_site_or_data_says_so(api):
