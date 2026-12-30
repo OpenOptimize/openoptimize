@@ -18,38 +18,43 @@ function formsOf(word: string, token: string): string[] {
   return [...new Set([...ones, ...many, ...(token === written ? [] : [written])])]
 }
 
-/** What to look pages up by: each of these words that counts, in every form a title could have it, joined by "|". */
-export function wordsToFind(words: string): string[] {
-  const counted = counting(words)
-  const found = new Map<string, string>()
-  for (const word of wordsOf(words)) {
+/** Each word of a text that counts, once, in every form. */
+function wordsIn(text: string, counted: (tokens: string[]) => string[]): string[][] {
+  const found = new Map<string, string[]>()
+  for (const word of wordsOf(text)) {
     const [token] = counted(tokenize(word))
-    if (token && token.length > 1 && !found.has(token)) found.set(token, formsOf(word, token).join('|'))
+    if (token && !found.has(token)) found.set(token, formsOf(word, token))
   }
-  return [...found.values()].slice(0, MOST_WORDS)
+  return [...found.values()]
+}
+
+/** What to look pages up by: each of these words that counts, in every form a title could have it, joined by "|". */
+export const wordsToFind = (words: string): string[] => wordsIn(words, counting(words))
+  .filter(([token]) => token!.length > 1).slice(0, MOST_WORDS).map((forms) => forms.join('|'))
+
+/** For a title: how many of these words it has, in any form, and how many words it has besides. */
+function sharing(words: string): (title: string) => { shared: number; spare: number } {
+  const counted = counting(words)
+  const wanted = wordsIn(words, counted)
+  return (title) => {
+    const has = wordsIn(title, counted)
+    const forms = new Set(has.flat())
+    const shared = wanted.filter((word) => word.some((form) => forms.has(form))).length
+    return { shared, spare: shared ? has.length - shared : 0 }
+  }
 }
 
 /** Whether a page's title has any of the words that count. */
-export function sharesWords(words: string, title: string): boolean {
-  const counted = counting(words)
-  const has = new Set(counted(tokenize(title)))
-  return counted(tokenize(words)).some((w) => has.has(w))
-}
+export const sharesWords = (words: string, title: string): boolean => sharing(words)(title).shared > 0
 
 /**
  * These pages, those whose titles have most of the words first. Of two with as many, the title with
  * fewer other words comes first, and then the order they came in.
  */
 export function closestPages<P extends { title: string }>(words: string, pages: readonly P[]): P[] {
-  const counted = counting(words)
-  const wanted = new Set(counted(tokenize(words)))
-  if (!wanted.size) return [...pages]
+  const share = sharing(words)
   return pages
-    .map((page, at) => {
-      const has = new Set(counted(tokenize(page.title)))
-      const shared = [...has].filter((w) => wanted.has(w)).length
-      return { page, at, shared, spare: shared ? has.size - shared : 0 }
-    })
+    .map((page, at) => ({ page, at, ...share(page.title) }))
     .sort((a, b) => b.shared - a.shared || a.spare - b.spare || a.at - b.at)
     .map((p) => p.page)
 }

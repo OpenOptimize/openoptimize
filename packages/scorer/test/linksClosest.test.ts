@@ -22,6 +22,19 @@ describe('pages for words a writer selected', () => {
     expect(wordsToFind('of the')).toEqual([])
   })
 
+  it('knows a word in a title by any of its forms, as the look-up does', () => {
+    for (const [words, title] of [
+      ['boxes', 'Box hire'], ['box', 'Boxes for hire'], ['businesses', 'Business insurance'], ['classes', 'Class times'], ['watches', 'Watch repair'], ['cookies', 'Cookie policy'], ['batteries', 'Battery care'],
+    ] as const) {
+      expect(sharesWords(words, title), words).toBe(true)
+      expect(of(words, 'Gutter guards', title)[0]).toBe(title)
+      const forms = wordsToFind(words)[0]!.split('|')
+      expect(title.toLowerCase().split(' ').some((w) => forms.includes(w)), words).toBe(true)
+    }
+    expect(sharesWords('car', 'Care homes')).toBe(false)
+    expect(of('box boxes hire', 'Box', 'Hire a box')).toEqual(['Hire a box', 'Box'])
+  })
+
   it('uses general words and years when there are no others', () => {
     expect(wordsToFind('the price guide')).toHaveLength(2)
     expect(wordsToFind('gutter price guide')).toHaveLength(1)
