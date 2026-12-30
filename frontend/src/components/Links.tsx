@@ -211,8 +211,9 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     return got
   }
   const tryAgain = async () => {
+    const pressed = document.activeElement
     if (!(await again())) return
-    next.current = { address: null, does: '' }
+    next.current = { address: null, does: '', pressed }
     setSaid('The list is up to date.')
   }
   /** Saves what the brief is for. True once it is. */
@@ -240,17 +241,19 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   const onOwn = async (row: LinkRow) => {
     if (!choice || saving) return
     const to = neighbour(row.address)
+    const pressed = document.activeElement
     l.show(null)
     if ((await say(choice.forPage(row.address))) && (await again())) {
-      next.current = { address: to, does: 'title' }
+      next.current = { address: to, does: 'title', pressed }
       setSaid(`This draft is for ${row.title || row.address}. It is no longer suggested.`)
     }
   }
   const clearOwn = async () => {
     if (!choice) return
+    const pressed = document.activeElement
     const got = (await say(choice.forPage(null))) && (await again())
     if (got) {
-      next.current = { address: null, does: '' }
+      next.current = { address: null, does: '', pressed }
       setSaid(got.own.length ? 'Cleared. A page this draft was published to is still left out.' : 'Cleared. The page can be suggested again.')
     }
   }
@@ -279,12 +282,12 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   }, [view])
 
   // The button just pressed goes with its row, or gives way to another: focus moves to what took its place.
-  const next = useRef<{ address: string | null; does: string } | null>(null)
+  const next = useRef<{ address: string | null; does: string; pressed?: Element | null } | null>(null)
   useLayoutEffect(() => {
     const active = document.activeElement
     if (!next.current) return
     const elsewhere = Boolean(active && active !== document.body && active.isConnected)
-    const { address, does } = next.current
+    const { address, does, pressed } = next.current
     if (does === 'site') {
       // Once there is something to choose it with again. Done with then even if the writer has gone
       // elsewhere, or a later press would bring them back here.
@@ -294,7 +297,11 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       if (!elsewhere) change.focus()
       return
     }
-    if (elsewhere) return
+    if (elsewhere) {
+      // After a wait, focus on anything but the button pressed is the writer's own move.
+      if (pressed !== undefined && active !== pressed) next.current = null
+      return
+    }
     next.current = null
     const row = address === null ? null : list.current?.querySelector(`[data-row="${CSS.escape(address)}"]`)
     const to = row?.querySelector<HTMLElement>(`[data-do="${does}"]`) ?? row?.querySelector<HTMLElement>('button') ?? list.current?.querySelector<HTMLElement>('.seg [aria-pressed="true"]') ?? list.current?.querySelector<HTMLElement>('[data-clear]') ?? list.current?.querySelector<HTMLElement>('input')

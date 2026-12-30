@@ -141,6 +141,41 @@ test('going back to writing while a site’s links load is not undone later', as
   }
 })
 
+for (const press of ['This draft is for this page', 'Clear', 'Try again'] as const) {
+  test(`going back to writing after ${press} is not undone later`, async ({ page, api }) => {
+    sites(api)
+    set(api, Array.from({ length: 20 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
+    await open(page, 1440)
+    const own = async () => {
+      await row(page, GUARDS).getByRole('button', { name: GUARDS, exact: true }).click()
+      await row(page, GUARDS).getByRole('button', { name: /^This draft is for this page/ }).click()
+    }
+    if (press === 'This draft is for this page') {
+      api.linkPagesDelay = 600
+      await own()
+    } else {
+      if (press === 'Try again') api.linkPagesFail = 'Down'
+      await own()
+      const button = panel(page).getByRole('button', { name: press === 'Clear' ? /^Clear/ : press })
+      await expect(button).toBeVisible()
+      Object.assign(api, { linkPagesFail: '', linkPagesDelay: 600 })
+      await button.click()
+    }
+    await draft(page).click()
+    await expect(panel(page).getByRole('status').first()).toHaveText(press === 'Clear' ? /^Cleared/ : press === 'Try again' ? /up to date/ : /no longer suggested/)
+    const more = panel(page).getByRole('button', { name: /^Show more/ })
+    await expect(more.last()).toBeVisible()
+    while (await more.count()) {
+      const before = await more.count()
+      await more.last().focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(100)
+      // Where the last press took the button away, nothing has focus.
+      if ((await more.count()) < before) expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    }
+  })
+}
+
 test('a read turned down for one site is not said of another', async ({ page, api }) => {
   sites(api)
   Object.assign(api.sites[0]!, { page_count: 40 })
@@ -173,7 +208,7 @@ for (const width of [390, 1440]) {
 test('a change that is refused is said, and nothing moves', async ({ page, api }) => {
   sites(api)
   await open(page, 1440)
-  api.siteRefused = 'That site no longer exists. Choose another.'
+  api.siteRefused = 'That site no longer exists. Try again, or choose another.'
   await panel(page).getByRole('button', { name: 'Change site' }).click()
   await page.getByRole('button', change('Roof People')).click()
   await expect(panel(page).getByRole('alert')).toHaveText(api.siteRefused)
