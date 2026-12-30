@@ -390,6 +390,46 @@ def test_a_share_link_skips_only_when_it_can_edit(ready):
     assert got(client, brief)["skipped"] == ["https://example.com/au/cars"]
 
 
+def test_a_page_is_found_by_its_title_or_address(ready, monkeypatch):
+    client, site, brief = ready
+
+    def found(q: str, by: Client = client) -> list[str]:
+        response = by.get(f"/api/briefs/{brief.id}/link-pages", {"q": q})
+        assert response.status_code == 200, response.content
+        return [p["address"].removeprefix("https://example.com/au/") for p in response.json()["pages"]]
+
+    Page.objects.filter(id=by_path("/au/cars").id).update(title="Car hire in Perth | Example")
+    # Not a page the brief shares a term with, so only this finds it.
+    Page.objects.filter(id=by_path("/au/hotels").id).update(title="Contact  us", h1="Say hello")
+    assert found("CONTACT") == found("us contact") == found("hello") == found("/au/hotels") == ["hotels"]
+    assert found("contact cars") == found("") == found("\0") == found("100%") == found("c_r") == []
+    assert found("au/")[0] == "hotels" and len(found("au/")) == 3
+    monkeypatch.setattr(links, "FOUND", 2)
+    said = client.get(f"/api/briefs/{brief.id}/link-pages", {"q": "example.com"}).json()
+    assert len(said["pages"]) == 2 and said["more"] is True
+
+    # One left out by its owner is not offered, nor is the draft's own page.
+    Page.objects.filter(id=by_path("/au/cars").id).update(excluded=True)
+    assert found("car hire") == []
+    Brief.objects.filter(id=brief.id).update(page_id=by_path("/au/hotels").id)
+    assert found("contact") == []
+    Brief.objects.filter(id=brief.id).update(page_id=None, site_id=None)
+    assert found("flights") == []
+
+
+def test_only_someone_who_can_write_finds_pages(ready):
+    _, _, brief = ready
+    at = f"/api/briefs/{brief.id}/link-pages?q=flights"
+    assert [_login(f"{who}@example.com").get(at).status_code for who in ("mel", "gus", "vic")] == [
+        200,
+        200,
+        403,
+    ]
+    for can_edit, status in ((True, 200), (False, 403)):
+        link = ShareLink.objects.create(workspace=brief.workspace, brief=brief, can_edit=can_edit)
+        assert Client().get(f"/api/shared/{link.token}/link-pages?q=flights").status_code == status
+
+
 def test_a_copy_and_an_export_carry_what_was_skipped(ready):
     client, _, brief = ready
     skip(client, brief, "https://example.com/au/cars")

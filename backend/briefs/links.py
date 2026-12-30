@@ -17,7 +17,8 @@ from typing import Any
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Max, QuerySet
+from django.db.models import Case, IntegerField, Max, Q, QuerySet, When
+from django.db.models.functions import Length
 
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
@@ -31,6 +32,8 @@ from .models import Brief, LinkTargets
 
 # As many as the editor can check on each edit. Every page is ranked first.
 KEPT = 500
+# As many as a search for a page gives.
+FOUND = 20
 # Bumped when what is sent to the scorer changes, so lists made before are made again.
 RULES = 1
 
@@ -47,6 +50,44 @@ class Links:
     targets: list[dict] = field(default_factory=list)
     # Every address the draft itself is published at.
     own: list[str] = field(default_factory=list)
+
+
+def find(brief: Brief, asked: str) -> tuple[list[dict], bool]:
+    """The site's pages with every one of these words in their title, main heading or address, and
+    whether there are more. It reaches every page read. This only looks pages up: which of them is
+    closest to some words is the scorer's to say."""
+    words = list(dict.fromkeys(asked.replace("\0", " ").casefold().split()))[:12]
+    site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
+    if site is None or not words:
+        return [], False
+    rows = _readable(brief.workspace, site)
+    for word in words:
+        rows = rows.filter(Q(title__icontains=word) | Q(h1__icontains=word) | Q(address__icontains=word))
+    own = _own(brief)
+    itself = PageUrl.objects.in_workspace(brief.workspace).filter(key__in=own).values("page_id")
+    phrase = " ".join(words)
+    # A title that starts with what was typed, then one that has it, then the rest.
+    nearest = Case(
+        When(title__istartswith=phrase, then=0),
+        When(title__icontains=phrase, then=1),
+        default=2,
+        output_field=IntegerField(),
+    )
+    rows = rows.exclude(id__in=itself).order_by(nearest, Length("title"), "address")
+    rules = joining.rules_of(brief.workspace_id, site)
+    out: list[dict] = []
+    for address, title, h1 in rows.values_list("address", "title", "h1").iterator(chunk_size=200):
+        if not _kept_by(rules, address):
+            continue
+        if len(out) == FOUND:
+            return out, True
+        out.append({"address": address, "title": _titled(site, title, h1)})
+    return out, False
+
+
+def _titled(site: Site, title: str, h1: str) -> str:
+    said = " ".join((title or h1).split())
+    return said.removesuffix(site.title_suffix) if site.title_suffix else said
 
 
 def of(brief: Brief) -> Links:

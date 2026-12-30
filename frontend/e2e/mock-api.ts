@@ -237,6 +237,9 @@ export class MockApi {
   /** The pages the draft could link to, for someone signed in and through the shared link. Set to have them fail with this. */
   linkPages: LinksData = { state: 'no_site', site: null, read: 0, related: 0, targets: [], own: [], skipped: [] }
   linkPagesFail = ''
+  /** Every page of the site that was read, for a search, and the searches made. */
+  sitePages: { address: string; title: string }[] = []
+  pageSearches: string[] = []
   /** Set to have the server refuse a skip with this. */
   skipRefused = ''
   /** Set to have the server refuse a change to the brief's own targets, with this message. */
@@ -583,6 +586,13 @@ export class MockApi {
     }
     if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-targets` || path === `/shared/${VIEW_TOKEN}/link-targets`)) {
       return this.linkPagesFail ? json({ detail: this.linkPagesFail }, 503) : json(this.linkPages)
+    }
+    if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-pages` || path === `/shared/${VIEW_TOKEN}/link-pages`)) {
+      const asked = new URL(request.url()).searchParams.get('q') ?? ''
+      this.pageSearches.push(asked)
+      const words = asked.toLowerCase().split(/\s+/).filter(Boolean)
+      const pages = words.length ? this.sitePages.filter((p) => words.every((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
+      return json({ pages: pages.slice(0, 20), more: pages.length > 20 })
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {
       if (this.skipRefused) return json({ detail: this.skipRefused }, 409)

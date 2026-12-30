@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { LinksData, LinksSource } from '@/lib/links'
+import type { FoundPages, LinksData, LinksSource } from '@/lib/links'
 import type { AiChoice } from '@openoptimize/scorer'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
@@ -137,6 +137,7 @@ export function BriefEditor() {
   const linkPages = useMemo<LinksSource>(() => ({
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
+    find: (words) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words.slice(0, 300))}`),
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
   }), [id, reads])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])

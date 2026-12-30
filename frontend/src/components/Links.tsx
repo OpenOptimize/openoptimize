@@ -1,10 +1,10 @@
 // The Links view in the brief panel: the site's pages this draft could link to, with the words and the
 // sentence for each (decision 0123). The scorer picks them; nothing is linked without a press.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { LinkPlace, LinkSource } from '@openoptimize/scorer'
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { closestPages, type LinkPlace, type LinkSource } from '@openoptimize/scorer'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router'
-import type { LinkKind, LinkRow, LinksControl, LinkSpot, LinksTab } from '@/lib/links'
+import { useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinkSpot, type LinksTab } from '@/lib/links'
 import { shortAddress } from '@/lib/sites'
 import { Explained } from './Evidence'
 import { SiteMark } from './SiteIcon'
@@ -91,6 +91,63 @@ function Item({ row, l, home, show, onAdd, onUndo, onSkip }: ItemProps) {
   )
 }
 
+/** Pages to choose from: for the words selected, the closest first, or those that have what was typed. */
+function Finder({ l, home, typed, setTyped, onLink }: { l: LinksControl; home: string; typed: string; setTyped: (typed: string) => void; onLink: (page: FoundPage) => void }) {
+  const heading = useId()
+  const { picked } = l
+  const text = picked?.text ?? ''
+  // With nothing typed, the words themselves are looked for too: the best page may share none of the brief's terms.
+  const { found, failed } = useFound(l.find, typed.trim() ? typed : text)
+  const near = useMemo(() => {
+    if (typed.trim() || !text) return found?.pages ?? []
+    const have = new Set(l.rows.map((r) => r.address))
+    return closestPages(text, [...l.rows.map(({ address, title }) => ({ address, title })), ...(found?.pages ?? []).filter((p) => !have.has(p.address))]).slice(0, STEP)
+  }, [typed, text, found, l.rows])
+  const searching = typed.trim() !== ''
+  return (
+    <>
+      {picked && (
+        <div className="mt-4 flex min-h-9 items-center gap-2 rounded-[10px] bg-muted py-1 pr-1 pl-3">
+          <span id={heading} className="min-w-0 flex-1 break-words" role="status">
+            Link <b className="font-semibold">“{picked.text.length > 80 ? `${picked.text.slice(0, 80).trimEnd()}…` : picked.text}”</b> to
+            {picked.href !== null && <span className="block truncate text-[12.5px] text-muted-foreground">Now {shortAddress(picked.href, home)}</span>}
+          </span>
+          <button type="button" className="tool flex-none pointer-coarse:size-9!" aria-label="Clear the selected words" title="Clear" onClick={l.unpick}><X className="size-4" /></button>
+        </div>
+      )}
+      <label className={`box flex h-9 items-center gap-2 px-3 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring ${picked ? 'mt-2' : 'mt-4'}`}>
+        <Search className="size-4 flex-none text-muted-foreground" aria-hidden />
+        <input aria-label="Find a page" placeholder="Find a page" maxLength={300} value={typed} onFocus={l.markPicked} onChange={(e) => setTyped(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+        {typed && <button type="button" aria-label="Clear the search" title="Clear" className="text-muted-foreground hover:text-foreground" onClick={() => setTyped('')}><X className="size-4" /></button>}
+      </label>
+      {(picked || searching) && (
+        <>
+          {near.length > 0 && (
+            <ul className="box mt-3 divide-y" aria-labelledby={picked ? heading : undefined} aria-label={picked ? undefined : 'Pages found'}>
+              {near.map((p) => (
+                <li key={p.address} className="flex items-center gap-3 px-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words font-medium">{p.title || shortAddress(p.address, home)}</span>
+                    <a className="block truncate text-[12.5px] text-muted-foreground hover:underline" href={p.address} target="_blank" rel="noreferrer noopener">{shortAddress(p.address, home)}</a>
+                  </span>
+                  {picked && (picked.href === p.address
+                    ? <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-good"><Check className="size-4" aria-hidden />Linked</span>
+                    : <button type="button" className={`${SMALL} flex-none`} aria-label={`${picked.href === null ? 'Link' : 'Change the link'} to ${p.title || p.address}`} onClick={() => onLink(p)}>{picked.href === null ? 'Add link' : 'Change'}</button>)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {failed && searching && <p className="mt-4 text-over" role="alert">Pages could not be looked up. Try again.</p>}
+          {searching && found?.pages.length === 0 && <Quiet>No page matches “{typed.trim()}”.</Quiet>}
+          {searching && found?.more && <Quiet>There are more. Type more words to narrow them.</Quiet>}
+          {!picked && near.length > 0 && <Quiet>Select words in the draft to link them to one of these.</Quiet>}
+          {picked && !searching && <Quiet>Closest pages first. Search to find any other page that has been read.</Quiet>}
+        </>
+      )}
+    </>
+  )
+}
+
 /** `onShow` is set where the panel covers the draft: it takes the panel away, so the words can be seen. */
 export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void }) {
   const { view, data } = l
@@ -100,6 +157,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   view.current.shown = shown
   const list = useRef<HTMLDivElement>(null)
   const [said, setSaid] = useState('')
+  const [typed, setTyped] = useState('')
 
   const latest = useRef(l)
   latest.current = l
@@ -160,9 +218,17 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     l.skip(row.address, true)
     setSaid(`Skipped ${row.title}.`)
   }
+  const onLink = (page: FoundPage) => {
+    const words = l.picked?.text
+    next.current = { address: null, does: '' }
+    setTyped('')
+    setSaid(l.addPicked(page.address) ? `Linked “${words}” to ${page.title || page.address}.` : 'Those words have changed, so nothing was linked.')
+  }
   // Undo works from here too: after a press, the draft does not have the focus.
   const onKeyDown = (e: KeyboardEvent) => {
     const key = e.key.toLowerCase()
+    // A field undoes its own typing.
+    if (e.target instanceof HTMLInputElement) return
     if (!(e.metaKey || e.ctrlKey) || e.altKey || (key !== 'z' && key !== 'y') || (key === 'y' && e.metaKey) || !l.canEdit) return
     e.preventDefault()
     const back = key === 'z' && !e.shiftKey
@@ -206,6 +272,8 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       {site}
       {data.own[0] && <p className="mt-3 break-words text-[12.5px] text-muted-foreground">This draft is for <a className="text-foreground underline underline-offset-2" href={data.own[0]} target="_blank" rel="noreferrer noopener">{shortAddress(data.own[0], home)}</a></p>}
       {l.error && <p className="mt-3 text-[12.5px] text-over" role="alert">{l.error}</p>}
+      {l.find && <Finder l={l} home={home} typed={typed} setTyped={setTyped} onLink={onLink} />}
+      {!(l.find && (l.picked || typed.trim())) && <>
       <div className="seg mt-4" role="group" aria-label="Which links">
         {([['suggested', 'Suggested', open.length], ['draft', 'In draft', l.inDraft.length], ['skipped', 'Skipped', skipped.length]] as const).map(([key, name, n]) => (
           <button key={key} type="button" aria-pressed={tab === key} className="pointer-coarse:h-9!" onClick={() => setTab(key)}>{name} <span className="font-normal tabular-nums opacity-70">{count(n)}</span></button>
@@ -255,6 +323,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
           ))}
         </ul>
       ))}
+      </>}
     </div>
   )
 }

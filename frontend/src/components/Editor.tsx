@@ -12,7 +12,8 @@ import { draftExtensions } from '@/lib/draft-schema'
 import { Find } from '@/lib/find'
 import { TermMarks } from '@/lib/terms'
 import { linkAddress } from '@/lib/link'
-import { LinkSpotMark } from '@/lib/links'
+import { shortAddress } from '@/lib/sites'
+import { LinkSpotMark, useFound, type FindPages } from '@/lib/links'
 import { cleanPaste } from '@/lib/paste'
 import { BriefPaste } from '@/lib/writer-brief'
 import { cn } from '@/lib/utils'
@@ -92,7 +93,7 @@ export function ToolButton({ tool }: { tool: Tool }) {
 
 export const Rule = () => <span className="mx-1 h-4 w-px flex-none bg-border" aria-hidden />
 
-export function Toolbar({ editor, className }: { editor: TEditor | null; className?: string }) {
+export function Toolbar({ editor, className, findPages }: { editor: TEditor | null; className?: string; /** Set where the draft has a site whose pages can be linked. */ findPages?: FindPages }) {
   // The toolbar follows the cursor: which block it is in, which marks are on, what can be undone.
   const at = useEditorState({
     editor,
@@ -140,7 +141,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
       </Select>
       <Rule />
       {marks.map((t) => <ToolButton key={t.label} tool={t} />)}
-      <EditLink editor={editor} on={at.link} />
+      <EditLink editor={editor} on={at.link} find={findPages} />
       <Rule />
       {lists.map((t) => <ToolButton key={t.label} tool={t} />)}
       <AddImage editor={editor} />
@@ -219,22 +220,29 @@ function TableTools({ editor, inside }: { editor: TEditor; inside: boolean }) {
 }
 
 /** Adds, changes or removes the link on the selected text. With nothing selected, the address itself becomes the link's text. */
-export function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
+export function EditLink({ editor, on, find }: { editor: TEditor; on: boolean; find?: FindPages }) {
   const back = useBackToDraft(editor)
   const [open, setOpen] = useState(false)
   const [href, setHref] = useState('')
   const address = linkAddress(href)
+  // A whole address is not looked for. Nor is the one the link has, until it is changed.
+  const [was, setWas] = useState('')
+  const looking = open && href !== was && !/^([a-z][a-z0-9+.-]*:|#)/i.test(href.trim()) ? href : ''
+  const { found, failed } = useFound(find, looking)
   const show = (next: boolean) => {
-    if (next) setHref((editor.getAttributes('link').href as string | undefined) ?? '')
+    const now = (editor.getAttributes('link').href as string | undefined) ?? ''
+    if (next) { setHref(now); setWas(now) }
     setOpen(next)
   }
   const apply = (e: FormEvent) => {
     e.preventDefault()
-    if (!address) return
+    if (address) put(address, href.trim())
+  }
+  const put = (to: string, text: string) => {
     back.acted()
     const chain = editor.chain().focus().extendMarkRange('link')
-    if (editor.state.selection.empty && !on) chain.insertContent({ type: 'text', text: href.trim(), marks: [{ type: 'link', attrs: { href: address } }] }).run()
-    else chain.setLink({ href: address }).run()
+    if (editor.state.selection.empty && !on) chain.insertContent({ type: 'text', text, marks: [{ type: 'link', attrs: { href: to } }] }).run()
+    else chain.setLink({ href: to }).run()
     setOpen(false)
   }
   const remove = () => {
@@ -248,9 +256,24 @@ export function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
       <PopoverContent data-closes-first align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
         <form onSubmit={apply} className="grid gap-2.5">
           <label className="grid gap-1">
-            <span>Link address</span>
-            <Input value={href} onChange={(e) => setHref(e.target.value)} placeholder="https://" autoFocus aria-invalid={href.trim() !== '' && !address} />
+            <span>{find ? 'Page or address' : 'Link address'}</span>
+            <Input value={href} onChange={(e) => setHref(e.target.value)} placeholder={find ? 'Find a page, or https://' : 'https://'} autoFocus aria-invalid={!find && href.trim() !== '' && !address} />
           </label>
+          {found && found.pages.length > 0 && (
+            <ul className="box max-h-56 divide-y overflow-y-auto" aria-label="Pages found">
+              {found.pages.map((p) => (
+                <li key={p.address}>
+                  <button type="button" className="block w-full px-3 py-2 text-left hover:bg-accent" onClick={() => put(p.address, p.title || p.address)}>
+                    <span className="block break-words font-medium">{p.title || p.address}</span>
+                    <span className="block truncate text-[12.5px] text-muted-foreground">{shortAddress(p.address, p.address)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-[12.5px] text-muted-foreground empty:hidden" role="status">
+            {failed ? 'Pages could not be looked up. Try again.' : found && !found.pages.length && !address ? 'No page matches. Enter a full address to link anywhere.' : found?.more ? 'There are more. Type more words to narrow them.' : ''}
+          </p>
           <div className="flex items-center gap-2">
             <Button type="submit" size="sm" disabled={!address}>{on ? 'Update link' : 'Add link'}</Button>
             {on && <Button type="button" size="sm" variant="outline" onClick={remove}>Remove link</Button>}
