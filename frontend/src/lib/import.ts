@@ -6,8 +6,14 @@ export type ImportJob = {
   status: 'queued' | 'running' | 'done' | 'failed'
   progress: string
   html: string | null
+  /** The page's own search title and meta description, and the last part of its address. */
+  title?: string
+  description?: string
+  slug?: string
   error: string
 }
+
+export type ImportedPage = { html: string; title: string; description: string; slug: string }
 
 export const IMPORT_POLL_MS = 1000
 /** Long enough for a busy worker to reach it; a worker that is not running never will. */
@@ -30,7 +36,7 @@ function within<T>(request: Promise<T>, ms: number, message = TOO_LONG): Promise
   return Promise.race([request, late]).finally(() => clearTimeout(timer))
 }
 
-/** Start an import, report how it is going, and give back the page's main content as HTML. */
+/** Start an import, report how it is going, and give back the page's main content as HTML, with what it says of itself. */
 export async function runImport(
   briefId: string,
   url: string,
@@ -38,7 +44,7 @@ export async function runImport(
   wait: (ms: number) => Promise<void> = pause,
   signal?: AbortSignal,
   now: () => number = Date.now,
-): Promise<string> {
+): Promise<ImportedPage> {
   // Limits count real time, requests included, not only the pauses between them. Time spent deciding
   // whether to go over the monthly budget is not: the import starts only once it is agreed to.
   const path = `/briefs/${briefId}/draft/import`
@@ -88,5 +94,5 @@ export async function runImport(
     if (left() <= 0) throw new Error(late)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
-  return job.html
+  return { html: job.html, title: job.title ?? '', description: job.description ?? '', slug: job.slug ?? '' }
 }

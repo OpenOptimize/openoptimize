@@ -6,7 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from itertools import chain, islice
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import trafilatura
 from lxml import etree
@@ -336,6 +336,36 @@ def shown_texts(doc_html: str) -> tuple[str, str]:
         return "", ""
     described = tree.xpath("//meta[translate(@name, 'DESCRIPTON', 'descripton') = 'description']/@content")
     return _clean(tree.findtext(".//title")), _clean(described[0] if described else "")
+
+
+# What a file name ends in on sites that show it in the address.
+_FILE_ENDING = re.compile(r"\.(?:html?|php|aspx?|jsp|cfm)$", re.IGNORECASE)
+
+
+def _has_title(doc_html: str) -> bool:
+    try:
+        tree = lxml_html.fromstring(_XML_DECLARATION.sub("", doc_html, count=1))
+    except (ValueError, etree.LxmlError):
+        return False
+    first = tree.find(".//title")
+    return first is not None and not any(el.tag == "svg" for el in first.iterancestors())
+
+
+def page_fields(doc_html: str, url: str) -> dict[str, str]:
+    """A published page's own search title, meta description and the last part of its address."""
+    title, description = (_CONTROL.sub("", text) for text in shown_texts(doc_html))
+    # A page with no title of its own may still have a drawing with one, such as "Close menu".
+    if title and not _has_title(doc_html):
+        title = ""
+    try:
+        parts = [part for part in urlsplit(url).path.split("/") if part]
+    except ValueError:
+        parts = []
+    # "/guides/index.html" is the guides page.
+    if parts and re.fullmatch(r"(?:index|default)\.\w+", parts[-1], re.IGNORECASE):
+        parts.pop()
+    slug = _CONTROL.sub("", unquote(_FILE_ENDING.sub("", parts[-1]))) if parts else ""
+    return {"title": title, "description": description, "slug": slug}
 
 
 def _article_title(doc_html: str, url: str) -> str:

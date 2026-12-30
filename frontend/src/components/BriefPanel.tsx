@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Readiness, Result } from '@openoptimize/scorer'
-import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp, Table2 } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { addedIn, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -310,8 +310,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     openers.current = [TABLE]
   }
   const todoSwitch = (
-    <button type="button" role="switch" aria-checked={todo} onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
-      To do only<span className="toggle" />
+    <button type="button" role="switch" aria-checked={todo} aria-label="To do only" title="Show only the terms still to do" onClick={() => setTodo(!todo)} className="ml-auto flex flex-none items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
+      To do<span className="toggle" />
     </button>
   )
   const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
@@ -408,15 +408,16 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
           <TooltipProvider delay={300}>
           <div className="brief-filter flex-none border-t px-4 py-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex min-h-8 items-center gap-2">
               <h2 className="text-[15px] font-semibold">
                 {tabbed ? <Explained label="Terms">{TABS.map(([key, name, about]) => <span key={key} className="block"><b className="font-semibold">{name}.</b> {about}</span>)}</Explained> : 'Terms'}
               </h2>
-              <span className="text-[12.5px] tabular-nums text-muted-foreground">{covered(coverage)} of {coverage.length} covered</span>
-              <button type="button" data-opens={TABLE} aria-haspopup="dialog" className="ml-auto flex-none text-[12.5px] font-medium underline underline-offset-2 hover:text-foreground" onClick={() => setTable(true)}>All terms</button>
+              <span className="min-w-0 truncate text-[12.5px] tabular-nums text-muted-foreground">{covered(coverage)} of {coverage.length} covered</span>
+              {!tabbed && todoSwitch}
+              <button type="button" data-opens={TABLE} aria-haspopup="dialog" aria-label="All terms" title="See all terms in a table" className={`tool -mr-1.5 flex-none ${tabbed ? 'ml-auto' : ''}`} onClick={() => setTable(true)}><Table2 className="size-4" /></button>
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              {tabbed && (
+            {tabbed && (
+              <div className="mt-1.5 flex items-center gap-2">
                 <div className="seg" role="group" aria-label="Which terms">
                   {TABS.map(([key, name, about]) => (
                     <Tooltip key={key}>
@@ -425,9 +426,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                     </Tooltip>
                   ))}
                 </div>
-              )}
-              {todoSwitch}
-            </div>
+                {todoSwitch}
+              </div>
+            )}
           </div>
           <div ref={list} className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {tabbed && tab === 'nlp' && (

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { ImagePlus } from 'lucide-react'
+import { SiteMark } from './SiteIcon'
 import type { PageMeta } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
 import { uploadIdOf, type ImageAddresses } from '@/lib/image-address'
@@ -11,18 +12,24 @@ import { savedSlug } from '@/lib/slug'
 const label = 'text-[12.5px] font-semibold text-muted-foreground'
 const field = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
 
-/** A plain preview of the page's entry in search results: the app's own type, not a copy of any search engine's look. */
-function Preview({ meta, slug, keyword, host, onJump }: { meta: PageMeta; slug: string; keyword: string; host?: string; onJump: () => void }) {
+/** The page's entry as Google shows it on a phone, which is about as wide as this panel. */
+function Preview({ meta, slug, keyword, host, siteName, onJump }: { meta: PageMeta; slug: string; keyword: string; host?: string; siteName?: string; onJump: () => void }) {
   const path = savedSlug(slug)
   const title = meta.title.trim()
   const description = meta.description.trim()
   return (
     <section aria-labelledby="preview-heading" className="grid gap-1.5">
       <h3 id="preview-heading" className={label}>In search results</h3>
-      <button type="button" onClick={onJump} aria-label="In search results. Go to the SEO fields above the draft." className="grid gap-0.5 rounded-lg px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent">
-        <span className="truncate text-[12.5px] text-muted-foreground">{host || 'your site'}{path && ` › ${path}`}</span>
-        <span className={`line-clamp-2 text-[15px] font-semibold leading-snug ${title ? '' : 'text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
-        <span className={`line-clamp-3 text-[13.5px] leading-snug ${description ? 'text-muted-foreground' : 'text-muted-foreground/70'}`}>{description || 'No meta description yet'}</span>
+      <button type="button" onClick={onJump} aria-label="In search results. Go to the SEO fields above the draft." className="grid min-w-0 gap-2 rounded-lg px-3 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <SiteMark site={{ name: siteName || host || 'Your site', home: host ? `https://${host}` : '' }} size={28} round />
+          <span className="grid min-w-0 leading-tight">
+            <span className="truncate text-[14px]">{siteName || host || 'Your site'}</span>
+            {(host || path) && <span className="truncate text-[12px] text-muted-foreground">{host && `https://${host}`}{path && ` › ${path}`}</span>}
+          </span>
+        </span>
+        <span className={`line-clamp-2 break-words text-[18px] leading-[1.3] ${title ? 'text-(--result-link)' : 'text-muted-foreground'}`}>{title || keyword || 'No SEO title yet'}</span>
+        <span className="line-clamp-4 break-words text-[14px] leading-[1.45] text-muted-foreground">{description || 'No meta description yet'}</span>
       </button>
     </section>
   )
@@ -145,11 +152,12 @@ function Excerpt({ value, editable, onChange }: { value: string; editable: boole
  * The page's own fields that are not part of the search result: the featured image with its alt
  * text, and the excerpt. One scrolling card, so a short screen reaches all of it. None of it is scored.
  */
-export function PropertiesPane({ meta, slug, keyword, host, doc, addresses, value, editable, onChange, upload, onJump, children }: {
+export function PropertiesPane({ meta, slug, keyword, host, siteName, doc, addresses, value, editable, onChange, upload, onJump, children }: {
   meta: PageMeta
   slug: string
   keyword: string
   host?: string
+  siteName?: string
   doc: JSONContent
   addresses: ImageAddresses
   value: Properties
@@ -162,7 +170,7 @@ export function PropertiesPane({ meta, slug, keyword, host, doc, addresses, valu
 }) {
   return (
     <div className="card flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="properties-pane">
-      <Preview meta={meta} slug={slug} keyword={keyword} host={host} onJump={onJump} />
+      <Preview meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} onJump={onJump} />
       <Featured value={value} doc={doc} addresses={addresses} editable={editable} onChange={onChange} upload={upload} />
       <Excerpt value={value.excerpt} editable={editable} onChange={(excerpt) => onChange({ ...value, excerpt })} />
       {children}

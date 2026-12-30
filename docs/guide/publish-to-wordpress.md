@@ -74,7 +74,7 @@ support team. You can send it to them as it is.
 
 ## Choose how it is filed
 
-Open the brief and switch the side panel to **Properties**. The **WordPress**
+Open the brief and switch the side panel to **Publishing**. The **WordPress**
 section holds:
 
 - **Send to**: which connected site it goes to.
@@ -88,7 +88,7 @@ section holds:
 - **Categories** and **Tags**, looked up on the site. Type a new name to add it
   there. An Editor can add both; an Author can only add tags.
 
-![The WordPress section of the Properties pane, with the type, status, categories and tags.](./images/publish-properties.webp)
+![The WordPress section of the Publishing pane, with the type, status, categories and tags.](./images/publish-properties.webp)
 
 The featured image and excerpt are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
@@ -150,26 +150,26 @@ written, and you choose:
   version of the post to go back to.
 - **Send as a new draft** leaves their post alone and makes another beside it.
   From then on, updates go to the new one. Its address may get a number, as the
-  first post has the original. **Status** in Properties changes to Draft, so
+  first post has the original. **Status** in Publishing changes to Draft, so
   the next update doesn't put the new one live.
 - **Cancel** changes nothing.
 
 ![The dialog shown when a post was changed in WordPress, with Cancel, Send as a new draft and Overwrite.](./images/publish-changed.webp)
 
 If the post is in the bin or was deleted, you can send a new one in its place.
-It starts as a draft if it would have gone live, and **Status** in Properties
+It starts as a draft if it would have gone live, and **Status** in Publishing
 then says Draft too.
 
 OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post
 where it is.
 
-**Publishing history** in the Properties pane lists the last 50 sends: who, when, how it
+**Publishing history** in the Publishing pane lists the last 50 sends: who, when, how it
 went, and what was sent.
 
 ## Publish live
 
-Set **Status** in Properties, then choose **Send to WordPress** or **Update in
+Set **Status** in Publishing, then choose **Send to WordPress** or **Update in
 WordPress** as usual. The last button says what it will do: **Publish now**,
 **Schedule**, **Publish privately**, **Update** or **Update the live page**.
 

@@ -203,7 +203,7 @@ function When({ value, zone, disabled, onChange }: { value: string | null; zone:
   )
 }
 
-/** Where the draft goes in WordPress and how it is filed there, at the foot of the Properties pane. */
+/** Where the draft goes in WordPress and how it is filed there, at the foot of the Publishing pane. */
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
   const [history, setHistory] = useState(false)

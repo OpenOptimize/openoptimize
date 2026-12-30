@@ -8,7 +8,8 @@ description: Import a published page, paste from a word processor, or take a dra
 Open a ready brief with an empty draft and choose **Import from URL**. Paste the
 full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
-and scores the saved draft against the brief. The dialog shows what it is
+and scores the saved draft against the brief. The page's SEO title, meta
+description and slug come too, unless you have already filled them in. The dialog shows what it is
 doing while the page is read in the background. If it can't read the page,
 it says why and you can choose **Try again**.
 
@@ -83,7 +84,7 @@ them: Markdown as `title` and `description` in front matter, HTML as the
 page's `<title>` and description meta tag, and Word as the file's title and
 description. **Copy draft** copies the draft alone.
 
-They also carry the draft's page properties from the Properties pane, as the
+They also carry the draft's page properties from the Publishing pane, as the
 draft stands. A property you have not set is left out, and none of them is
 ever written into the text, so pasting a file into a CMS never pastes a slug or
 an excerpt into the page.

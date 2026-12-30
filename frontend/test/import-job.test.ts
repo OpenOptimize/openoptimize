@@ -16,7 +16,7 @@ it('starts the import, reports progress and returns the page once the job is don
     .mockResolvedValueOnce(job('done', { html: '<p>Imported</p>' }))
   const progress: string[] = []
   const wait = vi.fn(noWait)
-  expect(await runImport('brief', 'https://article.example/', (text) => progress.push(text), wait)).toBe('<p>Imported</p>')
+  expect(await runImport('brief', 'https://article.example/', (text) => progress.push(text), wait)).toMatchObject({ html: '<p>Imported</p>' })
   expect(post).toHaveBeenCalledWith('/briefs/brief/draft/import', { url: 'https://article.example/' })
   expect(get).toHaveBeenLastCalledWith('/briefs/brief/draft/import/job')
   expect(progress).toEqual(['Waiting to start…', 'Reading the page…', 'Taking out the main content…'])

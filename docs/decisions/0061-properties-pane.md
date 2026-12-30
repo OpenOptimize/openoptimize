@@ -1,6 +1,7 @@
 # 0061: The Properties pane
 
-**Status:** accepted (2026-12-21). Refs #248. Builds on [0054](0054-page-properties.md), which holds the fields;
+**Status:** accepted (2026-12-21), changed by [0119](0119-the-publishing-side.md): the switch says Publishing, and the
+preview follows Google's layout. Refs #248. Builds on [0054](0054-page-properties.md), which holds the fields;
 the layout rules are those of [0045](0045-browser-layout-tests.md) and the roles those of [0051](0051-access-per-workspace.md).
 
 ## Context

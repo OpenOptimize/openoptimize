@@ -10,7 +10,7 @@ const WHEN = '2026-12-22T09:00:00Z'
 /** The WordPress section, in the drawer on a phone. */
 async function openSection(page: Page) {
   if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
-  await page.getByRole('button', { name: 'Properties', exact: true }).click()
+  await page.getByRole('button', { name: 'Publishing', exact: true }).click()
   const section = page.getByTestId('wordpress-section')
   await section.scrollIntoViewIfNeeded()
   return section
@@ -475,7 +475,7 @@ test('SEO fields the site can’t take can be copied', async ({ page, api, conte
   api.connections = [connection()]
   api.choice = { seo: 'no' }
   await page.goto(`/briefs/${BRIEF_ID}`)
-  await page.getByRole('button', { name: 'Properties', exact: true }).click()
+  await page.getByRole('button', { name: 'Publishing', exact: true }).click()
   await page.getByTestId('properties-pane').getByRole('button', { name: /In search results/ }).click()
   await page.getByRole('textbox', { name: 'SEO title' }).fill('A title to copy')
   await page.getByRole('button', { name: 'Send to WordPress' }).click()
@@ -500,7 +500,7 @@ test('with no site connected, only owners and admins are told where to add one',
     api.role = role
     await page.goto(`/briefs/${BRIEF_ID}`)
     await expect(page.getByRole('button', { name: 'Export' })).toBeVisible()
-    await page.getByRole('button', { name: 'Properties', exact: true }).click()
+    await page.getByRole('button', { name: 'Publishing', exact: true }).click()
     await expect(page.getByTestId('properties-pane')).toBeVisible()
     await expect(page.getByTestId('wordpress-section')).toHaveCount(count)
     await expect(page.getByRole('button', { name: 'Send to WordPress' })).toHaveCount(0)
@@ -520,7 +520,7 @@ test('a viewer sees the site, status and link only, and a guest nothing', async 
 
   api.role = 'guest'
   await page.goto(`/briefs/${BRIEF_ID}`)
-  await page.getByRole('button', { name: 'Properties', exact: true }).click()
+  await page.getByRole('button', { name: 'Publishing', exact: true }).click()
   await expect(page.getByTestId('properties-pane')).toBeVisible()
   await expect(page.getByTestId('wordpress-section')).toHaveCount(0)
 })

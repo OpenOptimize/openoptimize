@@ -37,14 +37,14 @@ const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
   act(() => { el.dispatchEvent(new Event('input', { bubbles: true })) })
 }
 
-describe('the Properties pane', () => {
+describe('the Publishing pane', () => {
   it('previews the result from the title, description and slug, with the site’s host or "your site"', () => {
     const { host } = show({ meta: { title: 'Gutters, step by step', description: 'Clear them safely.' }, slug: 'gutters', host: 'example.com.au' })
     const preview = host.querySelector('button[aria-label^="In search results"]')!
-    expect(preview.textContent).toBe('example.com.au › guttersGutters, step by stepClear them safely.')
+    expect(preview.textContent).toBe('Eexample.com.auhttps://example.com.au › guttersGutters, step by stepClear them safely.')
     act(() => root?.unmount())
     const bare = show()
-    expect(bare.host.querySelector('button[aria-label^="In search results"]')!.textContent).toBe('your sitehow to clean guttersNo meta description yet')
+    expect(bare.host.querySelector('button[aria-label^="In search results"]')!.textContent).toBe('YYour sitehow to clean guttersNo meta description yet')
   })
 
   it('jumps to the SEO fields when the preview is pressed', () => {

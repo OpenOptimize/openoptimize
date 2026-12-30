@@ -11,7 +11,7 @@ from django.test import Client
 from django.utils import timezone
 from PIL import Image
 
-from accounts.models import Workspace, WorkspaceAccess
+from accounts.models import BriefAssignment, Workspace, WorkspaceAccess
 from briefs import jobs
 from briefs.models import Brief, Job
 from sites import icons
@@ -281,6 +281,26 @@ def test_the_workspaces_own_sites_have_icons_too(place, google):  # noqa: F811
     assert place["owner"].get("/api/site-icons").json()["waiting"] is True
     work()
     assert list(place["owner"].get("/api/site-icons").json()["icons"]) == ["example.com"]
+
+
+def test_a_briefs_own_site_has_its_icon_there_but_not_for_a_guest(place, google, django_user_model):  # noqa: F811
+    owner = place["owner"]
+    site = make(owner, "Example", home="https://www.example.com/au/")
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()["id"]
+    Brief.objects.filter(id=made).update(status=Brief.Status.READY, data={"competitors": []}, site=site["id"])
+    google.answers["example.com"] = httpx.Response(200, content=drawn())
+    assert ask(owner, made)["waiting"] is True
+    work()
+    assert list(ask(owner, made)["icons"]) == ["example.com"]
+
+    user = django_user_model.objects.create_user(email="guest@example.net", password="x", name="Guest")
+    workspace = Brief.objects.get(id=made).workspace
+    membership = member_of(user, role="guest", organisation_id=workspace.organisation_id)
+    WorkspaceAccess.objects.create(workspace=workspace, membership=membership, role="guest")
+    BriefAssignment.objects.create(workspace=workspace, brief_id=made, membership=membership)
+    guest = Client()
+    guest.force_login(user)
+    assert ask(guest, made) == {"icons": {}, "waiting": False}
 
 
 def test_a_workspace_can_have_only_so_many_looked_up_in_an_hour(owner, brief, google, monkeypatch):

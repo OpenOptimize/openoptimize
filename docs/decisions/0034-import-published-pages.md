@@ -1,6 +1,7 @@
 # 0034: Import a published page into a new draft
 
-**Status:** accepted (2026-12-16)
+**Status:** accepted (2026-12-16), changed by [0119](0119-the-publishing-side.md): the page's SEO title, meta
+description and slug come too.
 
 ## Context
 

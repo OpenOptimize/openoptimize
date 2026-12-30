@@ -27,7 +27,8 @@ The line under it says what to do next, such as "Not checked yet" or
 answers has no AI search score, and its card says so.
 
 To change the target, open the **⋯** menu above the brief and use the target
-buttons. A new brief starts at 80.
+buttons. A new brief starts at 80. The menu also says when the brief was built,
+which is the day its search results are from.
 
 ![The brief panel with the content score of 58 and the AI search score of 57 side by side, Instructions, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
 
@@ -64,7 +65,7 @@ Terms are the words and phrases the ranking pages share. They are grouped by
 how much they matter, and each shows how often your draft uses it against its
 target range, for example `2/4–9`.
 
-- **To do only** hides the terms already in range.
+- **To do** hides the terms already in range.
 - Hover a term for a one-line hint. Click it for its figures: how often you
   use it, the target, how many pages use it, its weight, and what to do next.
   Below are the ranking pages with their own counts, and what makes up the
@@ -78,7 +79,7 @@ rather than a goal.
 
 ### All terms in one table
 
-**All terms**, beside the heading, opens every term in one table, target
+The table button beside the heading opens every term in one table, target
 keywords included. It is for checking a brief rather than writing from it. Each
 row has the term's group, its weight, how many pages use it, how many have it in
 a heading, its usual uses, its target, your uses and where that stands.

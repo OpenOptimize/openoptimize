@@ -3,6 +3,7 @@ import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Input } from './ui/input'
 import { ApiError } from '@/lib/api'
+import { holdInPlace } from '@/lib/hold'
 import { IMAGE_TYPES, MIN_WIDTH, limitText, type Align, type ImageAttrs, type Uploads } from '@/lib/image'
 
 const SIZES: [string, number][] = [['Small', 33], ['Medium', 50], ['Large', 75], ['Full', 100]]
@@ -81,7 +82,7 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
 
   return (
     <NodeViewWrapper className="image-block" data-align={attrs.align ?? undefined} data-selected={selected || undefined}>
-      <figure ref={figure} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined} data-sized={width ? '' : undefined}>
+      <figure ref={figure} onPointerDownCapture={(e) => { if (!selected && editor.isEditable && e.button === 0 && !e.ctrlKey) holdInPlace(e.currentTarget) }} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined} data-sized={width ? '' : undefined}>
         <img src={shown} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} hidden={broken} onError={() => setFailed(shown)} onLoad={() => setFailed(null)} />
         {broken && <div className="image-broken"><span>This image could not be loaded</span>{attrs.alt && <span className="sr-only">: {attrs.alt}</span>}</div>}
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}

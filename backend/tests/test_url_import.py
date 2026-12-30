@@ -21,6 +21,7 @@ from accounts.models import Membership, User
 from briefs import jobs
 from briefs.models import Brief, Draft
 from engine import cache, fetch
+from engine.extract import page_fields
 
 from .helpers import DOC, remove, send
 from .test_api import make_ready_brief, offline_builder  # noqa: F401
@@ -43,7 +44,7 @@ class Outcome:
         self.status_code = 200 if state["status"] == "done" else self.CODES.get(state["error"], 500)
 
     def json(self):
-        return {"html": self.state["html"]} if self.status_code == 200 else {"detail": self.state["error"]}
+        return self.state if self.status_code == 200 else {"detail": self.state["error"]}
 
 
 def run_import(owner, path, payload):
@@ -144,6 +145,12 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
         )
     )
     assert "rise line" in fragment
+    said = imported.json()
+    assert (said["title"], said["description"], said["slug"]) == (
+        "Refreshing a sourdough starter",
+        "",
+        "page",
+    )
     again = run_import(owner, f"{ready_draft}/import", payload)
     assert again.json()["html"] == fragment
     assert [request.url.host for request in requests] == [PUBLIC, PUBLIC]
@@ -1630,3 +1637,40 @@ def test_what_a_page_loses_on_import_is_taken_out_in_one_pass(monkeypatch):
     html = extract.extract_draft_html("", "https://a.example/")
     assert "<b>kept</b> words between after " in html and "gone" not in html and " tail" in html
     assert '<a href="https://a.example/b">link</a>' in html and "oo-" not in html
+
+
+@pytest.mark.parametrize(
+    "url, slug",
+    [
+        ("https://a.example/guides/clean-gutters/", "clean-gutters"),
+        ("https://a.example/guides/clean-gutters.html?utm=1#top", "clean-gutters"),
+        ("https://a.example/guides/index.php", "guides"),
+        ("https://a.example/caf%C3%A9-guide", "café-guide"),
+        ("https://a.example/v1.5-notes", "v1.5-notes"),
+        ("https://a.example/", ""),
+        ("https://a.example", ""),
+    ],
+)
+def test_a_page_names_its_own_title_description_and_slug(url, slug):
+    page = (
+        "<head><title> Clean gutters\n| Example </title>"
+        "<meta name='Description' content='Do it &amp; stay safe.'></head>"
+        "<body><svg><title>Logo</title></svg><p>Text</p></body>"
+    )
+    assert page_fields(page, url) == {
+        "title": "Clean gutters | Example",
+        "description": "Do it & stay safe.",
+        "slug": slug,
+    }
+    assert page_fields("<p>Text</p>", url)["title"] == ""
+    drawing = "<head></head><body><svg><title>Close menu</title></svg><h1>Real</h1></body>"
+    assert page_fields(drawing, url)["title"] == ""
+
+
+def test_more_than_a_draft_can_hold_is_cut(owner, ready_draft, web):
+    _, _, replies = web
+    head = f"<head><title>{'t' * 400}</title><meta name='description' content='{'d' * 1200}'></head>"
+    page = PAGE.replace("<head><title>Refreshing a sourdough starter</title></head>", head)
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=page)
+    said = run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    assert (len(said["title"]), len(said["description"]), said["slug"]) == (300, 1000, "old")
