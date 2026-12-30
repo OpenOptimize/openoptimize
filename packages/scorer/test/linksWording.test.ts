@@ -1,0 +1,63 @@
+// Words to try writing for a page the draft has none of the words of. Every title here is made up.
+import { describe, expect, it } from 'vitest'
+import { casingOf, wordingsIn } from '../src/links/wording.ts'
+
+const none = casingOf([])
+const first = (title: string, site: string[] = []) => wordingsIn(title, casingOf(site)).find((w) => !w.aside)?.text ?? null
+
+describe('words to try writing', () => {
+  it.each([
+    ['Kiln Drying and Timber Grading', 'kiln drying'],
+    ['Timber Grades', 'timber grades'],
+    ['Print Pinterest Boards for Your Kitchen', 'print Pinterest boards'],
+    ['The Complete Guide to Rye Flour', 'rye flour'],
+    ["A Beginner's Guide to Sourdough Starters", 'sourdough starters'],
+    ['How to Clean Your Gutters', 'clean your gutters'],
+    ['What Is Stone Milling', 'stone milling'],
+    ['7 Gutter Guard Myths', 'gutter guard myths'],
+    ['Seven Steps for Milling Rye Flour with a Stone Mill', 'milling rye flour'],
+    ['Best Leaf Blowers 2027', 'best leaf blowers'],
+    ['Leaf Blowers for Big Gardens in 2027', 'leaf blowers'],
+    ['3 Phase Power', '3 phase power'],
+    ['Cost of Living in Perth for Families', 'cost of living'],
+    ['Plumber in Newcastle', 'plumber in Newcastle'],
+    ['Water Tanks That Last for Decades', 'water tanks'],
+    ['DIY Gutter Guard Kit', 'DIY gutter guard kit'],
+    ['Connect Google Sheets to Your Shop Till', 'connect Google Sheets'],
+    ["Sydney's Best Bakeries", "Sydney's best bakeries"],
+    ['Carpet and Upholstery Cleaning in Fremantle', 'carpet and upholstery cleaning'],
+    ['Pros and Cons of Timber Decking', 'timber decking'],
+    ['Water Saving Showerheads Reviewed and Compared', 'water saving showerheads'],
+    ['Compost or Mulch for Clay Soil', 'compost or mulch'],
+    ['Buy Firewood in Hobart With Free Delivery', 'buy firewood'],
+    ['Water Tanks for People Who Live on Farms', 'water tanks'],
+    ['ROOF REPAIRS', 'roof repairs'],
+    ['Bread with Vitamin C', 'bread with vitamin C'],
+    ['500 Gram Rye Flour', '500 gram rye flour'],
+  ])('%s', (title, words) => {
+    expect(first(title)).toBe(words)
+  })
+
+  it.each([
+    'Commercial Kitchen Exhaust Hood Cleaning', 'stoneground rye flour jar oven shelf', 'Do Gutter Guards Work', 'Why Your Gutters Overflow', 'Gutters', 'Frequently Asked Questions',
+    'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
+  ])('nothing for "%s"', (title) => {
+    expect(wordingsIn(title, none)).toEqual([])
+  })
+
+  it('keeps the capital of a word the site writes with one mid-sentence', () => {
+    expect(first('Choosing a Zincalux Colour')).toBe('choosing a zincalux colour')
+    expect(first('Choosing a Zincalux Colour', ['Why we fit Zincalux on every roof'])).toBe('choosing a Zincalux colour')
+    expect(first('Choosing a Zincalux Colour', ['Why We Fit Zincalux on Every Roof'])).toBe('choosing a zincalux colour')
+  })
+
+  it('takes capitals in a title that has few of them as names', () => {
+    expect(first('Rye flour from Dunmarra')).toBe('rye flour from Dunmarra')
+    expect(first('Stone mills of Dunmarra')).toBe('stone mills of Dunmarra')
+  })
+
+  it('marks what a title only mentions', () => {
+    expect(wordingsIn('Buy Firewood in Hobart With Free Delivery', none)).toEqual([{ text: 'buy firewood', aside: false }, { text: 'free delivery', aside: true }])
+    expect(wordingsIn('Kiln Drying and Timber Grading', none)).toEqual([{ text: 'kiln drying', aside: false }, { text: 'timber grading', aside: false }])
+  })
+})

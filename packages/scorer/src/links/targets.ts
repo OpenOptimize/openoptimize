@@ -6,6 +6,7 @@ import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
 import { addressKey, hostName, isHome, keysOf } from './address.ts'
 import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, partsOf, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
+import { casingOf, wordingsIn, type Casing } from './wording.ts'
 
 /**
  * Where a link's words came from, strongest first: this order settles phrases of the same length.
@@ -66,6 +67,8 @@ export type LinkTarget = {
   shared: SharedTerm[]
   /** The words it could be linked by, in the order they are tried. */
   phrases: LinkPhrase[]
+  /** A few words to write when the draft has none of those, as they would stand in a sentence. Not every name has any. */
+  wording?: { text: string; source: 'title' | 'h1' }
   /** The page's own target keyword is the brief's: a draft from it may compete with the page. */
   competes?: true
 }
@@ -89,8 +92,8 @@ function streamOf(texts: string[]): string[] {
 /** `part` marks the first part of a longer title or H1, such as "Gutter cleaning" in "Gutter cleaning, gutter guards and roof repairs". */
 type Title = { name: string; part: boolean }
 type Anchor = { core: Core; sources: LinkSource[]; impressions?: number }
-/** `about` is its title, H1 and target keyword as one stream, less what other pages have too and the name of the site. */
-type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; names: Set<string>; about: string[]; aliases: Set<string> }
+/** `said` is the part of its title and H1 that names it, as written. `about` is its title, H1 and target keyword as one stream, less what other pages have too and the name of the site. */
+type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; said: { text: string; source: 'title' | 'h1' }[]; names: Set<string>; about: string[]; aliases: Set<string> }
 
 const NAMING: LinkSource[] = ['keyword', 'title', 'h1', 'slug']
 const inName = (sources: string[]): boolean => sources.includes('title') || sources.includes('h1')
@@ -200,7 +203,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
     const key = addressKey(page.address) ?? page.address
     if (seen.has(key)) continue
     seen.add(key)
-    const named: Named = { page, anchors: [], titles: [], names: new Set(), about: [], aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
+    const named: Named = { page, anchors: [], titles: [], said: [], names: new Set(), about: [], aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
     // A title or H1 that is nothing but a label. One that starts with a label has a name in what follows.
     const onlyLabel = (text: string) => namingParts(text).length === 1 && labels.whole.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
     const host = hostName(page.address)
@@ -237,6 +240,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       if (core && sources.length) named.anchors.push({ core, sources, impressions: a.impressions })
       // A name too long to link still says whose words it starts with.
       const name = vague || half || ownName ? null : parts[0]?.name
+      if (name && !parts[0]!.asks) for (const s of ['title', 'h1'] as const) if (sources.includes(s)) named.said.push({ text: withoutSite(parts[0]!.text, host, topics), source: s })
       if (name && sources.some((s) => NAMING.includes(s))) named.titles.push({ name, part: parts.length > 1 && !sources.includes('slug') })
     }
     // Google shows inner pages for the business's own name too. A search says what this page is about
@@ -362,6 +366,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   const owners: Owners = { words: [], exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
   // The words of each whole name, one word only when it is what the brief is about.
   owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
+  const casing = casingOf(pages.flatMap((p) => (p.profile?.anchors ?? []).filter((a) => inName(a.sources) || a.sources.includes('h2')).map((a) => a.text)))
   const targets: LinkTarget[] = []
   for (const named of read) {
     const { page } = named
@@ -383,6 +388,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
     })
     if (!shared.length) continue
     shared.sort((a, b) => b.points - a.points || byText(a.id, b.id))
+    const wording = wordingFor(named, owners, topics, mainKeyword, casing)
     targets.push({
       address: page.address,
       title: page.title || (['title', 'h1'].map((s) => anchors.find((a) => a.sources.includes(s))?.text).find(Boolean) ?? ''),
@@ -390,6 +396,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
       relevance: round(relevance),
       shared,
       phrases: phrasesOf(named, owners, topics),
+      ...(wording ? { wording } : {}),
       ...(page.keyword && !page.keyword.suggested && mainKeyword && keyOf(page.keyword.text) === mainKeyword ? { competes: true as const } : {}),
     })
   }
@@ -399,6 +406,37 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
 
 /** Whose words are whose. `exact` holds every whole title, H1 and address. */
 type Owners = { exact: Set<string>; words: string[][] } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
+
+/** Whether some words are another page's, or several pages', and no part of these names of this one. */
+function belongsElsewhere(key: string, names: Map<string, Named | null>, named: Named, mine: Title[]): boolean {
+  const owner = names.get(key)
+  return owner !== undefined && owner !== named && !mine.some((t) => ` ${t.name} `.includes(` ${key} `))
+}
+
+/**
+ * A few words to write for a page, from its title or else its H1: those with a word of the brief's first, then
+ * the first that is what the title is about. Never the whole name of another page, nor words that two pages' names start with.
+ */
+function wordingFor(named: Named, owners: Owners, topics: Set<string>, mainKeyword: string, casing: Casing): LinkTarget['wording'] {
+  const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))
+  const whole = named.titles.filter((t) => !t.part)
+  for (const source of ['title', 'h1'] as const) {
+    const fits = named.said
+      .filter((s) => s.source === source)
+      .flatMap((s) => s.text.split(' | '))
+      .flatMap((text) => wordingsIn(text, casing))
+      .filter(({ text }) => {
+        const key = keyOf(text)
+        if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
+        if (whole.some((t) => t.name === key)) return true
+        // The brief's own keyword is what the draft should be found for.
+        return key !== mainKeyword && !owners.exact.has(key) && (owners.starts.get(key) ?? named) === named && owners.starts.get(key) !== null
+      })
+    const best = fits.find((f) => tokenize(f.text).some((w) => topicWords.has(w))) ?? fits.find((f) => !f.aside)
+    if (best) return { text: best.text, source }
+  }
+  return undefined
+}
 
 /** The words a page could be linked by: longest first, then by where they came from. */
 function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhrase[] {
@@ -416,10 +454,7 @@ function phrasesOf(named: Named, owners: Owners, topics: Set<string>): LinkPhras
   }
   // "Hot water systems" belongs to the page called "Hot water systems Sydney", not to a home page with that subheading.
   // So do the words that start a list of services in a home page's title, when another page is named by them alone.
-  const others = (key: string, names: Map<string, Named | null>, mine: Title[]): boolean => {
-    const owner = names.get(key)
-    return owner !== undefined && owner !== named && !mine.some((t) => ` ${t.name} `.includes(` ${key} `))
-  }
+  const others = (key: string, names: Map<string, Named | null>, mine: Title[]): boolean => belongsElsewhere(key, names, named, mine)
   const home = isHome(addressKey(named.page.address) ?? named.page.address)
   const whole = named.titles.filter((t) => !t.part)
   const kept = [...found].filter(([key, p]) => {

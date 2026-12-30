@@ -7,7 +7,7 @@ import type { Block } from '../types.ts'
 import { piecesOf, type Piece } from '../locate.ts'
 import { addressKey, keysOf, pathOf } from './address.ts'
 import { coreOf, linkable, sameWords } from './phrases.ts'
-import { LINK_SOURCES, keyOf, type LinkPhrase, type LinkSource, type LinkTarget, type SharedTerm } from './targets.ts'
+import { keyOf, type LinkSource, type LinkTarget, type SharedTerm } from './targets.ts'
 
 /** A stretch of one block's text. */
 export type Place = { block: number; from: number; to: number }
@@ -48,7 +48,7 @@ export type LinkSuggestion = {
   | { state: 'close'; anchor: LinkPlace; term: string; termId: string }
   /** The draft links to the page already: here is the first link. */
   | { state: 'linked'; anchor: LinkPlace }
-  /** Worth linking to, but the draft has none of its words. `phrase` is wording to use, when there is any. */
+  /** Worth linking to, but the draft has none of its words. `phrase` is a few words to write, when its title or H1 has some that would fit a sentence. */
   | { state: 'no_anchor'; phrase: string | null; source: LinkSource | null }
   | { state: 'dismissed' }
 )
@@ -61,7 +61,7 @@ export type LinkSuggestions = {
   closest: Record<string, LinkOption[]>
 }
 
-type Compiled = { terms: Matcher; termAt: Map<string, { index: number; keys: string[] }>; matcher: Matcher; phrases: { index: number; key: string }[][]; keys: Set<string>[]; names: Map<number, { text: string; targets: number[] }> }
+type Compiled = { terms: Matcher; termAt: Map<string, { index: number; keys: string[] }>; matcher: Matcher; phrases: { index: number; key: string }[][]; wordings: ({ index: number; key: string } | null)[]; keys: Set<string>[]; names: Map<number, { text: string; targets: number[] }> }
 
 // Compiled once for each list of targets, as the brief's terms are: this runs on every edit.
 const compiled = new WeakMap<LinkTarget[], Compiled>()
@@ -73,14 +73,18 @@ function compileTargets(targets: LinkTarget[]): Compiled {
   const variants: { variants: string[] }[] = []
   // The phrases that name a page, and which pages go by them.
   const names: Compiled['names'] = new Map()
+  const indexOf = (text: string): { index: number; key: string } => {
+    const key = keyOf(text)
+    let at = index.get(key)
+    if (at === undefined) {
+      index.set(key, (at = variants.length))
+      variants.push({ variants: [text] })
+    }
+    return { index: at, key }
+  }
   const phrases = targets.map((t, i) =>
     t.phrases.map((p) => {
-      const key = keyOf(p.text)
-      let at = index.get(key)
-      if (at === undefined) {
-        index.set(key, (at = variants.length))
-        variants.push({ variants: [p.text] })
-      }
+      const { index: at, key } = indexOf(p.text)
       if (p.sources.some((s) => s === 'keyword' || s === 'title' || s === 'h1' || s === 'slug')) {
         const had = names.get(at)
         if (!had) names.set(at, { text: p.text, targets: [i] })
@@ -98,7 +102,8 @@ function compileTargets(targets: LinkTarget[]): Compiled {
       terms.push({ variants: spellings })
     }
   }
-  c = { terms: compile(terms), termAt, matcher: compile(variants), phrases, keys: targets.map((t) => keysOf([t.address, ...t.aliases])), names }
+  const wordings = targets.map((t) => (t.wording ? indexOf(t.wording.text) : null))
+  c = { terms: compile(terms), termAt, matcher: compile(variants), phrases, wordings, keys: targets.map((t) => keysOf([t.address, ...t.aliases])), names }
   compiled.set(targets, c)
   return c
 }
@@ -111,7 +116,7 @@ const overlaps = (a: Place, b: Place): boolean => a.block === b.block && a.from 
  * go, such as code.
  */
 export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: DraftLink[] = [], options: SuggestOptions = {}, closed: Place[] = []): LinkSuggestions {
-  const { terms, termAt, matcher, phrases, keys, names } = compileTargets(targets)
+  const { terms, termAt, matcher, phrases, wordings, keys, names } = compileTargets(targets)
   const own = keysOf(options.own ?? [])
   const dismissed = keysOf(options.dismissed ?? [])
 
@@ -231,16 +236,34 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     unplaced.push({ row: suggestions.length, target: i })
     suggestions.push({ ...about, state: 'no_anchor', phrase: null, source: null })
   })
+  // Words the writer was told to write are the page's own once they are there. A term of the brief's by itself is not.
+  for (let n = 0; n < unplaced.length; n++) {
+    const { row, target } = unplaced[n]!
+    const { wording, shared } = targets[target]!
+    const at = wordings[target]
+    if (!wording || !at || taken.has(at.key) || shared.some((s) => termAt.get(s.id)?.keys.includes(at.key))) continue
+    const uses = usesOf(at.index, wording.text).filter((u) => !busy.get(u.block)?.some((b) => overlaps(u, b)) && !insideName(u, target))
+    const use = uses.find((u) => !splitsName(u, target)) ?? uses[0]
+    if (!use) continue
+    taken.add(at.key)
+    fill(use)
+    const { address, title, relevance, competes } = targets[target]!
+    suggestions[row] = { address, title, relevance, shared, ...(competes ? { competes } : {}), state: 'suggested', anchor: textAt(use), phrase: wording.text, source: wording.source, sources: [wording.source], places: [] }
+    found.push({ row, target, key: at.key })
+    unplaced.splice(n--, 1)
+  }
   const inOrder = (a: Place, b: Place) => a.block - b.block || a.from - b.from
   const isFree = (u: Place) => !busy.get(u.block)?.some((b) => overlaps(u, b))
   for (const { row, target, key } of found) {
     const s = suggestions[row]!
     if (s.state !== 'suggested') continue
     const places: LinkOption[] = [{ ...s.anchor, phrase: s.phrase, source: s.source }]
-    for (const [n, own] of phrases[target]!.entries()) {
+    const { wording } = targets[target]!
+    const written = wording && wordings[target]!.key === key ? [{ ...wordings[target]!, phrase: wording }] : []
+    for (const own of [...written, ...phrases[target]!.map((p, n) => ({ ...p, phrase: targets[target]!.phrases[n]! }))]) {
       // The page's pick is the one phrase that is taken and still its own.
       if (taken.has(own.key) && own.key !== key) continue
-      const phrase = targets[target]!.phrases[n]!
+      const { phrase } = own
       for (const u of usesOf(own.index, phrase.text)) {
         if (isFree(u) && !insideName(u, target) && !splitsName(u, target) && !places.some((x) => overlaps(u, x))) places.push({ ...textAt(u), phrase: phrase.text, source: phrase.source })
       }
@@ -269,7 +292,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   }
   const closest: LinkSuggestions['closest'] = {}
   for (const { row, target } of unplaced) {
-    const { phrases: own, ...about } = targets[target]!
+    const about = targets[target]!
     // The most words found first, then the heaviest: `shared` is in that order already.
     let best: { term: SharedTerm; places: LinkOption[]; words: number } | undefined
     for (const term of about.shared) {
@@ -285,21 +308,16 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       suggestions[row] = { ...why, state: 'close', anchor: { block, from, to, text }, term: best.term.term, termId: best.term.id }
       continue
     }
-    const wording = wordingOf(own, phrases[target]!, (key) => taken.has(key) || offered.has(key))
-    if (wording) offered.add(keyOf(wording.text))
-    suggestions[row] = { ...why, state: 'no_anchor', phrase: wording?.text ?? null, source: wording?.source ?? null }
+    const { wording } = about
+    const key = wordings[target]?.key
+    if (!wording || key === undefined || taken.has(key) || offered.has(key)) {
+      suggestions[row] = { ...why, state: 'no_anchor', phrase: null, source: null }
+      continue
+    }
+    offered.add(key)
+    suggestions[row] = { ...why, state: 'no_anchor', phrase: wording.text, source: wording.source }
   }
   return { scorer: SCORER_VERSION, suggestions, closest }
-}
-
-/** Words to suggest writing: from the strongest source that names the page, where a match in the draft goes by length first. */
-function wordingOf(phrases: LinkPhrase[], keyed: { key: string }[], used: (key: string) => boolean): LinkPhrase | undefined {
-  let best: LinkPhrase | undefined
-  phrases.forEach((p, n) => {
-    if (p.source === 'h2' || p.source === 'term') return
-    if (!used(keyed[n]!.key) && (!best || LINK_SOURCES.indexOf(p.source) < LINK_SOURCES.indexOf(best.source))) best = p
-  })
-  return best
 }
 
 type Mark = { type?: string; attrs?: { href?: unknown } | null }

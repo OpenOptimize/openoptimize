@@ -10,7 +10,7 @@ The scorer knows which of the site's pages a draft could link to, and where. A w
 ## Decision
 
 - **Links is a view in the brief panel**, opened by a button beside Compare. It says "not scored": a link never changes a score.
-- **Pages are in three groups**: *Good matches* has the page's own words, *Check the fit* only a term the two share, and *No words yet* has wording to try. Each says what it means.
+- **Pages are in three groups**: *Good matches* has the page's own words, *Check the fit* only a term the two share, and *No words yet* may have wording to try ([0126](0126-words-to-try-writing.md)). Each says what it means.
 - **Every link is added by a press, and there is no "Add all".** A match on words isn't a match on meaning, so someone reads each sentence.
 - **A row stays where it was once its link is added**, with Undo in place of Add link, so the list doesn't move under the pointer. Each link is one step in the editor's own undo.
   Undo takes out only the link put in from that row. One the writer made to the same page stays. A link whose words were cut, and then pasted or

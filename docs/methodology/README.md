@@ -889,6 +889,23 @@ title, H1 or target keyword, and is not the brief's own keyword. The parts of a 
 Guards" is not about gutter guards. The rules above for hyphens, headings, code and links hold. Words that are another listed page's name, or that lead to another page already, are left out.
 Two pages may be offered the same words until one is linked. These are weaker, so they are kept apart.
 
+**Words to try writing.** A page with nothing in the draft is given a few words to write, when its title has some that would fit in a sentence, or else its
+H1. Never a search, target keyword, address, subheading or term. The rules are in `packages/scorer/src/links/wording.ts`, and why is in
+[decision 0126](../decisions/0126-words-to-try-writing.md).
+
+- Two to four words, in the title's order, from the part of it that names the page. A part that long is used whole ("Gutter specialists in Sydney").
+  A longer one is cut only at a joining word, such as "and", "for" or "with": "Kiln drying and timber grading" gives "kiln drying".
+  One with nowhere to cut gives nothing. A lone word before "and" stays with what follows ("carpet and upholstery cleaning").
+- "How to", "a guide to", a count ("7 gutter guard myths") and a year at the end are left off. So is a clause ("water tanks that last").
+- Nothing from a question or a sentence ("Do gutter guards work"), nor words that only describe the page ("Frequently asked questions").
+- The piece with a word of the brief's terms goes first, then the first piece that is what the title is about: in "Firewood with free delivery" that is never "free delivery".
+- Lower case, except for names: a word with a capital in a title that has few, a word the site's own titles and headings write with one mid-sentence,
+  one in capitals ("DIY"), and a fixed list of places, brands and the like. A name none of these knows is put in lower case.
+- Not the brief's own keyword, unless it is the whole name of the page, nor words that are another page's name or that another page's name starts with, nor words already
+  given to another page.
+
+Once the draft has those words the page is Suggested, unless they are only a term of the brief, which makes it Close.
+
 Each page is then one of:
 
 | State | Meaning |
@@ -896,7 +913,7 @@ Each page is then one of:
 | Suggested | The words, where they are, and where they came from |
 | Close | The draft has none of its own words free, but has a term its title shares, and every place that term is |
 | Linked | The draft links to it already |
-| No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. Its title or another phrase is offered as wording |
+| No words | Worth a link, but the draft has none of its words free: none are there, or they are linked, taken or in a heading. It may have words to try writing |
 | Dismissed | The writer turned it down, which frees its words for other pages. One of them can have its whole name, and still not part of it |
 
 ## Where OpenOptimize follows the field, and where it differs

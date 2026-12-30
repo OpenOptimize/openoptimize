@@ -18,7 +18,7 @@ describe('the links in a draft, for the API', () => {
     const by = Object.fromEntries(got.pages.map((p) => [p.address.slice(SITE.length), p]))
     expect(by['/rye']).toMatchObject({ state: 'good', terms: ['rye flour'], place: '0:9-18', places: ['0:9-18', '1:4-13'], phrase: 'Rye flour', source: 'title', competes: false })
     expect(by['/mill']).toMatchObject({ state: 'check', place: '0:30-40', places: ['0:30-40'], phrase: 'stone mill', source: null })
-    expect(by['/oven']).toMatchObject({ state: 'no_words', place: null, places: [], phrase: 'Rye flour ovens', source: 'title' })
+    expect(by['/oven']).toMatchObject({ state: 'no_words', place: null, places: [], phrase: 'rye flour ovens', source: 'title' })
     expect(got.places).toEqual({
       '0:9-18': { words: 'Rye flour', sentence: 'Rye flour is dark!', block: 'p' },
       '1:4-13': { words: 'rye flour', sentence: 'Buy rye flour here.', block: 'p' },

@@ -2162,7 +2162,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was looked for in the draft. For `no_words`, words to try writing.",
+            "description": "What was looked for in the draft. For `no_words`, a few words to try writing, or null.",
             "title": "Phrase"
           },
           "place": {

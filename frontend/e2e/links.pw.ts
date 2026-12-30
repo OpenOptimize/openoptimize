@@ -14,7 +14,7 @@ for (const width of [390, 1440]) {
       await expect(panel(page).getByRole('region', { name: group }).getByRole('listitem')).toHaveCount(1)
       await expect(panel(page).getByRole('region', { name: group })).toContainText(title)
     }
-    await expect(row(page, LADDERS)).toContainText('Try writing “Roof ladder hire”')
+    await expect(row(page, LADDERS)).toContainText('Try writing “roof ladder hire”')
     await expect(row(page, LADDERS).getByRole('button', { name: /^Add link/ })).toHaveCount(0)
     await expect(row(page, GUARDS)).toContainText('Fit gutter guards before autumn.')
     await expectControlsUnclipped(panel(page))
