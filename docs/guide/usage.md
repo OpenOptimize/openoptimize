@@ -7,7 +7,7 @@ Building a brief pays for searches and AI answers, and sometimes for a page
 that can only be read through the paid page service. **Settings → Usage and
 budget** shows what that has cost, in US dollars. Only an owner or admin can open it.
 
-![Settings → Usage and budget: this month so far with its split into search, AI answers and pages, the monthly budget and what is left, then the cost of each brief.](./images/usage.webp)
+![Usage and budget in Settings: December 2026 so far with its split into search, AI answers and pages, the monthly budget and what is left, then the cost of each brief.](./images/usage.webp)
 
 ## What is counted
 
@@ -17,7 +17,8 @@ the person or API token that started it:
 - **Search**: the search results for each keyword, and the deeper search when
   the first results are thin.
 - **AI answers**: what ChatGPT, Gemini and Google's AI Mode say about the main keyword.
-- **Pages**: a page that a plain request could not read, fetched through the
+- **Pages**: a page that a plain request could not read, on a site of yours or a
+  ranking one, fetched through the
   paid page service. Reading a page directly costs nothing.
 - **AI search score checks**, listed with AI answers: about 1 US cent each, and about
   3 more for the first on a brief, which also checks the ranking pages.
@@ -35,7 +36,7 @@ own dashboard is the authority on what you are billed.
 
 ## See it
 
-- **This month so far**: the total, split by kind, and how many calls were
+- **The month so far**, such as **December 2026 so far**: the total, split by kind, and how many calls were
   made and how many were saved.
 - **By brief**: what each brief cost this month. A brief deleted since keeps
   its cost, marked as deleted.
@@ -47,7 +48,7 @@ own dashboard is the authority on what you are billed.
 Months run from the first of the month in UTC.
 
 A brief's own cost, everything its builds and imports have cost, shows in the
-brief's **More** menu (the three dots at the top of the brief).
+**⋯** menu above the brief.
 
 ## Set a monthly budget
 
@@ -58,11 +59,12 @@ A budget is off until an owner sets one.
 
 To remove it, choose **Turn off**.
 
-With a budget set, OpenOptimize checks before anything that costs money
-starts: building or rebuilding a brief, finding its pages, changing its terms
-in a way that rebuilds it, importing a page into a draft, and checking a draft's AI search score. If what has
-been spent this month plus the most that work could cost would go over the
-budget, you see the estimate and what is left before anything starts:
+With a budget set, OpenOptimize checks before anything that costs money starts:
+building or rebuilding a brief, finding its pages, changing its terms in a way
+that rebuilds it, importing a page into a draft, checking a draft's AI search
+score, and reading, scoring or optimising a site's pages. If what has been spent
+this month plus the most that work could cost would go over the budget, you see
+the estimate and what is left before anything starts:
 
 - an **owner** or **admin** can choose **Go ahead**;
 - anyone else is told to ask one of them to go ahead or raise the budget.
@@ -73,3 +75,5 @@ usually costs less.
 Work that has started always finishes. If a build starts under the budget
 and ends over it, it is not cut off; the next build asks first. Nothing is
 ever stopped part way or refused without telling you why.
+
+Next: [API, webhooks and agents](api.md).

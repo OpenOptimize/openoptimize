@@ -61,7 +61,7 @@ draft is never sent to this service.
 Google charges by units of 1,000 characters and gives 5,000 units a month free, as
 read in December 2026. A brief from ten pages used 142. See
 [Google's prices](https://cloud.google.com/natural-language/pricing) for what a unit costs
-after that. **Usage** shows the units each brief used, not a price.
+after that. **Usage and budget** shows the units each brief used, not a price.
 
 **Settings → Scoring** shows whether it is on. The key covers every workspace on
 the install and is never shown.
@@ -253,6 +253,12 @@ A draft takes images up to 10 MB each, and one brief's images can add up to
 250 MB. To change either, set `OPENOPTIMIZE_MAX_UPLOAD_MB` or
 `OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF` in `.env` and restart.
 
+## Scoring several sites at once
+
+The worker scores the [pages of one site](site-pages.md#score-your-pages) at a time, so
+a second site waits. To score more at once, set `WORKER_SCORE_THREADS` in `.env`, such
+as `2`, and restart.
+
 ## Load example briefs
 
 A seed file holds briefs and drafts that were built before. Loading one costs
@@ -324,7 +330,7 @@ docker compose up -d --no-build web worker
 
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
-time a brief is built. Share links keep opening, but the Links screen can't
+time a brief is built. Share links keep opening, but the **Shared links** screen can't
 copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
@@ -430,7 +436,7 @@ secrets from before the webhook update.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
-still open, but the Links screen shows **Can't copy** for links made before
+still open, but the **Shared links** screen shows **Can't copy** for links made before
 the change. Set the old key back to copy them again. Webhooks are harder hit:
 one made before the change can't sign its deliveries, so they fail until you
 set the old key back or make the webhook again. A delivery that failed in the
@@ -447,7 +453,7 @@ The link key protects share links, webhook secrets, website passwords and Google
 connections only. A backup still
 holds every brief, draft and image, everyone's email address, and the session
 of everyone who was signed in when it was made. A session works as
-that person, Links screen included, for up to 30 days. To end every session
+that person, **Shared links** included, for up to 30 days. To end every session
 at once:
 
 ```bash
@@ -458,7 +464,7 @@ Everyone signs in again with their password. It also ends every password
 reset link not yet used, since a session from the backup could have made one
 for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
-on the Automation screen, so receivers stop trusting the old secrets. This
+under **Settings → API and webhooks**, so receivers stop trusting the old secrets. This
 matters most when the backup was made before webhook secrets were encrypted,
 or when the link key got out with it.
 
@@ -469,14 +475,14 @@ End every share link too if any of these is true:
   volume beside the database. Changing the key afterwards does not help: anyone
   who already read the links keeps them;
 - someone may have used a session from it, since a session can copy links
-  from the Links screen.
+  from the **Shared links** screen.
 
 ```bash
 docker compose exec web python manage.py end_links
 ```
 
-Links that were ended open nothing. Make new ones on the Links screen and send
-them again.
+Links that were ended open nothing. Make new ones with **Share** on each brief and
+send them again.
 
 A session from the backup may have been used before you ended it. If it was an
 owner's, it could have left a way back in that outlasts the session. Check:
@@ -527,4 +533,4 @@ docker compose up --build -d
 The [README](https://github.com/OpenOptimize/openoptimize#running-a-published-image)
 has more detail on pinning versions and rolling back.
 
-Next: [Create a brief](create-a-brief.md).
+Next: [Add your site](sites.md), or go straight to [creating a brief](create-a-brief.md).
