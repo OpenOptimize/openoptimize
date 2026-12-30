@@ -1726,7 +1726,7 @@ def get_link_targets(request: HttpRequest, brief_id: UUID):
 
 @private.get("/briefs/{brief_id}/link-pages", response=LinkPagesOut)
 def find_link_pages(
-    request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=300), any_word: bool = False
+    request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=1000), any_word: bool = False
 ):
     return _find_pages(_brief(request, brief_id, Action.WRITE), q, any_word)
 
@@ -2200,7 +2200,7 @@ def get_shared_link_targets(request: HttpRequest, token: str):
 
 @shared.get("/{token}/link-pages", response=LinkPagesOut)
 def find_shared_link_pages(
-    request: HttpRequest, token: str, q: str = Query("", max_length=300), any_word: bool = False
+    request: HttpRequest, token: str, q: str = Query("", max_length=1000), any_word: bool = False
 ):
     link = _link(request, token, "read")
     if not link.can_edit:

@@ -5,20 +5,28 @@ import { contentWords, mainWords, wordsOf } from './phrases.ts'
 /** Which of a text's words count: the main ones or, where these words have none, all but function words. */
 const counting = (words: string) => (mainWords(tokenize(words)).length ? mainWords : contentWords)
 
-/**
- * The parts of these words to look pages up by: each that counts, cut where its singular and plural
- * part ways, so "batteries" also finds "battery". One with an accent is given both ways.
- */
+/** As many words as are looked up. */
+const MOST_WORDS = 12
+
+/** A word as written, and its singular and plural. Some are not words ("hous"), which finds nothing it should not. */
+function formsOf(word: string, token: string): string[] {
+  const written = word.toLowerCase()
+  const ones = [token]
+  if (/(?:s|x|z|ch|sh)es$/.test(written)) ones.push(written.slice(0, -2))
+  if (/ies$/.test(written)) ones.push(written.slice(0, -1))
+  const many = ones.map((one) => (/[^aeiou]y$/.test(one) ? `${one.slice(0, -1)}ies` : /(?:s|x|z|ch|sh)$/.test(one) ? `${one}es` : `${one}s`))
+  return [...new Set([...ones, ...many, ...(token === written ? [] : [written])])]
+}
+
+/** What to look pages up by: each of these words that counts, in every form a title could have it, joined by "|". */
 export function wordsToFind(words: string): string[] {
   const counted = counting(words)
-  const parts = wordsOf(words).flatMap((word) => {
+  const found = new Map<string, string>()
+  for (const word of wordsOf(words)) {
     const [token] = counted(tokenize(word))
-    if (!token || token.length < 2) return []
-    const written = word.toLowerCase()
-    const part = token.length > 3 ? token.replace(written.endsWith('es') ? /[ye]$/ : /y$/, '') : token
-    return written.includes(part) ? [part] : [part, written]
-  })
-  return [...new Set(parts)]
+    if (token && token.length > 1 && !found.has(token)) found.set(token, formsOf(word, token).join('|'))
+  }
+  return [...found.values()].slice(0, MOST_WORDS)
 }
 
 /** Whether a page's title has any of the words that count. */

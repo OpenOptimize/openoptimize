@@ -601,7 +601,7 @@ export class MockApi {
       if (this.findDelay) await new Promise((r) => setTimeout(r, this.findDelay))
       if (this.findFails) return json({ detail: 'Down' }, 500)
       const words = asked.toLowerCase().split(/\s+/).filter(Boolean)
-      const pages = words.length ? this.linkable.filter((p) => words[any ? 'some' : 'every']((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
+      const pages = words.length ? this.linkable.filter((p) => words[any ? 'some' : 'every']((w) => w.split('|').some((form) => `${p.title} ${p.address}`.toLowerCase().includes(form)))) : []
       return json({ pages: pages.slice(0, 20), more: pages.length > 20 })
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {
