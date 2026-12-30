@@ -343,7 +343,7 @@ def test_a_skipped_page_is_saved_with_the_draft_and_comes_back(ready, place):  #
     assert skip(gus, place["briefs"]["theirs"], hotels).status_code == 404
 
 
-def test_a_skipped_page_that_moved_can_be_brought_back(ready):
+def test_a_skipped_page_that_moved_can_be_brought_back(ready, monkeypatch):
     client, _, brief = ready
     old, new = "https://example.com/au/hotels", "https://example.com/au/bali-hotels"
     skip(client, brief, old)
@@ -360,6 +360,12 @@ def test_a_skipped_page_that_moved_can_be_brought_back(ready):
     # The scorer takes these for one page, so either brings it back.
     Draft.objects.filter(brief=brief).update(links_skipped=["https://www.example.com/au/cars/", old])
     assert skip(client, brief, "https://example.com/au/cars", False).json() == {"skipped": [old]}
+
+    def fail(*_):
+        raise scorer.ScorerError("no")
+
+    monkeypatch.setattr(scorer, "address_keys", fail)
+    assert skip(client, brief, "https://example.com/au/cars", False).status_code == 503
 
 
 def test_only_a_page_that_can_be_suggested_is_skipped(ready):

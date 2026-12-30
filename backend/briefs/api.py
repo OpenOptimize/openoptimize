@@ -868,7 +868,10 @@ def _skip_link(
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
-        kept = links.skipping(brief, draft.links_skipped, address, skipped)
+        try:
+            kept = links.skipping(brief, draft.links_skipped, address, skipped)
+        except scorer.ScorerError:
+            raise HttpError(503, "The scorer could not run. Try again.") from None
         if kept is None:
             raise HttpError(409, "That page is no longer in the site. Reload to get the latest.")
         draft.links_skipped = kept

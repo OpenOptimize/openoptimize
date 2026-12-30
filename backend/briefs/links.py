@@ -131,10 +131,7 @@ def skipping(brief: Brief, held: list[str], address: str, skipped: bool) -> list
 def _others(held: list[str], page: list[str]) -> list[str]:
     """Those the scorer takes for another page. It passes over more differences than the index does,
     such as a closing slash, and it is the one that leaves a skipped page out."""
-    try:
-        keys = scorer.address_keys([*held, *page])
-    except scorer.ScorerError:
-        return held
+    keys = scorer.address_keys([*held, *page])
     known = set(keys[len(held) :]) - {None}
     return [a for a, key in zip(held, keys, strict=False) if key not in known]
 
