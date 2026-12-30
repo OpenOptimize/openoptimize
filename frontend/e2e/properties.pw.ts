@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { BRIEF_ID, IMAGE_NEW, IMAGE_ONE, IMAGE_TWO, VIEW_TOKEN } from './mock-api.ts'
+import { BRIEF_ID, IMAGE_NEW, IMAGE_ONE, IMAGE_TWO, VIEW_TOKEN, connection } from './mock-api.ts'
 import { box, expect, expectNoPageOverflow, reachable, test, within } from './fixtures.ts'
 
 // Phone, tablet and desktop (decision 0045). Under 1024 px the side panel is a drawer.
@@ -148,6 +148,21 @@ for (const size of [SIZES[0], SIZES[2]]) {
     })
   }
 }
+
+test('focus at the foot of Publishing scrolls the panel, and never the whole app', async ({ page, api }) => {
+  api.withImages = true
+  api.connections = [connection()]
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+  await page.getByRole('button', { name: 'Social sharing' }).click()
+  const tag = page.getByRole('combobox', { name: 'Tags' })
+  await expect(tag).toBeAttached()
+  await expectNoPageOverflow(page)
+  await tag.focus()
+  await expect(tag).toBeInViewport()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
 
 test('the choice of Brief or Properties is remembered, and the score chip always opens the brief', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 })

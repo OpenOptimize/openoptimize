@@ -59,6 +59,9 @@ button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   /* Focus is put on a heading for screen readers when a page opens. It is not something to press. */
   :is(h1, h2):focus-visible { outline: none; }
+  /* Anything positioned inside a scrolling panel, such as text only a screen reader hears, belongs to that
+     panel. Otherwise it makes the page behind taller, and moving focus to it shifts the whole app. */
+  :is(.overflow-auto, .overflow-y-auto, .brief-body) { position: relative; }
 }
 @media (pointer: coarse) {
   /* Safari on iPhone zooms the page when a field with text under 16px is tapped, and does not zoom back. */
