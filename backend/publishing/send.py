@@ -526,15 +526,18 @@ def _prepare(
         "score": draft.score,
     }
     if last is not None:
-        filled = {*sending.publication.filled, *(name for one in last[1:] for name in _filled(one))}
-        now = _filled(sent)
         sent |= {
-            # Filled in from here before and empty now, so it has to be emptied there. Anything else
-            # empty here may have been filled in by hand in WordPress, and is left alone.
-            "cleared": sorted(filled.difference(now)),
+            "cleared": _to_clear(sending, sent),
             "slug_kept": all(one.get("slug") == sent["slug"] for one in last),
         }
     return sent
+
+
+def _to_clear(sending: Sending, sent: dict) -> list[str]:
+    """What was filled in from here before and is empty now, so it has to be emptied there. Anything
+    else empty here may have been filled in by hand in WordPress, and is left alone."""
+    unheard = (name for one in _unheard(sending) for name in _filled(one.sent))
+    return sorted({*sending.publication.filled, *unheard}.difference(_filled(sent)))
 
 
 def _filled(sent: dict) -> list[str]:
@@ -945,7 +948,7 @@ def _as_left(sending: Sending, client: Client, saved: PublishConnection, rest_ba
         raise Ask(Why.CHANGED if publication.left else Why.UNSURE, post)
     if publication.left:
         found = posts.unasked(post, publication.left, sending.heard_seo)
-        if not agreed and posts.goes_over(post, *_seo_to_write(sending, saved), found):
+        if not agreed and posts.goes_over(post, _seo_to_write(sending, saved), found):
             raise Ask(Why.CHANGED, post)
         # A yes was to what could be seen.
         sending.unasked = posts.out_of_sight(post, found) if agreed else found
@@ -955,15 +958,16 @@ def _as_left(sending: Sending, client: Client, saved: PublishConnection, rest_ba
     return post
 
 
-def _seo_to_write(sending: Sending, saved: PublishConnection) -> tuple[str, list[str]]:
-    """The plugin, and the fields this send has for it."""
+def _seo_to_write(sending: Sending, saved: PublishConnection) -> dict:
+    """The SEO part of what this sends, and what it empties, before the rest is put together."""
     if sent := sending.attempt.sent:
-        return sent["seo"]["plugin"], posts.seo_given(sent["seo"])
+        return sent
     drafts = Draft.objects.in_workspace(sending.workspace).filter(brief_id=sending.publication.brief_id)
     draft = drafts.first()
     if draft is None:
         raise jobs.Gone
-    return saved.seo_plugin_used, posts.seo_given(_seo_of(draft, {}))
+    sent = {"seo": {"plugin": saved.seo_plugin_used, **_seo_of(draft, {})}}
+    return sent | {"cleared": _to_clear(sending, sent)}
 
 
 def _unheard(sending: Sending) -> list[PublishAttempt]:

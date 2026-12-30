@@ -362,6 +362,56 @@ def test_an_image_source_a_move_to_aioseo_filled_in(owner, wp, connected, brief)
     assert attempt.asked == "changed"
 
 
+def test_clearing_ours_asks_before_it_changes_their_image_source(owner, wp, connected, brief, card):
+    sent(owner, brief, connected)
+    wp.switch_seo("aioseo")
+    wp.posts[0]["aioseo_meta_data"] = {
+        "title": "Gutter guards compared",
+        "description": "Which guards are worth it?",
+        "og_title": "Share me",
+        "og_description": "Go on",
+        "og_image_type": "featured",
+        "og_image_custom_url": None,
+    }
+    use(wp, "aioseo")
+    Draft.objects.update(social_mode="featured", social_upload=None)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed"
+    assert wp.posts[0]["aioseo_meta_data"]["og_image_type"] == "featured"
+    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert attempt.asked == "" and wp.posts[0]["aioseo_meta_data"]["og_image_type"] == "default"
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == ""
+
+
+def test_clearing_a_title_a_lost_update_wrote_asks_about_theirs(owner, wp, connected, brief):
+    publication, _ = sent(owner, brief, connected)
+    from_before(publication)
+    Draft.objects.update(social_title="Ours")
+    lose_the_next(wp)
+    _, attempt = again(owner, brief, connected)
+    assert attempt.error
+    wp.switch_seo("aioseo")
+    wp.posts[0]["aioseo_meta_data"] = {
+        "title": "Gutter guards compared",
+        "description": "Which guards are worth it?",
+        "og_title": "Theirs",
+    }
+    use(wp, "aioseo")
+    Draft.objects.update(social_title="")
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and wp.posts[0]["aioseo_meta_data"]["og_title"] == "Theirs"
+
+
+def test_the_same_words_as_theirs_are_not_asked_about(owner, wp, connected, brief):
+    publication, _ = sent(owner, brief, connected)
+    wp.posts[0]["meta"][TITLE] = "Tom &amp; theirs"
+    from_before(publication)
+    Draft.objects.update(social_title="Tom & theirs ")
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+
+
 def test_a_new_plugin_with_a_copy_of_them_is_not_an_edit(owner, wp, connected, brief, card):
     sent(owner, brief, connected)
     url = wp.media[0]["source_url"]

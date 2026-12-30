@@ -571,11 +571,15 @@ def unasked(post: Post, left: dict, heard: dict[str, str]) -> dict[str, str]:
     }
 
 
-def goes_over(post: Post, plugin: str, fields: Sequence[str], found: dict[str, str]) -> bool:
-    """Whether writing these fields would replace one of `found`, or a new plugin's copy of it."""
-    held = _seo_held(post.data)
+def goes_over(post: Post, sent: dict, found: dict[str, str]) -> bool:
+    """Whether this would replace or empty one of `found`, or a new plugin's copy of it. The same
+    words again lose nothing."""
+    written, new = seo_written(sent), seo_sent(sent)
     theirs = {(_field_of(name), words) for name, words in found.items()}
-    return any((field, held.get(name)) in theirs for field in fields for name in _seo_names(plugin, field))
+    return any(
+        name in written and (_field_of(name), words) in theirs and new.get(name) != words
+        for name, words in _seo_held(post.data).items()
+    )
 
 
 def seo_sent(sent: dict) -> dict[str, str]:
