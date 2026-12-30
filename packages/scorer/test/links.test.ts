@@ -467,7 +467,7 @@ describe('which words to link', () => {
     const after = suggestLinks(targetsOf(pages), [p('Rye flour storage matters. Plan your rye flour storage.')]).suggestions[0]
     expect(after).toMatchObject({ state: 'suggested', phrase: 'rye flour storage', source: 'title', sources: ['title'], anchor: { block: 0, from: 0 } })
     expect(after!.state === 'suggested' && after!.places.length).toBe(2)
-    // Not while the only ones are linked elsewhere, and never as part of a longer name.
+    // Not while the only ones are linked elsewhere.
     const link = { block: 0, from: 0, to: 17, address: 'https://other.example/' }
     expect(rows(suggestLinks(targetsOf(pages), [p('Rye flour storage.')], [link]).suggestions)).toEqual([['/a', 'no_anchor', null]])
   })
@@ -485,6 +485,11 @@ describe('which words to link', () => {
   it('never says to write what another page is called', () => {
     const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye flour storage')])]
     expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', 'oven heating times'])
+  })
+
+  it('leaves the name another page has before a colon to that page', () => {
+    const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye Flour Storage: Costs and Times')])]
+    expect(Object.fromEntries(suggest(pages, p('Nothing.')).map((r) => [r[0], r[2]]))).toEqual({ '/a': 'oven heating times', '/b': null })
   })
 
   it('takes the part of a title the brief is about, or the main heading when the title has none', () => {

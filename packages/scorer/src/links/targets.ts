@@ -363,7 +363,9 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
     return [...new Map(all.map((v) => [keyOf(v), v])).entries()].filter(([key, v]) => /\S\s+\S/.test(v.trim()) && mainWords(key.split(' ')).length > 1 && !isStock(key) && !startsInSize(key)).map(([, v]) => v)
   })
   const spelled = compile(spellings.map((variants) => ({ variants })))
-  const owners: Owners = { words: [], exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
+  const called: Owners['called'] = new Map()
+  for (const n of read) for (const { name } of n.titles) called.set(name, (called.get(name) ?? n) === n && called.get(name) !== null ? n : null)
+  const owners: Owners = { words: [], called, exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
   // The words of each whole name, one word only when it is what the brief is about.
   owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
   const casing = casingOf(pages.flatMap((p) => (p.profile?.anchors ?? []).filter((a) => inName(a.sources) || a.sources.includes('h2')).map((a) => a.text)))
@@ -404,8 +406,8 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   return { scorer: SCORER_VERSION, targets }
 }
 
-/** Whose words are whose. `exact` holds every whole title, H1 and address. */
-type Owners = { exact: Set<string>; words: string[][] } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
+/** Whose words are whose. `exact` holds every whole title, H1 and address, and `called` the part of each that names its page. */
+type Owners = { exact: Set<string>; words: string[][]; called: Map<string, Named | null> } & Record<'any' | 'has' | 'starts', Map<string, Named | null>>
 
 /** Whether some words are another page's, or several pages', and no part of these names of this one. */
 function belongsElsewhere(key: string, names: Map<string, Named | null>, named: Named, mine: Title[]): boolean {
@@ -430,7 +432,8 @@ function wordingFor(named: Named, owners: Owners, topics: Set<string>, mainKeywo
         if ((isStock(key) || startsInSize(key)) && !topics.has(key)) return false
         if (whole.some((t) => t.name === key)) return true
         // The brief's own keyword is what the draft should be found for.
-        return key !== mainKeyword && !owners.exact.has(key) && (owners.starts.get(key) ?? named) === named && owners.starts.get(key) !== null
+        const free = (names: Map<string, Named | null>) => !names.has(key) || names.get(key) === named
+        return key !== mainKeyword && !owners.exact.has(key) && free(owners.called) && free(owners.starts)
       })
     const best = fits.find((f) => tokenize(f.text).some((w) => topicWords.has(w))) ?? fits.find((f) => !f.aside)
     if (best) return { text: best.text, source }

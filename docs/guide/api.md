@@ -227,7 +227,7 @@ site's pages must have been [read](read-your-site.md). Each page has a `state`:
 |---|---|
 | `good` | The draft has the page's own words |
 | `check` | The draft only has a term the brief shares with the page's title, main heading or target keyword. Read the sentence before you link it |
-| `no_words` | Nothing in the draft fits yet. `phrase` is two to four words from the page's title to try writing, or null when none would fit in a sentence |
+| `no_words` | Nothing in the draft fits yet. `phrase` is two to four words from the page's title or main heading to try writing, or null when none would fit in a sentence |
 | `linked` | The draft links to it already |
 | `skipped` | Someone set it aside |
 

@@ -115,7 +115,7 @@ link to, in three groups:
 
 - **Good matches**: the draft already uses the page's own words.
 - **Check the fit**: the draft only uses a term that is also in the page's title, main heading or target keyword. Read the sentence first.
-- **No words yet**: the page is related, but nothing in the draft names it. Where its title has a few words that would fit in a sentence, they are
+- **No words yet**: the page is related, but nothing in the draft names it. Where its title or main heading has a few words that would fit in a sentence, they are
   given to try. Check any names in them for capitals.
 
 Each page shows the sentence with the words the link would go on. Use the arrows to see other places. Choose the sentence to find it in the draft, or the

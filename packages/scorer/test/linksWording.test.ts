@@ -31,6 +31,18 @@ describe('words to try writing', () => {
     ['Compost or Mulch for Clay Soil', 'compost or mulch'],
     ['Buy Firewood in Hobart With Free Delivery', 'buy firewood'],
     ['Water Tanks for People Who Live on Farms', 'water tanks'],
+    ['Eco-Friendly Cleaning Products', 'eco-friendly cleaning products'],
+    ['T-Shirt Printing', 'T-shirt printing'],
+    ['Wi-Fi Boosters', 'Wi-Fi boosters'],
+    ['Cheap iPhone Repairs', 'cheap iPhone repairs'],
+    ['Cleaning out Your Garage', 'cleaning out your garage'],
+    ['Two Factor Authentication', 'two factor authentication'],
+    ['2 Way Radios for Boats', '2 way radios'],
+    ['8 Ball Pool Tables', '8 ball pool tables'],
+    ['5 Axis CNC Machines', '5 axis CNC machines'],
+    ['IT Support Sydney', 'IT support Sydney'],
+    ['US Visa Photos', 'US visa photos'],
+    ['Breton Stripe Tops', 'breton stripe tops'],
     ['ROOF REPAIRS', 'roof repairs'],
     ['Bread with Vitamin C', 'bread with vitamin C'],
     ['500 Gram Rye Flour', '500 gram rye flour'],
@@ -40,6 +52,9 @@ describe('words to try writing', () => {
 
   it.each([
     'Commercial Kitchen Exhaust Hood Cleaning', 'stoneground rye flour jar oven shelf', 'Do Gutter Guards Work', 'Why Your Gutters Overflow', 'Gutters', 'Frequently Asked Questions',
+    'In Ground Swimming Pools for Small Backyards', 'Under Sink Water Filter Installation', 'On Site Welding and Fabrication', 'Over 50s Travel Insurance for Cruises',
+    'Step by Step Sourdough Bread Recipe', 'Made to Measure Curtains and Blinds', 'Work from Home Jobs in Perth and Hobart', 'Door to Door Airport Shuttle',
+    'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
     'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
   ])('nothing for "%s"', (title) => {
     expect(wordingsIn(title, none)).toEqual([])
@@ -51,13 +66,17 @@ describe('words to try writing', () => {
     expect(first('Choosing a Zincalux Colour', ['Why We Fit Zincalux on Every Roof'])).toBe('choosing a zincalux colour')
   })
 
+  it('learns nothing from a title whose only small letter starts a product name', () => {
+    expect(first('Fast Laptop Repairs', ['Cheap iPhone Repairs'])).toBe('fast laptop repairs')
+  })
+
   it('takes capitals in a title that has few of them as names', () => {
     expect(first('Rye flour from Dunmarra')).toBe('rye flour from Dunmarra')
     expect(first('Stone mills of Dunmarra')).toBe('stone mills of Dunmarra')
   })
 
   it('marks what a title only mentions', () => {
-    expect(wordingsIn('Buy Firewood in Hobart With Free Delivery', none)).toEqual([{ text: 'buy firewood', aside: false }, { text: 'free delivery', aside: true }])
+    expect(wordingsIn('Buy Dry Firewood With Free Delivery', none)).toEqual([{ text: 'buy dry firewood', aside: false }, { text: 'free delivery', aside: true }])
     expect(wordingsIn('Kiln Drying and Timber Grading', none)).toEqual([{ text: 'kiln drying', aside: false }, { text: 'timber grading', aside: false }])
   })
 })

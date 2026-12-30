@@ -19,8 +19,8 @@ const SENTENCE = set(
 const ABOUT_ITSELF = set(
   'complete ultimate definitive essential comprehensive beginner beginners simple easy quick full step steps guide guides introduction intro overview tutorial tutorials tip tips trick tricks way ways ' +
     'thing things reason reasons idea ideas example examples mistake mistakes everything anything something need know learn understand understanding best top great good better new free latest update updates ' +
-    'faq faqs frequently asked question questions answer answers article post blog page welcome home more read see find get getting started start all part chapter episode lesson checklist explained made ' +
-    'pros cons do dos donts meet about contact us team work works works help services service',
+    'faq faqs frequently asked question questions answer answers article post blog page welcome home more read see find get getting started start all part chapter episode lesson checklist explained ' +
+    'pros cons do dos donts meet about contact us team help services service privacy policy terms conditions shipping returns add cart checkout view products account login sitemap',
 )
 /** What says something was done to the subject, at the end: "leaf blowers compared". */
 const DONE = set('reviewed compared explained tested ranked rated revealed answered')
@@ -31,10 +31,14 @@ const FROM = set('from through')
 /** What joins two of a kind. What follows any other joining word is only about what comes before it. */
 const ANDS = set('and or & +')
 /** What no phrase cut out of a longer one can end with. */
-const UNFINISHED = set('getting going coming making using having taking looking trying keeping doing putting letting get go come make use have take look try keep put let more less most least better very too every each all any new best top good free own other of the a an your our my their its this these those')
+const UNFINISHED = set('getting going coming making using having taking looking trying keeping doing putting letting get go come make use have take look try keep put let more less most least up out off down away better very too every each all any new best top good free own other of the a an your our my their its this these those')
+/** What a list is of, when a number starts it: "7 gutter guard myths". Any other number stays, as in "8 ball pool tables". */
+const LISTED = set('best top great good easy simple quick ways tips tricks reasons ideas things steps myths mistakes facts signs benefits questions examples types kinds rules secrets hacks lessons problems causes')
+/** After one of these the title is about something else: "substitutes for rye flour". */
+const INSTEAD = set('substitute substitutes alternative alternatives instead except')
 const NUMBERS = set('two three four five six seven eight nine ten eleven twelve fifteen twenty')
-/** What a number at the front belongs to: "3 phase power" is no list of three. */
-const COUNTED = set('phase hour hours star bedroom bed bathroom door point day days week weeks month months year years minute minutes storey story seater seat wheel piece person people man stage part pack ply burner litre litres liter liters inch inches foot feet metre metres meter meters gram grams kilo kilos tonne tonnes degree degrees mm cm m kg g ml l kw kwh watt watts volt volts percent')
+/** What a number belongs to even in a list: "three course dinner ideas". */
+const COUNTED = set('way factor course axis ball stroke phase hour hours star bedroom bed bathroom door point day days week weeks month months year years minute minutes storey story seater seat wheel piece person people man stage part pack ply burner litre litres liter liters inch inches foot feet metre metres meter meters gram grams kilo kilos tonne tonnes degree degrees mm cm m kg g ml l kw kwh watt watts volt volts percent')
 
 /**
  * Names titles are full of, as they are written. In a title with every word in capitals nothing else tells
@@ -45,8 +49,8 @@ const NAMES = new Map(
     'Google Sheets|Google Docs|Google Drive|Google Ads|Google Analytics|Google Maps|Google Business Profile|Search Console|Facebook Ads|Microsoft Excel|Microsoft Teams|Apple Pay|Apple Watch|New Zealand|New York|New South Wales|' +
     'South Australia|Western Australia|Northern Territory|South Africa|United States|United Kingdom|Hong Kong|Gold Coast|Sunshine Coast|Los Angeles|San Francisco|Black Friday|Cyber Monday|' +
     'Google|Facebook|Instagram|LinkedIn|YouTube|TikTok|Pinterest|WhatsApp|Reddit|Twitter|Shopify|WordPress|WooCommerce|Webflow|Squarespace|Wix|Magento|Drupal|HubSpot|Mailchimp|Klaviyo|Salesforce|Airtable|Zapier|Xero|MYOB|QuickBooks|' +
-    'Stripe|PayPal|Amazon|eBay|Etsy|Microsoft|Gmail|ChatGPT|OpenAI|GitHub|GitLab|Docker|Kubernetes|Postgres|PostgreSQL|MySQL|MongoDB|JavaScript|TypeScript|Figma|Canva|Photoshop|iPhone|iPad|Android|' +
-    'SEO|API|APIs|CRM|HTML|CSS|URL|URLs|PDF|SaaS|B2B|B2C|GST|DIY|LED|HVAC|USB|HTTPS|SQL|JSON|CSV|' +
+    'PayPal|Wi-Fi|Coca-Cola|Amazon|eBay|Etsy|Microsoft|Gmail|ChatGPT|OpenAI|GitHub|GitLab|Docker|Kubernetes|Postgres|PostgreSQL|MySQL|MongoDB|JavaScript|TypeScript|Figma|Canva|Photoshop|iPhone|iPad|Android|' +
+    'SEO|API|APIs|CRM|HTML|CSS|URL|URLs|PDF|SaaS|B2B|B2C|GST|DIY|HVAC|USB|HTTPS|SQL|JSON|CSV|' +
     'Bali|Bangkok|Tokyo|Paris|Rome|Dublin|Fiji|Thailand|Vietnam|Indonesia|Mexico|Brazil|Cairns|Townsville|Wollongong|Ballarat|Bendigo|Launceston|Toowoomba|Bondi|Parramatta|Fremantle|' +
     'Australia|Australian|Sydney|Melbourne|Brisbane|Perth|Adelaide|Canberra|Hobart|Darwin|Newcastle|Geelong|Queensland|Victoria|Tasmania|NSW|Auckland|Wellington|London|Manchester|England|Scotland|Ireland|Wales|Britain|British|' +
     'America|American|Canada|Canadian|California|Texas|Florida|Chicago|Boston|Toronto|Vancouver|Singapore|India|Indian|Europe|European|France|French|Germany|German|Italy|Italian|Spain|Spanish|Japan|Japanese|Chinese|Korea|Korean|Asia|Asian|Africa|African|Greek|Greece|' +
@@ -58,11 +62,20 @@ const LONGEST_NAME = 3
 const plain = (word: string): string => word.toLowerCase().replace(/’/g, "'")
 /** The words of one part of a title. One with a dash in it is one word. */
 const split = (text: string): string[] => text.split(/\s+/).filter(Boolean)
-const SMALL = new Set([...JOINERS, ...CLAUSES, ...OPENERS, ...SENTENCE, 'of', 'nor', 'yet'])
-const lower = (word: string): boolean => /^\p{Ll}/u.test(word)
+const SMALL = new Set([...JOINERS, ...CLAUSES, ...OPENERS, ...SENTENCE, 'of', 'nor', 'yet', 'up', 'out', 'off', 'down', 'away', 'back'])
+// "iPhone" is written so in any title.
+const lower = (word: string): boolean => /^\p{Ll}[^\p{Lu}]*$/u.test(word)
 const capital = (word: string): boolean => /^\p{Lu}(?:\p{Ll}|['’]\p{L}|$)/u.test(word)
-/** Whether only names have capitals here: some other word than a small one has none. */
-const inSentenceCase = (words: string[]): boolean => words.slice(1).some((w) => lower(w) && !SMALL.has(plain(w)))
+/** Whether only names have capitals here: after the first word, as many words have none as have one, small words aside. */
+function inSentenceCase(words: string[]): boolean {
+  const rest = words.slice(1).filter((w) => !SMALL.has(plain(w)))
+  const small = rest.filter(lower).length
+  return small > 0 && small >= rest.filter(capital).length
+}
+
+/** A word that is no name in lower case, each side of a hyphen by itself: "Eco-Friendly", "DIY-Friendly" and "T-Shirt". */
+const lowered = (word: string): string =>
+  word.split('-').map((w, i, all) => (/\p{Lu}/u.test(w.slice(1)) || (i === 0 && all.length > 1 && /^[^\P{Lu}E]$/u.test(w)) ? w : w.toLowerCase())).join('-')
 
 /** How often a site writes each word with a capital mid-sentence, less how often without. */
 export type Casing = Map<string, number>
@@ -100,10 +113,11 @@ function inSentence(words: string[], whole: string[], first: number, casing: Cas
     const word = words[i]!
     const known = NAMES.get(plain(word).replace(/'s$/, ''))
     if (known && /['’]s$/i.test(word)) out.push(known + word.slice(-2).toLowerCase())
-    // "DIY", "iPhone" and the "C" of "vitamin C" are written so anywhere.
-    else if (!shouted && (/\p{Lu}/u.test(word.slice(1)) || (/^\p{Lu}$/u.test(word) && first + i > 0))) out.push(word)
+    // The "C" of "vitamin C".
+    else if (!shouted && /^\p{Lu}$/u.test(word) && first + i > 0) out.push(word)
     else if ((own && first + i > 0) || (casing.get(plain(word)) ?? 0) > 0) out.push(shouted ? word[0] + word.slice(1).toLowerCase() : word)
-    else out.push(word.toLowerCase())
+    // "DIY" and "iPhone" are written so anywhere.
+    else out.push(shouted ? word.toLowerCase() : lowered(word))
     i++
   }
   return out.join(' ')
@@ -128,17 +142,26 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
   else if ((words[0] === 'what' || words[0] === 'who') && (words[1] === 'is' || words[1] === 'are')) from = 2
   const clause = words.findIndex((w, i) => i >= from && CLAUSES.has(w))
   if (clause >= 0) to = clause
-  const listed = (i: number) => (/^\d+$/.test(words[i]!) || NUMBERS.has(words[i]!)) && i + 1 < to && !COUNTED.has(words[i + 1]!)
+  const countsList = (i: number) => {
+    for (let n = i + 1; n < to && !JOINERS.has(words[n]!); n++) if (LISTED.has(words[n]!)) return true
+    return false
+  }
+  const listed = (i: number) => (/^\d+$/.test(words[i]!) || NUMBERS.has(words[i]!)) && i + 1 < to && !COUNTED.has(words[i + 1]!) && countsList(i)
   while (from < to && (OPENERS.has(words[from]!) || listed(from))) from++
   // "Best leaf blowers 2027", "in 2027" and "reviewed and compared".
   while (to > from && (/^(19|20)\d\d$/.test(words[to - 1]!) || JOINERS.has(words[to - 1]!) || DONE.has(words[to - 1]!))) to--
-  if (words.slice(from, to).some((w) => SENTENCE.has(w))) return []
+  // "IT support" and "US visa" have no pronoun.
+  const shouted = whole.join('') === whole.join('').toUpperCase()
+  const pronoun = (i: number) => SENTENCE.has(words[i]!) && (shouted || !/^(IT|US)$/.test(whole[i]!))
+  for (let i = from; i < to; i++) if (pronoun(i)) return []
+  // "In ground pools" and "made to measure" can't be cut at their joining word, nor "step by step".
+  if (JOINERS.has(words[from]!) || words[from] === 'made') return []
 
   const saysNothing = (w: string) => ABOUT_ITSELF.has(w.replace(/'s?$/, '')) || SMALL.has(w) || /^\d+$/.test(w)
   const read = (start: number, end: number, cut: boolean): string | null => {
     while (start < end && (OPENERS.has(words[start]!) || listed(start))) start++
     const run = words.slice(start, end)
-    if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing)) return null
+    if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing) || run.at(-1) === 'of') return null
     const next = words[end] ?? ''
     if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next) || (FROM.has(next) && run.at(-1)!.endsWith('ing')))) return null
     return inSentence(whole.slice(start, end), whole, start, casing)
@@ -148,6 +171,8 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
     if (text) return [{ text, aside: false }]
   }
 
+  // Half of "baking without yeast" says the opposite, and half of "step by step" says nothing.
+  for (let i = from; i < to; i++) if (words[i] === 'without' || (JOINERS.has(words[i]!) && (JOINERS.has(words[i + 1]!) || words[i - 1] === words[i + 1]))) return []
   const found: Wording[] = []
   let aside = false
   let said = false
@@ -164,6 +189,9 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
     const text = read(first, end, true)
     if (text) found.push({ text, aside })
     if (!words.slice(start, end).every(saysNothing)) said = true
+    // "Work from home jobs" is not about home jobs, nor "substitutes for rye flour" about the flour.
+    const alone = end === start + 1 && !saysNothing(words[start]!)
+    if (alone || words.slice(start, end).some((w) => INSTEAD.has(w))) break
     if (said && !ANDS.has(words[end] ?? '')) aside = true
     start = end + 1
   }
