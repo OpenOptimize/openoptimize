@@ -161,7 +161,7 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
   const read = (start: number, end: number, cut: boolean): string | null => {
     while (start < end && (OPENERS.has(words[start]!) || listed(start))) start++
     const run = words.slice(start, end)
-    if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing) || run.at(-1) === 'of') return null
+    if (run.length < 2 || run.length > MOST_WORDS || JOINERS.has(run[0]!) || run.every(saysNothing) || run.at(-1) === 'of' || run.includes('about')) return null
     const next = words[end] ?? ''
     if (cut && (UNFINISHED.has(run.at(-1)!) || FINISHES.has(next) || (FROM.has(next) && run.at(-1)!.endsWith('ing')))) return null
     return inSentence(whole.slice(start, end), whole, start, casing)
@@ -171,8 +171,8 @@ export function wordingsIn(part: string, casing: Casing): Wording[] {
     if (text) return [{ text, aside: false }]
   }
 
-  // Half of "baking without yeast" says the opposite, and half of "step by step" says nothing.
-  for (let i = from; i < to; i++) if (words[i] === 'without' || (JOINERS.has(words[i]!) && (JOINERS.has(words[i + 1]!) || words[i - 1] === words[i + 1]))) return []
+  // Half of "baking without yeast" says the opposite, half of "rye vs wheat" only one side, and half of "step by step" says nothing.
+  for (let i = from; i < to; i++) if (/^(without|vs|versus)$/.test(words[i]!) || (JOINERS.has(words[i]!) && (JOINERS.has(words[i + 1]!) || words[i - 1] === words[i + 1]))) return []
   const found: Wording[] = []
   let aside = false
   let said = false

@@ -898,7 +898,7 @@ H1. Never a search, target keyword, address, subheading or term. The rules are i
   One with nowhere to cut gives nothing. A lone word before "and" stays with what follows ("carpet and upholstery cleaning").
 - "How to", "a guide to", a count of a list ("7 gutter guard myths", not "8 ball pool tables") and a year at the end are left off. So is a clause ("water tanks that last").
 - Nothing when a cut would change the meaning: a title that starts with a joining word ("In ground pools for small backyards"), "step by step",
-  "work from home jobs in Perth", or anything after "without" or "substitutes".
+  "work from home jobs in Perth", two things compared with "vs", or anything with "without" or after "substitutes for".
 - Nothing from a question or a sentence ("Do gutter guards work"), nor words that only describe the page ("Frequently asked questions").
 - The piece with a word of the brief's terms goes first, then the first piece that is what the title is about: in "Firewood with free delivery" that is never "free delivery".
 - Lower case, except for names: a word with a capital in a title that has few, a word the site's own titles and headings write with one mid-sentence,

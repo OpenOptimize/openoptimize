@@ -40,6 +40,7 @@ describe('words to try writing', () => {
     ['2 Way Radios for Boats', '2 way radios'],
     ['8 Ball Pool Tables', '8 ball pool tables'],
     ['5 Axis CNC Machines', '5 axis CNC machines'],
+    ['All About Rye Flour', 'rye flour'],
     ['IT Support Sydney', 'IT support Sydney'],
     ['US Visa Photos', 'US visa photos'],
     ['Breton Stripe Tops', 'breton stripe tops'],
@@ -54,7 +55,7 @@ describe('words to try writing', () => {
     'Commercial Kitchen Exhaust Hood Cleaning', 'stoneground rye flour jar oven shelf', 'Do Gutter Guards Work', 'Why Your Gutters Overflow', 'Gutters', 'Frequently Asked Questions',
     'In Ground Swimming Pools for Small Backyards', 'Under Sink Water Filter Installation', 'On Site Welding and Fabrication', 'Over 50s Travel Insurance for Cruises',
     'Step by Step Sourdough Bread Recipe', 'Made to Measure Curtains and Blinds', 'Work from Home Jobs in Perth and Hobart', 'Door to Door Airport Shuttle',
-    'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
+    'Rye Flour vs Wheat Flour', 'Substitutes for Rye Flour in Baking', 'Baking Bread Without Yeast or Sugar at Home', 'What Are Solar Panels Made of', 'Add to Cart', 'Privacy Policy', 'Terms and Conditions',
     'Turn Old Jeans Into a Bag', 'Meet the Team', 'Before and After Kitchen Photos', 'Water Dripping From the Ceiling', 'You Can Bake Without an Oven', 'How Much Rye Flour Do You Need', 'The Complete Guide', 'Top 10 Tips', '', '   ', '2027', 'Rye “Dark” Flour',
   ])('nothing for "%s"', (title) => {
     expect(wordingsIn(title, none)).toEqual([])
