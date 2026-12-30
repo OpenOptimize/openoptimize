@@ -29,6 +29,7 @@ those. With six published articles as drafts and hand-written terms, 36 pages we
 - A business name with nothing to set it apart, as in "Contact Sydney Gutter Guards", is only known when the site's address has it. Otherwise such a page is still offered.
 - Two pages about the same thing whose titles differ only at the end, as in "… gutter guards | Acme AU" and "… gutter guards | Acme NZ", look as if
   they share a label, so neither is offered that way. So do two with one H1 and different titles. Titles and H1s alone can't tell it from a business's name.
+- A site where every page has the same long title, more than six words, isn't seen to have a label, so a term in it can be offered.
 - A common term, such as "product pages", offers the same few pages again and again. That is why these are kept apart from good matches.
 - Standing in each page's most clicked search for a target keyword found no more pages on those articles. It changed the order and the words.
 - Scorer `0.11.0`. No score changes: a test holds the example draft to its scores under 0.7.0.
