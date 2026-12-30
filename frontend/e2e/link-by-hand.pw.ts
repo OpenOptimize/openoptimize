@@ -120,6 +120,16 @@ test('a second link to a page leaves Undo on the first', async ({ page, api }) =
   await expect(draft(page).locator('a')).toHaveText(['scroll'])
 })
 
+test('a plural finds the page named in the singular, ahead of a long list', async ({ page, api }) => {
+  set(api, Array.from({ length: 30 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
+  api.linkable = [{ address: `${HOME}/box`, title: 'Box hire' }]
+  api.blocks.push({ type: 'paragraph', content: [{ type: 'text', text: 'Pack your boxes.' }] })
+  await open(page, 1440)
+  await pick(page, 'Pack your boxes.', 'boxes'.length, 1)
+  await expect(panel(page).getByRole('listitem').first()).toContainText('Box hire')
+  await expect(panel(page)).toContainText('Closest pages first.')
+})
+
 test('letting go of words goes back to where the lists were', async ({ page, api }) => {
   set(api, Array.from({ length: 30 }, (_, i) => page_(`/more-${i}`, `Roof ladder ${i}`)))
   await open(page, 1440)
