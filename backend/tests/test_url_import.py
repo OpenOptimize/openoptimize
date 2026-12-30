@@ -1661,16 +1661,39 @@ def test_a_page_names_its_own_title_description_and_slug(url, slug):
         "title": "Clean gutters | Example",
         "description": "Do it & stay safe.",
         "slug": slug,
+        "social_title": "",
+        "social_description": "",
     }
     assert page_fields("<p>Text</p>", url)["title"] == ""
     drawing = "<head></head><body><svg><title>Close menu</title></svg><h1>Real</h1></body>"
     assert page_fields(drawing, url)["title"] == ""
 
 
+def test_what_a_page_says_when_shared_comes_only_where_it_is_something_else():
+    def shared(*metas: str) -> tuple[str, str]:
+        head = "<title>Clean gutters</title><meta name='description' content='Do it safely.'>"
+        found = page_fields(f"<head>{head}{''.join(metas)}</head><p>Text</p>", ORIGINAL)
+        assert (found["title"], found["description"]) == ("Clean gutters", "Do it safely.")
+        return found["social_title"], found["social_description"]
+
+    title, same = "<meta property='og:title' content='{}'>", "<meta property='og:description' content='{}'>"
+    assert shared() == ("", "")
+    assert shared(title.format(" Clean  gutters "), same.format("Do it safely.")) == ("", "")
+    assert shared(title.format("Your gutters &amp; you"), same.format("Up a ladder?")) == (
+        "Your gutters & you",
+        "Up a ladder?",
+    )
+    assert shared("<meta name='og:title' content='By name'>") == ("By name", "")
+    assert shared(title.format("")) == ("", "")
+
+
 def test_more_than_a_draft_can_hold_is_cut(owner, ready_draft, web):
     _, _, replies = web
-    head = f"<head><title>{'t' * 400}</title><meta name='description' content='{'d' * 1200}'></head>"
+    head = f"<title>{'t' * 400}</title><meta name='description' content='{'d' * 1200}'>"
+    head += f"<meta property='og:title' content='{'s' * 400}'>"
+    head = f"<head>{head}<meta property='og:description' content='{'e' * 1200}'></head>"
     page = PAGE.replace("<head><title>Refreshing a sourdough starter</title></head>", head)
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=page)
     said = run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).json()
     assert (len(said["title"]), len(said["description"]), said["slug"]) == (300, 1000, "old")
+    assert (len(said["social_title"]), len(said["social_description"])) == (300, 1000)

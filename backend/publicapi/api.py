@@ -272,7 +272,10 @@ class BriefOut(BriefSummary):
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
     slug: str = Field(description="The draft's page address. Empty until someone sets one. Never scored.")
     properties: PropertiesOut | None = Field(
-        description="The draft's excerpt and featured image, with the image `first` or `chosen` comes to."
+        description=(
+            "The draft's excerpt, featured image and social sharing fields, "
+            "with the image each mode comes to."
+        )
     )
     cost: CostOut | None = Field(
         description=(
@@ -621,8 +624,9 @@ def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
 )
 def get_draft(request: HttpRequest, brief_id: UUID):
     """The draft as the editor saves it. `properties` holds the excerpt and the featured image,
-    with `featured.resolved` saying which image "first" or "chosen" comes to. None of the page
-    fields is part of the score except the SEO title and meta description."""
+    with `featured.resolved` saying which image "first" or "chosen" comes to, and `social`, what
+    a shared link shows. A blank `social` field uses the SEO title, meta description or featured
+    image. None of the page fields is part of the score except the SEO title and meta description."""
     brief = _brief(request, brief_id)
     shown = _draft(brief, request.get_host())
     return {**shown, "properties": bearer_properties(shown["properties"])}
@@ -637,7 +641,7 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     """Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft
     changed since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`
     (or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`
-    is an upload id of this brief and goes only with the mode `chosen`."""
+    and `social.image.image` are upload ids of this brief and go only with the mode `chosen`."""
     token = _token(request)
     with page_properties.naming_refusals(payload.slug, payload.properties):
         brief = _brief(request, brief_id, Action.WRITE)
@@ -910,7 +914,8 @@ class AttemptOut(Schema):
     error: str = Field(description="Why nothing was sent, if it wasn't.")
     left_out: dict = Field(
         description="What to look over in a post that was sent. `seo` names fields the site didn't keep, "
-        "or has no plugin for if `seo_nowhere` is there. "
+        "or has no plugin for if `seo_nowhere` is there: `title`, `description`, `social_title`, "
+        "`social_description` or `social_image`. "
         "`adopted` means an earlier try had made the post, so nothing was written this time, and `older` "
         "that it lacks changes made to the draft since."
     )
@@ -1009,7 +1014,7 @@ def list_publications(request: HttpRequest, brief_id: UUID):
 def set_publication(
     request: HttpRequest, brief_id: UUID, connection_id: UUID, payload: PublicationSettingsIn
 ):
-    """Nothing is sent. The slug, excerpt and featured image are the draft's own fields."""
+    """Nothing is sent. The slug, excerpt, images and social fields are the draft's own."""
     _may(request, Action.CHANGE, brief_id)
     token = _token(request)
     wanted = payload.dict(exclude_unset=True, exclude_none=True)

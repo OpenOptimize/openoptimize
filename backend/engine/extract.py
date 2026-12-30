@@ -351,8 +351,24 @@ def _has_title(doc_html: str) -> bool:
     return first is not None and not any(el.tag == "svg" for el in first.iterancestors())
 
 
+def _shared_texts(doc_html: str) -> tuple[str, str]:
+    """What a page says of itself when it is shared: its og:title and og:description."""
+    try:
+        tree = lxml_html.fromstring(_XML_DECLARATION.sub("", doc_html, count=1))
+    except (ValueError, etree.LxmlError):
+        return "", ""
+
+    def said(name: str) -> str:
+        # Some sites write these with `name`, and link previews read that too.
+        found = tree.xpath("//meta[@property=$name or @name=$name]/@content", name=name)
+        return _CONTROL.sub("", _clean(found[0])) if found else ""
+
+    return said("og:title"), said("og:description")
+
+
 def page_fields(doc_html: str, url: str) -> dict[str, str]:
-    """A published page's own search title, meta description and the last part of its address."""
+    """A published page's own search title, meta description and the last part of its address, and
+    what it says when it is shared where that is something else."""
     title, description = (_CONTROL.sub("", text) for text in shown_texts(doc_html))
     # A page with no title of its own may still have a drawing with one, such as "Close menu".
     if title and not _has_title(doc_html):
@@ -365,7 +381,14 @@ def page_fields(doc_html: str, url: str) -> dict[str, str]:
     if parts and re.fullmatch(r"(?:index|default)\.\w+", parts[-1], re.IGNORECASE):
         parts.pop()
     slug = _CONTROL.sub("", unquote(_FILE_ENDING.sub("", parts[-1]))) if parts else ""
-    return {"title": title, "description": description, "slug": slug}
+    social_title, social_description = _shared_texts(doc_html)
+    return {
+        "title": title,
+        "description": description,
+        "slug": slug,
+        "social_title": "" if social_title == title else social_title,
+        "social_description": "" if social_description == description else social_description,
+    }
 
 
 def _article_title(doc_html: str, url: str) -> str:

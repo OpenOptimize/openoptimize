@@ -1,4 +1,5 @@
-"""A draft's page properties: slug, excerpt and featured image (decision 0054).
+"""A draft's page properties: slug, excerpt, featured image (decision 0054) and how the page
+looks when it is shared (decision 0120).
 
 They are saved with the doc, in the same revision, and are never read by the scorer.
 """
@@ -18,17 +19,22 @@ from pydantic import Field
 from . import uploads
 from .models import (
     ALT_MAX,
+    DESCRIPTION_MAX,
     EXCERPT_MAX,
     FEATURED_CHOSEN,
     FEATURED_FIRST,
     FEATURED_NONE,
+    SEO_TITLE_MAX,
     SLUG_MAX,
+    SOCIAL_CHOSEN,
+    SOCIAL_FEATURED,
     Brief,
     Draft,
     Upload,
 )
 
 Mode = Literal["first", "none", "chosen"]
+SocialMode = Literal["featured", "chosen"]
 
 
 class FeaturedIn(Schema):
@@ -39,9 +45,25 @@ class FeaturedIn(Schema):
     alt: str | None = Field(default=None, max_length=ALT_MAX)
 
 
+class SocialImageIn(Schema):
+    """`image` is an upload of this brief, and only goes with `chosen`."""
+
+    mode: SocialMode | None = None
+    image: UUID | None = None
+
+
+class SocialIn(Schema):
+    """Any key left out is kept. A blank title or description uses the page's own."""
+
+    title: str | None = Field(default=None, max_length=SEO_TITLE_MAX)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    image: SocialImageIn | None = None
+
+
 class PropertiesIn(Schema):
     excerpt: str | None = Field(default=None, max_length=EXCERPT_MAX)
     featured: FeaturedIn | None = None
+    social: SocialIn | None = None
 
 
 class ResolvedImage(Schema):
@@ -59,9 +81,24 @@ class FeaturedOut(Schema):
     resolved: ResolvedImage | None
 
 
+class SocialImageOut(Schema):
+    mode: SocialMode
+    image: UUID | None
+    # The chosen image, or else the featured one.
+    resolved: ResolvedImage | None
+
+
+class SocialOut(Schema):
+    # As written: blank means the SEO title and the meta description are used.
+    title: str
+    description: str
+    image: SocialImageOut
+
+
 class PropertiesOut(Schema):
     excerpt: str
     featured: FeaturedOut
+    social: SocialOut
 
 
 def _slug_ok(slug: str) -> bool:
@@ -126,6 +163,14 @@ def named(slug: str | None, properties: PropertiesIn | None) -> list[str]:
             found.append("featured image")
         if featured.alt is not None:
             found.append("featured image alt text")
+    social = properties.social
+    if social is not None:
+        if social.title is not None:
+            found.append("social title")
+        if social.description is not None:
+            found.append("social description")
+        if social.image is not None:
+            found.append("social image")
     return found
 
 
@@ -151,12 +196,12 @@ def _text(value: str, what: str) -> str:
     return value
 
 
-def _own_upload(brief: Brief, upload_id: UUID) -> Upload:
+def _own_upload(brief: Brief, upload_id: UUID, what: str) -> Upload:
     upload = (
         Upload.objects.in_workspace(brief.workspace).filter(id=upload_id, brief=brief).defer("data").first()
     )
     if upload is None:
-        raise HttpError(400, "The featured image has to be an image of this brief")
+        raise HttpError(400, f"The {what} has to be an image of this brief")
     return upload
 
 
@@ -181,16 +226,20 @@ def _apply_properties(brief: Brief, draft: Draft, properties: PropertiesIn | Non
         return
     if properties.excerpt is not None:
         draft.excerpt = _text(properties.excerpt, "excerpt")
-    featured = properties.featured
-    if featured is None:
-        return
+    if properties.featured is not None:
+        _apply_featured(brief, draft, properties.featured)
+    if properties.social is not None:
+        _apply_social(brief, draft, properties.social)
+
+
+def _apply_featured(brief: Brief, draft: Draft, featured: FeaturedIn) -> None:
     mode = featured.mode or draft.featured_mode
     if mode == FEATURED_CHOSEN:
         image_id = featured.image or draft.featured_upload_id
         if image_id is None:
             raise HttpError(400, "Choose an image for the featured image, or use first or none")
         if featured.image is not None or draft.featured_upload_id is None:
-            _own_upload(brief, image_id)
+            _own_upload(brief, image_id, "featured image")
         draft.featured_upload_id = image_id
     else:
         if featured.image is not None:
@@ -199,6 +248,28 @@ def _apply_properties(brief: Brief, draft: Draft, properties: PropertiesIn | Non
     draft.featured_mode = mode
     if featured.alt is not None:
         draft.featured_alt = _text(featured.alt, "featured image alt text")
+
+
+def _apply_social(brief: Brief, draft: Draft, social: SocialIn) -> None:
+    if social.title is not None:
+        draft.social_title = _text(social.title, "social title")
+    if social.description is not None:
+        draft.social_description = _text(social.description, "social description")
+    if social.image is None:
+        return
+    mode = social.image.mode or draft.social_mode
+    if mode == SOCIAL_CHOSEN:
+        image_id = social.image.image or draft.social_upload_id
+        if image_id is None:
+            raise HttpError(400, "Choose an image for social sharing, or use featured")
+        if image_id != draft.social_upload_id:
+            _own_upload(brief, image_id, "social image")
+        draft.social_upload_id = image_id
+    else:
+        if social.image.image is not None:
+            raise HttpError(400, "A social image can only be sent with the mode chosen")
+        draft.social_upload_id = None
+    draft.social_mode = mode
 
 
 def images_in(doc: object):
@@ -234,10 +305,14 @@ def own_shown(brief: Brief, draft: Draft, host: str) -> list[str]:
 
 
 def chosen_ids(draft: Draft) -> set[UUID]:
-    """The upload a draft's featured image names, to show beside the images its text uses."""
+    """The uploads a draft names as its featured and social images, to show beside the images its
+    text uses."""
+    found = set()
     if draft.featured_mode == FEATURED_CHOSEN and draft.featured_upload_id:
-        return {draft.featured_upload_id}
-    return set()
+        found.add(draft.featured_upload_id)
+    if draft.social_mode == SOCIAL_CHOSEN and draft.social_upload_id:
+        found.add(draft.social_upload_id)
+    return found
 
 
 def _mode(draft: Draft) -> str:
@@ -248,6 +323,18 @@ def _mode(draft: Draft) -> str:
     return draft.featured_mode
 
 
+def _social_mode(draft: Draft) -> str:
+    chosen = draft.social_mode == SOCIAL_CHOSEN and draft.social_upload_id is not None
+    return SOCIAL_CHOSEN if chosen else SOCIAL_FEATURED
+
+
+def _chosen(doc: object, upload_id: UUID, alt: str, host: str) -> dict:
+    if not alt:
+        shown = (_described(a) for a in images_in(doc) if uploads.upload_of(a["src"], host) == upload_id)
+        alt = next(shown, "")
+    return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
+
+
 def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
     if mode == FEATURED_NONE:
         return None
@@ -255,13 +342,7 @@ def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
     # back to the plain one first, so none of it is ever repeated here (decision 0041).
     doc = uploads.kept_doc(draft.doc, host, brief)
     if mode == FEATURED_CHOSEN:
-        upload_id = draft.featured_upload_id
-        alt = draft.featured_alt
-        if not alt:
-            alt = next(
-                (_described(a) for a in images_in(doc) if uploads.upload_of(a["src"], host) == upload_id), ""
-            )
-        return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
+        return _chosen(doc, draft.featured_upload_id, draft.featured_alt, host)
     images = [(a, uploads.upload_of(a["src"], host)) for a in images_in(doc)]
     local = {u for _, u in images if u is not None}
     own = (
@@ -285,15 +366,27 @@ def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
 
 
 def out(brief: Brief, draft: Draft, host: str) -> dict:
-    """What the API shows of a draft's properties, with the featured image worked out."""
+    """What the API shows of a draft's properties, with the featured and social images worked out."""
     mode = _mode(draft)
+    featured = _resolved(brief, draft, mode, host)
+    social = _social_mode(draft)
+    own = social == SOCIAL_CHOSEN
     return {
         "excerpt": draft.excerpt,
         "featured": {
             "mode": mode,
             "image": draft.featured_upload_id if mode == FEATURED_CHOSEN else None,
             "alt": draft.featured_alt,
-            "resolved": _resolved(brief, draft, mode, host),
+            "resolved": featured,
+        },
+        "social": {
+            "title": draft.social_title,
+            "description": draft.social_description,
+            "image": {
+                "mode": social,
+                "image": draft.social_upload_id if own else None,
+                "resolved": _chosen(draft.doc, draft.social_upload_id, "", host) if own else featured,
+            },
         },
     }
 
@@ -301,8 +394,8 @@ def out(brief: Brief, draft: Draft, host: str) -> dict:
 def copied_into(original: Draft, workspace_id: UUID, moved: dict[UUID, UUID]) -> dict:
     """The properties a duplicated brief's draft starts with. `original` is the source's draft,
     held by the caller; `moved` maps each of the source's images to its copy in the new brief
-    (`uploads.copied_into` makes them, the chosen featured image among them, so no image is
-    copied twice): images belong to one brief."""
+    (`uploads.copied_into` makes them, the chosen featured and social images among them, so no
+    image is copied twice): images belong to one brief."""
     if original.workspace_id != workspace_id:
         # A draft filed under another workspace is nothing of this brief's to carry over.
         return {}
@@ -311,7 +404,12 @@ def copied_into(original: Draft, workspace_id: UUID, moved: dict[UUID, UUID]) ->
         "excerpt": original.excerpt,
         "featured_mode": _mode(original),
         "featured_alt": original.featured_alt,
+        "social_title": original.social_title,
+        "social_description": original.social_description,
     }
+    social_id = moved.get(original.social_upload_id) if _social_mode(original) == SOCIAL_CHOSEN else None
+    if social_id is not None:
+        props |= {"social_mode": SOCIAL_CHOSEN, "social_upload_id": social_id}
     if props["featured_mode"] != FEATURED_CHOSEN:
         return props
     copy_id = moved.get(original.featured_upload_id)

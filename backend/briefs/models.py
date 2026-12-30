@@ -25,6 +25,9 @@ FEATURED_FIRST = "first"
 FEATURED_NONE = "none"
 FEATURED_CHOSEN = "chosen"
 FEATURED_MODES = (FEATURED_FIRST, FEATURED_NONE, FEATURED_CHOSEN)
+SOCIAL_FEATURED = "featured"
+SOCIAL_CHOSEN = "chosen"
+SOCIAL_MODES = (SOCIAL_FEATURED, SOCIAL_CHOSEN)
 
 
 def empty_doc() -> dict:
@@ -201,6 +204,17 @@ def reset_featured(collector, field, sub_objs, using):
         ).update(featured_upload=None, featured_mode=FEATURED_FIRST)
 
 
+def reset_social(collector, field, sub_objs, using):
+    """The same for the image a draft chose for social sharing: it goes back to the featured image
+    (decision 0120)."""
+    for draft in sub_objs:
+        Draft._base_manager.using(using).filter(
+            id=draft.pk,
+            social_upload_id=draft.social_upload_id,
+            social_upload__workspace_id=models.F("workspace_id"),
+        ).update(social_upload=None, social_mode=SOCIAL_FEATURED)
+
+
 class Draft(WorkspaceOwned):
     brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="draft")
     doc = models.JSONField(default=empty_doc)
@@ -218,6 +232,14 @@ class Draft(WorkspaceOwned):
         "Upload", null=True, blank=True, on_delete=reset_featured, related_name="+"
     )
     featured_alt = models.CharField(max_length=ALT_MAX, blank=True)
+    # How the page looks when its address is shared. Blank uses the SEO title and the meta
+    # description, and "featured" the featured image; "chosen" uses `social_upload` (decision 0120).
+    social_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
+    social_description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
+    social_mode = models.CharField(max_length=8, default=SOCIAL_FEATURED)
+    social_upload = models.ForeignKey(
+        "Upload", null=True, blank=True, on_delete=reset_social, related_name="+"
+    )
     # Goes up by one on every save, so a stale tab cannot overwrite newer work.
     revision = models.PositiveIntegerField(default=0)
     # The server's own score of the stored draft, and the scorer version that made it.
@@ -250,7 +272,10 @@ class Draft(WorkspaceOwned):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(featured_mode__in=FEATURED_MODES), name="briefs_draft_featured_mode"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(social_mode__in=SOCIAL_MODES), name="briefs_draft_social_mode"
+            ),
         ]
 
 
