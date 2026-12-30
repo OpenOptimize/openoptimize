@@ -8,6 +8,8 @@ one. A site opens on **Overview**.
 
 ## Overview
 
+![A site's Overview: clicks, impressions, CTR and position with a chart each, then pages to work on, top queries, and pages gaining and losing clicks.](./images/site-overview.webp)
+
 - **Clicks**, **impressions**, **CTR** and **position**, each with a chart. The grey line is the dates you compare
   with. Change either at the top.
 - **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimise** or **Continue** beside each.
@@ -26,3 +28,5 @@ days already in and how many are left.
 
 With more than one site, **All sites** lists each with its pages, clicks over the last 28 days beside the 28 before,
 opportunities, and how up to date its Search Console figures are.
+
+Next: [Find what to work on next](opportunities.md).
