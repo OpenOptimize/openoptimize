@@ -215,6 +215,7 @@ test('undo takes out a link whose address was spelt another way since', async ({
   await page.getByLabel('Page or address').fill(`${HOME}/guards/`)
   await page.getByRole('button', { name: 'Update link' }).click()
   await expect(inDraft(page, '/guards/')).toHaveCount(1)
+  await page.keyboard.press('ArrowRight')
   await row(page, GUARDS).getByRole('button', { name: /^Undo link/ }).click()
   await expect(draft(page).locator('a')).toHaveCount(0)
 })

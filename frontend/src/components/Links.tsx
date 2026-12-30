@@ -1,7 +1,7 @@
 // The Links view in the brief panel: the site's pages this draft could link to, with the words and the
 // sentence for each (decision 0123). The scorer picks them; nothing is linked without a press.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { closestPages, type LinkPlace, type LinkSource } from '@openoptimize/scorer'
+import { addressKey, closestPages, sharesWords, wordsToFind, type LinkPlace, type LinkSource } from '@openoptimize/scorer'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useFound, type FoundPage, type LinkKind, type LinkRow, type LinksControl, type LinkSpot, type LinksTab } from '@/lib/links'
@@ -90,34 +90,54 @@ function Item({ row, l, home, show, look, onStep, onAdd, onUndo, onSkip, onOwn }
   )
 }
 
+const short = (words: string) => (words.length > 80 ? `${words.slice(0, 80).trimEnd()}…` : words)
+/** One spelling of an address, so the same page is known however a link to it was written. */
+const keyOf = (address: string, home: string) => addressKey(address.startsWith('/') && !address.startsWith('//') && URL.canParse(address, home) ? new URL(address, home).href : address)
+
 /** Pages to choose from: for the words selected, the closest first, or those that have what was typed. */
-function Finder({ l, home, typed, setTyped, onLink }: { l: LinksControl; home: string; typed: string; setTyped: (typed: string) => void; onLink: (page: FoundPage) => void }) {
+function Finder({ l, home, typed, setTyped, onLink, onClear }: { l: LinksControl; home: string; typed: string; setTyped: (typed: string) => void; onLink: (page: FoundPage) => void; onClear: () => void }) {
   const heading = useId()
   const { picked } = l
   const text = picked?.text ?? ''
+  const field = useRef<HTMLInputElement>(null)
+  const top = useRef<HTMLDivElement>(null)
+  const searching = typed.trim() !== ''
   // With nothing typed, the words themselves are looked for too: the best page may share none of the brief's terms.
-  const { found, failed } = useFound(l.find, typed.trim() ? typed : text)
+  const asked = useMemo(() => wordsToFind(text).join(' '), [text])
+  const { found, failed } = useFound(l.find, searching ? typed : asked, !searching)
+  // Nothing is listed until they are all known, so no page moves under the pointer.
+  const waiting = !searching && asked !== '' && !found && !failed
   const near = useMemo(() => {
-    if (typed.trim() || !text) return found?.pages ?? []
+    if (searching || !text) return found?.pages ?? []
+    if (waiting) return []
     const have = new Set(l.rows.map((r) => r.address))
     return closestPages(text, [...l.rows.map(({ address, title }) => ({ address, title })), ...(found?.pages ?? []).filter((p) => !have.has(p.address))]).slice(0, STEP)
-  }, [typed, text, found, l.rows])
-  const searching = typed.trim() !== ''
+  }, [searching, waiting, text, found, l.rows])
+  const picking = picked !== null
+  // Further down the lists, what took their place would be out of sight.
+  useEffect(() => { if (picking) top.current?.scrollIntoView({ block: 'nearest' }) }, [picking])
+  const now = picked && picked.href !== null ? keyOf(picked.href, home) : null
+  const replaces = picked?.replaces ?? []
+  const pages = `${count(near.length)} ${near.length === 1 ? 'page' : 'pages'}`
   return (
     <>
+      <span className="sr-only" role="status">
+        {!found ? '' : searching ? (near.length ? `${pages} found.${found.more ? ' There are more.' : ''}` : `No page matches “${typed.trim()}”.`) : picked ? `${pages} to link “${short(text)}” to.` : ''}
+      </span>
+      <div ref={top} className="scroll-mt-4" />
       {picked && (
         <div className="mt-4 flex min-h-9 items-center gap-2 rounded-[10px] bg-muted py-1 pr-1 pl-3">
-          <span id={heading} className="min-w-0 flex-1 break-words" role="status">
-            Link <b className="font-semibold">“{picked.text.length > 80 ? `${picked.text.slice(0, 80).trimEnd()}…` : picked.text}”</b> to
-            {picked.href !== null && <span className="block truncate text-[12.5px] text-muted-foreground">Now {shortAddress(picked.href, home)}</span>}
+          <span id={heading} className="min-w-0 flex-1 break-words">
+            Link <b className="font-semibold">“{short(text)}”</b> to
+            {replaces.length > 0 && <span className="block truncate text-[12.5px] text-muted-foreground">{picked.href !== null ? `Now ${shortAddress(picked.href, home)}` : replaces.length === 1 ? `Replaces the link to ${shortAddress(replaces[0]!, home)}` : `Replaces ${count(replaces.length)} links`}</span>}
           </span>
-          <button type="button" className="tool flex-none pointer-coarse:size-9!" aria-label="Clear the selected words" title="Clear" onClick={l.unpick}><X className="size-4" /></button>
+          <button type="button" className="tool flex-none pointer-coarse:size-9!" data-clear aria-label="Clear the selected words" title="Clear" onClick={onClear}><X className="size-4" /></button>
         </div>
       )}
       <label className={`box flex h-9 items-center gap-2 px-3 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring ${picked ? 'mt-2' : 'mt-4'}`}>
         <Search className="size-4 flex-none text-muted-foreground" aria-hidden />
-        <input aria-label="Find a page" placeholder="Find a page" maxLength={300} value={typed} onFocus={l.markPicked} onChange={(e) => setTyped(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
-        {typed && <button type="button" aria-label="Clear the search" title="Clear" className="text-muted-foreground hover:text-foreground" onClick={() => setTyped('')}><X className="size-4" /></button>}
+        <input ref={field} aria-label="Find a page" placeholder="Find a page" maxLength={300} value={typed} onFocus={l.markPicked} onChange={(e) => setTyped(e.target.value)} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+        {typed && <button type="button" aria-label="Clear the search" title="Clear" className="text-muted-foreground hover:text-foreground" onClick={() => { setTyped(''); field.current?.focus() }}><X className="size-4" /></button>}
       </label>
       {(picked || searching) && (
         <>
@@ -129,18 +149,19 @@ function Finder({ l, home, typed, setTyped, onLink }: { l: LinksControl; home: s
                     <span className="block break-words font-medium">{p.title || shortAddress(p.address, home)}</span>
                     <a className="block truncate text-[12.5px] text-muted-foreground hover:underline" href={p.address} target="_blank" rel="noreferrer noopener">{shortAddress(p.address, home)}</a>
                   </span>
-                  {picked && (picked.href === p.address
+                  {picked && (now !== null && now === keyOf(p.address, home)
                     ? <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-good"><Check className="size-4" aria-hidden />Linked</span>
-                    : <button type="button" className={`${SMALL} flex-none`} aria-label={`${picked.href === null ? 'Link' : 'Change the link'} to ${p.title || p.address}`} onClick={() => onLink(p)}>{picked.href === null ? 'Add link' : 'Change'}</button>)}
+                    : <button type="button" className={`${SMALL} flex-none`} aria-label={`${replaces.length ? 'Change the link' : 'Link'} to ${p.title || p.address}`} onClick={() => onLink(p)}>{replaces.length ? 'Change' : 'Add link'}</button>)}
                 </li>
               ))}
             </ul>
           )}
-          {failed && searching && <p className="mt-4 text-over" role="alert">Pages could not be looked up. Try again.</p>}
+          {failed && <p className="mt-4 text-over" role="alert">Pages could not be looked up. Try again.</p>}
           {searching && found?.pages.length === 0 && <Quiet>No page matches “{typed.trim()}”.</Quiet>}
           {searching && found?.more && <Quiet>There are more. Type more words to narrow them.</Quiet>}
           {!picked && near.length > 0 && <Quiet>Select words in the draft to link them to one of these.</Quiet>}
-          {picked && !searching && <Quiet>Closest pages first. Search to find any other page that has been read.</Quiet>}
+          {waiting && <Quiet>Looking for pages…</Quiet>}
+          {picked && !searching && !waiting && <Quiet>{near.some((p) => sharesWords(text, p.title)) ? 'Closest pages first. Search to find any other page that has been read.' : `No page’s title has these words.${near.length ? ' These are the pages closest to the brief.' : ''} Search to find any page that has been read.`}</Quiet>}
         </>
       )}
     </>
@@ -234,7 +255,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     const { address, does } = next.current
     next.current = null
     const row = address === null ? null : list.current?.querySelector(`[data-row="${CSS.escape(address)}"]`)
-    const to = row?.querySelector<HTMLElement>(`[data-do="${does}"]`) ?? row?.querySelector<HTMLElement>('button') ?? list.current?.querySelector<HTMLElement>('.seg [aria-pressed="true"]')
+    const to = row?.querySelector<HTMLElement>(`[data-do="${does}"]`) ?? row?.querySelector<HTMLElement>('button') ?? list.current?.querySelector<HTMLElement>('.seg [aria-pressed="true"]') ?? list.current?.querySelector<HTMLElement>('[data-clear]') ?? list.current?.querySelector<HTMLElement>('input')
     to?.focus({ preventScroll: Boolean(row) })
   })
   /** The row after this one on screen, or the one before the last. */
@@ -295,7 +316,8 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     const back = key === 'z' && !e.shiftKey
     const active = document.activeElement
     const address = active?.closest<HTMLElement>('[data-row]')?.dataset.row
-    if (address) next.current = { address, does: back ? 'add' : 'undo' }
+    // The words come back selected when their link is undone, and the lists give way.
+    next.current = address ? { address, does: back ? 'add' : 'undo' } : { address: null, does: '' }
     const done = l.history(back)
     setSaid(done ? (back ? 'Undone.' : 'Redone.') : back ? 'Nothing to undo.' : 'Nothing to redo.')
   }
@@ -379,7 +401,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
       {trouble}
       {own && <p className="mt-3 break-words text-[12.5px] text-muted-foreground">This draft is for <a className="text-foreground underline underline-offset-2" href={own} target="_blank" rel="noreferrer noopener">{shortAddress(own, home)}</a>{choice && data.page && <> · <button type="button" disabled={saving} className="font-medium text-foreground hover:underline" aria-label="Clear the page this draft is for" onClick={() => void clearOwn()}>Clear</button></>}</p>}
       {l.error && <p className="mt-3 text-[12.5px] text-over" role="alert">{l.error}</p>}
-      {l.find && <Finder l={l} home={home} typed={typed} setTyped={setTyped} onLink={onLink} />}
+      {l.find && <Finder l={l} home={home} typed={typed} setTyped={setTyped} onLink={onLink} onClear={() => { next.current = { address: null, does: '' }; l.unpick() }} />}
       {!(l.find && (l.picked || typed.trim())) && <>
       <div className="seg mt-4" role="group" aria-label="Which links">
         {([['suggested', 'Suggested', open.length], ['draft', 'In draft', l.inDraft.length], ['skipped', 'Skipped', skipped.length]] as const).map(([key, name, n]) => (

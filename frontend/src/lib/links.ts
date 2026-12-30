@@ -15,7 +15,8 @@ import { useLoad } from './useLoad'
 
 export type FoundPage = { address: string; title: string }
 export type FoundPages = { pages: FoundPage[]; more: boolean }
-export type FindPages = (words: string) => Promise<FoundPages>
+/** Pages with every one of the words or, with `any`, those with any of them. */
+export type FindPages = (words: string, any?: boolean) => Promise<FoundPages>
 
 /** What the server gives: the pages worth checking, and what this draft has set aside. */
 export type LinksData = {
@@ -69,8 +70,8 @@ export type LinkRow = {
 /** `page` is the page's own address, where it is one of those listed. */
 export type LinkInDraft = { address: string; page: string | null; title: string | null; place: LinkPlace }
 
-/** Words the writer selected, to link by hand, and where they lead now. */
-export type Picked = { from: number; to: number; text: string; href: string | null }
+/** Words the writer selected, to link by hand. `href` is where they lead now, where all of them are one link, and `replaces` every link a new one would take the place of. */
+export type Picked = { from: number; to: number; text: string; href: string | null; replaces: string[] }
 
 export type LinksTab = 'suggested' | 'draft' | 'skipped'
 /** Where the person was in the view, kept while a phone's panel is away: the list, how many rows of each group, and the row left from. */
@@ -206,7 +207,7 @@ function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
   return places.filter((p) => p.text === was.text).sort((a, b) => far(a) - far(b))[0]
 }
 
-/** The words selected, when one link can go on them: in one paragraph, and not in code. Inside a link, all of it. */
+/** The words selected, when one link can go on them: in one paragraph, and not in code. A link they touch is taken whole, so none is ever cut in two. */
 export function pickedIn({ selection, doc, schema }: EditorState): Picked | null {
   if (!(selection instanceof TextSelection) || selection.empty || !selection.$from.sameParent(selection.$to)) return null
   const link = schema.marks.link!
@@ -229,29 +230,35 @@ export function pickedIn({ selection, doc, schema }: EditorState): Picked | null
     else runs.push({ ...at, href })
   })
   if (code) return null
-  // The link the words are in, if they are all in one.
-  const inside = runs.find((r) => r.from <= from && r.to >= to)
-  const href = inside?.href ?? null
-  if (inside) ({ from, to } = inside)
+  const touched = runs.filter((r) => r.from < to && r.to > from)
+  from = Math.min(from, ...touched.map((r) => r.from))
+  to = Math.max(to, ...touched.map((r) => r.to))
+  const [only] = touched
+  const href = only && only.from === from && only.to === to ? only.href : null
   const text = doc.textBetween(from, to, undefined, ' ').trim()
-  return text ? { from, to, text, href } : null
+  return text ? { from, to, text, href, replaces: touched.map((r) => r.href) } : null
 }
 
 const FIND_AFTER = 250
+// Selecting stops and starts more than typing does, and each look-up counts towards a share link's limit.
+const PICKED_AFTER = 400
+/** As much as the server takes. */
+const LONGEST = 300
 
-/** Pages found for what was typed, a moment after typing stops. Null until there is an answer for it. */
-export function useFound(find: FindPages | undefined, typed: string): { found: FoundPages | null; failed: boolean } {
-  const words = typed.trim()
-  const [answer, setAnswer] = useState<{ words: string; found: FoundPages | null } | null>(null)
+/** Pages found for what was typed, a moment after typing stops. Null until there is an answer for it. With `any`, for words that were selected. */
+export function useFound(find: FindPages | undefined, typed: string, any = false): { found: FoundPages | null; failed: boolean } {
+  // By whole characters: half an emoji can't be sent.
+  const words = Array.from(typed.trim()).slice(0, LONGEST).join('')
+  const [answer, setAnswer] = useState<{ words: string; any: boolean; found: FoundPages | null } | null>(null)
   useEffect(() => {
     if (!find || !words) return
     let live = true
     const timer = window.setTimeout(() => {
-      find(words).then((found) => live && setAnswer({ words, found }), () => live && setAnswer({ words, found: null }))
-    }, FIND_AFTER)
+      find(words, any).then((found) => live && setAnswer({ words, any, found }), () => live && setAnswer({ words, any, found: null }))
+    }, any ? PICKED_AFTER : FIND_AFTER)
     return () => { live = false; window.clearTimeout(timer) }
-  }, [find, words])
-  const mine = answer?.words === words && words !== '' ? answer : null
+  }, [find, words, any])
+  const mine = answer?.words === words && answer.any === any && words !== '' ? answer : null
   return { found: mine?.found ?? null, failed: mine !== null && mine.found === null }
 }
 
@@ -407,7 +414,9 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     const chosen = editor && !editor.isDestroyed ? pickedIn(editor.state) : null
     const row = now()?.rows.find((r) => r.address === address)
     const listed = row?.state === 'open'
-    if (!chosen || !change(chosen, address, listed ? address : undefined)) return false
+    // Undo on its row takes a link out. It can't put back one that was there before, so it is not offered for these.
+    const fresh = listed && !chosen?.replaces.length
+    if (!chosen || !change(chosen, address, fresh ? address : undefined)) return false
     if (listed) setAdded((was) => ({ ...was, [address]: row.kind }))
     clearSelection(chosen.to)
     return true

@@ -240,6 +240,8 @@ export class MockApi {
   /** Every page of the site that was read, for a search, and the searches made. */
   linkable: { address: string; title: string }[] = []
   pageSearches: string[] = []
+  findDelay = 0
+  findFails = false
   /** Set to have the server refuse a skip with this. */
   skipRefused = ''
   /** What was said of the brief's site and page, what each site's pages are, and every page of the one in use. */
@@ -600,8 +602,11 @@ export class MockApi {
     if (method === 'GET' && (path === `/briefs/${BRIEF_ID}/link-pages` || path === `/shared/${VIEW_TOKEN}/link-pages`)) {
       const asked = new URL(request.url()).searchParams.get('q') ?? ''
       this.pageSearches.push(asked)
+      const any = new URL(request.url()).searchParams.get('any_word') === 'true'
+      if (this.findDelay) await new Promise((r) => setTimeout(r, this.findDelay))
+      if (this.findFails) return json({ detail: 'Down' }, 500)
       const words = asked.toLowerCase().split(/\s+/).filter(Boolean)
-      const pages = words.length ? this.linkable.filter((p) => words.every((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
+      const pages = words.length ? this.linkable.filter((p) => words[any ? 'some' : 'every']((w) => `${p.title} ${p.address}`.toLowerCase().includes(w))) : []
       return json({ pages: pages.slice(0, 20), more: pages.length > 20 })
     }
     if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft/links-skipped` || path === `/shared/${VIEW_TOKEN}/draft/links-skipped`)) {

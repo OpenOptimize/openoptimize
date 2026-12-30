@@ -1,6 +1,27 @@
 // Pages for words a writer selected, to link by hand. It puts pages in order and turns none away.
 import { tokenize } from '../tokenize.ts'
-import { mainWords } from './phrases.ts'
+import { mainWords, wordsOf } from './phrases.ts'
+
+/**
+ * The parts of these words to look pages up by: each of its main words, cut where its singular and
+ * plural part ways, so "batteries" also finds "battery". One with an accent is given both ways.
+ */
+export function wordsToFind(words: string): string[] {
+  const parts = wordsOf(words).flatMap((word) => {
+    const [token] = mainWords(tokenize(word))
+    if (!token || token.length < 2) return []
+    const part = token.length > 3 ? token.replace(/y$/, '') : token
+    const written = word.toLowerCase()
+    return written.includes(part) ? [part] : [part, written]
+  })
+  return [...new Set(parts)]
+}
+
+/** Whether a page's title has any of the main words. */
+export function sharesWords(words: string, title: string): boolean {
+  const has = new Set(mainWords(tokenize(title)))
+  return mainWords(tokenize(words)).some((w) => has.has(w))
+}
 
 /**
  * These pages, those whose titles have most of the words first. Of two with as many, the title with

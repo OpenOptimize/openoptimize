@@ -887,8 +887,8 @@ def _page_at(workspace: Workspace, site: UUID | None, address: str) -> UUID:
     return sites_api.page_held(workspace.id, site, page)
 
 
-def _find_pages(brief: Brief, asked: str) -> dict:
-    pages, more = links.find(brief, asked)
+def _find_pages(brief: Brief, asked: str, any_word: bool) -> dict:
+    pages, more = links.find(brief, asked, any_word)
     return {"pages": pages, "more": more}
 
 
@@ -1755,8 +1755,10 @@ def get_link_targets(request: HttpRequest, brief_id: UUID):
 
 
 @private.get("/briefs/{brief_id}/link-pages", response=LinkPagesOut)
-def find_link_pages(request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=300)):
-    return _find_pages(_brief(request, brief_id, Action.WRITE), q)
+def find_link_pages(
+    request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=300), any_word: bool = False
+):
+    return _find_pages(_brief(request, brief_id, Action.WRITE), q, any_word)
 
 
 @private.put("/briefs/{brief_id}/draft/links-skipped", response=LinksSkipped)
@@ -2227,11 +2229,13 @@ def get_shared_link_targets(request: HttpRequest, token: str):
 
 
 @shared.get("/{token}/link-pages", response=LinkPagesOut)
-def find_shared_link_pages(request: HttpRequest, token: str, q: str = Query("", max_length=300)):
+def find_shared_link_pages(
+    request: HttpRequest, token: str, q: str = Query("", max_length=300), any_word: bool = False
+):
     link = _link(request, token, "read")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return _find_pages(_linked_brief(link), q)
+    return _find_pages(_linked_brief(link), q, any_word)
 
 
 @shared.put("/{token}/draft/links-skipped", response=LinksSkipped)
