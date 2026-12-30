@@ -48,7 +48,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       instructions:
         'OpenOptimize builds a content brief from the pages ranking for a keyword, then scores a draft against it out of 100. ' +
         'Typical flow: create_brief, then wait_for_brief, then get_brief for the terms and word count, write the draft, and score_draft it. ' +
-        'save_draft stores a draft with its slug, excerpt and featured image, and get_draft reads it back. ' +
+        'save_draft stores a draft with its slug, excerpt, featured image and social sharing fields, and get_draft reads it back. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
         'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start.',
@@ -228,7 +228,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Get a draft',
       description:
-        'Read a brief\'s saved draft: the text as Tiptap JSON, the SEO title, meta description, slug, excerpt and featured image (with which image "first" comes to), the revision and the score. The slug, excerpt and image are never part of the score.',
+        'Read a brief\'s saved draft: the text as Tiptap JSON, the SEO title, meta description, slug, excerpt and featured image (with which image "first" comes to), the social title, description and image a shared link shows, the revision and the score. Only the text, SEO title and meta description are scored.',
       inputSchema: { id: z.string().min(1).describe('The brief ID') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -252,6 +252,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Save a brief\'s draft and its page fields, and score it. Anything you leave out is kept as it is: send only the slug to change only the slug. ' +
         'Send the text as Tiptap JSON in doc; without doc the saved text is kept. The slug is lower case letters, digits and hyphens, at most 200 characters; an empty string clears it. ' +
         'The featured image is first (the first image in the draft), none, or chosen with featured_image set to an upload id of this brief. ' +
+        'The social fields are what a shared link shows; leave them empty to use the SEO title, meta description and featured image. ' +
         'Pass the revision from get_draft to refuse the save if someone changed the draft since.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
@@ -264,6 +265,10 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         featured_mode: z.enum(['first', 'none', 'chosen']).optional().describe('Which image is the featured one'),
         featured_image: z.string().optional().describe('An upload id of this brief. Only with featured_mode chosen'),
         featured_alt: z.string().optional().describe('Alt text for the featured image, up to 300 characters. Not scored'),
+        social_title: z.string().optional().describe('The title a shared link shows, up to 300 characters. Empty uses the SEO title. Not scored'),
+        social_description: z.string().optional().describe('The description a shared link shows, up to 1,000 characters. Empty uses the meta description. Not scored'),
+        social_image_mode: z.enum(['featured', 'chosen']).optional().describe('Whether a shared link shows the featured image or one of its own'),
+        social_image: z.string().optional().describe('An upload id of this brief. Only with social_image_mode chosen'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -279,6 +284,10 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         featured_mode?: 'first' | 'none' | 'chosen'
         featured_image?: string
         featured_alt?: string
+        social_title?: string
+        social_description?: string
+        social_image_mode?: 'featured' | 'chosen'
+        social_image?: string
       }) => {
         // Without the text or a revision, the saved draft supplies them, so a properties-only save keeps the words.
         const current = args.doc === undefined || args.revision === undefined ? await api.getDraft(args.id) : null
@@ -287,9 +296,19 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
           ...(args.featured_image !== undefined ? { image: args.featured_image } : {}),
           ...(args.featured_alt !== undefined ? { alt: args.featured_alt } : {}),
         }
+        const socialImage = {
+          ...(args.social_image_mode !== undefined ? { mode: args.social_image_mode } : {}),
+          ...(args.social_image !== undefined ? { image: args.social_image } : {}),
+        }
+        const social = {
+          ...(args.social_title !== undefined ? { title: args.social_title } : {}),
+          ...(args.social_description !== undefined ? { description: args.social_description } : {}),
+          ...(Object.keys(socialImage).length ? { image: socialImage } : {}),
+        }
         const properties = {
           ...(args.excerpt !== undefined ? { excerpt: args.excerpt } : {}),
           ...(Object.keys(featured).length ? { featured } : {}),
+          ...(Object.keys(social).length ? { social } : {}),
         }
         const saved = await api.saveDraft(args.id, {
           doc: args.doc ?? current!.doc,

@@ -202,6 +202,7 @@ describe('the tools', () => {
     expect(text(r)).toContain('Slug: best-groomers')
     expect(text(r)).toContain('Excerpt: How to groom a dog.')
     expect(text(r)).toContain('Featured image: first image in the draft, /api/uploads/u1 (alt: A brush)')
+    expect(text(r)).toContain('Social title: Meet the groomers\nSocial description: (none, uses the meta description)\nSocial image: chosen upload, /api/uploads/u2')
     expect(r.structuredContent).toMatchObject({ slug: 'best-groomers', revision: 4, properties: { featured: { mode: 'first' } } })
   })
 
@@ -229,6 +230,20 @@ describe('the tools', () => {
     await call('save_draft', { id: 'b1', doc, revision: 5, seo_title: 'A title' })
     expect(calls).toHaveLength(3)
     expect(calls[2]?.body).toEqual({ doc, revision: 5, seo_title: 'A title' })
+  })
+
+  it('get_draft reads an install from before the social fields', async () => {
+    const { excerpt, featured } = savedDraft.properties
+    const { call } = await connect([{ body: { ...savedDraft, properties: { excerpt, featured } } }])
+    const r = await call('get_draft', { id: 'b1' })
+    expect(r.isError).toBeFalsy()
+    expect(text(r)).not.toContain('Social')
+  })
+
+  it('save_draft sends the social fields it is given', async () => {
+    const { calls, call } = await connect([{ body: savedAnswer }])
+    await call('save_draft', { id: 'b1', doc: savedDraft.doc, revision: 4, social_title: 'Shared', social_description: '', social_image_mode: 'chosen', social_image: 'u2' })
+    expect(calls[0]!.body).toEqual({ doc: savedDraft.doc, revision: 4, properties: { social: { title: 'Shared', description: '', image: { mode: 'chosen', image: 'u2' } } } })
   })
 
   it('save_draft reports the server\'s refusal of a bad slug', async () => {
