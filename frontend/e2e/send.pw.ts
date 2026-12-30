@@ -98,7 +98,7 @@ for (const width of [390, 1366]) {
       for (const text of ['Pending review', 'Gutters', 'Rain']) await expect(dialog.getByText(text, { exact: true })).toBeVisible()
       // Nothing is changed there: it leads back to the pane.
       await expect(dialog.locator('input, select, textarea')).toHaveCount(0)
-      await dialog.getByRole('button', { name: 'Change in Properties' }).click()
+      await dialog.getByRole('button', { name: 'Change in Publishing' }).click()
       await expect(page.getByTestId('wordpress-section')).toBeVisible()
     })
 
@@ -412,7 +412,7 @@ test('a time has to be chosen before it can be scheduled', async ({ page, api })
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: 'Send to WordPress' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Choose when it goes live in Properties first.')
+  await expect(dialog).toContainText('Choose when it goes live in Publishing first.')
   await expect(dialog.getByRole('button', { name: 'Schedule' })).toBeDisabled()
 })
 
