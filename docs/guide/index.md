@@ -10,10 +10,12 @@ from what they have in common, and scores your draft out of 100 as you write.
 It is open source (MIT) and self-hosted. You run it on your own computer or
 server, and your briefs and drafts stay there.
 
-![The OpenOptimize editor in dark theme, showing a white writing page with SEO title and meta description fields, brief terms underlined in the draft, and the score and terms panel on the right.](./images/editor-dark.webp)
+![The OpenOptimize editor in dark theme: a menu with the site Example and its screens, a white writing page with brief terms underlined in the draft, and the scores, target keywords and terms on the right.](./images/editor-dark.webp)
 
 ## What you get
 
+- **Your sites.** Add a website and see its pages, their Search Console figures
+  and which ones to work on next. See [Sites](sites.md).
 - **A brief.** The terms the ranking pages use, with a target range for each,
   plus the structure those pages share and an outline of their headings. See
   [Read a brief](read-a-brief.md).
@@ -26,12 +28,27 @@ server, and your briefs and drafts stay there.
 - **Publishing to WordPress.** Send a draft to your site with its images and SEO
   fields, and update the same post later. See
   [Publish to WordPress](publish-to-wordpress.md).
-- **Shared links.** Send a writer a link. They need no account. See
-  [Share a draft](share.md).
-- **A team on one install.** Invite colleagues as owners or members. See
-  [People and accounts](people.md).
+- **Shared links.** Send a writer a link. They need no account, and can write in
+  the browser or in [Google Docs](google-docs.md). See [Share a draft](share.md).
+- **A team on one install.** Invite colleagues, clients and writers, and choose
+  what each can do. See [People and accounts](people.md).
 - **An API and webhooks.** Create briefs and score drafts from scripts and AI
   agents. See [API, webhooks and agents](api.md).
+
+## From a new install to a published page
+
+1. [Install OpenOptimize](install.md) and create the first account.
+2. [Add your site](sites.md#add-a-site). Its pages are found for you.
+3. [Connect Search Console](search-console.md) to see clicks and positions. This
+   is optional.
+4. Pick what to write. [Opportunities](opportunities.md) lists pages to improve and
+   ideas for new ones, or [create a brief](create-a-brief.md) for any keyword.
+5. [Read the brief](read-a-brief.md), then [write](write.md) with the score beside
+   you, or [send it to a writer](share.md).
+6. [Publish to WordPress](publish-to-wordpress.md), or
+   [copy or download the draft](paste-and-export.md#copy-draft).
+
+You can skip steps 2 and 3 and go straight to a brief.
 
 ## Who it is for
 
