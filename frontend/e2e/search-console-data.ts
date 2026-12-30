@@ -8,7 +8,7 @@ export const day = (n: number) => new Date(Date.UTC(2026, 10, n)).toISOString().
 export const own = (n: number, more: Partial<SitePageRow> = {}): SitePageRow => ({
   id: `page-${n}`, address: `https://www.example.com/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, brief: null,
   keyword: `gutter care ${n}`, keyword_source: 'suggested', keyword_better: '', keyword_position: null, keyword_shared: false,
-  score: null, score_at: null, score_old: false, score_error: '', paid: false, now: numbers(20, 400, 4), before: numbers(12, 300, 6), queries: null, ...more,
+  score: null, score_at: null, score_old: false, score_error: '', score_refused: false, paid: false, now: numbers(20, 400, 4), before: numbers(12, 300, 6), queries: null, ...more,
 })
 export const row = (name: string, clicks: number, was: number, more: Partial<PerformanceRow> = {}): PerformanceRow => ({ name, short: '', now: numbers(clicks, clicks * 30 + 40, 4.2), before: numbers(was, was * 30 + 40, 6.1), address: '', page: null, ...more })
 export const table = (by: PerformanceTable['by'], rows: PerformanceRow[], more: Partial<PerformanceTable> = {}): PerformanceTable => ({ by, rows, total: rows.length, page: 1, page_size: 50, clicks: 60, counted: 'property', absent: false, partial: false, bands: null, cost: 0.03, cost_paid: 0.005, ...more })

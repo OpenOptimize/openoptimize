@@ -18,7 +18,7 @@ import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, Si
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
-import { GUIDE } from '@/components/Shell'
+import { TurnedAway } from './site/TurnedAway'
 import { SiteIcon } from './SiteIcon'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -328,7 +328,6 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
 }
 
 const BUSY = new Set<Site['find_status']>(['queued', 'finding'])
-const READ_GUIDE = `${GUIDE}read-your-site/`
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 const pages = (n: number) => (n === 1 ? '1 page' : `${n.toLocaleString('en-AU')} pages`)
 
@@ -399,12 +398,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
         {site.index_status === 'failed' && site.index_error && (
           <p className="text-[12.5px] text-(--over-fg)">{site.index_error}</p>
         )}
-        {site.index_refused > 0 && (
-          <p className="text-[12.5px] text-(--over-fg)">
-            The site turned away {pages(site.index_refused)}.{' '}
-            <a className="underline underline-offset-2" href={READ_GUIDE} target="_blank" rel="noreferrer">Let OpenOptimize read your site</a>
-          </p>
-        )}
+        <TurnedAway site={site} />
         <SearchWarnings warnings={warnings} />
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>

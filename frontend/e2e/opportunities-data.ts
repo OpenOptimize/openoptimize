@@ -7,7 +7,7 @@ export const numbers = (clicks: number, impressions: number, position: number | 
 export const one = (n: number, more: Partial<Opportunity> = {}): Opportunity => ({
   id: `page-${n}`, address: `https://www.example.com/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, brief: null,
   keyword: `gutter care ${n}`, keyword_source: 'suggested', keyword_better: '', keyword_position: 8, keyword_shared: false,
-  score: null, score_at: null, score_old: false, score_error: '', paid: false, now: numbers(20, 500, 8), before: numbers(60, 700, 5), queries: null,
+  score: null, score_at: null, score_old: false, score_error: '', score_refused: false, paid: false, now: numbers(20, 500, 8), before: numbers(60, 700, 5), queries: null,
   why: ['losing', 'close'], estimate: { clicks: 40, lost: 40, impressions: 500, now: 20, position: 8, then: 50 }, ...more,
 })
 export const SITE: Site = {

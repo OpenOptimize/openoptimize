@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Know when your site turns OpenOptimize away.** **Pages**, **Opportunities** and a page that couldn't be scored say so,
+  with a link to how to let it in. Before, only the list of sites in **Settings** did.
 - **Choose any dates.** The dates on **Overview**, **Pages** and **Search Console** open a calendar that shows which days
   have figures. Pick from ten ranges or any two days, and compare with the period before, last year or
   dates of your own. See decision 0118.

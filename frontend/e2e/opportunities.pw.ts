@@ -203,3 +203,9 @@ test('a page is scored from its row, and titles can be brought in', async ({ pag
   await page.getByRole('button', { name: 'Read pages' }).click()
   await expect(page.getByText('Reading pages…')).toBeVisible()
 })
+
+test('a site that turned reads away says so', async ({ page, api }) => {
+  Object.assign(api.sites[0]!, { index_status: 'done', index_read: 119, index_refused: 1 })
+  await page.goto('/sites/s1/opportunities')
+  await expect(page.getByText('The site turned away 1 page.')).toBeVisible()
+})

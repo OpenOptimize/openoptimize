@@ -11,6 +11,7 @@ import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimise'
 import { Score } from './Scoring'
+import { AllowGuide } from './TurnedAway'
 
 export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
@@ -47,7 +48,7 @@ export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onSc
             {onScore && <button type="button" className="btn max-sm:h-10" onClick={onScore}>{row.score === null ? 'Score' : 'Score again'}</button>}
           </div>
           {why}
-          {row.score_error && <Notice tone="over">{row.score_error}</Notice>}
+          {row.score_error && <Notice tone="over">{row.score_error}{row.score_refused && <> <AllowGuide /></>}</Notice>}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {has && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {search && !has && search.period && <p className="text-muted-foreground">Google hasn’t shown this page on these dates.</p>}

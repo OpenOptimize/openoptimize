@@ -8,7 +8,7 @@ const numbers = (clicks: number, impressions: number, position: number | null) =
 const page = (n: number, more: Partial<SitePageRow> = {}): SitePageRow => ({
   id: `page-${n}`, address: `https://www.example.com/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, brief: null,
   keyword: `gutter care ${n}`, keyword_source: 'suggested', keyword_better: '', keyword_position: 4, keyword_shared: false,
-  score: null, score_at: null, score_old: false, score_error: '', paid: false,
+  score: null, score_at: null, score_old: false, score_error: '', score_refused: false, paid: false,
   now: numbers(120 - n * 9, 4000 - n * 300, 3.4 + n), before: numbers(100, 3500, 5), queries: 40 - n, ...more,
 })
 const day = (n: number) => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10)
@@ -313,4 +313,23 @@ test('a brief for a page brings the live page in by itself, once', async ({ page
   await expect(page.getByText('What it says now.')).toBeVisible()
   await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null)).toContain('What it says now.')
   expect(api.imports).toEqual([api.bringIn, api.bringIn])
+})
+
+test('a site that turns reads away says so here, with how to let them in', async ({ page, api }) => {
+  Object.assign(api.sites[0]!, { index_status: 'done', index_read: 118, index_refused: 2 })
+  Object.assign(api.sitePages.rows[0]!, { score_error: 'The site turned OpenOptimize away, so this page couldn’t be read.', score_refused: true })
+  Object.assign(api.sitePages.rows[1]!, { score_error: 'The search found nothing.' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sites/s1/pages')
+  await expect(page.getByText('The site turned away 2 pages.')).toBeVisible()
+  const guide = page.getByRole('link', { name: 'Let OpenOptimize read your site' })
+  await expect(guide).toHaveAttribute('href', 'https://docs.openoptimize.io/read-your-site/')
+  await expectNoPageOverflow(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/pages?open=page-1')
+  await expect(page.getByText(/turned OpenOptimize away/)).toBeVisible()
+  await expect(guide).toHaveCount(2)
+  await page.goto('/sites/s1/pages?open=page-2')
+  await expect(page.getByText('The search found nothing.')).toBeVisible()
+  await expect(guide).toHaveCount(1)
 })

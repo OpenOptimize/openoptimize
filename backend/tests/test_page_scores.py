@@ -175,6 +175,17 @@ def test_two_pages_with_one_keyword_share_what_was_built(place, site, builds):  
     assert len(builds) == 2 and KeywordBrief.objects.count() == 2 and PageScore.objects.count() == 3
 
 
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_page_the_site_turns_away_says_so(place, site, builds, fixture_site, status):  # noqa: F811
+    owner, (_, _, _, replies) = place["owner"], fixture_site
+    replies["/au/cars"] = httpx.Response(status, headers=HTML, text="")
+    choose(owner, site, by_path("/au/cars"), "car hire")
+    start(owner, site, only=[by_path("/au/cars")])
+    run()
+    row = scored(owner, site)["cars"]
+    assert row["score_refused"] and "turned OpenOptimize away" in row["score_error"] and not builds
+
+
 def test_a_page_that_cannot_be_scored_stops_no_other_and_costs_no_brief(place, site, builds, fixture_site):  # noqa: F811
     owner, (_, _, _, replies) = place["owner"], fixture_site
     replies["/au/cars"] = httpx.Response(404, headers=HTML, text="")
@@ -183,7 +194,8 @@ def test_a_page_that_cannot_be_scored_stops_no_other_and_costs_no_brief(place, s
     start(owner, site)
     run()
     rows = scored(owner, site)
-    assert "couldn’t read" in rows["cars"]["score_error"] and "car hire" not in builds
+    assert "couldn’t read" in rows["cars"]["score_error"] and not rows["cars"]["score_refused"]
+    assert "car hire" not in builds
     assert rows["flights"]["score_error"] == "The search found nothing."
     assert rows["hotels"]["score"] is not None and rows["hotels"]["score_error"] == ""
     assert pages(owner, site)["scoring"]["failed"] == 2
