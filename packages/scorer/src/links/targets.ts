@@ -5,7 +5,7 @@ import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
 import { addressKey, hostName, isHome, keysOf } from './address.ts'
-import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
+import { MAX_PHRASE_WORDS, coreOf, isStock, mainWords, namingParts, partsOf, startsInSize, wordsOf, type Core, type Part } from './phrases.ts'
 
 /** Where a link's words came from, strongest first: this order settles phrases of the same length. */
 export const LINK_SOURCES = ['keyword', 'title', 'h1', 'search', 'h2', 'slug', 'term'] as const
@@ -89,7 +89,6 @@ type Anchor = { core: Core; sources: LinkSource[]; impressions?: number }
 /** `about` is its title, H1 and target keyword as one stream, less what other pages have too and the name of the site. */
 type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; names: Set<string>; about: string[]; aliases: Set<string> }
 
-const NONE = new Set<string>()
 const NAMING: LinkSource[] = ['keyword', 'title', 'h1', 'slug']
 const inName = (sources: string[]): boolean => sources.includes('title') || sources.includes('h1')
 /** Words as the matcher reads them: equal keys match the same uses. */
@@ -109,25 +108,25 @@ function withKeyword(page: SitePage): SitePage {
  * The starts of titles and H1s that more than one page has: "Acme Roofing" in "Acme Roofing | Gutter guards",
  * "Case study" in "Case study: a bakery". A label, not the name of any page it starts. `whole` holds those that
  * are all of the title or H1 on more than one page, such as a logo marked up as the H1. `parts` holds
- * any part more than one page has, wherever it stands: "Sydney Gutter Guards" in "Contact us | Sydney Gutter Guards".
+ * every word of any part more than one page has, wherever it stands: "Sydney Gutter Guards" in "Contact us | Sydney Gutter Guards".
  */
 function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string>; parts: Set<string> } {
-  const first = (text: string) => namingParts(text).slice(0, 1)
-  return { starts: sharedKeys(pages, first), whole: sharedKeys(pages, (text) => (namingParts(text).length === 1 ? first(text) : [])), parts: sharedKeys(pages, namingParts) }
+  const cores = (parts: Part[]) => parts.flatMap((p) => p.core?.key ?? [])
+  const first = (text: string) => cores(namingParts(text).slice(0, 1))
+  return { starts: sharedKeys(pages, first), whole: sharedKeys(pages, (text) => (namingParts(text).length === 1 ? first(text) : [])), parts: sharedKeys(pages, (text) => partsOf(text).map((p) => p.tokens.join(' '))) }
 }
 
-/** The keys of these parts of titles and H1s that more than one page has. */
-function sharedKeys(pages: SitePage[], partsIn: (text: string) => Part[]): Set<string> {
+/** The keys, of those `keysIn` finds in a title or H1, that more than one page has. */
+function sharedKeys(pages: SitePage[], keysIn: (text: string) => string[]): Set<string> {
   const first = new Map<string, string>()
   const labels = new Set<string>()
   for (const page of pages) {
     const id = addressKey(page.address) ?? page.address
     for (const a of page.profile?.anchors ?? []) {
       if (!inName(a.sources)) continue
-      for (const { core } of partsIn(a.text)) {
-        if (!core) continue
-        if ((first.get(core.key) ?? id) !== id) labels.add(core.key)
-        first.set(core.key, id)
+      for (const key of keysIn(a.text)) {
+        if ((first.get(key) ?? id) !== id) labels.add(key)
+        first.set(key, id)
       }
     }
   }
@@ -198,8 +197,10 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       if (shared) continue
       if (inName(sources) || sources.includes('keyword')) {
         // "Contact us | Sydney Gutter Guards" is not about gutter guards, whatever the brief is about.
-        const mine = (p: Part) => sources.includes('keyword') || !p.core || !(labels.parts.has(p.core.key) || namesSite(p.core.text, host, NONE))
-        for (const p of all.filter(mine)) named.about.push(...p.tokens, BREAK)
+        for (const p of all) {
+          if (sources.includes('keyword')) named.about.push(...p.tokens, BREAK)
+          else if (!labels.parts.has(p.tokens.join(' '))) named.about.push(...tokenize(withoutSite(p.text, host, topics)), BREAK)
+        }
       }
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords((vague ? parts : parts.slice(0, 1)).flatMap((p) => p.tokens))) named.names.add(w)
       const ownName = cut > 0 && parts[0]!.core !== null && namesSite(parts[0]!.core.text, host, topics)
@@ -241,17 +242,33 @@ function withoutLabels(words: string[], labels: Set<string>, topics: Set<string>
  * Whether some words in a row, written together, are the site's name: "Acme Roofing" for "acmeroofing".
  * A site named after a term of the brief is no exception to the term.
  */
-function namesSite(text: string, host: string, topics: Set<string>): boolean {
-  if (!host) return false
+const namesSite = (text: string, host: string, topics: Set<string>): boolean => siteNameIn(text, host, topics) !== null
+
+/** A text with the site's name taken out: "How Acme tests gutter guards" is about gutter guards. */
+function withoutSite(text: string, host: string, topics: Set<string>): string {
+  const at = siteNameIn(text, host, topics)
+  return at ? `${text.slice(0, at.from)} | ${withoutSite(text.slice(at.to), host, topics)}` : text
+}
+
+/** Where the site's name is in a text, or null. */
+function siteNameIn(text: string, host: string, topics: Set<string>): { from: number; to: number } | null {
+  if (!host) return null
   // A phrase has lost the "the" it starts with, and "&" may stand for "and".
   const names = [host, host.replace(/^the/, '')]
-  return [text, text.replaceAll('&', ' and ')].some((written) => {
-    const words = written.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const found = [...text.toLowerCase().matchAll(/[\p{L}\p{N}]+|&/gu)]
+  for (const words of [found.filter((w) => w[0] !== '&'), found]) {
+    const written = words.map((w) => (w[0] === '&' ? 'and' : w[0]))
     // An address often adds a place to the name: "acmeplumbingbrisbane". Only a search for the name alone is
     // known by its start: "hot water repairs" is no search for "hotwaterheroes".
     const isName = (run: string[]) => names.includes(run.join('')) || (run.length > 1 && run.length === words.length && names.some((name) => name.startsWith(run.join(''))))
-    return words.some((_, from) => words.some((_, to) => to >= from && isName(words.slice(from, to + 1)) && !topics.has(tokenize(words.slice(from, to + 1).join(' ')).join(' '))))
-  })
+    for (let from = 0; from < words.length; from++) {
+      for (let to = from + 1; to <= words.length; to++) {
+        const run = written.slice(from, to)
+        if (isName(run) && !topics.has(tokenize(run.join(' ')).join(' '))) return { from: words[from]!.index, to: words[to - 1]!.index + words[to - 1]![0].length }
+      }
+    }
+  }
+  return null
 }
 
 /** Which page has each anchor phrase from these sources, or null when several pages do. */
