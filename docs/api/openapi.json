@@ -1517,6 +1517,81 @@
         "title": "DraftIn",
         "type": "object"
       },
+      "DraftLinksOut": {
+        "properties": {
+          "brief_id": {
+            "format": "uuid",
+            "title": "Brief Id",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Most related first.",
+            "items": {
+              "$ref": "#/components/schemas/LinkPageOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "places": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LinkPlaceOut"
+            },
+            "description": "Each place once, as many pages can share one.",
+            "title": "Places",
+            "type": "object"
+          },
+          "read": {
+            "description": "How many of the site's pages have been read.",
+            "title": "Read",
+            "type": "integer"
+          },
+          "related": {
+            "description": "How many of those share a term with the brief. The best 500 are given.",
+            "title": "Related",
+            "type": "integer"
+          },
+          "revision": {
+            "description": "The draft's revision. Send it when you add a link.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the brief's site.",
+            "title": "Site"
+          },
+          "state": {
+            "description": "`no_site`: the brief has no site. `no_brief`: it is not built yet. `unread`: no page of its site has been read.",
+            "enum": [
+              "no_site",
+              "no_brief",
+              "unread",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "brief_id",
+          "revision",
+          "state",
+          "site",
+          "read",
+          "related",
+          "pages",
+          "places"
+        ],
+        "title": "DraftLinksOut",
+        "type": "object"
+      },
       "DraftOut": {
         "properties": {
           "ai_check": {
@@ -1979,6 +2054,248 @@
           "metric"
         ],
         "title": "LimitIn",
+        "type": "object"
+      },
+      "LinkAddIn": {
+        "properties": {
+          "address": {
+            "description": "As `pages` gives it.",
+            "maxLength": 2048,
+            "title": "Address",
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the page's `places`. Left out, the best. A `check` page needs one.",
+            "title": "Place"
+          },
+          "revision": {
+            "description": "The draft's revision when you read the places.",
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "revision"
+        ],
+        "title": "LinkAddIn",
+        "type": "object"
+      },
+      "LinkAddedOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LinkPlaceOut"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A link never changes it.",
+            "title": "Score"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "score",
+          "words",
+          "address",
+          "place"
+        ],
+        "title": "LinkAddedOut",
+        "type": "object"
+      },
+      "LinkPageOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "competes": {
+            "description": "The page's target keyword is the brief's, so the two may compete.",
+            "title": "Competes",
+            "type": "boolean"
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How often the page was shown for the phrase, if it is a search and the person who made the token may see Search Console figures.",
+            "title": "Impressions"
+          },
+          "phrase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was looked for in the draft. For `no_words`, words to try writing.",
+            "title": "Phrase"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The best place, or where the link is. A key of `places`.",
+            "title": "Place"
+          },
+          "places": {
+            "description": "Every place it could go, in reading order. Keys of `places`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, `h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` (a search, when the person who made the token may not see Search Console figures). Null for a term of the brief.",
+            "title": "Source"
+          },
+          "state": {
+            "description": "`good`: the draft has the page's own words. `check`: it only has a term the brief and the page's title, main heading or target keyword share, so read the sentence first. `no_words`: nothing in the draft fits yet. `linked`: the draft links to it. `skipped`: someone set it aside.",
+            "enum": [
+              "good",
+              "check",
+              "no_words",
+              "linked",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "terms": {
+            "description": "The brief's terms the page is about: why it is listed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Terms",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "state",
+          "terms",
+          "competes",
+          "place",
+          "places",
+          "phrase",
+          "source",
+          "impressions"
+        ],
+        "title": "LinkPageOut",
+        "type": "object"
+      },
+      "LinkPlaceOut": {
+        "properties": {
+          "block": {
+            "description": "What they are in: `p`, `h2`, `li`, `quote`, or `other`, as in a table.",
+            "title": "Block",
+            "type": "string"
+          },
+          "sentence": {
+            "description": "The sentence they are in. A very long one is cut, with `\u2026`.",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "words": {
+            "description": "The words in the draft that would carry the link.",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words",
+          "sentence",
+          "block"
+        ],
+        "title": "LinkPlaceOut",
+        "type": "object"
+      },
+      "LinkSkipIn": {
+        "properties": {
+          "address": {
+            "maxLength": 2048,
+            "title": "Address",
+            "type": "string"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "skipped"
+        ],
+        "title": "LinkSkipIn",
+        "type": "object"
+      },
+      "LinksSkipped": {
+        "properties": {
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "skipped"
+        ],
+        "title": "LinksSkipped",
         "type": "object"
       },
       "MarketOut": {
@@ -4520,6 +4837,132 @@
           }
         ],
         "summary": "Save a brief's draft, its SEO title, meta description, slug and properties"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/links": {
+      "get": {
+        "description": "The pages of the brief's site that share its terms, with every place in the saved draft each could\nbe linked from. No AI is used, so the same draft gives the same list. Nothing is changed.",
+        "operationId": "publicapi_api_get_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftLinksOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the pages a draft could link to"
+      },
+      "post": {
+        "description": "Puts a link on words already in the draft and saves it. The words stay as they are. A draft changed\nsince the `revision` you send is refused with 409. To take a link out, save the draft without it.",
+        "operationId": "publicapi_api_add_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAddedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Link to a page from a draft"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/links/skipped": {
+      "put": {
+        "description": "A skipped page is not suggested for this draft, in the app or here. Only that page is changed.",
+        "operationId": "publicapi_api_skip_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkSkipIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinksSkipped"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Skip a page a draft could link to, or bring it back"
       }
     },
     "/api/v1/briefs/{brief_id}/pages": {

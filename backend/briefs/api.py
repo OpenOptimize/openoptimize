@@ -863,11 +863,18 @@ def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
 
 
 def _skip_link(
-    brief: Brief, address: str, skipped: bool, link: ShareLink | None = None, by: By = None
+    brief: Brief,
+    address: str,
+    skipped: bool,
+    link: ShareLink | None = None,
+    by: By = None,
+    allowed: Callable[[], bool] | None = None,
 ) -> dict:
     """Set a page aside so it is not suggested, or bring it back. One page at a time, as for facts."""
     with transaction.atomic():
         brief = _lock(brief, link, by)
+        if allowed is not None and not allowed():
+            raise HttpError(403, "This token can't change this draft")
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
@@ -876,7 +883,7 @@ def _skip_link(
         except scorer.ScorerError:
             raise HttpError(503, "The scorer could not run. Try again.") from None
         if kept is None:
-            raise HttpError(409, "That page is no longer in the site. Reload to get the latest.")
+            raise HttpError(409, "That page is not one this draft could link to now.")
         draft.links_skipped = kept
         draft.save(update_fields=["links_skipped", "updated"])
         return {"skipped": kept}
