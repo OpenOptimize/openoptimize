@@ -119,6 +119,13 @@ describe('the Publishing pane', () => {
       expect(onChange).toHaveBeenLastCalledWith({ ...NO_PROPERTIES, socialImage: TWO })
     })
 
+    it('each list has its own name, and offers what the other one chose', () => {
+      const { host } = show({ doc: { type: 'doc', content: [] }, value: { ...NO_PROPERTIES, mode: 'chosen', image: ONE, socialImage: TWO } })
+      const lists = [...host.querySelectorAll('ul')]
+      expect(lists.map((l) => l.getAttribute('aria-label'))).toEqual(['Images to choose for the featured image', 'Images to choose for the social image'])
+      for (const list of lists) for (const id of [ONE, TWO]) expect(list.querySelector(`img[src*="${id}"]`)).not.toBeNull()
+    })
+
     it('can be read but not changed by a viewer', () => {
       const { host } = show({ editable: false, value: { ...NO_PROPERTIES, socialTitle: 'Set' } })
       const section = host.querySelector<HTMLElement>('[data-testid="social-sharing"]')!

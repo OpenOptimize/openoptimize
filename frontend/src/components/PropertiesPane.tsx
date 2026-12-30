@@ -67,7 +67,7 @@ function listOf(doc: JSONContent, addresses: ImageAddresses, chosen: (string | n
 }
 
 /** The images that can be chosen, and a way to add one. */
-function Picker({ listed, chosen, addresses, editable, upload, onChoose }: { listed: DraftImage[]; chosen: string | null; addresses: ImageAddresses; editable: boolean; upload?: Uploading; onChoose: (image: string) => void }) {
+function Picker({ name, listed, chosen, addresses, editable, upload, onChoose }: { name: string; listed: DraftImage[]; chosen: string | null; addresses: ImageAddresses; editable: boolean; upload?: Uploading; onChoose: (image: string) => void }) {
   const picker = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -88,7 +88,7 @@ function Picker({ listed, chosen, addresses, editable, upload, onChoose }: { lis
   return (
     <div className="grid gap-2">
       {listed.length > 0 && (
-        <ul className="grid grid-cols-3 gap-1.5" aria-label="Images to choose from">
+        <ul className="grid grid-cols-3 gap-1.5" aria-label={name}>
           {listed.map((image) => (
             <li key={image.id}>
               <button type="button" disabled={!editable} aria-pressed={alike(image.id, chosen)} aria-label={image.alt ? `Use ${image.alt}` : 'Use this image'} onClick={() => image.id && onChoose(image.id)} className="block aspect-square w-full overflow-hidden rounded-lg shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:shadow-[inset_0_0_0_2px_var(--ring)] disabled:opacity-70">
@@ -114,7 +114,7 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
   const featured = featuredOf(value, doc, addresses)
   // "Choose an image" with nothing to choose yet waits for an upload, and is not saved as a choice until there is one.
   const [waiting, setWaiting] = useState(false)
-  const listed = listOf(doc, addresses, [value.image])
+  const listed = listOf(doc, addresses, [value.image, value.socialImage])
   const choose = (image: string) => { setWaiting(false); onChange({ mode: 'chosen', image }) }
   return (
     <section aria-labelledby={`${ids}-heading`} className="grid gap-2">
@@ -137,7 +137,7 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
       ) : (
         <p className="text-[13px] text-muted-foreground">{value.mode === 'none' ? 'This page has no featured image.' : 'No image in the draft yet. Add one, or choose one below.'}</p>
       )}
-      {(value.mode === 'chosen' || waiting) && <Picker listed={listed} chosen={value.image} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
+      {(value.mode === 'chosen' || waiting) && <Picker name="Images to choose for the featured image" listed={listed} chosen={value.image} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
       {featured && (
         <div className="grid gap-1">
           <label htmlFor={`${ids}-alt`} className={label}>Alt text</label>
@@ -225,7 +225,7 @@ function Social({ value, meta, host, doc, addresses, editable, onChange, upload 
                 Choose an image
               </label>
             </div>
-            {choosing && <Picker listed={listed} chosen={value.socialImage} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
+            {choosing && <Picker name="Images to choose for the social image" listed={listed} chosen={value.socialImage} addresses={addresses} editable={editable} upload={upload} onChoose={choose} />}
           </div>
         </div>
       )}
