@@ -47,6 +47,7 @@ describe('words to try writing', () => {
     ['ROOF REPAIRS', 'roof repairs'],
     ['Bread with Vitamin C', 'bread with vitamin C'],
     ['U Shaped Kitchens', 'U shaped kitchens'],
+    ['Quick SEO Wins', 'quick SEO wins'],
     ['500 Gram Rye Flour', '500 gram rye flour'],
   ])('%s', (title, words) => {
     expect(first(title)).toBe(words)

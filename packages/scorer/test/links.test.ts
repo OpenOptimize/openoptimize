@@ -492,6 +492,14 @@ describe('which words to link', () => {
         expect(row).toEqual(['/jars', 'no_anchor', null])
       }
     }
+    // Not one that is linked or turned down already: it takes no more words.
+    const targets = targetsOf([jars('Cheap Rye Flour for Farms'), other('h2')])
+    const address = targets.find((t) => t.address.endsWith('/other'))!.address
+    const jarsRow = (text: string, links: { block: number; from: number; to: number; address: string }[], dismissed: string[]) => suggestLinks(targets, [p(text)], links, { dismissed }).suggestions.find((s) => s.address.endsWith('/jars'))
+    for (const [links, dismissed] of [[[{ block: 0, from: 0, to: 4, address }], []], [[], [address]]] as const) {
+      expect(jarsRow('Here is nothing.', [...links], [...dismissed])).toMatchObject({ state: 'no_anchor', phrase: 'cheap rye flour' })
+      expect(jarsRow('Here is cheap rye flour.', [...links], [...dismissed])).toMatchObject({ state: 'close', anchor: { text: 'cheap rye flour' } })
+    }
     expect(suggest([jars('Cheap Rye Flour for Farms')], p('Nothing.'))).toEqual([['/jars', 'no_anchor', 'cheap rye flour']])
   })
 

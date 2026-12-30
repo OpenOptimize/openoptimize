@@ -409,9 +409,10 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
       ...(page.keyword && !page.keyword.suggested && mainKeyword && keyOf(page.keyword.text) === mainKeyword ? { competes: true as const } : {}),
     })
   }
-  // Once every page's phrases are known, as those of another page would be given the words first.
+  // Once every page's phrases are known. Words with one of another page's are given only when there are no others:
+  // which pages still want theirs depends on the draft, so `suggestLinks` has the last say.
   for (const [i, named] of listed.entries()) {
-    const wording = wordingFor(named, owners, linkedBy, topics, mainKeyword, casing)
+    const wording = wordingFor(named, owners, linkedBy, topics, mainKeyword, casing) ?? wordingFor(named, owners, new Map(), topics, mainKeyword, casing)
     if (wording) targets[i]!.wording = wording
   }
   targets.sort((a, b) => b.relevance - a.relevance || byAddress(a, b))
@@ -429,7 +430,7 @@ function belongsElsewhere(key: string, names: Map<string, Named | null>, named: 
 
 /**
  * A few words to write for a page, from its title or else its H1: those with a word of the brief's, or the first when
- * the title has none. Never with another page's name in them or a phrase it can be linked by, nor words that another page's name starts with.
+ * the title has none. Never with another page's name in them or a phrase in `linkedBy`, nor words that another page's name starts with.
  */
 function wordingFor(named: Named, owners: Owners, linkedBy: Owners['called'], topics: Set<string>, mainKeyword: string, casing: Casing): LinkTarget['wording'] {
   const topicWords = new Set([...topics].flatMap((t) => mainWords(t.split(' '))))

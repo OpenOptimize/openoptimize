@@ -274,6 +274,15 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     placesOf.set(s.id, places)
     return places
   }
+  // The phrases of the pages that still want a link. One that is linked or turned down takes no more words.
+  const wanted = new Map<string, number | null>()
+  for (const { target } of [...found, ...unplaced]) for (const { key } of phrases[target]!) wanted.set(key, wanted.has(key) ? null : target)
+  /** Whether another page would be given these words, or some of them, once they are written. */
+  const isClaimed = (key: string, target: number): boolean => {
+    if (phrases[target]!.some((p) => p.key === key)) return false
+    const words = key.split(' ')
+    return words.some((_, from) => words.some((_, to) => to >= from && (wanted.get(words.slice(from, to + 1).join(' ')) ?? target) !== target))
+  }
   const closest: LinkSuggestions['closest'] = {}
   for (const { row, target } of unplaced) {
     const about = targets[target]!
@@ -306,7 +315,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
       continue
     }
     const key = at?.key
-    if (!wording || key === undefined || taken.has(key) || offered.has(key)) {
+    if (!wording || key === undefined || taken.has(key) || offered.has(key) || isClaimed(key, target)) {
       suggestions[row] = { ...why, state: 'no_anchor', phrase: null, source: null }
       continue
     }

@@ -16,7 +16,7 @@ go in a sentence.
 - **Names keep their capitals by fixed rules:** how the site writes the word mid-sentence, then a short list of places and brands. A title with a
   capital on every word doesn't say which are names, so a name that is on neither comes out in lower case. The list leaves out names that are also common words.
 - **Only what the page is about.** Who or what it is for ("small homes" in "Dog beds for small homes") is another subject, and would match drafts that have nothing to do with the page.
-- **Written, they put the page under *Check the fit*,** with a place for the link, and never under *Good matches*. Part of a title can mean something wider than the page. Words with another page's name in them, or a phrase it can be linked by, are left out, as that page would take the place.
+- **Written, they put the page under *Check the fit*,** with a place for the link, and never under *Good matches*. Part of a title can mean something wider than the page. Words with another page's name in them, or a phrase it can be linked by, are left out, as that page would take the place. A page already linked or skipped takes no more, so its phrases are free again.
 
 ## Consequences
 

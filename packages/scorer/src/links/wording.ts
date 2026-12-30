@@ -13,7 +13,7 @@ const OPENERS = set('a an the your our my their his her its this these those som
 /** A question, or a sentence of its own, which does not fit in another. */
 const SENTENCE = set(
   "i you we they he she it me us them is are am was were be been being do does did don't doesn't didn't can can't cannot could will won't would should shouldn't must may might shall " +
-    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here now not never please gets says wins closes opens launches announces reveals",
+    "have has had haven't hasn't isn't aren't it's that's here's there's what's who's how's let's you're we're they're i'm you'll we'll i've we've there here now not never please gets says closes announces reveals",
 )
 /** What a title says of itself and not of its subject. */
 const ABOUT_ITSELF = set(
