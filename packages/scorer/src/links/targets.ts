@@ -1,6 +1,6 @@
 // Which pages of the writer's own site a draft could link to. A list beside the score and never
 // part of it. See docs/methodology ("Internal link suggestions") and docs/decisions/0083.
-import { countTokens } from '../match.ts'
+import { compile, countTokens } from '../match.ts'
 import { SCORER_VERSION, matcherFor } from '../score.ts'
 import { BREAK, tokenize } from '../tokenize.ts'
 import type { Brief } from '../types.ts'
@@ -89,8 +89,10 @@ function streamOf(texts: string[]): string[] {
 /** `part` marks the first part of a longer title or H1, such as "Gutter cleaning" in "Gutter cleaning, gutter guards and roof repairs". */
 type Title = { name: string; part: boolean }
 type Anchor = { core: Core; sources: LinkSource[]; impressions?: number }
-type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; names: Set<string>; aliases: Set<string> }
+/** `about` is its title, H1 and target keyword as one stream, less what other pages have too and the name of the site. */
+type Named = { page: SitePage; anchors: Anchor[]; titles: Title[]; names: Set<string>; about: string[]; aliases: Set<string> }
 
+const NONE = new Set<string>()
 const NAMING: LinkSource[] = ['keyword', 'title', 'h1', 'slug']
 const inName = (sources: string[]): boolean => sources.includes('title') || sources.includes('h1')
 /** Words as the matcher reads them: equal keys match the same uses. */
@@ -109,23 +111,27 @@ function withKeyword(page: SitePage): SitePage {
 /**
  * The starts of titles and H1s that more than one page has: "Acme Roofing" in "Acme Roofing | Gutter guards",
  * "Case study" in "Case study: a bakery". A label, not the name of any page it starts. `whole` holds those that
- * are all of the title or H1 on more than one page, such as a logo marked up as the H1.
+ * are all of the title or H1 on more than one page, such as a logo marked up as the H1. `parts` holds
+ * any part more than one page has, wherever it stands: "Sydney Gutter Guards" in "Contact us | Sydney Gutter Guards".
  */
-function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string> } {
-  const starts = sharedKeys(pages, () => true)
-  return { starts, whole: sharedKeys(pages, (text) => namingParts(text).length === 1) }
+function labelsOf(pages: SitePage[]): { starts: Set<string>; whole: Set<string>; parts: Set<string> } {
+  const first = (text: string) => namingParts(text).slice(0, 1)
+  return { starts: sharedKeys(pages, first), whole: sharedKeys(pages, (text) => (namingParts(text).length === 1 ? first(text) : [])), parts: sharedKeys(pages, namingParts) }
 }
 
-function sharedKeys(pages: SitePage[], counts: (text: string) => boolean): Set<string> {
+/** The keys of these parts of titles and H1s that more than one page has. */
+function sharedKeys(pages: SitePage[], partsIn: (text: string) => Part[]): Set<string> {
   const first = new Map<string, string>()
   const labels = new Set<string>()
   for (const page of pages) {
     const id = addressKey(page.address) ?? page.address
     for (const a of page.profile?.anchors ?? []) {
-      const key = inName(a.sources) && counts(a.text) ? coreOf(a.text)?.key : undefined
-      if (key === undefined) continue
-      if ((first.get(key) ?? id) !== id) labels.add(key)
-      first.set(key, id)
+      if (!inName(a.sources)) continue
+      for (const { core } of partsIn(a.text)) {
+        if (!core) continue
+        if ((first.get(core.key) ?? id) !== id) labels.add(core.key)
+        first.set(core.key, id)
+      }
     }
   }
   return labels
@@ -169,7 +175,7 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
     const key = addressKey(page.address) ?? page.address
     if (seen.has(key)) continue
     seen.add(key)
-    const named: Named = { page, anchors: [], titles: [], names: new Set(), aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
+    const named: Named = { page, anchors: [], titles: [], names: new Set(), about: [], aliases: new Set([...known.get(key)!].filter((a) => a !== page.address)) }
     // A title or H1 that is nothing but a label. One that starts with a label has a name in what follows.
     const onlyLabel = (text: string) => namingParts(text).length === 1 && labels.whole.has(coreOf(text)?.key ?? '') && !topics.has(coreOf(text)?.key ?? '')
     const host = hostName(page.address)
@@ -193,6 +199,11 @@ function readPages(pages: SitePage[], topics: Set<string>): Named[] {
       // The same H1 on many pages names none of them, when the title says what this one is.
       const shared = hasOwnName && !sources.includes('slug') && inName(sources) && onlyLabel(a.text)
       if (shared) continue
+      if (inName(sources) || sources.includes('keyword')) {
+        // "Contact us | Sydney Gutter Guards" is not about gutter guards, whatever the brief is about.
+        const mine = (p: Part) => sources.includes('keyword') || !p.core || !(labels.parts.has(p.core.key) || namesSite(p.core.text, host, NONE))
+        for (const p of all.filter(mine)) named.about.push(...p.tokens, BREAK)
+      }
       if (sources.some((s) => NAMING.includes(s))) for (const w of mainWords((vague ? parts : parts.slice(0, 1)).flatMap((p) => p.tokens))) named.names.add(w)
       const ownName = cut > 0 && parts[0]!.core !== null && namesSite(parts[0]!.core.text, host, topics)
       const core = vague || half || ownName ? null : parts[0]?.core
@@ -293,13 +304,15 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
   const topics = new Set(brief.terms.flatMap((t) => [t.term, ...t.variants]).map((v) => tokenize(v).join(' ')))
   const read = readPages(pages.map(withKeyword), topics)
   const mainKeyword = keyOf(brief.keyword)
-  // A term as good as any phrase of the page's own: two words or more that say something. The brief's own
+  // A term as good as any phrase of the page's own: two words or more that say something, where "wi-fi" is one
+  // and "10 years" says only one. The brief's own
   // keyword is what the draft itself should be found for, so it is not offered to another page.
   const spellings = brief.terms.map((t) => {
     const all = [t.term, ...t.variants]
     if (all.some((v) => keyOf(v) === mainKeyword)) return []
-    return [...new Map(all.map((v) => [keyOf(v), v])).entries()].filter(([key]) => key.includes(' ') && !isStock(key) && !startsInSize(key)).map(([, v]) => v)
+    return [...new Map(all.map((v) => [keyOf(v), v])).entries()].filter(([key, v]) => /\S\s+\S/.test(v.trim()) && mainWords(key.split(' ')).length > 1 && !isStock(key) && !startsInSize(key)).map(([, v]) => v)
   })
+  const spelled = compile(spellings.map((variants) => ({ variants })))
   const owners: Owners = { words: [], exact: new Set(read.flatMap((n) => n.titles.filter((t) => !t.part).map((t) => t.name))), any: ownersOf(read, LINK_SOURCES), has: runsOf(read, false), starts: runsOf(read, true) }
   // The words of each whole name, one word only when it is what the brief is about.
   owners.words = [...owners.exact].map((name) => mainWords(name.split(' '))).filter((words) => words.length > 1 || (words.length === 1 && topics.has(words[0]!)))
@@ -312,6 +325,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
     const terms = page.profile?.terms ?? []
     const all = countTokens(matcher, streamOf([...anchors, ...terms].map((a) => a.text)))
     const top = countTokens(matcher, streamOf(anchors.filter((a) => inName(a.sources) || a.sources.includes('keyword')).map((a) => a.text)))
+    const about = countTokens(spelled, named.about)
     const shared: SharedTerm[] = []
     let relevance = 0
     brief.terms.forEach((t, i) => {
@@ -319,7 +333,7 @@ export function linkTargets(brief: Brief, pages: SitePage[], own: string[] = [])
       const isNamed = top[i]! > 0
       const points = t.weight * (isNamed ? 2 : 1)
       relevance += points
-      shared.push({ id: t.id, term: t.term, weight: t.weight, named: isNamed, points, ...(isNamed && spellings[i]!.length ? { spellings: spellings[i]! } : {}) })
+      shared.push({ id: t.id, term: t.term, weight: t.weight, named: isNamed, points, ...(about[i] ? { spellings: spellings[i]! } : {}) })
     })
     if (!shared.length) continue
     shared.sort((a, b) => b.points - a.points || byText(a.id, b.id))
