@@ -14,7 +14,9 @@ see. A page brought in from a site arrived without its SEO title, meta descripti
   and slug stay above the draft, as the first two are scored while writing.
 - **The preview follows Google's phone layout**, which is about as wide as the panel: the site's icon and name, the
   address, the title and a description that wraps. Its link colour is a token used there and nowhere else. The type
-  stays the app's own. It is a guide: Google cuts by width and can choose other text.
+  stays the app's own. A title or description past the top of its range is cut after a whole word with "...", at the
+  same count the field warns at, so the two never disagree. It is a guide: Google cuts by width and can choose other
+  text.
 - **An import brings the page's own `<title>`, meta description and the last part of its address**, as they are
   live, a site name at the end of the title included. A field someone has already filled in is kept. A home page
   has no slug, and a file ending such as `.html` is dropped.

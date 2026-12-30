@@ -28,7 +28,7 @@ function show(props: Partial<Parameters<typeof PropertiesPane>[0]> = {}) {
   root = createRoot(host)
   const onChange = vi.fn()
   const onJump = vi.fn()
-  act(() => root?.render(<PropertiesPane meta={{ title: '', description: '' }} slug="" keyword="how to clean gutters" doc={doc} addresses={keptAddresses} value={NO_PROPERTIES} editable onChange={onChange} onJump={onJump} {...props} />))
+  act(() => root?.render(<PropertiesPane brief={{ checks: [] }} meta={{ title: '', description: '' }} slug="" keyword="how to clean gutters" doc={doc} addresses={keptAddresses} value={NO_PROPERTIES} editable onChange={onChange} onJump={onJump} {...props} />))
   return { host, onChange, onJump }
 }
 const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
@@ -45,6 +45,18 @@ describe('the Publishing pane', () => {
     act(() => root?.unmount())
     const bare = show()
     expect(bare.host.querySelector('button[aria-label^="In search results"]')!.textContent).toBe('YYour sitehow to clean guttersNo meta description yet')
+  })
+
+  it('cuts a title and description past the most the brief allows, and leaves ones that just fit', () => {
+    const checks = [
+      { id: 't', kind: 'seo_title_length', min: 5, max: 14 },
+      { id: 'd', kind: 'description_length', min: 5, max: 20 },
+    ] as Parameters<typeof PropertiesPane>[0]['brief']['checks']
+    const long = show({ brief: { checks }, meta: { title: 'Gutters, step by step', description: 'Clear them safely from a ladder.' } })
+    expect(long.host.querySelector('button[aria-label^="In search results"]')!.textContent).toContain('Gutters, step ...Clear them safely ...')
+    act(() => root?.unmount())
+    const fits = show({ brief: { checks }, meta: { title: 'Gutters, a how', description: 'Clear them safely ok' } })
+    expect(fits.host.querySelector('button[aria-label^="In search results"]')!.textContent).not.toContain('...')
   })
 
   it('jumps to the SEO fields when the preview is pressed', () => {

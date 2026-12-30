@@ -59,7 +59,9 @@ and none of it scored:
 
 - **In search results** shows how the page could look on Google, from its SEO title,
   meta description and slug, with the site's icon and name if the brief has a
-  site. Google can choose other text. Press it to go to those fields above the draft.
+  site. A title or description longer than its range ends in "...". Google cuts by width,
+  so its own cut can differ, and it can choose other text. Press it to go to those
+  fields above the draft.
 - **Featured image** is the first image in the draft (automatic), none, or one
   you choose. Choose from the draft's images, or upload a new one, as a header
   image often is not in the text. The **alt text** starts as that image's
