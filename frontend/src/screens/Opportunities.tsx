@@ -156,7 +156,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
-      ) : blank ? <><div className="px-6 max-sm:px-4"><ReadTitles site={site} none={false} changed={() => void reload()} /></div>{blank}</> : (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /></div> : (
+      ) : blank ? <><div className="px-6 max-sm:px-4"><ReadTitles site={site} none={false} changed={() => void reload()} /></div>{blank}</> : (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /><ReadTitles site={site} none={false} changed={() => void reload()} /></div> : (
         <>
           <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
             {error && <Notice tone="over">{error.message}</Notice>}
