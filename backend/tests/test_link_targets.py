@@ -542,13 +542,14 @@ def test_the_work_grows_in_line_with_the_pages(ready, made):
                 [SitePage(**own, site_id=site["id"], page=p) for p in many], batch_size=1000
             )
 
-    def work(ask) -> tuple[int, int]:
-        """The queries it takes, and the rows they read."""
+    def work(ask, whole: bool = True) -> tuple[int, int]:
+        """The queries it takes, and the rows they read. Only one that reads the `whole` list must not
+        join it: a join for one address starts from that page."""
         before = rows_read()
         with CaptureQueriesContext(connection) as queries:
             ask()
         both = [q["sql"] for q in queries if '"sites_page"' in q["sql"] and '"sites_sitepage"' in q["sql"]]
-        assert not both, both[0][:500]
+        assert not (whole and both), both[0][:500]
         return len(queries), rows_read() - before
 
     def opened(pages: int) -> list[tuple[int, int]]:
@@ -574,6 +575,10 @@ def test_the_work_grows_in_line_with_the_pages(ready, made):
         # Ten times the pages: a few more rows are fine, a hundred times as many are not.
         assert many == few and read_many < 15 * read_few, (small, large)
         assert read_many < 20 * 10_003, (small, large)
+    address = "https://example.com/au/p5000"
+    _, read_one = work(lambda: links.skipping(brief, [], address, True), whole=False)
+    assert read_one < 20 * 10_003
+    assert links.skipping(brief, [], address, True) == [address]
 
 
 # --- what the brief is for ----------------------------------------------------------------

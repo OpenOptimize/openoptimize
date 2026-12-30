@@ -271,7 +271,7 @@ def _kept_by(rules: joining.Rules, address: str) -> bool:
 
 
 def _listed(workspace: Workspace, site: Site, **only: str) -> list[UUID]:
-    """The pages the site lists. Fetched, so that no query has to join them to the pages: until Postgres
+    """The pages the site lists. Fetched, so that the whole list is never joined to the pages: until Postgres
     has measured the tables again after a site is read, it can take both for tiny and compare every page
     with every listing, which took 23 seconds for 10,000 pages."""
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, **only)
