@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
-from itertools import groupby
 from typing import Any
 from uuid import UUID
 
@@ -89,25 +89,24 @@ def _keep(brief: Brief, made_from: str, held: LinkTargets) -> None:
 
 def shown(targets: list[dict], figures: bool) -> list[dict]:
     """The targets for whoever is asking. Someone who may not see Search Console figures is still
-    offered the words, without the figures and without being told they are a search: a search and a
-    phrase the page uses often both come as `other`, and in an order that says nothing of clicks."""
+    offered the words, without the figures: a search is marked `other`, and searches come longest
+    first and then A to Z, so their order says nothing of clicks."""
     if figures:
         return targets
 
     def plain(phrase: dict) -> dict:
-        # The scorer gives them strongest first, and a search comes before a subheading.
-        sources = list(dict.fromkeys("other" if s in ("search", "term") else s for s in phrase["sources"]))
+        sources = ["other" if s == "search" else s for s in phrase["sources"]]
         return {"text": phrase["text"], "source": sources[0], "sources": sources}
 
-    def place(phrase: dict) -> tuple[int, str]:
-        if phrase["source"] == "other":
-            return 1, phrase["text"]
-        return (0 if phrase["source"] in ("keyword", "title", "h1") else 2), ""
-
     def plainly(phrases: list[dict]) -> list[dict]:
-        # Longer phrases stay first, as the scorer looks for those first.
-        runs = groupby(map(plain, phrases), key=lambda p: len(p["text"].split()))
-        return [p for _, run in runs for p in sorted(run, key=place)]
+        out = [plain(p) for p in phrases]
+        # Searches only trade places with each other, so the rest stay strongest first.
+        searches = sorted(
+            (p for p in out if p["source"] == "other"),
+            key=lambda p: (-len(re.findall(r"\w+", p["text"])), p["text"]),
+        )
+        left = iter(searches)
+        return [next(left) if p["source"] == "other" else p for p in out]
 
     return [{**t, "phrases": plainly(t["phrases"])} for t in targets]
 
@@ -122,11 +121,22 @@ def skipping(brief: Brief, held: list[str], address: str, skipped: bool) -> list
         keys.update(known.filter(page_id=page).values_list("key", flat=True))
     kept = [a for a in held if a != address and (_key(a) or a) not in keys]
     if not skipped:
-        return kept
+        return _others(kept, [address, *keys]) if kept else kept
     site = Site.objects.in_workspace(brief.workspace).filter(id=brief.site_id).first()
     if site is None or not _kept_by(joining.rules_of(brief.workspace_id, site), address):
         return None
     return [*kept, address] if _readable(brief.workspace, site).filter(address=address).exists() else None
+
+
+def _others(held: list[str], page: list[str]) -> list[str]:
+    """Those the scorer takes for another page. It passes over more differences than the index does,
+    such as a closing slash, and it is the one that leaves a skipped page out."""
+    try:
+        keys = scorer.address_keys([*held, *page])
+    except scorer.ScorerError:
+        return held
+    known = set(keys[len(held) :]) - {None}
+    return [a for a, key in zip(held, keys, strict=False) if key not in known]
 
 
 def _key(address: str) -> str:

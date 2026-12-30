@@ -54,6 +54,11 @@ describe('the links in a draft, for the API', () => {
     expect(only!.sentence).toMatch(/^… (plain|words) .* rye flour more .* (more|words) …$/)
     expect(only!.sentence.length).toBeLessThan(420)
 
+    for (const ch of ['雨', '🍞']) {
+      const [none] = Object.values(linksIn(targets, doc(text(`${ch.repeat(300)} rye flour ${ch.repeat(300)}`))).places)
+      expect(none!.sentence).toMatch(new RegExp(`^… ${ch}{90,200} rye flour ${ch}{90,200} …$`, 'u'))
+    }
+
     const many = doc(text('We sell rye flour here. '.repeat(5000)))
     const started = performance.now()
     const { places } = linksIn(targets, many)
