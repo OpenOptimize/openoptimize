@@ -10,7 +10,7 @@ const STATES = ['good', 'check', 'no_words', 'linked', 'skipped'] as const
 
 const HEADINGS: Record<LinkPage['state'], string> = {
   good: "Good matches: the draft has the page's own words",
-  check: 'Check the fit: the draft only has a term the brief and the page share, so read the sentence first',
+  check: "Check the fit: the draft only has a term the brief shares with the page's title, main heading or target keyword, so read the sentence first",
   no_words: 'No words yet: nothing in the draft fits',
   linked: 'Linked already',
   skipped: 'Skipped',
@@ -33,7 +33,7 @@ const SOURCES: Record<string, string> = {
   other: 'another phrase for it',
 }
 
-function formatPage(page: LinkPage, places: DraftLinks['places']): string[] {
+function formatPage(page: LinkPage): string[] {
   const lines = [`- ${page.title || page.address}: ${page.address}`]
   if (page.terms.length) lines.push(`  Shares: ${page.terms.slice(0, 5).join(', ')}${page.terms.length > 5 ? ` and ${page.terms.length - 5} more` : ''}`)
   if (page.competes) lines.push("  Its target keyword is this brief's own, so the two may compete.")
@@ -42,19 +42,38 @@ function formatPage(page: LinkPage, places: DraftLinks['places']): string[] {
     const seen = page.impressions ? `, shown ${page.impressions} times` : ''
     lines.push(`  Matched "${page.phrase}" (${page.source ? (SOURCES[page.source] ?? page.source) : 'a term of the brief'}${seen})`)
   }
-  for (const name of page.places.length ? page.places : page.place ? [page.place] : []) {
-    const at = places[name]
-    if (at) lines.push(`  ${name}${name === page.place && page.places.length > 1 ? ' (best)' : ''} "${at.words}" in: ${at.sentence}`)
+  if (page.place) {
+    const others = page.places.filter((name) => name !== page.place)
+    // A few are enough to choose from, and the object has them all.
+    const more = others.length > 10 ? ` and ${others.length - 10} more` : ''
+    lines.push(`  At ${page.place}${others.length ? ` (best), ${others.slice(0, 10).join(', ')}${more}` : ''}`)
   }
   return lines
 }
 
-export function formatLinks(links: DraftLinks): string {
+/** The pages in these states, with each place once under them: many pages can share one. */
+export function formatLinks(links: DraftLinks, states: LinkPage['state'][]): string {
   if (links.state !== 'ready') return WHY_NONE[links.state]
   const lines = [`${links.related} of the ${links.read} pages read on ${links.site ?? 'the site'} share a term with this brief. Draft revision ${links.revision}.`]
+  if (links.related > links.pages.length) lines.push(`Only the ${links.pages.length} most related are checked against the draft.`)
+  const used = new Set<string>()
   for (const state of STATES) {
     const pages = links.pages.filter((p) => p.state === state)
-    if (pages.length) lines.push('', `${HEADINGS[state]} (${pages.length})`, ...pages.flatMap((p) => formatPage(p, links.places)))
+    if (!pages.length) continue
+    if (!states.includes(state)) {
+      lines.push('', `${HEADINGS[state]} (${pages.length}, not listed: ask for the state "${state}")`)
+      continue
+    }
+    lines.push('', `${HEADINGS[state]} (${pages.length})`)
+    for (const page of pages) {
+      for (const line of formatPage(page)) lines.push(line)
+      for (const name of [...page.places, ...(page.place ? [page.place] : [])]) used.add(name)
+    }
+  }
+  if (used.size) lines.push('', 'Places in the draft')
+  for (const name of used) {
+    const at = links.places[name]
+    if (at) lines.push(`${name} "${at.words}" in: ${at.sentence}`)
   }
   if (!links.pages.length) lines.push('None to show.')
   return lines.join('\n')
@@ -70,16 +89,17 @@ export function registerLinks(server: McpServer, api: OpenOptimizeApi): void {
         'Pages are matched on shared words, not on meaning, so weigh up whether each link helps the reader of that sentence before adding it. Nothing is changed.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
-        states: z.array(z.enum(STATES)).min(1).optional().describe('Only pages in these states. Left out, all of them'),
+        states: z.array(z.enum(STATES)).min(1).optional().describe('Only pages in these states. Left out, good and check: the ones that can be linked now'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     guarded(async ({ id, states }: { id: string; states?: LinkPage['state'][] }) => {
       const all = await api.getLinks(id)
-      const pages = states ? all.pages.filter((p) => states.includes(p.state)) : all.pages
+      const wanted = states ?? ['good', 'check']
+      const pages = all.pages.filter((p) => wanted.includes(p.state))
       const used = new Set(pages.flatMap((p) => [p.place, ...p.places]))
       const links = { ...all, pages, places: Object.fromEntries(Object.entries(all.places).filter(([name]) => used.has(name))) }
-      return ok(formatLinks(links), { ...links })
+      return ok(formatLinks(all, wanted), { ...links })
     }),
   )
 
@@ -89,12 +109,12 @@ export function registerLinks(server: McpServer, api: OpenOptimizeApi): void {
       title: 'Link to a page from a draft',
       description:
         "Put a link to one of the pages from get_links on words already in the saved draft, and save it. The words and the score stay as they are. " +
-        'Places move when the draft changes, so call get_links again before giving a place for the next link. To take a link out, save the draft without it.',
+        'A page under "Check the fit" needs a place, so read its sentences first. Call get_links again after each link: the best place for the next page may have changed. To take a link out, save the draft without it.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         address: z.string().min(1).describe('The page, as get_links gives it'),
-        revision: z.number().int().min(0).describe('The draft revision from get_links, or from the last add_link when you leave out place'),
-        place: z.string().optional().describe('Which place, for example 3:14-25, from get_links. Left out, the best one'),
+        revision: z.number().int().min(0).describe('The draft revision from the last get_links'),
+        place: z.string().optional().describe('Which place, for example 3:14-25, from get_links. Left out, the best one, for a good match only'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -118,6 +138,7 @@ export function registerLinks(server: McpServer, api: OpenOptimizeApi): void {
     },
     guarded(async ({ id, address, skipped = true }: { id: string; address: string; skipped?: boolean }) => {
       const now = await api.skipLink(id, address, skipped)
+      if (now.skipped.includes(address) !== skipped) return ok(`${address} is still ${skipped ? 'suggested' : 'skipped'}. Call get_links to see it as it is now.`, { ...now })
       return ok(`${skipped ? 'Skipped' : 'Brought back'} ${address}. Skipped for this draft: ${now.skipped.length}.`, { ...now })
     }),
   )

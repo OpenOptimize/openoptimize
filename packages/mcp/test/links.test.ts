@@ -45,9 +45,9 @@ const links: DraftLinks = {
 }
 
 describe('the link tools', () => {
-  it('lists every page with its reason, words and sentence, and the same facts as an object', async () => {
+  it('lists the pages asked for with the reason, words and sentence, and the same facts as an object', async () => {
     const { calls, call } = await connect([{ body: links }])
-    const got = await call('get_links', { id: 'b1' })
+    const got = await call('get_links', { id: 'b1', states: ['good', 'check', 'no_words', 'linked', 'skipped'] })
     expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/api/v1/briefs/b1/links` })
     expect(got.structuredContent).toEqual(links)
     const said = text(got)
@@ -55,7 +55,8 @@ describe('the link tools', () => {
       '5 of the 30 pages read on Bakery share a term with this brief. Draft revision 4.',
       "Good matches: the draft has the page's own words (1)",
       'Matched "rye flour" (a Search Console search, shown 50 times)',
-      '0:9-18 (best) "Rye flour" in: Rye flour is dark!',
+      'At 0:9-18 (best), 1:4-13',
+      '0:9-18 "Rye flour" in: Rye flour is dark!',
       '1:4-13 "rye flour" in: Buy rye flour here.',
       'Matched "stone mill" (a term of the brief)',
       'the two may compete',
@@ -69,6 +70,23 @@ describe('the link tools', () => {
     const { call } = await connect([{ body: links }])
     const got = (await call('get_links', { id: 'b1', states: ['check'] })).structuredContent as DraftLinks
     expect([got.pages.map((p) => p.state), Object.keys(got.places)]).toEqual([['check'], ['0:30-40']])
+  })
+
+  it('starts with those that can be linked, and counts the rest', async () => {
+    const { call } = await connect([{ body: { ...links, related: 900 } }])
+    const got = await call('get_links', { id: 'b1' })
+    expect((got.structuredContent as DraftLinks).pages.map((p) => p.state)).toEqual(['good', 'check'])
+    expect(text(got)).toContain('Only the 5 most related are checked')
+    expect(text(got)).toContain('(1, not listed: ask for the state "no_words")')
+    expect(text(got)).not.toContain('Rye flour ovens')
+  })
+
+  it('gives each place once, however many pages and places there are', async () => {
+    const names = Array.from({ length: 500 }, (_, n) => `${n}:0-9`)
+    const places = Object.fromEntries(names.map((n) => [n, { words: 'rye flour', sentence: 'Rye flour is dark!', block: 'p' }]))
+    const pages = names.map((n) => page(`/p${n}`, 'check', { place: names[0], places: names, phrase: 'rye flour' }))
+    const { call } = await connect([{ body: { ...links, related: 500, pages, places } }])
+    expect(text(await call('get_links', { id: 'b1' })).split('Rye flour is dark!')).toHaveLength(501)
   })
 
   it('says why there are none', async () => {
@@ -94,5 +112,8 @@ describe('the link tools', () => {
     expect(text(await call('skip_link', { id: 'b1', address: `${SITE}/rye` }))).toContain('Skipped https://bakery.example/rye')
     expect(text(await call('skip_link', { id: 'b1', address: `${SITE}/rye`, skipped: false }))).toContain('Brought back')
     expect(calls.map((c) => c.body)).toEqual([{ address: `${SITE}/rye`, skipped: true }, { address: `${SITE}/rye`, skipped: false }])
+    await client?.close()
+    const still = await connect([{ body: { skipped: [`${SITE}/rye`] } }])
+    expect(text(await still.call('skip_link', { id: 'b1', address: `${SITE}/rye`, skipped: false }))).toContain('is still skipped')
   })
 })
