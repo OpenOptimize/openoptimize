@@ -45,9 +45,9 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const SIDE_KEY = 'openoptimize.side-panel'
 
-/** What a save sent, as the screen holds it. */
 // Kept by the version before, it has no social fields.
 const restoredSocial = (sent: PropertiesBody['social'] | undefined) => ({ socialTitle: sent?.title ?? '', socialDescription: sent?.description ?? '', socialImage: sent?.image.mode === 'chosen' ? sent.image.image : null })
+/** What a save sent, as the screen holds it. */
 const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, ...restoredSocial(sent.social) })
 
 export const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else', refused: 'Not saved' }
