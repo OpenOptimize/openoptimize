@@ -1,5 +1,5 @@
 // Tidy HTML pasted from a word processor or a web page before the editor reads
-// it. The editor already drops what a draft cannot hold (fonts, colours, sizes,
+// it. The editor already drops what a draft cannot hold (fonts, colors, sizes,
 // spacing); this repairs the structure those apps keep in styling instead of tags.
 
 const WORD_LIST = /mso-list:\s*(\S+)\s+level(\d+)/i

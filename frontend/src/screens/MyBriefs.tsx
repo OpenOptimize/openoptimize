@@ -9,7 +9,7 @@ import { useLoad } from '@/lib/useLoad'
 
 const STATUS: Record<MyBrief['status'], string> = { queued: 'Building', building: 'Building', choosing: 'Choosing pages', ready: 'Ready', failed: 'Failed' }
 
-/** Every brief given to this login as a guest, in every organisation. Opening one in another
+/** Every brief given to this login as a guest, in every organization. Opening one in another
  * workspace moves the session there first: this is how a guest gets from one client to the next. */
 export function MyBriefs() {
   const { workspace, switchTo } = useSession()
@@ -29,7 +29,7 @@ export function MyBriefs() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="My briefs" sub="The briefs you have been given as a guest, in every organisation you write for." />
+      <Head title="My briefs" sub="The briefs you have been given as a guest, in every organization you write for." />
       {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div tabIndex={0} role="region" aria-label="Briefs given to me" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <div className="min-w-[620px]">

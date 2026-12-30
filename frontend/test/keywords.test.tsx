@@ -218,7 +218,7 @@ describe('the target keywords above the terms', () => {
 
   it('shows the main keyword its checks only, as the scorer judged them', () => {
     const html = view(brief, 0)
-    // The dot is colour only, so a screen reader hears the outcome in words.
+    // The dot is color only, so a screen reader hears the outcome in words.
     expect(html).toContain('data-pass="true"><span class="ev-dot"></span><span class="sr-only">Met: </span>Keyword in the title')
     expect(html).toContain('data-pass="false"><span class="ev-dot"></span><span class="sr-only">Not met: </span>Keyword in the first 100 words')
     expect(html).not.toContain('At least 3 subheadings')

@@ -130,10 +130,10 @@ async function openMore(page: import('@playwright/test').Page) {
   return page.getByRole('link', { name: 'Export as CSV' }).getAttribute('href')
 }
 
-test('Optimise says the cost and asks for a brief for the page', async ({ page, api }) => {
+test('Optimize says the cost and asks for a brief for the page', async ({ page, api }) => {
   await page.goto('/sites/s1/pages')
   await expect(page.getByRole('link', { name: /^Continue/ })).toHaveAttribute('href', `/briefs/${BRIEF_ID}`)
-  await page.getByRole('button', { name: /^Optimise .*part 1/ }).click()
+  await page.getByRole('button', { name: /^Optimize .*part 1/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Target keyword')).toHaveValue('gutter care 1')
   await expect(dialog.getByText('Up to US$0.03')).toBeVisible()
@@ -265,7 +265,7 @@ test('a score says its date, an old keyword and why it couldn’t be made', asyn
   await page.goto('/sites/s1/pages')
   await expect(page.getByRole('row', { name: /part 1/ }).getByText('Old keyword')).toBeVisible()
   await expect(page.getByRole('row', { name: /part 2/ }).getByText('Couldn’t score')).toBeVisible()
-  await page.getByRole('button', { name: /^Optimise .*part 1/ }).click()
+  await page.getByRole('button', { name: /^Optimize .*part 1/ }).click()
   // The brief for its keyword is already paid for, until another keyword is typed.
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Up to US$0.005')).toBeVisible()

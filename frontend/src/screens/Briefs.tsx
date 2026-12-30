@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderCog, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
-import { FilingDialog, GroupLine, OrganiseDialog, useGroups } from '@/components/Groups'
+import { FilingDialog, GroupLine, OrganizeDialog, useGroups } from '@/components/Groups'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -54,7 +54,7 @@ export function Briefs() {
   const [action, setAction] = useState<Action | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [organising, setOrganising] = useState(false)
+  const [organizing, setOrganizing] = useState(false)
   const [filing, setFiling] = useState<BriefRow | null>(null)
   // Viewers and guests read; renaming, filing, copying and deleting are for members and up.
   const can = useCan()
@@ -168,7 +168,7 @@ export function Briefs() {
               {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               {tag && !groups.tags.some((t) => t.id === tag) && <option value={tag}>This tag</option>}
             </Menu>
-            {changes && <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>}
+            {changes && <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganizing(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>}
           </div>}
           <label className="flex items-center gap-2 text-muted-foreground">
             Sort
@@ -293,7 +293,7 @@ export function Briefs() {
           </span>
         </div>
       )}
-      <OrganiseDialog open={organising} onOpenChange={setOrganising} folders={groups.folders} tags={groups.tags} onChange={regroup} />
+      <OrganizeDialog open={organizing} onOpenChange={setOrganizing} folders={groups.folders} tags={groups.tags} onChange={regroup} />
       <FilingDialog brief={filing} folders={groups.folders} tags={groups.tags} onClose={() => setFiling(null)} onSaved={regroup} onGroupsChanged={groups.reload} />
       <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[420px]">

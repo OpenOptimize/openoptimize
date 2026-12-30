@@ -18,7 +18,7 @@ export function allows(role: Role, action: Action): boolean {
 }
 
 export const ROLES: { role: Role; label: string; about: string }[] = [
-  { role: 'owner', label: 'Owner', about: 'Everything, in every workspace of the organisation. There can be several.' },
+  { role: 'owner', label: 'Owner', about: 'Everything, in every workspace of the organization. There can be several.' },
   { role: 'admin', label: 'Admin', about: 'Everything in every workspace except owners and deleting a workspace.' },
   { role: 'member', label: 'Member', about: 'Every brief in this workspace. Not people, settings or the API.' },
   { role: 'viewer', label: 'Viewer', about: 'Reads every brief in this workspace. Changes nothing.' },

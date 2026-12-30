@@ -1,4 +1,4 @@
-// The Google account an organisation or one workspace reads Search Console with (decision
+// The Google account an organization or one workspace reads Search Console with (decision
 // 0070). Owners and admins connect and disconnect it. The server holds the token and never
 // sends it here: this screen knows who connected, when, and whether Google still accepts it.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'

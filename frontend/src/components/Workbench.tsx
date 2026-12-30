@@ -574,7 +574,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     setKept(null)
   }
 
-  // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
+  // The draft's marks need the brief, each term's state for its color, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
   const statesKey = states.join()
   useEffect(() => {

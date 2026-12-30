@@ -98,20 +98,20 @@ function PasswordForm() {
   )
 }
 
-/** Leaving ends this login's access to every workspace of the organisation. An owner or admin
- * can restore it for 90 days. The login itself stays, with any other organisation it is in. */
+/** Leaving ends this login's access to every workspace of the organization. An owner or admin
+ * can restore it for 90 days. The login itself stays, with any other organization it is in. */
 function Leave() {
   const { workspace } = useSession()
   const [sure, setSure] = useState(false)
   const { busy, said, run } = useAction()
   const leave = () => void run(async () => {
     await api.post('/leave')
-    // A full load: the session now opens another organisation's workspace, or none.
+    // A full load: the session now opens another organization's workspace, or none.
     window.location.assign('/')
     return 'You have left.'
   })
   return (
-    <Section title="Leave the organisation" sub={`You lose ${workspace.name} and every other workspace of its organisation. An owner or admin can restore you for 90 days.`}>
+    <Section title="Leave the organization" sub={`You lose ${workspace.name} and every other workspace of its organization. An owner or admin can restore you for 90 days.`}>
       <div className="mt-4 flex gap-2">
         {sure ? <>
           <button className="btn" onClick={() => setSure(false)}>Stay</button>

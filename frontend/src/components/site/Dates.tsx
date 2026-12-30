@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { beside, daysFrom, lengthOf, monthOf, plusDays, RANGES, rangesOf, spelt, weeksOf } from '@/lib/days'
+import { beside, daysFrom, lengthOf, monthOf, plusDays, RANGES, rangesOf, spelled, weeksOf } from '@/lib/days'
 import { useNarrow } from '@/lib/page'
 import { daysName } from '@/lib/sites'
 import type { DayRange, SiteSearch } from '@/lib/types'
@@ -91,8 +91,8 @@ function Chooser({ search, asked, first, last, period, change, close }: { search
   const ready = (name !== '' || within(days)) && (against !== 'custom' || within(other))
   const apply = () => {
     if (!ready) return
-    const range = name || spelt(days)
-    const beside = compare === 'custom' ? spelt(other) : compare
+    const range = name || spelled(days)
+    const beside = compare === 'custom' ? spelled(other) : compare
     // Both, so what is asked for is what was shown here. The usual ones are left out of the address.
     change({ range: range === '28' ? '' : range, compare: beside === 'previous' ? '' : beside })
     close()

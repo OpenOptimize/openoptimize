@@ -1,4 +1,4 @@
-/* Structure for the draft, the evidence panels and the range marks. Colour, type, radius and spacing come from inset.css. */
+/* Structure for the draft, the evidence panels and the range marks. Color, type, radius and spacing come from inset.css. */
 
 .draft { font-family: var(--font-prose); color: var(--prose-ink, var(--foreground)); }
 .prose-draft { outline: none; font-size: var(--prose-size, 17px); line-height: var(--prose-leading, 1.65); max-width: var(--prose-width, 42rem); margin-inline: auto; padding-bottom: 40vh; }
@@ -130,7 +130,7 @@
 .wide-table td[data-status='missing'], .wide-table td[data-status='low'] { color: var(--warn); }
 .wide-table td[data-status='ok'] { color: var(--good); }
 .wide-table td[data-status='over'] { color: var(--over); }
-/* A two or three letter label beside a name, such as NLP on a term Google also recognises. */
+/* A two or three letter label beside a name, such as NLP on a term Google also recognizes. */
 .badge { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .badge[data-quiet] { background: transparent; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
 
@@ -175,7 +175,7 @@ html[data-focus] [data-frame-main] { padding: 8px; }
 .prose-draft h5 { font-weight: 600; font-size: 0.94em; margin-top: 1.3em; }
 .prose-draft h6 { font-weight: 600; font-size: 0.88em; margin-top: 1.3em; color: var(--muted-foreground); }
 .prose-draft mark { background: var(--low-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
-/* A brief term in the draft: an underline in its state colour, so it reads apart from the writer's own
+/* A brief term in the draft: an underline in its state color, so it reads apart from the writer's own
    highlighter. The term being stepped through is filled in as well. */
 .prose-draft .term { box-shadow: inset 0 -2px 0 var(--good); }
 .prose-draft .term-low { box-shadow: inset 0 -2px 0 var(--warn); }
