@@ -76,7 +76,7 @@ def test_every_page_comes_with_its_reason_places_and_sentences(api):
         "sentence": "Then compare Bali hotels.",
         "block": "p",
     }
-    assert pages["cars"]["phrase"] == "Car hire in Bali" and pages["cars"]["places"] == []
+    assert pages["cars"]["phrase"] == "car hire in Bali" and pages["cars"]["places"] == []
     assert of("ada")("GET").json() == said
 
 

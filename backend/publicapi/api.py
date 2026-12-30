@@ -834,17 +834,17 @@ class LinkPageOut(Schema):
     address: str
     title: str
     state: Literal["good", "check", "no_words", "linked", "skipped"] = Field(
-        description="`good`: the draft has the page's own words. `check`: it only has a term the brief "
-        "and the page's title, main heading or target keyword share, so read the sentence first. "
-        "`no_words`: nothing in the draft fits "
-        "yet. `linked`: the draft links to it. `skipped`: someone set it aside."
+        description="`good`: the draft has the page's own words. `check`: it only has a term of the "
+        "brief, or a few words, also in the page's title, main heading or target keyword, "
+        "so read the sentence first. `no_words`: nothing in the draft fits yet. "
+        "`linked`: the draft links to it. `skipped`: someone set it aside."
     )
     terms: list[str] = Field(description="The brief's terms the page is about: why it is listed.")
     competes: bool = Field(description="The page's target keyword is the brief's, so the two may compete.")
     place: str | None = Field(description="The best place, or where the link is. A key of `places`.")
     places: list[str] = Field(description="Every place it could go, in reading order. Keys of `places`.")
     phrase: str | None = Field(
-        description="What was looked for in the draft. For `no_words`, words to try writing."
+        description="What was looked for in the draft. For `no_words`, a few words to try writing, or null."
     )
     source: str | None = Field(
         description="Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, "

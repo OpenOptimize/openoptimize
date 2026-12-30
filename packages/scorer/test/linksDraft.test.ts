@@ -18,7 +18,7 @@ describe('the links in a draft, for the API', () => {
     const by = Object.fromEntries(got.pages.map((p) => [p.address.slice(SITE.length), p]))
     expect(by['/rye']).toMatchObject({ state: 'good', terms: ['rye flour'], place: '0:9-18', places: ['0:9-18', '1:4-13'], phrase: 'Rye flour', source: 'title', competes: false })
     expect(by['/mill']).toMatchObject({ state: 'check', place: '0:30-40', places: ['0:30-40'], phrase: 'stone mill', source: null })
-    expect(by['/oven']).toMatchObject({ state: 'no_words', place: null, places: [], phrase: 'Rye flour ovens', source: 'title' })
+    expect(by['/oven']).toMatchObject({ state: 'no_words', place: null, places: [], phrase: 'rye flour ovens', source: 'title' })
     expect(got.places).toEqual({
       '0:9-18': { words: 'Rye flour', sentence: 'Rye flour is dark!', block: 'p' },
       '1:4-13': { words: 'rye flour', sentence: 'Buy rye flour here.', block: 'p' },
@@ -97,5 +97,14 @@ describe('the links a draft has to its site', () => {
     const linked = doc(text('Shop', to(`${SITE}/shop`)))
     expect(siteLinksIn([], linked)).toEqual([])
     expect(siteLinksIn([], linked, ['bakery.example']).map((l) => l.address)).toEqual([`${SITE}/shop`])
+  })
+})
+
+describe('words a page was given to try writing', () => {
+  it('are a place to check once the draft has them, with where they came from', () => {
+    const targets = linkTargets(brief, [{ address: `${SITE}/jars`, title: 'Rye Flour Jars for Home Bakers', profile: { anchors: [{ text: 'Rye Flour Jars for Home Bakers and Schools', sources: ['title'] }] } }]).targets
+    const page = (text: string) => linksIn(targets, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }).pages[0]
+    expect(page('Nothing.')).toMatchObject({ state: 'no_words', phrase: 'rye flour jars', source: 'title' })
+    expect(page('We sell rye flour jars.')).toMatchObject({ state: 'check', phrase: 'rye flour jars', source: 'title', place: '0:8-22', places: ['0:8-22'] })
   })
 })

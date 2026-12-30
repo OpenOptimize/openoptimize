@@ -37,8 +37,8 @@ KEPT = 500
 FOUND = 20
 # As many as are looked up for words selected in the draft. The scorer then puts them in order.
 CLOSE = 60
-# Bumped when what is sent to the scorer changes, so lists made before are made again.
-RULES = 1
+# Bumped when what is sent to the scorer or comes back from it changes, so lists made before are made again.
+RULES = 2
 
 
 @dataclass(frozen=True)

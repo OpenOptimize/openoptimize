@@ -184,7 +184,7 @@ export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: 
     const chosen = stepped[s.address]
     const kept = chosen ? places.findIndex((p) => meets(rangeOf(doc, p), chosen)) : -1
     const at = kept >= 0 ? kept : Math.max(places.findIndex((p) => p.block === s.anchor.block && p.from === s.anchor.from), 0)
-    if (s.state === 'close') return { ...about, kind: 'check', state: 'open', places, at, phrase: s.term }
+    if (s.state === 'close') return { ...about, kind: 'check', state: 'open', places, at, phrase: s.term, source: s.source ?? null }
     const phrase = targets.get(s.address)?.phrases.find((p) => p.text === s.phrase)
     return { ...about, kind: 'good', state: 'open', places, at, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
   })

@@ -372,13 +372,13 @@ describe('which words to link', () => {
   it('never links half of another page’s name', () => {
     const pages = [page('/rye', [title('Rye flour'), h2('Sourdough starter')]), page('/bread', [title('Rye flour bread')])]
     expect(suggest(pages, p('Rye flour bread keeps well. Most rye flour is dark.'))).toEqual([['/rye', 'suggested', 'rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
-    expect(suggest(pages, p('Rye flour bread keeps well.'))).toEqual([['/rye', 'no_anchor', 'Rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
+    expect(suggest(pages, p('Rye flour bread keeps well.'))).toEqual([['/rye', 'no_anchor', 'rye flour'], ['/bread', 'suggested', 'Rye flour bread']])
   })
 
   it('splits another page’s name only when nowhere else is free', () => {
     const pages = [page('/', [title('Flour in Newtown'), h2('Sourdough starter')]), page('/rye', [title('Rye flour')])]
     expect(suggest(pages, p('Buy rye flour in Newtown today. Any flour in Newtown will do.'))).toEqual([['/', 'suggested', 'flour in Newtown'], ['/rye', 'suggested', 'rye flour']])
-    expect(suggest(pages, p('Buy rye flour in Newtown today.'))).toEqual([['/', 'suggested', 'flour in Newtown'], ['/rye', 'no_anchor', 'Rye flour']])
+    expect(suggest(pages, p('Buy rye flour in Newtown today.'))).toEqual([['/', 'suggested', 'flour in Newtown'], ['/rye', 'no_anchor', 'rye flour']])
   })
 
   it('does not let one page use up a place it could not take itself', () => {
@@ -397,7 +397,7 @@ describe('which words to link', () => {
   it('skips headings, and never the title even when headings are on', () => {
     const blocks: Block[] = [{ type: 'h1', text: 'Rye flour' }, { type: 'h2', text: 'Rye flour' }, { type: 'h3', text: 'Rye flour' }]
     const targets = targetsOf([flour])
-    expect(suggestLinks(targets, blocks).suggestions[0]).toMatchObject({ state: 'no_anchor', phrase: 'Rye flour', source: 'title' })
+    expect(suggestLinks(targets, blocks).suggestions[0]).toMatchObject({ state: 'no_anchor', phrase: 'rye flour', source: 'title' })
     expect(suggestLinks(targets, blocks, [], { inHeadings: true }).suggestions[0]).toMatchObject({ state: 'suggested', anchor: { block: 1 } })
   })
 
@@ -414,7 +414,7 @@ describe('which words to link', () => {
     const pages = [bread, starter]
     expect(suggest(pages, p('Mix sourdough starter flour well.'))).toEqual([
       ['/bread/', 'suggested', 'sourdough starter flour'],
-      ['/starter/', 'no_anchor', 'Sourdough starter'],
+      ['/starter/', 'no_anchor', 'sourdough starter'],
     ])
     expect(suggestLinks(targetsOf(pages), [p('Mix sourdough starter flour well.'), p('A sourdough starter.')]).suggestions[1]).toMatchObject({ state: 'suggested', anchor: { block: 1 } })
   })
@@ -434,13 +434,13 @@ describe('which words to link', () => {
     expect(state('Buy rye flour size 10.5 today')).toEqual(['no_anchor', '500 gram rye flour'])
     expect(state('Buy rye flour size 10.')).toEqual(['suggested', 'rye flour size 10'])
     const only = (text: string) => suggest([flour], p(text))[0]!.slice(1)
-    for (const typed of ['See shop.example/rye-flour today', 'See https://shop.example/a/rye-flour', 'www.shop.example/rye-flour', 'rye-flour.example has it', 'Buy rye - flour is extra']) expect(only(typed), typed).toEqual(['no_anchor', 'Rye flour'])
+    for (const typed of ['See shop.example/rye-flour today', 'See https://shop.example/a/rye-flour', 'www.shop.example/rye-flour', 'rye-flour.example has it', 'Buy rye - flour is extra']) expect(only(typed), typed).toEqual(['no_anchor', 'rye flour'])
     expect(only('Buy rye flour/spelt flour.')).toEqual(['suggested', 'rye flour'])
   })
 
   it('never links into the start of an address', () => {
     const pages = [page('/a', [title('Email flour support')])]
-    expect(suggest(pages, p('Stuck? Email flour support@bakery.example any time.'))).toEqual([['/a', 'no_anchor', 'Email flour support']])
+    expect(suggest(pages, p('Stuck? Email flour support@bakery.example any time.'))).toEqual([['/a', 'no_anchor', 'email flour support']])
     const [s] = suggestLinks(targetsOf(pages), [p('Email flour support@bakery.example. Our email flour support is quick.')]).suggestions
     expect(s).toMatchObject({ state: 'suggested', anchor: { from: 40, text: 'email flour support' } })
   })
@@ -448,11 +448,11 @@ describe('which words to link', () => {
   it('reads a typed double hyphen as a dash', () => {
     const pages = [page('/a', [title('Rye flour')])]
     expect(suggest(pages, p('Buy rye flour--it lasts.'))).toEqual([['/a', 'suggested', 'rye flour']])
-    expect(suggest(pages, p('We like rye -- flour is flour.'))).toEqual([['/a', 'no_anchor', 'Rye flour']])
+    expect(suggest(pages, p('We like rye -- flour is flour.'))).toEqual([['/a', 'no_anchor', 'rye flour']])
   })
 
   it('never links words across a sentence or a block', () => {
-    expect(suggest([flour], p('Use rye. Flour helps.'), p('Rye'), p('flour'))).toEqual([['/flour/', 'no_anchor', 'Rye flour']])
+    expect(suggest([flour], p('Use rye. Flour helps.'), p('Rye'), p('flour'))).toEqual([['/flour/', 'no_anchor', 'rye flour']])
   })
 
   it('shows a dismissed page as dismissed and frees its words', () => {
@@ -461,11 +461,84 @@ describe('which words to link', () => {
     expect(rows(s)).toEqual([['/rye/', 'dismissed'], ['/rye-flour-guide/', 'suggested', 'Rye flour']])
   })
 
-  it('offers wording from the strongest source, never a subheading or term, and never the same for two pages', () => {
+  it('has a place for the words it said to write once the draft has them, to be checked', () => {
+    const pages = [page('/a', [title('Rye Flour Storage for Home Bakers and Schools')])]
+    expect(suggest(pages, p('Nothing.'))).toEqual([['/a', 'no_anchor', 'rye flour storage']])
+    const targets = targetsOf(pages)
+    const { suggestions, closest } = suggestLinks(targets, [p('Rye flour storage matters. Plan your rye flour storage.')])
+    expect(suggestions[0]).toMatchObject({ state: 'close', term: 'rye flour storage', source: 'title', anchor: { block: 0, from: 0 } })
+    expect(suggestions[0]!.state === 'close' && closest[suggestions[0]!.termId]!.map((x) => x.from)).toEqual([0, 37])
+    // Not while the only ones are linked elsewhere.
+    const link = { block: 0, from: 0, to: 17, address: 'https://other.example/' }
+    expect(rows(suggestLinks(targets, [p('Rye flour storage.')], [link]).suggestions)).toEqual([['/a', 'no_anchor', null]])
+  })
+
+  it('takes the words it said to write before a shorter term inside them', () => {
+    const about = (keyword: string) => ({ ...brief, keyword, terms: [{ ...brief.terms[0]!, id: 't', term: 'rye flour', variants: ['rye flour'] }] })
+    const on = (title_: string, text: string, keyword = 'bread') => suggestLinks(linkTargets(about(keyword), [page('/a', [title(title_)])]).targets, [p(text)]).suggestions[0]
+    expect(on('Rye Flour Storage for Home Bakers and Schools', 'Rye flour storage matters.')).toMatchObject({ state: 'close', term: 'rye flour storage' })
+    expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Rye flour matters.')).toMatchObject({ state: 'close', termId: 't' })
+    expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Nothing.')).toMatchObject({ state: 'no_anchor', phrase: 'rye flour' })
+    // The brief's own keyword is what the draft itself should be found for.
+    expect(on('Rye Flour for People Who Bake Bread Every Single Day', 'Nothing.', 'rye flour')).toMatchObject({ state: 'no_anchor', phrase: null })
+  })
+
+  it('never says to write what another page can be linked by, which would take the place', () => {
+    const jars = (name: string) => page('/jars', [title(name)])
+    const other = (source: 'h2' | 'search' | 'term') => page('/other', [title('Loaf Tins and Rye Flour for Home Bakers'), { text: 'Rye flour', sources: [source] }])
+    for (const source of ['h2', 'search', 'term'] as const) {
+      for (const name of ['Cheap Rye Flour for Farms', 'Rye Flour for Farms and Stables']) {
+        const row = suggest([jars(name), other(source)], p('Nothing.')).find(([address]) => address === '/jars')
+        expect(row).toEqual(['/jars', 'no_anchor', null])
+      }
+    }
+    // Nor what several others can be linked by, until none of them wants it.
+    const search = (path: string, name: string) => page(path, [title(name), { text: 'Rye flour', sources: ['search'] }])
+    const three = targetsOf([jars('Cheap Rye Flour for Farms'), search('/one', 'Loaf Tins and Rye Flour for Homes'), search('/two', 'Loaf Tins and Rye Flour for Shops')])
+    const at = (path: string) => three.find((t) => t.address.endsWith(path))!.address
+    const words = (dismissed: string[]) => suggestLinks(three, [p('Nothing.')], [], { dismissed }).suggestions.find((s) => s.address === at('/jars'))
+    expect(words([])).toMatchObject({ phrase: null })
+    expect(words([at('/one')])).toMatchObject({ phrase: null })
+    expect(words([at('/one'), at('/two')])).toMatchObject({ phrase: 'cheap rye flour' })
+    // Not one that is linked or turned down already: it takes no more words.
+    const targets = targetsOf([jars('Cheap Rye Flour for Farms'), other('h2')])
+    const address = targets.find((t) => t.address.endsWith('/other'))!.address
+    const jarsRow = (text: string, links: { block: number; from: number; to: number; address: string }[], dismissed: string[]) => suggestLinks(targets, [p(text)], links, { dismissed }).suggestions.find((s) => s.address.endsWith('/jars'))
+    for (const [links, dismissed] of [[[{ block: 0, from: 0, to: 4, address }], []], [[], [address]]] as const) {
+      expect(jarsRow('Here is nothing.', [...links], [...dismissed])).toMatchObject({ state: 'no_anchor', phrase: 'cheap rye flour' })
+      expect(jarsRow('Here is cheap rye flour.', [...links], [...dismissed])).toMatchObject({ state: 'close', anchor: { text: 'cheap rye flour' } })
+    }
+    expect(suggest([jars('Cheap Rye Flour for Farms')], p('Nothing.'))).toEqual([['/jars', 'no_anchor', 'cheap rye flour']])
+  })
+
+  it('never says to write what another page is called', () => {
+    const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye flour storage')])]
+    expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', null])
+  })
+
+  it('leaves the name another page has before a colon to that page', () => {
+    const pages = [page('/a', [title('Rye Flour Storage and Oven Heating Times')]), page('/b', [title('Rye Flour Storage: Costs and Times')])]
+    expect(Object.fromEntries(suggest(pages, p('Nothing.')).map((r) => [r[0], r[2]]))).toEqual({ '/a': null, '/b': null })
+  })
+
+  it('never says to write words with another page’s name in them, which that page would take', () => {
+    const pages = [page('/a', [title('Best Rye Flour for Big Families')]), page('/b', [title('Rye flour')])]
+    expect(suggest(pages, p('Nothing.')).find((r) => r[0] === '/a')).toEqual(['/a', 'no_anchor', null])
+  })
+
+  it('takes the part of a title the brief is about, or the main heading when the title has none', () => {
+    expect(suggest([page('/a', [title('Choosing the Right Loaf Tins and Rye Flour Jars')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'rye flour jars']])
+    // Half of a title is no name for it when the brief is about the other half.
+    expect(suggest([page('/a', [title('Save Money With Stoneground Rye Flour')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', null]])
+    expect(suggest([page('/a', [title('Why Does Rye Flour Go Stale'), h1('Keeping rye flour fresh')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', 'keeping rye flour fresh']])
+    expect(suggest([page('/a', [title('Why Does Rye Flour Go Stale'), search('stale rye flour jar oven')])], p('Nothing.'))).toEqual([['/a', 'no_anchor', null]])
+  })
+
+  it('offers wording from the title, never a search, subheading or term, and never the same for two pages', () => {
     const long = page('/x/', [title('Rye flour'), search('best stoneground rye flour')])
     const same = page('/longer/', [title('Rye flour')])
     const weak = page('/weakest/', [title('Loaves'), h2('Flour for loaves')])
-    expect(suggest([long, same, weak], p('Nothing.'))).toEqual([['/x/', 'no_anchor', 'Rye flour'], ['/longer/', 'no_anchor', null], ['/weakest/', 'no_anchor', null]])
+    expect(suggest([long, same, weak], p('Nothing.'))).toEqual([['/x/', 'no_anchor', 'rye flour'], ['/longer/', 'no_anchor', null], ['/weakest/', 'no_anchor', null]])
   })
 
   it('takes an accent written as its own character with its letter', () => {
@@ -474,7 +547,7 @@ describe('which words to link', () => {
   })
 
   it('works with an empty draft and with no targets', () => {
-    expect(suggest([flour])).toEqual([['/flour/', 'no_anchor', 'Rye flour']])
+    expect(suggest([flour])).toEqual([['/flour/', 'no_anchor', 'rye flour']])
     expect(suggest([], p('Rye flour.'))).toEqual([])
   })
 })
@@ -613,7 +686,7 @@ describe('which pages have closest words', () => {
   })
 
   it('leaves its wording for another page', () => {
-    const pages = [page('/milling/', [title('Seven steps for milling rye flour with a stone mill today'), search('dark flour')]), page('/x/', [title('Everything a baker could ever want to know about it'), search('dark flour')], ['flour'])]
+    const pages = [page('/milling/', [title('Seven steps for milling rye flour with a stone mill today'), search('dark flour')]), page('/x/', [title('Dark flour and what a baker should know about it')], ['flour'])]
     expect(on([term(['rye flour']), term(['flour'])], pages, 'Rye flour.')).toMatchObject([{ state: 'close' }, { state: 'no_anchor', phrase: 'dark flour' }])
   })
 
@@ -785,18 +858,18 @@ describe('a made-up site of 30 pages', () => {
       ['/blog/clean-rainwater-tanks/', 'rainwater tank', 'term'],
     ])
     expect(result.suggestions.flatMap((s) => (s.state === 'no_anchor' ? [[at(s), s.phrase]] : []))).toEqual([
-      ['/faq/', 'Frequently Asked Questions'],
+      ['/faq/', null],
       ['/pricing/', null],
-      ['/blog/gutter-guard-myths/', '7 Gutter Guard Myths'],
-      ['/blog/colorbond-colours/', 'Choosing a Colorbond Colour'],
-      ['/blog/do-gutter-guards-work/', 'Do Gutter Guards Work'],
-      ['/', 'Gutter Specialists in Sydney'],
-      ['/roof-repairs/', 'Roof Repairs Sydney'],
+      ['/blog/gutter-guard-myths/', 'gutter guard myths'],
+      ['/blog/colorbond-colours/', 'choosing a Colorbond colour'],
+      ['/blog/do-gutter-guards-work/', null],
+      ['/', 'gutter specialists in Sydney'],
+      ['/roof-repairs/', 'roof repairs Sydney'],
       ['/contact/', null],
-      ['/fascia-and-soffit/', 'Fascia and Soffit Repairs'],
-      ['/blog/water-in-ceiling/', 'Water Dripping From the Ceiling'],
+      ['/fascia-and-soffit/', 'fascia and soffit repairs'],
+      ['/blog/water-in-ceiling/', null],
       ['/about/', null],
-      ['/reviews/', 'Customer Reviews'],
+      ['/reviews/', 'customer reviews'],
     ])
     expect(result.suggestions.filter((s) => s.state === 'linked').map(at)).toEqual(['/blog/how-to-clean-gutters/'])
   })
