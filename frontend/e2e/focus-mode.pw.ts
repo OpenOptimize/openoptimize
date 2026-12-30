@@ -119,9 +119,9 @@ for (const width of WIDTHS) {
     expect(Math.round(d.x + d.width), 'the drawer comes from the right edge').toBe(width)
     const switcher = drawer.getByRole('group', { name: 'Show in the side panel' })
     await expect(switcher.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true')
-    await switcher.getByRole('button', { name: 'Properties' }).click()
-    await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
-    await page.getByRole('complementary', { name: 'Properties' }).getByRole('button', { name: 'Brief', exact: true }).click()
+    await switcher.getByRole('button', { name: 'Publishing' }).click()
+    await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
+    await page.getByRole('complementary', { name: 'Publishing' }).getByRole('button', { name: 'Brief', exact: true }).click()
     await expect(drawer).toBeVisible()
 
     // Escape closes the drawer and leaves focus mode on; so does Hide.
@@ -305,14 +305,14 @@ test('with reduced motion nothing slides', async ({ page }) => {
 test('at 1366 px the side panel shows Properties again after the chip opened the brief in focus mode', async ({ page }) => {
   await openEditor(page, 1366)
   const switcher = page.getByRole('group', { name: 'Show in the side panel' })
-  await switcher.getByRole('button', { name: 'Properties' }).click()
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await switcher.getByRole('button', { name: 'Publishing' }).click()
+  await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
   await focusButton(page).click()
   await bar(page).getByRole('button', { name: CHIP }).click()
   await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
   await page.keyboard.press('Escape')
   await leave(page).click()
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
 })
 
 test('at 1366 px the shortcut from the app bar moves focus to Leave focus, not to nothing', async ({ page }) => {

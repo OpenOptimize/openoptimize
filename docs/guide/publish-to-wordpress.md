@@ -74,7 +74,7 @@ support team. You can send it to them as it is.
 
 ## Choose how it is filed
 
-Open the brief and switch the side panel to **Properties**. The **WordPress**
+Open the brief and switch the side panel to **Publishing**. The **WordPress**
 section holds:
 
 - **Send to**: which connected site it goes to.
@@ -88,7 +88,7 @@ section holds:
 - **Categories** and **Tags**, looked up on the site. Type a new name to add it
   there. An Editor can add both; an Author can only add tags.
 
-![The WordPress section of the Properties pane, with the type, status, categories and tags.](./images/publish-properties.webp)
+![The WordPress section of the Publishing pane, with the type, status, categories and tags.](./images/publish-properties.webp)
 
 The featured image and excerpt are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
@@ -164,7 +164,7 @@ OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post
 where it is.
 
-**Publishing history** in the Properties pane lists the last 50 sends: who, when, how it
+**Publishing history** in the Publishing pane lists the last 50 sends: who, when, how it
 went, and what was sent.
 
 ## Publish live

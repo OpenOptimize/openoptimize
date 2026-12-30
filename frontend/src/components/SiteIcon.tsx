@@ -38,11 +38,11 @@ function useIcon(site: string) {
 }
 
 /** One of the workspace's own sites: its icon, or the first letter of the name it was given here. */
-export function SiteMark({ site, size = 20 }: { site: { name: string; home: string }; size?: number }) {
+export function SiteMark({ site, size = 20, round = false }: { site: { name: string; home: string }; size?: number; round?: boolean }) {
   const { src, fail } = useIcon(site.home)
   return (
-    <span aria-hidden className={`grid flex-none place-items-center overflow-hidden rounded-[5px] font-semibold ${src ? 'border bg-white' : 'bg-foreground text-background'}`} style={{ width: size, height: size, fontSize: size * 0.58 }}>
-      {src ? <img src={src} alt="" className="object-contain" style={{ width: size - 4, height: size - 4 }} onError={fail} /> : [...site.name.trim()][0]?.toUpperCase()}
+    <span aria-hidden className={`grid flex-none place-items-center overflow-hidden ${round ? 'rounded-full' : 'rounded-[5px]'} font-semibold ${src ? 'border bg-white' : 'bg-foreground text-background'}`} style={{ width: size, height: size, fontSize: size * 0.58 }}>
+      {src ? <img src={src} alt="" className="object-contain" style={round ? { width: size * 0.64, height: size * 0.64 } : { width: size - 4, height: size - 4 }} onError={fail} /> : [...site.name.trim()][0]?.toUpperCase()}
     </span>
   )
 }

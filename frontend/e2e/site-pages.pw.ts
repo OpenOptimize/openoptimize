@@ -315,6 +315,22 @@ test('a brief for a page brings the live page in by itself, once', async ({ page
   expect(api.imports).toEqual([api.bringIn, api.bringIn])
 })
 
+test('a page brought in fills the empty SEO fields and slug, and keeps what was written', async ({ page, api }) => {
+  api.bringIn = 'https://www.example.com/guides/gutter-guide-1/'
+  api.importFails = 'That page couldn’t be read.'
+  api.importSays = { title: 'Gutters | Example', description: 'Clear a gutter safely.', slug: 'Gutter_Guide-1' }
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(page.getByText('That page couldn’t be read.')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Meta description' }).fill('Mine.')
+  api.importFails = ''
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('What it says now.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'SEO title' })).toHaveValue('Gutters | Example')
+  await expect(page.getByRole('textbox', { name: 'Meta description' })).toHaveValue('Mine.')
+  await expect(page.getByRole('textbox', { name: 'Slug' })).toHaveValue('gutter-guide-1')
+  await expect.poll(() => api.savedDraft).toMatchObject({ seo_title: 'Gutters | Example', description: 'Mine.', slug: 'gutter-guide-1' })
+})
+
 test('a site that turns reads away says so here, with how to let them in', async ({ page, api }) => {
   Object.assign(api.sites[0]!, { index_status: 'done', index_read: 118, index_refused: 2 })
   Object.assign(api.sitePages.rows[0]!, { score_error: 'The site turned OpenOptimize away, so this page couldn’t be read.', score_refused: true })

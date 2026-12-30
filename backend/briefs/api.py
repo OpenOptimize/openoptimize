@@ -415,12 +415,15 @@ class ImportIn(Schema):
 
 
 class ImportOut(Schema):
-    """An import running in the background. `html` is set once it is done."""
+    """An import running in the background. `html` and the page's own fields are set once it is done."""
 
     id: UUID
     status: str
     progress: str
     html: str | None
+    title: str
+    description: str
+    slug: str
     error: str
 
 
@@ -1670,11 +1673,17 @@ IMPORT_FAILED = "We couldn’t import that page. Try again."
 def _import_out(job: Job) -> dict:
     result = job.result or {}
     failed = job.status == Job.Status.FAILED
+    # One read by the version before had none.
+    fields = result.get("fields") or {}
     return {
         "id": job.id,
         "status": job.status,
         "progress": job.progress,
         "html": result.get("html") if job.status == Job.Status.DONE else None,
+        # Cut to what a draft can hold, so a page with too much never stops the save.
+        "title": fields.get("title", "")[:SEO_TITLE_MAX],
+        "description": fields.get("description", "")[:DESCRIPTION_MAX],
+        "slug": fields.get("slug", ""),
         "error": (result.get("error") or IMPORT_FAILED) if failed else "",
     }
 

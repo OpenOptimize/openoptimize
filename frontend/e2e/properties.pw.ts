@@ -15,7 +15,7 @@ async function openPanel(page: Page, width: number) {
 }
 
 for (const size of SIZES) {
-  test(`at ${size.name} width the Properties pane shows the preview, the featured image and the excerpt, and saves them`, async ({ page, api }) => {
+  test(`at ${size.name} width the Publishing pane shows the preview, the featured image and the excerpt, and saves them`, async ({ page, api }) => {
     api.withImages = true
     api.siteHost = 'example.com.au'
     await page.setViewportSize({ width: size.width, height: size.height })
@@ -25,8 +25,8 @@ for (const size of SIZES) {
     // The switch starts on Brief.
     const switcher = page.getByRole('group', { name: 'Show in the side panel' })
     await expect(switcher.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true')
-    await switcher.getByRole('button', { name: 'Properties' }).click()
-    const pane = page.getByRole('complementary', { name: 'Properties' })
+    await switcher.getByRole('button', { name: 'Publishing' }).click()
+    const pane = page.getByRole('complementary', { name: 'Publishing' })
     await expect(pane.getByTestId('properties-pane')).toBeVisible()
 
     // In search results: the site's host, the slug, the title and the description as they stand.
@@ -83,8 +83,8 @@ test('the choice of Brief or Properties is remembered, and the score chip always
   await page.setViewportSize({ width: 768, height: 1024 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: /Open the brief\.$/ }).click()
-  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+  await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
   await page.getByRole('button', { name: 'Hide brief' }).click()
 
   // A tap on the score wants the score.
@@ -95,14 +95,14 @@ test('the choice of Brief or Properties is remembered, and the score chip always
   // The choice itself stands: wide, the panel is open on Properties after a reload.
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.reload()
-  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
 })
 
 test('the preview opens the SEO fields from folded and leaves the cursor in them', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.addInitScript(() => localStorage.setItem('openoptimize.seo-fields', 'closed'))
   await page.goto(`/briefs/${BRIEF_ID}`)
-  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
   await page.getByRole('button', { name: /In search results/ }).click()
   const title = page.getByRole('textbox', { name: 'SEO title' })
   await expect(title).toBeVisible()
@@ -112,7 +112,7 @@ test('the preview opens the SEO fields from folded and leaves the cursor in them
 test('on a short screen the pane scrolls as one, so the excerpt can be reached', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 420 })
   await page.goto(`/briefs/${BRIEF_ID}`)
-  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
   const pane = page.getByTestId('properties-pane')
   const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
   await excerpt.scrollIntoViewIfNeeded()
@@ -138,7 +138,7 @@ test('a view-only link sees the pane, read only, when a property is set, and not
 
   api.viewProperties = { excerpt: 'Set by the writer.', featured: { mode: 'none', image: null, alt: '', resolved: null } }
   await page.reload()
-  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
   const pane = page.getByTestId('properties-pane')
   const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
   await expect(excerpt).toHaveValue('Set by the writer.')
@@ -158,8 +158,8 @@ test('the Markdown and HTML downloads carry the page properties outside the text
   await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning, step by step')
   await fields.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely.')
   await fields.getByRole('textbox', { name: 'Slug' }).fill('gutter-cleaning')
-  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
-  await page.getByRole('complementary', { name: 'Properties' }).getByRole('textbox', { name: 'Excerpt' }).fill('Clear a gutter safely.')
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Publishing' }).click()
+  await page.getByRole('complementary', { name: 'Publishing' }).getByRole('textbox', { name: 'Excerpt' }).fill('Clear a gutter safely.')
   await expect.poll(() => api.savedDraft?.properties?.excerpt).toBe('Clear a gutter safely.')
 
   const saved = async (name: string) => {

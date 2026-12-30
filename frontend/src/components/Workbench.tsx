@@ -8,7 +8,6 @@ import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
-import { shortDate } from '@/lib/format'
 import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
@@ -136,11 +135,13 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, ai, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
   host?: string
+  /** What the site is called here, above its address in that preview. */
+  siteName?: string
   target: number
   draft: DraftState
   canEdit: boolean
@@ -152,7 +153,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
-  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<JSONContent>
+  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<{ doc: JSONContent; meta: PageMeta; slug: string }>
   /** The live page this brief is for: brought in by itself while the draft is empty. */
   bringIn?: string | null
   /** Set for the brief's owner: lets them change which pages the brief reads. */
@@ -183,12 +184,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   // The slug is saved as a slug, whatever is in the box. One that cannot be made into a slug is left out, so the saved one stays.
   // The slug the server holds once the latest save lands: the last one a save sent, as text that can't be a slug is never sent.
   const keptSlug = useRef(savedSlug(draft.slug ?? ''))
-  const body = (): DraftBody => {
-    const { doc, meta, slug, props } = current.current
-    return { doc, seo_title: meta.title, description: meta.description, ...(unusable(slug) ? {} : { slug: savedSlug(slug) }), properties: propertiesBody(props) }
-  }
+  const bodyOf = ({ doc, meta, slug, props }: typeof current.current): DraftBody => (
+    { doc, seo_title: meta.title, description: meta.description, ...(unusable(slug) ? {} : { slug: savedSlug(slug) }), properties: propertiesBody(props) }
+  )
+  const body = () => bodyOf(current.current)
   const [panel, setPanel] = useState(true)
-  // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set
+  // Brief or Publishing in the side panel, remembered per browser. A reader sees the switch only when a property is set
   // or a post was sent,
   // as with an empty writer's brief; the score chip, under 1024 px, always opens the brief: a tap on a score wants the score.
   const [wantsProperties, rememberProperties] = useRememberedOpen(SIDE_KEY, false)
@@ -440,7 +441,13 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     editor.registerPlugin(new Plugin({ key: importing, filterTransaction: (tr) => !tr.docChanged }))
     let stale = false
     try {
-      const sent: DraftBody = { ...body(), doc: next }
+      // The live page's own title, description and slug, unless one was written here first.
+      const now = current.current
+      const filled = {
+        meta: { title: now.meta.title.trim() ? now.meta.title : next.meta.title, description: now.meta.description.trim() ? now.meta.description : next.meta.description },
+        slug: now.slug.trim() ? now.slug : savedSlug(next.slug),
+      }
+      const sent: DraftBody = { ...bodyOf({ ...now, ...filled }), doc: next.doc }
       const saved = await autosave.saveNow(sent)
       if (!saved.ok) {
         stale = saved.status === 409
@@ -450,9 +457,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       }
       doneNow.current.edited()
       // Nothing could change while it saved, so the draft is now exactly what the server kept.
-      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description }, slug: current.current.slug, props: current.current.props }
+      current.current = { doc: sent.doc, ...filled, props: now.props }
       setDoc(sent.doc)
-      setMeta(current.current.meta)
+      setMeta(filled.meta)
+      setSlug(filled.slug)
       editor.unregisterPlugin(importing)
       editor.commands.setContent(sent.doc, { emitUpdate: false })
     } finally {
@@ -707,7 +715,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}
       {shown && (
         <aside
-          aria-label={side === 'properties' ? 'Properties' : 'Brief'}
+          aria-label={side === 'properties' ? 'Publishing' : 'Brief'}
           // With a view open in the brief, Escape anywhere in the drawer goes back one step first; pressed in
           // the panel, the panel does that itself. An editor in the drawer (the writer's brief) marks every
           // Escape handled, so its mark does not count here.
@@ -731,16 +739,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             {hasProperties ? (
               <div role="group" aria-label="Show in the side panel" className="flex rounded-[10px] bg-muted p-0.5">
                 {(['brief', 'properties'] as const).map((view) => (
-                  <button key={view} type="button" aria-pressed={side === view} onClick={() => pickSide(view)} className="h-7 rounded-lg px-3 text-[13.5px] font-semibold text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">{view === 'brief' ? 'Brief' : 'Properties'}</button>
+                  <button key={view} type="button" aria-pressed={side === view} onClick={() => pickSide(view)} className="h-7 rounded-lg px-3 text-[13.5px] font-semibold text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">{view === 'brief' ? 'Brief' : 'Publishing'}</button>
                 ))}
               </div>
             ) : <span className="font-semibold">Brief</span>}
-            {side === 'brief' && <span className="ml-1 rounded-full border px-1.5 text-[11.5px] leading-5 whitespace-nowrap text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
-            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
+            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>

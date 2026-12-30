@@ -102,7 +102,7 @@ function useAddress(briefId: string | undefined, connection: string | undefined,
   return found
 }
 
-/** The confirm step: what will be sent, as the Properties pane and the draft hold it. No fields of its own. */
+/** The confirm step: what will be sent, as the Publishing pane and the draft hold it. No fields of its own. */
 /** `asked` opens it at the question the last send stopped to ask. */
 export function SendDialog({ state, page, open, asked, onOpenChange, onChange }: { state: SendState; page: SendPage; open: boolean; asked: boolean; onOpenChange: (open: boolean) => void; onChange: () => void }) {
   const { to, row, filing, busy, adding, problem, send } = state

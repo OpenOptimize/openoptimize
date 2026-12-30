@@ -82,10 +82,10 @@ export function DoneButton({ state }: { state: State }) {
       aria-pressed={undo}
       title={undo ? 'Undo done' : label}
       onClick={() => void toggle()}
-      className={`flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-60 ${undo ? 'text-good' : ''}`}
+      className={`flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-60 max-sm:px-2 ${undo ? 'text-good' : ''}`}
     >
       <Check className="size-3.5" aria-hidden />
-      <span className="max-sm:sr-only">{label}</span>
+      <span className="max-xl:sr-only">{label}</span>
     </button>
   )
 }

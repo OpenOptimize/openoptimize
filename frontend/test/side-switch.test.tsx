@@ -39,24 +39,24 @@ async function open(canEdit: boolean, state: DraftState, narrow = false) {
 const switcher = (host: HTMLElement) => host.querySelector('[role=group][aria-label="Show in the side panel"]')
 const press = (host: HTMLElement, name: string) => act(() => { [...host.querySelectorAll<HTMLButtonElement>('[role=group] button')].find((b) => b.textContent === name)!.click() })
 
-describe('the Brief | Properties switch', () => {
+describe('the Brief | Publishing switch', () => {
   it('is there for a writer, starting on Brief', async () => {
     const host = await open(true, draft())
     expect(switcher(host)).not.toBeNull()
     expect(host.querySelector('aside')!.getAttribute('aria-label')).toBe('Brief')
-    expect([...switcher(host)!.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Brief', 'true'], ['Properties', 'false']])
+    expect([...switcher(host)!.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Brief', 'true'], ['Publishing', 'false']])
   })
 
   it('shows the pane, and remembers the choice for the next visit', async () => {
     const host = await open(true, draft())
-    press(host, 'Properties')
-    expect(host.querySelector('aside')!.getAttribute('aria-label')).toBe('Properties')
+    press(host, 'Publishing')
+    expect(host.querySelector('aside')!.getAttribute('aria-label')).toBe('Publishing')
     expect(host.querySelector('[data-testid=properties-pane]')).not.toBeNull()
     expect(host.textContent).not.toContain('Scoring…')
     act(() => root?.unmount())
     document.body.innerHTML = ''
     const again = await open(true, draft())
-    expect(again.querySelector('aside')!.getAttribute('aria-label')).toBe('Properties')
+    expect(again.querySelector('aside')!.getAttribute('aria-label')).toBe('Publishing')
     press(again, 'Brief')
     expect(again.querySelector('[data-testid=properties-pane]')).toBeNull()
     expect(again.querySelector('aside')!.getAttribute('aria-label')).toBe('Brief')
@@ -69,7 +69,7 @@ describe('the Brief | Properties switch', () => {
     expect(host.querySelector('aside')!.getAttribute('aria-label')).toBe('Brief')
   })
 
-  it('stays on Brief for a reader with nothing set, even after Properties was chosen', async () => {
+  it('stays on Brief for a reader with nothing set, even after Publishing was chosen', async () => {
     localStorage.setItem('openoptimize.side-panel', 'open')
     const host = await open(false, draft())
     expect(switcher(host)).toBeNull()
@@ -85,7 +85,7 @@ describe('the Brief | Properties switch', () => {
     ]) {
       const host = await open(false, state)
       expect(switcher(host)).not.toBeNull()
-      press(host, 'Properties')
+      press(host, 'Publishing')
       for (const el of host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-testid=properties-pane] input, [data-testid=properties-pane] textarea')) expect(el.disabled).toBe(true)
       act(() => root?.unmount())
       document.body.innerHTML = ''
@@ -93,7 +93,7 @@ describe('the Brief | Properties switch', () => {
     }
   })
 
-  it('opens the brief from the score chip even when Properties was chosen', async () => {
+  it('opens the brief from the score chip even when Publishing was chosen', async () => {
     localStorage.setItem('openoptimize.side-panel', 'open')
     const host = await open(true, draft(), true)
     expect(host.querySelector('aside')).toBeNull()

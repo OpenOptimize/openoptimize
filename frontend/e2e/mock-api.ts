@@ -379,6 +379,8 @@ export class MockApi {
   /** The address of each page an import was asked for, and why it fails. */
   imports: string[] = []
   importFails = ''
+  /** What the imported page says of itself. */
+  importSays: { title?: string; description?: string; slug?: string } = {}
   /** What is said on the sites' rows about imports that aren't working. */
   searchWarnings: SearchWarning[] = []
   /** What is held for properties no site uses, and why deleting it is refused. */
@@ -493,7 +495,7 @@ export class MockApi {
     if (method === 'GET' && path.startsWith('/site-icons/')) return route.fulfill({ contentType: 'image/png', body: PIXEL })
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/import`) {
       this.imports.push((request.postDataJSON() as { url: string }).url)
-      return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', error: this.importFails }, 202)
+      return json({ id: 'import-1', status: this.importFails ? 'failed' : 'done', progress: '', html: this.importFails ? null : '<h1>Our live page</h1><p>What it says now.</p>', ...this.importSays, error: this.importFails }, 202)
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)

@@ -25,7 +25,7 @@ from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from engine import ai_check, scorer
 from engine import build as engine_build
-from engine.extract import extract_draft_html
+from engine.extract import extract_draft_html, page_fields
 from engine.fetch import fetch, page_key
 from engine.targets import set_targets, targets_of
 
@@ -763,8 +763,9 @@ def import_page(job: Job) -> None:
         raise JobFailed(UNREADABLE)
     if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
         raise JobFailed(TOO_LONG)
+    fields = page_fields(source.html, source.final_url or source.url)
     with leased(job):
-        _current(job).update(result={"html": html}, progress="")
+        _current(job).update(result={"html": html, "fields": fields}, progress="")
         finish(job)
 
 

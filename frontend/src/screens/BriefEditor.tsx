@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Building } from '@/components/Building'
 import { BuildState, askAgain, CHOOSING, Workbench } from '@/components/Workbench'
 import { api, ApiError } from '@/lib/api'
-import { usd } from '@/lib/format'
+import { shortDate, usd } from '@/lib/format'
 import { draftExtensions } from '@/lib/draft-schema'
 import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
@@ -74,6 +74,7 @@ function More({ brief, onTarget, onRebuild, onDelete }: { brief: BriefFull; onTa
         <BriefCost cost={cost} />
         <BriefExportItems itemClass="btn justify-center" />
         <div className="grid gap-1.5">
+          {brief.data && <div className="flex items-center justify-between"><span>Brief built</span><span title={`Builder ${brief.data.builder}`}>{shortDate(brief.data.fetchedAt)}</span></div>}
           <button className="btn justify-center" disabled={starting} onClick={() => void rebuild()}>{starting ? 'Starting…' : 'Rebuild brief'}</button>
           {failed
             ? <span className="text-[12.5px] text-over" role="alert">{failed}</span>
@@ -175,8 +176,8 @@ export function BriefEditor() {
   const rebuild = async (urls: string[], added: string[] = [], unticked: string[] = []) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls, added, unticked })); setEvery(2000) }
   const { data } = brief
   const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
-    const html = await runImport(brief.id, url, onProgress, undefined, signal)
-    return generateJSON(html, draftExtensions())
+    const { html, title, description, slug } = await runImport(brief.id, url, onProgress, undefined, signal)
+    return { doc: generateJSON(html, draftExtensions()) as JSONContent, meta: { title, description }, slug }
   }
   const blank = (brief.draft.doc.content ?? []).every(
     (node) => (node.type === 'heading' || node.type === 'paragraph') && !node.content?.length,
@@ -188,6 +189,7 @@ export function BriefEditor() {
       brief={brief.data}
       keyword={brief.keyword}
       host={brief.site?.host}
+      siteName={brief.site?.name}
       target={brief.target}
       draft={brief.draft}
       canEdit={writes}
