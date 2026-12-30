@@ -40,7 +40,7 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   The sites API lets members and viewers read them, and members can give a
   brief a site as they can change any brief; in the app, **Settings → Sites**
   is for owners and admins only (amended after 1.4.0, #274). Guests don't see
-  them, except the site's name and its pages to link to on a brief given to them ([0122](0122-link-targets-are-made-when-asked-for.md)).
+  them, except the site's name, its home address and its pages to link to on a brief given to them ([0122](0122-link-targets-are-made-when-asked-for.md)).
 - **One default.** The first site in a workspace is its default, and once a
   workspace has a site exactly one is the default (a partial unique index
   holds it). Another site can be made the default; the default can't be

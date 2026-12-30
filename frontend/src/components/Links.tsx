@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { LinkPlace, LinkSource } from '@openoptimize/scorer'
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
-import { again, type LinkKind, type LinkRow, type LinksControl, type LinkSpot, type LinksTab } from '@/lib/links'
+import type { LinkKind, LinkRow, LinksControl, LinkSpot, LinksTab } from '@/lib/links'
 import { shortAddress } from '@/lib/sites'
 import { Explained } from './Evidence'
 import { SiteMark } from './SiteIcon'
@@ -35,22 +35,14 @@ function Sentence({ spot, onShow }: { spot: LinkSpot | null; onShow: () => void 
   )
 }
 
-type ItemProps = { row: LinkRow; l: LinksControl; home: string; show: (address: string, place: LinkPlace) => void; look: (place: LinkPlace | null) => void; onAdd: (row: LinkRow, place: LinkPlace) => void; onUndo: (row: LinkRow) => void; onSkip: (row: LinkRow) => void }
+type ItemProps = { row: LinkRow; l: LinksControl; home: string; show: (address: string, place: LinkPlace) => void; look: (place: LinkPlace | null) => void; onStep: (row: LinkRow, by: number) => void; onAdd: (row: LinkRow, place: LinkPlace) => void; onUndo: (row: LinkRow) => void; onSkip: (row: LinkRow) => void }
 
-function Item({ row, l, home, show, look, onAdd, onUndo, onSkip }: ItemProps) {
-  // Which place, once the person has stepped to one. Until then it is the best, even as that moves.
-  const [stepped, setStepped] = useState<LinkPlace | null>(null)
+function Item({ row, l, home, show, look, onStep, onAdd, onUndo, onSkip }: ItemProps) {
   const [why, setWhy] = useState(false)
   const linked = row.state === 'linked'
   const name = row.title || shortAddress(row.address, home)
-  const still = stepped && again(row.places, stepped)
-  const at = linked ? 0 : still ? row.places.indexOf(still) : row.best
+  const { at } = row
   const place = row.places[at]
-  const step = (by: number) => {
-    const next = (at + by + row.places.length) % row.places.length
-    setStepped(row.places[next]!)
-    look(row.places[next]!)
-  }
   const words = row.source ? SOURCES[row.source] : `The term “${row.phrase}”`
   return (
     <li data-row={row.address} className="px-3 py-2.5" onMouseEnter={() => place && !linked && look(place)} onMouseLeave={() => look(null)}>
@@ -80,9 +72,9 @@ function Item({ row, l, home, show, look, onAdd, onUndo, onSkip }: ItemProps) {
               {l.canEdit && <button key="skip" type="button" data-do="skip" className={PLAIN} aria-label={`Skip: ${name}`} onClick={() => onSkip(row)}>Skip</button>}
               {row.places.length > 1 && (
                 <span className="ml-auto flex items-center text-[12.5px] tabular-nums text-muted-foreground">
-                  <button type="button" className={STEPPER} aria-label={`Previous place: ${name}`} title="Previous place" onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
+                  <button type="button" className={STEPPER} aria-label={`Previous place: ${name}`} title="Previous place" onClick={() => onStep(row, -1)}><ChevronLeft className="size-4" /></button>
                   <span role="status">{at + 1} of {row.places.length}</span>
-                  <button type="button" className={STEPPER} aria-label={`Next place: ${name}`} title="Next place" onClick={() => step(1)}><ChevronRight className="size-4" /></button>
+                  <button type="button" className={STEPPER} aria-label={`Next place: ${name}`} title="Next place" onClick={() => onStep(row, 1)}><ChevronRight className="size-4" /></button>
                 </span>
               )}
             </>
@@ -155,6 +147,10 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     onShow()
     // Once the panel is off the draft.
     requestAnimationFrame(() => l.show(place, true))
+  }
+  const onStep = (row: LinkRow, by: number) => {
+    chosen.current = false
+    l.step(row, (row.at + by + row.places.length) % row.places.length)
   }
   const onAdd = (row: LinkRow, place: LinkPlace) => {
     next.current = { address: row.address, does: 'undo' }
@@ -232,7 +228,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
             <section key={kind} className="mt-4" aria-label={name}>
               <h3 className="flex items-center justify-between text-[12.5px] font-medium"><Explained label={name}>{about}</Explained><span className="font-normal tabular-nums text-muted-foreground">{count(rows.length)}</span></h3>
               <ul className="box mt-1.5 divide-y">
-                {rows.slice(0, shown[kind]).map((r) => <Item key={r.address} row={r} l={l} home={home} show={show} look={look} onAdd={onAdd} onUndo={onUndo} onSkip={onSkip} />)}
+                {rows.slice(0, shown[kind]).map((r) => <Item key={r.address} row={r} l={l} home={home} show={show} look={look} onStep={onStep} onAdd={onAdd} onUndo={onUndo} onSkip={onSkip} />)}
               </ul>
               {rows.length > shown[kind] && <button type="button" className="btn mt-2 w-full justify-center" aria-label={`Show more: ${name}`} onClick={() => setShown({ ...shown, [kind]: shown[kind] + STEP })}>Show {Math.min(STEP, rows.length - shown[kind])} more</button>}
             </section>

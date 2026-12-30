@@ -259,6 +259,25 @@ test('a place chosen stays chosen when the same words are written above it', asy
   await page.keyboard.type(' New gutter guards here.')
   await expect(row(page, GUARDS)).toContainText('3 of 3')
   await expect(row(page, GUARDS)).toContainText('Good gutter guards keep it clear.')
+  // Or when paragraphs are added above it.
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Some other line with gutter guards in it. ')
+  await expect(row(page, GUARDS)).toContainText('4 of 4')
+  await expect(row(page, GUARDS)).toContainText('Good gutter guards keep it clear.')
+})
+
+test('undo takes out a link split over two paragraphs, and one made after it is the writer’s own', async ({ page, api }) => {
+  set(api)
+  await open(page, 1440)
+  await row(page, GUARDS).getByRole('button', { name: `Next place: ${GUARDS}` }).click()
+  await row(page, GUARDS).getByRole('button', { name: /^Add link/ }).click()
+  await inDraft(page, '/guards').click({ position: { x: 2, y: 8 } })
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(inDraft(page, '/guards')).toHaveCount(2)
+  await row(page, GUARDS).getByRole('button', { name: /^Undo link/ }).click()
+  await expect(inDraft(page, '/guards')).toHaveCount(0)
 })
 
 test('a skip is kept when an older list of pages arrives after it', async ({ page, api }) => {

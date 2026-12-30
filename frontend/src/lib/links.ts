@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Extension, type Editor, type JSONContent } from '@tiptap/react'
 import { closeHistory, redo, undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { sentenceAt, siteLinksIn, sourcedBlocksFromDoc, suggestLinksFromDoc, type LinkPlace, type LinkSource, type LinkTarget, type PMNode } from '@openoptimize/scorer'
 import { startOf } from './terms'
@@ -37,9 +38,9 @@ export type LinkRow = {
   title: string
   kind: LinkKind
   state: 'open' | 'linked' | 'skipped'
-  /** Every place it could be linked from, the best one at `best`. Where the link is, once it is linked. */
+  /** Every place it could be linked from, and which is shown: the one stepped to, or else the best. Where the link is, once it is linked. */
   places: LinkPlace[]
-  best: number
+  at: number
   /** What was looked for, or words to try. `source` is null for a term of the brief. */
   phrase: string | null
   source: LinkSource | null
@@ -70,6 +71,8 @@ export type LinksControl = {
   view: RefObject<LinksPlace>
   spot: (place: LinkPlace) => LinkSpot | null
   show: (place: LinkPlace | null, scroll?: boolean) => void
+  /** Choose which of its places a row shows, and mark it. */
+  step: (row: LinkRow, at: number) => void
   add: (row: LinkRow, place: LinkPlace) => boolean
   undo: (row: LinkRow) => boolean
   remove: (link: LinkInDraft) => void
@@ -83,10 +86,15 @@ export type LinksControl = {
 // --- the words being looked at ------------------------------------------------------------------
 
 type Range = { from: number; to: number }
-/** The words marked, and where each link put in from the panel is now, by the page it leads to. */
-type Kept = { spot: DecorationSet; added: Record<string, Range> }
+/** The words marked and, by the page each is for, where the place stepped to and the link put in from the panel are now. */
+type Kept = { spot: DecorationSet; stepped: Record<string, Range>; added: Record<string, Range> }
 const spotKey = new PluginKey<Kept>('linkSpot')
-type Told = { spot?: Range | null; added?: Range & { address: string } }
+type Told = { spot?: Range | null; stepped?: Range & { address: string }; added?: Range & { address: string }; /** The page whose link was just taken out from its row. */ undone?: string }
+
+/** Where these are after a change to the draft, without those whose words are gone. */
+const moved = (kept: Record<string, Range>, by: Mapping) => Object.fromEntries(
+  Object.entries(kept).map(([address, r]) => [address, { from: by.map(r.from, 1), to: by.map(r.to, -1) }] as const).filter(([, r]) => r.from < r.to),
+)
 
 /** Marks the words a link could go on while its row is being looked at. Part of the view, never of the draft. */
 export const LinkSpotMark = Extension.create({
@@ -94,26 +102,33 @@ export const LinkSpotMark = Extension.create({
   addProseMirrorPlugins: () => [new Plugin<Kept>({
     key: spotKey,
     state: {
-      init: () => ({ spot: DecorationSet.empty, added: {} }),
+      init: () => ({ spot: DecorationSet.empty, stepped: {}, added: {} }),
       apply: (tr, was) => {
         const told = tr.getMeta(spotKey) as Told | undefined
-        let { added } = was
-        if (tr.docChanged) added = Object.fromEntries(Object.entries(added).map(([address, r]) => [address, { from: tr.mapping.map(r.from, 1), to: tr.mapping.map(r.to, -1) }]))
+        let { stepped, added } = was
+        if (tr.docChanged) {
+          stepped = moved(stepped, tr.mapping)
+          added = moved(added, tr.mapping)
+        }
+        if (told?.undone) added = Object.fromEntries(Object.entries(added).filter(([address]) => address !== told.undone))
+        if (told?.stepped) stepped = { ...stepped, [told.stepped.address]: { from: told.stepped.from, to: told.stepped.to } }
         if (told?.added) added = { ...added, [told.added.address]: { from: told.added.from, to: told.added.to } }
         const next = told?.spot
-        if (next) return { added, spot: DecorationSet.create(tr.doc, [Decoration.inline(next.from, next.to, { class: 'found-current link-spot' })]) }
+        if (next) return { stepped, added, spot: DecorationSet.create(tr.doc, [Decoration.inline(next.from, next.to, { class: 'found-current link-spot' })]) }
         // The writer has gone back to writing.
-        if (next === null || (tr.selectionSet && !tr.docChanged)) return { added, spot: DecorationSet.empty }
-        return { added, spot: was.spot.map(tr.mapping, tr.doc) }
+        if (next === null || (tr.selectionSet && !tr.docChanged)) return { stepped, added, spot: DecorationSet.empty }
+        return { stepped, added, spot: was.spot.map(tr.mapping, tr.doc) }
       },
     },
     props: { decorations: (state) => spotKey.getState(state)?.spot },
   })],
 })
 
+const quietly = (tr: Transaction) => tr.setMeta('addToHistory', false).setMeta('skipTrailingNode', true)
+
 function mark(editor: Editor, range: Range | null) {
   if (!range && spotKey.getState(editor.state)?.spot === DecorationSet.empty) return
-  editor.view.dispatch(editor.state.tr.setMeta(spotKey, { spot: range } satisfies Told).setMeta('addToHistory', false).setMeta('skipTrailingNode', true))
+  editor.view.dispatch(quietly(editor.state.tr.setMeta(spotKey, { spot: range } satisfies Told)))
 }
 
 // --- finding ------------------------------------------------------------------------------------
@@ -122,13 +137,13 @@ type Found = { doc: Node; texts: string[]; rows: LinkRow[]; inDraft: LinkInDraft
 
 const meets = (a: Range | null, b: Range) => a !== null && a.from < b.to && b.from < a.to
 
-export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: string, added: Record<string, Range> = {}): Found {
+export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: string, { stepped, added }: Pick<Kept, 'stepped' | 'added'> = { stepped: {}, added: {} }): Found {
   const json = doc.toJSON() as PMNode
   const { suggestions, closest } = suggestLinksFromDoc(data.targets, json, { dismissed: skipped, own: data.own })
   const targets = new Map(data.targets.map((t) => [t.address, t]))
   const inDraft = siteLinksIn(data.targets, json, [...data.own, ...(data.site ? [data.site.home] : []), ...(host ? [host] : [])]).map((l) => ({ address: l.address, page: l.target?.address ?? null, title: l.target?.title ?? null, place: l }))
   const rows = suggestions.map((s): LinkRow => {
-    const about = { address: s.address, title: s.title, shared: s.shared.map((t) => t.term), competes: s.competes ?? false, best: 0, phrase: null, source: null, impressions: null, mine: false }
+    const about = { address: s.address, title: s.title, shared: s.shared.map((t) => t.term), competes: s.competes ?? false, at: 0, phrase: null, source: null, impressions: null, mine: false }
     if (s.state === 'linked') {
       // The one put in from here, where it is still there: the writer may have linked the page elsewhere too.
       const put = added[s.address]
@@ -138,10 +153,12 @@ export function findLinks(doc: Node, data: LinksData, skipped: string[], host?: 
     if (s.state === 'dismissed') return { ...about, kind: 'none', state: 'skipped', places: [] }
     if (s.state === 'no_anchor') return { ...about, kind: 'none', state: 'open', places: [], phrase: s.phrase, source: s.source }
     const places = s.state === 'suggested' ? s.places : closest[s.termId]!
-    const best = Math.max(places.findIndex((p) => p.block === s.anchor.block && p.from === s.anchor.from), 0)
-    if (s.state === 'close') return { ...about, kind: 'check', state: 'open', places, best, phrase: s.term }
+    const chosen = stepped[s.address]
+    const kept = chosen ? places.findIndex((p) => meets(rangeOf(doc, p), chosen)) : -1
+    const at = kept >= 0 ? kept : Math.max(places.findIndex((p) => p.block === s.anchor.block && p.from === s.anchor.from), 0)
+    if (s.state === 'close') return { ...about, kind: 'check', state: 'open', places, at, phrase: s.term }
     const phrase = targets.get(s.address)?.phrases.find((p) => p.text === s.phrase)
-    return { ...about, kind: 'good', state: 'open', places, best, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
+    return { ...about, kind: 'good', state: 'open', places, at, phrase: s.phrase, source: s.source, impressions: phrase?.impressions ?? null }
   })
   return { doc, texts: sourcedBlocksFromDoc(json).map((b) => b.text), rows, inDraft }
 }
@@ -157,7 +174,7 @@ function rangeOf(doc: Node, place: LinkPlace): Range | null {
 }
 
 /** The same words in a draft that has changed since: those nearest to where they were. */
-export function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
+function again(places: LinkPlace[], was: LinkPlace): LinkPlace | undefined {
   const far = (p: LinkPlace) => Math.abs(p.block - was.block) * 1e6 + Math.abs(p.from - was.from)
   return places.filter((p) => p.text === was.text).sort((a, b) => far(a) - far(b))[0]
 }
@@ -199,7 +216,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const ready = data?.state === 'ready' ? data : null
   const look = useCallback(() => {
     if (!ready || !editor || editor.isDestroyed) return null
-    const next = findLinks(editor.state.doc, ready, skipped, host, spotKey.getState(editor.state)?.added)
+    const next = findLinks(editor.state.doc, ready, skipped, host, spotKey.getState(editor.state))
     latest.current = next
     setFound(next)
     return next
@@ -242,12 +259,25 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
     if (range && scroll) editor.view.dom.querySelector('.link-spot')?.scrollIntoView({ block: 'center' })
   }, [editor, found, now])
 
+  const step = useCallback((row: LinkRow, to: number) => {
+    const place = row.places[to]
+    if (!editor || editor.isDestroyed || !place) return
+    // Before the next look, the draft can be newer than the places on screen.
+    const at = now()
+    const same = at && (at === found ? place : again(at.rows.find((r) => r.address === row.address)?.places ?? [], place))
+    const range = same && rangeOf(at.doc, same)
+    if (!range) return
+    editor.view.dispatch(quietly(editor.state.tr.setMeta(spotKey, { spot: range, stepped: { ...range, address: row.address } } satisfies Told)))
+    look()
+  }, [editor, found, now, look])
+
+  /** `page` is the page a link is put in for from here or, with no `href`, whose link from here is taken out. */
   const change = useCallback((range: Range | null | undefined, href: string | null, page?: string) => {
     if (!editor || editor.isDestroyed || !editor.isEditable || !range) return false
     const link = editor.schema.marks.link!
     // A step of its own to undo, however soon after typing.
     const tr = closeHistory(editor.state.tr)
-    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? { added: { ...range, address: page } } : {}) } satisfies Told))
+    editor.view.dispatch((href === null ? tr.removeMark(range.from, range.to, link) : tr.addMark(range.from, range.to, link.create({ href }))).setMeta(spotKey, { spot: null, ...(page ? (href === null ? { undone: page } : { added: { ...range, address: page } }) : {}) } satisfies Told))
     look()
     return true
   }, [editor, look])
@@ -267,8 +297,11 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const unlink = useCallback((row: LinkRow) => {
     const at = now()
     const mine = at?.rows.find((r) => r.address === row.address)
-    return Boolean(at && mine?.state === 'linked' && mine.mine && change(rangeOf(at.doc, mine.places[0]!), null))
-  }, [now, change])
+    const range = at && mine?.state === 'linked' && mine.mine ? rangeOf(at.doc, mine.places[0]!) : null
+    const put = editor && spotKey.getState(editor.state)?.added[row.address]
+    // All of it, where the words have been split over two paragraphs since.
+    return Boolean(range && put && change({ from: Math.min(range.from, put.from), to: Math.max(range.to, put.to) }, null, row.address))
+  }, [editor, now, change])
 
   const remove = useCallback((link: LinkInDraft) => {
     const at = now()
@@ -290,7 +323,7 @@ export function useLinks(editor: Editor | null, source: LinksSource | undefined,
   const control: LinksControl | undefined = has ? {
     data, failed: data ? '' : error!.message, error: skips.error, rows: found?.rows ?? [], inDraft: found?.inDraft ?? [], added, canEdit,
     pagesAt: data?.site?.id ? source?.pagesAt?.(data.site.id) : undefined, view,
-    spot, show, add, undo: unlink, remove, skip, reload, history,
+    spot, show, step, add, undo: unlink, remove, skip, reload, history,
   } : undefined
   return { control, saver: skips.saver }
 }
