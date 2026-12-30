@@ -875,11 +875,9 @@ def _skip_link(
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
-        kept = [a for a in draft.links_skipped if a != address]
-        if skipped:
-            if not links.listed(brief, address):
-                raise HttpError(409, "That page is no longer in the site. Reload to get the latest.")
-            kept.append(address)
+        kept = links.skipping(brief, draft.links_skipped, address, skipped)
+        if kept is None:
+            raise HttpError(409, "That page is not one this draft could link to now.")
         draft.links_skipped = kept
         draft.save(update_fields=["links_skipped", "updated"])
         return {"skipped": kept}

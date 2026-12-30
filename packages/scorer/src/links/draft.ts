@@ -7,7 +7,7 @@ import { marksIn, suggestLinksFromDoc, type LinkPlace, type LinkSuggestion, type
 import { addressKey, keysOf, pathOf } from './address.ts'
 import type { LinkSource, LinkTarget } from './targets.ts'
 
-/** Words in the draft, the sentence around them, and what they are in: "p", "h2", "li" and so on. */
+/** Words in the draft, the sentence around them, and what they are in: "p", "h2", "li", "quote", or "other" as in a table. */
 export type PlaceShown = { words: string; sentence: string; block: string }
 
 export type LinkPage = {
@@ -33,16 +33,51 @@ export type DraftLinks = { pages: LinkPage[]; /** Each place by its name, once, 
 /** A place by name: its block and its characters there. It holds for one revision of the draft. */
 const nameOf = (p: Place): string => `${p.block}:${p.from}-${p.to}`
 
+type Stretch = { from: number; to: number }
+
+/** Where each sentence of a text is. */
+function stretchesOf(text: string): Stretch[] {
+  const out: Stretch[] = []
+  let at = 0
+  for (const sentence of sentencesOf(text)) {
+    const from = text.indexOf(sentence, at)
+    if (from < 0) break
+    at = from + sentence.length
+    out.push({ from, to: at })
+  }
+  return out
+}
+
+/** The sentence a place is in, or the whole text when it is in no one sentence. */
+function stretchAt(text: string, sentences: Stretch[], at: Stretch): Stretch {
+  let low = 0
+  let high = sentences.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (sentences[middle]!.to > at.from) high = middle
+    else low = middle + 1
+  }
+  const found = sentences[low]
+  return found && at.from >= found.from && at.to <= found.to ? found : { from: 0, to: text.length }
+}
+
 /** The sentence around a place in a block's text. */
 export function sentenceAt(text: string, at: { from: number; to: number }): string {
-  let from = 0
-  for (const sentence of sentencesOf(text)) {
-    const start = text.indexOf(sentence, from)
-    if (start < 0) break
-    from = start + sentence.length
-    if (at.from < from) return at.to <= from && at.from >= start ? sentence.trim() : text.trim()
-  }
-  return text.trim()
+  const { from, to } = stretchAt(text, stretchesOf(text), at)
+  return text.slice(from, to).trim()
+}
+
+/** How much of a very long sentence is kept on each side of the words. */
+const AROUND = 200
+
+/** The sentence, cut to the words nearest the place when it goes on: a paragraph with no full stops can be all of a draft. */
+function shortSentence(text: string, sentence: Stretch, at: Stretch): string {
+  const cutFrom = at.from - sentence.from > AROUND
+  const cutTo = sentence.to - at.to > AROUND
+  // At a space, so no word is left in half. With none, nothing is kept on that side.
+  const before = text.slice(cutFrom ? at.from - AROUND : sentence.from, at.from).replace(cutFrom ? /^\S*/ : '', '')
+  const after = text.slice(at.to, cutTo ? at.to + AROUND : sentence.to).replace(cutTo ? /\S*$/ : '', '')
+  return `${cutFrom ? '… ' : ''}${`${before}${text.slice(at.from, at.to)}${after}`.trim()}${cutTo ? ' …' : ''}`
 }
 
 /** A link the draft has to the site. `target` is the listed page it leads to, if it is one. */
@@ -77,10 +112,14 @@ export function linksIn(targets: LinkTarget[], doc: PMNode, options: SuggestOpti
   const blocks = sourcedBlocksFromDoc(doc)
   const { suggestions, closest } = suggestLinksFromDoc(targets, doc, options)
   const places: DraftLinks['places'] = {}
+  const sentences = new Map<number, Stretch[]>()
   const named = (p: LinkPlace): string => {
     const name = nameOf(p)
     const { text, type } = blocks[p.block]!
-    places[name] ??= { words: p.text, sentence: sentenceAt(text, p), block: type }
+    if (places[name]) return name
+    // Once for each block, however many places it has.
+    if (!sentences.has(p.block)) sentences.set(p.block, stretchesOf(text))
+    places[name] = { words: p.text, sentence: shortSentence(text, stretchAt(text, sentences.get(p.block)!, p), p), block: type }
     return name
   }
   const pages = suggestions.map((s) => ({
@@ -100,14 +139,16 @@ export function linksIn(targets: LinkTarget[], doc: PMNode, options: SuggestOpti
 const optionsOf = (s: LinkSuggestion, closest: Record<string, LinkPlace[]>): LinkPlace[] => (s.state === 'suggested' ? s.places : s.state === 'close' ? closest[s.termId]! : [])
 
 export type LinkAdded = { doc: PMNode; place: string } & PlaceShown
-export type LinkRefused = { refused: 'unknown' | 'linked' | 'skipped' | 'no_words' | 'place' }
+export type LinkRefused = { refused: 'unknown' | 'linked' | 'skipped' | 'no_words' | 'choose' | 'place' }
 
-/** The document with a page linked from one of the places it is offered, or from the best. The rest of it is as it was. */
+/** The document with a page linked from one of the places it is offered. A `good` page can be left to its best. The rest of it is as it was. */
 export function addLink(targets: LinkTarget[], doc: PMNode, address: string, place: string | null = null, options: SuggestOptions = {}): LinkAdded | LinkRefused {
   const { pages, places } = linksIn(targets, doc, options)
   const page = pages.find((p) => p.address === address)
   if (!page) return { refused: 'unknown' }
   if (page.state === 'linked' || page.state === 'skipped' || page.state === 'no_words') return { refused: page.state }
+  // Its words may mean something wider than the page, so someone has to have read the sentence.
+  if (place === null && page.state === 'check') return { refused: 'choose' }
   const name = place ?? page.place!
   if (!page.places.includes(name)) return { refused: 'place' }
   const [block, from, to] = name.split(/[:-]/).map(Number) as [number, number, number]

@@ -822,8 +822,8 @@ def ai_score(request: HttpRequest, brief_id: UUID):
 
 class LinkPlaceOut(Schema):
     words: str = Field(description="The words in the draft that would carry the link.")
-    sentence: str
-    block: str = Field(description="What they are in: `p`, `li`, `td` and so on.")
+    sentence: str = Field(description="The sentence they are in. A very long one is cut, with `…`.")
+    block: str = Field(description="What they are in: `p`, `h2`, `li`, `quote`, or `other`, as in a table.")
 
 
 class LinkPageOut(Schema):
@@ -831,7 +831,8 @@ class LinkPageOut(Schema):
     title: str
     state: Literal["good", "check", "no_words", "linked", "skipped"] = Field(
         description="`good`: the draft has the page's own words. `check`: it only has a term the brief "
-        "and the page's title share, so read the sentence first. `no_words`: nothing in the draft fits "
+        "and the page's title, main heading or target keyword share, so read the sentence first. "
+        "`no_words`: nothing in the draft fits "
         "yet. `linked`: the draft links to it. `skipped`: someone set it aside."
     )
     terms: list[str] = Field(description="The brief's terms the page is about: why it is listed.")
@@ -843,8 +844,9 @@ class LinkPageOut(Schema):
     )
     source: str | None = Field(
         description="Where the phrase came from: `keyword` (the page's target keyword), `title`, `h1`, "
-        "`h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other`. Null "
-        "for a term of the brief."
+        "`h2`, `slug`, `search` (Search Console), `term` (words the page uses often) or `other` "
+        "(either of those two, when the person who made the token may not see Search Console figures). "
+        "Null for a term of the brief."
     )
     impressions: int | None = Field(
         description="How often the page was shown for the phrase, if it is a search and the person who "
@@ -870,7 +872,9 @@ class LinkAddIn(Schema):
     address: str = Field(max_length=MAX_ADDRESS, description="As `pages` gives it.")
     revision: int = Field(description="The draft's revision when you read the places.")
     place: str | None = Field(
-        default=None, max_length=60, description="One of the page's `places`. Left out, the best."
+        default=None,
+        max_length=60,
+        description="One of the page's `places`. Left out, the best. A `check` page needs one.",
     )
 
 
@@ -925,6 +929,7 @@ _REFUSED = {
     "linked": (409, "The draft already links to that page"),
     "skipped": (409, "That page was skipped. Bring it back first."),
     "no_words": (409, "The draft has no words to link to that page. Add some, then read the links again."),
+    "choose": (409, "That page is only a loose fit. Read its sentences, then send the place to use."),
     "place": (409, "That page can't be linked from there. Read the links again."),
 }
 
@@ -945,15 +950,21 @@ def add_link(request: HttpRequest, brief_id: UUID, payload: LinkAddIn):
         raise HttpError(503, "The scorer could not run. Try again.") from e
     if "refused" in made:
         raise HttpError(*_REFUSED[made["refused"]])
+
+    def allowed() -> bool:
+        # The brief is held by now, as it is for a skip, which doesn't change the revision.
+        now = Draft.objects.in_workspace(brief.workspace).filter(brief=brief)
+        if now.values_list("links_skipped", flat=True).first() != draft.links_skipped:
+            raise HttpError(409, "The skipped pages were changed somewhere else. Read the links again.")
+        # As when a draft is saved: a token revoked while this waited changes nothing.
+        return ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+
     saved = _save_draft(
         brief,
         DraftIn(doc=made["doc"], revision=payload.revision),
         host=request.get_host(),
         by=(token.created_by_id, Action.WRITE),
-        # As when a draft is saved: a token revoked while this waited changes nothing.
-        allowed=lambda: (
-            ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
-        ),
+        allowed=allowed,
     )
     place = {key: made[key] for key in ("words", "sentence", "block")}
     return {

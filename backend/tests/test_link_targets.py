@@ -13,7 +13,7 @@ from accounts.models import Workspace, hold_workspace
 from briefs import links
 from briefs.models import Brief, Draft, LinkTargets, ShareLink
 from engine import scorer
-from googledata.models import Property
+from googledata.models import Property, QueryDay, SearchDay
 from sites.models import Page, PageKeyword, PageUrl, Site, SitePage
 
 from .helpers import send
@@ -255,6 +255,53 @@ def test_new_searches_make_the_list_again(ready, made):
     assert len(made) == 4
 
 
+def test_a_day_read_again_makes_the_list_again(ready, made):
+    client, site, brief = ready
+    # Seen too seldom for the page's profile, and enough to be its suggested keyword.
+    hold(site, SITE, {NEWEST: [(FLIGHTS, "cheap flights bali", 0, 5, 9.0)]})
+    join(site)
+    assert "cheap flights bali" in json.dumps(got(client, brief))
+    QueryDay.objects.all().delete()
+    SearchDay.objects.update(imported=timezone.now())
+    assert "cheap flights bali" not in json.dumps(got(client, brief)) and len(made) == 2
+
+
+def test_a_page_let_in_while_the_list_is_made_is_in_the_next(ready, monkeypatch):
+    client, _, brief = ready
+    cars = Page.objects.filter(id=by_path("/au/cars").id)
+    cars.update(excluded=True)
+    real = links._Pages._figures
+    monkeypatch.setattr(links._Pages, "_figures", lambda self: (real(self), cars.update(excluded=False))[0])
+    assert paths(got(client, brief)) == {"flights", "hotels"}
+    monkeypatch.setattr(links._Pages, "_figures", real)
+    assert paths(got(client, brief)) == {"flights", "hotels", "cars"}
+
+
+def test_the_order_and_source_of_words_say_nothing_of_clicks():
+    def phrase(text: str, *sources: str, **figures: int) -> dict:
+        return {"text": text, "source": sources[0], "sources": list(sources), **figures}
+
+    phrases = [
+        phrase("trips to bali", "title", "search", impressions=90),
+        phrase("fly bali", "search", impressions=50),
+        phrase("bali fares", "search", "h2", impressions=9),
+        phrase("when to go", "h2"),
+        phrase("beach bars", "term"),
+    ]
+    target = {"address": "https://example.com/au/bali", "phrases": phrases}
+    assert links.shown([target], True) == [target]
+    assert links.shown([target], False)[0]["phrases"] == [
+        phrase("trips to bali", "title", "other"),
+        phrase("bali fares", "other", "h2"),
+        phrase("fly bali", "other"),
+        phrase("when to go", "h2"),
+        phrase("beach bars", "other"),
+    ]
+    mixed = [phrase("fly bali", "search"), phrase("cheap seats", "h2"), phrase("bali bars", "term")]
+    said = links.shown([{**target, "phrases": mixed}], False)[0]["phrases"]
+    assert [p["text"] for p in said] == ["bali bars", "fly bali", "cheap seats"]
+
+
 def test_another_workspaces_pages_never_come_in(ready, place):  # noqa: F811
     client, site, brief = ready
     other = Workspace.objects.create(name="Theirs", organisation=place["a"].organisation)
@@ -295,6 +342,32 @@ def test_a_skipped_page_is_saved_with_the_draft_and_comes_back(ready, place):  #
     assert skip(client, brief, "https://example.com/elsewhere").status_code == 409
     assert skip(_login("vic@example.com"), brief, hotels).status_code == 403
     assert skip(gus, place["briefs"]["theirs"], hotels).status_code == 404
+
+
+def test_a_skipped_page_that_moved_can_be_brought_back(ready):
+    client, _, brief = ready
+    old, new = "https://example.com/au/hotels", "https://example.com/au/bali-hotels"
+    skip(client, brief, old)
+    page = by_path("/au/hotels")
+    Page.objects.filter(id=page.id).update(address=new)
+    PageUrl.objects.create(
+        workspace=brief.workspace, page=page, key=new[8:], host="example.com", path="/au/bali-hotels"
+    )
+    # Known by either address, and kept once.
+    assert skip(client, brief, new).json() == {"skipped": [new]}
+    Draft.objects.filter(brief=brief).update(links_skipped=[old, "http://example.com/au/cars"])
+    assert skip(client, brief, new, False).json() == {"skipped": ["http://example.com/au/cars"]}
+    assert skip(client, brief, "https://example.com/au/cars", False).json() == {"skipped": []}
+
+
+def test_only_a_page_that_can_be_suggested_is_skipped(ready):
+    client, _, brief = ready
+    cars = "https://example.com/au/cars"
+    Page.objects.filter(id=by_path("/au/cars").id).update(excluded=True)
+    assert skip(client, brief, cars).status_code == 409
+    for nonsense in ("\0", "https://example.com/\0", "not an address", "https://example.com/au/gone"):
+        assert skip(client, brief, nonsense).status_code == 409
+        assert skip(client, brief, nonsense, False).json() == {"skipped": []}
 
 
 def test_a_share_link_skips_only_when_it_can_edit(ready):
