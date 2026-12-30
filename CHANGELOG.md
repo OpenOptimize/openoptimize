@@ -31,6 +31,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   (decision 0120).
 - Importing a page brings its social title and description when they differ from its SEO title and meta description.
 - The HTML download asks X for a large image when the page has one.
+- **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
+  what you typed and offers it back when you open the brief again (decision 0129).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0128).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's

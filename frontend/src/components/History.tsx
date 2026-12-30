@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ArrowLeft, ChevronDown, ChevronRight, Cloud, FileText, Flag, Globe, RotateCcw, Tag, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Tag, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { byDay, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
 import type { ImageAddresses } from '@/lib/image-address'
@@ -78,6 +78,19 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
       if (n === reading.current) setReadError(said(e, 'That version could not be loaded. Try again.'))
     }
   }
+  /** Opens the list at one version, known only by its id. */
+  const openAt = async (id: string) => {
+    if (!source) return
+    const n = ++reading.current
+    setOpen(true)
+    void load(wanted.current)
+    try {
+      const got = await source.read(id)
+      if (n === reading.current) { setPicked(got); setFull(got) }
+    } catch (e) {
+      if (n === reading.current) setError(said(e, FAILED))
+    }
+  }
   const leave = () => {
     reading.current++
     setPicked(null)
@@ -106,7 +119,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
     }
   }
   return {
-    source, open, start, close, only, choose: (which: 'all' | 'key') => { wanted.current = which; setOnly(which); void load(which) },
+    source, open, start, openAt, close, only, choose: (which: 'all' | 'key') => { wanted.current = which; setOnly(which); void load(which) },
     list, error, busy, again: () => void load(only), more: () => void load(only, list?.versions.at(-1)?.id),
     picked, full, readError, pick, leave, rename,
   }
@@ -114,7 +127,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
 
 export type HistoryState = ReturnType<typeof useHistory>
 
-const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw }
+const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw, unsaved: Copy }
 
 /** Names the version that is open, or else the draft as it is now. */
 export function NameVersion({ state }: { state: HistoryState }) {

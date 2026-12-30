@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError, showingWorkspace, WORKSPACE_MOVED, type MovedDetail } from './api'
 import { allows, type Action } from './roles'
+import { readyToSignOut, signedOut } from './before-sign-out'
 import { forgetAllWriting } from './kept-writing'
 import type { Meta, Session, User, Workspace } from './types'
 
@@ -72,9 +73,16 @@ export function SessionGate({ children, setup, signIn }: {
   }, [session?.user])
 
   const signOut = useCallback(async () => {
-    await api.post('/logout')
+    if (!(await readyToSignOut())) return
+    try {
+      await api.post('/logout')
+    } catch {
+      window.alert('You are still signed in, because signing out didn’t work. Check your connection, then try again.')
+      return
+    }
+    signedOut()
     forgetAllWriting()
-    setSession(await api.get<Session>('/session'))
+    await api.get<Session>('/session').then(setSession, () => setFailed(true))
   }, [])
 
   const refresh = useCallback(async () => {

@@ -204,16 +204,21 @@ def shown_at(version: DraftVersion):
 
 def link_filling(brief: Brief, draft: Draft) -> str | None:
     """Once links have used up their room on the brief, the label of the one that used most."""
-    rows = drafts_of(brief).filter(saved_link__isnull=False).order_by()
+    rows = kept_of(brief).filter(saved_link__isnull=False).order_by()
     if link_bytes(draft) + _size(draft) <= settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF or not rows:
         return None
     most = rows.values("saved_link").annotate(total=Sum("size")).order_by("-total", "saved_link").first()
-    return drafts_of(brief).filter(saved_link=most["saved_link"]).values_list("saved_by_name", flat=True)[0]
+    return kept_of(brief).filter(saved_link=most["saved_link"]).values_list("saved_by_name", flat=True)[0]
+
+
+def kept_of(brief: Brief):
+    """Everything kept for the brief's draft, newest first."""
+    return DraftVersion.objects.in_workspace(brief.workspace).filter(brief=brief).order_by("-created", "-id")
 
 
 def drafts_of(brief: Brief):
     """The versions of the draft itself, newest first."""
-    return DraftVersion.objects.in_workspace(brief.workspace).filter(brief=brief).order_by("-created", "-id")
+    return kept_of(brief).filter(unsaved=False)
 
 
 def fingerprint(draft: Draft) -> str:
@@ -227,6 +232,24 @@ def link_bytes(draft: Draft) -> int:
         workspace_id=draft.workspace_id, brief_id=draft.brief_id, saved_link__isnull=False
     )
     return rows.aggregate(total=Sum("size"))["total"] or 0
+
+
+def keep_unsaved(brief: Brief, draft: Draft, saver: Saver) -> DraftVersion | None:
+    """Keep what a refused save would have written, which `draft` holds and nobody saves. A repeat is the
+    one already kept. None when links have no room left: the browser still has it."""
+    now = timezone.now()
+    print_ = fingerprint(draft)
+    kept = kept_of(brief).filter(
+        unsaved=True, fingerprint=print_, saved_by=saver.user_id, saved_link=saver.link_id
+    )
+    if (repeat := kept.first()) is not None:
+        return repeat
+    if saver.link_id and link_bytes(draft) + _size(draft) > settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF:
+        return None
+    draft.saved_at, draft.saved_via = now, saver.via
+    draft.saved_by, draft.saved_by_name = saver.user_id, saver.name
+    draft.saved_link = saver.link_id
+    return _new(brief, draft, now, [_label(Label.UNSAVED, now, saver)], print_, unsaved=True)
 
 
 def _json(value: object) -> str:
@@ -265,10 +288,17 @@ def _keep(brief: Brief, draft: Draft, now, label: str | None, saver: Saver, name
         last.last_revision = draft.revision
         last.save(update_fields=["labels", "last_revision"])
         return last
+    return _new(brief, draft, now, labels, print_)
+
+
+def _new(
+    brief: Brief, draft: Draft, now, labels: list[dict], print_: str, unsaved: bool = False
+) -> DraftVersion:
     return DraftVersion.objects.create(
         workspace_id=draft.workspace_id,
         brief=brief,
         created=now,
+        unsaved=unsaved,
         revision=draft.revision,
         last_revision=draft.revision,
         labels=labels,

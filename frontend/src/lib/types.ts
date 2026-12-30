@@ -275,13 +275,15 @@ export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 
 /** An earlier version of a draft (decision 0127). */
-export type VersionLabel = { what: 'named' | 'imported' | 'done' | 'before_docs' | 'before_api' | 'before_restore'; name?: string; by: string; link: boolean; at: string }
+export type VersionLabel = { what: 'named' | 'imported' | 'done' | 'before_docs' | 'before_api' | 'before_restore' | 'unsaved'; name?: string; by: string; link: boolean; at: string }
 /** Who last saved the text, and how. `by` is blank for a draft from before history was kept. */
 export type SavedBy = { at: string; by: string; link: boolean; via: 'app' | 'link' | 'docs' | 'api' | ''; words: number; score: number | null }
 export type VersionRow = SavedBy & { id: string; labels: VersionLabel[] }
 export type VersionList = { versions: VersionRow[]; more: boolean; now: SavedBy; /** The share link that used most of the room links have, once it is used up. */ filled_by: string | null }
 export type VersionFull = VersionRow & { doc: JSONContent; seo_title: string; description: string; slug: string; properties: PageProperties; facts_ticked: string[]; facts_missing: string[]; brief_changed: boolean }
 export type RestorePart = 'text' | 'seo_title' | 'description' | 'slug' | 'excerpt' | 'featured' | 'social' | 'facts'
+/** What became of a refused save's text: its copy in History, or `saved` when nothing was missing. */
+export type UnsavedKept = { id: string | null; saved: boolean }
 /** The draft once a version is back in it. `kept` is the version holding what it replaced, for Undo. */
 export type Restored = DraftState & { kept: string }
 
