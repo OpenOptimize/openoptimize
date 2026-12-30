@@ -281,7 +281,9 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
   const isClaimed = (key: string, target: number): boolean => {
     if (phrases[target]!.some((p) => p.key === key)) return false
     const words = key.split(' ')
-    return words.some((_, from) => words.some((_, to) => to >= from && (wanted.get(words.slice(from, to + 1).join(' ')) ?? target) !== target))
+    // Null when several pages want it, so it is not this page's alone.
+    const isTheirs = (part: string) => wanted.has(part) && wanted.get(part) !== target
+    return words.some((_, from) => words.some((_, to) => to >= from && isTheirs(words.slice(from, to + 1).join(' '))))
   }
   const closest: LinkSuggestions['closest'] = {}
   for (const { row, target } of unplaced) {

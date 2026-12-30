@@ -492,6 +492,14 @@ describe('which words to link', () => {
         expect(row).toEqual(['/jars', 'no_anchor', null])
       }
     }
+    // Nor what several others can be linked by, until none of them wants it.
+    const search = (path: string, name: string) => page(path, [title(name), { text: 'Rye flour', sources: ['search'] }])
+    const three = targetsOf([jars('Cheap Rye Flour for Farms'), search('/one', 'Loaf Tins and Rye Flour for Homes'), search('/two', 'Loaf Tins and Rye Flour for Shops')])
+    const at = (path: string) => three.find((t) => t.address.endsWith(path))!.address
+    const words = (dismissed: string[]) => suggestLinks(three, [p('Nothing.')], [], { dismissed }).suggestions.find((s) => s.address === at('/jars'))
+    expect(words([])).toMatchObject({ phrase: null })
+    expect(words([at('/one')])).toMatchObject({ phrase: null })
+    expect(words([at('/one'), at('/two')])).toMatchObject({ phrase: 'cheap rye flour' })
     // Not one that is linked or turned down already: it takes no more words.
     const targets = targetsOf([jars('Cheap Rye Flour for Farms'), other('h2')])
     const address = targets.find((t) => t.address.endsWith('/other'))!.address
