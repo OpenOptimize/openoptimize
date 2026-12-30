@@ -314,7 +314,8 @@ def test_an_image_source_chosen_in_aioseo_is_an_edit(owner, wp, connected, brief
     _, attempt = again(owner, brief, connected)
     assert attempt.asked == ""
     post = wp.posts[0]
-    wp.edit(post, aioseo_meta_data=post["aioseo_meta_data"] | {"og_image_type": source})
+    # In the same second as the send, so its modified time says nothing.
+    post["aioseo_meta_data"]["og_image_type"] = source
     made = picture(brief, "card.png", b"card")
     Draft.objects.update(social_mode="chosen", social_upload=made)
     _, attempt = again(owner, brief, connected)
