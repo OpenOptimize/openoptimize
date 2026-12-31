@@ -2,7 +2,7 @@
 
 import pytest
 
-from googledata.models import Property
+from googledata.models import OwnQueryDay, Property, QueryDay
 from reports.rising import has_risen
 from reports.steady import is_steady
 from sites.models import Site, SiteScope
@@ -190,4 +190,91 @@ def test_nothing_before_to_compare_with(fixture_site):  # noqa: F811
     for path in (SEARCHES, PAGES):
         said = get(client, site, path)
         assert (said["rows"], said["card"]["value"]) == ([], None)
-        assert "no figures for the dates before" in said["empty"]
+        assert "aren't enough days before" in said["empty"]
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+def test_what_missing_days_could_hide_is_not_judged(fixture_site, path):  # noqa: F811
+    """The days on one side of the line are missing, and it was shown right up to them."""
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "always", 1, 20, 5.0)] for n in range(84)}
+    for n in range(84):
+        if n < 35:
+            days[NEWEST - DAY * n] += [(HOTELS, "began in the gap", 1, 30, 5.0)]
+        if n < 3:
+            days[NEWEST - DAY * n] += [(CARS, "new", 1, 30, 5.0)]
+    hold(site, SITE, days)
+    gone = {NEWEST - DAY * n for n in range(28, 35)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    said = get(client, site, path)
+    (row,) = said["rows"]
+    assert (row["name"], row["values"]["what"]) == (CARS if path == PAGES else "new", "New")
+    assert "7 of those days haven't come in." in row["why"]
+    assert "can't be judged yet" in said["card"]["sentence"] and said["card"]["value"] == 1
+    assert any("Up to 0 of these days and 7 of the ones before" in line for line in said["left_out"])
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+def test_what_could_have_gone_on_in_missing_days_is_not_lost(fixture_site, path):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "always", 1, 20, 5.0)] for n in range(84)}
+    for n in range(28, 84):
+        days[NEWEST - DAY * n] += [(HOTELS, "until the gap", 1, 30, 5.0)]
+    days[NEWEST - DAY * 40] += [(CARS, "lost", 1, 30, 5.0)]
+    hold(site, SITE, days)
+    lose(site, {NEWEST - DAY * n for n in range(22, 28)})
+    (row,) = get(client, site, path)["rows"]
+    assert (row["name"], row["values"]["what"]) == (CARS if path == PAGES else "lost", "Lost")
+    assert "6 of those days haven't come in." in row["why"]
+
+
+@database
+def test_a_page_was_last_seen_under_any_of_its_addresses(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(140)}
+    days[NEWEST - DAY * 2] += [(FLIGHTS, "deals", 3, 12, 6.0)]
+    days[NEWEST - DAY * 100] += [(f"{FLIGHTS}#deals", "deals", 1, 12, 6.0)]
+    days[NEWEST - DAY * 50] += [(HOTELS, "rooms", 9, 30, 6.0)]
+    days[NEWEST - DAY * 30] += [(f"{HOTELS}#rooms", "rooms", 1, 30, 6.0)]
+    hold(site, SITE, days)
+    why = {r["name"]: r["why"] for r in get(client, site, PAGES)["rows"]}
+    first, last = NEWEST - DAY * 100, NEWEST - DAY * 30
+    assert f"it was last shown on {first.day} {first:%B %Y}" in why[FLIGHTS]
+    assert f"The last day was {last.day} {last:%B %Y}" in why[HOTELS]
+
+
+@database
+def test_a_page_that_rose_or_slid_is_not_steady(fixture_site):  # noqa: F811
+    """Each month is within a fifth of the average, but the page has gone somewhere."""
+    client, site, _, _ = fixture_site
+    slid = [800, 900, 1000, 1000, 1100, 1190]
+    spread(site, {FLIGHTS: [1200, *[1000] * 5], HOTELS: slid, CARS: [1000] * 6})
+    assert [r["name"] for r in get(client, site, STEADY)["rows"]] == [CARS]
+    assert [r["name"] for r in get(client, site, RISING)["rows"]] == [FLIGHTS]
+    assert [r["name"] for r in get(client, site, "/losing-clicks")["rows"]] == [HOTELS]
+
+
+@database
+def test_a_rise_says_which_months_it_is_from(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [200, 5, 5, 20, 20], HOTELS: [100, 90, 95, 20, 20]})
+    # A day of each of the two months before. Hotels had about as many in them even so.
+    lose(site, {NEWEST - MONTH * n for n in (1, 2)})
+    (row,) = get(client, site, RISING)["rows"]
+    start, end = NEWEST - MONTH * 4 + DAY, NEWEST - MONTH * 3
+    dates = f"from {start.day} {start:%B %Y} to {end.day} {end:%B %Y}"
+    assert row["name"] == FLIGHTS and f"It got 20 {dates}." in row["why"]
+    assert "the month before" not in row["why"]
+
+
+@database
+def test_steady_says_how_many_months_it_went_by(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [100] * 6})
+    lose(site, {NEWEST - MONTH * n for n in (2, 3, 4)})
+    said = get(client, site, STEADY)
+    assert "Level for 3 months." in said["card"]["sentence"] and "over 3 months" in said["rows"][0]["why"]

@@ -72,16 +72,24 @@ def gaps(workspace, site_id, periods: list[Period]) -> Gaps:
     return Gaps(within)
 
 
-def most_missing(workspace, site_id, periods: list[Period]) -> int:
-    """How many days are missing in one of the periods, for the part of the site that lacks the most."""
-    lacking = gaps(workspace, site_id, periods)
+def lacking(workspace, site_id, periods: list[Period]) -> list[frozenset[date]]:
+    """The days that are missing for each part of the site."""
+    held = gaps(workspace, site_id, periods)
     scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
     # What no property has says nothing, such as the half of these that the site isn't on.
     places = [f"{scheme}://{scope.host}{scope.path}" for scope in scopes for scheme in ("https", "http")]
     # A property for a part of one of them can have less than the rest.
-    parts = [url for url in lacking.within if any(url.startswith(place) for place in places)]
-    gone = [lacking.of([place]) for place in (*places, *parts)]
-    return max((sum(a <= day <= b for day in days) for days in gone for a, b in periods), default=0)
+    parts = [url for url in held.within if any(url.startswith(place) for place in places)]
+    return [held.of([place]) for place in (*places, *parts)]
+
+
+def most_of(parts: Iterable[frozenset[date]], periods: list[Period]) -> list[int]:
+    """How many of each period's days are missing, for the part of the site that lacks the most."""
+    return [max((sum(a <= day <= b for day in days) for days in parts), default=0) for a, b in periods]
+
+
+def missing(workspace, site_id, periods: list[Period]) -> list[int]:
+    return most_of(lacking(workspace, site_id, periods), periods)
 
 
 @dataclass

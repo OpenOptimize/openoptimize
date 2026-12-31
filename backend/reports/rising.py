@@ -6,19 +6,23 @@ import math
 from dataclasses import dataclass, field
 
 from googledata.history import DAYS, YEAR, History
+from googledata.sitepages import Period
 
 from . import monthly
 from .monthly import CHANCE, Pages
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
 from .rows import matching, ordered, paged
-from .words import counted
+from .words import counted, spelled
 
 KEY = "rising-pages"
+PERCENT = 20
 # How many months before make what is usual. One alone can be a bad one, which any month is up on.
 BEFORE = 3
 
 SETTINGS = (
-    Number("percent", "Up by at least %", 20, 1, 1000, whole=False, help="From its average 28 days before."),
+    Number(
+        "percent", "Up by at least %", PERCENT, 1, 1000, whole=False, help="From its average 28 days before."
+    ),
 )
 
 
@@ -26,9 +30,9 @@ SETTINGS = (
 class Risen:
     page: History
     days: int
-    # Average clicks of the months before, and how many of them there were to go by.
+    # Average clicks of the months before, and which of them that is of.
     usual: float
-    months: int
+    months: list[int]
     # Whether it rose at this time last year too. None when that isn't known.
     last_year: bool | None
 
@@ -47,25 +51,33 @@ def has_risen(now: int, usual: float, months: int, least: float, percent: float)
     return more**2 >= CHANCE**2 * (now + usual / months)
 
 
-def _usual(page: History, whole: list[bool], at: int) -> tuple[float, int]:
-    """The average of the whole months just before month `at`."""
-    before = [n for n in range(at + 1, at + 1 + BEFORE) if n < len(whole) and whole[n]]
-    return (sum(page.clicks(n) for n in before) / len(before) if before else 0), len(before)
+def risen(
+    page: History, whole: list[bool], least: float, percent: float, at: int = 0
+) -> tuple[float, list[int]] | None:
+    """What was usual in the months just before month `at`, and which those are. None when it isn't well up
+    on that."""
+    near = [n for n in range(at + 1, at + 1 + BEFORE) if n < len(whole)]
+    used = [n for n in near if whole[n]]
+    if not used:
+        return None
+    usual = sum(page.clicks(n) for n in used) / len(used)
+    # A month with a day missing had at least what is held. When that is more than usual, it counts.
+    used = [n for n in near if whole[n] or page.clicks(n) > usual]
+    usual = sum(page.clicks(n) for n in used) / len(used)
+    return (usual, used) if has_risen(page.clicks(at), usual, len(used), least, percent) else None
 
 
 def _found(ask: Ask) -> Found:
     pages = monthly.read(ask, lambda whole: any(whole[1 : 1 + BEFORE]), YEAR + 1 + BEFORE)
     found, percent = Found(pages), ask.settings["percent"]
     for page, known in pages.judged:
-        usual, months = _usual(page, known.whole, 0)
-        if not has_risen(page.clicks(0), usual, months, pages.least, percent):
+        whole = known.whole
+        if not (now := risen(page, whole, pages.least, percent)):
             continue
         last_year = None
-        if len(known.whole) > YEAR and known.whole[YEAR]:
-            then, held = _usual(page, known.whole, YEAR)
-            if held:
-                last_year = has_risen(page.clicks(YEAR), then, held, 0, percent)
-        found.listed.append(Risen(page, known.days, usual, months, last_year))
+        if len(whole) > YEAR and whole[YEAR] and any(whole[YEAR + 1 : YEAR + 1 + BEFORE]):
+            last_year = risen(page, whole, 0, percent, YEAR) is not None
+        found.listed.append(Risen(page, known.days, *now, last_year))
     return found
 
 
@@ -87,7 +99,17 @@ def _gained(risen: Risen) -> int:
     return round(risen.page.clicks(0) - risen.usual)
 
 
-def _row(risen: Risen) -> Row:
+def _before(used: list[int], months: list[Period]) -> str:
+    """Which months those are, when some were passed over."""
+    if len(used) == 1:
+        start, end = months[used[0]]
+        return f"in the {DAYS} days before" if used == [1] else f"from {spelled(start)} to {spelled(end)}"
+    if used == list(range(1, len(used) + 1)):
+        return f"in the {len(used)} months before"
+    return f"in {len(used)} of the {BEFORE} months before"
+
+
+def _row(risen: Risen, months: list[Period]) -> Row:
     page = risen.page
     now = page.clicks(0)
     values = {
@@ -97,14 +119,14 @@ def _row(risen: Risen) -> Row:
         "impressions": page.figures[0]["impressions"],
         "position": page.figures[0]["position"],
     }
-    before = f"in the {risen.months} months before" if risen.months > 1 else f"in the {DAYS} days before"
+    before = _before(risen.months, months)
     why = f"It got {counted(now, 'click')} in {monthly.lately(risen.days)}. "
     if risen.usual:
-        why += f"It {'averaged' if risen.months > 1 else 'got'} {risen.usual:,.0f} {before}."
+        why += f"It {'averaged' if len(risen.months) > 1 else 'got'} {risen.usual:,.0f} {before}."
     else:
         why += f"It had none {before}."
     was, is_ = page.figures[1]["position"], values["position"]
-    if was is not None and is_ is not None:
+    if 1 in risen.months and was is not None and is_ is not None:
         why += f" Its average position was {was:.1f} the month before, and is {is_:.1f} now."
     if risen.last_year:
         why += " It rose at this time last year too, so this could be seasonal."
@@ -117,7 +139,7 @@ def card(ask: Ask) -> Card:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([_row(r) for r in found.listed], listing.search)
+    match = matching([_row(r, found.pages.months) for r in found.listed], listing.search)
     sort = listing.sort or "gained"
     down = listing.descending if listing.sort else None
     down = down if down is not None else sort not in ("name", "position")
@@ -155,7 +177,7 @@ def _how(ask: Ask, pages: Pages) -> list[str]:
         f"It is listed when it is up by at least {ask.settings['percent']:g}% and "
         f"{counted(math.ceil(pages.least), 'click')}, and by more than chance: at least {CHANCE} × the "
         "square root of what both counts can vary by.",
-        "An earlier month with a day missing is passed over.",
+        "An earlier month with a day missing is passed over, unless it had more than the others even so.",
     ]
 
 

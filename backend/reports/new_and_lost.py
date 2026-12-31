@@ -4,6 +4,7 @@ docs/decisions/0153."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from typing import Any, Literal
 
 from googledata import appearances, history
@@ -23,18 +24,42 @@ SETTINGS = (
 )
 
 
+@dataclass(frozen=True)
+class About:
+    # How many of these days, and of the ones before, haven't come in for it.
+    missing: tuple[int, int] = (0, 0)
+    # None for a search.
+    page: history.History | None = None
+
+
 @dataclass
 class Found:
     # Why nothing can be said.
     unknown: str = ""
     new: list[Row] = field(default_factory=list)
     lost: list[Row] = field(default_factory=list)
-    # Pages that too much is missing for.
+    # Those that too much is missing for, or that what is missing could hide the start or the end of.
     unjudged: int = 0
+    # The most days missing for any that was judged.
+    missing: tuple[int, int] = (0, 0)
+    about: dict[str, About] = field(default_factory=dict)
 
 
 def _unknown(ask: Ask) -> str:
-    return "" if len(ask.periods) > 1 else "There are no figures for the dates before these to compare with."
+    # A year before is what is given when only that is held, and isn't what these are about.
+    beside = len(ask.periods) > 1 and ask.periods[1][1] == ask.periods[0][0] - timedelta(days=1)
+    return "" if beside else "There aren't enough days before these to compare with."
+
+
+def _edges(gone: frozenset[date], ask: Ask) -> tuple[date | None, date | None]:
+    """Where missing days run across the line between these dates and the ones before, what was already
+    shown on the first day after them may not be new, and what was still shown on the last day before
+    them may not be lost."""
+    (start, end), (first, last) = ask.periods
+    days = range((end - start).days + 1)
+    new = (start + timedelta(days=n) for n in days if start + timedelta(days=n) not in gone)
+    lost = (last - timedelta(days=n) for n in days if last - timedelta(days=n) not in gone)
+    return next(new, start) if last in gone else None, next(lost, last) if start in gone else None
 
 
 def _too_many(missing: int, ask: Ask) -> bool:
@@ -53,32 +78,54 @@ def _searches(ask: Ask) -> Found:
         return Found(why)
     now, before = ask.periods
     # Whose pages a search was for isn't always known, so any part of the site can hide one.
-    if _too_many(history.most_missing(ask.workspace, ask.site.id, ask.periods), ask):
+    parts = history.lacking(ask.workspace, ask.site.id, ask.periods)
+    gone_now, gone_before = history.most_of(parts, ask.periods)
+    if _too_many(max(gone_now, gone_before), ask):
         return Found(NOT_IN)
     new, lost = appearances.changed(ask.workspace, ask.site.id, now, before, ask.settings["impressions"])
-    return Found(
-        new=[Row(text, "query", _values("New", figures)) for text, figures in new.items()],
-        lost=[Row(text, "query", _values("Lost", figures)) for text, figures in lost.items()],
-    )
+    hidden = [
+        appearances.shown_on(ask.workspace, ask.site.id, day, texts) if day and texts else set()
+        for day, texts in zip(_edges(frozenset().union(*parts), ask), (new, lost), strict=True)
+    ]
+    found = Found(unjudged=sum(map(len, hidden)), missing=(gone_now, gone_before))
+    for kind, those, out, to in (("New", new, hidden[0], found.new), ("Lost", lost, hidden[1], found.lost)):
+        for text, figures in those.items():
+            if text not in out:
+                to.append(Row(text, "query", _values(kind, figures)))
+                found.about[text] = About(found.missing)
+    return found
 
 
 def _pages(ask: Ask) -> Found:
     if why := _unknown(ask):
         return Found(why)
     gaps = history.gaps(ask.workspace, ask.site.id, ask.periods)
-    found, judged = Found(), 0
+    found, judged, most = Found(), 0, [0, 0]
+    # By the day, the addresses shown on it.
+    shown_on: dict[date, set[str]] = {}
     for page in history.by_page(ask.workspace, ask.site.id, ask.periods):
         now, was = page.figures
         gone = gaps.of(page.addresses)
-        if any(_too_many(sum(a <= day <= b for day in gone), ask) for a, b in ask.periods):
+        missing = history.most_of([gone], ask.periods)
+        if _too_many(max(missing), ask):
             found.unjudged += 1
             continue
         judged += 1
+        most = [max(pair) for pair in zip(most, missing, strict=True)]
         shown = max(now["impressions"], was["impressions"])
         if (now["impressions"] and was["impressions"]) or shown < ask.settings["impressions"]:
             continue
-        kind, figures, to = ("New", now, found.new) if now["impressions"] else ("Lost", was, found.lost)
+        is_new = bool(now["impressions"])
+        kind, figures, to = ("New", now, found.new) if is_new else ("Lost", was, found.lost)
+        if edge := _edges(gone, ask)[0 if is_new else 1]:
+            if edge not in shown_on:
+                shown_on[edge] = appearances.pages_shown_on(ask.workspace, ask.site.id, edge)
+            if shown_on[edge] & page.addresses:
+                found.unjudged += 1
+                continue
+        found.about[page.address] = About((missing[0], missing[1]), page)
         to.append(Row(page.address, "page", _values(kind, figures), page.address))
+    found.missing = (most[0], most[1])
     return Found(NOT_IN) if found.unjudged and not judged else found
 
 
@@ -89,24 +136,32 @@ def _card(ask: Ask, found: Found, one: str, many: str) -> Card:
     new, lost = len(found.new), len(found.lost)
     more = f" {counted(found.unjudged, one, many)} can't be judged yet." if found.unjudged else ""
     if show == LOST:
-        return Card(lost, f"lost {one if lost == 1 else many}", f"Shown in {days}, and not since.{more}")
+        return Card(
+            lost, f"lost {one if lost == 1 else many}", f"Shown in {days}, and not on these dates.{more}"
+        )
     gone = f"{lost:,} {'was' if lost == 1 else 'were'}" if lost else "None was"
     sentence = f"Not shown in {days}." if show == NEW else f"{gone} lost."
     return Card(new, f"new {one if new == 1 else many}", f"{sentence}{more}")
 
 
-def _why(ask: Ask, row: Row, last: tuple) -> str:
+def _gone(count: int) -> str:
+    return f" {count:,} of those days {'has' if count == 1 else 'have'}n't come in." if count else ""
+
+
+def _why(ask: Ask, row: Row, about: About, last: tuple[date | None, date | None]) -> str:
     was, latest = last
     (start, end), (_start, _end) = ask.periods
     shown = counted(row.values["impressions"], "time")
     lately = f"in the {counted(ask.days, 'day')} from {spelled(start)} to {spelled(end)}"
     if row.values["what"] == "New":
         why = f"Shown {shown} {lately}, and never in the {counted(ask.days, 'day')} before."
+        why += _gone(about.missing[1])
         if was:
             return f"{why} It isn't the first time: it was last shown on {spelled(was)}."
         since = f", which go back to {spelled(ask.first)}" if ask.first else ""
         return f"{why} It isn't in any figures from before then{since}."
     why = f"Shown {shown} in the {counted(ask.days, 'day')} before, and never {lately}."
+    why += _gone(about.missing[0])
     return f"{why} The last day was {spelled(latest)}." if latest and latest < start else why
 
 
@@ -119,11 +174,14 @@ def _answer(ask: Ask, found: Found, on: Literal["query", "page"], one: str, many
     down = down if down is not None else sort not in ("name", "what", "position")
     shown = [replace(row) for row in paged(ordered(match, sort, down, ties="impressions"), listing)]
     if shown and ask.first and ask.last:
-        held, names = (ask.first, ask.last), [row.name for row in shown]
-        look = appearances.seen if on == "query" else appearances.pages_seen
-        last = look(ask.workspace, ask.site.id, held, ask.periods[1][0], names)
-        for row in shown:
-            row.why = _why(ask, row, last.get(row.name, (None, None)))
+        about, held = [found.about[row.name] for row in shown], (ask.first, ask.last)
+        asked = (ask.workspace, ask.site.id, held, ask.periods[1][0])
+        if on == "query":
+            last = appearances.seen(*asked, [row.name for row in shown])
+        else:
+            last = appearances.pages_seen(*asked, [a.page for a in about if a.page])
+        for row, its in zip(shown, about, strict=True):
+            row.why = _why(ask, row, its, last.get(row.name, (None, None)))
     if on == "query":
         for period, what in zip(ask.periods, ("New", "Lost"), strict=False):
             add_addresses(replace(ask, periods=[period]), [r for r in shown if r.values["what"] == what])
@@ -164,9 +222,19 @@ def _left_out(found: Found, on: str, one: str, many: str) -> list[str]:
             "Google leaves out rare searches. One that got rarer can look lost, and one that got less rare "
             "can look new."
         )
+        out.append("Searches with an operator, such as site:, are left out.")
+    if any(found.missing):
+        now, before = found.missing
+        out.append(
+            f"Up to {now:,} of these days and {before:,} of the ones before haven't come in. Anything shown "
+            "only on those isn't known about."
+        )
     if found.unjudged:
         pages = counted(found.unjudged, f"{one} isn't", f"{many} aren't")
-        out.append(f"{pages} judged, as too many of these days or the ones before haven't come in.")
+        out.append(
+            f"{pages} judged. Too many days haven't come in, or the ones missing are right where "
+            f"{'it' if found.unjudged == 1 else 'they'} would have started or stopped."
+        )
     return out
 
 
