@@ -612,29 +612,14 @@ def _slack(to: Destination, message: wording.Message, test: bool) -> None:
     )
 
 
-TEST_EVERY = timedelta(seconds=10)
-# From one workspace in a minute, whatever the place.
-TESTS = 10
-
-
-def _may_test(to: Destination) -> bool:
-    """A test goes to someone's inbox and holds a web thread while it is sent."""
-    now = timezone.now()
-    places = Destination.objects.in_workspace(to.workspace)
-    if places.filter(tested__gt=now - timedelta(minutes=1)).count() >= TESTS:
-        return False
-    ready = Q(tested=None) | Q(tested__lte=now - TEST_EVERY)
-    return places.filter(ready, id=to.id).update(tested=now) == 1
-
-
 def test(to: Destination) -> str:
     """Send a test now. Says what went wrong, or nothing. Never inside a transaction."""
     sites = Site.objects.in_workspace(to.workspace)
     site = to.site or sites.order_by("-is_default", "created", "id").first()
     if site is None:
         return "Add a site first."
-    if not _may_test(to):
-        return "A test was sent a moment ago. Wait a little before the next."
+    if not webhooks.may_test(to.workspace_id, to.person_id):
+        return webhooks.TOO_MANY_TESTS
     message = wording.test(to, site, base_of(to))
     try:
         send(to, message, test=True)

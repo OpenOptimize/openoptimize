@@ -57,11 +57,13 @@ class Message:
 
 # Characters that aren't seen but change how the rest is read: controls, and those that turn the direction
 # of text. A search or a title can hold them.
-_UNSEEN = dict.fromkeys([*range(0x20), *range(0x7F, 0xA0), *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+_UNSEEN = dict.fromkeys([*range(0x20), *range(0x7F, 0xA0)], " ") | dict.fromkeys(
+    [*range(0x202A, 0x202F), *range(0x2066, 0x206A)]
+)
 
 
 def one_line(text: str) -> str:
-    return " ".join(text.split()).translate(_UNSEEN)
+    return " ".join(text.translate(_UNSEEN).split())
 
 
 def alerts_url(base: str, site_id: UUID, more: str = "") -> str:

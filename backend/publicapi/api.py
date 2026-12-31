@@ -1481,6 +1481,8 @@ def turn_off_webhook(request: HttpRequest, hook_id: UUID):
 @automation.post("/webhooks/{hook_id}/test", response={202: DeliveryOut})
 def test_webhook(request: HttpRequest, hook_id: UUID):
     hook = _hook(request, hook_id)
+    if not webhooks.may_test(hook.workspace_id):
+        raise HttpError(429, webhooks.TOO_MANY_TESTS)
     deliveries = webhooks.queue_event(hook.workspace, "ping", None, only=hook)
     if not deliveries:
         raise HttpError(409, "This webhook is turned off")

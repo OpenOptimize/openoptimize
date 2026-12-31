@@ -94,9 +94,9 @@ def _email_key(email: str) -> str:
     return "email:" + hashlib.sha256(email.encode()).hexdigest()
 
 
-def _wait(key: str, limit: int, now) -> float:
+def _wait(key: str, limit: int, now, window: timedelta | None = None) -> float:
     """Seconds until this key may try again, or 0 if it may try now."""
-    since = now - timedelta(minutes=settings.SIGN_IN_WINDOW_MINUTES)
+    since = now - (window or timedelta(minutes=settings.SIGN_IN_WINDOW_MINUTES))
     recent = list(
         SignInAttempt.objects.filter(key=key, at__gt=since)
         .order_by("-at")
@@ -133,3 +133,20 @@ def begin(request: HttpRequest, email: str) -> Attempt:
         SignInAttempt.objects.create(key=email_key, at=now)
         row = SignInAttempt.objects.create(key=address_key, at=now)
     return Attempt(email_key, address_key, row.id)
+
+
+def take(limits: dict[str, tuple[int, timedelta]]) -> bool:
+    """Count one more against each of these keys, or against none when any is at its limit. For things
+    other than signing in, in windows no longer than that one's. Never inside a transaction: what is
+    counted has to be there for the next request at once."""
+    now = timezone.now()
+    with transaction.atomic(durable=True):
+        with connection.cursor() as cursor:
+            for key in sorted(limits):
+                cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [_LOCK_SPACE, key])
+        if any(_wait(key, limit, now, window) > 0 for key, (limit, window) in limits.items()):
+            return False
+        for key, (_, window) in limits.items():
+            SignInAttempt.objects.filter(key=key, at__lte=now - window).delete()
+        SignInAttempt.objects.bulk_create(SignInAttempt(key=key, at=now) for key in limits)
+    return True

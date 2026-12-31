@@ -15,13 +15,14 @@ from datetime import timedelta
 from functools import reduce
 from operator import or_
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts import access
+from accounts import access, throttle
 from accounts.access import Action
 from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
@@ -115,6 +116,18 @@ def check_destination(url: str) -> list[str]:
             if not is_public(address.split("%")[0]):
                 raise Refused("That address is inside a private network")
     return addresses
+
+
+TOO_MANY_TESTS = "That is a lot of tests in a short time. Wait a few minutes before the next."
+
+
+def may_test(workspace_id: UUID, person_id: UUID | None = None) -> bool:
+    """Whether one more test message may be sent, counted if so. A test can reach a person who didn't
+    ask for it, or a server that is slow to answer, so they can't be sent without end."""
+    limits = {f"test:{workspace_id}": (10, timedelta(minutes=1))}
+    if person_id:
+        limits[f"test-to:{person_id}"] = (5, timedelta(minutes=10))
+    return throttle.take(limits)
 
 
 def event_for(brief: Brief) -> str | None:

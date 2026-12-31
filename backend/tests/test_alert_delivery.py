@@ -15,7 +15,7 @@ from django.core import mail
 from django.db import connection
 from django.utils import timezone
 
-from accounts.models import User, Workspace
+from accounts.models import SignInAttempt, User, Workspace
 from alerts import changes, news, tell, wording
 from alerts.models import Alert, Destination, Told
 from alerts.registry import GOOD, LOOK, WATCH, Found
@@ -522,7 +522,7 @@ def test_a_strangers_web_address_is_no_link_in_slack():
 
 
 def test_unseen_characters_are_left_out():
-    assert wording.one_line("a\x1b[31m\u202eb\n\x07c \u2066d") == "a[31mb c d"
+    assert wording.one_line("a\x1b[31m\u202eb\n\x07c \u2066d") == "a [31mb c d"
 
 
 def test_a_subject_is_one_line(site):
@@ -836,17 +836,27 @@ def test_levels_and_zone_are_checked(site, owner):
         tell.remove(Workspace.objects.get(), site.id, site.id)
 
 
-def test_tests_cant_be_sent_one_after_another(site, owner, slack):
-    row = add(owner, site, kind="slack", address=SLACK)
-    at = f"/api/sites/{site.id}/alerts/places/{row['id']}/test"
-    wait = {"problem": "A test was sent a moment ago. Wait a little before the next."}
-    assert send(owner, "post", at).json() == {"problem": ""}
-    assert send(owner, "post", at).json() == wait and len(slack.posts) == 1
-    Destination.objects.update(tested=timezone.now() - tell.TEST_EVERY)
-    assert send(owner, "post", at).json() == {"problem": ""}
-    # Nor by having many places.
-    now = timezone.now()
-    given = {"workspace": site.workspace, "site": site, "kind": "slack", "tested": now}
-    Destination.objects.bulk_create(Destination(**given) for _ in range(tell.TESTS))
-    Destination.objects.filter(id=row["id"]).update(tested=None)
-    assert send(owner, "post", at).json() == wait and len(slack.posts) == 2
+def test_tests_cant_be_sent_without_end(site, owner, slack):
+    at = f"/api/sites/{site.id}/alerts/places"
+
+    def tested(**body) -> str:
+        """In a place made for it and gone again, which mustn't start the count anew."""
+        row = add(owner, site, **body)
+        said = send(owner, "post", f"{at}/{row['id']}/test").json()["problem"]
+        assert send(owner, "delete", f"{at}/{row['id']}").status_code == 204
+        return said
+
+    # One person's inbox.
+    assert [tested() for _ in range(6)] == [""] * 5 + [webhooks.TOO_MANY_TESTS]
+    assert len(mail.outbox) == 5
+    # A refused one isn't counted. The rest of the workspace's ten can go elsewhere, and no more.
+    to_slack = {"kind": "slack", "address": SLACK}
+    assert [tested(**to_slack) for _ in range(6)] == [""] * 5 + [webhooks.TOO_MANY_TESTS]
+    assert len(slack.posts) == 5
+    # Nor from the webhook's own button.
+    hook = hook_for(site)
+    ping = f"/api/automation/webhooks/{hook.id}/test"
+    assert send(owner, "post", ping).status_code == 429 and not WebhookDelivery.objects.exists()
+    SignInAttempt.objects.update(at=timezone.now() - timedelta(minutes=2))
+    assert send(owner, "post", ping).status_code == 202
+    assert tested(**to_slack) == "" and tested() == webhooks.TOO_MANY_TESTS

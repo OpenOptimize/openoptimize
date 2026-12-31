@@ -68,7 +68,7 @@ Under **Where alerts go** in **Settings**, choose **Add**.
 - **Slack** needs an [incoming webhook address](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the channel. It's kept encrypted and never shown again.
 - **Webhook** uses one from [API and webhooks](api.md). It gets an `alerts.changed` event.
 
-Choose right away, daily or weekly, and which levels to send. Everything new comes in one message, which also says when an alert is over. **Test** sends a message now, once every 10 seconds at most. If one can't be
+Choose right away, daily or weekly, and which levels to send. Everything new comes in one message, which also says when an alert is over. **Test** sends a message now. If one can't be
 sent, the reason shows here, and the alerts go with the next message. For a webhook, see its deliveries under **API and webhooks**.
 
 ### Weekly summary
