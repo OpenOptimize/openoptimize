@@ -26,4 +26,5 @@ the same owner can be in each other's way for a search, which neither site's own
 
 - Google leaves rare searches out of its figures, so a search can be missing or its clicks too low. The screen says so.
 - Clicks are added up for every search first, and the other figures only for the rows shown. A hundred sites, twenty of them with 3,000 searches a day,
-  take about five seconds for 28 days beside 28. After 25 seconds it stops and asks for fewer days or sites.
+  take about five seconds for 28 days beside 28. Competing takes longer the more searches the sites
+  share: about ten seconds when twenty sites share the same 3,000. After 25 seconds it stops and asks for fewer days or sites.

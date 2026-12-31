@@ -172,15 +172,16 @@ function Figures({ site }: { site: Site }) {
     >
       <div className={`space-y-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message}</Notice>}
-        <SearchStatus search={data.search} />
+        <SearchStatus search={data.search} none={!!chart && !known} />
         {!chart && <Pages site={site} />}
-        {chart && !known && <Notice>{noFigures(importing)}.</Notice>}
+        {chart && !known && (importing || !data.search.missing) && <Notice>{noFigures(importing)}.</Notice>}
         {chart && data.search.period && (
           <Marked site={site} days={data.search.period}>
             <div className="grid gap-4 md:grid-cols-2">
               {showing.map(({ name }) => (WIDE.includes(name) ? <div key={name} className="@container min-w-0 md:col-span-2">{box[name]!()}</div> : <Fragment key={name}>{box[name]!()}</Fragment>))}
             </div>
             {!boxes.some((b) => b.shown) && <p className="text-muted-foreground">Every box is off. Turn some on with Customize.</p>}
+            {known && !showing.length && boxes.some((b) => b.shown) && <p className="text-muted-foreground">There is nothing to compare these dates with.</p>}
           </Marked>
         )}
       </div>

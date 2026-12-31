@@ -191,7 +191,7 @@ function Console({ site }: { site: Site }) {
             <div className="@container min-h-0 flex-1 overflow-auto">
               <div className="sticky left-0 space-y-4 px-6 pb-4 max-sm:px-4">
                 {error && <Notice tone="over">{error.message}</Notice>}
-                <SearchStatus search={data.search} />
+                <SearchStatus search={data.search} none={!!undated} />
                 <div className="flex flex-wrap items-center gap-2">
                   <SearchTypePick types={data.types} value={type} set={(next) => { reset(); change({ ...own, filters: '', type: next === 'web' ? '' : next, open: '', sort: '', direction: '' }) }} />
                   <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...countries]} className="max-w-[190px]" />
@@ -202,7 +202,7 @@ function Console({ site }: { site: Site }) {
                 <Chips filters={filters} compared={even} countries={countries} />
                 {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
-                  {chart.absent ? <Notice>{undated || waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
+                  {chart.absent ? (!undated || importing || !data.search.missing) && <Notice>{undated || waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
                     : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">

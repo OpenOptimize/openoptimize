@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from accounts.models import Membership, Workspace
-from portfolio.models import GroupedSite, SiteGroup, SiteMove
+from portfolio.models import GroupedSite, SiteCount, SiteGroup, SiteMove
 from publicapi.models import ApiToken
 from sites.models import Site
 
@@ -65,6 +65,14 @@ def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
     said = read("all-sites/across", start=str(first), end=str(LAST))
     assert (said["compared_with"], said["changed"]) == (None, [])
     assert "no earlier figures to compare with" in " ".join(said["notes"])
+    # Competing compares nothing, so nothing is said of a comparison.
+    said = read("all-sites/across", what="competing", start=str(first), end=str(LAST))
+    assert (said["compared_with"], [n for n in said["notes"] if "compared" in n]) == (None, [])
+    # Dates can be missing only because a site is still being added up.
+    late = made("late", month(LAST, 5))
+    SiteCount.objects.filter(site=late).update(shape="old")
+    refused = read("all-sites", 400, start="2019-01-01", end="2019-01-31")
+    assert "Ask again soon" in str(refused)
 
 
 def test_a_group_has_a_total_that_names_who_is_left_out(owner, read):

@@ -261,7 +261,13 @@ def _days(answer: reading.Answer) -> dict:
     }
 
 
-def _about(asked: Asked, answer: reading.Answer) -> list[str]:
+INSTEAD = {
+    "previous": "with the days just before instead",
+    "last_year": "with the same dates a year before instead",
+}
+
+
+def _about(asked: Asked, answer: reading.Answer, *, compares: bool = True) -> list[str]:
     """What stands between the question and the answer: figures not in yet, and dates with none."""
     notes = []
     if answer.counting:
@@ -274,13 +280,14 @@ def _about(asked: Asked, answer: reading.Answer) -> list[str]:
     start, end = answer.dates.periods[0]
     if asked.start and asked.end:
         if asked.end < first or asked.start > last:
-            raise HttpError(400, f"There are no figures for those dates. They run from {first} to {last}.")
+            none = f"There are no figures for those dates. They run from {first} to {last}."
+            raise HttpError(400, " ".join([none, *notes]))
         if (asked.start, asked.end) != (start, end):
             notes.append(
                 f"There are only figures for part of those dates, so these are for {start} to {end}."
             )
-    if asked.compare != "none" and answer.dates.compare != asked.compare:
-        instead = "with the days just before instead" if answer.dates.compare else "with nothing"
+    if compares and asked.compare != "none" and answer.dates.compare != asked.compare:
+        instead = INSTEAD.get(answer.dates.compare, "with nothing")
         notes.append(
             f"The figures start on {first}, too late for that comparison: these are compared {instead}."
         )
@@ -420,7 +427,8 @@ def across_sites(
                 found = across.moved(workspace, chosen, answer, what, way, page, contains.strip())
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
-    notes = _about(asked, answer)
+    competing = what == "competing"
+    notes = _about(asked, answer, compares=not competing)
     if what != "pages":
         notes.append("Google leaves out rare searches, so these don't add up to a site's total.")
     if what == "competing" and found.top:
@@ -433,9 +441,9 @@ def across_sites(
     def parts(row) -> list[dict]:
         return [{**_ref(sites, s.site_id), "figures": _compared(s.now, s.before)} for s in row.sites]
 
-    competing = what == "competing"
     return {
         **_days(answer),
+        **({"compared_with": None} if competing else {}),
         "changed": []
         if competing
         else [

@@ -9,6 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
+from urllib.parse import parse_qsl
 from uuid import UUID
 
 from django.db import transaction
@@ -319,6 +320,15 @@ def _bare(key: str) -> str:
     return key.partition("?")[0].rstrip("/")
 
 
+# What is put after a home page's address to say where someone came from. Anything else can name a page.
+_CAME_FROM = {"from", "ref", "referrer", "source", "src", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"}
+
+
+def _only_says_from(key: str) -> bool:
+    names = [name.lower() for name, _ in parse_qsl(key.partition("?")[2], keep_blank_values=True)]
+    return all(name in _CAME_FROM or name.startswith("utm_") for name in names)
+
+
 class _Matcher:
     """Where each old address leads."""
 
@@ -357,6 +367,9 @@ class _Matcher:
         for key in self.broken:
             self.known.pop(key, None)
         self.home_address = sites[move.new_id].home
+        # The new home page may itself lead on, and sites with one for each language send the root to one.
+        self.root = self.new_home.partition("/")[0]
+        self.fronts = {self.root, self.new_home, _bare(self._front("")[0])}
         self.redirect: dict[str, str] = {}
         for key, page_id in page_of.items():
             address, final = told[page_id]
@@ -404,6 +417,10 @@ class _Matcher:
         at = self._place(to)
         assert at
         key, host, path = at
+        # The root above the new home page only leads on to it, whether or not the site covers it.
+        if "/" not in _bare(key) and _bare(key).removeprefix("www.") == self.root.removeprefix("www."):
+            address = addresses.page_address(to).replace(f"://{_bare(key)}", f"://{self.root}", 1)
+            return self.root + key[len(_bare(key)) :], address
         if overlap.holds(self.scopes, host, path):
             return key, to
         twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
@@ -425,7 +442,7 @@ class _Matcher:
             there = self._there(to)
             if there is None:
                 return to, to, "redirect", "elsewhere"
-            if self.front(key) and _bare(there[0]) == self.new_home:
+            if self.front(key) and _bare(there[0]) in self.fronts:
                 there = self._front(there[0])
             if there[0] in self.broken:
                 return *there, "redirect", "broken"
@@ -435,18 +452,22 @@ class _Matcher:
             if self.front(key) and _bare(same) == self.new_home:
                 return (*self._front(same), "address", "")
             return (*self._at(same), "address", "")
-        if self.front(key) and self._known(self.new_home):
-            return (*self._front(""), "address", "")
+        if self.front(key):
+            if self._known(self.new_home):
+                return (*self._front(""), "address", "")
+            if {self.new_home, f"{self.new_home}/"} & self.broken:
+                return *self._front(""), "address", "broken"
         return None, "", "", ""
 
     def front(self, key: str) -> bool:
-        """The old home page: at its own address or the root of any of the site's hosts, whatever
-        comes after a `?`."""
-        return _bare(key) == self.old_home or "/" not in _bare(key)
+        """The old home page: at its own address or the root of any of the site's hosts, with or
+        without where someone came from. A `?p=12` is a page of its own."""
+        return (_bare(key) == self.old_home or "/" not in _bare(key)) and _only_says_from(key)
 
     def only_home(self, key: str, to: str) -> bool:
         """An inner page sent to the front page, or to the root above it, where nothing of it is left."""
-        return _bare(to) in (self.new_home, self.new_home.partition("/")[0]) and not self.front(key)
+        own = "?" in to and to in self.known
+        return _bare(to) in self.fronts and not own and not self.front(key)
 
 
 def _pages(workspace, found: Found) -> list[Moved]:

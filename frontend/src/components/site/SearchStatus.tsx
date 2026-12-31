@@ -1,12 +1,13 @@
 // What someone has to know about the figures on a site screen: only when something is wrong or on its way.
 import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
-import { count, missingSaid, plural } from '@/lib/sites'
+import { count, missingSaid, noFigures, plural } from '@/lib/sites'
 import type { SiteSearch } from '@/lib/types'
 
 const act = 'ml-1.5 font-semibold underline underline-offset-2'
 
-export function SearchStatus({ search }: { search: SiteSearch | null }) {
+/** `none` when nothing at all is known for the dates, so that no figure is there to be too low. */
+export function SearchStatus({ search, none = false }: { search: SiteSearch | null; none?: boolean }) {
   if (!search) return null
   if (search.state === 'connect') {
     return <Notice>Connect Search Console to see clicks, impressions and positions.<Link to="/settings/sites" className={act}>Connect</Link></Notice>
@@ -29,7 +30,7 @@ export function SearchStatus({ search }: { search: SiteSearch | null }) {
       {/* An import still running explains both of these. */}
       {!search.importing && search.missing && (
         <Notice>
-          {missingSaid(search.missing)}
+          {none ? `${noFigures(false)}.` : missingSaid(search.missing)}
           <Link to="/settings/sites" className={act}>Import again</Link>
         </Notice>
       )}

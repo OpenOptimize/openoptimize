@@ -196,6 +196,8 @@ def _asked(
         device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
+    # First, as what is asked of a change means nothing without them.
+    asked = performance.fairly(workspace, site_id, asked)
     return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
 
 

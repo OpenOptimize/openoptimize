@@ -22,8 +22,9 @@ After a move to a new address one site falls and another rises, and neither says
 - **Only old pages Google showed just before the move are listed.** The rest had nothing to lose.
 - **An inner page sent to the new home page isn't across.** Google often treats such a redirect as a missing page
   ([Google's advice on site moves](https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes)). The home page's clicks aren't counted for it.
-  Nor is one sent to the root of its host, when the new home page is in a folder. The old home page is the root of any of the site's hosts, whatever comes after
-  a `?`, and its new page is the new home page.
+  Nor is one sent to the root of its host, when the new home page is in a folder. The old home page is the root of any of the site's hosts, and its new
+  page is the new home page, even when the redirect goes to the root above it. What comes after a `?` is ignored when it only says where someone came from, such
+  as `utm_source` or `ref`. Anything else, such as `?p=12`, can be a page of its own and is matched as one.
 - **A site split into several says so by its clicks.** Each move counts only its own new site, so the others are named there, as are other sites that moved to the same one.
 - **Old addresses with the same new page are one row,** so its clicks are counted once.
 - **Nothing is fetched for this.** Reading the old site's pages is already its own action. Pages with no match that haven't been read since the move are counted and said.

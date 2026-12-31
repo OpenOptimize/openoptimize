@@ -450,3 +450,61 @@ def test_an_inner_page_sent_to_the_root_above_the_new_home_page(owner):
         f"{WWW}x": (OTHER, "redirect", "home"),
         f"{WWW}y": (THIRD, "redirect", "elsewhere"),
     }
+
+
+def test_a_page_named_after_the_question_mark_is_not_the_home_page(owner):
+    old, new = two(owner)
+    was = {WWW: 10, f"{WWW}?p=12": 8, f"{WWW}?p=13": 6, f"{WWW}?p=14": 5, f"{WWW}?utm_source=x": 2}
+    feed(old, WWW, {**span(10, MOVED - DAY, was), **span(3, D3, {f"{WWW}left": 1})})
+    feed(new, OTHER, span(3, D3, {OTHER: 9, f"{OTHER}?p=14": 5}))
+    page(old, f"{WWW}?p=13", OTHER)
+    page(old, f"{WWW}?p=14", f"{OTHER}?p=14")
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        WWW: (OTHER, "address", "across"),
+        f"{WWW}?p=12": (None, "", "missing"),
+        f"{WWW}?p=13": (OTHER, "redirect", "home"),
+        f"{WWW}?p=14": (f"{OTHER}?p=14", "redirect", "across"),
+    }
+    assert said["unread"] == 1
+
+
+@pytest.mark.parametrize("covers", ["/", "/en/"])
+def test_the_old_home_page_sent_to_the_root_above_the_new_one(owner, covers):
+    old = site_for(owner, name="Old")
+    body = {
+        "name": "New",
+        "home": f"{OTHER}en/",
+        "markets": [{"country": "US", "language": "en"}],
+        "scopes": [{"kind": "include", "host": OTHER.split("/")[2], "path": covers}],
+    }
+    new = send(owner, "post", "/api/sites", body).json()["id"]
+    feed(old, WWW, {**span(10, MOVED - DAY, {WWW: 9, f"{WWW}x": 5}), **span(3, D3, {f"{WWW}left": 1})})
+    feed(new, OTHER, span(3, D3, {f"{OTHER}en/": 8}))
+    page(old, WWW, OTHER)
+    page(old, f"{WWW}x", OTHER)
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        WWW: (f"{OTHER}en/", "redirect", "across"),
+        f"{WWW}x": (OTHER, "redirect", "home"),
+    }
+
+
+def test_an_inner_page_sent_to_a_home_page_that_leads_on(owner):
+    old, new = two(owner)
+    feed(old, WWW, {**span(10, MOVED - DAY, {WWW: 9, f"{WWW}x": 5}), **span(3, D3, {f"{WWW}left": 1})})
+    feed(new, OTHER, span(3, D3, {f"{OTHER}en/": 8}))
+    to, host = page(new, f"{OTHER}en/"), OTHER.split("/")[2]
+    PageUrl.objects.filter(key__in=(host, f"{host}/")).delete()
+    key = addresses.page_key(OTHER)[0]
+    PageUrl.objects.create(workspace=to.workspace, page=to, key=key, host=host, path="/", kind="redirect")
+    page(old, WWW, OTHER)
+    page(old, f"{WWW}x", OTHER)
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        WWW: (f"{OTHER}en/", "redirect", "across"),
+        f"{WWW}x": (f"{OTHER}en/", "redirect", "home"),
+    }

@@ -1,6 +1,7 @@
 """The Search Console screen: docs/decisions/0113. Every address, query and number here is made up,
 and Google is the stand-in of `test_search_console`."""
 
+import json
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -9,11 +10,11 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from googledata import figures, performance, sitepages
-from googledata.models import Property, SearchDay, SearchPart, Source
+from googledata.models import PageDay, Property, PropertyTotal, SearchDay, SearchPart, Source
 from googledata.performance import Asked, Listed
 from googledata.properties import of_site
 from sites.addresses import page_key
-from sites.models import Page, PageUrl, SitePage
+from sites.models import Page, PageUrl, SitePage, SiteScope
 
 from .test_google_connection import connect
 from .test_search_console import (  # noqa: F401 - `fake` is a fixture
@@ -269,8 +270,34 @@ def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
     assert (said["chart"]["before"], said["search"]["before"]) == (None, None)
     rows = get(owner, site, "/table", range=lit, compare=dates, by="pages")["rows"]
     assert rows and all(row["before"] is None for row in rows)
+    # So nothing is asked of a change either.
+    change = json.dumps([{"on": "clicks_change", "operator": "at_most", "value": "-1", "to": ""}])
+    for more in ({"show": "growing"}, {"show": "declining"}, {"filters": change}):
+        assert get(owner, site, "/table", range=lit, compare=dates, by="pages", **more)["rows"] == rows
     # Known the other way round, the dates chosen are still the unknown ones.
     assert get(owner, site, range=dates, compare=lit)["chart"]["absent"]
+
+
+def test_a_property_with_nothing_yet_does_not_hide_what_another_has(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    other = "https://shop.example.com/"
+    fake.add(WWW, DAYS)
+    fake.add(other, {D2: [(f"{other}a", "gutters", "aus", 1, 7, 9.0)]})
+    site = site_for(owner)
+    own = Workspace.objects.get()
+    SiteScope.objects.create(workspace=own, site_id=site, kind="include", host="shop.example.com", path="/")
+    use(owner, site, WWW, other)
+    fetch(owner, site, 3)
+    second = Property.objects.get(site_url=other)
+    for model in (SearchPart, SearchDay, PageDay, PropertyTotal):
+        model.objects.filter(property=second).delete()
+    Property.objects.filter(id=second.id).update(imported_at=None, looked_since=None, unbroken_since=None)
+    said = get(owner, site)
+    assert said["search"]["missing"] and said["search"]["partial"]
+    assert (said["chart"]["absent"], said["chart"]["now"]["clicks"]) == (False, 13)
+    assert said["chart"]["before"]["clicks"] == 6
+    for by in performance.LISTS:
+        assert not get(owner, site, "/table", by=by)["absent"], by
 
 
 def test_a_split_google_refuses_is_not_there(owner, fake):  # noqa: F811
