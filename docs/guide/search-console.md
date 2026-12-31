@@ -232,6 +232,30 @@ workspace**. Saved filters are at the top of **Filters** on every screen of the 
 If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
 up from its pages, so impressions can be higher than in Google's chart.
 
+### See branded searches apart
+
+People who search for your name already know you. To see how the site does with everyone else, open **Search Console** and select
+**Branded** beside the other lists. Only owners and admins can.
+
+1. Select **Brand words** and add what people call the site, one on each line. The site's name and address are suggested.
+2. Check the searches underneath. They are the ones your words find in the last 28 days.
+3. If one of your words is also an everyday word, add the searches it shouldn't find to **Never count searches with**.
+4. Select **Save**. It counts for every day at once.
+
+A word of five letters or more also counts with one letter wrong, missing, added or swapped with the next, but the first letter must
+be right. Shorter words must be exact. A name of several words is also found with its words joined, or with a hyphen between them.
+
+You then see two answers side by side:
+
+- **By your brand words** covers every day you have. Google hides some searches, and nobody can say whether those are branded, so they have
+  a row of their own.
+- **By Google** starts on 21 February 2026, and only for a whole property with enough searches. It counts hidden searches too. Google doesn't
+  say how it decides, and you can't change it.
+
+The two differ because they count different things. Use yours to filter and to look back, and Google's to check it.
+
+Select **Branded** or **Not branded** to see those queries. **Filters** has the same two buttons on every screen of the site that uses queries.
+
 ## Stop importing, or delete the history
 
 What you have imported stays until you delete it. Google only keeps 16 months, so older

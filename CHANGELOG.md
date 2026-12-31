@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find
+  before you save, and compare your split with Google's own. Misspellings of longer names count too. **Branded** and **Not branded** are filters on Search
+  Console, Pages and Opportunities (decision 0162).
 - **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
   have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
 - **Better filters on Search Console, Pages and Opportunities.** Join filters with "all of these" or "any of these", and put some in a group. Filter by
