@@ -168,10 +168,11 @@ def ask(workspace, site_id, q: Question) -> dict:
 
 
 @contextmanager
-def answering(too_long: str = TOO_LONG, seconds: int = SECONDS) -> Iterator[None]:
-    """One moment's view for all an answer needs, and no more than so many seconds to give it in."""
+def answering(too_long: str = TOO_LONG, seconds: float | None = None) -> Iterator[None]:
+    """One moment's view for all an answer needs, and no more than so many seconds to give it in,
+    `SECONDS` unless told."""
     try:
-        with _limited(too_long, seconds):
+        with _limited(too_long, SECONDS if seconds is None else seconds):
             yield
     except OperationalError as e:
         if getattr(e.__cause__, "sqlstate", "") != "57014":
@@ -184,7 +185,7 @@ def answering(too_long: str = TOO_LONG, seconds: int = SECONDS) -> Iterator[None
 
 
 @contextmanager
-def _limited(too_long: str, seconds: int) -> Iterator[None]:
+def _limited(too_long: str, seconds: float) -> Iterator[None]:
     outer = connection.in_atomic_block
     with transaction.atomic():
         with connection.cursor() as cursor:
