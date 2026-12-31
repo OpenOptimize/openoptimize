@@ -16,6 +16,7 @@ from googledata.sitepages import Period
 from .by_position import MISSING_MOST
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
 from .rows import matching, ordered, paged
+from .words import tenth
 
 KEY = "pages-by-month"
 # With fewer days than this, how the month will go can't be told from them.
@@ -169,7 +170,7 @@ def _why(found: Found, values: dict[str, Any], measure: str) -> str:
     best = max(over, key=lambda m: (-values[m.key] if measure == POSITION else values[m.key], m.start))
     value = values[best.key]
     if measure == POSITION:
-        return f"Its best whole month was {best.name}, at position {value:.1f} on average."
+        return f"Its best whole month was {best.name}, at position {tenth(value)} on average."
     more = "" if len(over) == 1 else f" In {over[-1].name} it got {values[over[-1].key]:,}."
     if best == over[-1]:
         more = ""

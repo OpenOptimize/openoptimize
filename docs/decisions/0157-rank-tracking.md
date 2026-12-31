@@ -19,8 +19,11 @@ know nothing from before they were set up. Search Console already gives the aver
   one is followed at once and an old one no longer is. Those only suggested are a setting, as they can change with each day's figures, and a list that
   changes by itself can't be tracked. With nothing else to follow, the report offers them.
 - **Only what a person decides is stored**: another search to follow, or a target keyword to stop following (`reports.FollowedSearch`).
+  Stopping one that isn't a target keyword leaves nothing behind, so it is followed if it becomes one. Following a stopped target keyword again only undoes the
+  stop. One followed for a page that left the site stays until someone stops it, and for a page that now leads to another it goes to that one.
 - **A day has a position, wasn't seen, or hasn't come in.** They are told apart, and neither of the last two is ever drawn as 0. Google leaves out rare
-  searches, so one that wasn't seen may have been shown a few times. The report says so.
+  searches, so one that wasn't seen may have been shown a few times. The report says so. With more than a quarter of the days missing, one without a position
+  is said to be unknown, not unseen.
 - **The best and worst day are given with how often it was shown on them**, as an average of one impression says little.
 - **Up or down means by at least one place** against as many days before. It isn't said when more than a quarter of either is missing.
 

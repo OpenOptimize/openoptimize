@@ -10,7 +10,7 @@ from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
 from .rows import add_addresses, matching, ordered, paged
-from .words import counted
+from .words import counted, percent, tenth
 
 KEY = "low-ctr"
 # The clicks a search should have had. Below this, getting half of them can be chance.
@@ -131,8 +131,8 @@ def work(ask: Ask) -> Answer:
 def _why(values: dict[str, Any]) -> str:
     usual, shown = values["usual"], values["impressions"]
     return (
-        f"At position {values['position']:.1f}, your site's usual CTR is {usual:.1%}. This search has "
-        f"{values['clicks'] / shown:.1%}: {counted(values['clicks'], 'click')} from "
+        f"At position {tenth(values['position'])}, your site's usual CTR is {percent(usual)}. This search "
+        f"has {percent(values['clicks'] / shown)}: {counted(values['clicks'], 'click')} from "
         f"{counted(shown, 'impression')}, where about {round(shown * usual):,} would be usual. The title or "
         "description may not say what people want. Or Google shows something else first, such as an AI "
         "Overview or ads, which Search Console doesn't report."
@@ -144,7 +144,9 @@ def _how(ask: Ask, curve: dict[int, float]) -> list[str]:
     needs = f"at least {clickrate.SEARCHES_LEAST} searches shown {said['impressions']:,} times or more"
     if not curve:
         return [f"A usual CTR needs {needs} at about the same position. There is no position with as many."]
-    known = ", ".join(f"{at} ({rate:.1%})" for at, rate in sorted(curve.items()) if at <= said["last"] + 0.5)
+    known = ", ".join(
+        f"{at} ({percent(rate)})" for at, rate in sorted(curve.items()) if at <= said["last"] + 0.5
+    )
     return [
         "The usual CTR at a position comes from your site's own searches there. The quarter with the highest "
         "CTR and the quarter with the lowest are set aside, and the rest are added up, so a few searches for "

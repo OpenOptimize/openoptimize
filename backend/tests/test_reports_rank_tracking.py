@@ -5,9 +5,10 @@ from django.utils import timezone
 
 from accounts.models import Membership
 from googledata import tracked
-from googledata.models import Kind, OwnQueryDay, QueryDay, SearchPart, SearchQuery, Source
+from googledata.models import Kind, OwnQueryDay, QueryDay, SearchAddress, SearchPart, SearchQuery, Source
 from reports.models import FollowedSearch
-from sites.models import Page, Site
+from reports.words import percent, tenth
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
 from .test_reports import database, get
@@ -175,7 +176,7 @@ def test_the_table_and_the_days_are_counted_in_one_way(fixture_site):  # noqa: F
     row = Site.objects.get(id=site["id"])
     days = [NEWEST - DAY * n for n in range(84)]
     rows = [(FLIGHTS, "trips", 0, 10, 2.0), (HOTELS, "trips", 0, 10, 12.0)]
-    prop = hold(site, SITE, {day: rows for day in days})
+    prop = hold(site, "https://example.com/au/", {day: rows for day in days})
     own = {"workspace": row.workspace, "property": prop, "source": Source.WEB}
     query = SearchQuery._base_manager.get(property=prop, query="trips")
     parts = [SearchPart(**own, kind=Kind.TOTAL, day=day, imported=timezone.now()) for day in days]
@@ -193,7 +194,8 @@ def test_the_table_and_the_days_are_counted_in_one_way(fixture_site):  # noqa: F
 
     assert said() == {7}
     SearchPart.objects.create(**own, kind=Kind.OWN_QUERY, day=days[-1], imported=timezone.now())
-    assert len(said()) == 1
+    # With them on every day, both go by those.
+    assert said() == {2}
 
 
 @pytest.mark.parametrize("role", ["member"])
@@ -205,3 +207,103 @@ def test_only_for_those_who_see_the_figures(fixture_site, role):  # noqa: F811
     assert client.get(f"/api/sites/{site['id']}/followed", {"search": "trips"}).status_code == 403
     asked = client.get(f"/api/sites/{site['id']}/followed/days", {"search": "trips"})
     assert asked.status_code == 403
+
+
+@database
+def test_not_in_yet_is_never_said_to_be_not_seen(fixture_site):  # noqa: F811
+    """A part of the site whose property stopped, beside one that is up to date."""
+    client, site, _, _ = fixture_site
+    hold(
+        site,
+        "https://example.com/au/hotels",
+        {NEWEST - DAY * n: [(HOTELS, "rooms", 1, 9, 5.0)] for n in range(70)},
+    )
+    old = {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 9, 5.0)] for n in range(40, 70)}
+    hold(site, "https://example.com/au/flights", old)
+    page = Page._base_manager.get(address=FLIGHTS)
+    follow(client, site, "trips", page=str(page.id))
+    said = get(client, site, RANKS)
+    assert "Too few of these days have come in to say whether the page was seen" in said["rows"][0]["why"]
+    assert (
+        "Too few days have come in for 1." in said["card"]["sentence"]
+        and "seen." not in said["card"]["sentence"]
+    )
+    assert get(client, site, RANKS, settings={"moved": "unseen"})["rows"] == []
+    assert all(p["now"] is None for p in days_of(client, site, search="trips", page=str(page.id)))
+    # Google never showed this one, and its own property is the one that stopped.
+    SearchAddress._base_manager.filter(address=FLIGHTS).delete()
+    assert "have come in to say" in get(client, site, RANKS)["rows"][0]["why"]
+
+
+@database
+def test_a_quiet_day_is_not_a_missing_one(fixture_site):  # noqa: F811
+    """Google lists no day on which nothing on the site was shown."""
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "trips", 0, 2, 5.0)] for n in range(60) if n % 3 == 0}
+    prop = hold(site, SITE, days)
+    type(prop)._base_manager.filter(id=prop.id).update(looked_since=NEWEST - DAY * 200)
+    page = str(Page._base_manager.get(address=FLIGHTS).id)
+    for asked in ({}, {"page": page}):
+        said = days_of(client, site, search="trips", **asked)
+        assert not [p for p in said if p["now"] is None]
+        assert sum(1 for p in said if p["now"]["position"] is None) == 28 - 10
+
+
+@database
+def test_a_page_that_left_the_site_can_be_stopped_and_a_merged_one_moves(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    rows = [(FLIGHTS, "trips", 1, 10, 6.0), (HOTELS, "rooms", 1, 10, 6.0)]
+    hold(site, SITE, {NEWEST - DAY * n: rows for n in range(60)})
+    flights, hotels = (Page._base_manager.get(address=a) for a in (FLIGHTS, HOTELS))
+    follow(client, site, "trips", "gone", page=str(flights.id))
+    SitePage._base_manager.filter(page=flights).delete()
+    assert {r["name"] for r in get(client, site, RANKS)["rows"]} == {"trips", "gone"}
+    follow(client, site, "new", page=str(flights.id), status=404)
+    follow(client, site, "gone", page=str(flights.id), followed=False)
+    # It leads to the other page now, which has all its addresses.
+    PageUrl._base_manager.filter(page=flights).update(page=hotels)
+    (row,) = get(client, site, RANKS)["rows"]
+    assert (row["follows"], row["address"], row["values"]["position"]) == (
+        {"page": str(hotels.id)},
+        HOTELS,
+        6,
+    )
+    follow(client, site, "trips", page=str(hotels.id), followed=False)
+    assert get(client, site, RANKS)["rows"] == [] and not FollowedSearch._base_manager.exists()
+
+
+@database
+def test_only_a_decision_against_what_happens_anyway_is_kept(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0)] for n in range(60)})
+    page = str(Page._base_manager.get(address=FLIGHTS).id)
+
+    def names() -> list[str]:
+        return [r["name"] for r in get(client, site, RANKS)["rows"]]
+
+    follow(client, site, "trips", page=page)
+    follow(client, site, "trips", page=page, followed=False)
+    # It is what the figures suggest for the page, so that much is kept: it isn't followed as a suggestion.
+    assert names() == [] and FollowedSearch._base_manager.get().only_suggested
+    assert get(client, site, RANKS, settings={"suggested": "in"})["rows"] == []
+    target(client, site, FLIGHTS, "trips")
+    assert names() == ["trips"]
+    follow(client, site, "trips", page=page, followed=False)
+    assert names() == []
+    follow(client, site, "trips", page=page)
+    assert names() == ["trips"] and not FollowedSearch._base_manager.exists()
+    target(client, site, FLIGHTS, "other")
+    assert names() == ["other"]
+
+
+@database
+def test_text_that_cant_be_stored_is_cleaned(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    follow(client, site, "a\ud800b")
+    follow(client, site, "ok", address="https://example.com/au/\ud800", status=400)
+    assert FollowedSearch._base_manager.get().search == "a?b"
+
+
+def test_a_sentence_rounds_as_the_table_does():
+    assert [tenth(v) for v in (6.25, 8.25, 6.249, 6.35)] == ["6.3", "8.3", "6.3", "6.3"]
+    assert [percent(v) for v in (0.0095238, 0.0605)] == ["0.9%", "6.0%"]

@@ -31,8 +31,9 @@ function useDecide(site: string, done: () => void) {
 
 /** Follows a search for the whole site, or stops. */
 export function Follow({ site, search }: { site: string; search: string }) {
-  const { data, fresh, reload } = useLoad(() => api.get<{ followed: boolean }>(`/sites/${site}/followed?${new URLSearchParams({ search })}`), [site, search])
+  const { data, error: failed, fresh, reload } = useLoad(() => api.get<{ followed: boolean }>(`/sites/${site}/followed?${new URLSearchParams({ search })}`), [site, search])
   const { busy, error, decide } = useDecide(site, () => void reload())
+  if (failed) return <Notice tone="over">{failed.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
   if (!data || !fresh) return <div className="h-8 max-sm:h-10" />
   return (
     <div className="space-y-2">
@@ -83,7 +84,7 @@ export function EachDay({ site, search, page, range }: { site: string; search: s
       {error ? <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
         : !data || !fresh ? <p aria-busy className="h-[190px] text-muted-foreground">Loading…</p>
           : data.some((p) => p.now && p.now.position !== null) ? <LineChart points={data} of="position" height={170} />
-            : <p className="text-muted-foreground">It wasn’t seen on any of these days.</p>}
+            : <p className="text-muted-foreground">{data.some((p) => p.now) ? 'It wasn’t seen on any of these days.' : 'None of these days has come in yet.'}</p>}
     </section>
   )
 }

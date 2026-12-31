@@ -27,7 +27,7 @@ export function QueryPanel({ site, query, asked, search, measures, about, hidden
           <button ref={closer} aria-label="Close" className="tool tool-touch flex-none" onClick={close}><X className="size-4" /></button>
         </div>
         <div className="space-y-6 px-5 pb-6">
-          {follow ?? <Follow site={site.id} search={query} />}
+          {follow ?? <Follow key={query} site={site.id} search={query} />}
           {why}
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {!error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}

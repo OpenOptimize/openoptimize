@@ -42,7 +42,7 @@ class FollowedOut(Schema):
 
 
 class OneIn(Schema):
-    search: str
+    search: str = ""
     page: UUID | None = None
     range: Range = "28"
 
@@ -57,7 +57,7 @@ def _place(request: HttpRequest, site_id: UUID):
 
 def _page_at(workspace, site_id: UUID, address: str) -> UUID:
     try:
-        key = addresses.page_key(addresses.page_address(address.strip()))[0]
+        key = addresses.page_key(addresses.page_address(tracked.held(address).strip()))[0]
     except addresses.Refused:
         raise HttpError(400, NOT_A_PAGE) from None
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id).values("page_id")
@@ -69,7 +69,7 @@ def _page_at(workspace, site_id: UUID, address: str) -> UUID:
 
 
 @router.get("/sites/{site_id}/followed", response=FollowedOut)
-def is_followed(request: HttpRequest, site_id: UUID, search: str):
+def is_followed(request: HttpRequest, site_id: UUID, search: str = ""):
     """Whether someone chose to follow a search for the whole site."""
     place = _place(request, site_id)
     return {"followed": following.follows(place.workspace, site_id, tracked.asked(search))}
@@ -84,17 +84,21 @@ def follow(request: HttpRequest, site_id: UUID, payload: FollowIn):
         raise HttpError(400, "Type at least one search")
     if longest := next((s for s in searches if len(s) > SEARCH_MAX), None):
         raise HttpError(400, f"A search can be up to {SEARCH_MAX} characters. Shorten “{longest[:40]}…”")
+    page, on = payload.page, payload.followed
+    if page is None and payload.address.strip():
+        page = _page_at(place.workspace, site_id, payload.address)
+    target = following.targeted(place.workspace, site_id, searches, page, not on) if page else {}
     with transaction.atomic():
         _begin(request, place, site_id, Action.MANAGE)
-        page = payload.page
-        if page is None and payload.address.strip():
-            page = _page_at(place.workspace, site_id, payload.address)
         if page is not None:
             try:
                 sites_api.page_held(place.workspace.id, site_id, page)
             except HttpError:
-                raise HttpError(404, PAGE_GONE) from None
-        following.decide(place.workspace, site_id, searches, page, payload.followed)
+                if on:
+                    raise HttpError(404, PAGE_GONE) from None
+                # One that left the site can still be stopped, and isn't a target any more.
+                target = {}
+        following.decide(place.workspace, site_id, searches, page, on, target)
     return Status(204, None)
 
 

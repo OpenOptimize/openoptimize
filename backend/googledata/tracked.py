@@ -13,12 +13,12 @@ from uuid import UUID
 
 from django.db.models import QuerySet
 
-from sites.models import PageUrl
+from sites.models import Page, PageUrl
 
-from . import figures, history, query
+from . import history, query
 from .figures import of_site
 from .models import SearchAddress, SearchQuery, Source, digest_of
-from .sitepages import Period
+from .sitepages import Period, days_in
 
 _SUMS = ("clicks", "impressions", "placed", "weighted")
 
@@ -26,8 +26,12 @@ _SUMS = ("clicks", "impressions", "placed", "weighted")
 def asked(text: str) -> str:
     """A search as Google gives it, from what a person typed. It keeps letters that folding case would
     change, such as the German sharp s."""
-    # Postgres can't hold a NUL.
-    return " ".join(text.replace("\0", " ").lower().split())
+    return " ".join(held(text).lower().split())
+
+
+def held(text: str) -> str:
+    """Without what Postgres can't hold, as an import stores it."""
+    return text.replace("\0", " ").encode("utf-8", "replace").decode()
 
 
 @dataclass(frozen=True)
@@ -109,16 +113,36 @@ def one(workspace, site_id, over: Period, wanted: Tracked) -> tuple[QuerySet, se
     """The figures of one, and the days there is something to say of: those it was seen on, and those that
     have come in for every part of the site it could have been seen on."""
     rows = rows_for(workspace, site_id, over, [wanted.search], pages=wanted.page is not None)
-    days = figures.days_of(workspace, of_site(workspace, site_id), Source.WEB)
-    if wanted.page is None:
-        gone: set[date] = set().union(*history.lacking(workspace, site_id, [over]))
-    else:
-        keys = list(_pages(workspace, [wanted.page]))
-        rows = rows.filter(address__key__in=keys)
-        known = SearchAddress.objects.in_workspace(workspace).filter(
-            property__in=of_site(workspace, site_id), key__in=keys
-        )
-        addresses = set(known.values_list("address", flat=True))
-        gone = set(history.gaps(workspace, site_id, [over]).of(addresses)) if addresses else set()
+    if wanted.page is not None:
+        rows = rows.filter(address__key__in=list(_pages(workspace, [wanted.page])))
     seen = set(rows.order_by().values_list("day", flat=True).distinct())
-    return rows, (set().union(*days.values()) - gone) | seen
+    # Google doesn't list a day with nothing on it, so any that isn't missing was a quiet one.
+    return rows, (days_in([over]) - missing(workspace, site_id, over, [wanted])[wanted]) | seen
+
+
+def missing(
+    workspace, site_id, period: Period, wanted: Collection[Tracked]
+) -> dict[Tracked, frozenset[date]]:
+    """The days of the period that haven't come in for each one, for any part of where it could be seen."""
+    found: dict[Tracked, frozenset[date]] = {}
+    if any(one.page is None for one in wanted):
+        whole = frozenset().union(*history.lacking(workspace, site_id, [period]))
+        found |= {one: whole for one in wanted if one.page is None}
+    pages = {one.page for one in wanted if one.page is not None}
+    if pages:
+        gaps = history.gaps(workspace, site_id, [period])
+        page_of = _pages(workspace, pages)
+        addresses: dict[UUID, set[str]] = defaultdict(set)
+        known = SearchAddress.objects.in_workspace(workspace).filter(
+            property__in=of_site(workspace, site_id), key__in=list(page_of)
+        )
+        for key, address in known.values_list("key", "address"):
+            addresses[page_of[key]].add(address)
+        # One that Google never showed is still in one property or another.
+        own = Page.objects.in_workspace(workspace).filter(id__in=pages - addresses.keys())
+        for id_, address in own.values_list("id", "address"):
+            addresses[id_].add(address)
+        for one in wanted:
+            if one.page is not None:
+                found[one] = gaps.of(addresses[one.page]) if addresses[one.page] else frozenset()
+    return found

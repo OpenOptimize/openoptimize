@@ -76,6 +76,9 @@ function One({ site, report }: { site: Site; report: string }) {
   const list = useNarrow(1000)
   const over = useNarrow(1280)
   const open = data?.rows.find((r) => r.id === get('open'))
+  // Another can be open by the time one is stopped.
+  const opened = useRef<string | undefined>(undefined)
+  useEffect(() => { opened.current = open?.id })
   const beside = !!open && !over
   const columns = data?.columns ?? []
   const sort = data?.sort ?? ''
@@ -213,7 +216,7 @@ function One({ site, report }: { site: Site; report: string }) {
               )}
             </div>
             </div>
-            {open?.on === 'query' && data.search && <Marked site={site} days={data.search.period}><QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} about={[]} hiddenAbout={[]} old={!fresh} over={over} why={why} follow={open.follows ? <StopFollowing key={open.id} site={site.id} search={open.name} page={open.follows.page} done={() => { close(); void reload() }} /> : undefined} onOptimize={setOptimizing} close={close} /></Marked>}
+            {open?.on === 'query' && data.search && <Marked site={site} days={data.search.period}><QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} about={[]} hiddenAbout={[]} old={!fresh} over={over} why={why} follow={open.follows ? <StopFollowing key={open.id} site={site.id} search={open.name} page={open.follows.page} done={() => { if (opened.current === open.id) close(); void reload() }} /> : undefined} onOptimize={setOptimizing} close={close} /></Marked>}
             {open?.on === 'page' && open.page && <PagePanel site={site} row={open.page} search={data.search} over={over} why={why} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />

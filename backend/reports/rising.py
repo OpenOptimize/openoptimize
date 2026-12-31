@@ -12,7 +12,7 @@ from . import monthly
 from .monthly import CHANCE, Pages
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
 from .rows import matching, ordered, paged
-from .words import counted, spelled
+from .words import counted, spelled, tenth
 
 KEY = "rising-pages"
 PERCENT = 20
@@ -130,7 +130,7 @@ def _row(risen: Risen, months: list[Period]) -> Row:
         why += f"It had none {before}."
     was, is_ = page.figures[1]["position"], values["position"]
     if 1 in risen.months and was is not None and is_ is not None:
-        why += f" Its average position was {was:.1f} the month before, and is {is_:.1f} now."
+        why += f" Its average position was {tenth(was)} the month before, and is {tenth(is_)} now."
     if risen.last_year:
         why += " It rose at this time last year too, so this could be seasonal."
     return Row(page.address, "page", values, page.address, why)

@@ -13,7 +13,7 @@ from . import monthly
 from .monthly import CHANCE, Pages, Read
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
 from .rows import matching, ordered, paged
-from .words import counted, spelled
+from .words import counted, spelled, tenth
 
 KEY = "losing-clicks"
 OUT, IN = "out", "in"
@@ -135,7 +135,7 @@ def _row(fallen: Fallen, months: list[tuple[date, date]]) -> Row:
     why += f"{spelled(start)} to {spelled(end)}."
     was, is_ = page.figures[fallen.best]["position"], values["position"]
     if was is not None and is_ is not None:
-        why += f" Its average position was {was:.1f} then, and is {is_:.1f} now."
+        why += f" Its average position was {tenth(was)} then, and is {tenth(is_)} now."
     if fallen.last_year is None:
         why += " This time last year isn't known in full, so this could be seasonal."
     elif fallen.seasonal:

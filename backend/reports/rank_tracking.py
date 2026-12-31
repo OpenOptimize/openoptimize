@@ -17,7 +17,7 @@ from .by_position import BY_PAGE
 from .following import Why
 from .registry import Answer, Ask, Card, Choice, Column, Follows, Offer, Report, Row
 from .rows import add_addresses, matching, ordered, paged
-from .words import counted, spelled
+from .words import counted, spelled, tenth
 
 KEY = "rank-tracking"
 # With more than this share of the days missing, two sets of dates can't be compared.
@@ -59,6 +59,8 @@ class Found:
     rows: list[Row]
     # Whether the dates before can be compared with.
     compared: bool
+    # Those without a position because too few of the days have come in to tell.
+    unknown: frozenset[str] = frozenset()
 
 
 def _compared(ask: Ask) -> bool:
@@ -82,16 +84,20 @@ def _found(ask: Ask) -> Found:
     found = tracked.daily(ask.workspace, ask.site.id, (ask.first, ask.last), over, wanted)
     pages = Page.objects.in_workspace(ask.workspace).filter(id__in={one.page for one in wanted if one.page})
     address = dict(pages.values_list("id", "address"))
-    return Found(
-        [
-            _row(one, why, found[one], now, before, address.get(one.page, "") if one.page else "")
-            for one, why in wanted.items()
-        ],
-        compared,
-    )
+    gone = tracked.missing(ask.workspace, ask.site.id, now, wanted)
+    most = MISSING_MOST * ((now[1] - now[0]).days + 1)
+    rows, unknown = [], set()
+    for one, why in wanted.items():
+        lacks = len(gone[one]) > most
+        rows.append(_row(one, why, found[one], now, before, address.get(one.page, ""), lacks))
+        if lacks and rows[-1].values["position"] is None:
+            unknown.add(rows[-1].id)
+    return Found(rows, compared, frozenset(unknown))
 
 
-def _row(one: Tracked, why: Why, daily: Daily, now: Period, before: Period | None, address: str) -> Row:
+def _row(
+    one: Tracked, why: Why, daily: Daily, now: Period, before: Period | None, address: str, lacks: bool
+) -> Row:
     said, days = daily.over(now), daily.placed(now)
     was = daily.over(before)["position"] if before else None
     position = said["position"]
@@ -115,7 +121,7 @@ def _row(one: Tracked, why: Why, daily: Daily, now: Period, before: Period | Non
         "query",
         values,
         address,
-        _why(one, why, daily, days, best, worst, was, values),
+        _why(one, why, daily, days, best, worst, was, lacks),
         id=f"{one.page or 'site'} {one.search}",
         follows=Follows(one.page),
     )
@@ -129,9 +135,11 @@ def _why(
     best: date | None,
     worst: date | None,
     was: float | None,
-    values: dict[str, Any],
+    lacks: bool,
 ) -> str:
     place = "The page" if one.page else "The site"
+    if (best is None or worst is None) and lacks:
+        return f"{SOURCES[why]}. Too few of these days have come in to say whether {place.lower()} was seen."
     if best is None or worst is None:
         return (
             f"{SOURCES[why]}. {place} wasn't seen for it on these dates. Google leaves out rare searches, so "
@@ -140,7 +148,7 @@ def _why(
 
     def on(day: date) -> str:
         times = counted(int(daily.days[day]["impressions"]), "time")
-        return f"{days[day]:.1f} on {spelled(day)}, shown {times}"
+        return f"{tenth(days[day])} on {spelled(day)}, shown {times}"
 
     said = f"{SOURCES[why]}. {place} was seen for it on {counted(len(days), 'day')}. "
     if len(days) > 1:
@@ -148,11 +156,13 @@ def _why(
     else:
         said += f"It was {on(best)}. "
     if was is not None:
-        said += f"In the days before these, it averaged {was:.1f}. "
+        said += f"In the days before these, it averaged {tenth(was)}. "
     return said + NOT_LIVE
 
 
-def _moved(row: Row) -> str:
+def _moved(row: Row, unknown: frozenset[str]) -> str:
+    if row.id in unknown:
+        return ""
     if row.values["position"] is None:
         return UNSEEN
     change = row.values["change"]
@@ -165,9 +175,11 @@ def _card(found: Found) -> Card:
     total = len(found.rows)
     if not total:
         return Card(0, "searches followed", "Choose searches to follow, or give your pages target keywords.")
-    said = [_moved(row) for row in found.rows]
+    said = [_moved(row, found.unknown) for row in found.rows]
     up, down, unseen = said.count(UP), said.count(DOWN), said.count(UNSEEN)
     lost = f" {unseen:,} {'wasn’t' if unseen == 1 else 'weren’t'} seen." if unseen else ""
+    if found.unknown:
+        lost += f" Too few days have come in for {len(found.unknown):,}."
     of = f"of {counted(total, 'search', 'searches')}"
     if not found.compared:
         first = sum(1 for r in found.rows if (r.values["position"] or FIRST_PAGE) < FIRST_PAGE)
@@ -183,7 +195,7 @@ def _suggested(ask: Ask) -> int:
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
     show = ask.settings["moved"]
-    rows = [r for r in found.rows if show == ALL or _moved(r) == show]
+    rows = [r for r in found.rows if show == ALL or _moved(r, found.unknown) == show]
     match = matching(rows, listing.search)
     both = len({r.values["of"] for r in found.rows}) > 1
     offered = {"name", "position", "best", "worst", "days", "clicks", "impressions"}

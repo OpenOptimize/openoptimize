@@ -15,7 +15,7 @@ from googledata.sitepages import Period
 from .models import SearchCount
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row, Stack, Step
 from .rows import add_addresses, matching, ordered, paged
-from .words import counted
+from .words import counted, tenth
 
 KEY = "searches-by-position"
 # With more than this share of its days missing, a column would look like a fall.
@@ -103,7 +103,7 @@ def _before(ask: Ask):
 def _why(ask: Ask, said: dict, was: dict | None, known: bool) -> str:
     why = (
         f"It was shown {counted(said['impressions'], 'time')} in the last {DAYS} days, at position "
-        f"{said['position']:.1f} on average."
+        f"{tenth(said['position'])} on average."
     )
     if not known:
         return why
@@ -111,7 +111,7 @@ def _why(ask: Ask, said: dict, was: dict | None, known: bool) -> str:
         fewest = ask.settings["impressions"]
         few = "wasn't shown" if fewest == 1 else f"was shown fewer than {counted(fewest, 'time')}"
         return f"{why} It {few} in the {DAYS} days before."
-    return f"{why} In the {DAYS} days before, it was {was['position']:.1f}."
+    return f"{why} In the {DAYS} days before, it was {tenth(was['position'])}."
 
 
 def _card(found: Found) -> Card:

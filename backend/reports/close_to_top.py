@@ -10,7 +10,7 @@ from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Offer, Report, Row
 from .rows import add_addresses, matching, ordered, paged
-from .words import counted
+from .words import counted, percent, tenth
 
 KEY = "close-to-the-top"
 # Fewer impressions than this and an average position says little about where a search comes.
@@ -148,13 +148,13 @@ def work(ask: Ask) -> Answer:
 
 def _why(values: dict[str, Any], rate: float | None, goal: int) -> str:
     shown, clicks = values["impressions"], values["clicks"]
-    at = f"Position {values['position']:.1f}, with {counted(shown, 'impression')}."
+    at = f"Position {tenth(values['position'])}, with {counted(shown, 'impression')}."
     if rate is None:
         return f"{at} There is too little data to estimate the clicks it could bring."
     if values["extra"] is None:
         return f"{at} It is at position {goal} or higher already, so there is no estimate."
     then = counted(round(shown * rate), "click")
-    return f"{at} At position {goal}, {shown:,} × {rate:.1%} is about {then}. It gets {clicks:,} now."
+    return f"{at} At position {goal}, {shown:,} × {percent(rate)} is about {then}. It gets {clicks:,} now."
 
 
 def _how(ask: Ask, rate: float | None) -> list[str]:
@@ -172,8 +172,8 @@ def _how(ask: Ask, rate: float | None) -> list[str]:
         ]
     return [
         *how,
-        f"Extra clicks are each search's impressions × {rate:.1%}, less the clicks it gets now. That is your "
-        f"site's own CTR at position {goal} on these dates.",
+        f"Extra clicks are each search's impressions × {percent(rate)}, less the clicks it gets now. That is "
+        f"your site's own CTR at position {goal} on these dates.",
         "It is an estimate. What else Google shows for a search changes how many people click.",
     ]
 
