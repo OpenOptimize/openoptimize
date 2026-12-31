@@ -55,7 +55,7 @@ type Said = { tone: 'low' | 'over'; text: string; remove?: boolean }
 /** What each way of coming back from Google means. The server only ever sends one of these. */
 const OUTCOMES: Record<string, Said> = {
   connected: { tone: 'low', text: 'The Google account is connected.' },
-  another: { tone: 'low', text: 'That was a different Google account, so it was added. The one you were reconnecting hasn’t changed.' },
+  another: { tone: 'low', text: 'The account you chose is connected. The one you were reconnecting hasn’t changed, as it may be a different account.' },
   denied: { tone: 'over', text: 'Not connected: access was refused on Google’s screen.' },
   scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for this data, and it was left unchecked. Try again and check it.' },
   expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If the account isn’t listed below, try again.' },
@@ -438,7 +438,7 @@ function Product({ product, data, error, loading, said, onEnded }: {
             onEnded(now, ended === 'untold'
               ? { tone: 'over', text: `${gone} here, but Google couldn’t be told. Remove OpenOptimize there too.`, remove: true }
               : ended === 'shared'
-                ? { tone: 'low', text: `${gone}. OpenOptimize still has access at Google, as something else here may use the account. To end that too, remove it there.`, remove: true }
+                ? { tone: 'low', text: `${gone}. OpenOptimize may still have access at Google, as something else here may use the account. To end that too, remove it there.`, remove: true }
                 : { tone: 'low', text: `${gone}.` })
           }}
         />

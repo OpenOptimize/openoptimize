@@ -343,7 +343,7 @@ def lists_of[T](
             problem = "api-off"
         except google.GoogleError:
             problem = "unreachable"
-        problems.append({"email": row.email, "problem": problem})
+        problems.append({"account": row.id, "email": row.email, "problem": problem})
     return lists, problems
 
 
@@ -358,6 +358,24 @@ def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], lis
         for site_url in lists.get(row.id, []):
             found.setdefault(site_url, row)
     return found, problems
+
+
+def loses_nothing(workspace: Workspace, old: Connection, grant: google.Grant) -> bool:
+    """Whether the account just picked can stand in for one connected before accounts had names: it
+    reads all that one does, or that one no longer works. False when that can't be told. Asks Google."""
+    if old.subject or old.product != google.SEARCH_CONSOLE:
+        return True
+    try:
+        before = console.properties(connections.access_token(old, workspace))
+    except (google.Withdrawn, console.TokenRefused):
+        return True
+    except google.GoogleError:
+        return False
+    try:
+        now = console.properties(google.fresh_access(old.product, grant.token))
+    except google.GoogleError:
+        return False
+    return {site_url for site_url, _ in before} <= {site_url for site_url, _ in now}
 
 
 def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
@@ -384,24 +402,37 @@ def taken_over(
     takes it over from this one, or none, and whether Google said just now that it can. `read` gives
     what an account can read, and `last` whether one is only turned to when no other can."""
     rows = connections.accounts(row.product, workspace)
+    works = [r for r in rows if r.problem != connections.Problem.RECONNECT]
+    lists, problems = lists_of(workspace, works, read) if used else ({}, [])
+    # Google may say only now that one is withdrawn.
+    lost = {said["account"] for said in problems if said["problem"] == "reconnect"}
+    works = [r for r in works if r.id not in lost]
 
-    def reads(p) -> UUID | None:
-        """The account it was last read with, working or not, or the one that comes next."""
-        if any(r.id == p.account for r in rows):
+    def able(p, key: str) -> list[Connection]:
+        """Those that can read it, or couldn't be asked, in the order the import tries them."""
+        found = [r for r in works if r.id not in lists or key in lists[r.id]]
+        return sorted(found, key=lambda r: (last(p, r), p.account is None and r.level != p.level))
+
+    def reads(p, key: str) -> UUID | None:
+        """The account it is read with: the last one that did, or the next when that one can't any
+        more. With nobody left it stays with the last."""
+        able_to = [r.id for r in able(p, key)]
+        if p.account in able_to:
             return p.account
+        if able_to:
+            return able_to[0]
         first = connections.pick(rows, p.level, p.account)
-        return first.id if first else None
+        return first.id if first and p.account not in {r.id for r in rows} else p.account
 
-    mine = [found for found in used if reads(found[0]) == row.id]
-    others = [r for r in rows if r.id != row.id and r.problem != connections.Problem.RECONNECT]
-    lists, _problems = lists_of(workspace, others, read) if mine else ({}, [])
+    # The last one that did is told of too, as it may be the one to put right.
+    mine = [found for found in used if row.id in (found[0].account, reads(*found[:2]))]
     still_allowed(workspace, user_id)
     said = []
     for p, key, name in sorted(mine, key=lambda found: found[2]):
-        in_turn = sorted(others, key=lambda r: last(p, r))
-        sure = next((r for r in in_turn if key in lists.get(r.id, [])), None)
+        others = [r for r in able(p, key) if r.id != row.id]
+        sure = next((r for r in others if r.id in lists), None)
         # One that couldn't be asked may still do it.
-        next_one = sure or next((r for r in in_turn if r.id not in lists), None)
+        next_one = sure or next(iter(others), None)
         said.append(
             {
                 "name": name,

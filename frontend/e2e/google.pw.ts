@@ -79,7 +79,7 @@ test('choosing another account while reconnecting says it was added', async ({ p
   api.google.configured = true
   api.google.accounts = [account(), jo()]
   await page.goto('/settings/integrations?google=another&product=search_console')
-  await expect(page.getByText('That was a different Google account, so it was added.')).toBeVisible()
+  await expect(page.getByText('The account you chose is connected. The one you were reconnecting hasn’t changed')).toBeVisible()
 })
 
 test('coming back from Google with the Back button leaves the dialog usable', async ({ page, api }) => {
@@ -144,7 +144,7 @@ test('disconnecting says first who takes over each property', async ({ page, api
   const sent = page.waitForRequest('**/api/google/disconnect')
   await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
   expect((await sent).postDataJSON()).toEqual({ account: 'g2', revision: 'r2' })
-  await expect(page.getByText('jo@client.example is disconnected. OpenOptimize still has access at Google')).toBeVisible()
+  await expect(page.getByText('jo@client.example is disconnected. OpenOptimize may still have access at Google')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open your Google account' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Disconnect sam@agency.example' })).toBeVisible()
 })
