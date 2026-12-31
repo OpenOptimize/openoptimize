@@ -27,7 +27,7 @@ function All({ site }: { site: Site }) {
   const importing = data?.search?.importing ?? false
   if (importing !== moving) setMoving(importing)
   // Not with every day that comes in: the cards would be asked for faster than they can answer.
-  const held = `${data?.search?.first} ${data?.search?.last} ${importing}`
+  const held = `${data?.search?.first} ${data?.search?.last} ${importing} ${Math.floor((data?.search?.days_done ?? 0) / 28)}`
   const turn = useRef(queue(AT_ONCE)).current
   // One that needs no figures from Google can be made without them.
   const ready = !!data?.search?.period

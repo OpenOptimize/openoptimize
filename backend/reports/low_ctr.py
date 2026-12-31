@@ -124,7 +124,7 @@ def work(ask: Ask) -> Answer:
         ],
         empty="No searches are clicked far less than usual"
         if judged
-        else "Too little data to know your site's usual CTR",
+        else "Too little data to tell a low CTR from chance",
     )
 
 

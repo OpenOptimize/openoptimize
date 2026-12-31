@@ -5,6 +5,7 @@ Nothing here knows any one report: what each needs and answers is in `registry.p
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -18,7 +19,7 @@ from accounts import access
 from accounts.access import Action, Place
 from accounts.api import allowed, refusal
 from accounts.models import hold_workspace
-from googledata import performance, query
+from googledata import performance, query, sitepages
 from googledata.models import Source
 from googledata.performance_api import with_pages
 from googledata.sitepages_api import PAGE_SIZE, Asked, Range, RowOut, SearchOut, _asked, _search
@@ -38,6 +39,7 @@ NO_REPORT = "There is no such report."
 NOT_SAVED = "That saved report is no longer there. Reload and try again."
 UNREADABLE = "Those settings can't be read. Clear them and try again."
 NO_FIGURES = "There are no Search Console figures for this site yet."
+COMING_IN = Card(None, "", "Its figures are still coming in.")
 
 
 class SettingOut(Schema):
@@ -266,10 +268,22 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
             asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             if report.needs_search and not asked.periods:
                 raise HttpError(400, NO_FIGURES)
+            if report.needs_search and _coming_in(asked, site_id):
+                return _card(COMING_IN)
             ask = _ask(asked, site, settings, Listing(limit=0))
             return _card(report.card(ask) if report.card else report.work(ask).card)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
+
+
+def _coming_in(asked: Asked, site_id: UUID) -> bool:
+    """An import lists every day before it reads what was searched on them. Until most of the days asked
+    for are read, a report would find nothing or too little, and nothing isn't what is known."""
+    if not asked.periods or asked.stand is None or not asked.stand.importing:
+        return False
+    start, end = asked.periods[0]
+    missing = sitepages.left_out(asked.workspace, site_id, asked.periods[:1])["missing"]
+    return len(missing) * 4 > (end - start).days + 1
 
 
 def _card(card: Card) -> dict:
@@ -289,6 +303,8 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
             search = _search(asked, site_id)
             if asked.periods or not report.needs_search:
                 answer, page = _answer(report, asked, site, settings, given, page)
+                if report.needs_search and _coming_in(asked, site_id):
+                    answer = replace(answer, card=COMING_IN, empty="Its figures are still coming in")
                 rows = _rows(asked, site_id, answer)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None

@@ -6,13 +6,14 @@ A month here is 28 days, back from the newest day, so that each has as many of e
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
 from django.contrib.postgres.fields import ArrayField
-from django.db.models import DateField, F, Func, IntegerField, Value
+from django.db.models import DateField, F, Func, IntegerField, QuerySet, Value
 
 from sites.models import Page, PageUrl
 
@@ -39,49 +40,58 @@ class Gaps:
 
     # Of the whole site.
     everywhere: frozenset[date]
-    # Of the addresses in each property that has less than the others.
+    # Of each property, with none for one that has them all.
     within: dict[str, frozenset[date]]
 
-    def of(self, address: str) -> frozenset[date]:
-        own = [days for site_url, days in self.within.items() if figures.holds(site_url, address)]
-        return self.everywhere.union(*own)
+    def of(self, addresses: Iterable[str]) -> frozenset[date]:
+        """The days that at least one of a page's addresses has no figures for."""
+        return self.everywhere.union(*(self._of(address) for address in addresses))
 
-    def __bool__(self) -> bool:
-        return bool(self.everywhere or self.within)
+    def _of(self, address: str) -> frozenset[date]:
+        # Any property that holds the address can have the day.
+        own = [days for site_url, days in self.within.items() if figures.holds(site_url, address)]
+        return frozenset.intersection(*own) if own else frozenset()
 
 
 def gaps(workspace, site_id, periods: list[Period]) -> Gaps:
     properties = of_site(workspace, site_id)
     days = figures.days_of(workspace, properties, Source.WEB)
-    within: dict[str, set[date]] = defaultdict(set)
-    for prop in properties:
-        within[prop.site_url] |= figures.coverage(
-            workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods
-        ).missing
+    within = {
+        prop.site_url: figures.coverage(workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods).missing
+        for prop in properties
+    }
     for lack in figures.absent(workspace, site_id, properties, Source.WEB, days, periods):
         within[lack.property.site_url] |= set(lack.gone)
     never = figures.never_asked(workspace, site_id, properties, Source.WEB, days, periods)
-    return Gaps(frozenset(never), {url: frozenset(gone) for url, gone in within.items() if gone})
+    return Gaps(frozenset(never), {url: frozenset(gone) for url, gone in within.items()})
 
 
 @dataclass
 class History:
     """One page's figures in each period, in the order they were asked for."""
 
+    # The one with the most clicks.
     address: str
     # None when no page is known at that address.
     page: UUID | None
     # As `query` gives them. A period it wasn't shown in has 0 of both, and no position.
     figures: list[dict[str, Any]] = field(default_factory=list)
+    # All it was shown under.
+    addresses: frozenset[str] = frozenset()
 
     def clicks(self, n: int) -> int:
         return self.figures[n]["clicks"]
 
 
-def by_page(workspace, site_id, periods: list[Period], without: Gaps | None = None) -> list[History]:
+def by_page(
+    workspace,
+    site_id,
+    periods: list[Period],
+    without: Callable[[frozenset[str]], frozenset[date]] | None = None,
+) -> list[History]:
     """Every page Google showed, in periods that follow on from each other. One known by several
-    addresses has the figures of them all, under the address with the most clicks. `without` leaves
-    days out, some of them for one property's addresses alone."""
+    addresses has the figures of them all, under the address with the most clicks. `without` says
+    which days to leave out of a page, by its addresses."""
     if not periods:
         return []
     ordered = sorted(periods)
@@ -90,22 +100,30 @@ def by_page(workspace, site_id, periods: list[Period], without: Gaps | None = No
     found = _of_pages(workspace, site_id, [span]).annotate(
         step=Func(F("day"), starts, function="width_bucket", output_field=IntegerField())
     )
-    if without:
-        found = found.exclude(day__in=without.everywhere)
-        for site_url, days in without.within.items():
-            found = found.exclude(figures.held_by(site_url), day__in=days)
     page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
     sums: dict[UUID | str, dict[int, dict]] = defaultdict(lambda: defaultdict(dict))
     spelled: dict[UUID | str, dict[str, tuple[int, int]]] = defaultdict(dict)
-    for row in query.summed(found, [span], "address__key", "address__address", "step").iterator():
-        key, address, step = row.pop("address__key"), row.pop("address__address"), row.pop("step")
-        own = page_of.get(key) or key or address
-        have = sums[own][step - 1]
-        for name, value in row.items():
-            if value is not None:
-                have[name] = have.get(name, 0) + value
+
+    def read(rows: QuerySet) -> Iterator[tuple[UUID | str, str, int, dict]]:
+        # Not with `iterator`: Postgres plans a cursor to start soon, and to read it all then takes minutes.
+        for row in query.summed(rows, [span], "address__key", "address__address", "step"):
+            key, address, step = row.pop("address__key"), row.pop("address__address"), row.pop("step")
+            yield page_of.get(key) or key or address, address, step - 1, row
+
+    for own, address, step, row in read(found):
+        _add(sums[own][step], row)
         clicks, shown = spelled[own].get(address, (0, 0))
         spelled[own][address] = clicks + row["clicks_0"], shown + row["impressions_0"]
+    if without:
+        # Only those days are read again, and most pages have none or the same ones.
+        gone: dict[frozenset[date], set[UUID | str]] = defaultdict(set)
+        for own, by in spelled.items():
+            if days := without(frozenset(by)):
+                gone[days].add(own)
+        for days, those in gone.items():
+            for own, _address, step, row in read(found.filter(day__in=days)):
+                if own in those:
+                    _add(sums[own][step], row, -1)
     at = [ordered.index(period) for period in periods]
     off = set(Page.objects.in_workspace(workspace).filter(excluded=True).values_list("id", flat=True))
     return [
@@ -113,7 +131,14 @@ def by_page(workspace, site_id, periods: list[Period], without: Gaps | None = No
             max(spelled[own], key=lambda a: (*spelled[own][a], a)),
             own if isinstance(own, UUID) else None,
             [query.answers(defaultdict(lambda: None, steps.get(n, {})), [span]) for n in at],
+            frozenset(spelled[own]),
         )
         for own, steps in sums.items()
         if own not in off
     ]
+
+
+def _add(have: dict, row: dict, by: int = 1) -> None:
+    for name, value in row.items():
+        if value is not None:
+            have[name] = have.get(name, 0) + by * value
