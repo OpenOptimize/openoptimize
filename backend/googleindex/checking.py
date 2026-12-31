@@ -539,12 +539,14 @@ def keep_answer(workspace_id, page_id: UUID, address: str, asked: datetime, answ
         # Someone's own check overtook this one.
         return
     now = inspection.state(answer)
-    first = row.checked is None
+    # An address new to the page has a story of its own.
+    first = row.checked is None or row.address != address
     if first or any(getattr(row, name) != now[name] for name in STATE):
         IndexChange.objects.create(
             workspace_id=workspace_id,
             page_id=page_id,
             seen=asked,
+            address=address,
             was_indexed=None if first else row.indexed,
             **now,
         )
@@ -554,7 +556,7 @@ def keep_answer(workspace_id, page_id: UUID, address: str, asked: datetime, answ
     row.crawled, row.crawled_as = inspection.crawl(answer)
     row.address, row.answer, row.error, row.through = address, answer, "", ""
     row.checked = row.tried = asked
-    row.first_checked = row.first_checked or asked
+    row.first_checked = asked if first else row.first_checked
     row.save()
 
 
