@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: Pages competing for one search** lists searches where Google keeps changing which of your pages it puts first, with the clicks at
+  stake and the page that led each day. It leaves out those that do no harm, and says why (decision 0152).
 - **Reports: Low CTR for its position** lists searches clicked far less than your site's others at the same position. **Pages losing clicks** sets each page
   beside its own best 28 days, and leaves out those that are no lower than at this time last year (decision 0151).
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and

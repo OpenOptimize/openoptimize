@@ -149,3 +149,19 @@ test('a figure that can’t be known is left blank, and never 0', async ({ page,
   await expect(card.getByText('Too few searches')).toBeVisible()
   await expect(card).not.toContainText('0')
 })
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a search with several pages shows which led each day, in ${theme}`, async ({ page, api }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.setViewportSize({ width: 390, height: 900 })
+    const addresses = ['https://www.example.com/guides/a/', 'https://www.example.com/guides/b/']
+    api.report!.rows[0].turns = { start: '2026-07-01', addresses, led: [0, 0, 1, null, 1, 0] }
+    await page.goto(ONE)
+    await page.getByRole('button', { name: row(1).name, exact: true }).click()
+    const drawn = page.locator('section').filter({ hasText: 'Which page led each day' }).last()
+    await expect(drawn.getByRole('listitem')).toHaveText([/3 of 5 days/, /2 of 5 days/])
+    // Unbroken days are one bar.
+    await expect(drawn.getByTitle(/^1 July? to 2 July? 2026$/)).toHaveCount(1)
+    await expectNoPageOverflow(page)
+  })
+}

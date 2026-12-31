@@ -37,7 +37,7 @@ SETTINGS = (
         50,
         help="Of the times the site's pages were shown for the search.",
     ),
-    Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 10, 1_000_000_000),
+    Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
     Choice("harmless", "Harmless ones", OUT, ((OUT, "Leave out"), (IN, "List"))),
 )
 
@@ -50,7 +50,7 @@ class Judged:
 
 def judge(one: Shared) -> str:
     """Why it is harmless, or `turns`."""
-    first, others = one.pages[0], one.pages[1:]
+    first = one.pages[0]
     if all((p.figures["position"] or TOP + 1) <= TOP for p in one.pages):
         return "top"
     if _by_country(one):
@@ -60,8 +60,8 @@ def judge(one: Shared) -> str:
         return "settled"
     if one.own is not None:
         # Counted once for the site and once for each page, so the difference is how often there were two.
-        both = one.shown - one.own["impressions"]
-        if both * 100 >= sum(p.figures["impressions"] for p in others) * SETTLED:
+        both = one.all_shown - one.own["impressions"]
+        if both * 100 >= one.behind * SETTLED:
             return "together"
     return "turns"
 
@@ -127,7 +127,7 @@ def _why(judged: Judged) -> str:
     one = judged.shared
     first = one.pages[0]
     said = f"{len(one.pages)} pages have a real share of this search. "
-    lead = f"The one shown most led {first.led:,} of {counted(one.days, 'day')}"
+    lead = f"The one that led most was first on {first.led:,} of {counted(one.days, 'day')}"
     return (
         said
         + {

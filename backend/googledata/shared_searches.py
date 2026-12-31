@@ -30,7 +30,7 @@ WITH pages AS (
   JOIN unnest(%s::bigint[], %s::int[]) AS a(id, n) ON a.id = r.address_id
   GROUP BY 1, 2, 3
 ), first AS (
-  SELECT DISTINCT ON (query, day) query, day, page FROM pages
+  SELECT DISTINCT ON (query, day) query, day, page, shown FROM pages
   ORDER BY query, day, shown DESC, position, clicks DESC, page
 )
 """
@@ -55,8 +55,11 @@ class Shared:
     pages: list[Shown]
     # What each country saw: page to impressions.
     countries: dict[str, dict[str, int]]
-    # Days any of them was shown.
+    # Days one of them was first of all the site's pages.
     days: int = 0
+    # Impressions of every page shown for it, and those of the pages that weren't first that day.
+    all_shown: int = 0
+    behind: int = 0
     # The figures of the search itself, counting the site once however many pages were shown. None when the
     # site only has them by page.
     own: dict[str, Any] | None = None
@@ -112,7 +115,7 @@ def find(workspace, site_id, period: Period, least: int, share: float) -> list[S
         total = one.shown
         real = [p for p in one.pages if p.figures["impressions"] * 100 >= total * share]
         if total >= least and len(real) > 1:
-            one.pages = real
+            one.pages, one.all_shown = real, total
             shared.append(one)
     listed = {one.query for one in shared}
     ids = {query_id: text for query_id, text in ids.items() if text in listed}
@@ -219,18 +222,22 @@ def _leaders(rows: QuerySet, known: _Numbered, wanted: str, then: str = "") -> I
     ]
     with connection.cursor() as cursor:
         cursor.execute(f"{_LEADERS.format(rows=sql)} SELECT {wanted} FROM first {then}", [*params, *numbers])
-        for text, middle, page in cursor.fetchall():
-            yield texts[text], middle, pages[page]
+        for text, *middle, page in cursor.fetchall():
+            yield texts[text], *middle, pages[page]
 
 
 def _add_led(rows: QuerySet, shared: list[Shared], known: _Numbered) -> None:
     led: dict[str, dict[str, int]] = defaultdict(dict)
-    for text, days, page in _leaders(rows, known, "query, COUNT(*), page", "GROUP BY query, page"):
+    first: dict[str, int] = defaultdict(int)
+    wanted = "query, COUNT(*), SUM(shown), page"
+    for text, days, shown, page in _leaders(rows, known, wanted, "GROUP BY query, page"):
         led[text][page] = days
+        first[text] += shown
     for one in shared:
-        one.days = sum(led[one.query].values())
         for page in one.pages:
             page.led = led[one.query].get(page.page, 0)
+        one.days = sum(page.led for page in one.pages)
+        one.behind = one.all_shown - first[one.query]
         one.pages.sort(key=lambda p: (-p.led, -p.figures["impressions"], p.address))
 
 
