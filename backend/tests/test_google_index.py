@@ -665,6 +665,30 @@ def test_a_refused_property_waits_for_the_next_turn_while_another_goes_on(owner,
     assert (asked.count(WWW), asked.count(DOMAIN)) == (checking.IN_A_ROW, 5)
 
 
+@pytest.mark.parametrize("again", ["the next turn", "starting again"])
+def test_a_refused_property_is_asked_through_again(owner, fake, site, again):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    add_pages(site, "a")
+    add_pages(site, "v", home="https://blog.example.com/")
+    fake.on_inspect = lambda a: refusal(403, "PERMISSION_DENIED") if a.startswith(HOME) else refusal(429)
+    switch(owner, site)
+    work()
+    waiting = Job.objects.get(kind=checking.JOB, status="queued")
+    assert waiting.payload["over"]
+    PageIndex.objects.update(tried=timezone.now() - timedelta(hours=9))
+    if again == "starting again":
+        switch(owner, site, False)
+        switch(owner, site)
+    else:
+        payload = {**waiting.payload, "over_until": timezone.now().isoformat()}
+        Job.objects.filter(id=waiting.id).update(payload=payload, run_after=timezone.now())
+    fake.inspected.clear()
+    fake.on_inspect = lambda a: None
+    work()
+    assert HOME + "a" in [address for _, address in fake.inspected]
+
+
 def test_not_being_let_in_is_blamed_on_no_page(owner, fake, site):
     add_pages(site, "a")
     fake.live.clear()
