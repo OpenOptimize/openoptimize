@@ -21,7 +21,7 @@ export const SCREEN: Performance = {
   types: [{ id: 'web', part_of: null }, { id: 'web-ai', part_of: 'web' }, { id: 'multimodal', part_of: null }, { id: 'image', part_of: null }],
   countries: [['aus', 'AU'], ['nzl', 'NZ'], ['zzz', '']],
   chart: {
-    now: numbers(100, 3900, 5.2), before: numbers(80, 3600, 6), counted: 'property', absent: false,
+    now: numbers(100, 3900, 5.2), before: numbers(80, 3600, 6), counted: 'property', absent: false, rare_left_out: false,
     points: Array.from({ length: 28 }, (_, n) => ({ start: day(n + 3), end: day(n + 3), now: n === 9 ? null : numbers(3 + (n % 5), 100 + n * 3, 5 + (n % 3)), before: numbers(2 + (n % 4), 90 + n, 6), before_start: day(n - 25), before_end: day(n - 25), part: false })),
     changing: [{ day: '2026-12-01', ...numbers(2, 60, 5) }, { day: '2026-12-02', ...numbers(1, 30, 5) }],
   },

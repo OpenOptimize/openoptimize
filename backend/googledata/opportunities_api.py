@@ -12,7 +12,6 @@ from django.http import HttpRequest
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import TypeAdapter, ValidationError
 
 from accounts import access
 from accounts.access import Action
@@ -27,7 +26,6 @@ from . import keywords, opportunities, query, sitepages
 from .sitepages_api import (
     FIRST_UP,
     PAGE_SIZE,
-    FilterIn,
     RowOut,
     RunOut,
     SearchOut,
@@ -36,6 +34,7 @@ from .sitepages_api import (
     _search,
     last_run,
     market,
+    narrowed,
 )
 from .sites_api import GONE
 
@@ -46,7 +45,7 @@ Why = Literal["losing", "close"]
 
 class ListIn(Schema):
     q: str = ""
-    # A list of `FilterIn`, as JSON.
+    # As `filters.tree` reads them.
     filters: str = "[]"
     why: Why | None = None
     # Left out, by potential clicks, or by impressions until those can be worked out.
@@ -104,10 +103,6 @@ def _place(request: HttpRequest) -> Workspace:
 def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
     workspace = _place(request)
     try:
-        filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
-    except ValidationError:
-        raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
-    try:
         with query.answering():
             asked = _asked(request, site_id, "28", "previous")
             search = _search(asked, site_id)
@@ -122,8 +117,8 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
             worth = [row for row in rows if row.why]
             listed = [row for row in worth if (row.id in gone) == given.dismissed]
             match = [row for row in listed if given.why is None or given.why in row.why]
-            match = sitepages.narrowed(match, given.q, [sitepages.Filter(**f.dict()) for f in filters])
-    except (query.Refused, sitepages.Refused) as e:
+            match = narrowed(asked, site_id, match, given.q, given.filters)
+    except query.Refused as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("potential" if rate is not None else "impressions")
     down = (given.direction or ("asc" if sort in (*FIRST_UP, "why") else "desc")) == "desc"

@@ -185,11 +185,14 @@ It's for owners and admins.
 
 - **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
   on or off. The dates you compare with are dashed in the same color. Point at the chart, or select it and use the arrow keys, to read a day.
+  What changed on the site is [marked along its foot](changes.md).
 - **A dotted end** is days Google may still change. They aren't in any total, and are never compared.
 - **A gap** is a day with no figures. Longer periods are drawn by the week.
 - **Search type** is in Google's words. A type is listed once your site has had any figures for it. **Generative AI** sits
   under the type it's part of, so don't add the two up.
 - **Country** and **Device** change the chart and the table together.
+
+- **Filters** changes them both too. See [Filter the figures](#filter-the-figures).
 
 The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or **Dates**:
 
@@ -202,6 +205,26 @@ The table under it lists **Queries**, **Pages**, **Countries**, **Devices** or *
 
 Some lists add up to less than the total, because Google hides rare queries. The screen says how many clicks
 are behind them. Google gives no queries for generative AI or multimodal search, and no position for generative AI.
+
+### Filter the figures
+
+Select **Filters**. The buttons at the top add a filter with one press, such as **Questions**, **Long searches** (five words or more)
+or **Position 4 to 20**. Questions, buying words, comparisons and "near me" are found by fixed lists of English words.
+
+- **Add filter** takes a query, URL, country, device or figure. Text can contain, start with, end with or be something, or be in a
+  list you paste, one on each line.
+- **Match** says whether all of the filters have to hold, or any of them. **Add group** puts some together: a country,
+  and either of two words.
+- **Matches regex** takes a pattern written much as in Search Console. It says so when it can’t read one. `^how|^what` finds queries that start with either word.
+  Capitals don't matter unless it starts with `(?-i)`. Patterns can't look ahead or behind.
+- A URL can be typed whole or as a path, such as `/shop/`.
+
+Two things to know when you read the figures:
+
+- **A filter on queries leaves out the searches Google hides**, so its totals are lower than the real ones. A filter on pages alone doesn't.
+- **A filter on clicks, impressions, CTR or position picks rows of the list.** The chart stays as it was.
+
+Filters are in the page's address, so you can bookmark a view or send it to someone.
 
 If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
 up from its pages, so impressions can be higher than in Google's chart.

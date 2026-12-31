@@ -11,7 +11,7 @@ from collections.abc import Iterable
 
 from django.db.models import Sum
 
-from .sitepages import Period, _of_queries
+from .sitepages import Period, of_queries
 
 # Where a page is taken to be able to come, for the clicks that could bring.
 GOAL = 3
@@ -22,7 +22,7 @@ SHOWN_LEAST, CLICKED_LEAST = 1000, 20
 def clicked_at(workspace, site_id, period: Period, position: int = GOAL) -> float | None:
     """The share of people who click on the site at a position, taken as half a place either side.
     None with too little to say, and never a figure from other sites."""
-    rows = _of_queries(workspace, site_id, period).order_by()
+    rows = of_queries(workspace, site_id, period).order_by()
     near = rows.filter(position__gte=position - 0.5, position__lt=position + 0.5)
     sums = near.aggregate(clicks=Sum("clicks"), impressions=Sum("impressions"))
     clicks, shown = sums["clicks"] or 0, sums["impressions"] or 0

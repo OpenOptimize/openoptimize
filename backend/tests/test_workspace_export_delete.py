@@ -31,6 +31,7 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
+from alerts.models import Alert, SiteCheck
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -45,6 +46,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
+from changes.models import Note, NotePage
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -88,6 +90,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -170,6 +173,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SitePage.objects.create(workspace=workspace, site=site, page=page)
     PageKeyword.objects.create(workspace=workspace, site=site, page=page, keyword=f"{tag} keyword")
     DismissedPage.objects.create(workspace=workspace, site=site, page=page)
+    note = Note.objects.create(
+        workspace=workspace,
+        site=site,
+        about="pages",
+        start="2026-12-01",
+        end="2026-12-02",
+        text=f"{tag} note",
+    )
+    NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
     SearchCount.objects.create(
         workspace=workspace,
@@ -193,6 +205,19 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     PageLink.objects.create(
         workspace=workspace, page=page, position=0, address="https://example.com/b", key="example.com/b"
+    )
+    LinkCheck.objects.create(workspace=workspace, address="https://example.com/b", checked_at=timezone.now())
+    SiteCheck.objects.create(workspace=workspace, site=site, check_name="search.fell", on=True)
+    Alert.objects.create(
+        workspace=workspace,
+        site=site,
+        check_name="search.fell",
+        severity="look",
+        title=f"{tag} clicks fell",
+        items=[{"kind": "search", "name": f"{tag} searched for"}],
+        updated=when,
+        changed=when,
+        changed_by=author,
     )
     Brief.objects.filter(id=brief.id).update(site=site, page=page)
     # A guest given this brief (decision 0051).

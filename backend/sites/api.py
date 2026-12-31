@@ -30,7 +30,10 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from alerts import runs as alerts
+from alerts.models import Alert, SiteCheck
 from briefs.models import Brief
+from changes import notes as change_notes
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
 from publishing import holds as publish_holds
@@ -531,7 +534,12 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
                 site.save()
         except IntegrityError as e:
             raise _taken(cleaned["name"]) from e
+        scopes = SiteScope.objects.in_workspace(workspace).filter(site=site)
+        covered = set(scopes.values_list("host", "path", "kind"))
         _write_children(site, cleaned)
+        if covered != set(scopes.values_list("host", "path", "kind")):
+            # Its figures are other pages' now, whichever day they reach.
+            alerts.again(workspace, site.id)
         return _one(workspace.id, site.id)
 
 
@@ -565,12 +573,18 @@ def delete_site(request: HttpRequest, site_id: UUID):
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        change_notes.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
         search_console.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.
         briefs.filter(id__in=held).update(site=None)
+        for model in (SiteCheck, Alert):
+            rows = model.objects.in_workspace(workspace).filter(site=site)
+            held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
+            gone = model._base_manager.filter(workspace=workspace, id__in=held)
+            gone._raw_delete(gone.db)
         # Not through Django's cascade, which would follow the foreign key into any workspace.
         gone = Site._base_manager.filter(workspace=workspace, id=site.id)
         gone._raw_delete(gone.db)

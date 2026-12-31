@@ -13,6 +13,7 @@ import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
 import { Report } from './screens/Report'
 import { Reports } from './screens/Reports'
+import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
 import { SitePages } from './screens/SitePages'
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/reports', element: <Reports /> },
       { path: 'sites/:id/reports/:key', element: <Report /> },
+      { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },

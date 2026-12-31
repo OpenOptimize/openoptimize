@@ -5,10 +5,12 @@ class GoogleDataConfig(AppConfig):
     name = "googledata"
 
     def ready(self) -> None:
+        from alerts import registry
         from briefs import jobs, schedules
 
         from . import importing, joining, properties, provisional, upkeep
 
+        registry.source(properties.SOURCE, "Search Console", upkeep.newest_day)
         jobs.HANDLERS[properties.IMPORT_JOB] = importing.run
         jobs.FAILURE_HANDLERS[properties.IMPORT_JOB] = importing.failed
         jobs.HANDLERS[properties.CHECK_JOB] = upkeep.run
