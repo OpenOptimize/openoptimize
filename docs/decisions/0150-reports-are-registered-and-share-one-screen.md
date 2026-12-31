@@ -18,6 +18,8 @@ answers: many of them, from several parts of the app, that all look and behave a
 - **A report can say who may see it, and whether it needs Search Console.** Those here need it, and are for owners and admins as its
   figures are.
 - **A card is asked for on its own**, two at a time, for the last 28 days. A slow report holds up only its own card.
+- **While an import has read too few of the days asked for, a card says its figures are still coming in.** An import lists its days before it
+  reads what was searched on them, and a report would say it found nothing. More than a quarter of the days missing is too few.
 - **A saved report is a name for a report's settings and dates**, for everyone who can see that report. It keeps no figures, so opening
   it always shows today's. A setting that no longer exists is dropped, and one missing takes its usual value.
 - **Close to the top lists searches.** Opportunities asks the same rule of pages, and
