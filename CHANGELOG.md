@@ -12,7 +12,12 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.9.0
+
+**Before you upgrade:** take a database backup, as always. There is nothing else to do.
+
+**If you send drafts to WordPress with a script:** a first send can now stop and ask when the page may be on the site
+already, and changing the slug of a live post is asked about once. The two new answers are described below.
 
 **Terms and content scores do not change.** Scorer 0.11.0.
 

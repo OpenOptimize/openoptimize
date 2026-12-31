@@ -11,7 +11,7 @@ Choose **New brief** in the menu. To start from a page your site already has, us
 Type the keyword you want the page to rank for and choose **Build brief**
 (or press ⌘↵ or Ctrl+Enter).
 
-![The New brief screen with a keyword entered, country and device menus, Also cover with two extra keywords and a count of three searches, a Choose pages switch and a Build brief button.](./images/create-brief.webp)
+![The New brief screen with a keyword entered, country and device menus, a Site menu, Also cover with two extra keywords and a count of three searches, a Choose pages switch and a Build brief button.](./images/create-brief.webp)
 
 ## Search settings
 
