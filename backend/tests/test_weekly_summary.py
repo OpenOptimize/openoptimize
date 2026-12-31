@@ -365,6 +365,50 @@ def test_posts_are_called_what_is_known_of_them(make):
         "Linked": "Published or updated",
         "Was scheduled": "Published or updated",
     }
+    # A later send that stopped to ask saw what became of it.
+    Publication.objects.filter(brief=later).update(post_status="publish", post_date=None)
+    Publication.objects.filter(brief=due).update(post_status="trash", post_date=None)
+    said = {p.title: p.label for p in digest.posts(made.site.workspace, made.site, NOW)}
+    assert said["Later"] == "Published" and "Due" not in said
+
+
+def test_a_new_post_in_place_of_an_old_one_is_not_an_update(make):
+    made = make(1)
+    brief = sent(made.site, "Old", at=NOW - 30 * DAY)
+    sent(made.site, "New", brief=brief, post_id=2)
+    assert [p.label for p in digest.posts(made.site.workspace, made.site, NOW)] == ["Published"]
+
+
+def test_how_often_alerts_come_is_nothing_to_the_summary(make, owner, monkeypatch):
+    made = make(40)
+    made.page("a", steady(10))
+    row = add(owner, made.site, levels=["look"], when="now", digest=True, zone="UTC", hour=9, weekday=1)
+    at = f"/api/sites/{made.site.id}/alerts/places/{row['id']}"
+    body = {
+        "kind": "email",
+        "person": str(me().id),
+        "levels": ["look"],
+        "digest": True,
+        "when": "daily",
+        "zone": row["zone"],
+        "hour": row["hour"],
+        "weekday": row["weekday"],
+    }
+    due = Destination.objects.get().digest_due
+    work_out = digest.message
+
+    def meanwhile(*asked):
+        said = work_out(*asked)
+        assert send(owner, "put", at, body).status_code == 200
+        return said
+
+    monkeypatch.setattr(digest, "message", meanwhile)
+    turn()
+    assert len(mail.outbox) == 1
+    # Nor does a change put off one that is due.
+    Destination.objects.update(digest_due=due)
+    assert send(owner, "put", at, body | {"when": "now"}).status_code == 200
+    assert Destination.objects.get().digest_due == due
 
 
 def test_many_posts_are_counted(make, owner):

@@ -103,7 +103,7 @@ def save(
     to = _held(workspace, site_id, place_id) if place_id else Destination(workspace=workspace)
     was_kind = to.kind if place_id else ""
     had_digest = to.digest and place_id is not None
-    was_on, before = to.on, (to.when, to.hour, to.weekday, to.zone)
+    was_on, before, summed = to.on, _clock(to), _summary_clock(to)
     to.site = None if given["all_sites"] else site
     to.kind = given["kind"]
     to.name = wording.one_line(given["name"])
@@ -120,9 +120,10 @@ def save(
     _point(workspace, to, given, was_kind)
     to.by, to.base, to.problem, to.tries = user, base[:300], "", 0
     now = timezone.now()
-    if place_id is None or not was_on or before != (to.when, to.hour, to.weekday, to.zone):
-        to.due, to.digest_due = next_due(to, now), _next(to, now, to.weekday)
-    elif to.digest and not had_digest:
+    new = place_id is None or not was_on
+    if new or before != _clock(to):
+        to.due = next_due(to, now)
+    if new or summed != _summary_clock(to) or (to.digest and not had_digest):
         to.digest_due = _next(to, now, to.weekday)
     to.save()
     told = Told.objects.in_workspace(workspace).filter(destination=to)
@@ -133,12 +134,12 @@ def save(
     if to.site_id:
         _forget(told.exclude(alert__site=to.site_id))
     # One that was to be tried again still is, but not one whose time has been changed.
-    same = before == (to.when, to.hour, to.weekday, to.zone)
+    same = before == _clock(to)
     if (to.when == Destination.When.NOW or (news.JOB_KIND in queued and same)) and told.exclude(
         news=""
     ).exists():
         news.queue(workspace, to.id, now)
-    if to.digest and same and DIGEST_KIND in queued:
+    if to.digest and summed == _summary_clock(to) and DIGEST_KIND in queued:
         _queue_digest(workspace, to.id, now)
     return to
 
@@ -360,16 +361,16 @@ def run_digest(job: Job) -> None:
             sites = sites.filter(id=to.site_id)
         order = list(sites.order_by("name", "id"))
         message = digest.message(to, order, base_of(to), timezone.now(), lambda: jobs.heartbeat(job))
-        if message is None:
-            if job.payload.get("tries"):
-                # What went wrong before was with something there is no more need to send.
-                Destination.objects.in_workspace(to.workspace).filter(id=to.id).update(problem="")
-            return
         jobs.heartbeat(job)
         # Working it out can take minutes. Someone may have turned the place off or changed it since.
         now_is = Destination.objects.in_workspace(to.workspace).filter(id=to.id).first()
         if now_is is None or not _as_it_was(to, now_is):
             failed = Failed(CHANGED, again=False)
+        elif message is None:
+            if job.payload.get("tries"):
+                # What went wrong before was with something there is no more need to send.
+                Destination.objects.in_workspace(to.workspace).filter(id=to.id).update(problem="")
+            return
         else:
             send(to, message)
     except Failed as e:
@@ -390,14 +391,14 @@ def run_digest(job: Job) -> None:
             rows.update(sent=timezone.now(), problem="")
         elif same:
             _digest_again(job, str(failed), failed.again, failed.wait)
-        elif now_is.on and now_is.digest and _clock(now_is) == _clock(to):
+        elif now_is.on and now_is.digest and _summary_clock(now_is) == _summary_clock(to):
             # It goes elsewhere now, or covers something else. At another time, it waits for that.
             _queue_digest(to.workspace, to.id, timezone.now())
 
 
 def _as_it_was(to: Destination, now_is: Destination) -> bool:
-    kept = _where(now_is) == _where(to) and _clock(now_is) == _clock(to) and now_is.site_id == to.site_id
-    return kept and now_is.on and now_is.digest
+    kept = _where(now_is) == _where(to) and _summary_clock(now_is) == _summary_clock(to)
+    return kept and now_is.site_id == to.site_id and now_is.on and now_is.digest
 
 
 def _digest_again(job: Job, problem: str, again: bool, wait: int = 0) -> None:
@@ -425,6 +426,11 @@ def _where(to: Destination) -> tuple:
 
 def _clock(to: Destination) -> tuple:
     return to.when, to.hour, to.weekday, to.zone
+
+
+def _summary_clock(to: Destination) -> tuple:
+    """When the weekly summary goes. How often alerts do is nothing to it."""
+    return to.hour, to.weekday, to.zone
 
 
 def _record(claimed: _Claimed, failed: Failed | None) -> None:

@@ -40,12 +40,14 @@ def ordered(alerts: QuerySet[Alert], status: str) -> QuerySet[Alert]:
 
 
 def standing(workspace: Workspace, site_id: UUID | None) -> tuple[date | None, list[dict]]:
-    """For one site, the newest day any check has answered for. Then the checks that can't answer yet."""
+    """For one site, the newest day of figures any check has answered for. Then the checks that can't answer
+    yet."""
     rows = SiteCheck.objects.in_workspace(workspace)
     if site_id is not None:
         rows = rows.filter(site_id=site_id)
     on = [(c, row) for row in rows if (c := registry.CHECKS.get(row.check_name)) and runs.is_on(c, row)]
-    days = [row.day for _, row in on if row.day]
+    # One that looks each time says the import was looked at, not the figures.
+    days = [row.day for check, row in on if row.day and not check.every_look]
     # Sites have days of their own, so there is none to give for all of them.
     return max(days, default=None) if site_id else None, [
         {"site": row.site_id, "title": check.title, "why": row.unsure}
