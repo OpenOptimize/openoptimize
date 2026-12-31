@@ -8,6 +8,7 @@ import { loadCounts } from '@/lib/alerts'
 import { api, ApiError } from '@/lib/api'
 import type { AlertCheck, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { OwnAlerts } from './Own'
 
 export function Checks({ site }: { site: Site }) {
   const { data, error, reload, change } = useLoad(() => api.get<AlertCheck[]>(`/sites/${site.id}/alerts/checks`), [site.id])
@@ -22,6 +23,7 @@ export function Checks({ site }: { site: Site }) {
   return (
     <div className="min-h-0 flex-1 overflow-auto px-6 pb-8 max-sm:px-4">
       <div className="max-w-[760px] space-y-7">
+        <OwnAlerts site={site} />
         {sources.map((source) => (
           <section key={source}>
             <h2 className="mb-2.5 font-semibold">{source}</h2>

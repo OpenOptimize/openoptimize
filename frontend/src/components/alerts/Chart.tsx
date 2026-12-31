@@ -1,4 +1,4 @@
-// What an alert is about, day by day, with the day it began.
+// What an alert is about, day by day, with the days it held on.
 import { useState } from 'react'
 import { dateLabels, roundUp, stretches, Tip, useWidth } from '@/components/site/LineChart'
 import { figure } from '@/lib/alerts'
@@ -6,7 +6,19 @@ import { dayName } from '@/lib/sites'
 import type { AlertSeries } from '@/lib/types'
 
 const HEAD = 6
-export function AlertChart({ series, began, height = 130 }: { series: AlertSeries; began: string | null; height?: number }) {
+type Span = { first: string; last: string }
+export function AlertChart({ series, began = null, spans = [], line = null, said: heading, height = 130 }: {
+  series: AlertSeries
+  /** The day it began, which it has held since. */
+  began?: string | null
+  /** Or the days it held on. */
+  spans?: Span[]
+  /** A limit, drawn across. */
+  line?: number | null
+  /** What the chart is, for someone who can't see it. Left out, the figure each day. */
+  said?: string
+  height?: number
+}) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const { points, unit } = series
@@ -15,7 +27,7 @@ export function AlertChart({ series, began, height = 130 }: { series: AlertSerie
   // Position 1 is best, so that scale runs upside down.
   const down = unit === 'position'
   const low = down ? 1 : 0
-  const high = down ? Math.max(5, Math.ceil(Math.max(1, ...known))) : roundUp(Math.max(1, ...known))
+  const high = down ? Math.max(5, Math.ceil(Math.max(1, line ?? 1, ...known))) : roundUp(Math.max(1, line ?? 1, ...known))
   const ticks = down ? [low, high] : [low, high / 2, high]
   const left = 10 + Math.max(...ticks.map((t) => figure(t, unit).length)) * 6.8
   const end = points.length - 1
@@ -24,6 +36,7 @@ export function AlertChart({ series, began, height = 130 }: { series: AlertSerie
   const y = (value: number) => HEAD + (height - HEAD) * (down ? (value - low) / (high - low) : 1 - (value - low) / (high - low))
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const start = began ? points.findIndex((p) => p.day === began) : -1
+  const held = began && start >= 0 ? [[start, end] as const] : spans.map((s) => [points.findIndex((p) => p.day === s.first), points.findIndex((p) => p.day === s.last)] as const).filter(([a, b]) => a >= 0 && b >= 0)
   const said = (n: number) => `${dayName(points[n]!.day, true)}: ${points[n]!.value === null ? 'no figures' : figure(points[n]!.value, unit)}`
   if (!points.length) return null
   return (
@@ -31,7 +44,7 @@ export function AlertChart({ series, began, height = 130 }: { series: AlertSerie
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${series.name} each day, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}${start >= 0 ? `. It began on ${dayName(began!, true)}` : ''}. Use the arrow keys to read each day.`}
+          aria-label={`${heading ?? `${series.name} each day`}, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}${start >= 0 ? `. It began on ${dayName(began!, true)}` : ''}. Use the arrow keys to read each day.`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
@@ -41,13 +54,15 @@ export function AlertChart({ series, began, height = 130 }: { series: AlertSerie
           }}
           onPointerMove={(e) => setAt(Math.min(end, Math.max(0, Math.round((e.nativeEvent.offsetX - left) / (step || 1)))))}
         >
-          {start >= 0 && <rect x={x(start)} y={HEAD} width={Math.max(0, x(end) - x(start))} height={height - HEAD} fill="var(--muted)" />}
+          {/* A single day is a sliver, but still one to be seen. */}
+          {held.map(([a, b]) => <rect key={a} x={x(a) - (a === b ? 2 : 0)} y={HEAD} width={Math.max(4, x(b) - x(a))} height={height - HEAD} fill="var(--accent)" />)}
           {ticks.map((t) => (
             <g key={t}>
               <line x1={left} x2={width} y1={y(t)} y2={y(t)} stroke="var(--border)" />
               <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted-foreground)">{figure(t, unit)}</text>
             </g>
           ))}
+          {line !== null && <line x1={left} x2={width} y1={y(line)} y2={y(line)} stroke="var(--muted-foreground)" strokeDasharray="4 4" />}
           {at !== null && <line x1={x(at)} x2={x(at)} y1={HEAD} y2={height} stroke="var(--muted-foreground)" />}
           {stretches(values).map((run) => (run.length > 1
             ? <polyline key={run[0]![0]} points={run.map(([n, v]) => `${x(n)},${y(v)}`).join(' ')} fill="none" stroke="var(--brand)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />

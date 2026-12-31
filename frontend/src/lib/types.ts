@@ -675,6 +675,33 @@ export type AlertList = {
   /** The checks that can't answer yet. */
   waiting: { site: string; title: string; why: string }[]
 }
+/** An alert someone set up (decision 0213): a figure, some filters, and a change or a limit. */
+export type OwnFilter = { on: 'page' | 'query' | 'country' | 'device'; operator: 'contains' | 'not_contains' | 'equals' | 'not_equals' | 'starts_with'; value: string }
+export type OwnRule = {
+  metric: 'clicks' | 'impressions' | 'ctr' | 'position'
+  filters: OwnFilter[]
+  days: 1 | 7 | 14 | 28 | 91
+  /** For a position, `fell` is worse, which is a higher number. */
+  test: 'fell' | 'rose' | 'under' | 'over'
+  amount: number
+  unit: 'percent' | 'number'
+  against: 'before' | 'last_year'
+  least: number
+}
+export type OwnIn = { name: string; severity: AlertSeverity; on: boolean; rule: OwnRule }
+/** With its rule in words, and its alert while there is one that isn't over. */
+export type OwnAlert = OwnIn & { id: string; sentence: string; alert: string | null }
+/** What it would have found in the last 90 days. */
+export type OwnTried = {
+  sentence: string
+  unit: string
+  times: { first: string; last: string }[]
+  days: { day: string; now: number | null; before: number | null; /** Null when some of the days it needs aren't known. */ holds: boolean | null }[]
+  unknown: number
+  /** Nothing at all matches the filters. */
+  empty: boolean
+  notes: string[]
+}
 export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
 export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
 export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }

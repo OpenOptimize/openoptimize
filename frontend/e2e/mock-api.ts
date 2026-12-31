@@ -6,7 +6,7 @@ import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { AlertCheck, AlertRow, AlertStatus, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -406,6 +406,10 @@ export class MockApi {
   /** So many on a page of the list, and what marking is refused with. */
   alertsPage = 50
   alertsRefused = ''
+  /** Those people set up, the rules tried, and what trying one says. */
+  ownAlerts: OwnAlert[] = []
+  ownTried: OwnRule[] = []
+  ownAnswer: OwnTried | string = 'There are no figures from Search Console yet.'
   alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
   alertChecks: AlertCheck[] = []
   alertChecksSent: { name: string; on: boolean; limits: Record<string, number> }[] = []
@@ -900,6 +904,22 @@ export class MockApi {
     if (method === 'GET' && path.startsWith('/alerts/')) {
       const found = this.alerts.find((a) => path === `/alerts/${a.id}`)
       return found ? json(detail(found)) : json({ detail: 'That alert is gone.' }, 404)
+    }
+    const own = /^\/sites\/[^/]+\/alerts\/own(?:\/(.+))?$/.exec(path)
+    if (own) {
+      if (method === 'GET') return json(this.ownAlerts)
+      if (own[1] === 'try') {
+        this.ownTried.push(route.request().postDataJSON() as OwnRule)
+        return typeof this.ownAnswer === 'string' ? json({ detail: this.ownAnswer }, 400) : json(this.ownAnswer)
+      }
+      if (method === 'DELETE') {
+        this.ownAlerts = this.ownAlerts.filter((o) => o.id !== own[1])
+        return route.fulfill({ status: 204 })
+      }
+      const said = route.request().postDataJSON() as OwnIn
+      const next: OwnAlert = { ...said, id: own[1] ?? `own-${this.ownAlerts.length + 1}`, sentence: `A rule about ${said.rule.metric}`, alert: null }
+      this.ownAlerts = own[1] ? this.ownAlerts.map((o) => (o.id === own[1] ? next : o)) : [...this.ownAlerts, next]
+      return json(next, own[1] ? 200 : 201)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/alerts\/checks$/.test(path)) return json(this.alertChecks)
     if (method === 'PUT' && /^\/sites\/[^/]+\/alerts\/checks\//.test(path)) {

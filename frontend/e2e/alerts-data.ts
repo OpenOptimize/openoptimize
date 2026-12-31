@@ -1,4 +1,4 @@
-import type { AlertCheck, AlertDetail, AlertItem, AlertRow, SitePageRow } from '../src/lib/types.ts'
+import type { OwnAlert, OwnTried, AlertCheck, AlertDetail, AlertItem, AlertRow, SitePageRow } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
 import { SITE } from './opportunities-data.ts'
 
@@ -50,9 +50,21 @@ export const CHECKS: AlertCheck[] = [
   { name: 'search.pages-rising', title: 'Pages rising fast', about: 'A page has far more clicks than in either 14 days before.', source: 'Search Console', on: false, limits: [limit('percent', 'Rose by at least (%)', 50)], unsure: '', day: day(0) },
 ]
 
+export const OWN: OwnAlert = {
+  id: 'own-1', name: 'Guides', severity: 'watch', on: true, sentence: 'Clicks fell by at least 25% in 7 days; page contains /guides/', alert: 'a0000000-0000-4000-8000-000000000001',
+  rule: { metric: 'clicks', filters: [{ on: 'page', operator: 'contains', value: '/guides/' }], days: 7, test: 'fell', amount: 25, unit: 'percent', against: 'before', least: 0 },
+}
+/** It would have fired twice, and holds now. */
+export const TRIED: OwnTried = {
+  sentence: 'Clicks fell by at least 25% in 7 days', unit: '', times: [{ first: day(60), last: day(54) }, { first: day(4), last: day(0) }], unknown: 3, empty: false, notes: [],
+  days: Array.from({ length: 90 }, (_, i) => 89 - i).map((n) => ({ day: day(n), now: n > 19 && n < 23 ? null : (n >= 54 && n <= 60) || n <= 4 ? 640 - n : 1000 + (n * 37) % 90, before: 1000, holds: n > 19 && n < 23 ? null : (n >= 54 && n <= 60) || n <= 4 })),
+}
+
 export function fill(api: MockApi, ...more: string[]) {
   api.sites = [structuredClone(SITE), ...more.map((id) => ({ ...structuredClone(SITE), id, name: `Site ${id}`, home: `https://${id}.example/`, is_default: false }))]
   api.alerts = structuredClone(ROWS)
   if (more[0]) api.alerts.push(alert(6, { site: more[0], title: '7 pages losing clicks' }))
   api.alertChecks = structuredClone(CHECKS)
+  api.ownAlerts = [structuredClone(OWN)]
+  api.ownAnswer = structuredClone(TRIED)
 }
