@@ -90,7 +90,7 @@ or one query.
 | Wide | Documents and emails | 2000 × 840 |
 
 - **Hide the site** leaves out the site's name and icon. In a picture of one page or one query it replaces the title too, because that can
-  name the site. Filters show as "Filtered", apart from those by country and device. A title you write yourself stays as you wrote it.
+  name the site. Filters show as "Filtered", unless they are only by country or device. A title you write yourself stays as you wrote it.
 - **Made with OpenOptimize** is a small mark in the corner. Turn it off if you don't want it.
 
 Your choices are kept in this browser for next time. The picture is made in your browser, and nothing is sent anywhere.
