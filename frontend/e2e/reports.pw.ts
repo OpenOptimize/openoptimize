@@ -155,11 +155,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme })
     await page.setViewportSize({ width: 390, height: 900 })
     const addresses = ['https://www.example.com/guides/a/', 'https://www.example.com/guides/b/']
-    api.report!.rows[0].turns = { start: '2026-07-01', addresses, led: [0, 0, 1, null, 1, 0] }
+    api.report!.rows[0].turns = { start: '2026-07-01', addresses, led: [0, 0, 1, null, 1, 2] }
     await page.goto(ONE)
     await page.getByRole('button', { name: row(1).name, exact: true }).click()
     const drawn = page.locator('section').filter({ hasText: 'Which page led each day' }).last()
-    await expect(drawn.getByRole('listitem')).toHaveText([/3 of 5 days/, /2 of 5 days/])
+    await expect(drawn.getByRole('listitem')).toHaveText([/2 of 5 days/, /2 of 5 days/, /Other pages1 of 5 days/])
     // Unbroken days are one bar.
     await expect(drawn.getByTitle(/^1 July? to 2 July? 2026$/)).toHaveCount(1)
     await expectNoPageOverflow(page)

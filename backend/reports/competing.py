@@ -19,6 +19,10 @@ TOP = 3
 SETTLED = 80
 # With fewer days than this for the others, changing over is chance.
 TURNS_LEAST = 3
+# In this much of the results the search was in, there were two of the pages at once.
+TOGETHER = 50
+# With more than this share of the days missing for one of the pages, who led can't be told.
+MISSING_MOST = 0.25
 OUT, IN = "out", "in"
 VERDICTS = {
     "turns": "Taking turns",
@@ -26,6 +30,7 @@ VERDICTS = {
     "country": "One for each country",
     "settled": "Settled on one",
     "together": "Shown together",
+    "few": "Too few days to tell",
 }
 
 SETTINGS = (
@@ -49,65 +54,82 @@ class Judged:
 
 
 def judge(one: Shared) -> str:
-    """Why it is harmless, or `turns`."""
+    """Why it is harmless, or `turns`, or `few` when it can't be told."""
     first = one.pages[0]
     if all((p.figures["position"] or TOP + 1) <= TOP for p in one.pages):
         return "top"
     if _by_country(one):
         return "country"
-    elsewhere = one.days - first.led
-    if elsewhere < TURNS_LEAST or first.led * 100 >= one.days * SETTLED:
+    # A page that isn't in for much of the time would only seem to come and go.
+    if len(one.gone) > MISSING_MOST * (one.days + len(one.gone)):
+        return "few"
+    if one.days and first.led * 100 >= one.days * SETTLED:
         return "settled"
+    if one.days - first.led < TURNS_LEAST:
+        return "few"
     if one.own is not None:
         # Counted once for the site and once for each page, so the difference is how often there were two.
-        both = one.all_shown - one.own["impressions"]
-        if both * 100 >= one.behind * SETTLED:
+        both = one.by_page["impressions"] - one.own["impressions"]
+        if both * 100 >= one.own["impressions"] * TOGETHER:
             return "together"
     return "turns"
 
 
 def _by_country(one: Shared) -> bool:
-    """Each country has a page of its own, as with a site in several languages."""
-    most = {country: max(pages, key=lambda p: (pages[p], p)) for country, pages in one.countries.items()}
-    whole = sum(sum(pages.values()) for pages in one.countries.values())
-    own = sum(one.countries[country][page] for country, page in most.items())
-    # A second country with hardly anyone in it settles nothing.
-    of_each: dict[str, int] = {}
-    for country, page in most.items():
-        of_each[page] = of_each.get(page, 0) + one.countries[country][page]
-    real = [page for page, shown in of_each.items() if shown * 100 >= whole * (100 - SETTLED)]
-    return len(real) > 1 and own * 100 >= whole * SETTLED
+    """Each page is mostly seen in countries where it is the one seen most, as with a site in several
+    languages."""
+    own: dict[str, int] = {}
+    for pages in one.countries.values():
+        most = max(pages, key=lambda p: (pages[p], p))
+        own[most] = own.get(most, 0) + pages[most]
+    return all(own.get(p.page, 0) * 100 >= p.figures["impressions"] * SETTLED for p in one.pages)
 
 
-def _found(ask: Ask) -> list[Judged]:
+@dataclass(frozen=True)
+class Found:
+    judged: list[Judged]
+    only_by_page: bool
+
+    def count(self, verdict: str) -> int:
+        return sum(f.verdict == verdict for f in self.judged)
+
+    @property
+    def harmless(self) -> int:
+        return len(self.judged) - self.count("turns") - self.count("few")
+
+
+def _found(ask: Ask) -> Found:
     said = ask.settings
     found = shared_searches.find(
         ask.workspace, ask.site.id, ask.periods[0], said["impressions"], said["share"]
     )
-    return [Judged(one, judge(one)) for one in found]
+    return Found([Judged(one, judge(one)) for one in found.shared], found.only_by_page)
 
 
 def _figures(one: Shared) -> dict:
-    """The search's own when the site has them. By page, a click is only ever counted once."""
-    if one.own is not None:
-        return one.own
-    clicks = sum(p.figures["clicks"] for p in one.pages)
-    return {"clicks": clicks, "impressions": one.shown, "position": one.pages[0].figures["position"]}
+    """The search's own when the site has them."""
+    return one.own or one.by_page
 
 
-def _card(ask: Ask, found: list[Judged]) -> Card:
-    turns = [f for f in found if f.verdict == "turns"]
-    harmless = len(found) - len(turns)
-    more = f" {counted(harmless, 'more is', 'more are')} harmless." if harmless else ""
-    if not turns:
-        only = f"{counted(harmless, 'search has', 'searches have')} more than one page, and that is harmless."
-        return Card(0, "searches", only if harmless else "None has more than one page with a real share.")
-    clicks = sum(_figures(f.shared)["clicks"] for f in turns)
-    return Card(
-        clicks,
-        f"{'click' if clicks == 1 else 'clicks'} at stake in {counted(ask.days, 'day')}",
-        f"Pages take turns for {counted(len(turns), 'search', 'searches')}.{more}",
-    )
+def _card(ask: Ask, found: Found) -> Card:
+    turns, few, harmless = found.count("turns"), found.count("few"), found.harmless
+    untold = f" {few:,} can't be told yet." if few else ""
+    if turns:
+        clicks = sum(_figures(f.shared)["clicks"] for f in found.judged if f.verdict == "turns")
+        more = f" {counted(harmless, 'more is', 'more are')} harmless." if harmless else ""
+        return Card(
+            clicks,
+            f"{'click' if clicks == 1 else 'clicks'} at stake in {counted(ask.days, 'day')}",
+            f"Pages take turns for {counted(turns, 'search', 'searches')}.{more}{untold}",
+        )
+    if harmless:
+        searches = counted(harmless, "search has", "searches have")
+        return Card(0, "searches", f"{searches} more than one page, and that is harmless.{untold}")
+    if few:
+        searches = counted(few, "search has", "searches have")
+        return Card(None, "", f"{searches} more than one page, with too few days to tell more.")
+    least = counted(ask.settings["impressions"], "time")
+    return Card(0, "searches", f"None shown at least {least} has more than one page with a real share.")
 
 
 def _row(judged: Judged) -> Row:
@@ -137,9 +159,13 @@ def _why(judged: Judged) -> str:
             "top": f"All of them average position {TOP} or higher, so the site has more than one of the "
             "best places. That is harmless.",
             "country": "Each is shown mostly in its own countries, as it should be. That is harmless.",
+            "few": f"{counted(len(one.gone), 'day')} haven't come in for one of them, so who leads can't be "
+            "told."
+            if one.gone
+            else f"{lead}. That is too few days to tell whether they take turns.",
             "settled": f"{lead}, so Google has settled on it. That is harmless, unless it is the wrong page.",
-            "together": f"{lead}, but they are mostly shown in the same results, so neither takes the "
-            "other's place. That is harmless.",
+            "together": f"{lead}, but two of them are together in at least half of the results, so "
+            "neither takes the other's place. That is harmless.",
         }[judged.verdict]
     )
 
@@ -151,7 +177,7 @@ def card(ask: Ask) -> Card:
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
     all_ = ask.settings["harmless"] == IN
-    listed = [f for f in found if all_ or f.verdict == "turns"]
+    listed = [f for f in found.judged if all_ or f.verdict == "turns"]
     match = matching([_row(f) for f in listed], listing.search)
     sort = listing.sort if listing.sort and (all_ or listing.sort != "verdict") else "clicks"
     known = sort == listing.sort
@@ -164,7 +190,8 @@ def work(ask: Ask) -> Answer:
     for row, one in zip(shown, shares, strict=True):
         led = days[one.query].led
         row.turns = Turns(ask.periods[0][0].isoformat(), [p.address for p in one.pages], led)
-    harmless = len(found) - len(listed)
+    harmless = 0 if all_ else found.harmless
+    few = 0 if all_ else found.count("few")
     return Answer(
         card=_card(ask, found),
         columns=[
@@ -180,7 +207,7 @@ def work(ask: Ask) -> Answer:
         sort=sort,
         descending=down,
         how=_how(ask),
-        left_out=_left_out(ask, harmless, bool(found) and found[0].shared.own is None),
+        left_out=_left_out(harmless, few, found.only_by_page),
         empty="No pages are competing for a search",
         offer=Offer(f"Show {counted(harmless, 'harmless one')}", {**ask.settings, "harmless": IN})
         if harmless and not listed
@@ -198,19 +225,22 @@ def _how(ask: Ask) -> list[str]:
         f"Pages take turns when the leading one led fewer than {SETTLED}% of days, and the others led at "
         f"least {TURNS_LEAST}.",
         f"It is harmless when every page averages position {TOP} or higher, when each country has its own "
-        "page, or when the pages are mostly shown together.",
+        "page, or when two of the pages are together in at least half of the results.",
+        "A day that hasn't come in for one of the pages isn't counted as led by another.",
         "The clicks at stake are all those from these searches. It isn't an estimate of what settling on "
         "one page would add.",
     ]
 
 
-def _left_out(ask: Ask, harmless: int, by_page: bool) -> list[str]:
+def _left_out(harmless: int, few: int, by_page: bool) -> list[str]:
     out = ["Google leaves out rare searches, so some that are split between pages can't be seen."]
     if by_page:
         out.append(
             "Google only gives this site's searches by page, so an impression is counted once for each "
             "page, and pages shown together can't be told apart from pages taking turns."
         )
+    if few:
+        out.insert(0, f"{counted(few, 'search is', 'searches are')} left out with too few days to tell.")
     if harmless:
         out.insert(0, f"{counted(harmless, 'search is', 'searches are')} left out as harmless.")
     return out

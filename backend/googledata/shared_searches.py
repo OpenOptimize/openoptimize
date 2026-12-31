@@ -10,11 +10,11 @@ from datetime import date
 from typing import Any
 
 from django.db import connection
-from django.db.models import QuerySet
+from django.db.models import F, Max, Min, QuerySet
 
 from sites.models import PageUrl
 
-from . import keywords, query
+from . import history, keywords, query
 from .models import SearchAddress, SearchQuery, Source
 from .properties import of_site
 from .sitepages import Period
@@ -30,7 +30,7 @@ WITH pages AS (
   JOIN unnest(%s::bigint[], %s::int[]) AS a(id, n) ON a.id = r.address_id
   GROUP BY 1, 2, 3
 ), first AS (
-  SELECT DISTINCT ON (query, day) query, day, page, shown FROM pages
+  SELECT DISTINCT ON (query, day) query, day, page FROM pages
   ORDER BY query, day, shown DESC, position, clicks DESC, page
 )
 """
@@ -51,28 +51,32 @@ class Shown:
 @dataclass
 class Shared:
     query: str
-    # Most days first of all, then most impressions.
+    # Those with a real share. Most days first of all, then most impressions.
     pages: list[Shown]
-    # What each country saw: page to impressions.
+    # What each country saw: page to impressions, of every page.
     countries: dict[str, dict[str, int]]
-    # Days one of them was first of all the site's pages.
+    # The figures of every page shown for it added up, so an impression counts once for each page.
+    by_page: dict[str, Any]
+    # Days it was shown, without those missing for one of its pages.
     days: int = 0
-    # Impressions of every page shown for it, and those of the pages that weren't first that day.
-    all_shown: int = 0
-    behind: int = 0
+    # Those missing. The other pages would only have led by default.
+    gone: frozenset[date] = frozenset()
     # The figures of the search itself, counting the site once however many pages were shown. None when the
     # site only has them by page.
     own: dict[str, Any] | None = None
 
-    @property
-    def shown(self) -> int:
-        """Impressions, counted once for each page."""
-        return sum(p.figures["impressions"] for p in self.pages)
+
+@dataclass
+class Found:
+    shared: list[Shared]
+    # Whether the site only has figures by page.
+    only_by_page: bool
 
 
 @dataclass
 class Turns:
-    """Which page was first on each day. None on a day without any."""
+    """Which page was first on each day: a number into `pages`, or one past the last for a page that isn't
+    among them. None on a day without any, or that is missing for one of them."""
 
     start: date
     pages: list[str]
@@ -89,39 +93,45 @@ class _Numbered:
     pages: dict[int, str]
 
 
-def find(workspace, site_id, period: Period, least: int, share: float) -> list[Shared]:
+def find(workspace, site_id, period: Period, least: int, share: float) -> Found:
     """Searches shown at least `least` times, where two or more pages each have `share` % of the
     impressions."""
     rows = _rows(workspace, site_id, period)
-    # Only what could qualify is read. A page with several addresses can have them split, so each
-    # is let in with less and the sum decides.
-    enough = max(1, least * share / 100 / 2)
-    named = query.summed(rows, [period], "query_id", "address_id").filter(impressions_0__gte=enough)
-    pairs = list(named.values_list("query_id", "address_id"))
-    texts = _texts(workspace, {query_id for query_id, _address in pairs})
-    shown_by: dict[str, set[int]] = defaultdict(set)
-    for query_id, address_id in pairs:
-        shown_by[texts[query_id]].add(address_id)
-    several = {text for text, by in shown_by.items() if len(by) > 1 and not keywords.has_operators(text)}
-    ids = {query_id: text for query_id, text in texts.items() if text in several}
+    ids = _likely(workspace, site_id, rows, period, least)
     if not ids:
-        return []
-    # A property that has too little of a search to be let in above still adds to it.
-    ids |= _others(workspace, site_id, several)
+        return Found([], False)
     rows = rows.filter(query_id__in=list(ids))
-    found, pages = _by_page(workspace, rows, period, ids)
+    found, pages, addresses = _by_page(workspace, rows, period, ids)
+    gaps = history.gaps(workspace, site_id, [period])
     shared = []
     for one in found.values():
-        total = one.shown
+        total = one.by_page["impressions"]
         real = [p for p in one.pages if p.figures["impressions"] * 100 >= total * share]
         if total >= least and len(real) > 1:
-            one.pages, one.all_shown = real, total
+            one.pages = real
+            one.gone = gaps.of(address for page in real for address in addresses[page.page])
             shared.append(one)
     listed = {one.query for one in shared}
     ids = {query_id: text for query_id, text in ids.items() if text in listed}
     _add_led(rows, shared, _Numbered(ids, pages))
-    _add_own(workspace, site_id, period, ids, shared)
-    return shared
+    only_by_page = not _add_own(workspace, site_id, period, ids, shared)
+    # The site's own count is lower, and is the one shown.
+    return Found([s for s in shared if s.own is None or s.own["impressions"] >= least], only_by_page)
+
+
+def _likely(workspace, site_id, rows: QuerySet, period: Period, least: int) -> dict[int, str]:
+    """Those shown often enough for more than one address. What each page had can't be told yet, as it can
+    have any number of addresses."""
+    properties = len(of_site(workspace, site_id))
+    # A search is stored once for each property, so the one with the most of it has at least this.
+    summed = query.summed(rows, [period], "query_id").filter(impressions_0__gte=max(1, least / properties))
+    if properties == 1:
+        summed = summed.annotate(one=Min("address_id"), other=Max("address_id")).filter(one__lt=F("other"))
+    texts = _texts(workspace, set(summed.values_list("query_id", flat=True)))
+    wanted = {text for text in texts.values() if not keywords.has_operators(text)}
+    if properties == 1:
+        return {query_id: text for query_id, text in texts.items() if text in wanted}
+    return _others(workspace, site_id, wanted)
 
 
 def turns(workspace, site_id, period: Period, shared: Collection[Shared]) -> dict[str, Turns]:
@@ -135,11 +145,12 @@ def turns(workspace, site_id, period: Period, shared: Collection[Shared]) -> dic
     )
     count = (period[1] - period[0]).days + 1
     said = {s.query: Turns(period[0], [p.page for p in s.pages], [None] * count) for s in shared}
+    gone = {one.query: one.gone for one in shared}
     for text, day, page in _leaders(rows, known, "query, day, page"):
         one = said[text]
-        # One with too little to be listed can still be first on a day.
-        if page in one.pages:
-            one.led[(day - period[0]).days] = one.pages.index(page)
+        if day not in gone[text]:
+            place = one.pages.index(page) if page in one.pages else len(one.pages)
+            one.led[(day - period[0]).days] = place
     return said
 
 
@@ -176,7 +187,7 @@ def _pages_of(workspace, ids) -> dict[int, str]:
 
 def _by_page(
     workspace, rows: QuerySet, period: Period, ids: dict[int, str]
-) -> tuple[dict[str, Shared], dict[int, str]]:
+) -> tuple[dict[str, Shared], dict[int, str], dict[str, set[str]]]:
     grouped = list(query.summed(rows, [period], "query_id", "address_id", "country"))
     addresses = {row["address_id"] for row in grouped}
     pages = _pages_of(workspace, addresses)
@@ -195,16 +206,19 @@ def _by_page(
         there = countries[text][country]
         there[page] = there.get(page, 0) + row["impressions_0"]
     address = {page: max(of, key=lambda a: (of[a], a)) for page, of in spelled.items()}
-    nothing = defaultdict(lambda: None)
-    found = {
-        text: Shared(
-            text,
-            [Shown(p, address[p], query.answers(nothing | have, [period])) for p, have in by.items()],
-            countries[text],
-        )
-        for text, by in sums.items()
-    }
-    return found, pages
+
+    def answered(have: dict) -> dict[str, Any]:
+        return query.answers(defaultdict(lambda: None, have), [period])
+
+    found = {}
+    for text, by in sums.items():
+        whole: dict[str, float] = {}
+        for have in by.values():
+            for name, value in have.items():
+                whole[name] = whole.get(name, 0) + value
+        shown = [Shown(p, address[p], answered(have)) for p, have in by.items()]
+        found[text] = Shared(text, shown, countries[text], answered(whole))
+    return found, pages, {page: set(of) for page, of in spelled.items()}
 
 
 def _leaders(rows: QuerySet, known: _Numbered, wanted: str, then: str = "") -> Iterator[tuple]:
@@ -227,26 +241,36 @@ def _leaders(rows: QuerySet, known: _Numbered, wanted: str, then: str = "") -> I
 
 
 def _add_led(rows: QuerySet, shared: list[Shared], known: _Numbered) -> None:
-    led: dict[str, dict[str, int]] = defaultdict(dict)
-    first: dict[str, int] = defaultdict(int)
-    wanted = "query, COUNT(*), SUM(shown), page"
-    for text, days, shown, page in _leaders(rows, known, wanted, "GROUP BY query, page"):
-        led[text][page] = days
-        first[text] += shown
+    led: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+
+    def count(rows: QuerySet, by: int, texts: Collection[str] | None = None) -> None:
+        for text, days, page in _leaders(rows, known, "query, COUNT(*), page", "GROUP BY query, page"):
+            if texts is None or text in texts:
+                led[text][page] += by * days
+
+    count(rows, 1)
+    # Only the missing days are read again, and most searches have none or the same ones.
+    missing: dict[frozenset[date], set[str]] = defaultdict(set)
+    for one in shared:
+        if one.gone:
+            missing[one.gone].add(one.query)
+    for days, texts in missing.items():
+        count(rows.filter(day__in=days), -1, texts)
     for one in shared:
         for page in one.pages:
-            page.led = led[one.query].get(page.page, 0)
-        one.days = sum(page.led for page in one.pages)
-        one.behind = one.all_shown - first[one.query]
+            page.led = led[one.query][page.page]
+        one.days = sum(led[one.query].values())
         one.pages.sort(key=lambda p: (-p.led, -p.figures["impressions"], p.address))
 
 
-def _add_own(workspace, site_id, period: Period, ids: dict[int, str], shared: list[Shared]) -> None:
+def _add_own(workspace, site_id, period: Period, ids: dict[int, str], shared: list[Shared]) -> bool:
+    """Whether it has any."""
     rows = query.rows_of(workspace, site_id, _question(period, "query"))
     if any(f.name == "address" for f in rows.model._meta.get_fields()):
-        return
+        return False
     # Counted by one property, which has a single number for each search.
     summed = query.summed(rows.filter(query_id__in=list(ids)), [period], "query_id")
     found = {ids[row.pop("query_id")]: query.answers(row, [period]) for row in summed}
     for one in shared:
         one.own = found.get(one.query)
+    return True
