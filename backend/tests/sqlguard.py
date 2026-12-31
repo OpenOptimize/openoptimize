@@ -124,6 +124,7 @@ ORDER_0038 = (
     "briefs_folder",
     "briefs_tag",
     "sharing_sitelink",
+    "sharing_linkemail",
     "sharing_sitereport",
     "publishing_publishconnection",
     "briefs_brief",

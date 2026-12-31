@@ -241,7 +241,7 @@ def create_link(request: HttpRequest, site_id: UUID, payload: SiteLinkIn):
         link.lock_with(payload.password or "")
         link.save()
         if payload.email:
-            emails.put(link, payload.email)
+            emails.put(link, payload.email, new=True)
         return Status(201, _out(link))
 
 

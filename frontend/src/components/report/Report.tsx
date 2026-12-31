@@ -78,7 +78,7 @@ function Totals({ said, part }: Drawing) {
 }
 
 function ChartPart({ said, part, phone }: Drawing) {
-  return <Drawn view={said} data={part.answer as SharedChart} title={part.heading} phone={phone} />
+  return <Drawn view={said} data={part.answer as SharedChart} title={part.heading} hidden="Google Search performance" phone={phone} />
 }
 
 function List({ said, part, phone }: Drawing) {

@@ -12,7 +12,7 @@ from django.http import HttpRequest
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from PIL import Image
+from PIL import Image, ImageOps
 
 from accounts.access import Action
 from accounts.api import allowed
@@ -28,6 +28,7 @@ router = Router(auth=django_auth)
 # Twice the size it is shown at, for sharp screens.
 WIDEST, TALLEST = 640, 160
 MAX_SIDE = 4000
+HEAVY = 60_000
 MAX_BYTES = 1024 * 1024
 FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 AS_PNG = "data:image/png;base64,"
@@ -97,18 +98,31 @@ def drawn(address: str) -> tuple[str, bool]:
         with Image.open(io.BytesIO(raw), formats=[kind]) as image:
             if max(image.size) > MAX_SIDE:
                 raise ValueError("too large")
-            logo = image.convert("RGBA")
+            logo = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
         # Cut to what is drawn, so an empty edge doesn't make it look small.
-        if edges := logo.getchannel("A").getbbox():
-            logo = logo.crop(edges)
+        edges = logo.getchannel("A").getbbox()
+        if edges is None:
+            raise ValueError("nothing drawn")
+        logo = logo.crop(edges)
         logo.thumbnail((WIDEST, TALLEST))
         out = io.BytesIO()
         logo.save(out, "PNG", optimize=True)
+        if out.tell() > HEAVY:
+            # It goes with every answer, so one like a photograph is kept to fewer colors.
+            out = io.BytesIO()
+            logo.quantize(256, Image.Quantize.FASTOCTREE).save(out, "PNG", optimize=True)
     # Pillow raises many kinds of error for a broken file.
     except Exception as e:
         log.info("Unreadable logo: %s", type(e).__name__)
         raise HttpError(400, UNREADABLE) from None
     return AS_PNG + base64.b64encode(out.getvalue()).decode(), _light(logo)
+
+
+def _eight_bit(image: Image.Image) -> Image.Image:
+    """Pillow cuts deeper grays off at white rather than scaling them."""
+    if not image.mode.startswith("I"):
+        return image
+    return image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
 
 
 def _light(logo: Image.Image) -> bool:

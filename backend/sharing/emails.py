@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
+from email.policy import SMTP
 from uuid import UUID
 
 from django.conf import settings
@@ -24,6 +25,7 @@ from accounts.models import hold_workspace
 from briefs import schedules
 
 from .models import LinkEmail, SiteLink
+from .reports import stored
 
 JOB_KIND = "email_report"
 # Looked at each day. Which day it goes is the row's to say.
@@ -35,6 +37,7 @@ NOT_SET_UP = "Email isn’t set up on this install."
 NO_ADDRESS = "Email needs this install’s own address. Set DJANGO_CSRF_TRUSTED_ORIGINS."
 FIXED = "A report with fixed figures says the same each time, so it can’t be sent on a schedule."
 NOT_A_REPORT = "Only a link to a report can be sent on a schedule."
+UNREADABLE = "Another version of OpenOptimize saved this report, so this one can’t open it."
 NO_TOKEN = "The link’s address can’t be read any more. Make a new link."
 
 
@@ -79,13 +82,17 @@ def _addresses(given: list[str]) -> list[str]:
     return list(found.values())
 
 
-def put(link: SiteLink, given: EmailIn | None) -> None:
-    """Set who gets a link and when, or stop. Called with the workspace held."""
-    was = LinkEmail.objects.in_workspace(link.workspace_id).filter(link=link).first()
+def put(link: SiteLink, given: EmailIn | None, *, new: bool = False) -> None:
+    """Set who gets a link and when, or stop. Called with the workspace and the link held."""
+    # Held, so what someone stops or the worker sends in between isn't undone.
+    rows = LinkEmail.objects.in_workspace(link.workspace_id).select_for_update()
+    was = None if new else rows.filter(link=link).first()
     if given is None:
         if was:
+            # Kept for as long as the link is, with who asked not to get them.
             schedules.drop(link.workspace_id, JOB_KIND, was.id)
-            was.delete()
+            was.to, was.trouble = [], ""
+            was.save(update_fields=["to", "trouble"])
         return
     if link.report is None:
         raise HttpError(400, NOT_A_REPORT)
@@ -103,17 +110,17 @@ def put(link: SiteLink, given: EmailIn | None) -> None:
     # Someone who asked not to get them isn't put back by whoever sends them.
     if left := [address for address in to if address.casefold() in row.stopped]:
         raise HttpError(400, f"{', '.join(left)} asked not to get these emails.")
-    if was is None or (was.every, was.day) != (given.every, given.day):
+    if was is None or not was.to or (was.every, was.day) != (given.every, given.day):
         row.next_on = next_day(given.every, given.day, today())
     row.to, row.every, row.day, row.trouble = to, given.every, given.day, ""
-    row.save()
+    row.save(update_fields=["to", "every", "day", "trouble", "next_on"] if was else None)
     schedules.add(link.workspace, JOB_KIND, row.id)
 
 
 def said(link: SiteLink) -> dict | None:
     """What the people here are told about it."""
     row = getattr(link, "email", None)
-    if row is None:
+    if row is None or not (row.to or row.stopped):
         return None
     return {
         "to": row.to,
@@ -149,9 +156,14 @@ def run(job) -> None:
             schedules.drop(job.workspace_id, JOB_KIND, row_id)
             row.delete()
             return
-        if row.next_on > today() or not row.to or (link.ends and link.ends <= timezone.now()):
+        if row.next_on > today():
             return
-        why = why_not() or (FIXED if link.report.fixed else "") or ("" if link.token else NO_TOKEN)
+        if not row.to or (link.ends and link.ends <= timezone.now()):
+            # Moved on all the same, so a link given longer goes out on its day and not at once.
+            row.next_on = next_day(row.every, row.day, today())
+            row.save(update_fields=["next_on"])
+            return
+        why = why_not() or _why_not_this(link)
         row.next_on, row.trouble = next_day(row.every, row.day, today()), why
         row.save(update_fields=["next_on", "trouble"])
         messages = [] if why else [_message(row, address) for address in row.to]
@@ -169,6 +181,22 @@ def run(job) -> None:
     rows.filter(id=row_id).update(trouble=trouble, **sent)
 
 
+def _why_not_this(link: SiteLink) -> str:
+    if link.report.fixed:
+        return FIXED
+    if not link.token:
+        return NO_TOKEN
+    return "" if stored(link.report) else UNREADABLE
+
+
+class Message(EmailMessage):
+    """With room for a long address in a header, which folding would break into pieces."""
+
+    def message(self, *, policy=SMTP):
+        # The longest line email allows.
+        return super().message(policy=policy.clone(max_line_length=998))
+
+
 def _message(row: LinkEmail, address: str) -> EmailMessage:
     link, install = row.link, mail.install_address()
     # Before its password is given, a link says nothing of what it is to.
@@ -177,7 +205,7 @@ def _message(row: LinkEmail, address: str) -> EmailMessage:
     body = f"{what}\n\n{install}/view/{link.token}\n\nTo stop getting these emails:\n{stop}\n"
     if link.password:
         body = body.replace("\n\nTo stop", "\n\nIt opens with the password you were given.\n\nTo stop", 1)
-    return EmailMessage(
+    return Message(
         "Your report is ready" if link.password else what,
         body,
         to=[address],

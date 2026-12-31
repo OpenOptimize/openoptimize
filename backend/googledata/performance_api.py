@@ -354,7 +354,8 @@ def _with_pages(
     wanted = {keywords.spelled(row.target.keyword) for row in known.values()}
     paid = scoring.paid_for(workspace, wanted, *market(workspace, site_id))
     # Not looked up here, and nothing here shows it.
-    pages = {id_: {**_row(row, paid), "queries": None} for id_, row in known.items()}
+    held = sitepages.known(workspace, site_id, asked.periods)
+    pages = {id_: {**_row(row, paid, held), "queries": None} for id_, row in known.items()}
     return [{**row, "page": pages.get(at.get(row.get("address", "")))} for row in rows]
 
 

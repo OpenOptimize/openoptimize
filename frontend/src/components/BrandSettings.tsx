@@ -1,5 +1,5 @@
 // The name, logo and color on what this workspace shares (decision 0235).
-import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Notice } from '@/components/Head'
 import { primary } from '@/components/site/bits'
 import { Branded, BrandHead } from '@/components/view/Brand'
@@ -33,17 +33,20 @@ function Form({ was }: { was: Brand }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const id = useId()
+  // Each button goes once it is pressed, so the field it emptied is next.
+  const file = useRef<HTMLInputElement>(null)
+  const text = useRef<HTMLInputElement>(null)
   const color = accent.trim()
   const changed = name !== saved.name || color.toLowerCase() !== saved.accent || logo !== saved.logo
   useEffect(() => { if (changed) setDone(false) }, [changed])
 
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+    const chosen = e.target.files?.[0]
     e.target.value = ''
-    if (!file) return
-    if (file.size > MOST) return setError('Choose a picture under 1 MB.')
+    if (!chosen) return
+    if (chosen.size > MOST) return setError('Choose a picture under 1 MB.')
     setError('')
-    try { setLogo(await read(file)) } catch { setError('That file couldn’t be read. Choose it again.') }
+    try { setLogo(await read(chosen)) } catch { setError('That file couldn’t be read. Choose it again.') }
   }
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -75,8 +78,8 @@ function Form({ was }: { was: Brand }) {
       <div className="grid gap-1.5">
         <label htmlFor={`${id}l`} className="font-medium">Logo</label>
         <div className="flex flex-wrap items-center gap-2">
-          <input id={`${id}l`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void pick(e)} className="w-[260px] max-w-full text-muted-foreground file:mr-3 file:h-8 file:cursor-pointer file:rounded-[10px] file:border file:bg-transparent file:px-3 file:text-foreground max-sm:file:h-10" />
-          {logo && <button type="button" className="btn max-sm:h-10" onClick={() => setLogo('')}>Remove logo</button>}
+          <input ref={file} id={`${id}l`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void pick(e)} className="w-[260px] max-w-full text-muted-foreground file:mr-3 file:h-8 file:cursor-pointer file:rounded-[10px] file:border file:bg-transparent file:px-3 file:text-foreground max-sm:file:h-10" />
+          {logo && <button type="button" className="btn max-sm:h-10" onClick={() => { setLogo(''); file.current?.focus() }}>Remove logo</button>}
         </div>
         <p className="text-[12.5px] text-muted-foreground">PNG, JPEG or WebP, under 1 MB. One with no background looks best.</p>
       </div>
@@ -84,8 +87,8 @@ function Form({ was }: { was: Brand }) {
         <label htmlFor={`${id}c`} className="font-medium">Color</label>
         <div className="flex items-center gap-2">
           <input type="color" aria-label="Choose a color" value={shown.accent || '#d6146f'} onChange={(e) => setAccent(e.target.value)} className="h-9 w-11 cursor-pointer rounded-lg border bg-transparent p-1 max-sm:h-10" />
-          <Input id={`${id}c`} value={accent} maxLength={7} placeholder="#d6146f" onChange={(e) => setAccent(e.target.value)} className="h-9 w-[110px] max-sm:h-10" />
-          {accent && <button type="button" className="btn max-sm:h-10" onClick={() => setAccent('')}>Use the usual one</button>}
+          <Input ref={text} id={`${id}c`} value={accent} maxLength={7} placeholder="#d6146f" onChange={(e) => setAccent(e.target.value)} className="h-9 w-[110px] max-sm:h-10" />
+          {accent && <button type="button" className="btn max-sm:h-10" onClick={() => { setAccent(''); text.current?.focus() }}>Use the usual one</button>}
         </div>
         {moved.length > 0 && <p className="text-[12.5px] text-muted-foreground">Too faint to read {moved.length === 2 ? 'on either background' : moved[0] === 'light' ? 'on white' : 'on dark'}, so a {moved[0] === 'light' ? 'darker' : 'lighter'} one is used there.</p>}
       </div>

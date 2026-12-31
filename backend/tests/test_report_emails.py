@@ -3,10 +3,13 @@ the test runner swaps in Django's in-memory outbox."""
 
 import re
 import smtplib
+import threading
 from datetime import date, timedelta
+from email.policy import SMTP
 
 import pytest
 from django.core import mail
+from django.db import connection
 from django.test import Client
 from django.utils import timezone
 
@@ -99,9 +102,51 @@ def test_someone_can_stop_theirs_and_cannot_be_put_back(client, site, report):  
     mail.outbox.clear()
     due()
     assert [message.to for message in mail.outbox] == [["alex@example.com"]]
-    # It still works once the emails have stopped for everyone.
+    # Nor by turning the emails off and on again.
+    where, same = f"{WHO}/{link['id']}", {"report_id": report["id"]}
+    off = send(client, "put", where, {**same, "email": None}).json()["email"]
+    assert (off["to"], off["stopped"]) == ([], 1)
+    assert send(client, "put", where, {**same, "email": MONTHLY}).status_code == 400
+    # One who asks while they are off isn't put back either.
+    other = mail.outbox[0].body.split("/stop-emails#")[1].strip()
+    assert send(anyone, "post", "/api/stop-emails", {"token": other}).status_code == 204
+    again = send(client, "put", where, {**same, "email": MONTHLY | {"to": ["alex@example.com"]}})
+    assert again.status_code == 400
+    # It still works once the link is gone.
     LinkEmail.objects.all().delete()
     assert send(anyone, "post", "/api/stop-emails", {"token": token}).status_code == 204
+
+
+def test_a_stop_while_the_link_is_being_changed_is_kept(client, site, report, monkeypatch):  # noqa: F811
+    """The change waits for the row, so it can't write back what it read before."""
+    link = share(client, site, report, email=MONTHLY)
+    due()
+    token = mail.outbox[0].body.split("/stop-emails#")[1].strip()
+    read, stopping = emails._addresses, []
+
+    def meanwhile(given):
+        stopping.append(threading.Thread(target=lambda: (emails.stop(token), connection.close())))
+        stopping[0].start()
+        stopping[0].join(0.5)
+        # It is waiting for this change, and not lost under it.
+        assert stopping[0].is_alive()
+        return read(given)
+
+    monkeypatch.setattr(emails, "_addresses", meanwhile)
+    weekly = {"report_id": report["id"], "email": MONTHLY | {"every": "week"}}
+    assert send(client, "put", f"{WHO}/{link['id']}", weekly).status_code == 200
+    stopping[0].join(10)
+    row = LinkEmail.objects.get()
+    assert (row.to, row.stopped, row.every) == (["alex@example.com"], ["kim@example.com"], "week")
+
+
+def test_the_header_to_stop_is_whole_as_it_is_sent(client, site, report):  # noqa: F811
+    share(client, site, report, email=MONTHLY)
+    due()
+    raw = mail.outbox[0].message(policy=SMTP).as_bytes().decode()
+    [header] = [line for line in raw.split("\r\n") if line.startswith("List-Unsubscribe:")]
+    stop = mail.outbox[0].body.split("To stop getting these emails:\n")[1].strip()
+    assert header == f"List-Unsubscribe: <{stop}>"
 
 
 def test_what_cannot_be_sent_is_refused(client, site, report, settings):  # noqa: F811
@@ -132,10 +177,10 @@ def test_changing_the_link_leaves_the_emails_unless_they_are_changed(client, sit
     weekly = send(client, "put", where, {**same, "email": MONTHLY | {"every": "week"}}).json()["email"]
     assert weekly["next_on"] <= str(timezone.now().date() + timedelta(days=7))
     assert send(client, "put", where, {**same, "email": None}).json()["email"] is None
-    assert not LinkEmail.objects.exists() and not Schedule.objects.filter(kind=emails.JOB_KIND).exists()
+    assert LinkEmail.objects.get().to == [] and not Schedule.objects.filter(kind=emails.JOB_KIND).exists()
 
 
-@pytest.mark.parametrize("how", ["ended", "ran out", "fixed", "off", "failed"])
+@pytest.mark.parametrize("how", ["ended", "ran out", "fixed", "off", "failed", "unreadable"])
 def test_an_email_that_should_not_go_does_not(client, site, report, settings, monkeypatch, how):  # noqa: F811
     link = share(client, site, report, email=MONTHLY)
     if how == "ended":
@@ -144,6 +189,8 @@ def test_an_email_that_should_not_go_does_not(client, site, report, settings, mo
         SiteLink.objects.update(ends=timezone.now() - timedelta(minutes=1))
     elif how == "fixed":
         SiteReport.objects.update(fixed=True)
+    elif how == "unreadable":
+        SiteReport.objects.update(sections=[{"kind": 7}])
     elif how == "off":
         settings.MAIL_CONFIGURED = False
     else:
@@ -154,8 +201,9 @@ def test_an_email_that_should_not_go_does_not(client, site, report, settings, mo
     assert mail.outbox == []
     if how == "ended":
         assert row is None and not Schedule.objects.filter(kind=emails.JOB_KIND).exists()
-    elif how != "ran out":
-        assert row.trouble and row.sent_at is None and row.next_on > timezone.now().date()
+    else:
+        assert bool(row.trouble) == (how != "ran out")
+        assert row.sent_at is None and row.next_on > timezone.now().date()
 
 
 def test_deleting_the_report_or_the_site_ends_its_emails(client, site, report):  # noqa: F811

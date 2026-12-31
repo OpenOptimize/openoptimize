@@ -100,9 +100,11 @@ function ReportLink({ report, ...saves }: Saves & { report: { id: string; fixed?
   const [email, setEmail] = useState(() => emailOf(was))
   // Fixed figures say the same each time, so there is nothing to send again.
   const offered = data && (!report.fixed || was)
+  // Left out unless it was changed, so renaming a link never touches who gets it.
+  const changed = JSON.stringify(emailed(email)) !== JSON.stringify(emailed(emailOf(was)))
   const missing = email.on && addresses(email.to).length === 0 ? 'Add an email address, or turn the schedule off.' : ''
   return (
-    <LinkForm {...saves} missing={missing} body={() => ({ report_id: report.id, ...(offered ? { email: emailed(email) } : {}) })}
+    <LinkForm {...saves} missing={missing} body={() => ({ report_id: report.id, ...(offered && changed ? { email: emailed(email) } : {}) })}
       extra={offered && <EmailFields value={email} set={setEmail} why={data.why_not} was={was} />} />
   )
 }

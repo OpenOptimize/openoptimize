@@ -63,7 +63,7 @@ test('a link to a report is in the list of links, and leads to it', async ({ pag
   await page.getByLabel('Who is it for?').fill('Alex')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
-  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Alex', ends: null, report_id: 'r1', email: null }]])
+  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Alex', ends: null, report_id: 'r1' }]])
 })
 
 test('whoever has the link reads the report, with nothing of the app', async ({ page, api }) => {
