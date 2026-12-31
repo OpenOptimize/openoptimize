@@ -61,6 +61,8 @@ LONG_KINDS = (
     "remove_search_console",
     "join_search_console",
     "import_analytics",
+    "check_analytics",
+    "remove_analytics",
 )
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.

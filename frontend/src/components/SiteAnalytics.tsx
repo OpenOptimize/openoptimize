@@ -4,10 +4,10 @@ import { useState } from 'react'
 import { ChartColumn, Download, ListChecks, Square } from 'lucide-react'
 import { ANALYTICS_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
-import { span } from '@/components/SearchHistory'
+import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import type { AnalyticsAvailable, AnalyticsPart, AnalyticsProperty, AnalyticsSummary, SiteAnalytics as State } from '@/lib/types'
+import type { AnalyticsAvailable, AnalyticsPart, AnalyticsProperty, AnalyticsSummary, AnalyticsWarning, SiteAnalytics as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useWatched } from '@/lib/useWatched'
 
@@ -38,7 +38,7 @@ function progress(p: AnalyticsProperty): string {
   if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
   if (p.status === 'importing') return p.days_total > 0 ? `Importing, newest day first… ${done}` : 'Asking Google which days it has…'
   if (p.status === 'waiting') return `Waiting for Google. It continues by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}.${p.days_total > 0 ? ` ${done}` : ''}`
-  if (p.status === 'stopped') return 'Stopped. Import again to continue from here.'
+  if (p.status === 'stopped') return p.automatic ? 'Stopped. Import again to continue now, or the next automatic import will.' : 'Stopped. Import again to continue from here.'
   return ''
 }
 
@@ -86,7 +86,23 @@ function Parts({ property: p }: { property: AnalyticsProperty }) {
   )
 }
 
-function PropertyRow({ property: p }: { property: AnalyticsProperty }) {
+/** What is wrong with a site's figures, for its row in the list of sites. */
+export function AnalyticsWarnings({ warnings }: { warnings: AnalyticsWarning[] }) {
+  return warnings.map((w) => (
+    <div key={w.name + w.message} className="mt-2 text-[12.5px] wrap-anywhere">
+      {w.stops ? (
+        <Notice tone="over">
+          <p><strong className="font-semibold">Google Analytics, {w.name}:</strong> {w.message}</p>
+          <p className="mt-0.5">{w.imported_at ? `Last imported on ${on(w.imported_at)}` : 'Never finished an import'}{w.next_due ? ` · next try ${at(w.next_due)}` : w.under_way ? ' · under way' : ' · not imported automatically'}</p>
+        </Notice>
+      ) : (
+        <p className="text-muted-foreground"><strong className="font-semibold">Google Analytics, {w.name}:</strong> {w.message}</p>
+      )}
+    </div>
+  ))
+}
+
+function PropertyRow({ property: p, busy, onAutomatic }: { property: AnalyticsProperty; busy: boolean; onAutomatic: (on: boolean) => void }) {
   const now = progress(p)
   const hidden = Math.max(0, ...p.parts.map((part) => part.revenue_hidden))
   return (
@@ -103,10 +119,18 @@ function PropertyRow({ property: p }: { property: AnalyticsProperty }) {
       {p.status === 'failed' && <p className="text-[12.5px] text-(--over-fg)">{p.error}</p>}
       {hidden > 0 && (
         <p className="text-[12.5px] text-muted-foreground">
-          Revenue is unknown on {days(hidden)}: the connected account isn’t allowed to see it. Connect one that is, then import again.
+          Revenue is unknown on {days(hidden)}: the connected account isn’t allowed to see it. Connect one that is, and those days are filled in at the next import.
         </p>
       )}
       <Parts property={p} />
+      <label className="mt-1.5 flex items-start gap-2 text-[12.5px] text-muted-foreground">
+        <input type="checkbox" className="mt-px size-4 flex-none accent-(--brand)" checked={p.automatic} disabled={busy} onChange={(e) => onAutomatic(e.target.checked)} aria-label={`Import new days of ${p.name} automatically`} />
+        <span>
+          <span className="text-foreground">Import new days automatically</span>
+          {p.automatic && p.next_due && ` · next look ${at(p.next_due)}`}
+          {p.shared > 0 && <span className="block">{p.shared === 1 ? 'Another site uses' : `${number(p.shared)} other sites use`} this property, so this changes it there too.</span>}
+        </span>
+      </label>
     </div>
   )
 }
@@ -124,10 +148,12 @@ function Summary({ siteId, held }: { siteId: string; held: string }) {
   )
 }
 
-function Choose({ siteId, chosen, onClose, change }: {
+function Choose({ siteId, chosen, onClose, onSaved, change }: {
   siteId: string
   chosen: AnalyticsProperty[]
   onClose: () => void
+  /** With the properties whose history the person then wants deleted. */
+  onSaved: (erase: string[]) => void
   change: (ask: () => Promise<State>) => Promise<void>
 }) {
   const { data, error, loading } = useLoad(() => api.get<AnalyticsAvailable>(`/sites/${siteId}/analytics/available`), [siteId])
@@ -144,6 +170,10 @@ function Choose({ siteId, chosen, onClose, change }: {
   const words = find.trim().toLowerCase()
   const shown = rows.filter((p) => picked.has(p.number) || `${p.name} ${p.in_account} ${p.number}`.toLowerCase().includes(words))
 
+  // What only this site uses, and would be left with no site.
+  const left = chosen.flatMap((p) => (!picked.has(p.number) && p.shared === 0 && p.history ? [{ id: p.id, name: p.name, history: p.history }] : []))
+  const [erase, setErase] = useState(false)
+
   const flip = (one: string) => setPicked((prev) => {
     const next = new Set(prev)
     if (!next.delete(one)) next.add(one)
@@ -154,7 +184,7 @@ function Choose({ siteId, chosen, onClose, change }: {
     setProblem('')
     try {
       await change(() => api.put<State>(`/sites/${siteId}/analytics`, { properties: [...picked], seen: seen.map((p) => p.id) }))
-      onClose()
+      onSaved(erase ? left.map((p) => p.id) : [])
     } catch (e) {
       setProblem(failed(e))
       setBusy(false)
@@ -193,6 +223,7 @@ function Choose({ siteId, chosen, onClose, change }: {
           </div>
         </fieldset>
       )}
+      {left.length > 0 && <KeepOrDelete product="analytics" histories={left} erase={erase} onChange={setErase} disabled={busy} />}
       {problem && <Notice tone="over">{problem}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
@@ -203,17 +234,18 @@ function Choose({ siteId, chosen, onClose, change }: {
 }
 
 function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
-  const { data, error, loading, change } = useWatched<State>(`/sites/${site.id}/analytics`, isWorking)
+  const { data, error, loading, change, reload } = useWatched<State>(`/sites/${site.id}/analytics`, isWorking)
   const [choosing, setChoosing] = useState(false)
+  const [erasing, setErasing] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const properties = data?.properties ?? []
 
-  const send = async (path: string) => {
+  const send = async (path: string, body: object = {}) => {
     setBusy(true)
     setProblem('')
     try {
-      await change(() => api.post<State>(`/sites/${site.id}/analytics/${path}`, {}))
+      await change(() => api.post<State>(`/sites/${site.id}/analytics/${path}`, body))
     } catch (e) {
       setProblem(failed(e))
     }
@@ -229,9 +261,10 @@ function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }
             What people do once they reach this site: visits, engagement, key events and revenue. Google can still change the last 12 days.
           </DialogDescription>
         </DialogHeader>
+        {erasing.length > 0 && <EraseHistory product="analytics" key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
-        {data && choosing && <Choose siteId={site.id} chosen={properties} onClose={() => setChoosing(false)} change={change} />}
+        {data && choosing && <Choose siteId={site.id} chosen={properties} onClose={() => setChoosing(false)} onSaved={(ids) => { setErasing(ids); setChoosing(false) }} change={change} />}
         {data && !choosing && (
           <>
             {!data.connected && (
@@ -241,7 +274,7 @@ function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }
               </Notice>
             )}
             {properties.length > 0
-              ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
+              ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} busy={busy} onAutomatic={(on) => void send('automatic', { property_id: p.id, on })} />)}</div>
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
             {properties.some((p) => p.history) && <Summary siteId={site.id} held={properties.map((p) => `${p.id} ${p.history?.parts ?? 0} ${p.imported_at}`).join()} />}
             {problem && <Notice tone="over">{problem}</Notice>}
@@ -262,7 +295,7 @@ function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }
             </div>
             {properties.length > 0 && data.connected && (
               <p className="text-[12.5px] text-muted-foreground">
-                Everything Google has is imported, newest day first. A long history can take days, as Google limits how much is read at once. You can close this: it continues.
+                Everything Google has is imported, newest day first. A long history can take days, as Google limits how much is read at once. You can close this: it continues. New days come in by themselves.
               </p>
             )}
           </>
@@ -272,14 +305,14 @@ function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }
   )
 }
 
-export function SiteAnalytics({ site }: { site: { id: string; name: string } }) {
+export function SiteAnalytics({ site, onChanged }: { site: { id: string; name: string }; onChanged: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Google Analytics for ${site.name}`}>
         <ChartColumn className="size-3.5" /> Analytics
       </button>
-      {open && <AnalyticsDialog site={site} onClose={() => setOpen(false)} />}
+      {open && <AnalyticsDialog site={site} onClose={() => { setOpen(false); onChanged() }} />}
     </>
   )
 }

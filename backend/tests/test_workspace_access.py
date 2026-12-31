@@ -34,6 +34,7 @@ from accounts.models import (
     hold_workspace,
     new_link_token,
 )
+from analytics.models import AnalyticsProperty
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
@@ -249,6 +250,7 @@ def _ids(place) -> dict:
         "account_id": WorkspaceConnection.objects.create(
             workspace=a, token_sealed="nothing", connected=timezone.now()
         ).id,
+        "kept_id": AnalyticsProperty.objects.create(workspace=a, number="1", name="A property").id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
         ).id,
@@ -381,6 +383,8 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
+    ("POST", "/api/sites/{site_id}/analytics/automatic"): 409,  # the site has none of these either
+    ("POST", "/api/analytics/kept/{kept_id}/delete"): 409,  # nothing is kept here either
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet

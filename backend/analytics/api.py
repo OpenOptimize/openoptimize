@@ -18,7 +18,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace
 from googledata import connections, google
 
-from . import figures, properties
+from . import figures, properties, upkeep
 from .models import SiteAnalytics
 
 router = Router(auth=django_auth)
@@ -28,7 +28,16 @@ CHANGED = (
     "Someone changed this site's properties or the Google connection since you opened this. "
     "Close this and look again."
 )
-BEING_DELETED = "What was imported for that property is still being deleted. Choose it again once it is gone."
+HISTORY_CHANGED = (
+    "This history isn't what you were shown: it has changed, or a site uses it again. "
+    "Nothing was deleted. Close this and look again."
+)
+HISTORY_GONE = "There is nothing kept for that property any more. Close this and look again."
+NOT_CONFIRMED = "Type the property's name exactly as it is shown. Nothing was deleted."
+BEING_DELETED = (
+    "What was imported for that property is still being deleted. "
+    "Choose it again once it is gone from Kept Google Analytics history."
+)
 NOT_READABLE = "No connected Google account can read that property."
 
 
@@ -71,6 +80,9 @@ class PropertyOut(Schema):
     days_done: int
     waiting_until: datetime | None
     imported_at: datetime | None
+    # Whether it is read again by itself, and when that is next.
+    automatic: bool
+    next_due: datetime | None
     # Whether what is under way is the automatic import, which one started by hand takes over from.
     by_itself: bool
     # How many other sites use it.
@@ -81,9 +93,48 @@ class PropertyOut(Schema):
     parts: list[PartOut]
 
 
+class KeptOut(HistoryOut):
+    """What is held for a property no site uses."""
+
+    id: UUID
+    number: str
+    # What to type to delete it.
+    name: str
+    deleting: bool
+
+
+class EraseIn(Schema):
+    name: str
+    # What the person was shown, so nothing more than that is ever deleted.
+    days: int
+    first: date
+    last: date
+    parts: int
+
+
+class AutomaticIn(Schema):
+    property_id: UUID
+    on: bool
+
+
+class WarningOut(Schema):
+    """What is wrong with the figures of one of a site's properties."""
+
+    site_id: UUID
+    name: str
+    message: str
+    # False when new figures come in all the same.
+    stops: bool
+    imported_at: datetime | None
+    next_due: datetime | None
+    under_way: bool
+
+
 class AnalyticsOut(Schema):
     # Whether any Google account is connected that this workspace can use.
     connected: bool
+    # Whether there is history no site uses, which can be chosen without asking Google.
+    kept: bool
     properties: list[PropertyOut]
 
 
@@ -157,15 +208,19 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     ids = [p.id for p in rows]
     users, held = properties.user_counts(workspace, ids), properties.history(workspace, ids)
     parts = properties.parts(workspace, rows)
+    switches = upkeep.switches(workspace, ids)
     plain = (
         "id", "number", "name", "zone", "currency", "status", "error", "days_total", "days_done",
         "waiting_until", "imported_at", "by_itself", "since",
     )  # fmt: skip
     return {
         "connected": bool(connections.accounts(google.ANALYTICS, workspace)),
+        "kept": any(not p["deleting"] for p in properties.kept(workspace)),
         "properties": [
             {
                 **{name: getattr(p, name) for name in plain},
+                "automatic": (on := (s := switches.get(p.id)) is not None and s.on),
+                "next_due": s.due if on else None,
                 "shared": users.get(p.id, 1) - 1,
                 "history": held.get(p.id),
                 "parts": parts[p.id],
@@ -225,6 +280,12 @@ def stop_import(request: HttpRequest, site_id: UUID):
     return _change(request, site_id, properties.stop)
 
 
+@router.post("/sites/{site_id}/analytics/automatic", response=AnalyticsOut)
+def set_automatic(request: HttpRequest, site_id: UUID, payload: AutomaticIn):
+    """Have one of the site's properties read again by itself, or no more."""
+    return _change(request, site_id, properties.set_automatic, payload.property_id, payload.on)
+
+
 @router.get("/sites/{site_id}/analytics/summary", response=SummaryOut)
 def summary(request: HttpRequest, site_id: UUID):
     workspace = _manage(request)
@@ -250,3 +311,50 @@ def workspace_properties(request: HttpRequest):
     except connections.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
     return {"properties": found, "problems": problems}
+
+
+@router.get("/analytics/kept", response=list[KeptOut])
+def kept(request: HttpRequest):
+    """What was imported for properties no site uses any more."""
+    return properties.kept(_manage(request))
+
+
+@router.post("/analytics/kept/{kept_id}/delete", response=list[KeptOut])
+def erase(request: HttpRequest, kept_id: UUID, payload: EraseIn):
+    """Delete the history of a property no site uses, for good."""
+    workspace = _manage(request)
+    seen = payload.dict(exclude={"name"})
+    try:
+        properties.erase(workspace, request.user.pk, kept_id, payload.name, seen)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except properties.Gone:
+        raise HttpError(404, HISTORY_GONE) from None
+    except properties.Changed:
+        raise HttpError(409, HISTORY_CHANGED) from None
+    except properties.NotConfirmed:
+        raise HttpError(400, NOT_CONFIRMED) from None
+    return properties.kept(workspace)
+
+
+@router.get("/analytics/warnings", response=list[WarningOut])
+def warnings(request: HttpRequest):
+    """What is wrong with the figures, for each site it matters to."""
+    workspace = _manage(request)
+    links = SiteAnalytics.objects.in_workspace(workspace).select_related("property")
+    links = list(links.order_by("property__name", "property_id", "site_id"))
+    said = upkeep.warnings(workspace, list({link.property_id: link.property for link in links}.values()))
+    switches = upkeep.switches(workspace, list(said))
+    return [
+        {
+            "site_id": link.site_id,
+            "name": properties.name_of(p),
+            "message": said[p.id][0],
+            "stops": said[p.id][1],
+            "imported_at": p.imported_at,
+            "under_way": p.status in properties.BUSY,
+            "next_due": upkeep.next_try(p, switches.get(p.id)),
+        }
+        for link in links
+        if (p := link.property).id in said
+    ]

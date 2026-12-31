@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -394,6 +394,8 @@ export class MockApi {
   /** Each site's Google Analytics properties, what the connected accounts can read, and the last 28 days. */
   analytics: Record<string, AnalyticsProperty[]> = {}
   analyticsAvailable: AnalyticsAvailable = { properties: [], problems: [] }
+  analyticsKept: KeptAnalytics[] = []
+  analyticsWarnings: AnalyticsWarning[] = []
   analyticsSummary: AnalyticsSummary = { first: null, last: null, sessions: 0, nowhere: 0 }
   /** Whether Google was told a connection ended. */
   googleEnded: 'ended' | 'shared' | 'untold' = 'ended'
@@ -822,6 +824,13 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/analytics/properties') return json(this.workspaceAnalytics)
     if (method === 'GET' && path === '/analytics/sites') return json(Object.keys(this.analytics).filter((id) => this.analytics[id].length > 0))
+    if (method === 'GET' && path === '/analytics/kept') return json(this.analyticsKept)
+    if (method === 'GET' && path === '/analytics/warnings') return json(this.analyticsWarnings)
+    const forgotten = /^\/analytics\/kept\/([^/]+)\/delete$/.exec(path)
+    if (forgotten) {
+      this.analyticsKept = this.analyticsKept.map((k) => (k.id === forgotten[1] ? { ...k, deleting: true } : k))
+      return json(this.analyticsKept)
+    }
     const counted = /^\/sites\/([^/]+)\/analytics(\/\w+)?$/.exec(path)
     if (counted) {
       const [, id, tail] = counted
@@ -830,13 +839,20 @@ export class MockApi {
       const rows = (this.analytics[id] ??= [])
       if (method === 'PUT') {
         const { properties } = request.postDataJSON() as { properties: string[] }
+        rows.filter((r) => r.history && r.shared === 0 && !properties.includes(r.number)).forEach((r) => {
+          this.analyticsKept = [...this.analyticsKept, { ...r.history!, id: r.id, number: r.number, name: r.name, deleting: false }]
+        })
         this.analytics[id] = properties.map((one) => rows.find((r) => r.number === one) ?? {
-          id: `a${one}`, number: one, name: this.analyticsAvailable.properties.find((p) => p.number === one)?.name ?? one, zone: '', currency: '', status: 'queued', error: '', days_total: 0, days_done: 0, waiting_until: null, imported_at: null, by_itself: false, shared: 0, since: null, history: null, parts: [],
+          id: `a${one}`, number: one, name: this.analyticsAvailable.properties.find((p) => p.number === one)?.name ?? one, zone: '', currency: '', status: 'queued', error: '', days_total: 0, days_done: 0, waiting_until: null, imported_at: null, by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z', shared: 0, since: null, history: null, parts: [],
         })
       }
       if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })
+      if (tail === '/automatic') {
+        const { property_id, on } = request.postDataJSON() as { property_id: string; on: boolean }
+        rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
+      }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: this.google.accounts.some((a) => a.product === 'analytics'), properties: this.analytics[id] } satisfies SiteAnalytics)
+      return json({ connected: this.google.accounts.some((a) => a.product === 'analytics'), kept: this.analyticsKept.length > 0, properties: this.analytics[id] } satisfies SiteAnalytics)
     }
     const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
     if (searched) {

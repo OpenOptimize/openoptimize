@@ -16,19 +16,23 @@ from django.db import transaction
 from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
 
+from accounts import access
+from accounts.access import Action
 from accounts.models import Workspace
-from briefs import jobs
+from briefs import jobs, schedules
 from googledata import connections, google
 from googledata.models import Connection
 from googledata.properties import (
     BeingDeleted,
     Changed,
     Gone,
+    NotConfirmed,
     NotReadable,
     _begin,
     _site,
     lists_of,
     still_allowed,
+    take_turns,
     taken_over,
 )
 from sites.models import Site
@@ -36,9 +40,12 @@ from sites.models import Site
 from . import kinds, reports
 from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, SiteAnalytics
 
-__all__ = ["BeingDeleted", "Changed", "Gone", "NotReadable"]
+__all__ = ["BeingDeleted", "Changed", "Gone", "NotConfirmed", "NotReadable"]
 
 IMPORT_JOB = "import_analytics"
+# The schedule that has it come round, and what deletes the history of one.
+CHECK_JOB = "check_analytics"
+REMOVE_JOB = "remove_analytics"
 Status = AnalyticsProperty.Status
 BUSY = (Status.QUEUED, Status.IMPORTING, Status.WAITING)
 
@@ -50,6 +57,11 @@ def of_site(workspace, site_id) -> list[AnalyticsProperty]:
     links = SiteAnalytics.objects.in_workspace(workspace).filter(site_id=site_id)
     rows = AnalyticsProperty.objects.in_workspace(workspace).filter(id__in=links.values("property_id"))
     return list(rows.order_by("name", "number"))
+
+
+def name_of(found: AnalyticsProperty) -> str:
+    """What to call a property, and what to type to delete it: spaces as a page shows them."""
+    return " ".join(found.name.split()) or found.number
 
 
 def in_use(workspace) -> list[AnalyticsProperty]:
@@ -81,7 +93,7 @@ def kept(workspace) -> list[dict]:
     rows = list(rows)
     held = history(workspace, [p.id for p in rows])
     return [
-        {"id": p.id, "number": p.number, "name": p.name, "deleting": p.deleting is not None, **held[p.id]}
+        {"id": p.id, "number": p.number, "name": name_of(p), "deleting": p.deleting is not None, **held[p.id]}
         for p in rows
         if p.id in held
     ]
@@ -254,6 +266,7 @@ def choose(workspace: Workspace, user_id, site_id, wanted: list[str], seen: list
                 SiteAnalytics.objects.create(workspace=workspace, site=site, property=row)
                 if row.status not in BUSY:
                     begin(workspace, row, user_id)
+                schedules.add(workspace, CHECK_JOB, row.id)
         _unlink(
             workspace, [linked[p.id] for p in rows.values() if p.id in linked and p.number not in numbers]
         )
@@ -273,6 +286,7 @@ def _unlink(workspace: Workspace, link_ids: list) -> None:
             if row.status in BUSY:
                 _halt(workspace, [row.id])
             continue
+        schedules.drop(workspace.id, CHECK_JOB, row.id)
         for model in (AnalyticsGap, AnalyticsProperty):
             which = {"id": row.id} if model is AnalyticsProperty else {"property_id": row.id}
             empty = model._base_manager.filter(workspace_id=workspace.id, **which)
@@ -297,6 +311,7 @@ def start(workspace: Workspace, user_id, site_id) -> None:
             gaps = AnalyticsGap.objects.in_workspace(workspace).filter(property_id=row.id)
             gaps._raw_delete(gaps.db)
             begin(workspace, row, user_id)
+            schedules.add(workspace, CHECK_JOB, row.id)
 
 
 def begin(workspace: Workspace, row: AnalyticsProperty, user_id) -> None:
@@ -321,6 +336,42 @@ def begin(workspace: Workspace, row: AnalyticsProperty, user_id) -> None:
     if user_id is not None:
         payload["requested_by"] = str(user_id)
     jobs.enqueue(workspace, IMPORT_JOB, payload)
+
+
+def set_automatic(workspace: Workspace, user_id, site_id, property_id: UUID, on: bool) -> None:
+    """Have one of the site's properties read again by itself, or no more. The switch is the
+    property's, so it changes for every site that uses it."""
+    with transaction.atomic():
+        site = _begin(workspace, user_id, site_id)
+        row = next((p for p in _lock_properties(workspace, site) if p.id == property_id), None)
+        if row is None:
+            raise Changed
+        schedules.switch(workspace, CHECK_JOB, row.id, on)
+        if not on and row.by_itself and row.status in BUSY:
+            _halt(workspace, [row.id])
+
+
+def erase(workspace: Workspace, user_id, property_id: UUID, name: str, seen: dict) -> None:
+    """Delete everything held for a property no site uses, for someone who typed its name and was
+    shown what that is (`seen`, as `history` gives it)."""
+    with transaction.atomic():
+        if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
+            raise connections.NotAllowed
+        take_turns(workspace.id)
+        rows = AnalyticsProperty.objects.in_workspace(workspace)
+        row = rows.select_for_update().filter(id=property_id).first()
+        if row is None:
+            raise Gone
+        if user_counts(workspace, [row.id]):
+            raise Changed
+        if row.deleting is not None:
+            return
+        if history(workspace, [row.id]).get(row.id) != seen:
+            raise Changed
+        if " ".join(name.split()) != name_of(row):
+            raise NotConfirmed
+        rows.filter(id=row.id).update(deleting=timezone.now())
+        jobs.enqueue(workspace, REMOVE_JOB, {"property_id": str(row.id)})
 
 
 def stop(workspace: Workspace, user_id, site_id) -> None:

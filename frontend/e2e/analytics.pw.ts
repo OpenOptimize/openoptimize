@@ -17,7 +17,7 @@ const part = (kind: AnalyticsPart['kind'], over: Partial<AnalyticsPart> = {}): A
   kind, days: 400, first: '2025-11-16', last: '2026-12-20', sampled: 0, held_back: 0, rolled_up: 0, revenue_hidden: 0, why: '', ...over,
 })
 const property = (over: Partial<AnalyticsProperty> = {}): AnalyticsProperty => ({
-  id: 'a1', number: '123456789', name: 'Example shop', zone: 'Australia/Sydney', currency: 'AUD', status: 'done', error: '', days_total: 400, days_done: 400, waiting_until: null, imported_at: '2026-12-21T02:00:00Z', by_itself: false, shared: 0, since: '2025-11-16',
+  id: 'a1', number: '123456789', name: 'Example shop', zone: 'Australia/Sydney', currency: 'AUD', status: 'done', error: '', days_total: 400, days_done: 400, waiting_until: null, imported_at: '2026-12-21T02:00:00Z', by_itself: false, automatic: true, next_due: '2026-12-23T03:20:00Z', shared: 0, since: '2025-11-16',
   history: { days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 },
   parts: [part('total'), part('host'), part('landing'), part('landing-channel'), part('landing-source'), part('landing-country'), part('landing-device'), part('page'), part('event')],
   ...over,
@@ -95,4 +95,64 @@ test('with the account gone, what was imported still shows', async ({ page, api 
   await expect(dialog.getByText('No Google account is connected for Google Analytics, so nothing new can be imported.')).toBeVisible()
   await expect(dialog.getByText('400 days of figures, 16 Nov 2025 to 20 Dec 2026')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+})
+
+test('new days can be turned off, and what is wrong shows on the site', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account()]
+  api.analytics.s1 = [property({ shared: 1 })]
+  api.analyticsWarnings = [
+    { site_id: 's1', name: 'Example shop', message: 'No import has finished for 4 days.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: null },
+    { site_id: 's1', name: 'Example blog', message: 'Revenue isn’t known.', stops: false, imported_at: null, under_way: false, next_due: null },
+  ]
+  await page.goto('/settings/sites')
+  await expect(page.getByRole('alert')).toHaveCount(1)
+  await expect(page.getByRole('alert')).toContainText('Google Analytics, Example shop: No import has finished for 4 days.')
+  await expect(page.getByText('Google Analytics, Example blog: Revenue isn’t known.')).toBeVisible()
+  await page.getByRole('button', { name: /^Google Analytics for/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Another site uses this property, so this changes it there too.')).toBeVisible()
+  const sent = page.waitForRequest('**/analytics/automatic')
+  await dialog.getByRole('checkbox', { name: 'Import new days of Example shop automatically' }).click()
+  expect((await sent).postDataJSON()).toEqual({ property_id: 'a1', on: false })
+  await expect(dialog.getByRole('checkbox', { name: 'Import new days of Example shop automatically' })).not.toBeChecked()
+})
+
+test('history is kept when a property is taken off, and deleted only by its name', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account()]
+  api.analyticsAvailable.properties = [{ number: '123456789', name: 'Example shop', in_account: 'Agency', history: null }]
+  api.analytics.s1 = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: /^Google Analytics for/ }).click()
+  await page.getByRole('button', { name: 'Choose properties' }).click()
+  await page.getByRole('checkbox', { name: /Example shop/ }).uncheck()
+  await expect(page.getByRole('radio', { name: /Stop importing, keep the history/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Save properties' }).click()
+  await expect(page.getByText('No properties chosen yet.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  const kept = page.getByRole('region', { name: 'Kept Google Analytics history' })
+  await expect(kept.getByText('400 days, from 16 Nov 2025 to 20 Dec 2026')).toBeVisible()
+  await kept.getByRole('button', { name: 'Delete the history of Example shop' }).click()
+  const dialog = page.getByRole('dialog')
+  const gone = dialog.getByRole('button', { name: 'Delete for good' })
+  await expect(gone).toBeDisabled()
+  await dialog.getByRole('textbox').fill('Example shop')
+  const sent = page.waitForRequest('**/analytics/kept/a1/delete')
+  await gone.click()
+  expect((await sent).postDataJSON()).toEqual({ name: 'Example shop', days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 })
+  await expect(kept.getByText('Being deleted…')).toBeVisible()
+})
+
+test('deleting a site asks about each kind of history on its own', async ({ page, api }) => {
+  api.analytics.s1 = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Delete Example' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('group', { name: 'Google Analytics history' })).toBeVisible()
+  await expect(dialog.getByRole('group', { name: 'Search Console history' })).toHaveCount(0)
+  await dialog.getByRole('radio', { name: /Delete the history/ }).check()
+  api.analyticsKept = [{ id: 'a1', number: '123456789', name: 'Example shop', deleting: false, days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 }]
+  await dialog.getByRole('button', { name: 'Delete site' }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete this history for good?' })).toContainText('Everything imported from Google Analytics for Example shop.')
 })

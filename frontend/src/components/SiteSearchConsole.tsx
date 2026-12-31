@@ -253,7 +253,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
           </div>
         </fieldset>
       )}
-      {left.length > 0 && <KeepOrDelete histories={left} erase={erase} onChange={setErase} disabled={busy} />}
+      {left.length > 0 && <KeepOrDelete product="search_console" histories={left} erase={erase} onChange={setErase} disabled={busy} />}
       {problem && <Notice tone="over">{problem}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -298,7 +298,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s figures run two or three days behind.
           </DialogDescription>
         </DialogHeader>
-        {erasing.length > 0 && <EraseHistory key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
+        {erasing.length > 0 && <EraseHistory product="search_console" key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
         {data && choosing && (

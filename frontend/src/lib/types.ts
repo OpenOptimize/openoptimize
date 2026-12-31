@@ -192,13 +192,21 @@ export type AnalyticsProperty = {
   waiting_until: string | null
   imported_at: string | null
   by_itself: boolean
+  /** Whether it is read again by itself, and when that is next. */
+  automatic: boolean
+  next_due: string | null
   shared: number
   /** The first day Google has anything for. */
   since: string | null
   history: SearchHistory | null
   parts: AnalyticsPart[]
 }
-export type SiteAnalytics = { connected: boolean; properties: AnalyticsProperty[] }
+/** `kept`: there is history no site uses, which can be chosen without asking Google. */
+export type SiteAnalytics = { connected: boolean; kept: boolean; properties: AnalyticsProperty[] }
+/** What is held for a Google Analytics property no site uses. `name` is what to type to delete it. */
+export type KeptAnalytics = SearchHistory & { id: string; number: string; name: string; deleting: boolean }
+/** What is wrong with the figures of one of a site's properties. `stops`: no new ones come in. */
+export type AnalyticsWarning = { site_id: string; name: string; message: string; stops: boolean; imported_at: string | null; under_way: boolean; next_due: string | null }
 export type AnalyticsAvailable = {
   properties: { number: string; name: string; in_account: string; history: SearchHistory | null }[]
   problems: GoogleProblem[]
