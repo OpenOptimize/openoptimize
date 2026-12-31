@@ -167,10 +167,12 @@ function Saved({ filters: { site, group, set }, can }: { filters: Used; can: (on
       )}
       {name !== null && (
         <form className="flex flex-wrap items-center gap-2 rounded-lg border p-2" onSubmit={(e) => { e.preventDefault(); if (name.trim() && text) void run(() => api.post(`/sites/${site}/saved-filters`, { name, filters: text, shared })) }}>
-          <input aria-label="Name" placeholder="Name" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${box} flex-[1_1_180px]`} />
+          <input aria-label="Name" placeholder="Name" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${box} flex-[1_1_100%]`} />
           {allowed('change') && <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--brand)" checked={shared} onChange={(e) => setShared(e.target.checked)} />Share with the workspace</label>}
-          <button type="submit" className="btn" disabled={busy || !name.trim() || !text}>Save</button>
-          <button type="button" className="btn" onClick={() => setName(null)}>Cancel</button>
+          <span className="flex gap-2">
+            <button type="submit" className="btn" disabled={busy || !name.trim() || !text}>Save</button>
+            <button type="button" className="btn" onClick={() => setName(null)}>Cancel</button>
+          </span>
         </form>
       )}
       {problem && <p role="alert" className="text-over">{problem}</p>}
