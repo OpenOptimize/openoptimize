@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from googledata import history, performance
 from googledata.history import History
@@ -128,10 +129,13 @@ def _found(ask: Ask, *, pages: bool = True) -> Found:
 
 
 def _said(value: float) -> str:
-    """As the table has it."""
+    """As the table has it, which has three decimals to go by and rounds a half up."""
+    exact = Decimal(round(value, 3))
     if 0 < value < 0.05:
         return "fewer than 0.1"
-    return f"{value:.1f}" if value < 9.95 else f"{value:,.0f}"
+    if value < 9.95:
+        return f"{exact.quantize(Decimal('0.1'), ROUND_HALF_UP)}"
+    return f"{exact.quantize(Decimal(1), ROUND_HALF_UP):,}"
 
 
 def _card(ask: Ask, found: Found) -> Card:
@@ -143,10 +147,10 @@ def _card(ask: Ask, found: Found) -> Card:
     over = f"over the last {found.weeks} weeks"
     if not week.differs:
         sentence = f"No day of the week stands out {over}."
-        return Card(round(week.average, 1), f"{measure} a day", sentence, "average")
+        return Card(round(week.average, 3), f"{measure} a day", sentence, "average")
     high, low = week.busiest, week.quietest
     return Card(
-        round(week.of(high), 1),
+        round(week.of(high), 3),
         f"{measure} on an average {WEEKDAYS[high]}",
         f"The busiest day of the week {over}. {WEEKDAYS[low]} is the quietest, with {_said(week.of(low))}.",
         "average",

@@ -391,3 +391,36 @@ def test_a_domain_that_is_behind_takes_nothing_from_a_site_with_its_own(fixture_
     hold(site, SITE, days)
     said = get(client, site, path)
     assert said["card"]["value"] == 1 and "can't be judged" not in said["card"]["sentence"]
+
+
+@database
+@pytest.mark.parametrize("empty", [True, False])
+def test_what_a_property_on_the_other_scheme_lacks_still_counts(fixture_site, empty):  # noqa: F811
+    """The site is on http, and its https property has nothing or is for another part of it."""
+    client, site, _, _ = fixture_site
+    old = "http://example.com/au/old/page"
+    days = {NEWEST - DAY * n: [(old, "began in the gap", 1, 10, 5.0)] for n in range(34)}
+    days |= {NEWEST - DAY * n: [(f"{old}s", "always", 1, 20, 5.0)] for n in range(34, 70)}
+    for n in range(34):
+        days[NEWEST - DAY * n].append((f"{old}s", "always", 1, 20, 5.0))
+    hold(site, "sc-domain:example.com" if empty else "http://example.com/au/old/", days)
+    gone = {NEWEST - DAY * n for n in range(28, 34)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    hold(site, SITE, {} if empty else {day: [(CARS, "cars", 1, 20, 5.0)] for day in days})
+    said = get(client, site, SEARCHES)
+    assert said["rows"] == [] and "1 search can't be judged yet" in said["card"]["sentence"]
+
+
+@database
+def test_a_folder_without_its_last_slash_has_its_own_property(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    SiteScope._base_manager.filter(site_id=site["id"]).update(path="/au")
+    days = {NEWEST - DAY * n: [(FLIGHTS, "always", 1, 20, 5.0)] for n in range(70)}
+    for n in range(27):
+        days[NEWEST - DAY * n].append((HOTELS, "new", 1, 10, 5.0))
+    hold(site, "sc-domain:example.com", days)
+    lose(site, {NEWEST - DAY * n for n in range(28, 36)})
+    hold(site, f"{SITE}au/", days)
+    assert get(client, site, SEARCHES)["card"]["value"] == 1

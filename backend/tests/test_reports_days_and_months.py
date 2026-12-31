@@ -2,7 +2,10 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from googledata.models import OwnQueryDay, QueryDay
+from reports.days import _said
 
 from .test_reports import database, get
 from .test_reports_ctr_and_falls import lose
@@ -25,6 +28,22 @@ def weekly(count: int = 91) -> dict:
         busy = {2: 40, 7: 5}.get(day.isoweekday(), 20)
         days[day] = [(FLIGHTS, "flights", busy, 100, 3.0), (HOTELS, "hotels", day.day % 3, 50, 8.0)]
     return days
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        (0, "0.0"),
+        (0.01, "fewer than 0.1"),
+        (0.25, "0.3"),
+        (9.96, "10"),
+        (12.5, "13"),
+        (12.462, "12"),
+        (1234.5, "1,235"),
+    ],
+)
+def test_an_average_is_said_as_the_table_has_it(value, said):
+    assert _said(value) == said
 
 
 @database
@@ -170,3 +189,20 @@ def test_a_column_that_is_gone_is_no_longer_sorted_by(fixture_site):  # noqa: F8
     assert get(client, site, MONTHS, sort="impressions")["sort"] == "all"
     assert get(client, site, MONTHS, sort="2026-01", settings={"months": 2})["sort"] == "all"
     assert get(client, site, MONTHS, sort="2026-01")["sort"] == "2026-01"
+
+
+@database
+def test_a_page_with_every_month_missing_is_not_called_empty(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {date(2026, 1, 1) + DAY * n: [(FLIGHTS, "flights", 10, 100, 3.0)] for n in range(90)})
+    plain = HOTELS.replace("https", "http")
+    hold(
+        site,
+        SITE.replace("https", "http"),
+        {date(2026, 2, n): [(plain, "rooms", 5, 50, 3.0)] for n in range(1, 11)},
+    )
+    for measure in ("clicks", "position"):
+        rows = get(client, site, MONTHS, settings={"measure": measure})["rows"]
+        (row,) = [r for r in rows if r["name"] == plain]
+        assert set(row["values"].values()) == {None}
+        assert row["why"] == "Too many of its days haven't come in yet to tell."

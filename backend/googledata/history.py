@@ -19,7 +19,7 @@ from django.db.models.functions import ExtractIsoWeekDay
 from sites.models import Page, PageUrl, SiteScope
 
 from . import figures, query
-from .models import Kind, Source
+from .models import Kind, Property, SearchAddress, Source
 from .properties import of_site
 from .sitepages import Period, _of_pages
 
@@ -77,20 +77,27 @@ def lacking(workspace, site_id, periods: list[Period]) -> list[frozenset[date]]:
     """The days that are missing for each part of the site."""
     held = gaps(workspace, site_id, periods)
     scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
+    properties = of_site(workspace, site_id)
     # What no property has says nothing, such as the half of these that the site isn't on.
-    places = [place for scope in scopes for place in _halves(f"{scope.host}{scope.path}", held.within)]
+    places = [
+        place for scope in scopes for place in _halves(workspace, properties, f"{scope.host}{scope.path}")
+    ]
     # A property for a part of one of them can have less than the rest.
     parts = [url for url in held.within if any(url.startswith(place) for place in places)]
     return [held.of([place]) for place in (*places, *parts)]
 
 
-def _halves(place: str, properties: Iterable[str]) -> list[str]:
-    """Its https address and its http one. A property for a whole domain has both, so when only it has one of
-    them, and the other has a property of its own, that is the half the site isn't on."""
+def _halves(workspace, properties: list[Property], place: str) -> list[str]:
+    """Its https address and its http one, but for one that the site isn't on. A property for a whole domain
+    has both, so it says nothing about that. A property for either's addresses does, and so do figures."""
+    place = place if place.endswith("/") else f"{place}/"
     halves = [f"https://{place}", f"http://{place}"]
-    exact = [url for url in properties if not url.startswith("sc-domain:")]
-    own = [half for half in halves if any(figures.holds(url, half) for url in exact)]
-    return own or halves
+    exact = [prop.site_url for prop in properties if not prop.site_url.startswith("sc-domain:")]
+    own = [half for half in halves if any(half.startswith(url) or url.startswith(half) for url in exact)]
+    if len(own) != 1:
+        return halves
+    addresses = SearchAddress.objects.in_workspace(workspace).filter(property__in=properties)
+    return [half for half in halves if half in own or addresses.filter(address__startswith=half).exists()]
 
 
 def most_of(parts: Iterable[frozenset[date]], periods: list[Period]) -> list[int]:
