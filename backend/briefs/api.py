@@ -397,6 +397,12 @@ class VersionOut(SavedByOut):
     labels: list[VersionLabelOut]
 
 
+class UnsavedOut(Schema):
+    # The copy in History, for someone who can open it. `saved` says nothing was missing after all.
+    id: UUID | None
+    saved: bool
+
+
 class VersionsOut(Schema):
     versions: list[VersionOut]
     more: bool
@@ -898,6 +904,46 @@ def _save_draft(
             "scorer": draft.scorer,
             "updated": draft.updated,
         }
+
+
+def _keep_unsaved(
+    brief: Brief,
+    payload: DraftIn,
+    link: ShareLink | None = None,
+    *,
+    host: str,
+    by: By = None,
+    saver: history.Saver,
+) -> dict:
+    """Keep what a refused save would have written, beside the draft and never in it (decision 0130).
+    Checked as a save is, and by the same locks."""
+    _check_doc(payload.doc, "The draft is")
+    payload.doc = uploads.kept_doc(payload.doc, host, brief)
+    with transaction.atomic():
+        if link is not None and not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "This link is no longer active")
+        brief = _lock(brief, link, by)
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+        if draft is None:
+            raise HttpError(404, "Brief not found")
+        if not 0 <= payload.revision <= draft.revision:
+            raise HttpError(400, "That is not a revision of this draft")
+        mine = history.copy_of(draft)
+        mine.doc, mine.revision = payload.doc, payload.revision
+        if payload.seo_title is not None:
+            mine.seo_title = payload.seo_title
+        if payload.description is not None:
+            mine.description = payload.description
+        page_properties.apply(brief, mine, payload.slug, payload.properties)
+        # A save that went through but whose answer was lost is refused the next time, with nothing missing.
+        if history.fingerprint(mine) == history.fingerprint(draft):
+            return {"id": None, "saved": True}
+        _score(brief, mine)
+        kept = history.keep_unsaved(brief, mine, saver)
+        if kept is None:
+            raise HttpError(413, "There is no room left to keep this")
+        # A link is never told of History, which it can't open.
+        return {"id": kept.id if link is None else None, "saved": False}
 
 
 def _lock_facts(brief: Brief, wanted: list[str], link: ShareLink | None, by: By) -> tuple[Brief, Draft]:
@@ -1841,6 +1887,19 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: EditorDraftIn):
         )
 
 
+@private.post("/briefs/{brief_id}/draft/unsaved", response=UnsavedOut)
+def keep_unsaved(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+    """Keep what a save refused as stale would have written. The draft is not changed."""
+    with page_properties.naming_refusals(payload.slug, payload.properties):
+        return _keep_unsaved(
+            _brief(request, brief_id, Action.WRITE),
+            payload,
+            host=request.get_host(),
+            by=(request.user.pk, Action.WRITE),
+            saver=history.Saver.person(request.user),
+        )
+
+
 # Earlier versions (decisions 0128 and 0129). Only people who can change the brief: a guest, a viewer or a
 # share link would see text taken out before they were let in, and who else has worked on it.
 
@@ -1863,7 +1922,7 @@ def _version_out(version: DraftVersion) -> dict:
 
 
 def _version(brief: Brief, version_id: UUID, lock: bool = False) -> DraftVersion:
-    rows = history.drafts_of(brief)
+    rows = history.kept_of(brief)
     version = (rows.select_for_update() if lock else rows).filter(id=version_id).first()
     if version is None:
         raise HttpError(404, "That version is no longer here")
@@ -1874,7 +1933,7 @@ def _version(brief: Brief, version_id: UUID, lock: bool = False) -> DraftVersion
 def list_versions(request: HttpRequest, brief_id: UUID, key: bool = False, before: UUID | None = None):
     """Newest first. `key` leaves out those kept by themselves, and `before` goes on from a version."""
     brief = _brief(request, brief_id, Action.CHANGE)
-    rows = history.drafts_of(brief)
+    rows = history.kept_of(brief)
     if key:
         rows = rows.exclude(labels=[])
     if before is not None:
@@ -2448,6 +2507,16 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
         docs = addon_origin_allowed(request.headers.get("Origin", ""))
         saver = history.Saver.link(link, history.Via.DOCS if docs else history.Via.LINK)
         return _save_draft(_linked_brief(link), payload, link, host=request.get_host(), saver=saver)
+
+
+@shared.post("/{token}/draft/unsaved", response=UnsavedOut)
+def keep_shared_unsaved(request: HttpRequest, token: str, payload: DraftIn):
+    link = _link(request, token, "save")
+    with page_properties.naming_refusals(payload.slug, payload.properties):
+        if not link.can_edit:
+            raise HttpError(403, "This link is view only")
+        saver = history.Saver.link(link)
+        return _keep_unsaved(_linked_brief(link), payload, link, host=request.get_host(), saver=saver)
 
 
 @shared.put("/{token}/draft/facts", response=FactsTicked)
