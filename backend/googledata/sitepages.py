@@ -325,18 +325,23 @@ def _known(
     workspace, site_id, pages: Collection[UUID], periods: list[Period], source: Source
 ) -> list[set[UUID]]:
     """For each of the periods, the pages there is anything to say of. When one of the site's
-    properties lacks one, that is so of the pages it alone could have."""
+    properties lacks one, that is so of the pages it alone could have. A page with addresses in
+    several is compared only when the same of them are known on both sides."""
     reach = left_out(workspace, site_id, periods, source)["reach"]
     found = [set(pages) if known else set() for known in reach.known]
     if reach.known_by is None:
         return found
     properties = of_site(workspace, site_id)
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    could: dict[UUID, set[UUID]] = defaultdict(set)
     for page_id, host, path in urls.values_list("page_id", "host", "path").iterator():
-        could = {p.id for p in properties if figures.holds(p.site_url, host, path)}
-        for known, ids in zip(found, reach.known_by, strict=True):
-            if could and not could & ids:
-                known.discard(page_id)
+        could[page_id] |= {p.id for p in properties if figures.holds(p.site_url, host, path)}
+    for page_id, ids in could.items():
+        now, *then = (ids & known for known in reach.known_by)
+        if ids and not now:
+            found[0].discard(page_id)
+        if ids and then and (not now or then[0] != now):
+            found[1].discard(page_id)
     return found
 
 

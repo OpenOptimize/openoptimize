@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import codecs
+import re
 import unicodedata
+from array import array
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
-from urllib.parse import unquote_to_bytes
 from uuid import UUID
 
+from django.db.models import Count, Max, Sum
 from ninja import Field, Schema
 from pydantic import ValidationError
 
@@ -109,19 +113,14 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
 
 def filters(workspace: Workspace, site_id, only: list[Only]) -> list[query.Filter]:
     """What is left out must not get through because it was typed another way than Google gives it."""
-    coded: list[tuple[int, str]] = []
-    if any(part.on == "page" for part in only):
-        held = SearchAddress.objects.in_workspace(workspace)
-        held = held.filter(property__in=of_site(workspace, site_id), address__regex=CODED)
-        coded = [(id_, reads(address)) for id_, address in held.values_list("id", "address").iterator()]
+    urls = [typed(part) for part in only if part.on == "page"]
+    also = _written_otherwise(workspace, site_id, urls) if urls else {}
     found = []
     for part in only:
         text = part.value.strip()
         if part.on == "page":
-            # An address with nothing in code reads as it is written, so the database finds those.
-            text = reads(text)
-            also = frozenset(id_ for id_, address in coded if text in address)
-            found.append(query.Filter(part.on, part.operator, [text], also))
+            text = typed(part)
+            found.append(query.Filter(part.on, part.operator, [text], also[text]))
         else:
             # An accent can be part of its letter or follow it.
             forms = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
@@ -131,21 +130,70 @@ def filters(workspace: Workspace, site_id, only: list[Only]) -> list[query.Filte
 
 # Anything but plain letters and signs, and what stands for one: `%C3%A9`, or `+` for a space.
 CODED = r"[%+]|[^ -~]"
+# What was found lately, as every request of a visitor asks the same. By the addresses there were.
+_found: OrderedDict[tuple, array[int]] = OrderedDict()
+_FOUND_MOST = 64
+
+
+def _written_otherwise(workspace: Workspace, site_id, texts: list[str]) -> dict[str, array[int]]:
+    """The site's addresses with each text in them that the database can't see is there. One with
+    nothing in code reads as it is written, so it finds those."""
+    ids = sorted(p.id for p in of_site(workspace, site_id))
+    held = SearchAddress.objects.in_workspace(workspace).filter(property__in=ids)
+    # An address never changes. A lower number can come in after a higher one, so the last isn't enough.
+    now = held.aggregate(n=Count("id"), last=Max("id"), all=Sum("id"))
+    keys = {text: (workspace.pk, *ids, *now.values(), text) for text in texts}
+    also = {text: _found[key] for text, key in keys.items() if key in _found}
+    new = [text for text in keys if text not in also]
+    if new:
+        also |= {text: array("q") for text in new}
+        for id_, address in held.filter(address__regex=CODED).values_list("id", "address").iterator():
+            read, plain = reads(address), address.encode().lower()
+            for text in new:
+                if text in read and text.encode() not in plain:
+                    also[text].append(id_)
+        for text in new:
+            _found[keys[text]] = also[text]
+        while len(_found) > _FOUND_MOST:
+            _found.popitem(last=False)
+    return also
+
+
+def typed(part: Only) -> str:
+    """What a filter by URL looks for. Were nothing left of it, everything would have it."""
+    text = part.value.strip()
+    return reads(text) or text
 
 
 def reads(text: str) -> str:
     """An address, or a part of one, as a person reads it, so that every way to write it is one."""
-    for _again in range(3):
-        raw = unquote_to_bytes(text)
-        try:
-            plain = raw.decode()
-        except UnicodeDecodeError:
-            # From before addresses were all in UTF-8.
-            plain = raw.decode("latin-1")
+    while True:
+        # A code can itself be in code, any number of times.
+        plain = _CODES.sub(_letters, _PERCENTS.sub("%", text))
         if plain == text:
             break
         text = plain
-    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text.replace("+", " ")).casefold())
+    # Those that can't be seen, and the other spaces, letters and signs that look the same.
+    text = "".join(c for c in text.replace("+", " ") if c != "\0" and unicodedata.category(c) != "Cf")
+    text = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", text).casefold())
+    return re.sub(r"\s", " ", text)
+
+
+_PERCENTS = re.compile(r"%(?:25)+")
+_CODES = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
+
+
+def _letters(codes: re.Match[str]) -> str:
+    return bytes.fromhex(codes[0].replace("%", "")).decode(errors="oldletters")
+
+
+def _old(error: UnicodeError) -> tuple[str, int]:
+    """From before addresses were all in UTF-8. Only the letters that aren't."""
+    assert isinstance(error, UnicodeDecodeError)
+    return error.object[error.start : error.end].decode("latin-1"), error.end
+
+
+codecs.register_error("oldletters", _old)
 
 
 class OnlyOut(Schema):

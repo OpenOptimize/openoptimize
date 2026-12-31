@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from accounts.models import User, Workspace
 from config.redact import redact
-from googledata.models import Property, SearchAddress, SearchPart
+from googledata.models import PageDay, Property, SearchAddress, SearchPart
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
 from sharing.shows import Only, filters
@@ -424,6 +424,12 @@ def test_what_is_left_out_is_not_named(owner, site):  # noqa: F811
         ("(acme)", "%28acme%29"),
         ("secret project", "s?q=secret%2520project"),
         ("Secret", "a/SECRET-b"),
+        ("café", "caf%C3%A9?ref=%E9"),
+        ("café", "caf%C3%A9?q=100%FF"),
+        ("secret project", "secret%25252520project"),
+        ("secret project", "secret%C2%A0project"),
+        ("secret", "sec%E2%80%8Bret"),
+        ("c++", "learn-c%2B%2B"),
     ],
 )
 def test_what_is_left_out_is_found_however_it_is_written(owner, site, typed, address):  # noqa: F811
@@ -432,6 +438,22 @@ def test_what_is_left_out_is_found_however_it_is_written(owner, site, typed, add
     for operator, listed in (("not_contains", [SHOP]), ("contains", [f"{WWW}{address}"])):
         link = make(owner, site, shows={"only": [{"on": "page", "operator": operator, "value": typed}]})
         assert [row["name"] for row in screen(link, "pages")["rows"]] == listed, operator
+
+
+def test_an_address_that_came_in_since_is_left_out_too(owner, site):  # noqa: F811
+    link = make(owner, site, shows={"only": [{"on": "page", "operator": "not_contains", "value": "café"}]})
+    assert screen(link, "pages")["total"] == 2
+    guide = SearchAddress.objects.get(address=GUIDE)
+    # Its number is lower than the last there was.
+    SearchAddress.objects.create(
+        workspace=guide.workspace,
+        property=guide.property,
+        digest="later",
+        id=guide.id - 1000,
+        address=f"{WWW}caf%C3%A9",
+    )
+    PageDay.objects.filter(address=guide).update(address=guide.id - 1000)
+    assert [row["name"] for row in screen(link, "pages")["rows"]] == [SHOP]
 
 
 def test_a_query_left_out_is_found_with_its_accent_either_way():

@@ -54,7 +54,8 @@ def judge(
     rate = clicked_at_goal(workspace, site_id, periods[0])
     said = {}
     for row in rows:
-        before, now = lost.get(row.id, (0, 0))
+        # Nothing fell to or from what isn't known.
+        before, now = lost.get(row.id, (0, 0)) if row.found and row.before else (0, 0)
         fell = before - now
         why = []
         if fell >= least and fell * 100 >= before * limits.losing_percent:

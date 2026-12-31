@@ -29,7 +29,7 @@ from sites.models import SiteScope
 
 from .models import SiteReport
 from .screens import SCREENS, AskedIn, Numbers, TableOut, rows_of, split
-from .shows import Only, View, reads
+from .shows import Only, View, reads, typed
 
 ROWS_MOST = 50
 SECTIONS_MOST = 20
@@ -238,7 +238,7 @@ def _kept(address: str, only: list[Only]) -> bool:
     """Whether the report's own filters by URL let the page through."""
     for part in only:
         if part.on == "page":
-            has = reads(part.value.strip()) in reads(address)
+            has = typed(part) in reads(address)
             if has != (part.operator == "contains"):
                 return False
     return True

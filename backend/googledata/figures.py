@@ -562,15 +562,15 @@ def unfinished(days: dict[UUID, set[date]], periods: list[Period]) -> set[date]:
     }
 
 
-def knows(held: set[date], blank: set[date], period: Period) -> bool:
-    """Whether there is anything to say of a period: a day of it came in, or all of it was asked about
-    and was quiet. One quiet day says nothing of the others."""
+def knows(held: set[date], lost: set[date], late: set[date], period: Period) -> bool:
+    """Whether there is anything to say of a period: a day of it came in, or all that Google has
+    finished with was asked about and was quiet. One quiet day says nothing of a lost one."""
     first, last = period
 
-    def within(days: set[date]) -> bool:
-        return any(first <= day <= last for day in days)
+    def within(days: set[date]) -> int:
+        return sum(first <= day <= last for day in days)
 
-    return within(held) or not within(blank)
+    return bool(within(held)) or (not within(lost) and within(late) < (last - first).days + 1)
 
 
 def known_by(
@@ -591,9 +591,9 @@ def known_by(
     for prop in properties:
         own = {day for id_, day in held if id_ == prop.id}
         lacks = {day for id_, day in listed - held if id_ == prop.id}
-        blank = lacks | (every - days[prop.id] - asked[prop.id]) | (late - own)
+        lost = lacks | (every - days[prop.id] - asked[prop.id] - late)
         for known, period in zip(found, periods, strict=True):
-            if knows(own, blank, period):
+            if knows(own, lost, late - own, period):
                 known.add(prop.id)
     for known in found:
         # A broader one fills in the days a narrower one hasn't.

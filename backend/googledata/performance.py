@@ -188,18 +188,18 @@ def chart(workspace, site_id, asked: Asked) -> dict:
 
 
 def _missing(said: dict) -> set[date]:
-    """The days nothing is known of, whether part of an import or never asked for."""
-    return {*said["days"]["missing"], *said["days"]["never_imported"]}
+    """The days figures are missing for, from any of the site's properties, so that they are too low."""
+    return {*said["days"]["missing"], *said["days"]["never_imported"], *said["days"]["blank"]}
 
 
 def _absent(said: dict) -> bool:
     """Whether there is nothing to say of the dates themselves, whatever came in for those compared."""
-    return not said["days"]["reach"].known[0] or (not said["days"]["held"] and bool(_missing(said)))
+    return not said["days"]["reach"].known[0]
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
     """The days there is something to say of. Google doesn't list a day with nothing on it."""
-    return sitepages.days_in(asked.periods) - _missing(said)
+    return sitepages.days_in(asked.periods) - set(said["days"]["blank"])
 
 
 def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:

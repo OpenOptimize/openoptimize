@@ -12,12 +12,23 @@ import pytest
 
 from accounts.models import Workspace
 from filters import tree
-from googledata import exports, ideas, query
-from googledata.models import PageDay, Property, SearchAddress, SearchDay, SearchPart, SiteProperty
+from googledata import exports, figures, ideas, opportunities, query, sitepages
+from googledata.models import (
+    PageDay,
+    Property,
+    PropertyTotal,
+    SearchAddress,
+    SearchDay,
+    SearchPart,
+    SiteProperty,
+    SourcePageDay,
+)
+from googledata.properties import google_today
 from sharing import tables
 from sharing.tables import Column, Sheet
 from sites.addresses import page_key
-from sites.models import DismissedIdea, SiteScope
+from sites.limits import Limits
+from sites.models import DismissedIdea, PageUrl, SiteScope
 
 from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
 
@@ -351,6 +362,19 @@ def test_one_property_without_figures_does_not_hide_those_of_another(owner, site
     get(owner, site, "/query", text="gutter guard", **asked)
     [row] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
     assert row["now"]["clicks"] and row["before"]["clicks"] and row["queries"]
+    # So are the days one has, in the line and the list of them.
+    said = get(owner, site, **asked)["chart"]
+    assert [p["now"]["clicks"] for p in said["points"]] == [said["now"]["clicks"]]
+    assert get(owner, site, "/table", by="dates", **asked)["total"] == 1
+    # And a page with an address in each.
+    guide = PageUrl.objects.get(page_id=row["id"])
+    key, host, path = page_key("https://shop.example.com/guide")
+    also = PageUrl.objects.create(
+        **{"workspace": guide.workspace, "page_id": row["id"]}, key=key, host=host, path=path
+    )
+    [both] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
+    assert (both["now"], both["before"]) == (row["now"], row["before"])
+    also.delete()
     # But a page only the new one could have is not known, and that is not 0.
     own_page(site, "https://shop.example.com/hats")
     few = json.dumps([{"on": "clicks", "operator": "at_most", "value": "0"}])
@@ -396,6 +420,53 @@ def test_dates_that_are_not_known_are_not_a_fall(owner, site):  # noqa: F811
     for one in said:
         assert (one["matched"], one["rows"], one["total_rows"]) == (None, [], 0)
         assert "unknown, not 0" in one["notes"][0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_days_google_has_not_finished_are_neither_0_nor_all_there_is(owner, site):  # noqa: F811
+    # Web has more days than another kind of search, whose newest nobody can say anything of yet.
+    late, settled, old = google_today() - DAY, google_today() - DAY * figures.SETTLED, D2 - DAY * 5
+    for model, of in ((SearchDay, {}), (SearchPart, {"source": "web"})):
+        for held in model.objects.filter(day=D2, **of):
+            held.pk, held.day, held._state.adding = None, late, True
+            held.save()
+    for model in (SearchPart, SourcePageDay, PropertyTotal):
+        model.objects.filter(source="image").update(day=old)
+    asked = {"compare": "none", "type": "image"}
+    points = get(owner, site, range=f"{old}_{late}", **asked)["chart"]["points"]
+    said = {p["start"]: p["now"] and p["now"]["impressions"] for p in points}
+    assert said.pop(str(old))
+    assert {day: n for day, n in said.items() if n is not None} == dict.fromkeys(
+        (day for day in said if day <= str(settled)), 0
+    )
+    assert said[str(late)] is None
+    rows = get(owner, site, "/table", by="dates", range=f"{old}_{late}", **asked)["rows"]
+    assert str(late) not in {row["name"] for row in rows}
+    # The quiet days before those were asked about, so that there was nothing is known.
+    chart = get(owner, site, range=f"{old + DAY}_{late}", **asked)["chart"]
+    assert (chart["absent"], chart["now"]["impressions"], chart["points"][-1]["now"]) == (False, 0, None)
+    assert get(owner, site, range=f"{late}_{late}", **asked)["chart"]["absent"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_fewest_first_without_saying_of_what(owner, site):  # noqa: F811
+    said = query.ask(Workspace.objects.get(), site, query.Question(by=["page"], descending=False))
+    assert [r["clicks"] for r in said["rows"]] == sorted(r["clicks"] for r in said["rows"])
+    assert len({r["clicks"] for r in said["rows"]}) > 1
+
+
+def test_a_page_has_not_fallen_to_what_is_not_known(monkeypatch):
+    lost = {"a": (60, 0), "b": (60, 0), "c": (60, 0)}
+    monkeypatch.setattr(opportunities, "_lost", lambda *_a: lost)
+    monkeypatch.setattr(opportunities, "clicked_at_goal", lambda *_a: 0.1)
+    none = {"clicks": 0, "impressions": 0, "position": None}
+    rows = [
+        sitepages.Row("a", "", "", found=None, before={"clicks": 60}),
+        sitepages.Row("b", "", "", found=none, before=None),
+        sitepages.Row("c", "", "", found=none, before={"clicks": 60}),
+    ]
+    opportunities.judge(None, None, rows, [(D2, D2), (BEFORE, BEFORE)], Limits())
+    assert [row.why for row in rows] == [(), (), ("losing",)]
 
 
 @pytest.mark.django_db(transaction=True)

@@ -8,15 +8,31 @@ picks which of the stored splits can answer, and says with every answer what it 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Set
+from collections.abc import Iterator, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import DataError, OperationalError, connection, transaction
-from django.db.models import Case, Count, F, FloatField, IntegerField, Max, Q, QuerySet, Sum, Value, When
+from django.db.models import (
+    BigIntegerField,
+    BooleanField,
+    Case,
+    Count,
+    F,
+    FloatField,
+    Func,
+    IntegerField,
+    Max,
+    Q,
+    QuerySet,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Cast, Coalesce, NullIf, TruncMonth, TruncWeek
 from psycopg.pq import TransactionStatus
 
@@ -100,7 +116,7 @@ class Filter:
     # Any one of them. For an operator that starts with `not_`, none of them.
     values: list[str]
     # Addresses it is also true of, where the text alone can't tell.
-    also: frozenset[int] = frozenset()
+    also: Sequence[int] = ()
 
 
 @dataclass(frozen=True)
@@ -303,6 +319,14 @@ def _clean(value: str) -> str:
     return value.replace("\x00", "").encode("utf-8", "replace").decode()
 
 
+class _AnyOf(Func):
+    """In a list sent as one value, as it can be too long to write out."""
+
+    template = "(%(expressions)s))"
+    arg_joiner = " = ANY("
+    output_field = BooleanField()
+
+
 def _where(q: Question) -> Q:
     """The filters, all of which a row has to pass."""
     all_ = q.narrow.rows
@@ -316,7 +340,7 @@ def _where(q: Question) -> Q:
             value = _clean(value)
             any_ |= Q((f"{at}__{lookup}", value.lower() if plain else value))
         if f.also:
-            any_ |= Q(address_id__in=f.also)
+            any_ |= Q(_AnyOf(F("address_id"), Value(list(f.also), ArrayField(BigIntegerField()))))
         all_ &= ~any_ if negative else any_
     return all_
 
@@ -370,8 +394,8 @@ def _final(workspace, site_id, q: Question) -> dict:
     # One of the site's properties can lack a day that another has, and then something is known of it.
     held = cover.held - unknown
     lost = missing | gone | unasked | unknown
-    blank = (lost | figures.unfinished(days, periods)) - held
-    known = [figures.knows(held, blank, period) for period in periods]
+    late = figures.unfinished(days, periods) - held
+    known = [figures.knows(held, lost - held - late, late, period) for period in periods]
     reach = Reach(known)
     if q.by and len(used) > 1 and any(known):
         by = figures.known_by(workspace, used, q.source, kind, days, periods)
@@ -403,6 +427,8 @@ def _final(workspace, site_id, q: Question) -> dict:
             "cut_short": sorted(cut),
             "last_final": max(listed),
             "still_changing": [],
+            # Those there is nothing to say of. Another property can have a day one is missing.
+            "blank": sorted((lost | late) - held),
             # Whether anything came in for the dates, and for those they are compared with.
             "reach": reach,
             # How many of the days with anything to say of are missing, for each.
@@ -639,7 +665,7 @@ def _grouped(rows: QuerySet, q: Question, periods, reach: Reach) -> dict:
     elif time_:
         order = [_ordered(F(f"by_{time_}"), q.descending is True), sorts["clicks"].desc()]
     else:
-        down = q.descending is not False or q.sort is not None
+        down = q.descending is not False or bool(q.sort)
         order = [_ordered(sorts["clicks"], down), _ordered(sorts["impressions"], down)]
     # The rest settle ties, or a row could be on two pages of the answer and another on none.
     page = groups.order_by(*order, *names)[q.offset : q.offset + q.limit]
