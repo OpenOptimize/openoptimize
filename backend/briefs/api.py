@@ -1840,7 +1840,7 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: EditorDraftIn):
         )
 
 
-# Earlier versions (decisions 0127 and 0128). Only people who can change the brief: a guest, a viewer or a
+# Earlier versions (decisions 0128 and 0129). Only people who can change the brief: a guest, a viewer or a
 # share link would see text taken out before they were let in, and who else has worked on it.
 
 VERSIONS_SHOWN = 100
