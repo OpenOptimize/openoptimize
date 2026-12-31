@@ -55,6 +55,15 @@ def ask(address: str, rules, pace) -> dict:
     }
 
 
+# Answers that say more about this request than about the address.
+REFUSALS = (401, 403, 429)
+
+
+def says(status: int | None, redirected: bool) -> bool:
+    """Whether an answer tells something about the address itself."""
+    return redirected or (status is not None and status not in REFUSALS and status < 500)
+
+
 def run(job: Job) -> None:
     workspace_id = job.workspace_id
     site = Site.objects.in_workspace(workspace_id).filter(id=job.payload.get("site_id")).first()
@@ -75,6 +84,11 @@ def run(job: Job) -> None:
         jobs.heartbeat(job)
         found = ask(address, rules, pace)
         with jobs.leased(job):
+            checks = LinkCheck.objects.in_workspace(workspace_id)
+            had = checks.filter(address=address).values_list("status", "redirected").first()
+            # A refusal or a passing fault doesn't undo what the address said before.
+            if had and says(*had) and not says(found["status"], found["redirected"]):
+                continue
             LinkCheck.objects.in_workspace(workspace_id).update_or_create(
                 workspace_id=workspace_id, address=address, defaults={**found, "checked_at": timezone.now()}
             )
