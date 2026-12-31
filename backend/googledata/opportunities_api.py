@@ -19,7 +19,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from sites import api as sites_api
-from sites import limits, optimising, scoring
+from sites import limits, optimizing, scoring
 from sites.models import DismissedPage, Site, SitePage
 from usage import budget
 
@@ -199,18 +199,18 @@ def dismiss_pages(request: HttpRequest, site_id: UUID, payload: DismissIn):
 # --- starting work on several -------------------------------------------------------------
 
 
-class OptimiseIn(Schema):
+class OptimizeIn(Schema):
     pages: list[UUID] = Field(min_length=1)
 
 
-class OptimiseStartIn(OptimiseIn):
+class OptimizeStartIn(OptimizeIn):
     # The most the person was told it could cost.
     agreed: Decimal
     # The guest to give the briefs to.
     writer: UUID | None = None
 
 
-class OptimiseCostOut(Schema):
+class OptimizeCostOut(Schema):
     # How many need a brief, have one, and can't have one without a target keyword.
     to_build: int
     have_brief: int
@@ -218,12 +218,12 @@ class OptimiseCostOut(Schema):
     cost: float
 
 
-class OptimisedOut(Schema):
+class OptimizedOut(Schema):
     built: int
     given: int
 
 
-def _to_optimise(request: HttpRequest, site_id: UUID, pages: list[UUID]):
+def _to_optimize(request: HttpRequest, site_id: UUID, pages: list[UUID]):
     try:
         with query.answering():
             asked = _asked(request, site_id, "28", "previous")
@@ -242,22 +242,22 @@ def _to_optimise(request: HttpRequest, site_id: UUID, pages: list[UUID]):
     return asked.workspace, wanted, have, len(new) - len(wanted)
 
 
-@router.post("/sites/{site_id}/optimise/cost", response=OptimiseCostOut)
-def cost_of_optimising(request: HttpRequest, site_id: UUID, payload: OptimiseIn):
+@router.post("/sites/{site_id}/optimise/cost", response=OptimizeCostOut)
+def cost_of_optimizing(request: HttpRequest, site_id: UUID, payload: OptimizeIn):
     """What a brief for each of these pages could cost at most. Spends nothing."""
-    workspace, wanted, have, without = _to_optimise(request, site_id, payload.pages)
+    workspace, wanted, have, without = _to_optimize(request, site_id, payload.pages)
     most = scoring.estimate(workspace, wanted, *market(workspace, site_id))
     return {"to_build": len(wanted), "have_brief": len(have), "without_keyword": without, "cost": most}
 
 
-@router.post("/sites/{site_id}/optimise", response={202: OptimisedOut})
-def optimise_pages(request: HttpRequest, site_id: UUID, payload: OptimiseStartIn, over_budget: bool = False):
+@router.post("/sites/{site_id}/optimise", response={202: OptimizedOut})
+def optimize_pages(request: HttpRequest, site_id: UUID, payload: OptimizeStartIn, over_budget: bool = False):
     """Build a brief for each of these pages without one, once the person has agreed to the cost."""
-    workspace, wanted, have, _without = _to_optimise(request, site_id, payload.pages)
+    workspace, wanted, have, _without = _to_optimize(request, site_id, payload.pages)
     if not wanted and not (have and payload.writer):
         raise HttpError(400, "None of those pages needs a brief that can be built.")
     try:
-        said = optimising.start(
+        said = optimizing.start(
             workspace,
             request.user,
             site_id,
@@ -268,7 +268,7 @@ def optimise_pages(request: HttpRequest, site_id: UUID, payload: OptimiseStartIn
             go_ahead=over_budget,
             writer=payload.writer,
         )
-    except optimising.NoWriter:
+    except optimizing.NoWriter:
         raise HttpError(404, "Guest not found") from None
     except scoring.NotAllowed:
         raise HttpError(403, refusal(Action.CHANGE)) from None

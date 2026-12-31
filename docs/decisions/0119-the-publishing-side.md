@@ -13,7 +13,7 @@ see. A page brought in from a site arrived without its SEO title, meta descripti
 - **The switch says Brief | Publishing**: writing the page, then getting it out. The SEO title, meta description
   and slug stay above the draft, as the first two are scored while writing.
 - **The preview follows Google's phone layout**, which is about as wide as the panel: the site's icon and name, the
-  address, the title and a description that wraps. Its link colour is a token used there and nowhere else. The type
+  address, the title and a description that wraps. Its link color is a token used there and nowhere else. The type
   stays the app's own. A title or description past the top of its range ends in "...", after a whole word
   where there is one. The cut uses the count and range shown beside the field, so the two never disagree. It is a guide: Google cuts by width and can choose other
   text.

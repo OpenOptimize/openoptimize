@@ -16,7 +16,7 @@ terms in the draft shows what is covered and where a term is over-used.
   cannot disagree. Counting and locating share one matching loop.
 - **Marks are editor decorations.** They are never part of the saved draft, an
   export or a copy.
-- **A mark is an underline in the term's state colour** (in range, below, or
+- **A mark is an underline in the term's state color** (in range, below, or
   above), using the existing tokens. The writer's own highlighter is a fill, so
   the two read apart even though both can be yellow.
 - **Off by default, remembered per browser,** with the light or dark choices.
@@ -33,7 +33,7 @@ terms in the draft shows what is covered and where a term is over-used.
 - A use split by formatting, or across the paragraphs of one table cell, is
   drawn as one mark from its first word to its last.
 - Where two terms overlap ("sourdough" inside "sourdough starter") both are
-  marked, and the overlap takes the colour of one of them.
+  marked, and the overlap takes the color of one of them.
 - If a character cannot be mapped back to the text as written, that block's
   uses go unmarked rather than being drawn in the wrong place. They are still
   counted.

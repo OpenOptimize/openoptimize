@@ -252,7 +252,7 @@ it('lets only the import running now change whether the dialog can close', async
     expect(runs[0]!.signal.aborted).toBe(true)
     await openAndSubmit(host)
     await act(async () => runs[1]!.hold())
-    // The cancelled import finishes late, while the newer one is saving.
+    // The canceled import finishes late, while the newer one is saving.
     await act(async () => runs[0]!.finish())
     await escape()
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()

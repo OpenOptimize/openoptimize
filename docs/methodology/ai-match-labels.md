@@ -1,7 +1,7 @@
 # When does a draft cover a fact?
 
 The rule used to label the test set for the AI fact matcher (#206). Written before any label in the third test set was
-made, with examples from the first one. Every labeller gets this page and nothing else about earlier labels or results.
+made, with examples from the first one. Every labeler gets this page and nothing else about earlier labels or results.
 
 The question for each fact is: **would someone who read only this draft come away knowing what the fact says?**
 
@@ -60,6 +60,6 @@ touch or overlap by less than half; you would have to guess.
 
 ## How it is used
 
-Two labellers from different model families label every case with this page alone. Neither sees the other's labels, the
+Two labelers from different model families label every case with this page alone. Neither sees the other's labels, the
 earlier labels or any method's results. Where they agree, that is the label. Where they differ, the case is settled by this
 rule, and the settled label is recorded beside both of theirs.

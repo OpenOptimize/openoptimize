@@ -54,7 +54,7 @@ export function dateLabels(points: number, room: number) {
   // Too narrow for a row of dates: only the first and the last.
   const thin = room < 180
   const gap = points > 1 ? room / (points - 1) : 0
-  return { thin, labelled: (n: number) => (thin ? n === 0 || n === points - 1 : n % every === 0 && room - gap * n > 22) }
+  return { thin, labeled: (n: number) => (thin ? n === 0 || n === points - 1 : n % every === 0 && room - gap * n > 22) }
 }
 
 export const named = (p: DayRange) => daysName(p.start, p.end)
@@ -75,12 +75,12 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
     const part = (value - low) / (high - low)
     return HEAD + (height - HEAD) * (of === 'position' ? part : 1 - part)
   }
-  const line = (values: (number | null)[], colour: string, stroke: number) => stretches(values).map((run) => (
+  const line = (values: (number | null)[], color: string, stroke: number) => stretches(values).map((run) => (
     run.length > 1
-      ? <polyline key={run[0]![0]} points={run.map(([n, v]) => `${x(n)},${y(v)}`).join(' ')} fill="none" stroke={colour} strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
-      : <circle key={run[0]![0]} cx={x(run[0]![0])} cy={y(run[0]![1])} r="2.5" fill={colour} />
+      ? <polyline key={run[0]![0]} points={run.map(([n, v]) => `${x(n)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
+      : <circle key={run[0]![0]} cx={x(run[0]![0])} cy={y(run[0]![1])} r="2.5" fill={color} />
   ))
-  const { thin, labelled } = dateLabels(points.length, width - left - 8)
+  const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const tip = at === null ? undefined : points[at]
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
   const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : shown(value ?? null, of))
@@ -110,15 +110,15 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
           {line(now, NOW, 2)}
           {at !== null && before[at] !== null && <circle cx={x(at)} cy={y(before[at]!)} r="3.5" fill={BEFORE} stroke="var(--panel)" strokeWidth="2" />}
           {at !== null && now[at] !== null && <circle cx={x(at)} cy={y(now[at]!)} r="4.5" fill={NOW} stroke="var(--panel)" strokeWidth="2" />}
-          {points.map((p, n) => labelled(n) && (
+          {points.map((p, n) => labeled(n) && (
             <text key={p.start} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'} fontSize="11" fill="var(--muted-foreground)">{dayName(p.start)}</text>
           ))}
         </svg>
       )}
       {tip && at !== null && (
         <Tip x={x(at)} width={width}>
-          <Key colour={NOW} value={said(now[at], tip)}>{named(tip)}</Key>
-          {tip.before && tip.before_start && tip.before_end && <Key colour={BEFORE} value={shown(before[at] ?? null, of)}>{named({ start: tip.before_start, end: tip.before_end })}</Key>}
+          <Key color={NOW} value={said(now[at], tip)}>{named(tip)}</Key>
+          {tip.before && tip.before_start && tip.before_end && <Key color={BEFORE} value={shown(before[at] ?? null, of)}>{named({ start: tip.before_start, end: tip.before_end })}</Key>}
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
         </Tip>
       )}
@@ -137,10 +137,10 @@ export function Tip({ x, width, children }: { x: number; width: number; children
   )
 }
 
-function Key({ colour, value, children }: { colour: string; value?: string; children: ReactNode }) {
+function Key({ color, value, children }: { color: string; value?: string; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2 text-muted-foreground">
-      <span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: colour }} />
+      <span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: color }} />
       {children}
       {value !== undefined && <b className="ml-auto pl-3 font-semibold tabular-nums text-foreground">{value}</b>}
     </span>
@@ -152,8 +152,8 @@ export function Legend({ period, before }: { period: DayRange; before: DayRange 
   if (!before) return null
   return (
     <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
-      <Key colour={NOW}>{named(period)}</Key>
-      <Key colour={BEFORE}>{named(before)}</Key>
+      <Key color={NOW}>{named(period)}</Key>
+      <Key color={BEFORE}>{named(before)}</Key>
     </div>
   )
 }

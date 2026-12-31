@@ -11,14 +11,14 @@ const MAIN = 'how to clean gutters'
 const RELATED = ['how to clean gutters from the ground without a ladder', 'gutter cleaning cost', 'gutter guard']
 
 for (const width of [375, 1280]) {
-  test(`at ${width} px related searches are picked with the keyboard, searched and added, and the ticks stay`, async ({ page, api }) => {
+  test(`at ${width} px related searches are picked with the keyboard, searched and added, and the selections stay`, async ({ page, api }) => {
     api.choosing = [1, 2, 3, 4].map((n) => found(MAIN, n))
     api.choosingWith = { related: RELATED }
     await page.setViewportSize({ width, height: 800 })
     await page.goto(`/briefs/${BRIEF_ID}`)
     const section = page.getByRole('region', { name: 'Also cover related searches' })
     await expect(section.getByText(/costs one more search/)).toBeVisible()
-    // One page unticked and one ticked by hand, before any search.
+    // One page cleared and one selected by hand, before any search.
     await page.getByRole('checkbox', { name: /page 1/ }).uncheck()
     await page.getByRole('checkbox', { name: /page 4/ }).check()
 
@@ -47,7 +47,7 @@ for (const width of [375, 1280]) {
   })
 }
 
-test('ticks wait while the search is being asked for, so none is lost', async ({ page, api }) => {
+test('selections wait while the search is being asked for, so none is lost', async ({ page, api }) => {
   api.choosing = [1, 2, 3, 4].map((n) => found(MAIN, n))
   api.choosingWith = { related: RELATED }
   let answer = () => {}

@@ -12,10 +12,17 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.9.0
 
-**Terms and content scores do not change.** Scorer 0.11.0.
+**Before you upgrade:** take a database backup, as always. There is nothing else to do.
 
+**If you send drafts to WordPress with a script:** a first send can now stop and ask when the page may be on the site
+already, and changing the slug of a live post is asked about once. The two new answers are described below.
+
+**Terms and content scores do not change.** Builder 0.21.0, scorer 0.11.0.
+
+- **American spelling.** The app, the user guide and these notes now use American spelling. Stored and public names,
+  such as API fields and page addresses, are unchanged.
 - **Link a draft to your other pages.** Choose **Links** in the brief panel to see which pages of the brief's site the draft could link to, with the words
   and the sentence for each. Add a link with one press, undo it, or skip the page.
   Select words in the draft to link them to any page that has been read. The toolbar's **Link** finds pages by title too. No AI is used, and a link never changes a score.
@@ -24,6 +31,11 @@ A brief keeps the builder version it was built with until you rebuild it.
   Guests and share links can read the site's name and those pages' titles for the briefs they have. Search Console figures stay with owners and admins.
 - **Internal links through the API and MCP.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
   it. An AI agent can do the same with `get_links`, `add_link` and `skip_link`. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).
+- **Update the live page instead of making a second post.** When a draft came from a page on your WordPress site, or a post there already has its slug,
+  **Send to WordPress** shows that post and asks whether to update it or send a new draft. In **Publishing** you can also choose **Update an existing post** and find it by address or title.
+  It says what would be replaced, and if the page's address or status would change. If the site can't be checked, you choose whether to send a new draft or try again.
+  The API and MCP stop with a new `exists` or `unchecked` conflict, and take `as_new` on a first send. A script that changes the slug of a live
+  post is now asked first, with the old and new address, even if it sent `live`. See [the guide](docs/guide/publish-to-wordpress.md#if-the-page-is-already-on-your-site) and decision 0127.
 - **Social sharing** in **Publishing** sets the title, description and image people see when a page is shared,
   with a preview. Left blank, they use the SEO title, meta description and featured image. They go with the
   exports, the API and the MCP server, and to WordPress through Yoast SEO, Rank Math, All in One SEO or SEOPress.
@@ -62,15 +74,15 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   dismiss them. See decision 0115.
 - **See every page of your site and how it's doing.** Each site has its own place in the menu, with a list
   of its pages: clicks, impressions, CTR, position and queries, each beside the dates before. Search it,
-  sort it, filter it by any figure and export it. **Optimise** builds a brief for a page and brings the
+  sort it, filter it by any figure and export it. **Optimize** builds a brief for a page and brings the
   live page in to edit; **Continue** opens the one it has. Works without Search Console too, without
   the figures. See decision 0110.
 - **Give each page a target keyword.** It's suggested from the page's own searches, and you can pick another or
-  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimise**
+  type your own. Yours is never changed for you. Pages that share a keyword are flagged, and **Optimize**
   starts from it. See decision 0111.
 - **See how well your live pages cover their keywords.** Score one page, several, or every page not scored yet,
   from **Pages**. The cost is shown first, it runs in the background and you can stop it. No drafts are made,
-  and optimising a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
+  and optimizing a page later uses the brief already paid for. `WORKER_SCORE_THREADS` sets how many
   sites are scored at once. See decision 0112.
 - **Look through your Search Console figures here.** Each site has a **Search Console** screen laid out like
   Google's: one chart over queries, pages, countries, devices or dates, for web, image, video, news, Discover and
@@ -99,7 +111,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
 - **Set a brief up while it builds.** Write the instructions, pick the folder and set the target score on the screen that
   shows the progress, which now names the page being read. See decision 0100.
 - **Search for related keywords while you choose the pages.** **Choose pages** offers the searches Google relates to
-  yours. Pick some and their results join the list, with your ticks kept. Each one costs one more search. See decision 0101.
+  yours. Pick some and their results join the list, with your selections kept. Each one costs one more search. See decision 0101.
 - **Add your own pages.** Type addresses under **Choose pages**, or under **Pages** in a brief already built, to count them
   with the ranking pages. With **Choose pages** on, a search that finds too few now asks for some of yours instead of
   failing. See decision 0104.
@@ -111,7 +123,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
 
 - **See every term in one table.** The table button beside **Terms** opens them all, with weights, ranges and
   your count. Search it, sort it by any column and copy it to a spreadsheet.
-- **See the words a brief left out, and why.** The table's **Left out** tab lists them with the pages using each. Tick any to
+- **See the words a brief left out, and why.** The table's **Left out** tab lists them with the pages using each. Select any to
   add them in one rebuild, with no new search. See decision 0102.
 - **Compare the draft with the ranking pages.** **Compare** shows words, headings, paragraphs, images and reading grade
   beside the usual range and beside every page read.
@@ -150,7 +162,7 @@ older brief's **More** menu to see the words it left out and the exact AI answer
   decision 0094.
 - **Search Console answers say more plainly what they lack.** A period with days that were never imported is
   marked partial, and so is its total, instead of looking like a time with no traffic. Asking for a split Google
-  refuses, such as generative AI by query, says so instead of giving 0. A misspelt field in a Search
+  refuses, such as generative AI by query, says so instead of giving 0. A misspelled field in a Search
   Console query, through the API or an AI agent, is refused by name instead of ignored. See decision 0117.
 - **Search Console imports ask Google for much less.** Days Google says had no clicks and no impressions are
   no longer asked for split by split. What is stored is the same.
@@ -168,11 +180,11 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 
 - **AI search score.** A second score out of 100 beside the content score in the brief panel:
   70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
-  being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
-  fixed rules turn the ticks into the number, and you can change any tick. The first check on a brief
+  being clear and quotable. Press **Check the draft** to have a small language model mark the facts;
+  fixed rules turn the marks into the number, and you can change any mark. The first check on a brief
   costs about 4 US cents and later ones about 1. **Lines of the draft go to Google's Gemini through your
   DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
-  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
+  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; marks already made are
   kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0084.
 - **Facts about different products are separate points** in the AI search score (builder 0.19.0, scorer
   0.9.0). Covering one camera's night vision no longer covers another's. Rebuild a brief to get this.
@@ -183,7 +195,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Facts name the product they are about** (builder 0.18.0). "Excellent for driveways and backyards"
   under a camera's name now reads "Acme Two: excellent for driveways and backyards", and one that no
   heading names is left out. The same remark on two products is two facts, so a "best ..." keyword
-  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A tick on
+  can get more facts than before. How-to keywords hardly change. Rebuild a brief to get them. A mark on
   a fact whose wording changes is dropped. See decision 0089.
 - **Facts leave out offers to the reader** (builder 0.16.0). A line such as "If you tell me about
   the house, I can give a closer estimate" is no longer kept as a fact from AI answers. Rebuild a
@@ -192,7 +204,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 
 ### Terms and Google's language data
 
-- **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
+- **Words Google recognizes can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
   sent to that service, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on
@@ -209,7 +221,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **A new layout for the brief panel.** Target keywords are always listed, above the terms.
   With Google's language data the terms have **All**, **NLP** and **Other** tabs, and **To do
   only** is its own switch. A term's view shows Google's salience and type beside the counts
-  from each ranking page, and **View all entities** lists every word Google recognised with
+  from each ranking page, and **View all entities** lists every word Google recognized with
   the reason any was left out. The content score and the AI search score sit side by side at
   the top, and each shows its parts as points out of their share, such as "14 of 70". Outline,
   Pages and Readability are small buttons under them. Neither score's number changes. See
@@ -222,7 +234,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Readability has a reading grade** (builder 0.20.0, scorer 0.10.0): Flesch-Kincaid, beside the ranking
   pages' own. It never changes a score. Rebuild a brief to get the pages' grades.
 - **Rebuild a brief from the same pages.** **Rebuild brief** is now in the brief's **More** menu, and works in
-  **Pages** without changing a tick. Use it after an upgrade to get the current terms and AI facts in an
+  **Pages** without changing a selection. Use it after an upgrade to get the current terms and AI facts in an
   older brief. **Pages** says when an older version built the brief. A rebuild uses the saved search,
   pages and AI answers, and keeps the draft.
 
@@ -251,7 +263,7 @@ rebuild can move a draft's content score. Builder 0.20.0, scorer 0.10.0.
 - **Search Console history is only deleted on purpose.** Taking a property off its last site, or
   deleting that site, used to delete its figures. Now they are kept unless you ask, and listed
   in Settings, Sites for any site to use again. Deleting them names what is lost and needs the
-  property's name typed. Reconnecting with another Google account carries on with the same
+  property's name typed. Reconnecting with another Google account continues with the same
   history. See decision 0086.
 
 ## 1.6.0
@@ -288,12 +300,12 @@ remove it if you set it.
 ### Google Search Console
 
 - **Connect Google Search Console** in Settings, Sites, for the whole
-  organisation or for one workspace. OpenOptimize asks for read-only access and
+  organization or for one workspace. OpenOptimize asks for read-only access and
   nothing else. It needs Google keys of your own, which the new guide page
   explains.
 - **Import Search Console figures for a site.** Choose its properties and how far
   back to go. The import runs in the background, keeps to Google's limits, and
-  can be stopped and carried on. A whole-domain property is cut down to what the
+  can be stopped and continued. A whole-domain property is cut down to what the
   site covers, and a page in two properties is counted once. Figures are added up
   page by page, so impressions can be a little higher than the total Google shows.
 - **See what Search Console says about a site**: its last 28 days, and every
@@ -316,7 +328,7 @@ Rebuild a brief to get these. The builder goes from 0.9.0 to 0.14.0.
 - **Cleaner facts.** A fact now says what it is about: "Oil-Based Paints, touch dry: 6-8
   hours" instead of "Touch Dry: 6-8 hours". Page titles, bare list entries and sentences
   that only make sense after another are left out, and no two facts contradict each other.
-  A place a website guessed its reader is in does not become a fact. A tick on a fact whose
+  A place a website guessed its reader is in does not become a fact. A mark on a fact whose
   wording changes is dropped. See decision 0067.
 - **More prices and times.** Answers that give nearly the same amount ("$300 to $900" and
   "$350 to $900") now back each other, and amounts in tables and headings are read. See
@@ -344,7 +356,7 @@ settings or drafts.
   draft's length, for drafts already saved too. Versions 1.0.0 to 1.5.0 are
   affected. See
   [GHSA-xff3-vpqx-7w33](https://github.com/OpenOptimize/openoptimize/security/advisories/GHSA-xff3-vpqx-7w33).
-- **More ways of writing an uploaded image's address are recognised,** so a
+- **More ways of writing an uploaded image's address are recognized,** so a
   private image key pasted into a draft is removed more reliably.
 
 The builder and scorer versions are the same as in 1.5.0.
@@ -525,7 +537,7 @@ Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
 under 0.4.0.
 
 **Before you upgrade:** take a database backup. Access moves from the
-organisation to each workspace; everyone keeps the access they had, and
+organization to each workspace; everyone keeps the access they had, and
 owners stay owners.
 
 ### Briefs
@@ -558,7 +570,7 @@ owners stay owners.
   members of their workspace.
 - Removing someone, or leaving, can be undone for 90 days. Invites can go to an
   email that already has a login: the person signs in, then accepts.
-- Reset links work only for a login that is in no other organisation.
+- Reset links work only for a login that is in no other organization.
 - Access tokens, webhooks and invites act with what their maker can do now.
 - A tab left on one workspace while another tab switches stops saving and
   asks you to reload. What you had not saved is kept in the browser and
@@ -576,9 +588,9 @@ owners stay owners.
   each length. Your browser remembers the choice.
 - **What AI answers say**: the facts AI answers repeat for the keyword, as a
   checklist in the brief panel. Each shows the engines that said it and how
-  many answers. Tick a fact once your draft covers it; the panel counts the
-  ticks ("4 of 6 ticked"). It is your own checklist: nothing is matched
-  automatically, and it never changes the score. Ticks are saved with the
+  many answers. Mark a fact once your draft covers it; the panel counts the
+  marks ("4 of 6 marked"). It is your own checklist: nothing is matched
+  automatically, and it never changes the score. Marks are saved with the
   draft, copied when a brief is duplicated, included in a workspace export,
   and can be changed through a share link that can edit the draft. Briefs
   built before builder 0.8.0 have no facts until they are rebuilt. See
@@ -602,7 +614,7 @@ owners stay owners.
   server has a `set_done` tool and shows `done` in `get_brief` and
   `list_briefs`. A workspace export includes the state.
 - Reading a brief (`GET /api/v1/briefs/{id}`) returns `facts`, each with its
-  engines, how many answers said it, and whether the writer ticked it. The
+  engines, how many answers said it, and whether the writer marked it. The
   MCP server's `get_brief` lists them too.
 
 ### Running it
@@ -769,12 +781,12 @@ can keep showing it from their own cache.
   open but show **Can't copy**. Ended links no longer send their token to
   the Links screen. See decision 0042.
 - New `manage.py end_sessions` signs everyone out and ends every unused
-  password reset link, for when a database backup may have got out: a backup
+  password reset link, for when a database backup may have leaked: a backup
   holds the sessions of everyone signed in. See
   "If a backup gets out" in the install guide.
 - New `manage.py end_links` ends every share link, for when an older backup
   (which holds links readable), a backup together with its link key, or a
-  session from any backup may have got out. The install guide also lists the
+  session from any backup may have leaked. The install guide also lists the
   access tokens, invites and people to check if an owner's session was used.
 - Django's query log stays off at every log level, so session keys and link
   tokens never reach the logs.
@@ -819,7 +831,7 @@ can keep showing it from their own cache.
   A delivery can still arrive twice after a restart, so deduplicate on its ID.
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on
-  just before it sends. The address lookup now counts towards the 10-second
+  just before it sends. The address lookup now counts toward the 10-second
   deadline.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
@@ -900,7 +912,7 @@ once before its first Sync replaces a draft that has content.
 
 ### Briefs
 
-- The keyword is always an essential term, from once upwards, even when few
+- The keyword is always an essential term, from once upward, even when few
   pages use it word for word. A keyword over four words also keeps its
   longest part that three or more pages use across equivalent spellings.
 - Equivalent terms earn credit once per use, including terms that were added
@@ -913,8 +925,8 @@ once before its first Sync replaces a draft that has content.
   no longer dropped as a piece of a longer name ("hot water" beside "hot
   water system").
 - A ranking page whose readable text is under a tenth of what the page shows
-  is marked in the list of pages, so you can untick it. Parts of a page marked
-  as hidden do not count towards what it shows.
+  is marked in the list of pages, so you can clear it. Parts of a page marked
+  as hidden do not count toward what it shows.
 
 ### Running it
 
@@ -946,7 +958,7 @@ These fix GHSA-7vwr-m6qx-vmwh. See decision 0031.
 
 - Revoking a share link takes effect at once. A draft save, writer's brief
   save or image upload that had already passed the link check when you
-  revoked is now refused, instead of landing afterwards.
+  revoked is now refused, instead of landing afterward.
 - The Google Docs sidebar's browser access is limited to Apps Script sidebars
   (`https://n-...-0lu-script.googleusercontent.com`), not every Google
   address. `OPENOPTIMIZE_ADDON_APPS_SCRIPT=false` allows only the exact

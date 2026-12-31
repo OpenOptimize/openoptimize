@@ -19,7 +19,7 @@ screen.
   button, Export and the brief panel are left out of the page, so a keyboard or screen reader cannot land on them.
   The skip link stays. The page card keeps the frame's 8 px on every side.
 - **One slim bar**: Leave focus (with an `Esc` hint from 640 px up), the keyword, the save state, the score chip
-  and, from 640 px up, the word count. The formatting tools, find and replace, the terms toggle, the page colour
+  and, from 640 px up, the word count. The formatting tools, find and replace, the terms toggle, the page color
   and every alert stay as they are.
 - **The brief is the phone's drawer at every width.** The score chip opens it, always on Brief, as it does under
   1024 px (0061). The Brief | Properties switch works in it as in the phone drawer. Focus mode stores nothing about

@@ -572,7 +572,7 @@ def leave(workspace: Workspace, site: Site) -> None:
 
 def start(workspace: Workspace, user_id, site_id, months: int) -> None:
     """Import the site's properties, going back this many months, and new days from then on. One
-    already importing is left to carry on, unless that is an automatic import: this one takes over."""
+    already importing is left to continue, unless that is an automatic import: this one takes over."""
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         for row in _lock_properties(workspace, site):

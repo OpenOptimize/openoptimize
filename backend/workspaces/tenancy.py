@@ -10,7 +10,7 @@ from accounts.models import Organisation, Workspace
 
 
 def tenant_models() -> list[type[models.Model]]:
-    """Every model whose rows belong to a workspace or to the organisation that holds it."""
+    """Every model whose rows belong to a workspace or to the organization that holds it."""
     found = []
     for model in apps.get_models():
         if model in (Organisation, Workspace):

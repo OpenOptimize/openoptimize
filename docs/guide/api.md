@@ -31,7 +31,7 @@ when it was last used. **Revoke** stops a token at once.
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
 someone who is staying. Their webhooks are turned off and pending deliveries
-are cancelled.
+are canceled.
 
 Treat a token like a password. Anyone who has it can read and create briefs in
 your workspace and send drafts to your WordPress sites, and creating a brief runs searches that
@@ -204,8 +204,8 @@ must be able to change it.
 
 Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),
-how many answers (`answers`), and whether the writer ticked it as covered in
-the draft (`ticked`). The ticks are the writer's own checklist, the same ones
+how many answers (`answers`), and whether the writer marked it as covered in
+the draft (`ticked`). The marks are the writer's own checklist, the same ones
 the editor shows. They count in the AI search score, not in the content score.
 `ignored` is true for a fact someone set aside as not for this draft. Leave it
 out of what you suggest. It still counts as not covered. The AI search score's
@@ -269,8 +269,13 @@ The answer is the attempt, with `status` as `sending`. Read
   post lacks the changes made since: send again.
 - `failed`: `error` says why. Nothing was sent.
 - `conflict`: the post is not as the last send left it, so nothing was
-  written. Someone may have edited it in WordPress, put it in the bin or
-  published it. The publication's `conflict` says which, and lists `choices`.
+  written. Someone may have edited it in WordPress, put it in the Trash or
+  published it. Or `why` is `exists`: this would be the first send, and the page the
+  draft came from, or a post with its slug, is on the site already. `found` says which.
+  When `found.by` is `near`, only the part after the `?` differs from the page the draft came from,
+  so it can be another page.
+  With `unchecked`, the site couldn't be looked through for one.
+  The publication's `conflict` says why, and lists `choices`.
   Each is a body to send again with:
 
 ```json
@@ -282,8 +287,21 @@ The answer is the attempt, with `status` as `sending`. Read
 }
 ```
 
+A conflict also says what updating the post would do:
+
+- `moves`: the address of a published or private post as it `was`, and as it would be `now`. You
+  always get this before a post moves, even if you sent `live`. If the draft's slug has changed
+  again when you answer, you are asked again.
+- `status_change`: the same for its status, such as `pending` to `draft`.
+- `replaces`: the fields this draft would write over, such as `title`, `content` and `seo_title`.
+
+Each is null or empty when there is nothing to say. After `unchecked`, the choice
+without `as_new` tries again: `{}`, or `{"live": true}` if the draft was to go live.
+
 `overwrite` writes over the version that was found, and not one saved after it.
-`as_new` makes a new post and leaves the old one where it is. If the new one
+After `exists`, it links the draft to that post and updates it, now and from then on.
+`as_new` makes a new post and leaves the old one where it is. You can also give it on a
+first send, to make a new draft without looking for one that is there. If the new one
 starts as a draft, the publication's `status` setting becomes `draft` too.
 
 **Going live.** A token can publish, schedule or change a live post only where
@@ -316,7 +334,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
-![The Add webhook dialog with a URL field, a tick box for each of the six events, brief.ready and brief.failed ticked, and an Add webhook button.](./images/api-webhook-dialog.webp)
+![The Add webhook dialog with a URL field, a checkbox for each of the six events, brief.ready and brief.failed selected, and an Add webhook button.](./images/api-webhook-dialog.webp)
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
@@ -358,7 +376,7 @@ share a total deadline of 10 seconds. Other HTTP statuses, connection errors
 and temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
 2 hours, 6 hours and 12 hours. A host that does not exist is retried for the
 first four tries, in case it is new, then fails the delivery. A disallowed
-address fails the delivery straight away. Redirects are not followed.
+address fails the delivery right away. Redirects are not followed.
 **Turn off** cancels pending deliveries. The delivery history stays in the list.
 
 Only one attempt of a delivery is sent at a time. A delivery can still arrive
@@ -370,7 +388,7 @@ again. Deduplicate on its ID, as below.
 
 Every delivery has an `OpenOptimize-Signature` header like
 `t=1765941120,v1=5f2b…`. `v1` is an HMAC-SHA256, in hex, of the `t` value, a
-full stop and the raw body, keyed with the signing secret. Verify the
+period and the raw body, keyed with the signing secret. Verify the
 signature and require a recent timestamp before using the body. This Python
 function checks both and returns the signed delivery ID.
 

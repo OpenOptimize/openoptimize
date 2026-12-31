@@ -64,7 +64,7 @@ range is set, and how briefs built earlier keep their scores.
   checks are worth 15. The keyword in the SEO title counts most of them: it is
   the strongest placement, and the one a result shows in bold.
 - **The editor shows a guide beside each field**: the length and the range,
-  coloured like a term (short, in range, over). A brief built before these
+  colored like a term (short, in range, over). A brief built before these
   checks shows the general guides, marked as not scored.
 - **Exports carry them.** Markdown gets front matter (`title`,
   `description`). The HTML download becomes a whole page with a `<title>` and
@@ -98,7 +98,7 @@ range is set, and how briefs built earlier keep their scores.
 - **Keeping 70/20/10 and fitting the fields into the tenth.** The draft's own
   checks would drop to 4 points between them, and the fields to 6.
 - **60/15/25**, keeping coverage and usage near their old ratio. Rejected by
-  the maintainer in favour of 65/10/25, which takes less from coverage.
+  the maintainer in favor of 65/10/25, which takes less from coverage.
 - **A separate title score.** Rejected in 0009 for the same reason: more to
   explain for little gain.
 - **Falling back to the first heading for an empty SEO title.** Many systems

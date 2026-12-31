@@ -1151,7 +1151,7 @@ def _link_lock_released_early(monkeypatch) -> None:
 def _claim_from_an_unlocked_read(monkeypatch, separate: bool) -> None:
     def claim(job):
         # `_claim` as it would be with its decision made before the lock: the delivery is read
-        # and checked without it, locked afterwards, and the claim saved from the first read.
+        # and checked without it, locked afterward, and the claim saved from the first read.
         if separate:
             delivery = webhooks._pending(job).select_related("webhook", "workspace").first()
         with transaction.atomic():
@@ -1241,17 +1241,17 @@ REGRESSIONS = {
         _link_lock_released_early,
         "a write through a share link without the link held",
     ),
-    "shared tick without its link lock": (
+    "shared mark without its link lock": (
         _shared_tick,
         _no_link_lock,
         "a write through a share link without the link held",
     ),
-    "shared tick with its link lock given up first": (
+    "shared mark with its link lock given up first": (
         _shared_tick,
         _link_lock_released_early,
         "a write through a share link without the link held",
     ),
-    "shared tick with its draft read before its lock": (
+    "shared mark with its draft read before its lock": (
         _shared_tick,
         lambda monkeypatch: _without_locks_on(monkeypatch, Draft),
         "briefs_draft read before it was locked",
@@ -1353,7 +1353,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert started.status_code == 202, started.content
     _work()
 
-    # Saves, ticks, renames, terms, retries, page choices and a duplicate in the app.
+    # Saves, marks, renames, terms, retries, page choices and a duplicate in the app.
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
     _with_a_fact(brief_id)
     tick = {"fact": FACT, "ticked": True}
@@ -1694,7 +1694,7 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
 
 
 def test_removing_someone_locks_every_webhook_before_any_delivery(owner, row_locks):
-    """Two workspaces of one organisation, each with the leaver's webhooks and waiting deliveries."""
+    """Two workspaces of one organization, each with the leaver's webhooks and waiting deliveries."""
     workspace = Workspace.objects.get()
     second = Workspace.objects.create(organisation=workspace.organisation, name="Second")
     leaving = _member(workspace, "kim@example.com")

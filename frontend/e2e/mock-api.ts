@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { PropertiesBody, AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -216,9 +216,9 @@ export function connection(more: Partial<PublishConnection> = {}): PublishConnec
   }
 }
 
-const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', taxonomies: [], can_publish: true }]
+const POST_TYPES = [{ type: 'post', name: 'Posts', singular: 'Post', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', singular: 'Page', taxonomies: [], can_publish: true }]
 export function publication(connection: string, more: Partial<Publication> = {}): Publication {
-  return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
+  return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, status_chosen: false, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
 }
 
 export class MockApi {
@@ -261,7 +261,7 @@ export class MockApi {
   targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
-  /** The draft's ticked facts, as the server keeps them between reloads. */
+  /** The draft's marked facts, as the server keeps them between reloads. */
   ticked: string[] = []
   /** The facts the writer says the check got wrong. */
   unticked: string[] = []
@@ -361,7 +361,7 @@ export class MockApi {
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
-    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organisation', organisation: null, workspace: null,
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', organisation: null, workspace: null,
   }
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
@@ -384,8 +384,8 @@ export class MockApi {
   ideasAsked: Record<string, string>[] = []
   /** What was sent about ideas, and where. */
   ideasSent: [string, unknown][] = []
-  optimised: { pages: string[]; agreed: number; writer?: string }[] = []
-  optimiseCost: OptimiseCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
+  optimized: { pages: string[]; agreed: number; writer?: string }[] = []
+  optimizeCost: OptimizeCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
   guestPeople = 0
   performance: Performance | null = null
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
@@ -419,6 +419,13 @@ export class MockApi {
   connections: PublishConnection[] = []
   /** How sending the draft stands, and what each press of Send leads to, one step for each time it is asked. */
   publications: Publication[] = []
+  /** What is on the site already for this draft, and what a search there lists. */
+  found: FoundPost | null = null
+  cameFrom = ''
+  /** Whether the site can't be looked through, or the request to do it fails. */
+  unchecked: boolean | 'fails' = false
+  unread: SeenPost | null = null
+  sitePosts: ListedPost[] = []
   sends: Partial<Publication>[] = []
   /** What else is said of each connection, what a viewer sees, the history, and the site's own lists. */
   choice: Partial<SendChoice> = {}
@@ -805,7 +812,7 @@ export class MockApi {
       this.ideasAsked.push(Object.fromEntries(url.searchParams))
       return json(this.ideas)
     }
-    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimizeCost)
     if (method === 'POST' && /^\/sites\/[^/]+\/ideas\//.test(path)) {
       this.ideasSent.push([path.split('/').at(-1)!, request.postDataJSON()])
       return path.endsWith('dismiss') ? route.fulfill({ status: 204 }) : json({ built: 2 }, 202)
@@ -814,10 +821,10 @@ export class MockApi {
       this.dismissed.push(request.postDataJSON())
       return route.fulfill({ status: 204 })
     }
-    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimizeCost)
     if (method === 'POST' && /^\/sites\/[^/]+\/optimise$/.test(path)) {
-      this.optimised.push(request.postDataJSON())
-      return json({ built: this.optimiseCost.to_build, given: 0 }, 202)
+      this.optimized.push(request.postDataJSON())
+      return json({ built: this.optimizeCost.to_build, given: 0 }, 202)
     }
     if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
       const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }
@@ -921,7 +928,13 @@ export class MockApi {
       return json({ title: 'How to clean gutters', slug: 'how-to-clean-gutters', status: 'draft', excerpt: '', seo_title: 'Clean gutters', description: '', social_title: 'Gutters, the safe way', social_description: '', social_image: true, categories: ['Gutters'], tags: [], featured: true, images: 2, content: '<!-- wp:paragraph -->\n<p>Words.</p>\n<!-- /wp:paragraph -->' } satisfies SentPost)
     }
     if (method === 'GET' && /^\/publishing\/briefs\/[^/]+\/connections\/[^/]+\/address$/.test(path)) {
-      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/` })
+      if (this.unchecked === 'fails') return json({ detail: 'The site did not answer.' }, 502)
+      const first = !this.publications.some((p) => p.post)
+      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/`, found: first ? this.found : null, missing: first ? this.cameFrom : '', unchecked: first && this.unchecked, seen: this.unread } satisfies SendAhead)
+    }
+    if (method === 'GET' && /^\/publishing\/connections\/[^/]+\/posts$/.test(path)) {
+      const words = (url.searchParams.get('search') ?? '').toLowerCase()
+      return json({ posts: this.sitePosts.filter((p) => p.title.toLowerCase().includes(words) || p.link === words) })
     }
     if (method === 'GET' && /^\/publishing\/connections\/[^/]+\/terms$/.test(path)) {
       const words = (url.searchParams.get('search') ?? '').toLowerCase()
@@ -934,6 +947,17 @@ export class MockApi {
         const row: Publication = { ...publication(String(body?.connection)), ...this.publications.find((p) => p.connection === body?.connection), sending: true, progress: 'Waiting to start', error: '', left_out: {} }
         this.publications = [...this.publications.filter((p) => p.connection !== row.connection), row]
         return json(row, 202)
+      }
+      const linking = new RegExp(`^/publishing/briefs/${BRIEF_ID}/connections/([^/]+)/link$`).exec(path)?.[1]
+      if (linking) {
+        const was = this.publications.find((p) => p.connection === linking) ?? publication(linking)
+        const there = [...this.sitePosts, ...(this.found ? [this.found] : [])].find((p) => p.id === body?.id)
+        const row: Publication = !there ? { ...was, post: null } : {
+          ...was, settings: { ...was.settings, post_type: there.type },
+          post: { link: there.link, edit_link: `https://example.com/wp-admin/post.php?post=${there.id}&action=edit`, status: there.status, date: null, slug: there.link.split('/').at(-2) ?? '', asked_slug: '', linked: true, can_unlink: true },
+        }
+        this.publications = [...this.publications.filter((p) => p.connection !== linking), row]
+        return json(row)
       }
       if (path === `/publishing/briefs/${BRIEF_ID}/settings`) {
         const { connection: id, ...changes } = body as { connection: string }

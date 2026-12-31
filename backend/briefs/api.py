@@ -70,7 +70,7 @@ from .models import (
     Upload,
 )
 
-api = NinjaAPI(title="OpenOptimize", version="1.8.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.9.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 
@@ -169,19 +169,19 @@ class PagesIn(Schema):
     urls: list[str]
     # Addresses of your own to read as well, for pages that are not in the list.
     added: list[str] = []
-    # Addresses of your own to list without reading them, so they can be ticked later.
+    # Addresses of your own to list without reading them, so they can be selected later.
     unticked: list[str] = []
 
 
 class MoreKeywordsIn(Schema):
     # Some of the brief's `related` searches, to also cover.
     also: list[str]
-    # The pages ticked so far, so they are still ticked once the search is done. Left out, the
-    # ticks stay as they are.
+    # The pages selected so far, so they are still selected once the search is done. Left out, the
+    # selections stay as they are.
     urls: list[str] | None = None
-    # Addresses of your own typed in so far, ticked. They come back in the list.
+    # Addresses of your own typed in so far, selected. They come back in the list.
     added: list[str] = []
-    # The same, not ticked.
+    # The same, not selected.
     unticked: list[str] = []
 
 
@@ -1034,7 +1034,7 @@ def session(request: HttpRequest):
 @private.post("/session/workspace", response=SessionOut)
 def choose_workspace(request: HttpRequest, payload: ChooseWorkspaceIn):
     """Work in another workspace this login can open, such as a guest's in another
-    organisation. The session remembers it."""
+    organization. The session remembers it."""
     workspace = Workspace.objects.filter(id=payload.workspace).first()
     if workspace is None or not access.has_access(request.user.pk, workspace):
         raise HttpError(404, "Workspace not found")
@@ -1044,7 +1044,7 @@ def choose_workspace(request: HttpRequest, payload: ChooseWorkspaceIn):
 
 @api.post("/setup", response=SessionOut)
 def setup(request: HttpRequest, payload: SetupIn):
-    """Create the first account, its organisation and workspace. Works once."""
+    """Create the first account, its organization and workspace. Works once."""
     _require_csrf(request)
     if not settings.SETUP_IN_BROWSER:
         raise HttpError(403, "Setup in the browser is turned off. Run create_owner on the server.")
@@ -1423,7 +1423,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             copy, source, source.writer_brief, host, request.user, also=also, moved=moved
         )
         copy.save(update_fields=["writer_brief"])
-        # The ticks travel with the copy: they are the writer's notes on the same facts. So do the
+        # The marks travel with the copy: they are the writer's notes on the same facts. So do the
         # page's properties (decision 0054): a chosen featured image is copied as the copy's own.
         Draft.objects.create(
             workspace=source.workspace,
@@ -1661,7 +1661,7 @@ def _added_page(url: str, keyword: str, *, ticked: bool = True) -> dict:
 
 
 def _keep_choice(brief: Brief, urls: list[str], typed: list[str], spare: list[str]) -> None:
-    """Write what was ticked on the pages to choose from, with the addresses new to them."""
+    """Write what was selected on the pages to choose from, with the addresses new to them."""
     brief.found = [{**f, "ticked": f["choosable"] and f["url"] in urls} for f in brief.found]
     brief.found += [_added_page(url, brief.keyword) for url in typed]
     brief.found += [_added_page(url, brief.keyword, ticked=False) for url in spare]
@@ -1693,7 +1693,7 @@ def _queue_selected_pages(
     budget.guard(brief.workspace, user_id, estimate, over_budget)
     # If the rebuild fails, the brief keeps what it had and these go back.
     previous = {"pages": brief.pages, "pages_added": brief.pages_added}
-    # Those no longer ticked stay listed, to be ticked again.
+    # Those no longer selected stay listed, to be selected again.
     brief.pages_added = [r["url"] for r in rows if r.get("added")] + typed + spare
     if brief.status == Brief.Status.CHOOSING:
         # Kept until the brief is built: with too few pages it could read, these are chosen again.
@@ -2077,7 +2077,7 @@ def unassign_guest(request: HttpRequest, brief_id: UUID, user_id: UUID):
 
 @private.get("/my-briefs", response=list[MyBriefOut])
 def my_briefs(request: HttpRequest):
-    """The briefs assigned to this login as a guest, in every organisation it is in."""
+    """The briefs assigned to this login as a guest, in every organization it is in."""
     found = []
     for workspace, role in access.workspaces_of(request.user.pk):
         if role != access.GUEST:
@@ -2257,7 +2257,7 @@ def tick_shared_fact(request: HttpRequest, token: str, payload: FactTickIn):
     link = _link(request, token, "save")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    # Checked again under the link's lock inside the write: a link made view only meanwhile ticks nothing.
+    # Checked again under the link's lock inside the write: a link made view only meanwhile marks nothing.
     return _choose_facts(_linked_brief(link), [payload.fact], "covered" if payload.ticked else None, link)
 
 

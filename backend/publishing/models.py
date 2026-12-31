@@ -89,6 +89,9 @@ class PublishConnection(WorkspaceOwned):
     rest_root = models.CharField(max_length=ADDRESS_MAX)
     # Where WordPress is installed, which is where its admin area is, and what the site is called.
     address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    # The site's home page, which its posts' addresses start with. Not always the same. Both this and
+    # `searched` are empty for one connected before 1.9, until they are first needed.
+    home = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
     site_title = models.CharField(max_length=200, blank=True, default="")
     remote_user_id = models.BigIntegerField(null=True, blank=True)
     login = models.CharField(max_length=200, blank=True, default="")
@@ -97,6 +100,8 @@ class PublishConnection(WorkspaceOwned):
     capabilities = models.JSONField(default=list, blank=True)
     # The types a draft can become: `type`, `rest_base`, `name` and `taxonomies` of each.
     post_types = models.JSONField(default=list, blank=True)
+    # Every type a post there can have, to look for one that is there already: `type` and `path`.
+    searched = models.JSONField(default=list, blank=True)
     # A named zone ("Australia/Sydney") or, where the site has none, its offset ("+10:00").
     time_zone = models.CharField(max_length=60, blank=True, default="")
     seo_plugin = models.CharField(max_length=16, choices=SeoPlugin.choices, default=SeoPlugin.NONE)
@@ -196,7 +201,7 @@ class Publication(WorkspaceOwned):
     # What that send is doing now, in words for the person waiting.
     progress = models.CharField(max_length=200, blank=True, default="")
 
-    # The post as WordPress last reported it. All empty until the first send.
+    # The post as WordPress last reported it. All empty until the first send, or until it is linked.
     post_id = models.BigIntegerField(null=True, blank=True)
     post_link = models.CharField(max_length=ADDRESS_MAX, null=True, blank=True)
     post_type = models.CharField(max_length=60, null=True, blank=True)
@@ -207,6 +212,10 @@ class Publication(WorkspaceOwned):
     post_date = models.DateTimeField(null=True, blank=True)
     # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
+
+    # The post was there already and this was pointed at it, instead of making one. Its address stays
+    # as it is while the draft has no slug of its own.
+    linked = models.BooleanField(default=False)
 
     # What the post held when a send last wrote to it (`posts.as_it_is`). If it holds anything else,
     # someone has edited it. Empty when that isn't known, and then an update has to ask.

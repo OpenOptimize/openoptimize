@@ -74,7 +74,7 @@ recreate nested lists, links or tables.
   than the remaining fallback budget to leave time for the response.
 - Import-specific address checks, redirect handling, connection limits and
   disabling environment proxy and certificate settings apply only to imports.
-  Brief building keeps its existing fetch policy and honours the install's
+  Brief building keeps its existing fetch policy and honors the install's
   proxy and certificate settings.
 - Request uncompressed responses and enforce size limits on the raw body.
 

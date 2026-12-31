@@ -24,7 +24,7 @@ export function ImportPageDialog({ onImport }: {
     const controller = new AbortController()
     running.current = controller
     try {
-      // Only the import running now may hold the dialog; one cancelled earlier never touches it.
+      // Only the import running now may hold the dialog; one canceled earlier never touches it.
       await onImport(url.trim(), setProgress, controller.signal, () => {
         if (running.current !== controller) return
         setSaving(true)

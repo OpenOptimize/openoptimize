@@ -31,6 +31,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 PASSWORD = "abcdEFGH1234ijklMNOP5678"
 LOST = httpx.ReadTimeout("gone quiet")
+# What only the search for a lost post asks.
+LOOKING = "orderby=id"
 
 
 @pytest.fixture
@@ -58,6 +60,8 @@ def connected(workspace) -> PublishConnection:
         name="Live",
         rest_root=ROOT,
         address=f"{SITE}/",
+        home=SITE,
+        searched=[{"type": "post", "path": "wp/v2/posts"}, {"type": "page", "path": "wp/v2/pages"}],
         login="editor",
         remote_user_id=2,
         capabilities=["edit_posts", "edit_others_posts", "publish_posts", "publish_pages"],
@@ -286,7 +290,9 @@ def test_an_image_from_another_site_stays_there(owner, wp, connected, brief):
 
 def test_the_slug_wordpress_gives_is_kept_beside_the_one_asked_for(owner, wp, connected, brief):
     wp.add_post("Another", "best-gutter-guards")
-    publication, attempt = sent(owner, brief, connected)
+    press(owner, brief, connected, as_new=True)
+    work()
+    publication, attempt = Publication.objects.get(), PublishAttempt.objects.first()
     assert publication.post_slug == "best-gutter-guards-2"
     assert attempt.sent["slug"] == "best-gutter-guards" and Draft.objects.get().slug == ""
 
@@ -374,7 +380,7 @@ def test_a_post_that_was_made_is_never_reported_as_failed(owner, wp, connected, 
 
 def test_sending_again_much_later_still_finds_the_lost_post(owner, wp, connected, brief):
     wp.fails("POST", "wp/v2/posts", LOST, after=True)
-    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2, asking=LOOKING)
     publication, attempt = sent(owner, brief, connected)
     assert not publication.sent and "tried 3 times" in attempt.error and len(wp.posts) == 1
     # The draft has moved on since.
@@ -401,7 +407,7 @@ def test_a_refusal_after_the_post_was_made_finds_it(owner, wp, connected, brief)
 
 def test_a_firewall_that_blocks_only_the_answer(owner, wp, connected, brief):
     wp.fails("POST", "wp/v2/posts", web_page(403), after=True)
-    wp.fails("GET", "wp/v2/posts", web_page(403))
+    wp.fails("GET", "wp/v2/posts", web_page(403), asking=LOOKING)
     publication, attempt = sent(owner, brief, connected)
     assert "blocked" in attempt.error and attempt.create_began is not None
     assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
@@ -409,7 +415,7 @@ def test_a_firewall_that_blocks_only_the_answer(owner, wp, connected, brief):
 
 def lose_one(owner, wp, brief, connected):
     wp.fails("POST", "wp/v2/posts", LOST, after=True)
-    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2, asking=LOOKING)
     sent(owner, brief, connected)
     assert len(wp.posts) == 1 and not Publication.objects.get().sent
 
@@ -468,7 +474,7 @@ def test_a_hostile_message_is_not_slow():
 
 def test_nothing_is_made_while_it_cant_look(owner, wp, connected, brief):
     wp.fails("POST", "wp/v2/posts", LOST)
-    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2, asking=LOOKING)
     sent(owner, brief, connected)
     assert len(wp.calls("POST", r"^wp/v2/posts$")) == 1
 
@@ -490,7 +496,7 @@ def test_a_post_that_isnt_ours_is_not_adopted(owner, wp, workspace, connected, b
             workspace=workspace, brief=other, connection=connected, post_id=known["id"]
         )
 
-    answer = press(owner, brief, connected)
+    answer = press(owner, brief, connected, as_new=True)
     assert answer.status_code == 202
     work()
     publication = Publication.objects.get(brief=brief)
@@ -500,7 +506,9 @@ def test_a_post_that_isnt_ours_is_not_adopted(owner, wp, workspace, connected, b
 def test_a_contributors_post_has_no_slug_to_compare(owner, wp, connected, brief):
     wp.contributor = True
     wp.fails("POST", "wp/v2/posts", LOST, after=True)
-    publication, _ = sent(owner, brief, connected)
+    press(owner, brief, connected, as_new=True)
+    work()
+    publication = Publication.objects.get()
     assert len(wp.posts) == 1 and publication.sent
 
 
@@ -765,6 +773,8 @@ def test_what_the_editor_is_shown(owner, wp, connected, brief):
         "date": None,
         "slug": "best-gutter-guards",
         "asked_slug": "best-gutter-guards",
+        "linked": False,
+        "can_unlink": False,
         "edit_link": f"{SITE}/wp-admin/post.php?post={wp.posts[0]['id']}&action=edit",
     }
 

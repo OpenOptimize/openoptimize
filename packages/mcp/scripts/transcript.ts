@@ -50,7 +50,7 @@ async function step(name: string, args: Record<string, unknown>): Promise<CallTo
 }
 
 try {
-  rule('initialise')
+  rule('initialize')
   await client.connect(transport)
   const info = client.getServerVersion()
   console.log(`Connected to ${info?.name} ${info?.version}`)

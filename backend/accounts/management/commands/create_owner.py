@@ -27,7 +27,7 @@ ALREADY_SET_UP = "This install already has an owner. Nothing was changed."
 
 
 class Command(BaseCommand):
-    help = "Create the first owner, with their organisation and workspace. Works once."
+    help = "Create the first owner, with their organization and workspace. Works once."
 
     def create_parser(self, prog_name, subcommand, **kwargs):
         # argparse echoes what it could not read. Whatever follows a mistyped option could be the
@@ -37,7 +37,7 @@ class Command(BaseCommand):
 
         def error(message: str):
             if message.startswith("unrecognized arguments:"):
-                # Anything typed that nothing recognises could be the password, flag or no flag.
+                # Anything typed that nothing recognizes could be the password, flag or no flag.
                 message = "unrecognized arguments. " + PASSWORD_ARGUMENT
             elif "--pass" in message and not message.startswith("argument --password-file:"):
                 message = PASSWORD_ARGUMENT

@@ -1,4 +1,4 @@
-// The hand-check sheet (#206): 100 labelled cases for the maintainer, with our labels hidden.
+// The hand-check sheet (#206): 100 labeled cases for the maintainer, with our labels hidden.
 //   sheet.ts make DIR      writes .cache/ai-match-spike/hand-check.html (it quotes pages, so it is never committed)
 //   sheet.ts check FILE    compares the answers copied from the sheet with our labels
 // DIR holds score.py's scores-HALF.json, for the passages to show when a fact is missing. Throwaway spike code.

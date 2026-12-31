@@ -9,7 +9,7 @@ it. Builds on [0070](0070-google-connection.md) and
 
 Google keeps 16 months. A day older than that is only here, so once deleted it is gone for
 good. Until now, taking a property off its last site deleted everything held for it, with one
-grey line on the screen to say so. Deleting the site did the same and said nothing.
+gray line on the screen to say so. Deleting the site did the same and said nothing.
 
 There are three different things someone can want: the connection ended, the imports stopped, or
 the figures gone. Only the last should delete anything.
@@ -20,11 +20,11 @@ the figures gone. Only the last should delete anything.
   expired, and the account losing the property. Imports stop, the site's row says why, and the
   figures can still be read.
 - **The person who connected leaving, or losing their role, doesn't end the connection.** It
-  belongs to the workspace or organisation, which goes on importing with it, as 0082 says. If
+  belongs to the workspace or organization, which goes on importing with it, as 0082 says. If
   they withdraw access at Google, that is the case above. Any owner or admin can disconnect it.
 - **Any account that can read the property carries on with the same history.** Figures belong
   to the workspace and the property's address, not to the account. If the connection a property
-  was chosen with is gone, the other level's is used, organisation or workspace. If it is still
+  was chosen with is gone, the other level's is used, organization or workspace. If it is still
   there but can't read the property, someone picks the property again through the one that can.
   The next look asks for every day not held that Google still has, so the gap is filled up to
   16 months back.

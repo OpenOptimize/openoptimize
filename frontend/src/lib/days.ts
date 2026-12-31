@@ -18,7 +18,7 @@ export function weeksOf(month: string): (string | null)[][] {
   return Array.from({ length: cells.length / 7 }, (_, n) => cells.slice(n * 7, n * 7 + 7))
 }
 
-export const spelt = ({ start, end }: DayRange) => `${start}_${end}`
+export const spelled = ({ start, end }: DayRange) => `${start}_${end}`
 /** Two days from `2026-11-03_2026-11-30`. Null for the name of a range. */
 export function daysFrom(said: string): DayRange | null {
   const found = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(said)

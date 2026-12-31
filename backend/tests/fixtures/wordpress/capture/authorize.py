@@ -1,4 +1,4 @@
-"""The core Authorise application screen, driven as a logged-in person would.
+"""The core Authorize application screen, driven as a logged-in person would.
 
 Uses the screen's no-JavaScript form, which sends the same redirect the
 JavaScript version builds in the browser.

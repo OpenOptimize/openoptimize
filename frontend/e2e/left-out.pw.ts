@@ -31,7 +31,7 @@ async function openTable(page: Page, width = 1280, path = `/briefs/${BRIEF_ID}`)
 }
 
 for (const width of [1280, 375]) {
-  test(`ticks several words and adds them in one rebuild, by keyboard at ${width} px`, async ({ page, api }) => {
+  test(`selects several words and adds them in one rebuild, by keyboard at ${width} px`, async ({ page, api }) => {
     api.shapeBrief = withDropped
     await openTable(page, width)
     await tab(page).focus()
@@ -45,10 +45,10 @@ for (const width of [1280, 375]) {
     await page.keyboard.press('Tab')
     await expect(table(page).getByRole('checkbox', { name: 'gutter vacuum' })).toBeFocused()
     await page.keyboard.press('Space')
-    // A search that hides a tick does not lose it.
+    // A search that hides a selection does not lose it.
     await table(page).getByRole('searchbox').fill('place name')
     await expect(names(page)).toHaveText(['sydney'])
-    await expect(table(page).getByRole('status')).toHaveText('1 of 63 words, 2 ticked')
+    await expect(table(page).getByRole('status')).toHaveText('1 of 63 words, 2 selected')
     await expect(add).toHaveText('Add 2 terms')
     await add.focus()
     await page.keyboard.press('Enter')
@@ -64,7 +64,7 @@ test('uses a term the person left out again, and keeps focus in the table', asyn
   const own = names(page).first()
   await expect(own).toHaveText('gutter term 1')
   await expect(table(page).getByRole('row', { name: /gutter term 1/ })).toContainText('Left out by you')
-  // It is not one to tick: it comes back at once, with no rebuild.
+  // It is not one to select: it comes back at once, with no rebuild.
   await expect(table(page).getByRole('checkbox', { name: 'gutter term 1' })).toHaveCount(0)
   await table(page).getByRole('button', { name: 'Use gutter term 1 again' }).click()
   await expect.poll(() => api.termsSent).toEqual([{ off: [], added: [] }])
@@ -84,7 +84,7 @@ test('using the last word again leaves focus on the search box', async ({ page, 
   await expect(table(page).getByRole('searchbox')).toBeFocused()
 })
 
-test('a word too long to be a term is listed with nothing to tick', async ({ page, api }) => {
+test('a word too long to be a term is listed with nothing to select', async ({ page, api }) => {
   const long = 'a'.repeat(121)
   api.shapeBrief = (b) => ({ ...b, dropped: [{ term: long, pages: 3, out: 'few' }, { term: 'b'.repeat(120), pages: 3, out: 'few' }] })
   await openTable(page, 375)
@@ -94,7 +94,7 @@ test('a word too long to be a term is listed with nothing to tick', async ({ pag
   await expectNoPageOverflow(page)
 })
 
-test('says what went wrong and keeps the ticks', async ({ page, api }) => {
+test('says what went wrong and keeps the selections', async ({ page, api }) => {
   api.shapeBrief = withDropped
   await openTable(page)
   await page.route('**/terms', (route) => route.fulfill({ status: 409, json: { detail: 'Too many briefs are being built.' } }))
@@ -122,7 +122,7 @@ test('an older brief says to rebuild', async ({ page }) => {
   await expect(table(page).getByText('This brief was built before the words it left out were kept. Rebuild it to see them.')).toBeVisible()
 })
 
-test('a view-only share link sees the words and reasons, with nothing to tick', async ({ page, api }) => {
+test('a view-only share link sees the words and reasons, with nothing to select', async ({ page, api }) => {
   api.shapeBrief = withOwn
   await openTable(page, 1280, `/s/${VIEW_TOKEN}`)
   await tab(page).click()

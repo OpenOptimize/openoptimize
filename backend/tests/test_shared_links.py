@@ -394,7 +394,7 @@ def test_lookups_of_links_that_do_not_work_are_limited_per_address(owner, settin
 
 def test_misses_from_a_shared_address_do_not_stop_writers_at_that_address(owner, settings):
     """One person at an office sends links that do not work until the office's address
-    is refused for misses. Writers at the same office with working links carry on."""
+    is refused for misses. Writers at the same office with working links continue."""
     settings.SHARED_MISSES_PER_ADDRESS = 2
     office = "203.0.113.7"
     first, second = make_link(owner), make_link(owner, keyword="rye starter")

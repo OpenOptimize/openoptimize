@@ -47,7 +47,7 @@ Press **Edit** beside a site to change what it was given, and the rest:
   page and everything under it.
 - **Leaves out.** Parts inside what it covers that belong to no brief here,
   such as `example.com/au/careers/`.
-- **Countries.** The countries the site is written for. Tick more than one
+- **Countries.** The countries the site is written for. Select more than one
   when the same pages serve several countries, and choose the main one.
   English only for now.
 - **Sitemaps** and **Pages.** Where its pages are found: sitemap addresses,
@@ -92,7 +92,7 @@ no faster than the site's rate, and keeps:
   site's title ending, its main heading, its subheadings and the words of its
   address), and the terms that set it apart from the site's other pages.
 
-The site shows how far the reading has got, then how many pages were read,
+The site shows how far along the reading is, then how many pages were read,
 how many couldn't be read, how many were left out and what it cost. A page is
 left out when it asks not to be indexed, names another address as its
 canonical, redirects elsewhere, or `robots.txt` keeps OpenOptimize out of it.
@@ -110,14 +110,14 @@ and the other way round. If a site turns reads away, see
 
 Most sites end every page title the same way, such as "| Example". OpenOptimize
 finds that ending from the titles and leaves it off. If it guesses wrong, edit
-the site and, under **Reading the site**, untick **Find the title ending from
+the site and, under **Reading the site**, clear **Find the title ending from
 the page titles** and type it in.
 
 ## One site or several
 
 Sections at different addresses are separate sites. If `/au/` and `/us/` are
 written for different countries, add one site for each. If one set of pages
-serves several countries, add one site and tick each country.
+serves several countries, add one site and select each country.
 
 Two sites can overlap. A whole-domain site and its `/au/` section can both
 exist.
@@ -130,12 +130,12 @@ under **Site** on the New brief screen. To change the site of a brief you have,
 open **Links** in its brief panel and choose **Change**.
 
 To change the default, edit another site and
-tick **Default site for new briefs**. If you delete the default, the oldest
+select **Default site for new briefs**. If you delete the default, the oldest
 site left becomes the default.
 
 ## Delete a site
 
-Press the bin beside it. Its briefs stay, written for no site. Their
+Press the trash icon beside it. Its briefs stay, written for no site. Their
 **Last edited** time doesn't change. A WordPress connected to the site is
 disconnected; its posts stay.
 

@@ -164,6 +164,12 @@ def test_pasting_a_password_connects_and_shows_who_as(owner, wp, site):
     assert "publish_posts" in row.capabilities and "level_7" not in row.capabilities
     # Media and patterns aren't things a draft can become.
     assert [t["rest_base"] for t in row.post_types] == ["posts", "pages"]
+    assert [t["singular"] for t in row.post_types] == ["Post", "Page"]
+    assert row.home == SITE
+    assert row.searched == [
+        {"type": "post", "path": "wp/v2/posts"},
+        {"type": "page", "path": "wp/v2/pages"},
+    ]
     # Finding the site sends no password, and signing in goes only to its REST API.
     assert all(url.startswith(ROOT) for url in wp.addresses(signed_in=True))
     header = "Basic " + base64.b64encode(f"editor:{BARE}".encode()).decode()

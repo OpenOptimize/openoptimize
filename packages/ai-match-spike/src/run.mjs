@@ -126,7 +126,7 @@ for (const fx of fixtures) {
 
 const total = perDraft.reduce((a, d) => a + d.n, 0);
 const right = perDraft.reduce((a, d) => a + d.ok, 0);
-console.log(`\n## Accuracy (${fixtures.length} keywords × 2 drafts, ${total} labelled fact × draft cases): ${right}/${total} = ${((100 * right) / total).toFixed(1)}%`);
+console.log(`\n## Accuracy (${fixtures.length} keywords × 2 drafts, ${total} labeled fact × draft cases): ${right}/${total} = ${((100 * right) / total).toFixed(1)}%`);
 console.log(`\nConfusion (rows: label, columns: predicted)`);
 console.log(`| label \\ predicted | covered | contradicted | missing | recall |\n|---|---|---|---|---|`);
 for (const a of LABELS) {

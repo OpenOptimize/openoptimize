@@ -56,7 +56,7 @@ test('a guest writes the draft but not the brief, and has My briefs', async ({ p
   await expect(page.getByText('No briefs have been given to you as a guest.')).toBeVisible()
 })
 
-test("a guest's My briefs lists what they were given, in every organisation", async ({ page, api }) => {
+test("a guest's My briefs lists what they were given, in every organization", async ({ page, api }) => {
   api.role = 'guest'
   api.myBriefs = [
     { id: BRIEF_ID, keyword: 'sourdough starter', title: '', status: 'ready', workspace_id: 'w1', workspace: 'Test workspace', organisation: 'Bakery', updated: '2026-12-01T00:00:00Z' },

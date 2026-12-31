@@ -43,11 +43,11 @@ otherwise.
   ([decision 0044](docs/decisions/0044-webhook-secrets-sealed-at-rest.md));
   an older copy holds them readable. If the link key is lost or changed,
   webhooks have to be made again, or the old key set back. If a copy may have
-  got out, `manage.py end_sessions` signs everyone out (and ends
+  leaked, `manage.py end_sessions` signs everyone out (and ends
   unused password reset links) and `manage.py end_links` ends every share
   link. Also end and remake webhooks, most of all if the copy was made before
-  their secrets were sealed or the link key got out with it. Ending links
-  matters too if the link key got out with the copy, since changing the key
+  their secrets were sealed or the link key leaked with it. Ending links
+  matters too if the link key leaked with the copy, since changing the key
   does not stop links already read. A session that was used may have made
   access tokens or invites, so check those as well; the install guide's backup
   section has the steps.
@@ -61,7 +61,7 @@ otherwise.
 - An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
   WebP, whatever it is named. The server decodes the image and strips camera
   EXIF fields such as location, capture date and device model before storing
-  it. Embedded ICC colour profiles are kept and can include device details.
+  it. Embedded ICC color profiles are kept and can include device details.
   The server serves the result as that type with `nosniff` and a sandboxing
   `Content-Security-Policy`, so it cannot run as a page. Anyone with an image's
   address can see it: the address holds a random id and is the proof of access,
@@ -123,7 +123,7 @@ checked, and how:
 - **Logs and errors:** API keys are sent as headers and are not logged. Error
   pages give no detail with `DJANGO_DEBUG` off.
 - **Dependencies:** the packages that ship were checked against GitHub's
-  advisory database through the repository's alerts, and their licences read.
+  advisory database through the repository's alerts, and their licenses read.
 - **Backup and restore:** the steps in the README were tried on a copy.
 
 Known and accepted, so you can plan around them:

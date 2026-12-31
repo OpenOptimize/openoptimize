@@ -19,9 +19,9 @@ is their call. Limits that exist only to save cost or time are not added.
 - **Every keyword is searched.** Each "also cover" keyword gets its own
   search and adds up to five pages to the main keyword's ten. Pages are listed
   once, under the first keyword that found them, and one already read counts
-  towards a later keyword's five. There is no limit on the number of keywords.
+  toward a later keyword's five. There is no limit on the number of keywords.
   Searches run four at a time, because each takes a minute or more.
-- **The main keyword stays the centre.** Terms come from all pages read. The
+- **The main keyword stays the center.** Terms come from all pages read. The
   word range, the length that ranges are scaled to and the structure checks
   come from the main keyword's pages alone, and the keyword checks look for
   the main keyword.
@@ -32,7 +32,7 @@ is their call. Limits that exist only to save cost or time are not added.
   brief and sets it to `choosing`. Picking pages (`POST /briefs/{id}/pages`)
   stores the addresses and queues the usual `build_brief` job. A brief made
   without the option is built in one job as before. A brief that is `choosing`
-  does not count towards the limit on briefs in flight: nothing is running.
+  does not count toward the limit on briefs in flight: nothing is running.
 - **The build searches again, from the cache.** The builder is given the
   picked addresses (`only=`) and runs its normal searches, which the cache
   answers, so ranks, titles and questions stay in the brief and the pages left
