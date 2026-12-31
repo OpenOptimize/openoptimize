@@ -279,6 +279,78 @@ def test_a_round_never_pays_and_never_loses_a_page_it_couldnt_get(fixture_site, 
     assert by_path("/au/cars").text == held
     row = Site.objects.get(id=site["id"])
     assert (row.index_status, row.index_total, row.index_read, row.index_cost) == ("done", 2, 2, 0)
+    # The site still turns both away, and still says so.
+    assert row.index_refused == 2
+
+
+def test_a_robots_file_that_cannot_be_read_says_nothing_of_the_pages(fixture_site):  # noqa: F811
+    client, site, requests, replies = fixture_site
+    read(client, site)
+    had = asked(requests, "/au/hotels")
+    replies["/robots.txt"] = httpx.Response(503)
+    every_week(site)
+    # Not asked for, as the file might say not to, and left as it was.
+    assert asked(requests, "/au/hotels") == had
+    assert all(p.mark == "" and p.profile for p in Page.objects.all())
+    # A run someone starts marks them, as it always has, and even then no page has changed.
+    read(client, site)
+    assert by_path("/au/hotels").mark == "robots"
+    del replies["/robots.txt"]
+    read(client, site)
+    assert changes(client, site) == []
+
+
+def test_a_round_does_not_take_what_someone_paid_for_lately(fixture_site, monkeypatch):  # noqa: F811
+    client, site, _, replies = fixture_site
+    read(client, site)
+
+    def read_paid(url, error, before_paying):
+        return fetch.Fetched(url, HOTELS, "firecrawl", None, final_url=url, charge="none")
+
+    monkeypatch.setattr(fetch, "read_paid", read_paid)
+    replies["/au/hotels"] = httpx.Response(503)
+    every_week(site)
+    assert by_path("/au/hotels").read_via == "direct"
+    assert client.get(f"/api/sites/{site['id']}/rereading").json()["pages"] == 3
+
+
+def test_where_a_paid_read_ended_up_is_a_redirect(fixture_site, monkeypatch):  # noqa: F811
+    client, site, _, replies = fixture_site
+    answers = [(HOTELS, "/au/hotels"), (FLIGHTS, "/au/flights")]
+
+    def read_paid(url, error, before_paying):
+        html, final = answers.pop(0)
+        return fetch.Fetched(
+            url, html, "firecrawl", None, final_url=f"https://example.com{final}", charge="none"
+        )
+
+    monkeypatch.setattr(fetch, "read_paid", read_paid)
+    replies["/au/hotels"] = httpx.Response(403)
+    read(client, site)
+    read(client, site)
+    [row] = changes(client, site)
+    assert (row["changed"], row["words"]) == (["redirect"], None)
+
+
+def test_a_page_that_was_gone_could_have_changed_at_any_time_since(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    read(client, site)
+    first = PageVersion.objects.get(page=by_path("/au/hotels")).seen
+    replies["/au/hotels"] = httpx.Response(404)
+    read(client, site)
+    replies["/au/hotels"] = ok(HOTELS.replace("rice terraces", "green terraces"))
+    read(client, site)
+    back = PageVersion.objects.filter(page=by_path("/au/hotels")).latest("found")
+    assert back.changed == ["status", "text"] and back.since == first
+
+
+def test_a_round_comes_back_soon_to_a_site_whose_pages_are_being_found(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    read(client, site)
+    Site.objects.filter(id=site["id"]).update(find_status="finding")
+    every_week(site)
+    turn = Schedule.objects.get(kind=rereading.JOB_KIND)
+    assert timedelta(minutes=50) < turn.due - timezone.now() <= rereading.SOON
 
 
 def test_a_round_waits_for_a_site_being_read_and_forgets_one_deleted(fixture_site):  # noqa: F811
@@ -318,4 +390,8 @@ def test_what_is_taken_from_a_page():
     extra = pagerecord.take(html, "https://example.com/", "max-snippet:-1", "Read our full guide first.")
     assert extra.robots == "follow, googlebot: noindex, index, max-snippet:-1"
     assert extra.links == [["https://example.com/a/guide", "full guide"]]
+    declared = pagerecord.take(
+        '<?xml version="1.0" encoding="UTF-8"?>' + html, "https://example.com/", "", ""
+    )
+    assert "googlebot: noindex" in declared.robots
     assert pagerecord.take("", "https://example.com/", "noindex", "").robots == "noindex"
