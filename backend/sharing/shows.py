@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import re
+import sys
 import unicodedata
 from array import array
 from collections import OrderedDict
@@ -173,12 +174,15 @@ def reads(text: str) -> str:
         if plain == text:
             break
         text = plain
+    if text.isascii():
+        return _SPACES.sub(" ", text.replace("\0", "").lower())
     # Those that can't be seen, and the other spaces, letters and signs that look the same.
-    text = "".join(c for c in text.replace("+", " ") if c != "\0" and unicodedata.category(c) != "Cf")
-    text = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", text).casefold())
-    return re.sub(r"\s", " ", text)
+    text = unicodedata.normalize("NFKC", text.translate(_UNSEEN)).casefold()
+    return _SPACES.sub(" ", unicodedata.normalize("NFKC", text))
 
 
+_SPACES = re.compile(r"[+\s]")
+_UNSEEN = dict.fromkeys([0, *(n for n in range(sys.maxunicode + 1) if unicodedata.category(chr(n)) == "Cf")])
 _PERCENTS = re.compile(r"%(?:25)+")
 _CODES = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
