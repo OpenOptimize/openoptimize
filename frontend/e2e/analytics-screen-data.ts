@@ -18,7 +18,7 @@ export const VISITS_SCREEN: VisitScreen = {
   chart: {
     now: visits(2480, { key_events: 212.5, revenue: 7440.5 }), before: visits(2100, { engagement: 0.66, key_events: 180, revenue: 8000 }), absent: false,
     points: Array.from({ length: 28 }, (_, n) => ({ start: day(n + 3), end: day(n + 3), now: n === 9 ? null : visits(70 + ((n * 13) % 40), { key_events: 5 + (n % 6) }), before: visits(60 + ((n * 7) % 30), { key_events: 4 + (n % 4) }), before_start: day(n - 25), before_end: day(n - 25), part: false })),
-    changing: [{ day: '2026-12-01', ...visits(60) }, { day: '2026-12-02', ...visits(22) }],
+    changing: [{ day: '2026-12-01', missing: false, ...visits(60) }, { day: '2026-12-02', missing: false, ...visits(22) }],
   },
 }
 
@@ -41,6 +41,7 @@ export function fill(api: MockApi) {
   }
   api.pageVisits = {
     period: SEARCH.search.period!, before_period: SEARCH.search.before, now: visits(480), before: visits(390), points: VISITS_SCREEN.chart!.points, measures: VISITS_SCREEN.measures, currency: 'AUD', absent: false,
+    lacks: [],
     channels: [visitRow('Organic Search', 400, 300), visitRow('Direct', 80, 90)], sources: Array.from({ length: 12 }, (_, n) => visitRow(`source-${n + 1}.example / referral`, 20 - n, 4)), events: [{ ...visitRow('request_quote', 0, 0), now: event(40), before: event(20) }],
   }
 }

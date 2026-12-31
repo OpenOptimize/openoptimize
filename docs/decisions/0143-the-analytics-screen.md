@@ -27,7 +27,10 @@ so days don't add up into a number of people. First visits do.
 **Engagement is worked out after adding up**, never averaged. No visits have no rate.
 
 **Unknown is never 0.**
-- A day that didn't come in breaks the line. A day that came in without visits is 0.
+- A day that didn't come in breaks the line, among the newest days too. A day that came
+  in without visits is 0.
+- A list with none of these dates has no rows, on the screen, beside a page or in the
+  download. One that lacks some says how many.
 - Revenue the connected account may not see makes any sum it is part of unknown.
 - Revenue in two currencies is never added up. When the two periods are in different
   ones, the older is left out and nothing is compared.
