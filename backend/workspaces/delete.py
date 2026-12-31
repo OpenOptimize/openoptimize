@@ -32,6 +32,16 @@ from briefs.models import (
     Tag,
     Upload,
 )
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -90,6 +100,8 @@ LOCK_ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    # Not what it holds, as with the figures below.
+    CrawlerLog,
     PublishConnection,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
@@ -146,6 +158,14 @@ ORDER = (
     SearchAddress,
     SiteProperty,
     Property,
+    CrawlerRequest,
+    CrawlerPageDay,
+    CrawlerDay,
+    CrawledAddress,
+    LogBatch,
+    LogUpload,
+    LogDay,
+    CrawlerLog,
     SitePage,
     PageKeyword,
     DismissedPage,

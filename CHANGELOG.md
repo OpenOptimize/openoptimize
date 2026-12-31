@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Groundwork for seeing which crawlers read a site.** Each site can have an address and secret that a server sends its
+  crawler requests to, and a log file can be added by hand. People's visits and IP addresses are dropped as they arrive. The
+  screens come next, so there is nothing to see yet (decision 0185).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).

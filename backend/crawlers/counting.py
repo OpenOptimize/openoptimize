@@ -1,0 +1,339 @@
+"""Counting what came in, and clearing out what has been kept long enough. See docs/decisions/0185.
+
+One job at a time writes a log's figures, a batch in each transaction: its requests go in, the
+day's totals go up and the batch goes, or none of that happens. A batch can then be tried again
+without counting anything twice.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from urllib.parse import unquote
+from uuid import UUID
+
+from django.conf import settings
+from django.db import connection, transaction
+from django.utils import timezone
+
+from accounts.models import hold_workspace
+from briefs import jobs
+from briefs.models import Job
+from sites.models import PageUrl
+
+from .logs import COUNT_JOB, REMOVE_JOB
+from .models import (
+    MANY,
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
+from .taking import Request, address_digest, bare_query, digests, is_page
+
+# How many addresses one log can have. A real site never gets near it. Something passing itself off
+# as a crawler and asking for made-up ones could, and the rest are counted together.
+ADDRESSES_MAX = 2_000_000
+BATCH = 2_000
+CLEAR = 20_000
+# How many times a pass clears that many, so it never keeps the thread that builds briefs for long.
+CLEAR_TIMES = 5
+# A file whose reader hasn't moved for this long was cut off.
+CUT_OFF = timedelta(minutes=15)
+STOPPED = "Reading stopped part way. Add the file again: nothing is counted twice."
+# How long before clearing out a deleted site that failed is tried again.
+AGAIN = timedelta(hours=1)
+
+
+def turn(log_id: UUID) -> None:
+    """Until the transaction ends, nobody else counts this log or clears it out."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"crawler log {log_id}"])
+
+
+def run(job: Job) -> None:
+    workspace_id, log_id = job.workspace_id, job.payload.get("subject")
+    while True:
+        with jobs.leased(job):
+            turn(log_id)
+            log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).first()
+            batches = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id)
+            batch = batches.order_by("id").first() if log is not None and log.site_id else None
+            if batch is None:
+                _settle(workspace_id, log_id)
+                # One that comes in from here on finds no job waiting, and queues its own.
+                jobs.finish(job)
+                return
+            requests = [Request(*row) for row in batch.rows]
+            said = _count(log, requests, batch.received)
+            if batch.upload_id is not None and any(said.values()):
+                _said(batch, said)
+            batches.filter(id=batch.id).delete()
+        jobs.heartbeat(job)
+
+
+def _settle(workspace_id, log_id) -> None:
+    """Files read to the end with nothing of theirs left waiting are done."""
+    rows = LogUpload.objects.in_workspace(workspace_id).filter(
+        log_id=log_id, status=LogUpload.Status.COUNTING
+    )
+    waiting = LogBatch.objects.in_workspace(workspace_id).filter(upload__isnull=False, log_id=log_id)
+    rows = rows.exclude(id__in=waiting.values("upload_id"))
+    rows.exclude(error="").update(status=LogUpload.Status.FAILED)
+    rows.filter(error="").update(status=LogUpload.Status.DONE)
+
+
+def _said(batch: LogBatch, said: dict[str, int]) -> None:
+    """Add what was found on counting to what was found on reading. The reader still writes its own
+    side of it, so they are kept apart."""
+    rows = LogUpload.objects.in_workspace(batch.workspace_id).select_for_update().filter(id=batch.upload_id)
+    upload = rows.first()
+    if upload is not None:
+        found = {key: upload.found.get(key, 0) + n for key, n in said.items()}
+        rows.update(found=found)
+
+
+# --- one batch -------------------------------------------------------------------------------
+
+
+def _count(log: CrawlerLog, requests: list[Request], received: datetime) -> dict[str, int]:
+    """Count these, and say how many came before or were too late. The caller has its turn."""
+    own = {"workspace_id": log.workspace_id, "log_id": log.id}
+    days = _open_days(own, {_day(r) for r in requests})
+    named = list(zip(digests(requests), requests, strict=True))
+    before = CrawlerRequest.objects.in_workspace(log.workspace_id).filter(
+        log=log, digest__in=[digest for digest, _r in named]
+    )
+    seen = set(before.values_list("digest", flat=True))
+    fresh: dict[UUID, Request] = {}
+    late = repeats = 0
+    for digest, request in named:
+        if _day(request) not in days:
+            late += 1
+        elif digest in seen or digest in fresh:
+            repeats += 1
+        else:
+            fresh[digest] = request
+    if fresh:
+        addresses = _addresses(own, list(fresh.values()))
+        made = [
+            CrawlerRequest(
+                **own,
+                crawler=r.crawler,
+                status=r.status,
+                address=addresses[r.host, r.path, r.query],
+                at=datetime.fromtimestamp(r.at, UTC),
+                size=r.size,
+                digest=digest,
+            )
+            for digest, r in fresh.items()
+        ]
+        CrawlerRequest.objects.bulk_create(made, batch_size=BATCH)
+        _add_up(own, made)
+        added = LogDay.objects.in_workspace(log.workspace_id).filter(
+            log=log, day__in={_day(r) for r in fresh.values()}
+        )
+        added.update(added=received)
+        now = timezone.now()
+        logs = CrawlerLog.objects.in_workspace(log.workspace_id).filter(id=log.id)
+        logs.update(kept_at=now, first_kept_at=log.first_kept_at or now)
+    return {"repeats": repeats, "late": late, "new": len(fresh)}
+
+
+def _day(request: Request) -> date:
+    return datetime.fromtimestamp(request.at, UTC).date()
+
+
+def _open_days(own: dict, days: set[date]) -> set[date]:
+    """Of these days, those that can still be added to. A new one is."""
+    now = timezone.now()
+    LogDay.objects.bulk_create(
+        (LogDay(**own, day=day, added=now) for day in sorted(days)), ignore_conflicts=True
+    )
+    rows = LogDay.objects.in_workspace(own["workspace_id"]).filter(
+        log_id=own["log_id"], day__in=days, state=LogDay.State.OPEN
+    )
+    return set(rows.values_list("day", flat=True))
+
+
+_ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
+
+
+def _spellings(host: str, path: str) -> list[str]:
+    """The ways a page's address could be spelled in the site's own list, likeliest first."""
+    ways = [
+        path,
+        _ESCAPE.sub(lambda m: m[0].upper(), path),
+        _ESCAPE.sub(lambda m: m[0].lower(), path),
+        unquote(path),
+    ]
+    # `%00` undone is a character Postgres can't be asked about, and no page has it in its address.
+    return [f"{host}{way}" for way in dict.fromkeys(ways) if "\0" not in way]
+
+
+def _addresses(own: dict, requests: list[Request]) -> dict[tuple[str, str, str], CrawledAddress]:
+    """The row for each address asked for. A query keeps its values only if the site itself lists
+    that very address, so `/?p=12` is a page and what someone searched for is not kept."""
+    asked = {(r.host, r.path, r.query) for r in requests}
+    spelled: dict[tuple[str, str, str], list[str]] = {
+        (h, p, q): _spellings(h, f"{p}?{q}" if q else p) for h, p, q in asked if q or "%" in p
+    }
+    urls = PageUrl.objects.in_workspace(own["workspace_id"]).filter(
+        key__in={key for ways in spelled.values() for key in ways}
+    )
+    listed = {key: path for key, path in urls.values_list("key", "path")} if spelled else {}
+    wanted: dict[tuple[str, str, str], tuple[str, str]] = {}
+    for h, p, q in asked:
+        known = next((listed[key] for key in spelled.get((h, p, q), ()) if key in listed), None)
+        wanted[h, p, q] = (h, known or (f"{p}?{bare_query(q)}" if q else p))
+
+    rows = CrawledAddress.objects.in_workspace(own["workspace_id"]).filter(log_id=own["log_id"])
+    digests_of = {at: address_digest(*at) for at in set(wanted.values())}
+    have = {row.digest: row for row in rows.filter(digest__in=digests_of.values())}
+    new = [at for at, digest in digests_of.items() if digest not in have]
+    if new and rows.count() + len(new) > ADDRESSES_MAX:
+        rest = ("", "")
+        digests_of |= {at: address_digest(*rest) for at in new}
+        row, _made = rows.get_or_create(
+            digest=address_digest(*rest), defaults={**own, "host": "", "path": "", "page": False}
+        )
+        have[row.digest] = row
+        new = []
+    made = CrawledAddress.objects.bulk_create(
+        (
+            CrawledAddress(**own, digest=digests_of[at], host=at[0], path=at[1], page=is_page(at[1]))
+            for at in new
+        ),
+        batch_size=BATCH,
+    )
+    have.update((row.digest, row) for row in made)
+    return {key: have[digests_of[at]] for key, at in wanted.items()}
+
+
+def _add_up(own: dict, made: list[CrawlerRequest]) -> None:
+    """Put these requests in the day's totals, for the site and for each address."""
+    for model, extra in ((CrawlerDay, "page"), (CrawlerPageDay, "address_id")):
+        sums: dict[tuple, list] = defaultdict(lambda: [0, 0, 0, None])
+        for r in made:
+            what = r.address.page if extra == "page" else r.address_id
+            total = sums[r.at.date(), r.crawler, r.check_state, r.status, what]
+            total[0] += 1
+            if r.size is not None:
+                total[1] += r.size
+                total[2] += 1
+            total[3] = max(total[3] or r.at, r.at)
+        names = ("day", "crawler", "check_state", "status", extra)
+        held = model.objects.in_workspace(own["workspace_id"]).filter(
+            log_id=own["log_id"], day__in={key[0] for key in sums}
+        )
+        if extra == "address_id":
+            held = held.filter(address_id__in={key[4] for key in sums})
+        for row in held:
+            if (total := sums.get(tuple(getattr(row, name) for name in names))) is not None:
+                total[0] += row.requests
+                total[1] += row.size
+                total[2] += row.sized
+                total[3] = max(total[3], row.last_at)
+        # Read and written back rather than added to in place: nobody else writes while it is our turn.
+        rows = (
+            model(
+                **own,
+                **dict(zip(names, key, strict=True)),
+                requests=requests,
+                size=size,
+                sized=sized,
+                last_at=last_at,
+            )
+            for key, (requests, size, sized, last_at) in sums.items()
+        )
+        model.objects.bulk_create(
+            rows,
+            batch_size=BATCH,
+            update_conflicts=True,
+            unique_fields=[*(("log_id",) if extra == "page" else ()), *names],
+            update_fields=["requests", "size", "sized", "last_at"],
+        )
+
+
+# --- clearing out ----------------------------------------------------------------------------
+
+
+def _clear_some(model, workspace_id, **which) -> bool:
+    """Delete some of these rows, and say whether there may be more."""
+    rows = model.objects.in_workspace(workspace_id).filter(**which)
+    ids = list(rows.order_by("id").values_list("id", flat=True)[:CLEAR])
+    if ids:
+        gone = model._base_manager.filter(workspace_id=workspace_id, id__in=ids)
+        gone._raw_delete(gone.db)
+    return bool(ids)
+
+
+def forget() -> None:
+    """Clear out single requests kept long enough, a bounded number each time. Totals stay. Part of the
+    worker's housekeeping, as is settling files that were cut off and jobs long done."""
+    now = timezone.now()
+    since = now - timedelta(days=settings.CRAWLER_REQUEST_DAYS)
+    # By when they came in as well: a day in an old log added today is kept as long as any other,
+    # so the same log added again next week is still seen to be the same.
+    over = LogDay.objects.filter(state=LogDay.State.OPEN, day__lt=since.date(), added__lt=since)
+    due = over | LogDay.objects.filter(state=LogDay.State.CLOSED)
+    times = 0
+    for day_id, workspace_id, log_id in list(
+        due.order_by("day").values_list("id", "workspace_id", "log_id")[:500]
+    ):
+        while times < CLEAR_TIMES:
+            times += 1
+            with transaction.atomic():
+                if not hold_workspace(workspace_id, wait=False):
+                    break
+                turn(log_id)
+                mine = LogDay.objects.in_workspace(workspace_id).filter(id=day_id)
+                row = mine.filter(added__lt=since).first()
+                if row is None:
+                    break  # added to since, or its workspace has gone
+                start = datetime.combine(row.day, datetime.min.time(), UTC)
+                which = {"log_id": log_id, "at__gte": start, "at__lt": start + timedelta(days=1)}
+                more = _clear_some(CrawlerRequest, workspace_id, **which)
+                mine.update(state=LogDay.State.CLOSED if more else LogDay.State.CLEARED)
+            if not more:
+                break
+    cut = LogUpload.objects.filter(status=LogUpload.Status.READING, touched__lt=now - CUT_OFF)
+    for upload_id, workspace_id in list(cut.values_list("id", "workspace_id")):
+        with transaction.atomic():
+            if hold_workspace(workspace_id, wait=False):
+                cut.filter(workspace_id=workspace_id, id=upload_id).update(
+                    status=LogUpload.Status.FAILED, error=STOPPED
+                )
+    old = Job.objects.filter(
+        kind=COUNT_JOB, status=Job.Status.DONE, finished__lt=now - timedelta(days=1)
+    ).order_by("id")
+    with transaction.atomic():
+        ids = list(old.select_for_update(skip_locked=True).values_list("id", flat=True)[:CLEAR])
+        Job.objects.filter(id__in=ids).delete()
+
+
+def remove(job: Job) -> None:
+    """Clear out the log of a site that was deleted, some rows in each transaction."""
+    workspace_id, log_id = job.workspace_id, job.payload.get("subject")
+    while True:
+        with jobs.leased(job):
+            turn(log_id)
+            logs = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id, site__isnull=True)
+            if not logs.exists() or not any(_clear_some(m, workspace_id, log_id=log_id) for m in MANY):
+                logs._raw_delete(logs.db)
+                jobs.finish(job)
+                return
+        jobs.heartbeat(job)
+
+
+def remove_failed(job: Job) -> None:
+    """Nobody sees this, so it is tried again until nothing is left."""
+    following = jobs.enqueue(job.workspace, REMOVE_JOB, job.payload)
+    Job.objects.in_workspace(job.workspace_id).filter(id=following.id).update(
+        run_after=timezone.now() + AGAIN
+    )

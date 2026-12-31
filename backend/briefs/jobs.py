@@ -64,6 +64,9 @@ LONG_KINDS = (
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Counting what crawlers asked for, a few times a minute for a site that sends it. A thread of its
+# own, so it waits for nothing and nothing waits for it (docs/decisions/0185).
+CRAWLER_KINDS = ("count_crawler_requests", "remove_crawler_log")
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery

@@ -44,6 +44,16 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
+from crawlers.models import (
+    CrawledAddress,
+    CrawlerDay,
+    CrawlerLog,
+    CrawlerPageDay,
+    CrawlerRequest,
+    LogBatch,
+    LogDay,
+    LogUpload,
+)
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -162,6 +172,12 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    CrawlerLog: "crawler-logs.json",
+    LogDay: "crawler-log-days.json",
+    CrawledAddress: "crawled-addresses.json",
+    CrawlerRequest: "crawler-requests.json",
+    CrawlerDay: "crawler-days.json",
+    CrawlerPageDay: "crawler-page-days.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -180,6 +196,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    LogBatch: "Crawler requests on their way to being counted, for a minute or so.",
+    LogUpload: "How reading a log file went. What was in it is in the crawler files.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",
@@ -649,6 +667,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             for row in rows.iterator(chunk_size=2000):
                 # Which grant Google said it to is no use anywhere else.
                 listed.add(_row(row, ("grant",)), _named(model, *fixed))
+            listed.close()
+
+        # What crawlers asked the workspace's sites for (decision 0185), without any secret.
+        for model, ties in (
+            (CrawlerLog, ()),
+            (LogDay, ("log",)),
+            (CrawledAddress, ("log",)),
+            (CrawlerRequest, ("log", "address")),
+            (CrawlerDay, ("log",)),
+            (CrawlerPageDay, ("log", "address")),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            # One whose site was deleted is being cleared out.
+            own |= {"log__site__workspace": workspace} if ties else {"site__workspace": workspace}
+            rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
+            for row in rows.iterator(chunk_size=2000):
+                listed.add(_row(row), _named(model, "crawler"))
             listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.

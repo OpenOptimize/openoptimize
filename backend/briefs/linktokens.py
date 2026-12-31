@@ -27,6 +27,8 @@ WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 GOOGLE_PURPOSE = b"openoptimize google tokens"
 # The application passwords of connected websites (decision 0068), for the same reason.
 PUBLISH_PURPOSE = b"openoptimize publishing passwords"
+# The secrets sites send their crawler requests with (decision 0185), likewise.
+CRAWLER_PURPOSE = b"openoptimize crawler log secrets"
 
 
 def hash_token(token: str) -> str:
