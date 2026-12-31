@@ -127,6 +127,8 @@ def test_the_email_says_it_all_and_how_to_stop_it(make, owner):
     worst = alert(site)
     alert(site, "Put away", status="dismissed")
     alert(site, "Ended", over=NOW)
+    alert(site, "Put off", "watch", status="snoozed", snoozed_until=NOW + DAY)
+    alert(site, "Back from a snooze", "watch", status="snoozed", snoozed_until=NOW - DAY)
     sent(site, "A new guide")
     summary(owner, site)
     turn()
@@ -140,12 +142,13 @@ def test_the_email_says_it_all_and_how_to_stop_it(make, owner):
         "Clicks: 245, up 17% from 210\n",
         "Pages that rose\n---------------\n/up: 210 clicks, from 70\n",
         f"See more: {base}/search-console?range=7&by=pages&show=declining\n",
-        f"Open alerts: 2\n--------------\nNeeds a look: Clicks fell 40%: {base}/alerts?open={worst.id}\n",
+        f"Open alerts: 3\n--------------\nNeeds a look: Clicks fell 40%: {base}/alerts?open={worst.id}\n",
         "Published: A new guide: https://a.example/p\n",
         f"OpenOptimize sends a weekly summary of {site.name} here.",
         f"{base}/alerts?tab=settings#where",
     ):
         assert line in said, said
+    assert "Watch: Back from a snooze" in said and "Put off" not in said
     assert "Put away" not in said and "Ended" not in said
     assert places(owner, site)["places"][0]["sent"] and not places(owner, site)["places"][0]["problem"]
 

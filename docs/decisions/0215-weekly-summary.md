@@ -1,6 +1,6 @@
 # 0215: A weekly summary goes to the same places as alerts
 
-**Status:** accepted (2027-01-01). Builds on [0214](0214-where-alerts-go.md) and [0211](0211-alerts-from-search-console.md).
+**Status:** accepted (2026-12-31). Builds on [0214](0214-where-alerts-go.md) and [0211](0211-alerts-from-search-console.md).
 
 ## Decision
 

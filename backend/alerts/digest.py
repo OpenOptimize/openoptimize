@@ -13,7 +13,7 @@ from googledata import query
 from publishing.models import Publication, PublishAttempt
 from sites.models import Site
 
-from . import wording
+from . import reading, wording
 from .models import Alert, Destination
 from .wording import Line, Message, Part, one_line
 
@@ -58,8 +58,10 @@ def gather(workspace: Workspace, site: Site, now: datetime) -> SiteWeek:
             week = figures.week(workspace, site, day)
         except query.Refused as e:
             why = str(e)
-    alerts = Alert.objects.in_workspace(workspace).filter(site=site, status=Alert.Status.OPEN, over=None)
-    order = sorted(alerts, key=lambda a: (wording.rank(a.severity), a.created, str(a.id)))
+    alerts = reading.of_status(
+        Alert.objects.in_workspace(workspace).filter(site=site, over=None), Alert.Status.OPEN
+    )
+    order = list(reading.ordered(alerts.defer("items", "series", "members", "left"), Alert.Status.OPEN))
     return SiteWeek(site, day, week, why, order, posts(workspace, site, now))
 
 

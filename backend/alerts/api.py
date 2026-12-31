@@ -11,7 +11,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Case, Count, Q, QuerySet, Value, When
+from django.db.models import Count, Q, QuerySet
 from django.db.models.fields.json import KT
 from django.http import HttpRequest
 from django.utils import timezone
@@ -32,7 +32,7 @@ from sites import scoring
 from sites.models import Site
 from usage import budget
 
-from . import changes, registry, runs, tell
+from . import changes, reading, registry, runs, tell
 from .models import OWN_NAME_MAX, Alert, Destination, OwnAlert, SiteCheck
 
 router = Router(auth=django_auth)
@@ -162,24 +162,9 @@ def _site(workspace: Workspace, site_id: UUID) -> Site:
     return site
 
 
-def of_status(alerts: QuerySet[Alert], status: str) -> QuerySet[Alert]:
-    """One whose snooze has ended is open, whether or not its check has run since."""
-    due = Q(status=S.SNOOZED, snoozed_until__lte=timezone.now())
-    if status == S.OPEN:
-        return alerts.filter(Q(status=S.OPEN) | due)
-    if status == S.SNOOZED:
-        return alerts.filter(status=S.SNOOZED).exclude(due)
-    return alerts.filter(status=status)
-
-
-def _status(alert: Alert) -> str:
-    ended = alert.snoozed_until is not None and alert.snoozed_until <= timezone.now()
-    return S.OPEN if alert.status == S.SNOOZED and ended else alert.status
-
-
 def _line(alert: Alert) -> dict[str, Any]:
     by = alert.changed_by
-    status = _status(alert)
+    status = reading.status_of(alert)
     return {
         "id": alert.id,
         "site": alert.site_id,
@@ -211,17 +196,13 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     every = Alert.objects.in_workspace(workspace)
     if given.site is not None:
         every = every.filter(site=_site(workspace, given.site))
-    of = {status: of_status(every, status) for status in S.values}
+    of = {status: reading.of_status(every, status) for status in S.values}
     rows = of[given.status]
     if given.severity:
         rows = rows.filter(severity=given.severity)
     if given.check:
         rows = rows.filter(check_name=given.check)
-    if given.status == S.OPEN:
-        rank = Case(*[When(severity=s, then=Value(n)) for n, s in enumerate(registry.Severity.values)])
-        rows = rows.order_by(rank, "-created", "id")
-    else:
-        rows = rows.order_by("-changed", "id")
+    rows = reading.ordered(rows, given.status)
     total = rows.count()
     page = min(max(given.page, 1), max(1, -(-total // PAGE_SIZE)))
     # The pages and points behind each are for the alert itself, and can be long.
@@ -229,7 +210,7 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     named = {f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)}
     shown = shown.annotate(**named, kind=KT("items__0__kind"))
     names = every.order_by().values_list("check_name", flat=True).distinct()
-    checked, waiting = _standing(workspace, given.site)
+    checked, waiting = reading.standing(workspace, given.site)
     return {
         "rows": [
             {
@@ -249,25 +230,11 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     }
 
 
-def _standing(workspace: Workspace, site_id: UUID | None) -> tuple[date | None, list[dict]]:
-    rows = SiteCheck.objects.in_workspace(workspace)
-    if site_id is not None:
-        rows = rows.filter(site_id=site_id)
-    on = [(c, row) for row in rows if (c := registry.CHECKS.get(row.check_name)) and runs.is_on(c, row)]
-    days = [row.day for _, row in on if row.day]
-    # Sites have days of their own, so there is none to give for all of them.
-    return max(days, default=None) if site_id else None, [
-        {"site": row.site_id, "title": check.title, "why": row.unsure}
-        for check, row in sorted(on, key=lambda pair: list(registry.CHECKS).index(pair[0].name))
-        if row.unsure
-    ]
-
-
 @router.get("/alerts/counts", response=list[CountOut])
 def count_alerts(request: HttpRequest):
     """How many are open for each site that has any, for the menu."""
     workspace = _place(request)
-    rows = of_status(Alert.objects.in_workspace(workspace), S.OPEN).order_by()
+    rows = reading.of_status(Alert.objects.in_workspace(workspace), S.OPEN).order_by()
     return rows.values("site").annotate(
         **{s: Count("id", filter=Q(severity=s)) for s in registry.Severity.values}
     )
