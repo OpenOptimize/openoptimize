@@ -1,4 +1,4 @@
-"""The public API's internal links (docs/decisions/0209). Read only, for the same people as the
+"""The public API's internal links (docs/decisions/0206). Read only, for the same people as the
 Search Console figures, and by the same code as the app's screens."""
 
 from __future__ import annotations

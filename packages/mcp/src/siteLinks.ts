@@ -26,7 +26,8 @@ const said = (words: string[], inText: boolean) => `${words.map((w) => `"${w}"`)
 const more = (all: unknown[]) => (all.length > SHOWN ? [`  and ${all.length - SHOWN} more`] : [])
 
 export function formatPage(links: PageLinks, linkers: PageLinkers): string {
-  const lines = [`Links read on ${links.read} of ${links.listed} pages.`, '', `Links to this page: ${links.into.length}`]
+  const counted = (n: number, read: number) => (read ? String(n) : 'not known until pages are read')
+  const lines = [`Links read on ${links.read} of ${links.listed} pages.`, '', `Links to this page: ${counted(links.into.length, links.read)}`]
   lines.push(...links.into.slice(0, SHOWN).map((l) => `- ${l.address}: ${said(l.words, l.in_text)}`), ...more(links.into))
   if (links.out === null) lines.push('', 'Links on this page: not known until it is read.')
   else {
@@ -36,9 +37,10 @@ export function formatPage(links: PageLinks, linkers: PageLinkers): string {
       ...more(links.out),
     )
   }
-  if (linkers.state !== 'ready') lines.push('', 'Pages that should link here: it has no title or target keyword to look for.')
+  if (linkers.state === 'not_listed') lines.push('', 'Pages that should link here: it can’t be linked to as it stands (not read, or left out of search).')
+  else if (linkers.state !== 'ready') lines.push('', 'Pages that should link here: it has no title or target keyword to look for.')
   else {
-    lines.push('', `Pages that should link here: ${linkers.matches.length}`)
+    lines.push('', `Pages that should link here: ${counted(linkers.matches.length, linkers.read)}`)
     lines.push(...linkers.matches.slice(0, SHOWN).map((m) => `- ${m.address}: link "${m.words}" in: ${m.sentence}`), ...more(linkers.matches))
   }
   return lines.join('\n')

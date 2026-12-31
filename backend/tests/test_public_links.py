@@ -1,4 +1,4 @@
-"""Internal links through the public API (decision 0209)."""
+"""Internal links through the public API (decision 0206)."""
 
 from __future__ import annotations
 

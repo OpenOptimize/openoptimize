@@ -16,5 +16,7 @@ describe('internal link answers', () => {
   it('says a page not read has links that are not known', () => {
     const text = formatPage({ into: [], out: null, read: 0, listed: 3 }, { state: 'no_words', matches: [], read: 0, listed: 3 })
     expect(text).toContain('not known until it is read')
+    expect(text).toContain('Links to this page: not known')
+    expect(formatPage({ into: [], out: [], read: 3, listed: 3 }, { state: 'not_listed', matches: [], read: 3, listed: 3 })).toContain('as it stands')
   })
 })

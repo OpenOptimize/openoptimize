@@ -14,7 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0209).
+- **Internal links in the public API and the MCP server**, read only: the report, a page's links and the pages that should link to it (decision 0206).
 - **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,
   with the sentence and the words to link. No content score changes. Scorer 0.12.0 (decision 0208).
 - **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken

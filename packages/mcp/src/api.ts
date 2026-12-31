@@ -22,7 +22,7 @@ export type PageLinks = {
   listed: number
 }
 export type PageLinkers = {
-  state: 'no_site' | 'no_words' | 'ready'
+  state: 'no_site' | 'no_words' | 'not_listed' | 'ready'
   matches: { address: string; title: string; phrase: string; words: string; sentence: string; impressions: number | null }[]
   read: number
   listed: number
