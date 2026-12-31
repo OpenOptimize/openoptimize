@@ -134,3 +134,15 @@ test('without Search Console there is a way to connect it', async ({ page, api }
     await expect(page.getByRole('link', { name: 'Connect Search Console' })).toBeVisible()
   }
 })
+
+test('cards are asked for again as an import goes on', async ({ page, api }) => {
+  await page.clock.install()
+  api.reports!.search = { ...api.reports!.search!, importing: true, days_done: 0, days_total: 480 }
+  await page.goto('/sites/s1/reports')
+  const card = page.getByRole('listitem').filter({ hasText: 'Close to the top' })
+  await expect(card.getByText('1,240')).toBeVisible()
+  api.report!.card = { ...api.report!.card!, value: 1300 }
+  api.reports!.search = { ...api.reports!.search!, days_done: 29 }
+  await page.clock.runFor(11_000)
+  await expect(card.getByText('1,300')).toBeVisible()
+})

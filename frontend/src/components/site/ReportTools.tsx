@@ -79,7 +79,7 @@ export function SaveReport({ site, answer, fresh, saved, done, gone }: Saving) {
   const same = !!saved && saved.range === (answer.search?.range || '28') && answer.report.settings.every((s) => saved.settings[s.name] === answer.settings[s.name])
   return (
     <Opens label={saved ? 'Saved' : 'Save'} note={saved && fresh && !same ? 'changed since' : undefined} icon={<Bookmark aria-hidden className={`size-3.5 ${saved ? 'fill-current' : ''}`} />}>
-      {(close) => <SaveForm site={site} answer={answer} fresh={fresh} saved={saved} done={(s) => { close(); done(s) }} gone={() => { close(); gone() }} />}
+      {(close) => <SaveForm key={saved?.id} site={site} answer={answer} fresh={fresh} saved={saved} done={(s) => { close(); done(s) }} gone={() => { close(); gone() }} />}
     </Opens>
   )
 }

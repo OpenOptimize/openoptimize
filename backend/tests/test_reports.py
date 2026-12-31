@@ -5,9 +5,11 @@ import json
 from uuid import uuid4
 
 import pytest
+from django.utils import timezone
 
 from accounts.models import Workspace
 from googledata import opportunities
+from googledata.models import Kind, Property, SearchPart, Source
 from reports import registry
 from reports.models import SavedReport
 from reports.registry import Answer, Ask, Card, Choice, Column, Number, Refused, Report, Row
@@ -373,3 +375,22 @@ def test_a_listing_of_none_still_gives_the_headline(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     fill(site, {NEWEST: [(FLIGHTS, "flights", 1, 100, 8.0)]})
     assert get(client, site, f"/{CLOSE}/card")["value"] == 1
+
+
+@database
+def test_nothing_read_yet_isnt_nothing_found(fixture_site):  # noqa: F811
+    """An import lists its days first, and then takes a while to read what was searched on them."""
+    client, site, _, _ = fixture_site
+    prop = hold(site, SITE, {NEWEST: [(FLIGHTS, "flights", 5, 500, 8.0)]})
+    own = {"workspace_id": prop.workspace_id, "property": prop, "source": Source.WEB, "kind": Kind.TOTAL}
+    days = [NEWEST - DAY * n for n in range(40)]
+    SearchPart.objects.bulk_create([SearchPart(**own, day=day, imported=timezone.now()) for day in days])
+    Property._base_manager.update(status="importing")
+    said = get(client, site)
+    assert (said["card"]["value"], said["card"]["sentence"]) == (None, "Its figures are still coming in.")
+    assert get(client, site, f"/{CLOSE}/card") == said["card"]
+    # What has come in is still listed.
+    assert [r["name"] for r in said["rows"]] == ["flights"]
+    # Once it is over, what is missing is only missing.
+    Property._base_manager.update(status="done")
+    assert get(client, site, f"/{CLOSE}/card")["value"] is not None
