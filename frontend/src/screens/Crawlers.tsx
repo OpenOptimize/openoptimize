@@ -139,7 +139,7 @@ function Screen({ site }: { site: Site }) {
   const heading = (key: Sort, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
       <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : '' })}>
-        {key === 'last' ? 'Last visit, in UTC' : SORTS[key]}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
+        {key === 'last' ? 'Last visit, in UTC' : key === 'address' && list === 'unknown' ? 'Address' : SORTS[key]}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
     </th>
   )
@@ -287,7 +287,7 @@ function Screen({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
-                {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t in the site’s sitemaps. Send one on to its closest page if that is what was meant.</p>}
+                {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t pages of this site. Redirect one to its closest page if that is what was meant.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
                 {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}

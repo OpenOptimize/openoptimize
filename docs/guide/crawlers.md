@@ -203,6 +203,8 @@ Under the chart are these lists:
   has read.
 - **Read by AI**: how far each page of your site got with AI tools. See
   [below](#can-ai-tools-read-your-pages).
+- **Not found**: addresses crawlers asked for that never worked. See
+  [below](#addresses-that-were-never-there).
 
 With a status code chosen, **Pages** counts only those answers, and the last visit
 is the last one that got it.
@@ -222,6 +224,20 @@ Being read doesn't mean a page was used in an answer: nothing in a log shows tha
 An AI tool may also know a page it never asked you for, from a search engine or a
 copy. Choose **AI answers** to leave out crawlers that only collect pages to train
 models.
+
+## Addresses that were never there
+
+**Not found** has the addresses crawlers asked for that were only ever answered with
+404 or 410, and that aren't pages of your site. Some are links typed wrongly, and
+some are made up by an AI tool.
+
+Beside each is the **closest page** you have, when one is close. It is the page whose
+address shares the most words with the one asked for: at least half of them, and any
+number has to match. If that is the page that was meant, redirect the address to it on
+your own server.
+
+An address that worked at any time in your log isn't here. Choose **404** under
+**Status codes** to see those too.
 
 ## Is it really Googlebot?
 
