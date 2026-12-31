@@ -23,6 +23,11 @@ test('it is set in Settings, and a faint color is said to be changed', async ({ 
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   expect(api.brand).toMatchObject({ name: 'Example Agency', accent: '#ffcc00' })
   expect(api.brand.logo).toMatch(/^data:image\/png;base64,/)
+  // The buttons go once pressed, and the keyboard is left on what they emptied.
+  await page.getByRole('button', { name: 'Remove logo' }).click()
+  await expect(page.getByLabel('Logo', { exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Use the usual one' }).click()
+  await expect(page.getByLabel('Color', { exact: true })).toBeFocused()
 })
 
 for (const theme of ['light', 'dark'] as const) {

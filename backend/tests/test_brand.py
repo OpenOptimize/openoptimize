@@ -79,6 +79,32 @@ def test_a_logo_is_drawn_again_small_and_with_nothing_else_in_it(client, site): 
         assert put(client, logo=logo(kind=kind)).status_code == 200
 
 
+def test_a_logo_looks_as_it_did_where_it_was_made(client, site):  # noqa: F811
+    def kept(address: str) -> Image.Image:
+        said = put(client, logo=address)
+        assert said.status_code == 200, said.content
+        return Image.open(io.BytesIO(base64.b64decode(said.json()["logo"].partition(",")[2]))).convert("RGBA")
+
+    # On its side, with a note of which way is up.
+    turned, out = Image.Exif(), io.BytesIO()
+    turned[0x0112] = 6
+    Image.new("RGB", (300, 100), "navy").save(out, "JPEG", exif=turned)
+    assert (upright := kept(data(out.getvalue()))).height > upright.width
+    # Sixteen bits of gray.
+    out = io.BytesIO()
+    Image.new("I;16", (60, 40), 20000).save(out, "PNG")
+    assert kept(data(out.getvalue())).getpixel((5, 5)) == (78, 78, 78, 255)
+    # One like a photograph is still small enough to go with every answer.
+    out = io.BytesIO()
+    Image.effect_noise((900, 300), 90).convert("RGB").save(out, "PNG")
+    put(client, logo=data(out.getvalue()))
+    assert len(Brand.objects.get().logo) < 150_000
+    # And one with nothing on it is no logo.
+    out = io.BytesIO()
+    Image.new("RGBA", (60, 40), (0, 0, 0, 0)).save(out, "PNG")
+    assert put(client, logo=data(out.getvalue())).status_code == 400
+
+
 def data(raw: bytes, said="image/png") -> str:
     return f"data:{said};base64,{base64.b64encode(raw).decode()}"
 
