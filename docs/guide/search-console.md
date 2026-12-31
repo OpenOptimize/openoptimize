@@ -214,7 +214,7 @@ or **Position 4 to 20**. Questions, buying words, comparisons and "near me" are 
   list you paste, one on each line.
 - **Match** says whether all of the filters have to hold, or any of them. **Add group** puts some together: a country,
   and either of two words.
-- **Matches regex** takes a pattern as Search Console does. `^how|^what` finds queries that start with either word.
+- **Matches regex** takes a pattern written much as in Search Console. It says so when it can’t read one. `^how|^what` finds queries that start with either word.
   Capitals don't matter unless it starts with `(?-i)`. Patterns can't look ahead or behind.
 - A URL can be typed whole or as a path, such as `/shop/`.
 
@@ -224,6 +224,10 @@ Two things to know when you read the figures:
 - **A filter on clicks, impressions, CTR or position picks rows of the list.** The chart stays as it was.
 
 Filters are in the page's address, so you can bookmark a view or send it to someone.
+
+To use the same filters again, select **Save these filters** and give them a name. Only you can see them unless you tick **Share with the
+workspace**. Saved filters are at the top of **Filters** on every screen of the site that can use them. Change the filters after choosing one, and
+**Update** saves the change. Whoever saved a shared filter can change or delete it, and so can owners and admins.
 
 If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
 up from its pages, so impressions can be higher than in Google's chart.

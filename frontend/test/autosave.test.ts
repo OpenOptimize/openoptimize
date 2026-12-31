@@ -80,6 +80,51 @@ describe('Autosave', () => {
     expect(saver.pending).toBe(true)
   })
 
+  it('says whether a refused stale copy holds anything typed', async () => {
+    const stale = async () => { throw new ApiError(409, 'Changed somewhere else') }
+    const typed = new Autosave(1, stale)
+    typed.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(typed.losing).toBe(true)
+    typed.discard()
+    expect([typed.losing, typed.pending]).toEqual([false, false])
+    // Refused while putting a version back: everything on the screen had been saved.
+    const idle = new Autosave(1, stale)
+    expect(await idle.replace(stale)).toMatchObject({ ok: false, status: 409 })
+    expect([idle.state, idle.losing]).toEqual(['conflict', false])
+  })
+
+  it('stops trying once it may no longer write, until something changes', async () => {
+    let shut = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (shut) throw new ApiError(403, 'View only')
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER + RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect([saver.state, saver.shut, saver.pending]).toEqual(['refused', true, true])
+    shut = false
+    saver.changed(doc('b'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('saved')
+  })
+
+  it('lets the server change the document in turn, and never over something still to be saved', async () => {
+    const save = vi.fn(async (_d: unknown, revision: number) => ({ revision: revision + 1 }))
+    const saver = new Autosave(1, save)
+    const op = vi.fn(async (revision: number) => ({ revision: revision + 1 }))
+    saver.changed(doc('a'))
+    expect(await saver.replace(op)).toEqual({ ok: false, status: 0 })
+    await saver.settle()
+    expect(await saver.replace(op)).toEqual({ ok: true })
+    expect(op).toHaveBeenCalledExactlyOnceWith(2)
+    saver.changed(doc('b'))
+    await saver.settle()
+    expect(save).toHaveBeenLastCalledWith(doc('b'), 3)
+  })
+
   it('sends once on leaving, and never again after a refusal, so writing left behind is not saved later', async () => {
     // A tab whose session moved to another workspace: refused until it is moved back.
     let moved = true

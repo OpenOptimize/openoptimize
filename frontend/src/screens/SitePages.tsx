@@ -4,7 +4,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
-import { Chips, Filters, useFilters } from '@/components/site/filters'
+import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
@@ -67,10 +67,11 @@ function Pages({ site }: { site: Site }) {
   }, [text, q])
 
   const asked = new URLSearchParams()
-  for (const key of ['q', 'filters', 'sort', 'direction', 'range', 'compare']) {
+  for (const key of ['q', 'sort', 'direction', 'range', 'compare']) {
     const value = params.get(key)
     if (value) asked.set(key, value)
   }
+  if (filters.asked) asked.set('filters', filters.asked)
   // The list is in order of what it shows, and a phone always shows titles.
   const phone = useNarrow(1000)
   if (!titles && !phone) asked.set('titles', 'false')
@@ -154,7 +155,7 @@ function Pages({ site }: { site: Site }) {
         {search && !none && <Dates search={search} asked={params} change={change} />}
       </SiteHead>
       {!data ? (
-        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
+        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : (
         <>

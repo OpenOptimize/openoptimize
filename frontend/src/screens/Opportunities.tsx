@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
-import { Chips, Filters, useFilters } from '@/components/site/filters'
+import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -69,7 +69,8 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   }, [text, q])
 
   const asked = new URLSearchParams()
-  for (const key of ['q', 'filters', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
+  for (const key of ['q', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
+  if (filters.asked) asked.set('filters', filters.asked)
   const list = useNarrow(1000)
   if (!titles && !list) asked.set('titles', 'false')
   const [moving, setMoving] = useState(false)
@@ -147,7 +148,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Opportunities" count={figures ? count(data.total) : undefined}>{figures && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}</SiteHead>
       {!data ? (
-        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
+        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : blank ? <><div className="px-6 max-sm:px-4"><ReadTitles site={site} none={false} changed={() => void reload()} /></div>{blank}</> : (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /><ReadTitles site={site} none={false} changed={() => void reload()} /></div> : (
         <>

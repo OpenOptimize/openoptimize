@@ -312,13 +312,19 @@ class DraftVersion(WorkspaceOwned):
         DONE = "done"
         BEFORE_DOCS = "before_docs"
         BEFORE_API = "before_api"
+        BEFORE_RESTORE = "before_restore"
+        NAMED = "named"
+        UNSAVED = "unsaved"
 
     brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="+")
     created = models.DateTimeField()
+    # Text a refused save would have written (decision 0130). It was never the draft, so it is left out
+    # wherever the draft's own versions are compared.
+    unsaved = models.BooleanField(default=False)
     # The draft's revision this is, and the last one that was word for word the same.
     revision = models.PositiveIntegerField()
     last_revision = models.PositiveIntegerField()
-    # `[{"what": Label, "by": name, "link": through a share link, "at"}]`
+    # `[{"what": Label, "by": name, "link": through a share link, "at"}]`, with "name" on a named one.
     labels = models.JSONField(default=list, blank=True)
     # Of everything a restore puts back, to tell a repeat.
     fingerprint = models.CharField(max_length=64)

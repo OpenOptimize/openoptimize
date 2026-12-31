@@ -18,7 +18,8 @@ class Spelled:
     path: str = ""
 
 
-def spelled(typed: str) -> Spelled:
+def spelled(typed: str, *, whole: bool = True) -> Spelled:
+    """Not `whole` for the start of an address, where `example.com` has no slash yet."""
     typed = typed.strip()
     if typed.startswith("/"):
         return Spelled("", ascii_path(typed))
@@ -26,9 +27,8 @@ def spelled(typed: str) -> Spelled:
         key = page_key(page_address(typed))[0]
     except Refused:
         return Spelled(typed)
-    # The start of an address isn't always a whole one: `example.com` is, and has no slash.
-    bare = typed.split("://", 1)[-1]
-    return Spelled(ascii_path(key if "/" in bare else key.rstrip("/")))
+    host_only = "/" not in typed.split("://", 1)[-1]
+    return Spelled(ascii_path(key.rstrip("/") if host_only and not whole else key))
 
 
 def ascii_path(text: str) -> str:

@@ -49,8 +49,22 @@ def test_lists_from_before_and_groups_are_both_read():
     assert (old.join, old.items[0].low, old.items[0].high) == ("all", 0.05, 0.1)
     both = tree.from_json(said(("clicks", "at_least", "1"), {"all": []}, join="any"), tree.CONSOLE)
     # A group with nothing in it asks for nothing.
-    assert (both.join, len(both.items)) == ("any", 1)
+    assert [part.on for part in both.items] == ["clicks"]
     assert not tree.read("", tree.CONSOLE)
+
+
+def test_groups_that_change_nothing_are_taken_out():
+    a, b, c = (("query", "contains", word) for word in "abc")
+
+    def read(found) -> tree.Group:
+        return tree.from_json(found, tree.CONSOLE)
+
+    assert read(said({"all": said(a, b)}, c)) == read(said(a, b, c))
+    assert read(said({"any": said(a, b)}, join="any")) == read(said(a, b, join="any"))
+    assert read(said({"all": said(a, b)}, join="any")) == read(said(a, b))
+    assert read(said({"any": said(a)}, b)) == read(said(a, b))
+    kept = read(said({"any": said(a, b)}, c))
+    assert (kept.join, kept.items[0].join) == ("all", "any")
 
 
 @pytest.mark.parametrize(
@@ -72,6 +86,7 @@ def test_lists_from_before_and_groups_are_both_read():
         '[{"on": "query", "operator": "matches", "value": "(?=x)"}]',
         '[{"on": "device", "operator": "is", "value": "watch"}]',
         '[{"on": "clicks", "operator": "at_least", "value": "nan"}]',
+        '[{"on": "clicks", "operator": "at_least", "value": 1' + "0" * 400 + "}]",
         '[{"on": "clicks", "operator": "at_least", "value": "inf"}]',
         '[{"on": "clicks", "operator": "between", "value": "1"}]',
         '[{"on": "title", "operator": "is", "value": "Only pages have one"}]',
@@ -92,12 +107,16 @@ def test_those_by_a_change_are_left_out_without_fair_dates():
     ("typed", "key", "path"),
     [
         ("https://www.example.com/shop/", "www.example.com/shop/", ""),
-        ("www.example.com", "www.example.com", ""),
+        ("www.example.com", "www.example.com/", ""),
         ("/café", "", "/caf%C3%A9"),
     ],
 )
 def test_addresses_are_read_as_pages_are_kept(typed, key, path):
     assert spelled(typed) == type(spelled(typed))(key, path)
+
+
+def test_the_start_of_an_address_has_no_slash_yet():
+    assert spelled("www.exam.com", whole=False).key == "www.exam.com"
 
 
 # --- patterns -----------------------------------------------------------------------------
@@ -234,6 +253,39 @@ def test_the_chart_and_the_table_come_to_the_same(owner, site):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_the_chart_follows_an_and_inside_an_and_and_an_or_left_with_one(owner, site):
+    guard, busy = ("query", "contains", "guard"), ("clicks", "at_least", "6")
+    flat = get(owner, site, filters=said(guard, busy))["chart"]["now"]["clicks"]
+    assert flat == 12
+    assert get(owner, site, filters=said({"all": said(guard, busy)}))["chart"]["now"]["clicks"] == flat
+    # With nothing to compare, the change isn't asked about, and what is left is not an "or" with a figure.
+    change = ("clicks_change", "at_least", "1")
+    either = said(guard, change, join="any")
+    assert get(owner, site, filters=either)["chart"]["now"]["clicks"] == flat
+    for by in ("queries", "pages"):
+        assert get(owner, site, "/table", filters=either, by=by)["clicks"] == flat
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_figure_is_compared_as_it_is_shown(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    shown = [(WWW, "one", "aus", 1, 996, 3.0, "MOBILE", ()), (WWW, "one", "nzl", 1, 4, 4.0, "MOBILE", ())]
+    fake.add(WWW, {D2: shown})
+    site = site_for(owner)  # noqa: F811
+    use(owner, site, WWW)
+    fetch(owner, site, 3)
+    # 3.004, which the screen calls 3.
+    for by in ("queries", "pages", "dates"):
+        rows = get(owner, site, "/table", filters=said(("position", "at_most", "3")), by=by)["rows"]
+        assert [row["now"]["position"] for row in rows] == [3.0], by
+        assert not get(owner, site, "/table", filters=said(("position", "at_least", "3.01")), by=by)["rows"]
+    # However it is typed, the home page is the home page.
+    for typed in ("https://www.example.com", "www.example.com", "/"):
+        assert queries(owner, site, ("address", "is", typed)) == {"one"}, typed
+        assert queries(owner, site, ("address", "is_not", typed)) == set(), typed
+
+
+@pytest.mark.django_db(transaction=True)
 def test_a_filter_on_queries_says_rare_ones_are_left_out(owner, site):
     whole = get(owner, site)
     assert (whole["chart"]["now"]["clicks"], whole["chart"]["rare_left_out"]) == (25, False)
@@ -332,6 +384,13 @@ def test_every_way_to_filter_pages(fixture_site):  # noqa: F811
         assert pages(client, site, part) == found, part
     # Both of the same query, and no page was shown for one.
     assert pages(client, site, ("query", "contains", "cheap"), ("query_is", "is", "question")) == []
+    # Nor inside a group with a figure in it.
+    both = {
+        "all": said(
+            ("query", "contains", "cheap"), ("query_is", "is", "question"), ("clicks", "at_least", "1")
+        )
+    }
+    assert pages(client, site, both, ("title", "contains", "zzz"), join="any") == []
     either = (("query", "contains", "hotels"), ("clicks", "at_most", "0"))
     assert pages(client, site, *either, join="any") == [CARS, HOTELS_]
     listed = {"on": "address", "operator": "in", "values": [CARS, HOTELS]}

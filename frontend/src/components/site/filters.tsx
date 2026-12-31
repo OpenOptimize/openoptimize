@@ -10,53 +10,79 @@ import type { SavedFilter } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 /** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. Ones too
- * long for it are kept on the server, and the address names them. */
-export function useFilters(site: string, params: URLSearchParams, change: (next: Record<string, string>) => void) {
+ * long for it are kept on the server, and the address names them. `asked` is what to ask the server for: only
+ * what is shown here. `called` is the field older addresses called a name, when the screen opened. */
+export function useFilters(site: string, params: URLSearchParams, change: (next: Record<string, string>) => void, called?: Field) {
   const inAddress = params.get('filters') ?? ''
-  const [group, setGroup] = useState<Group>(() => read(inAddress))
+  const [name] = useState(called)
+  const [group, setGroup] = useState<Group>(() => read(inAddress, name))
   const [problem, setProblem] = useState('')
+  // Until the server has kept a long one, or given it back.
+  const [waiting, setWaiting] = useState(inAddress.startsWith(KEPT))
   const changing = useRef(change)
   changing.current = change
-  // What the filters here come to in the address, once it has them.
-  const mine = useRef(inAddress.startsWith(KEPT) ? '' : inAddress)
+  // Written here and not yet in the address as drawn. Anything else that turns up there is from a link.
+  const mine = useRef<string[]>([])
+  const last = useRef('')
   const timer = useRef(0)
+  // Goes up with each change, so an answer about an earlier one is let go.
   const turn = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   useEffect(() => {
-    if (!inAddress.startsWith(KEPT) || inAddress === mine.current) return
-    const now = turn.current
-    mine.current = inAddress
-    api.get<{ filters: string }>(`/sites/${site}/kept-filters/${inAddress.slice(KEPT.length)}`)
-      .then((said) => { if (turn.current === now) setGroup(read(said.filters)) })
+    if (inAddress === last.current) return
+    last.current = inAddress
+    const at = mine.current.indexOf(inAddress)
+    mine.current = at < 0 ? [] : mine.current.slice(at + 1)
+    if (at >= 0) return
+    const now = ++turn.current
+    window.clearTimeout(timer.current)
+    setProblem('')
+    setWaiting(inAddress.startsWith(KEPT))
+    if (!inAddress.startsWith(KEPT)) return setGroup(read(inAddress, name))
+    void api.get<{ filters: string }>(`/sites/${site}/kept-filters/${inAddress.slice(KEPT.length)}`)
       // The list says what is wrong with them.
-      .catch(() => {})
-  }, [site, inAddress])
+      .then((said) => read(said.filters), () => NONE)
+      .then((found) => {
+        if (turn.current !== now) return
+        setGroup(found)
+        setWaiting(false)
+      })
+  }, [site, inAddress, name])
   const put = (text: string) => {
-    mine.current = text
-    if (text !== (new URLSearchParams(window.location.search).get('filters') ?? '')) changing.current({ filters: text })
+    if (text === (new URLSearchParams(window.location.search).get('filters') ?? '')) return
+    mine.current.push(text)
+    changing.current({ filters: text })
   }
   const set = (next: Group) => {
     const now = ++turn.current
+    window.clearTimeout(timer.current)
     setGroup(next)
     setProblem('')
-    window.clearTimeout(timer.current)
     const text = write(next)
-    if (!tooLong(text)) return put(text)
+    const long = tooLong(text)
+    setWaiting(long)
+    if (!long) return put(text)
     // Someone may still be typing, and each one kept stays.
     timer.current = window.setTimeout(() => {
       api.post<{ id: string }>(`/sites/${site}/kept-filters`, { filters: text })
         .then((kept) => { if (turn.current === now) put(KEPT + kept.id) })
-        .catch((e: unknown) => { if (turn.current === now) setProblem(e instanceof ApiError ? e.message : 'Those filters couldn’t be used. Try again.') })
+        .catch((e: unknown) => {
+          if (turn.current !== now) return
+          put('')
+          setProblem(`${e instanceof ApiError ? e.message : 'Something went wrong.'} None of these filters are used.`)
+        })
+        .finally(() => { if (turn.current === now) setWaiting(false) })
     }, 600)
   }
   const reset = () => {
     turn.current++
     window.clearTimeout(timer.current)
-    mine.current = ''
+    if (inAddress) mine.current.push('')
     setProblem('')
+    setWaiting(false)
     setGroup(NONE)
   }
-  return { site, group, set, reset, problem }
+  return { site, group, set, reset, problem, waiting, asked: inAddress.startsWith(KEPT) ? inAddress : write(read(inAddress, name)) }
 }
 export type Used = ReturnType<typeof useFilters>
 
@@ -67,14 +93,14 @@ const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground 
 const HINTS: Partial<Record<Operator, string>> = { matches: 'As in Search Console, e.g. ^how|^what', not_matches: 'As in Search Console, e.g. ^how|^what' }
 
 export function Filters({ filters, figures, compared, offer = PAGES, countries = [] }: Offer & { filters: Used }) {
-  const { group, set, problem } = filters
+  const { group, set, problem, waiting } = filters
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
   const count = every(used(group, compared)).length
   const quick = QUICK.filter((q) => can(q.filter.on, q.needs))
   return (
     <Popover>
-      <PopoverTrigger render={<button className="btn max-sm:h-10" />}>
+      <PopoverTrigger disabled={waiting && group.items.length === 0} render={<button className="btn max-sm:h-10" />}>
         <ListFilter className="size-3.5" />Filters{count > 0 && <span className="tabular-nums text-muted-foreground">{count}</span>}
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-(--available-height) w-[min(560px,calc(100vw-1.5rem))] gap-3 overflow-y-auto p-3 text-[13.5px]">
@@ -87,7 +113,7 @@ export function Filters({ filters, figures, compared, offer = PAGES, countries =
         </div>
         <Saved filters={filters} can={(on) => fields.some(([f]) => f === on)} />
         <Conditions group={group} set={set} fields={fields} countries={countries} first={offer.find((on) => fields.some(([f]) => f === on)) ?? 'address'} />
-        {problem && <p role="alert" className="text-over">{problem}</p>}
+        {problem && <p className="text-over">{problem}</p>}
       </PopoverContent>
     </Popover>
   )
@@ -216,14 +242,15 @@ function Row({ label, filter: f, put, drop, fields, countries }: { label: string
   )
 }
 
-export function Chips({ filters: { group, set }, compared = true, countries = [] }: { filters: Used; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
+export function Chips({ filters: { group, set, problem, waiting }, compared = true, countries = [] }: { filters: Used; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
   const shown = group.items.flatMap((item) => {
     const [use] = used({ join: 'all', items: [item] }, compared).items
     return use ? [[item, describe(use, countries)] as const] : []
   })
+  if (problem) return <p role="alert" className="text-[12.5px] text-over">{problem}</p>
   if (shown.length === 0) return null
   return (
-    <ul className="flex flex-wrap items-center gap-1.5" aria-label="Filters in use">
+    <ul className={`flex flex-wrap items-center gap-1.5 ${waiting ? 'opacity-60' : ''}`} aria-busy={waiting} aria-label="Filters in use">
       {shown.map(([item, said], n) => (
         <Fragment key={n}>
           {n > 0 && group.join === 'any' && <li className="text-[12.5px] text-muted-foreground">or</li>}
@@ -235,4 +262,9 @@ export function Chips({ filters: { group, set }, compared = true, countries = []
       ))}
     </ul>
   )
+}
+
+/** For a screen with nothing to show because the server turned its filters away. */
+export function ClearFilters({ filters: { asked, reset }, change }: { filters: Used; change: (next: Record<string, string>) => void }) {
+  return asked ? <button className="btn" onClick={() => { reset(); change({ filters: '' }) }}>Clear filters</button> : null
 }

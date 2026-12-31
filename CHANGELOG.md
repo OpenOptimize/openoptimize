@@ -14,12 +14,18 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Save filters and use them again.** Save the filters in use under a name, keep them to yourself or share them with the workspace. A pasted list can now
+  have thousands of lines and still be linked to. Shared filters are in the workspace's export (decision 0161).
 - **Better filters on Search Console, Pages and Opportunities.** Join filters with "all of these" or "any of these", and put some in a group. Filter by
   query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
   One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
   now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
+- **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
+  what you typed and offers it back when you open the brief again (decision 0130).
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+  kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
-  export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
+  export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 
 ## 1.9.0

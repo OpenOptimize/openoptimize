@@ -94,15 +94,16 @@ export function write(group: Group): string {
 
 /** A server takes an address of about 4,000 characters, and the rest of it needs room too. Longer ones are
  * kept there, and the address names them. */
-export const tooLong = (text: string) => encodeURIComponent(text).length > 3000
+export const tooLong = (text: string) => new URLSearchParams({ filters: text }).toString().length > 3000
 export const KEPT = 'kept:'
 /** Whether the two ask for the same, however they are written. */
 export const alike = (a: string, b: string) => write(read(a)) === write(read(b))
 
-/** From the address bar, where anyone can write anything. What can't be read is left out. */
-export function read(text: string | null): Group {
+/** From the address bar, where anyone can write anything. What can't be read is left out. `name` is the
+ * field older addresses called that. */
+export function read(text: string | null, name?: Field): Group {
   try {
-    return group(JSON.parse(text ?? '[]'), 0) ?? NONE
+    return group(JSON.parse(text || '[]', (key, value: unknown) => (key === 'on' && value === 'name' && name ? name : value)), 0) ?? NONE
   } catch {
     return NONE
   }
