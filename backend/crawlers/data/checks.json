@@ -95,6 +95,6 @@
 "barkrowler": {"source": "https://www.babbar.tech/crawler", "lists": ["barkrowler"], "names": ["*.babbar.eu"], "complete": true},
 "pinterestbot": {"source": "https://help.pinterest.com/en/business/article/pinterestbot", "names": ["*.pinterest.com", "*.pinterestcrawler.com"], "prefixes": ["54.236.1.0/24"], "complete": true},
 "iframely": {"source": "https://iframely.com/docs/allowlisting", "lists": ["iframely-v4", "iframely-v6"], "names": ["*.iframely.com"], "complete": true},
-"uptimerobot": {"source": "https://uptimerobot.com/help/locations/", "lists": ["uptimerobot"], "complete": true},
+"uptimerobot": {"source": "https://uptimerobot.com/help/locations/", "lists": ["uptimerobot"], "complete": false},
 "pingdom": {"source": "https://documentation.solarwinds.com/en/success_center/pingdom/content/topics/pingdom-probe-servers-ip-addresses.htm", "lists": ["pingdom-v4", "pingdom-v6"], "complete": true}
 }}

@@ -149,6 +149,7 @@ class RangeList(models.Model):
     name = models.CharField(primary_key=True, max_length=CRAWLER_MAX)
     # Each range, and the last day it was in the list.
     entries = models.JSONField(default=dict)
+    first_read_at = models.DateTimeField(null=True)
     read_at = models.DateTimeField(null=True)
     tried_at = models.DateTimeField(null=True)
 
