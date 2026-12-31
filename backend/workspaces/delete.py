@@ -75,6 +75,7 @@ from sites.models import (
     SiteScope,
     SiteSource,
 )
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 
 from .models import ExportPart, WorkspaceExport
 from .tenancy import tenant_models, user_fields, workspace_field
@@ -164,6 +165,9 @@ ORDER = (
     SitemapCheck,
     IndexChange,
     PageIndex,
+    PageVitals,
+    SiteVitals,
+    VitalsCheck,
     SitePage,
     PageKeyword,
     DismissedPage,

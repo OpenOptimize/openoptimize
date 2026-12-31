@@ -51,6 +51,7 @@ from sites import scoring
 from sites.models import SitePage
 from usage import api as usage_api
 from usage import budget
+from webvitals import api as web_vitals_api
 from workspaces import api as workspaces_api
 
 from . import aicheck, facts, groups, history, jobs, limits, links, linktokens, signals, uploads
@@ -2631,6 +2632,7 @@ api.add_router("", search_console_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
 api.add_router("", google_index_api.router)
+api.add_router("", web_vitals_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)

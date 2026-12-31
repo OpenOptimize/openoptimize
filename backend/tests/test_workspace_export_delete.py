@@ -108,6 +108,7 @@ from sites.models import (
     SiteSource,
 )
 from usage.models import Budget, CostRecord
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
 from workspaces.delete import delete_workspace, lock
@@ -436,6 +437,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     SitemapPage.objects.create(workspace=workspace, sitemap=sitemap, page=page)
     SitemapCheck.objects.create(workspace=workspace, site=site, tried=when)
+    vitals = {"workspace": workspace, "form": "phone", "tried": when, "checked": when, "lcp": 2400}
+    PageVitals.objects.create(**vitals, page=page, address=page.address)
+    SiteVitals.objects.create(**vitals, site=site, address=f"https://{tag}.example")
+    VitalsCheck.objects.create(workspace=workspace, site=site, tried=when)
     SiteShare.objects.create(
         workspace=workspace, site=site, site_url=prop.site_url, key=f"{tag}-key", day=when.date()
     )

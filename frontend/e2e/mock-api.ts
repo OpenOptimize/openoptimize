@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { IndexChecking, IndexDetail, IndexSitemaps, IndexList } from '../src/lib/types.ts'
+import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -402,6 +402,8 @@ export class MockApi {
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
   /** The Indexing screen, with what was asked of it. */
+  vitals: { standing: VitalsStanding; list: VitalsList; page: VitalsPage } | null = null
+  vitalsAsked: Record<string, string>[] = []
   indexing: { checking: IndexChecking; list: IndexList; detail: IndexDetail; sitemaps: IndexSitemaps } | null = null
   indexAsked: Record<string, string>[] = []
   indexChecked: string[][] = []
@@ -864,6 +866,16 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (/^\/sites\/[^/]+\/web-vitals/.test(path) && this.vitals) {
+      const { standing, list, page } = this.vitals
+      if (path.endsWith('/automatic')) standing.on = standing.reading = (request.postDataJSON() as { on: boolean }).on
+      if (path.endsWith('/again')) Object.assign(standing, { reading: true, problem: '' })
+      if (path.endsWith('/pages')) {
+        this.vitalsAsked.push(Object.fromEntries(url.searchParams))
+        return json(list)
+      }
+      return json(/\/pages\/[^/]+$/.test(path) ? page : standing)
     }
     if (/^\/sites\/[^/]+\/google-index/.test(path) && this.indexing) {
       const { checking, list, detail, sitemaps } = this.indexing

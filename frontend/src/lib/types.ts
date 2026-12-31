@@ -742,3 +742,37 @@ export type IndexDetail = {
   rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
   history: IndexChange[]
 }
+
+export type VitalsMetric = 'lcp' | 'inp' | 'cls'
+export type VitalsForm = 'phone' | 'desktop'
+export type VitalsState = 'passes' | 'fails' | 'unsure' | 'none' | 'unknown'
+export type VitalsRating = '' | 'good' | 'improve' | 'poor'
+export type VitalsProblem = '' | 'key' | 'api-off' | 'quota' | 'unreachable'
+export type VitalsWeek = { day: string } & Record<VitalsMetric, number | null>
+type VitalsFigures = { state: VitalsState; ratings: Record<VitalsMetric, VitalsRating> } & Record<VitalsMetric, number | null>
+export type Vitals = VitalsFigures & {
+  /** The parts of visits that were good, needed improving and were poor. */
+  spread: Partial<Record<VitalsMetric, number[]>>
+  first_day: string | null
+  last_day: string | null
+  /** The address the figures are for, when it isn't the one asked about. */
+  measured: string
+  checked: string | null
+  error: '' | 'no-answer' | 'bad-address'
+  /** The figures for the 28 days up to each day. */
+  history: VitalsWeek[]
+}
+export type VitalsStanding = {
+  /** Whether the install has a key to ask Google with. */
+  ready: boolean
+  on: boolean
+  reading: boolean
+  problem: VitalsProblem
+  pages: number
+  origin: string
+  site: Record<VitalsForm, Vitals>
+  shares: Record<VitalsForm, { pages: Record<VitalsState, number>; clicks: Record<VitalsState, number> | null }>
+}
+export type VitalsRow = VitalsFigures & { id: string; address: string; title: string; clicks: number | null }
+export type VitalsList = { rows: VitalsRow[]; total: number; page: number; page_size: number }
+export type VitalsPage = { id: string; address: string; title: string; clicks: number | null } & Record<VitalsForm, Vitals>
