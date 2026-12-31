@@ -147,9 +147,11 @@ def card(ask: Ask) -> Card:
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
     match = matching([_row(f, found.months) for f in found.listed], listing.search)
-    sort = listing.sort or "lost"
-    down = listing.descending if listing.descending is not None else sort not in ("name", "position")
     year = len(found.months) > YEAR
+    known = listing.sort and (listing.sort != "last_year" or year)
+    sort = listing.sort if known else "lost"
+    down = listing.descending if known else None
+    down = down if down is not None else sort not in ("name", "position")
     return Answer(
         card=_card(ask, found),
         columns=[

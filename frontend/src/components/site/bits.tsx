@@ -18,7 +18,7 @@ export function SiteHead({ site, title, count: shownCount, back, children }: { s
       <h1 className={`mr-auto flex min-w-0 items-center gap-2.5 text-[20px] font-bold tracking-[-0.02em] ${back ? 'max-sm:flex-1' : 'max-sm:w-full'}`}>
         {/* The menu names the site, and on a phone it is out of sight. */}
         <span className="flex sm:hidden"><SiteMark site={site} size={22} /></span>
-        {title}
+        <span className="min-w-0 wrap-anywhere">{title}</span>
         <span className="sr-only">, {site.name}</span>
         {shownCount && <span className="text-[13.5px] font-normal tracking-normal tabular-nums text-muted-foreground">{shownCount}</span>}
       </h1>

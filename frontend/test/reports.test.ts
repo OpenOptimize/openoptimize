@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changed, figure, queue, savedTo } from '../src/lib/reports'
+import { changed, figure, inAddress, queue, savedTo } from '../src/lib/reports'
 import type { ReportSetting } from '../src/lib/types'
 
 const setting = (name: string, usual: number): ReportSetting => ({ kind: 'number', name, label: name, help: '', default: usual, least: 1, most: 100, whole: true, options: [] })
@@ -25,6 +25,11 @@ describe('a report’s address', () => {
     const offered = [setting('first', 4), setting('last', 20)]
     expect(changed({ first: 4, last: 20 }, offered)).toBe('')
     expect(JSON.parse(changed({ first: 4, last: 10 }, offered))).toEqual({ last: 10 })
+  })
+  it('gives every setting, and stands in for what it can’t read', () => {
+    const offered = [setting('first', 4), setting('last', 20)]
+    expect(inAddress('{"last":10}', offered)).toEqual({ first: 4, last: 10 })
+    expect(inAddress('nonsense', offered)).toEqual({ first: 4, last: 20 })
   })
   it('opens a saved one with all it was saved with', () => {
     const to = new URL(savedTo('s1', { id: 'a', report: 'close-to-the-top', name: 'Mine', settings: { last: 10 }, range: '91' }), 'http://x')

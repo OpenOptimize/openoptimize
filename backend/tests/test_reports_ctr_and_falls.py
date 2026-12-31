@@ -187,11 +187,11 @@ def test_a_page_with_two_addresses_is_one_page(fixture_site):  # noqa: F811
     PageUrl.objects.create(
         workspace=page.workspace, page=page, key=key, host="example.com", path="/au/flights/"
     )
-    spread(site, {FLIGHTS: [20, 0, 0], f"{FLIGHTS}/": [0, 150, 0], "https://example.com/gone": [0, 80, 0]})
+    spread(site, {FLIGHTS: [20, 0, 0], f"{FLIGHTS}/": [0, 150, 0], "https://example.com/au/gone": [0, 80, 0]})
     said = get(client, site, FALLS)
     assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [
         (f"{FLIGHTS}/", 130),
-        ("https://example.com/gone", 80),
+        ("https://example.com/au/gone", 80),
     ]
     # One that isn't among the site's pages has nothing to optimize, and is still said.
     assert [bool(r["page"]) for r in said["rows"]] == [True, False]

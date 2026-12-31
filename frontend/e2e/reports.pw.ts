@@ -55,6 +55,8 @@ test('settings are changed, and only what differs is kept in the address', async
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ settings: '{"last":10}' })
   await expect(settings).toContainText('1 changed')
+  // Someone using a keyboard is still where they were.
+  await expect(settings).toBeFocused()
   await settings.click()
   await expect(page.getByLabel('To position')).toHaveValue('10')
   await page.getByRole('button', { name: 'Reset' }).click()
@@ -89,6 +91,23 @@ test('a report is saved under a name, renamed and deleted', async ({ page, api }
   expect(api.reports!.saved).toEqual([])
 })
 
+test('nothing is saved while the figures are still for what was asked before', async ({ page }) => {
+  await page.goto(ONE)
+  await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeVisible()
+  let go = () => {}
+  const held = new Promise<void>((r) => { go = r })
+  await page.route('**/reports/close-to-the-top?*', async (route) => { await held; await route.fallback() })
+  await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+  await page.getByLabel('To position').fill('10')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByLabel('Name').fill('First page')
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  go()
+  await expect(save).toBeEnabled()
+})
+
 test('it says how it was worked out and what it leaves out', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(ONE)
@@ -114,4 +133,19 @@ test('without Search Console there is a way to connect it', async ({ page, api }
     await page.goto(path)
     await expect(page.getByRole('link', { name: 'Connect Search Console' })).toBeVisible()
   }
+})
+
+test('a report that looks at everything held has no dates to choose', async ({ page, api }) => {
+  api.report!.report = { ...api.report!.report, dates: false }
+  await page.goto(ONE)
+  await expect(page.getByText('Last 28 days', { exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Dates' })).toHaveCount(0)
+})
+
+test('a figure that can’t be known is left blank, and never 0', async ({ page, api }) => {
+  api.report!.card = { value: null, kind: 'count', label: '', sentence: 'Too few searches were shown often enough to know your site’s usual CTR.' }
+  await page.goto('/sites/s1/reports')
+  const card = page.getByRole('listitem').filter({ hasText: 'Close to the top' })
+  await expect(card.getByText('Too few searches')).toBeVisible()
+  await expect(card).not.toContainText('0')
 })

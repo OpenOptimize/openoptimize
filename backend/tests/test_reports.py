@@ -180,6 +180,48 @@ def test_extra_clicks_come_from_the_sites_own_click_rate(fixture_site):  # noqa:
     assert said["rows"][0]["page"]["id"] == str(by_path("/au/flights").id)
 
 
+@pytest.mark.parametrize("first", [1, 2, 3, 3.5, 20])
+def test_the_usual_settings_can_always_be_used(first):
+    report, limits = registry.find(CLOSE), Limits(close_from=first)
+    assert report.read({}, limits) == report.usual(limits)
+
+
+@database
+def test_a_search_already_there_has_no_estimate(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    set_limits(client, site, close_from=1)
+    fill(site, {NEWEST: [ENOUGH, (FLIGHTS, "cheap flights", 9, 100, 8.0)]})
+    said = get(client, site)
+    assert [(r["name"], r["values"]["extra"]) for r in said["rows"]] == [
+        ("cheap flights", 1),
+        ("third", None),
+    ]
+    assert "3 or higher already" in said["rows"][1]["why"]
+    assert said["card"]["label"] == "more click in 28 days"
+    assert said["card"]["sentence"] == "If this 1 search reached position 3. An estimate."
+    alone = get(client, site, settings={"last": 3})
+    assert (alone["card"]["value"], alone["card"]["sentence"]) == (
+        1,
+        "It is at position 3 or higher already.",
+    )
+
+
+@database
+def test_sorted_by_an_estimate_there_no_longer_is(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    fill(site, {NEWEST: [(FLIGHTS, "one", 1, 100, 8.0), (FLIGHTS, "two", 1, 200, 8.0)]})
+    said = get(client, site, sort="extra", direction="asc")
+    assert (said["sort"], said["direction"]) == ("impressions", "desc")
+    assert [r["name"] for r in said["rows"]] == ["two", "one"]
+
+
+@database
+def test_a_few_days_of_figures_arent_called_28(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST: [ENOUGH, (FLIGHTS, "flights", 1, 200, 8.0)]})
+    assert get(client, site)["card"]["label"] == "more clicks in 1 day"
+
+
 @database
 def test_a_small_site_gets_no_estimate_and_is_never_told_nought(fixture_site):  # noqa: F811
     """A few clicks a month, most of them for searches Google doesn't name."""
@@ -220,6 +262,8 @@ def test_searching_sorting_and_paging(fixture_site):  # noqa: F811
     # The last page when the one asked for isn't there.
     assert get(client, site, page=9)["page"] == 2
     assert names(client, site, q="FLIGHT 07") == ["flight 07"]
+    # By its page as well.
+    assert get(client, site, q="/au/flights")["total"] == 60
     assert names(client, site, sort="name")[0] == "flight 00"
     get(client, site, sort="nonsense", status=400)
 
@@ -228,7 +272,7 @@ def test_searching_sorting_and_paging(fixture_site):  # noqa: F811
 def test_what_cant_be_asked(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     fill(site, {})
-    for settings in ({"first": 9, "last": 5}, {"goal": 4}, {"goal": 0}, {"nonsense": 1}):
+    for settings in ({"first": 9, "last": 5}, {"goal": 0}, {"nonsense": 1}):
         get(client, site, settings=settings, status=400)
     for said in ("nonsense", "[]", '{"goal": NaN}'):
         assert client.get(f"/api/sites/{site['id']}/reports/{CLOSE}", {"settings": said}).status_code == 400
@@ -276,7 +320,7 @@ def test_saving_changing_and_deleting(fixture_site):  # noqa: F811
     set_limits(client, site, close_to=30)
     assert get(client, site, "")["saved"] == [one]
     save(client, site, name="Page two", status=409)
-    save(client, site, name=" ", status=400)
+    save(client, site, name=" \0", status=400)
     save(client, site, settings={"first": 200}, status=400)
     save(client, site, report="nonsense", status=404)
     path = f"/api/sites/{site['id']}/saved-reports/{one['id']}"

@@ -9,7 +9,7 @@ from googledata import clickrate, keywords, performance, query
 from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
-from .rows import matching, ordered, paged
+from .rows import add_addresses, matching, ordered, paged
 from .words import counted
 
 KEY = "low-ctr"
@@ -74,11 +74,10 @@ def _card(ask: Ask, found: list[Row], curve: dict[int, float]) -> Card:
     if not found:
         return Card(0, "searches", "None is clicked far less than your others at its position.")
     missed = sum(r.values["missed"] for r in found)
-    start, end = ask.periods[0]
     which = (
         "1 search is" if len(found) == 1 else f"{len(found):,} searches are"
     ) + " clicked far less than your others at the same position."
-    label = f"{'click' if missed == 1 else 'clicks'} below usual in {(end - start).days + 1} days"
+    label = f"{'click' if missed == 1 else 'clicks'} below usual in {counted(ask.days, 'day')}"
     return Card(missed, label, which)
 
 
@@ -89,14 +88,17 @@ def card(ask: Ask) -> Card:
 def work(ask: Ask) -> Answer:
     found, curve = _found(ask)
     listing = ask.listing
+    # A search can be looked for by its page too, so those are needed first.
+    if listing.search:
+        add_addresses(ask, found)
     match = matching(found, listing.search)
     sort = listing.sort or "missed"
     down = listing.descending if listing.descending is not None else sort not in ("name", "position")
     shown = paged(ordered(match, sort, down, ties="impressions"), listing)
-    asked = performance.Asked(Source.WEB, ask.periods[:1])
-    best = performance.page_for(ask.workspace, ask.site.id, asked, [row.name for row in shown])
+    if not listing.search:
+        add_addresses(ask, shown)
     for row in shown:
-        row.address, row.why = best.get(row.name, ""), _why(row.values)
+        row.why = _why(row.values)
     least = ask.settings["impressions"]
     return Answer(
         card=_card(ask, found, curve),
@@ -116,8 +118,8 @@ def work(ask: Ask) -> Answer:
         left_out=[
             "Search Console doesn't say what else was on the results page. An AI Overview, ads or a map can "
             "take clicks from a page that has nothing wrong with it.",
-            f"Searches shown fewer than {least:,} times are left out, and so are those with an operator such "
-            "as site:.",
+            f"Searches shown fewer than {counted(least, 'time')} are left out, and so are those with an "
+            "operator such as site:.",
         ],
         empty="No searches are clicked far less than usual"
         if curve

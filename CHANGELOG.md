@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: Low CTR for its position** lists searches clicked far less than your site's others at the same position. **Pages losing clicks** sets each page
+  beside its own best 28 days, and leaves out those that are no lower than at this time last year (decision 0151).
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
   the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
   how it was worked out. For owners and admins (decision 0150).
