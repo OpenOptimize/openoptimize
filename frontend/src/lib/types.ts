@@ -648,7 +648,8 @@ export type Crawled = {
   /** `none` before anything is set up, and `waiting` until something from a crawler comes. */
   state: 'none' | 'waiting' | 'ready'
   dates: CrawlerDates | null
-  chart: { now: ByKind; before: ByKind | null; points: CrawlerPoint[] } | null
+  /** `now` is null when nothing came in on any of the days, which is not the same as no requests. */
+  chart: { now: ByKind | null; before: ByKind | null; points: CrawlerPoint[] } | null
   crawlers: CrawlerRow[]
   statuses: CrawlerStatus[]
   known: CrawlerNamed[]
@@ -656,6 +657,8 @@ export type Crawled = {
   suspect: boolean
   elsewhere: number
   lost: number
+  /** A log file is still being read or counted. */
+  counting: boolean
   kept_at: string | null
 }
 export type CrawledAddress = { at: string; address: string; page: string | null; title: string; now: number; before: number | null; crawlers: CrawlerNamed[]; of: number; last: string; status: number }

@@ -1,4 +1,5 @@
-import type { ByKind, CrawlerDates, CrawlerKind, SiteSearch } from './types'
+import { dayName, plural } from './sites'
+import type { ByKind, CrawlerDates, CrawlerKind, DayRange, SiteSearch } from './types'
 
 export const KINDS: { id: CrawlerKind; label: string; color: string; what: string }[] = [
   { id: 'search', label: 'Search', color: 'var(--brand)', what: 'Search engines finding pages to list' },
@@ -9,6 +10,8 @@ export const KINDS: { id: CrawlerKind; label: string; color: string; what: strin
   { id: 'other', label: 'Other', color: 'var(--muted-foreground)', what: 'Everything else that says it is a bot' },
 ]
 export const kindName = (id: CrawlerKind) => KINDS.find((k) => k.id === id)?.label ?? id
+/** The kinds a filter leaves, or all of them. `ai` is both of the AI kinds. */
+export const kindsOf = (kind: string) => (kind === 'ai' ? KINDS.filter((k) => k.id.startsWith('ai-')) : kind ? KINDS.filter((k) => k.id === kind) : KINDS)
 export const sumOf = (n: ByKind) => KINDS.reduce((sum, k) => sum + n[k.id], 0)
 
 /** The date picker is Search Console's, and asks for all it says about itself. */
@@ -21,6 +24,19 @@ const ANSWERS: Record<number, string> = {
 }
 const CLASSES: Record<number, string> = { 1: 'Continuing', 2: 'OK', 3: 'Sent elsewhere', 4: 'Refused or missing', 5: 'Server error' }
 export const answerName = (status: number) => ANSWERS[status] ?? CLASSES[Math.floor(status / 100)] ?? ''
+
+const DAY = 86_400_000
+/** How far to trust the totals: the days nothing came in on, and when it all stopped. */
+export function gaps({ empty, period, before, last }: CrawlerDates): string {
+  const missing = (dates: DayRange) => empty.filter((day) => day >= dates.start && day <= dates.end).length
+  const now = missing(period), then = before ? missing(before) : 0
+  const said = now ? [`Nothing came in on ${plural(now, 'day')} of these dates${then ? `, or on ${plural(then, 'day')} of the ones before` : ''}.`] : then ? [`Nothing came in on ${plural(then, 'day')} of the dates before.`] : []
+  let end = Date.parse(last)
+  while (empty.includes(new Date(end).toISOString().slice(0, 10))) end -= DAY
+  // One day can be a log that is sent in the morning.
+  if (Date.parse(last) - end > DAY) said.push(`The last to come in was for ${dayName(new Date(end).toISOString().slice(0, 10), true)}.`)
+  return said.join(' ')
+}
 
 /** "3 Mar 2026, 14:05". Days are counted in UTC, so times are given in it too. */
 export const momentName = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })

@@ -41,7 +41,8 @@ Status = Annotated[str, Field(pattern=r"^([1-5]|[1-9]\d\d|errors)?$")]
 class AskedIn(Schema):
     range: Range = "28"
     compare: Compare = "previous"
-    kind: Literal["", "search", "ai-answers", "ai-training", "seo", "preview", "other"] = ""
+    # `ai` is both of the AI kinds.
+    kind: Literal["", "search", "ai", "ai-answers", "ai-training", "seo", "preview", "other"] = ""
     crawler: str = ""
     # Left out, all but those shown to be someone else.
     check: Literal["", "verified", "failed", "all"] = ""
@@ -88,7 +89,8 @@ class PointOut(Schema):
 
 
 class ChartOut(Schema):
-    now: dict[str, int]
+    # None when nothing came in on any of the days, which isn't the same as no requests.
+    now: dict[str, int] | None
     before: dict[str, int] | None
     points: list[PointOut]
 
@@ -144,6 +146,8 @@ class CrawlersOut(Schema):
     elsewhere: int = 0
     # Requests that came in and could never be counted.
     lost: int = 0
+    # A log file is being read or counted, so there is more to come.
+    counting: bool = False
     # When something from a crawler last came in.
     kept_at: datetime | None = None
 
@@ -253,12 +257,14 @@ def _named(crawler: str) -> dict[str, str]:
     return {"id": crawler, "name": known.name if known else crawler, "kind": figures.kind_of(crawler)}
 
 
-def _needed(request: HttpRequest, site_id: UUID, given: AskedIn) -> tuple[CrawlerLog, sitepages.Dates]:
+def _needed(request: HttpRequest, site_id: UUID, given: AskedIn) -> tuple[CrawlerLog, sitepages.Dates, bool]:
+    """The log, the dates, and whether anything came in on them."""
     _workspace, log = _place(request, site_id)
     held = figures.days_held(log) if log is not None else []
     if log is None or not held:
         raise HttpError(400, NONE_YET)
-    return log, figures.dates(held, given.range, given.compare)
+    chosen = figures.dates(held, given.range, given.compare)
+    return log, chosen, figures.any_held(held, chosen.periods[0])
 
 
 @router.get("/sites/{site_id}/crawlers", response=CrawlersOut)
@@ -269,9 +275,14 @@ def get_crawlers(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
         with query.answering():
             _workspace, log = _place(request, site_id)
             held = figures.days_held(log) if log is not None else []
+            busy = log is not None and logs.is_reading(log)
             if log is None or not held:
                 going = log is not None and (log.token_hash or logs.uploads(log))
-                return {"state": "waiting" if going else "none", "lost": log.lost if log else 0}
+                return {
+                    "state": "waiting" if going else "none",
+                    "lost": log.lost if log else 0,
+                    "counting": busy,
+                }
             chosen, dates = _dates(held, given)
             found = figures.crawlers(log, asked, chosen.periods)
             return {
@@ -286,6 +297,7 @@ def get_crawlers(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
                 "suspect": figures.suspect(found),
                 "elsewhere": figures.elsewhere(log, asked, chosen.periods[0]),
                 "lost": log.lost,
+                "counting": busy,
                 "kept_at": log.kept_at,
             }
     except query.Refused as e:
@@ -298,8 +310,10 @@ def list_addresses(request: HttpRequest, site_id: UUID, given: Query[PagesIn], p
     asked = given.asked()
     try:
         with query.answering():
-            log, chosen = _needed(request, site_id, given)
-            rows, total, page = _addresses(log, asked, chosen, given, PAGE_SIZE, page)
+            log, chosen, _any = _needed(request, site_id, given)
+            rows, total, page = figures.pages(
+                log, asked, chosen.periods, **_ordered(given), size=PAGE_SIZE, page=page
+            )
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     return {
@@ -324,25 +338,8 @@ def list_addresses(request: HttpRequest, site_id: UUID, given: Query[PagesIn], p
     }
 
 
-def _addresses(
-    log: CrawlerLog,
-    asked: figures.Asked,
-    dates: sitepages.Dates,
-    given: PagesIn,
-    size: int | None,
-    page: int,
-) -> tuple[list[figures.Row], int, int]:
-    return figures.pages(
-        log,
-        asked,
-        dates.periods,
-        search=given.q,
-        status=given.status,
-        sort=given.sort,
-        down=given.down,
-        size=size,
-        page=page,
-    )
+def _ordered(given: PagesIn) -> dict[str, Any]:
+    return {"search": given.q, "status": given.status, "sort": given.sort, "down": given.down}
 
 
 @router.get("/sites/{site_id}/crawlers/missed", response=MissedPagesOut)
@@ -351,10 +348,13 @@ def list_missed(request: HttpRequest, site_id: UUID, given: Query[AskedIn], q: s
     asked = given.asked()
     try:
         with query.answering():
-            log, chosen = _needed(request, site_id, given)
+            log, chosen, anything = _needed(request, site_id, given)
             rows, total, page, everything = figures.missed(
                 log, asked, chosen.periods[0], search=q, size=PAGE_SIZE, page=page
             )
+            if not anything:
+                # Every page would be here, for want of a log and not of crawlers.
+                rows, total, page = [], 0, 1
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     return {
@@ -389,7 +389,7 @@ def get_address(
     try:
         with query.answering():
             workspace, log = _place(request, site_id)
-            address = figures.address_at(log, at) if log is not None and page is None else None
+            address = figures.address_at(log, figures.bare(at)) if log is not None and page is None else None
             if page is None and log is not None:
                 page = figures.page_at(log, figures.bare(at))
             row = search = None
@@ -468,7 +468,7 @@ def export_crawlers(
     asked = given.asked()
     try:
         with query.answering():
-            log, chosen = _needed(request, site_id, given)
+            log, chosen, anything = _needed(request, site_id, given)
             compared = len(chosen.periods) > 1
             before = ["Requests before"] if compared else []
 
@@ -509,13 +509,13 @@ def export_crawlers(
                 return _csv(
                     "pages-not-crawled",
                     ["Title", "Address", "Last asked for"],
-                    ([p.title, p.address, p.last] for p in pages),
+                    ([p.title, p.address, p.last] for p in pages if anything),
                 )
-            rows, *_rest = _addresses(log, asked, chosen, given, None, 1)
+            rows = figures.every_page(log, asked, chosen.periods, **_ordered(given))
             return _csv(
                 "crawled-pages",
                 ["Title", "Address", "Requests", *before, "Crawlers", "Last request", "Last status code"],
-                ([r.title, r.url, r.now, *was(r.before), r.of, _time(r.last), r.status] for r in rows),
+                ([r.title, r.address, r.now, *was(r.before), r.of, _time(r.last), r.status] for r in rows),
             )
     except query.Refused as e:
         raise HttpError(400, str(e)) from None

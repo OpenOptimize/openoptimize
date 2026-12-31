@@ -11,7 +11,7 @@ import { CrawlerPanel } from '@/components/site/CrawlerPanel'
 import { Dates } from '@/components/site/Dates'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
-import { answerName, asSearch, kindName, KINDS, momentName } from '@/lib/crawlers'
+import { answerName, asSearch, gaps, kindName, KINDS, kindsOf, momentName } from '@/lib/crawlers'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, plural, shortAddress } from '@/lib/sites'
@@ -32,14 +32,15 @@ export function Crawlers() {
 const Was = ({ n }: { n: number | null }) => (n === null ? null : <span className="block whitespace-nowrap text-[12.5px] text-muted-foreground">was {count(n)}</span>)
 
 /** How many of a crawler's requests came from it, as far as anyone can tell. */
-function Checked({ checks }: { checks: CrawlerRow['checks'] }) {
+function Checked({ checks, fakes }: { checks: CrawlerRow['checks']; fakes: () => void }) {
   const all = checks.verified + checks.failed + checks.none
   const said = [checks.verified && `${count(checks.verified)} verified`, checks.failed && `${count(checks.failed)} not from it`, checks.none && `${count(checks.none)} can’t be checked`].filter(Boolean).join(', ')
+  if (!all) return <span className="text-muted-foreground">–</span>
   if (checks.none === all) return <span className="text-muted-foreground" title="Its maker gives no way to check, or the log had no address to check.">Can’t be checked</span>
   // Never rounded up to all of them, or down to none.
   const part = (100 * checks.verified) / all
   const percent = checks.verified === all ? 100 : checks.verified ? Math.min(99, Math.max(1, Math.round(part))) : 0
-  return <span title={said}>{percent}% verified{checks.failed > 0 && <span className="block text-[12.5px] text-over">{count(checks.failed)} not from it</span>}</span>
+  return <span title={said}>{percent}% verified{checks.failed > 0 && <button className="block text-[12.5px] text-over hover:underline" title="Pages asked for by someone else in its name" onClick={fakes}>{count(checks.failed)} not from it</button>}</span>
 }
 
 function Screen({ site }: { site: Site }) {
@@ -61,8 +62,8 @@ function Screen({ site }: { site: Site }) {
   const asked = top.toString()
   const [waiting, setWaiting] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<Crawled>(`/sites/${site.id}/crawlers?${asked}`), [asked], waiting || adding ? 10_000 : null)
-  const none = !!data && data.state !== 'ready'
-  if (none !== waiting) setWaiting(none)
+  const more = !!data && (data.state !== 'ready' || data.counting)
+  if (more !== waiting) setWaiting(more)
 
   const list = (get('list') in LISTS ? get('list') : 'crawlers') as List
   const sort = (get('sort') in SORTS ? get('sort') : 'requests') as Sort
@@ -76,7 +77,7 @@ function Screen({ site }: { site: Site }) {
     if (!ready || (list !== 'pages' && list !== 'missed')) return null
     if (list === 'pages') return { list, pages: await api.get<CrawledAddresses>(`/sites/${site.id}/crawlers/pages?${table}`) }
     return { list, missed: await api.get<MissedPages>(`/sites/${site.id}/crawlers/missed?${table}`) }
-  }, [table.toString(), list, ready, data?.kept_at])
+  }, [table.toString(), list, ready, data?.kept_at, data?.counting])
   const found = rows.data?.list === list ? rows.data : null
   const pages = found?.pages, missed = found?.missed
 
@@ -143,23 +144,31 @@ function Screen({ site }: { site: Site }) {
       <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{facts.filter(Boolean).map((f, n) => <span key={n}>{f}</span>)}</span>
     </li>
   )
+  const fakes = (c: CrawlerRow) => () => go('pages', { crawler: c.id, check: 'failed' })
+  const checked = (c: CrawlerRow) => <Checked key="c" checks={c.checks} fakes={fakes(c)} />
+  // One that only came before these dates has no pages to go to.
   const crawler = (c: CrawlerRow) => (
     <>
-      <button className="block w-full truncate text-left font-medium hover:underline" title={`Pages ${c.name} asked for`} onClick={() => go('pages', { crawler: c.id })}>{c.name}</button>
+      {c.now || c.checks.failed ? <button className="block w-full truncate text-left font-medium hover:underline" title={`Pages ${c.name} asked for`} onClick={c.now ? () => go('pages', { crawler: c.id }) : fakes(c)}>{c.name}</button> : <span className="block truncate font-medium">{c.name}</span>}
       <span className="block truncate text-[12.5px] text-muted-foreground">{kindName(c.kind)}{c.maker && c.maker !== c.name && `, ${c.maker}`}{c.about && <>. <a href={c.about} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline" aria-label={`About ${c.name}`}>About</a></>}</span>
     </>
   )
-  const answer = (s: Crawled['statuses'][number]) => <button className="block w-full truncate text-left font-medium hover:underline" title={`Pages answered with ${s.status}`} onClick={() => go('pages', { status: String(s.status) })}><Answer status={s.status} /> <span className="font-normal text-muted-foreground">{answerName(s.status)}</span></button>
+  const answer = (s: Crawled['statuses'][number]) => {
+    const said = <><Answer status={s.status} /> <span className="font-normal text-muted-foreground">{answerName(s.status)}</span></>
+    return s.pages ? <button className="block w-full truncate text-left font-medium hover:underline" title={`Pages answered with ${s.status}`} onClick={() => go('pages', { status: String(s.status) })}>{said}</button> : <span className="block truncate font-medium">{said}</span>
+  }
   const noted = (reason: string) => <Blank title={reason}>{narrowed && <button className="btn" onClick={clear}>Clear</button>}</Blank>
 
   const body = () => {
     if (!data) return null
+    // Every list would be empty, or every page not visited, for want of a log and not of crawlers.
+    if (!data.chart?.now) return <Blank title="Nothing came in on these dates" />
     if (list === 'crawlers') {
       if (!data.crawlers.length) return noted(narrowed ? 'No crawlers match' : 'No crawler came on these dates')
-      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, <Checked key="c" checks={c.checks} />, plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
+      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, checked(c), plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
           data.crawlers.map((c) => (
             <tr key={c.id} className="hover:bg-muted">
-              <td>{crawler(c)}</td><td className="text-right">{count(c.now)}<Was n={c.before} /></td><td><Checked checks={c.checks} /></td><td className="text-right">{count(c.pages)}</td>
+              <td>{crawler(c)}</td><td className="text-right">{count(c.now)}<Was n={c.before} /></td><td>{checked(c)}</td><td className="text-right">{count(c.pages)}</td>
               <td className="text-right">{c.errors ? <button className="text-over hover:underline" title="Pages answered with an error" onClick={() => go('pages', { crawler: c.id, status: 'errors' })}>{count(c.errors)}</button> : 0}</td>
               <td className="text-right">{c.last ? momentName(c.last) : '–'}</td>
             </tr>
@@ -203,6 +212,7 @@ function Screen({ site }: { site: Site }) {
       ) : !data.chart ? (
         <Blank title={data.state === 'none' ? 'See which search engines and AI tools read this site' : 'Nothing from a crawler yet'}>
           <p className="max-w-[460px] text-muted-foreground">{data.state === 'none' ? 'It comes from your server’s log, as most crawlers never run a script on the page.' : 'This screen fills in by itself once a crawler’s visit comes in.'}</p>
+          {data.lost > 0 && <p className="text-muted-foreground">{plural(data.lost, 'request')} came in and couldn’t be counted.</p>}
           <button className={primary} onClick={() => setAdding(true)}>{data.state === 'none' ? 'Add data' : 'See what has arrived'}</button>
         </Blank>
       ) : (
@@ -213,13 +223,13 @@ function Screen({ site }: { site: Site }) {
                 {error && <Notice tone="over">{error.message}</Notice>}
                 {data.suspect && <Notice>Nearly every check on who sent these failed. The log probably has the address of a proxy in front of the site, and not the visitor’s.{get('check') !== 'all' && <button className="ml-2 font-semibold underline underline-offset-2" onClick={() => change({ check: 'all', open: '' })}>Show every request</button>}</Notice>}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Pick label="Kind" value={get('kind')} set={(v) => change({ kind: v, crawler: '', open: '' })} options={[['', 'All kinds'], ...KINDS.map((k): [string, string] => [k.id, k.label])]} />
-                  <Pick label="Crawler" value={get('crawler')} set={(v) => change({ crawler: v, open: '' })} className="max-w-[200px]" options={[['', 'All crawlers'], ...data.known.filter((c) => !get('kind') || c.kind === get('kind')).map((c): [string, string] => [c.id, c.name])]} />
+                  <Pick label="Kind" value={get('kind')} set={(v) => change({ kind: v, crawler: '', open: '' })} options={[['', 'All kinds'], ['search', 'Search'], ['ai', 'AI, both kinds'], ...KINDS.slice(1).map((k): [string, string] => [k.id, k.label])]} />
+                  <Pick label="Crawler" value={get('crawler')} set={(v) => change({ crawler: v, open: '' })} className="max-w-[200px]" options={[['', 'All crawlers'], ...data.known.filter((c) => kindsOf(get('kind')).some((k) => k.id === c.kind)).map((c): [string, string] => [c.id, c.name])]} />
                   <Pick label="Check" value={get('check')} set={(v) => change({ check: v, open: '' })} options={[['', 'All but fakes'], ['verified', 'Verified only'], ['failed', 'Fakes only'], ['all', 'Every request']]} />
                   <Pick label="Files" value={get('files')} set={(v) => change({ files: v, open: '' })} options={[['', 'Pages only'], ['true', 'Pages and files']]} />
                   {['kind', 'crawler', 'check', 'files'].some((k) => get(k)) && <button className="btn max-sm:h-10" onClick={() => change({ kind: '', crawler: '', check: '', files: '', open: '' })}>Clear</button>}
                 </div>
-                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} /></div>
+                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={get('crawler') ? data.known.find((c) => c.id === get('crawler'))?.kind : get('kind')} /></div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span>
                   {!searched && save}
@@ -236,6 +246,8 @@ function Screen({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
+                {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
+                {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}
                 {data.lost > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.lost, 'request')} came in and couldn’t be counted.</p>}
               </div>
               <div className={(list === 'pages' || list === 'missed' ? rows.fresh : fresh) ? '' : 'opacity-60'} aria-busy={list === 'pages' || list === 'missed' ? !rows.fresh : !fresh}>{body()}</div>

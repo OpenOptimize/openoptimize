@@ -18,7 +18,7 @@ export const HISTORY: CrawlerHistory = {
   latest: Array.from({ length: 7 }, (_, n) => ({ at: `2026-11-30T09:0${n}:00Z`, crawler: n === 1 ? 'GPTBot' : 'Googlebot', check: n === 1 ? 'failed' as const : 'verified' as const, status: 200 })),
 }
 export const CRAWLED: Crawled = {
-  state: 'ready', dates: DATES, suspect: false, elsewhere: 0, lost: 0, kept_at: '2026-12-01T01:00:00Z', known: [GOOGLE, GPT, PREVIEW],
+  state: 'ready', dates: DATES, suspect: false, elsewhere: 0, lost: 0, counting: false, kept_at: '2026-12-01T01:00:00Z', known: [GOOGLE, GPT, PREVIEW],
   chart: { now: kinds(900, 216, 135, 54), before: kinds(800, 100, 150, 60), points: POINTS },
   crawlers: [
     { ...GOOGLE, maker: 'Google', about: 'https://www.example.com/about-the-bot', now: 900, before: 800, errors: 12, pages: 40, last: '2026-11-30T23:41:00Z', checks: { verified: 900, failed: 1, none: 0 } },

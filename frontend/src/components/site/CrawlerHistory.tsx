@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { api } from '@/lib/api'
 import { answerName, KINDS, momentName, sumOf } from '@/lib/crawlers'
 import { useCan } from '@/lib/session'
-import { count } from '@/lib/sites'
+import { count, daysName } from '@/lib/sites'
 import type { CrawlerHistory, OneCrawled, SiteSearch, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { CrawlerPlot } from './CrawlerChart'
@@ -26,7 +26,7 @@ export function History({ history }: { history: CrawlerHistory }) {
     <section aria-label="Crawlers">
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="font-medium">Crawlers</h3>
-        <span className="text-[12.5px] tabular-nums text-muted-foreground">{count(history.requests)} {history.requests === 1 ? 'request' : 'requests'}</span>
+        <span className="text-[12.5px] tabular-nums text-muted-foreground">{count(history.requests)} {history.requests === 1 ? 'request' : 'requests'}, {daysName(history.dates.period.start, history.dates.period.end)}</span>
       </div>
       {history.requests > 0 ? (
         <>
@@ -36,7 +36,8 @@ export function History({ history }: { history: CrawlerHistory }) {
             <tbody>{history.crawlers.map((c) => <tr key={c.id}><td className="wrap-anywhere">{c.name}</td><td className="n">{count(c.requests)}</td><td className="n">{momentName(c.last)}</td><td className="n"><Answer status={c.status} /></td></tr>)}</tbody>
           </table>
         </>
-      ) : <p className="text-muted-foreground">No crawler asked for this page on these dates{history.last ? `. The last did on ${momentName(history.last)} UTC` : ', or before them'}.</p>}
+      ) : history.points.every((p) => !p.now) ? <p className="text-muted-foreground">Nothing from any crawler came in on these dates.</p>
+        : <p className="text-muted-foreground">No crawler asked for this page on these dates{history.last ? `. The last did on ${momentName(history.last)} UTC` : ', or before them'}.</p>}
       {history.failed > 0 && <p className="mt-2 text-[12.5px] text-muted-foreground">Left out: {count(history.failed)} {history.failed === 1 ? 'request' : 'requests'} that failed the check on who sent {history.failed === 1 ? 'it' : 'them'}.</p>}
       {latest.length > 0 && (
         <>

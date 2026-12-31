@@ -1,6 +1,7 @@
 import { chooseDates } from './dates.ts'
 import { CRAWLED, FILE, fill, HISTORY } from './crawlers-data.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { day, own } from './search-console-data.ts'
 
 // The Crawlers screen (decision 0187). Every figure is made up.
 
@@ -149,4 +150,70 @@ test('an address is made, its secret replaced after asking, and taken away', asy
   await page.getByRole('button', { name: 'Stop taking data' }).click()
   await page.getByRole('button', { name: 'Stop taking data' }).click()
   await expect(page.getByRole('button', { name: 'Create an address' })).toBeVisible()
+})
+
+test('a change of filter, list or dates starts from the first page, and opening a row stays', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/crawlers?list=pages&page=2')
+  await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ page: '2' })
+  await page.getByRole('button', { name: own(1).title, exact: true }).click()
+  await expect(page).toHaveURL(/page=2.*open=|open=.*page=2/)
+  await page.getByRole('combobox', { name: 'Kind' }).selectOption('ai')
+  await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ kind: 'ai' })
+  await expect(page).not.toHaveURL(/page=2/)
+})
+
+test('only the kinds asked for are drawn', async ({ page }) => {
+  await page.goto('/sites/s1/crawlers?kind=seo')
+  const chart = page.getByRole('region', { name: 'Requests by kind' })
+  await expect(chart.locator('[data-line]')).toHaveCount(1)
+  await expect(chart.locator('[data-line="seo"]')).toHaveCount(1)
+  await expect(chart.getByRole('button')).toHaveCount(1)
+  await page.goto('/sites/s1/crawlers?kind=ai')
+  await expect(chart.locator('[data-line]')).toHaveCount(2)
+  await page.goto('/sites/s1/crawlers?crawler=googlebot')
+  await expect(chart.locator('[data-line="search"]')).toHaveCount(1)
+  await expect(chart.getByRole('button')).toHaveCount(1)
+})
+
+test('a crawler or an answer leads only to pages that are there', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const [google, gpt] = api.crawled!.crawlers
+  Object.assign(google!, { now: 0, errors: 0, pages: 0, last: null, checks: { verified: 0, failed: 0, none: 0 } })
+  Object.assign(gpt!, { now: 0, errors: 0, pages: 0, last: null, checks: { verified: 0, failed: 5, none: 0 } })
+  api.crawled!.statuses[1]!.pages = 0
+  await page.goto('/sites/s1/crawlers?list=statuses')
+  await expect(page.getByRole('cell', { name: '404 Not found' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '404 Not found' })).toHaveCount(0)
+  await page.goto('/sites/s1/crawlers')
+  const row = page.getByRole('row', { name: /^Googlebot/ })
+  await expect(row).not.toContainText('Can’t be checked')
+  await expect(row.getByRole('button')).toHaveCount(0)
+  await page.getByRole('button', { name: '5 not from it' }).click()
+  await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ crawler: 'gptbot', check: 'failed' })
+})
+
+test('dates with no log are not shown as noughts, and a log that stopped says when', async ({ page, api }) => {
+  const dates = api.crawled!.dates!
+  dates.empty = ['2026-11-12', day(28), day(29), day(30)]
+  await page.goto('/sites/s1/crawlers')
+  await expect(page.getByText('The last to come in was for 27 Nov 2026.')).toBeVisible()
+  await expect(page.getByText(/^Nothing came in on 4 days of these dates\./)).toBeVisible()
+  api.crawled!.chart = { now: null, before: null, points: api.crawled!.chart!.points.map((p) => ({ ...p, now: null })) }
+  api.crawled!.crawlers = []
+  await page.goto('/sites/s1/crawlers?list=missed')
+  await expect(page.getByText('Nothing came in on these dates', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Requests by kind' }).getByText('–')).toHaveCount(6)
+})
+
+test('the figures keep up while a file is being counted', async ({ page, api }) => {
+  api.crawled!.counting = true
+  await page.clock.install()
+  await page.goto('/sites/s1/crawlers')
+  await expect(page.getByText('Still counting a log file.')).toBeVisible()
+  api.crawled!.counting = false
+  api.crawled!.crawlers[0]!.now = 4321
+  await page.clock.runFor(11_000)
+  await expect(page.getByRole('cell', { name: /^4,321/ })).toBeVisible()
+  await expect(page.getByText('Still counting a log file.')).toHaveCount(0)
 })

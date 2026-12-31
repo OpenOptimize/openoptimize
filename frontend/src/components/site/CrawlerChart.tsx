@@ -1,32 +1,35 @@
 // Requests from crawlers over time: a tile for each kind that turns its line on or off, on one shared scale.
 import { useState } from 'react'
 import { Check } from 'lucide-react'
-import { KINDS } from '@/lib/crawlers'
+import { kindsOf } from '@/lib/crawlers'
 import { count } from '@/lib/sites'
 import type { ByKind, CrawlerKind, CrawlerPoint } from '@/lib/types'
 import { dateLabels, named, roundUp, stretches, Tip, useWidth } from './LineChart'
 
 type Line = { id: string; label: string; color: string; values: (number | null)[] }
 
-export function CrawlerChart({ now, before, points, height }: { now: ByKind; before: ByKind | null; points: CrawlerPoint[]; height: number }) {
-  const [on, setOn] = useState<CrawlerKind[]>(['search', 'ai-answers', 'ai-training'])
+export function CrawlerChart({ now, before, points, height, kind = '' }: { now: ByKind | null; before: ByKind | null; points: CrawlerPoint[]; height: number; kind?: string }) {
+  const [chosen, setOn] = useState<CrawlerKind[]>(['search', 'ai-answers', 'ai-training'])
+  // The others have no figure while only some kinds are asked for, and a zero would look like one.
+  const kinds = kindsOf(kind)
+  const on = kind ? kinds.map((k) => k.id) : chosen
   const flip = (id: CrawlerKind) => {
     const next = on.includes(id) ? on.filter((k) => k !== id) : [...on, id]
-    if (next.length) setOn(next)
+    if (next.length && !kind) setOn(next)
   }
   return (
     <section aria-label="Requests by kind" className="min-w-0 overflow-hidden rounded-[12px] border">
-      <div className="grid grid-cols-2 gap-px border-b bg-border @min-[560px]:grid-cols-3 @min-[900px]:grid-cols-6">
-        {KINDS.map(({ id, label, color, what }) => {
+      <div className={`grid gap-px border-b bg-border ${kinds.length === 1 ? '' : kinds.length === 2 ? 'grid-cols-2' : 'grid-cols-2 @min-[560px]:grid-cols-3 @min-[900px]:grid-cols-6'}`}>
+        {kinds.map(({ id, label, color, what }) => {
           const yes = on.includes(id)
           return (
-            <button key={id} aria-pressed={yes} title={what} onClick={() => flip(id)} className={`min-w-0 px-4 py-3 text-left ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${color}` : undefined }}>
+            <button key={id} aria-pressed={yes} disabled={!!kind} title={what} onClick={() => flip(id)} className={`min-w-0 px-4 py-3 text-left ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${color}` : undefined }}>
               <span className="flex items-center gap-2 text-[12.5px] font-medium">
                 <span aria-hidden className={`grid size-4 flex-none place-items-center rounded-[4px] ${yes ? '' : 'border border-muted-foreground'}`} style={yes ? { background: color, color: 'var(--panel)' } : undefined}>{yes && <Check className="size-3" strokeWidth={3} />}</span>
                 <span className="truncate">{label}</span>
               </span>
               <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                <span className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{count(now[id])}</span>
+                <span className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{now ? count(now[id]) : '–'}</span>
                 {before && <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">was {count(before[id])}</span>}
               </span>
             </button>
@@ -34,7 +37,7 @@ export function CrawlerChart({ now, before, points, height }: { now: ByKind; bef
         })}
       </div>
       <div className="px-4 py-3">
-        <CrawlerPlot points={points} height={height} lines={KINDS.filter((k) => on.includes(k.id)).map((k) => ({ ...k, values: points.map((p) => p.now && p.now[k.id]) }))} />
+        <CrawlerPlot points={points} height={height} lines={kinds.filter((k) => on.includes(k.id)).map((k) => ({ ...k, values: points.map((p) => p.now && p.now[k.id]) }))} />
       </div>
     </section>
   )
@@ -103,7 +106,7 @@ export function CrawlerPlot({ points, lines, height }: { points: CrawlerPoint[];
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
         </Tip>
       )}
-      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${tip.now ? lines.map((l) => `${l.label} ${count(l.values[at] ?? 0)}`).join('. ') : 'nothing came in'}` : ''}</span>
+      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${tip.now ? lines.map((l) => `${l.label} ${count(l.values[at] ?? 0)}`).join('. ') : 'nothing came in'}${tip.part && tip.start !== tip.end ? '. Some days are missing' : ''}` : ''}</span>
     </div>
   )
 }
