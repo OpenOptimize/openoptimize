@@ -1,5 +1,5 @@
 // Alerts someone sets up for a site: a figure, some filters, and a change or a limit (decision 0213).
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Plus, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
@@ -23,10 +23,12 @@ export function OwnAlerts({ site }: { site: Site }) {
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
   const turn = async ({ id, name, severity, rule, on }: OwnAlert) => {
+    if (!rule) return
     setBusy(id)
     setProblem('')
     try {
       await api.put(`/sites/${site.id}/alerts/own/${id}`, { name, severity, rule, on: !on })
+      void loadCounts()
       await reload()
     } catch (e) {
       setProblem(failed(e))
@@ -54,7 +56,7 @@ export function OwnAlerts({ site }: { site: Site }) {
                 </p>
               </div>
               <button className="btn max-sm:h-10" aria-label={`Edit ${own.name || own.sentence}`} onClick={() => setEditing(own)}>Edit</button>
-              <button role="switch" aria-checked={own.on} aria-label={own.name || own.sentence} disabled={busy === own.id} className="toggle mt-1.5 max-sm:mt-2.5" onClick={() => void turn(own)} />
+              <button role="switch" aria-checked={own.on} aria-label={own.name || own.sentence} disabled={busy === own.id || !own.rule} className="toggle mt-1.5 max-sm:mt-2.5" onClick={() => void turn(own)} />
             </li>
           ))}
         </ul>
@@ -77,7 +79,7 @@ const DEVICES: [string, string][] = [['mobile', 'Mobile'], ['desktop', 'Desktop'
 
 type Form = Omit<OwnRule, 'amount' | 'least'> & { amount: string; least: string; name: string; severity: AlertSeverity }
 const START: Form = { metric: 'clicks', filters: [], days: 7, test: 'fell', amount: '25', unit: 'percent', against: 'before', least: '', name: '', severity: 'look' }
-const from = (own: OwnAlert): Form => ({ ...own.rule, amount: String(own.rule.amount), least: own.rule.least ? String(own.rule.least) : '', name: own.name, severity: own.severity })
+const from = ({ rule, ...own }: OwnAlert): Form => ({ ...START, ...(rule && { ...rule, amount: String(rule.amount), least: rule.least ? String(rule.least) : '' }), name: own.name, severity: own.severity })
 const changes = (f: Pick<Form, 'test'>) => f.test === 'fell' || f.test === 'rose'
 
 /** Null until enough of it is filled in. */
@@ -93,7 +95,7 @@ function ruleOf(f: Form): OwnRule | null {
 const WAIT = 600
 function useTried(site: Site, rule: OwnRule | null) {
   const key = rule ? JSON.stringify(rule) : ''
-  const [said, setSaid] = useState<{ key: string; tried: OwnTried | null; problem: string }>({ key: '', tried: null, problem: '' })
+  const [said, setSaid] = useState<{ key: string; tried: OwnTried | null; rule: OwnRule | null; problem: string }>({ key: '', tried: null, rule: null, problem: '' })
   const [tries, setTries] = useState(0)
   useEffect(() => {
     if (!key) return
@@ -101,9 +103,9 @@ function useTried(site: Site, rule: OwnRule | null) {
     const timer = window.setTimeout(async () => {
       try {
         const tried = await api.post<OwnTried>(`/sites/${site.id}/alerts/own/try`, JSON.parse(key))
-        if (on) setSaid({ key, tried, problem: '' })
+        if (on) setSaid({ key, tried, rule: JSON.parse(key) as OwnRule, problem: '' })
       } catch (e) {
-        if (on) setSaid({ key, tried: null, problem: failed(e) })
+        if (on) setSaid({ key, tried: null, rule: null, problem: failed(e) })
       }
     }, WAIT)
     return () => {
@@ -119,6 +121,7 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const [problem, setProblem] = useState('')
+  const [leveled, setLeveled] = useState(!!own)
   const put = (next: Partial<Form>) => setForm((old) => ({ ...old, ...next }))
   const place = form.metric === 'position'
   const change = changes(form)
@@ -131,8 +134,8 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
       next.unit = changes({ test }) && metric !== 'position' ? 'percent' : 'number'
       next.amount = !changes({ test }) ? '' : metric === 'position' ? '3' : '25'
       if (!changes({ test })) next.against = 'before'
-    } else if (!change && metric !== form.metric) next.amount = ''
-    if (test !== form.test && !own) next.severity = test === 'rose' ? 'good' : 'look'
+    } else if (metric !== form.metric && (!change || form.unit === 'number') && !(place && metric === 'position')) next.amount = ''
+    if (test !== form.test && !leveled) next.severity = test === 'rose' ? 'good' : 'look'
     put(next)
   }
   const send = async (act: () => Promise<unknown>) => {
@@ -170,15 +173,15 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
             {change && <><span className="whitespace-nowrap">compared with</span><Pick label="Compared with" value={form.against} set={(a) => put({ against: a as OwnRule['against'] })} options={[['before', span], ['last_year', 'a year before']]} /></>}
           </fieldset>
           <Narrowed site={site} list={form.filters} set={(filters) => put({ filters })} />
-          <Tried tried={tried} rule={rule} />
+          <Tried tried={tried} form={form} filled={!!rule} opens={!own || (own.on && !own.alert)} />
           <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
             <label className="space-y-1.5"><span className="block text-[12.5px] text-muted-foreground">Name (optional)</span><Input value={form.name} maxLength={120} onChange={(e) => put({ name: e.target.value })} className="max-sm:h-10" /></label>
             <label className="space-y-1.5" title="Says nothing while there are fewer impressions than this. It keeps small numbers from setting it off."><span className="block text-[12.5px] text-muted-foreground">Fewest impressions</span><Input type="number" inputMode="numeric" min={0} step={1} placeholder="0" value={form.least} onChange={(e) => put({ least: e.target.value })} className="max-sm:h-10 sm:w-32" /></label>
-            <div className="space-y-1.5"><span aria-hidden className="block text-[12.5px] text-muted-foreground">Level</span><Pick label="Level" value={form.severity} set={(s) => put({ severity: s as AlertSeverity })} options={Object.entries(LEVELS)} /></div>
+            <div className="space-y-1.5"><span aria-hidden className="block text-[12.5px] text-muted-foreground">Level</span><Pick label="Level" value={form.severity} set={(s) => { setLeveled(true); put({ severity: s as AlertSeverity }) }} options={Object.entries(LEVELS)} /></div>
           </div>
           {problem && <Notice tone="over">{problem}</Notice>}
           <DialogFooter>
-            {own && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={() => (sure ? void send(() => api.delete(`/sites/${site.id}/alerts/own/${own.id}`)) : setSure(true))}>{sure ? 'Yes, delete it' : 'Delete'}</button>}
+            {own && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={(e) => (e.detail > 1 ? undefined : sure ? void send(() => api.delete(`/sites/${site.id}/alerts/own/${own.id}`)) : setSure(true))}>{sure ? 'Yes, delete it' : 'Delete'}</button>}
             <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={() => close(false)}>Cancel</button>
             <button className={primary} disabled={busy || !rule}>{busy ? 'Saving…' : 'Save'}</button>
           </DialogFooter>
@@ -190,8 +193,10 @@ function OwnDialog({ site, own, close }: { site: Site; own: OwnAlert | null; clo
 
 function Narrowed({ site, list, set }: { site: Site; list: OwnFilter[]; set: (list: OwnFilter[]) => void }) {
   const needed = list.some((f) => f.on === 'country')
-  const { data } = useLoad(() => (needed ? api.get<Performance>(`/sites/${site.id}/performance`) : Promise.resolve(null)), [site.id, needed])
-  const countries = (data?.countries ?? []).map(([code, short]): [string, string] => [code, short ? countryName(short) : code.toUpperCase()])
+  const add = useRef<HTMLButtonElement>(null)
+  const { data, error, reload } = useLoad(() => (needed ? api.get<Performance>(`/sites/${site.id}/performance`) : Promise.resolve(null)), [site.id, needed])
+  // Google's "unknown" has no short name, and can't be asked for.
+  const countries = (data?.countries ?? []).filter(([, short]) => short).map(([code, short]): [string, string] => [code, countryName(short)])
   const put = (n: number, next: Partial<OwnFilter>) => set(list.map((f, i) => (i === n ? { ...f, ...next } : f)))
   const few = (on: OwnFilter['on']) => on === 'country' || on === 'device'
   const choices = (f: OwnFilter): [string, string][] => {
@@ -208,21 +213,22 @@ function Narrowed({ site, list, set }: { site: Site; list: OwnFilter[]; set: (li
           <span className="flex min-w-[180px] flex-1 items-center gap-2 max-sm:basis-full">
             {few(f.on) ? <Pick label="Value" value={f.value} set={(value) => put(n, { value })} options={choices(f)} className="flex-1" />
               : <Input aria-label="Value" autoFocus={!f.value} required maxLength={2000} placeholder={f.on === 'page' ? (f.operator === 'equals' || f.operator === 'not_equals' || f.operator === 'starts_with' ? site.home : '/guides/') : ''} value={f.value} onChange={(e) => put(n, { value: e.target.value })} className="flex-1 max-sm:h-10" />}
-            <button type="button" aria-label={`Remove filter ${n + 1}`} className="tool tool-touch flex-none" onClick={() => set(list.filter((_, i) => i !== n))}><X className="size-4" /></button>
+            <button type="button" aria-label={`Remove filter ${n + 1}`} className="tool tool-touch flex-none" onClick={() => { set(list.filter((_, i) => i !== n)); add.current?.focus() }}><X className="size-4" /></button>
           </span>
         </div>
       ))}
-      <button type="button" className="btn max-sm:h-10" onClick={() => set([...list, { on: 'page', operator: 'contains', value: '' }])}><Plus aria-hidden className="size-3.5" />Add filter</button>
+      {needed && error && <Notice tone="over">The countries didn’t load.<button type="button" className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
+      <button ref={add} type="button" className="btn max-sm:h-10" onClick={() => set([...list, { on: 'page', operator: 'contains', value: '' }])}><Plus aria-hidden className="size-3.5" />Add filter</button>
       {list.length === 0 && <span className="ml-3 text-muted-foreground">The whole site</span>}
     </fieldset>
   )
 }
 
 /** How often it would have fired, so nobody finds out by being told too often. */
-function Tried({ tried: { tried, problem, fresh, again }, rule }: { tried: ReturnType<typeof useTried>; rule: OwnRule | null }) {
-  if (!rule) return <div className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">Fill in the rest to see how often it would have told you.</div>
+function Tried({ tried: { tried, rule, problem, fresh, again }, form, filled, opens }: { tried: ReturnType<typeof useTried>; form: Form; filled: boolean; opens: boolean }) {
+  if (!filled) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">{form.test === 'fell' && form.unit === 'percent' && Number(form.amount) > 100 ? 'Nothing can fall by more than 100%.' : 'Fill in the rest to see how often it would have told you.'}</div>
   if (fresh && problem) return <Notice tone="over">{problem}<button type="button" className="ml-2 font-semibold underline underline-offset-2" onClick={again}>Try again</button></Notice>
-  if (!tried) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">Looking at the last 90 days…</div>
+  if (!tried || !rule) return <div role="status" className="rounded-[10px] bg-muted px-4 py-3 text-muted-foreground">Looking at the last 90 days…</div>
   const { times, days, unknown, empty, unit, notes } = tried
   const name = `${FIGURES.find(([m]) => m === rule.metric)![1]}, ${rule.days === 1 ? 'each day' : `${rule.days} days to each day`}`
   const now = days.at(-1)?.holds
@@ -233,7 +239,7 @@ function Tried({ tried: { tried, problem, fresh, again }, rule }: { tried: Retur
         {none ? <b className="font-semibold">It can’t say yet. Some of the days it needs aren’t in.</b>
           : empty ? <b className="font-semibold">Nothing matches these filters.</b>
             : <b className="font-semibold">{times.length === 0 ? 'It wouldn’t have told you anything' : `It would have told you ${plural(times.length, 'time')}`} in the last 90 days.</b>}
-        {now && ' It holds now, so an alert opens once you save.'}
+        {now && opens && ' It holds now, so an alert opens once you save.'}
         {unknown > 0 && !none && ` ${plural(unknown, 'day')} can’t be judged, as figures are missing.`}
       </p>
       {!empty && !none && (

@@ -772,7 +772,7 @@ writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
 alerts.json        What the checks found on each site, and what became of it.
 alert-checks.json  Which checks are on for each site, and the limits someone changed.
-own-alerts.json   The alerts people set up for each site themselves.
+own-alerts.json    The alerts people set up for each site themselves.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every

@@ -343,3 +343,63 @@ def test_only_owners_and_admins_and_only_their_own_site(place):
     for call in each(theirs):
         assert asked(ada, *call) == 404, call
     assert OwnAlert.objects.get().version == 1
+
+
+# --- after the first review --------------------------------------------------------------------
+YEARLY = {**CLICKS, "against": "last_year"}
+
+
+def mine():
+    return Alert.objects.filter(check_name=ownalerts.NAME)
+
+
+def test_an_edited_rules_alert_ends_even_when_the_new_rule_cannot_say(make, owner, on_day):
+    made = make(120)
+    made.page("guide", since(7, (6, 100), (10, 100)))
+    own = add(owner, made, **CLICKS)
+    work()
+    assert mine().get().over is None
+    change(owner, made, own, rule=YEARLY)
+    assert mine().get().over is not None
+    work()
+    assert mine().get().over is not None
+
+
+def test_a_deleted_or_stopped_rules_alert_ends_when_the_rest_cannot_say(make, owner, on_day):
+    made = make(120)
+    made.page("guide", since(7, (6, 100), (10, 100)))
+    add(owner, made, **YEARLY)
+    gone, off = add(owner, made, **CLICKS), add(owner, made, **{**CLICKS, "amount": 30})
+    work()
+    assert mine().filter(over=None).count() == 2
+    change(owner, made, off, on=False)
+    assert send(owner, "delete", f"/api/sites/{made.site.id}/alerts/own/{gone['id']}").status_code == 204
+    work()
+    assert not mine().filter(over=None).exists()
+
+
+@pytest.mark.parametrize(
+    ("before", "now", "amount"), [(250, 89, 64.4), (3000, 2967, 1.1), (1000, 933, 6.7), (100, 75, 25)]
+)
+def test_an_exact_percentage_counts(before, now, amount):
+    rule = Rule(**{**CLICKS, "amount": amount})
+    assert ownalerts._holds(rule, now, before) is True
+    assert ownalerts._holds(rule, now + 1, before) is False
+
+
+def test_one_that_cannot_be_read_is_listed_and_can_be_set_again_or_deleted(make, owner, on_day):
+    made = make(120)
+    made.page("guide", steady(10))
+    own, other = add(owner, made, **CLICKS), add(owner, made, **CLICKS)
+    OwnAlert.objects.update(rule={"metric": "gone"})
+    at = f"/api/sites/{made.site.id}/alerts/own"
+    said = owner.get(at).json()
+    assert [row["rule"] for row in said] == [None, None] and "Edit it" in said[0]["sentence"]
+    assert change(owner, made, own, rule=CLICKS)["rule"]["amount"] == 25
+    assert send(owner, "delete", f"{at}/{other['id']}").status_code == 204
+
+
+def test_text_postgres_cannot_keep_is_refused(make, owner):
+    made = make(120)
+    add(owner, made, 422, name="a\x00b", **CLICKS)
+    add(owner, made, 422, **CLICKS, filters=[{"on": "page", "operator": "contains", "value": "/a\x00"}])
