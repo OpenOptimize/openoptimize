@@ -6,7 +6,11 @@ export const MARK_KINDS: { kind: MarkKind; label: string }[] = [
   { kind: 'note', label: 'Notes' },
   { kind: 'send', label: 'Sent from this app' },
   { kind: 'update', label: 'Google updates' },
+  { kind: 'page', label: 'Page changes' },
 ]
+
+/** Off until someone turns them on: a site's pages change most weeks. */
+export const QUIET: MarkKind[] = ['page']
 
 export type Placed = { mark: Mark; from: number; to: number }
 

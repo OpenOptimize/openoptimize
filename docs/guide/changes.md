@@ -12,6 +12,7 @@ of the site's Search Console figures.
 | Circle | A note someone wrote |
 | Triangle | A page published or updated [from OpenOptimize](publish-to-wordpress.md) |
 | Diamond | An update to how Google ranks pages, with its days shaded |
+| Square | Pages that were different when they were read |
 
 A change that took several days has a line from its first day to its last. Point
 at a day on a chart to read what happened. With the keyboard, focus the chart and
@@ -74,6 +75,30 @@ site's clicks move this much with no cause at all.
 
 To stop reading Google's list, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in `.env` and
 restart. Updates already known stay.
+
+## Changes to your pages
+
+Each time OpenOptimize [reads your pages](read-your-site.md) it compares them with
+the last time. **Changes → Page changes** lists what is different:
+
+- the title, description, headings, text and links in the text
+- the canonical and robots rules, and whether robots.txt allows the page
+- the status, such as 404, and where a page redirects
+
+Press a change to see what was there and what is there now. A change happened some
+time between two reads, so it shows both days. A page's own changes are in its
+panel too, and on its chart.
+
+Once you have read a site's pages, they are read again every week. This is free:
+it never pays for a page, and leaves out those only a paid read can get. It keeps
+to your site's reading speed and to robots.txt. The top of the list says how many
+pages it reads and when, and owners and admins can turn it off there.
+
+The first read is only something to compare with. A menu that changes isn't
+counted, as it is on every page. Text that a page's scripts add in the browser isn't
+seen.
+
+On charts, page changes are off until you turn them on.
 
 ## Choose what shows
 

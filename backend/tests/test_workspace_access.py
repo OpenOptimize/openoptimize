@@ -313,6 +313,7 @@ OWN_BODIES = {
     ("POST", "/api/folders"): {"name": "A folder"},
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
+    ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }

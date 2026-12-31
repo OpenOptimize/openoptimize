@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ChangeList, Mark, MarkKind, MarkList, SearchUpdates, NamedPage } from '../src/lib/types.ts'
+import type { ChangeList, Mark, MarkKind, MarkList, SearchUpdates, PageChangeDetail, PageChangeList, Rereading, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,9 @@ export class MockApi {
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
   marksFail = false
+  pageChanges: PageChangeDetail[] = []
+  pagesRecorded = 0
+  rereading: Rereading = { on: false, pages: 0, paid: 0, ready: false, reading: false, last: null, next: null }
   searchUpdates: SearchUpdates = { updates: [], read: null, failed: false }
   marksAsked: Record<string, string>[] = []
   /** What the pages found by title or address are. */
@@ -879,7 +882,20 @@ export class MockApi {
       const kind = url.searchParams.get('kind')
       const rows = this.marks.filter((m) => !kind || m.kind === kind)
       const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
-      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update') }, page: 1, page_size: 50 } satisfies ChangeList)
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page') }, page: 1, page_size: 50 } satisfies ChangeList)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/page-changes$/.test(path)) {
+      const [what, of] = [url.searchParams.get('what'), url.searchParams.get('page_id')]
+      const rows = this.pageChanges.filter((c) => (!what || (c.changed as string[]).includes(what)) && (!of || c.page.id === of)).map(({ was: _was, now: _now, ...row }) => row)
+      return json({ rows, total: rows.length, page: 1, page_size: 50, recorded: this.pagesRecorded } satisfies PageChangeList)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/page-changes\/[^/]+$/.test(path)) {
+      const found = this.pageChanges.find((c) => path.endsWith(`/${c.id}`))
+      return found ? json(found) : json({ detail: 'That change is no longer there.' }, 404)
+    }
+    if (/^\/sites\/[^/]+\/rereading$/.test(path)) {
+      if (method === 'PUT') this.rereading = { ...this.rereading, on: (request.postDataJSON() as { on: boolean }).on }
+      return json(this.rereading)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/search-updates$/.test(path)) return json(this.searchUpdates)
     if (method === 'GET' && /^\/sites\/[^/]+\/page-names$/.test(path)) {

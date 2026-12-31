@@ -32,7 +32,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from changes.models import Note, NotePage
+from changes.models import Note, NotePage, PageVersion
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -93,6 +93,7 @@ LOCK_ORDER = (
     PageLink,
     Note,
     NotePage,
+    PageVersion,
     PublishConnection,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
@@ -151,6 +152,7 @@ ORDER = (
     Property,
     NotePage,
     Note,
+    PageVersion,
     SitePage,
     PageKeyword,
     DismissedPage,

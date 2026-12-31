@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import models
 
 from briefs.models import WorkspaceOwned
-from sites.models import ADDRESS_MAX, Site
+from sites.models import ADDRESS_MAX, Page, Site
 
 NOTE_MAX = 500
 
@@ -72,3 +72,46 @@ class UpdateFeed(models.Model):
     due = models.DateTimeField()
     read = models.DateTimeField(null=True)
     failed = models.BooleanField(default=False)
+
+
+class PageVersion(WorkspaceOwned):
+    """What a page said from one read to another. A new one is kept only when something is
+    different (docs/decisions/0172). None is what wasn't learned, never what wasn't there."""
+
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    # The site whose reading found it. A page that moved is in no site's list any more.
+    site = models.ForeignKey(Site, null=True, on_delete=models.SET_NULL, related_name="+")
+    # First and last read as this.
+    found = models.DateTimeField()
+    seen = models.DateTimeField()
+    # When the one before was last seen, so it changed between then and `found`. None for the first.
+    since = models.DateTimeField(null=True)
+    # What is different from the one before. Empty when there was nothing to compare with.
+    changed = models.JSONField(default=list)
+    words_before = models.IntegerField(null=True)
+    # How it was read and by which rules: two reads that differ in these can't be compared.
+    via = models.CharField(max_length=10, blank=True, default="")
+    rules = models.SmallIntegerField(null=True)
+
+    address = models.CharField(max_length=ADDRESS_MAX)
+    # robots.txt says not to read it, so nothing else is known.
+    blocked = models.BooleanField(default=False)
+    status = models.IntegerField(null=True)
+    # Where it sent readers instead, when it did.
+    redirect = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    title = models.TextField(null=True)
+    description = models.TextField(null=True)
+    # [level, words], the H1 first.
+    headings = models.JSONField(null=True)
+    words = models.IntegerField(null=True)
+    text = models.TextField(null=True)
+    # [address, words] of the links in the text.
+    links = models.JSONField(null=True)
+    canonical = models.CharField(max_length=ADDRESS_MAX, null=True)
+    robots = models.CharField(max_length=500, null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["page", "-found"], name="changes_pageversion_page"),
+            models.Index(fields=["workspace", "-found"], name="changes_pageversion_found"),
+        ]

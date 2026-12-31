@@ -10,6 +10,7 @@ import { Change } from './bits'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { Marked, MarksBar } from './Marks'
+import { OwnChanges } from './PageChanges'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
@@ -79,6 +80,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          <OwnChanges site={site} pageId={row.id} />
         </div>
       </aside>
     </>

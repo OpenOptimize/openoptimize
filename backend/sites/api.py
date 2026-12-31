@@ -32,6 +32,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
 from changes import notes as change_notes
+from changes import pagelog as page_changes
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
 from publishing import holds as publish_holds
@@ -565,6 +566,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         change_notes.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
         search_console.leave(workspace, site)
+        page_changes.remove_for_site(workspace, site.id)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.

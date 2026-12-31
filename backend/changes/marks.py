@@ -26,6 +26,8 @@ class Asked:
     # Either end can be left open.
     first: date | None = None
     last: date | None = None
+    # For one of its pages alone, and what is about the whole site.
+    page: UUID | None = None
 
     def covers(self, start: date, end: date | None) -> bool:
         """Whether any of these days was asked for. One with no end is still going on."""
@@ -52,16 +54,18 @@ class Mark:
 
 
 SOURCES: dict[str, Callable[[Asked], list[Mark]]] = {}
+# Sources that gave only the page's own marks when asked for a page. It may have no address by now.
+OWN = ("page",)
 
 
-def find(asked: Asked, kinds: Iterable[str] | None = None, page_id: UUID | None = None) -> list[Mark]:
+def find(asked: Asked, kinds: Iterable[str] | None = None) -> list[Mark]:
     """The newest first. For one page: what is about it, and what is about the whole site."""
     wanted = SOURCES if kinds is None else [kind for kind in SOURCES if kind in set(kinds)]
     found = [mark for kind in wanted for mark in SOURCES[kind](asked)]
-    if page_id is not None:
-        urls = PageUrl.objects.in_workspace(asked.workspace).filter(page_id=page_id)
+    if asked.page is not None:
+        urls = PageUrl.objects.in_workspace(asked.workspace).filter(page_id=asked.page)
         keys = set(urls.values_list("key", flat=True))
-        found = [mark for mark in found if mark.pages is None or keys & mark.pages.keys()]
+        found = [mark for mark in found if mark.pages is None or mark.kind in OWN or keys & mark.pages.keys()]
     # The order never depends on which source answered first.
     found.sort(key=lambda m: (m.start, m.at.timestamp() if m.at else 0.0, m.kind, m.id), reverse=True)
     return found

@@ -632,7 +632,7 @@ export type PerformanceTable = {
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send' | 'update'
+export type MarkKind = 'note' | 'send' | 'update' | 'page'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -650,6 +650,39 @@ export type Mark = {
   score: number | null
 }
 export type MarkList = { marks: Mark[] }
+export type PageChangePart = 'blocked' | 'status' | 'redirect' | 'address' | 'title' | 'description' | 'headings' | 'text' | 'links' | 'canonical' | 'robots'
+/** One time a page was different from the read before (decision 0172). */
+export type PageChange = {
+  id: string
+  page: NamedPage
+  /** When it was first read like this, and when it was last read as before. */
+  found: string
+  since: string | null
+  changed: PageChangePart[]
+  status: number | null
+  redirect: string
+  blocked: boolean
+  words: number | null
+  words_before: number | null
+}
+export type PageChangeList = { rows: PageChange[]; total: number; page: number; page_size: number; recorded: number }
+/** What a page said. Null is what isn't known. */
+export type PageSaid = {
+  address: string
+  blocked: boolean
+  status: number | null
+  redirect: string
+  title: string | null
+  description: string | null
+  headings: [number, string][] | null
+  words: number | null
+  text: string | null
+  links: [string, string][] | null
+  canonical: string | null
+  robots: string | null
+}
+export type PageChangeDetail = PageChange & { was: PageSaid; now: PageSaid }
+export type Rereading = { on: boolean; pages: number; paid: number; ready: boolean; reading: boolean; last: string | null; next: string | null }
 /** One of Google's search updates, and what the site's clicks did around it (decision 0171). */
 export type SearchUpdate = {
   id: string

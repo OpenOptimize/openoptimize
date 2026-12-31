@@ -109,8 +109,8 @@ def list_marks(
 ):
     """For a chart of these days: of the site, or of one of its pages. Either end can be left open."""
     place = allowed(request, Action.SEE_ALL)
-    asked = marks.Asked(place.workspace, _site(place.workspace, site_id), start, end)
-    found = marks.find(asked, page_id=page)
+    asked = marks.Asked(place.workspace, _site(place.workspace, site_id), start, end, page)
+    found = marks.find(asked)
     return {"marks": marks.shown(place.workspace, found, sends_whole=place.allows(Action.CHANGE))}
 
 

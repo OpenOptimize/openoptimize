@@ -44,7 +44,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
-from changes.models import Note, NotePage
+from changes.models import Note, NotePage, PageVersion
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -165,6 +165,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageLink: "page-links.json",
     Note: "notes.json",
     NotePage: "note-pages.json",
+    PageVersion: "page-versions.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -596,7 +597,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             built.add(_row(row), _named(KeywordBrief))
         built.close()
         # What people wrote on the site's charts.
-        for model, order in ((Note, ("site_id", "start", "id")), (NotePage, ("note_id", "key"))):
+        for model, order in (
+            (Note, ("site_id", "start", "id")),
+            (NotePage, ("note_id", "key")),
+            (PageVersion, ("page_id", "found")),
+        ):
             said = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             rows = model.objects.in_workspace(workspace).order_by(*order)
             for row in rows.iterator(chunk_size=500):
