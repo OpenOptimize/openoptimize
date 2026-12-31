@@ -370,6 +370,8 @@ def kind_figures(
         lacks = known - have
         if lacks and any(found.filter(here, day__in=lacks).exists() for found in seen):
             continue
+        if lacks and source == Source.WEB and _unpaged(workspace, properties, lacks):
+            continue
         # A site covers `http` beside `https`, and a property one of them. Looked up by address
         # first: most sites have none outside, and the tables are big.
         outside = list(
@@ -382,6 +384,16 @@ def kind_figures(
             found = own_figures(workspace, prop.id, source, own, periods)
             return SiteFigures(found.counted, found.rows.filter(day__in=have), found.partial, prop.id)
     return by_page
+
+
+def _unpaged(workspace, properties: list[Property], days: set[date]) -> set[date]:
+    """Those of the days one of the properties has web search on, with its pages still to come. Until
+    they do, nobody can say that none of it was the site's."""
+    totals = PropertyTotal.objects.in_workspace(workspace).filter(
+        property__in=properties, source=Source.WEB, day__in=days, impressions__gt=0
+    )
+    read = SearchDay.objects.filter(property=OuterRef("property"), day=OuterRef("day"))
+    return set(totals.filter(~Exists(read)).values_list("day", flat=True))
 
 
 @dataclass(frozen=True)
@@ -422,7 +434,7 @@ def own_days(workspace, site_id, properties: list[Property], first: date, last: 
             .exclude(address__startswith=prop.site_url)
             .values_list("id", flat=True)
         )
-        unfit = when(here & Q(day__in=lacks)) if lacks else set()
+        unfit = when(here & Q(day__in=lacks)) | _unpaged(workspace, properties, lacks) if lacks else set()
         if outside:
             unfit |= when(Q(address__in=outside))
         found.append(OwnDays(prop, held, unfit))

@@ -138,7 +138,9 @@ def _falls(workspace, rows: list[reading.Row]) -> tuple[list[Fall], list[UUID]]:
             now, before = found[row.id].now, found[row.id].before
             assert now and before and row.last
             then = year[row.id]
-            kept = season(then.before["clicks"], then.now["clicks"]) if then.now and then.before else None
+            # A fall made of days Google cut short says nothing of the season either.
+            told = then.now and then.before and then.sums and then.sums["cut_0"] <= then.sums["cut_1"]
+            kept = season(then.before["clicks"], then.now["clicks"]) if told else None
             expected = before["clicks"] * (1.0 if kept is None else kept)
             if not fell(expected, now["clicks"]):
                 seasonal.append(row.id)
@@ -172,9 +174,13 @@ def _down(row: reading.Row) -> bool:
 def _page(workspace, fall: Fall) -> Lost | None:
     """By address, as Search Console lists them: one can lose clicks before its page is found here."""
     periods = [fall.period, fall.against]
-    # A day's totals can come in hours before its pages, and every page would seem to lose clicks.
-    days = CountedDay.objects.in_workspace(workspace).filter(site_id=fall.site_id, property=None, known=False)
-    if days.filter(day__gte=fall.against[0], day__lte=fall.period[1]).exists():
+    # A day's totals can come in hours before its pages, and every page would seem to lose clicks. So
+    # would a page Google left out, when it cut more of these days short than of those before.
+    days = CountedDay.objects.in_workspace(workspace).filter(site_id=fall.site_id, property=None)
+    if days.filter(day__gte=fall.against[0], day__lte=fall.period[1], known=False).exists():
+        return None
+    now, before = (days.filter(day__range=period, whole=False).count() for period in periods)
+    if now > before:
         return None
     pages = figures.kind_figures(workspace, fall.site_id, Source.WEB, None, Kind.PAGE_TOTAL, periods)
     if pages is None:
