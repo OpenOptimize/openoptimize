@@ -13,8 +13,9 @@
   three for each of several, with a link to them all.
 - **Open alerts** are all of the site's, whatever levels the place gets. They are counted, and the most serious named.
 - **What was sent to the website** is told from the app's own history of sends in the last seven days: published, updated or scheduled. For a scheduled post whose time has come, it says it was due. Only
-  the website knows whether it went live, and it isn't asked.
-- **A site with no figures, alerts or posts is left out,** and with nothing at all no message goes. Up to 40 sites are written out, and the rest counted.
+  the website knows whether it went live, and it isn't asked. So a post that was linked or scheduled before is "published or updated".
+- **A site with no figures, alerts or posts is left out,** and with nothing at all no message goes. Up to 40 sites are written out, and the rest counted. Slack gets as many as fit in one message.
+- **It goes only to the place as it still is.** Working it out can take minutes, so that is asked again just before it is sent.
 - **It is worked out by the worker's thread for alerts,** so no brief or import waits for it. One that didn't go is tried again as in 0214. After the last try it is dropped, as the next is a week away.
 - **A webhook gets `summary.ready`** with the same numbers.
 

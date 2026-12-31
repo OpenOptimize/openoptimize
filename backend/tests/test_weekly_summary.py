@@ -8,8 +8,9 @@ from django.core import mail
 from django.utils import timezone
 
 from accounts.models import Workspace
-from alerts import digest, tell
+from alerts import digest, tell, wording
 from alerts.models import Alert, Destination
+from alerts.registry import CannotSay
 from briefs import jobs
 from briefs.models import Brief, Job
 from googledata import digest as figures
@@ -289,6 +290,101 @@ def test_one_to_be_tried_again_goes_with_a_change_but_not_at_an_old_time(make, o
     assert job.run_after == NOW and job.payload["tries"] == 0
     assert send(owner, "put", at, body | {"hour": (to.hour + 1) % 24}).status_code == 200
     assert not Job.objects.filter(kind=tell.DIGEST_KIND, status="queued").exists()
+
+
+def test_a_site_still_importing_does_not_hold_up_the_others(make, owner):
+    made = make(40)
+    made.page("a", steady(10))
+    new = Site.objects.create(workspace=made.site.workspace, name="New", home="https://new.example.com/")
+    really = figures.last_day
+
+    def not_yet(workspace, site):
+        if site.id == new.id:
+            raise CannotSay("The first import hasn't finished.")
+        return really(workspace, site)
+
+    figures.last_day, kept = not_yet, figures.last_day
+    try:
+        summary(owner, made.site, all_sites=True)
+        turn()
+        assert mail.outbox[0].subject == "Weekly summary: 1 site"
+        alert(new, "Imports stopped")
+        turn()
+        assert "The first import hasn't finished." in mail.outbox[1].body
+    finally:
+        figures.last_day = kept
+
+
+@pytest.mark.parametrize("kind", ["email", "webhook"])
+def test_one_changed_while_it_is_worked_out_is_not_sent_to_the_old_place(make, owner, monkeypatch, kind):
+    made = make(40)
+    made.page("a", steady(10))
+    hooks = [
+        Webhook.objects.create(
+            workspace=made.site.workspace, url=f"https://{n}.example/", secret="x", created_by=me()
+        )
+        for n in "ab"
+    ]
+    given = {"person": str(me().id)} if kind == "email" else {"webhook": str(hooks[0].id)}
+    row = summary(owner, made.site, kind=kind, **given)
+    at = f"/api/sites/{made.site.id}/alerts/places/{row['id']}"
+    body = {"levels": [], "digest": True, "zone": "UTC", "hour": 9, "weekday": 1}
+    left = []
+    work_out = digest.message
+
+    def meanwhile(*asked):
+        said = work_out(*asked)
+        if left:
+            assert send(owner, "put", at, body | left.pop()).status_code == 200
+        return said
+
+    monkeypatch.setattr(digest, "message", meanwhile)
+    left.append({"kind": "webhook", "webhook": str(hooks[1].id)})
+    turn()
+    assert not mail.outbox
+    assert [d.webhook_id for d in WebhookDelivery.objects.all()] == [hooks[1].id]
+    left.append({"kind": "webhook", "webhook": str(hooks[1].id), "on": False})
+    turn()
+    assert WebhookDelivery.objects.count() == 1 and Destination.objects.get().problem == ""
+
+
+def test_posts_are_called_what_is_known_of_them(make):
+    made = make(1)
+    due = sent(made.site, "Due", "future", NOW - 5 * DAY)
+    Publication.objects.filter(brief=due).update(post_status="future", post_date=NOW - 2 * DAY)
+    later = sent(made.site, "Later", "future", NOW - 4 * DAY)
+    Publication.objects.filter(brief=later).update(post_status="future", post_date=NOW + DAY)
+    linked = sent(made.site, "Linked", at=NOW - 3 * DAY)
+    Publication.objects.filter(brief=linked).update(linked=True)
+    was = sent(made.site, "Was scheduled", "future", NOW - 20 * DAY)
+    sent(made.site, "Was scheduled", at=NOW - 2 * DAY, brief=was)
+    said = {p.title: p.label for p in digest.posts(made.site.workspace, made.site, NOW)}
+    assert said == {
+        "Due": "Was due to go live",
+        "Later": "Scheduled",
+        "Linked": "Published or updated",
+        "Was scheduled": "Published or updated",
+    }
+
+
+def test_many_posts_are_counted(make, owner):
+    made = make(1)
+    for n in range(8):
+        sent(made.site, f"Post {n}")
+    summary(owner, made.site)
+    turn()
+    body = mail.outbox[0].body
+    assert body.count("Published: ") == 5 and "And 3 more" in body
+
+
+def test_a_long_one_keeps_how_to_stop_it_in_slack():
+    parts = [wording.Part(f"Site {n}", [wording.Line("", "x" * 900)], tight=True) for n in range(80)]
+    text = wording.as_slack(wording.Message("Weekly summary", parts, "To stop:", "https://a.example/stop"))[
+        "text"
+    ]
+    assert (
+        len(text) < 40_000 and "more than fits" in text and text.endswith("<https://a.example/stop|settings>")
+    )
 
 
 def test_a_webhook_gets_the_numbers(make, owner):

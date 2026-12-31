@@ -8,7 +8,7 @@
 - **What is news is noted when alerts are written,** in the same transaction: one that opens, comes back or gets serious enough, and one that is over. Turning a check off isn't news. What came
   and went before a message was due isn't told.
 - **One message holds everything new.** Right away waits 2 minutes, so what several checks find comes together. Daily and weekly go at an hour on the person's own clock, and send nothing when there
-  is nothing. An alert someone has dealt with by then is left out.
+  is nothing. An alert someone has dealt with by then is left out, and stays so if they open it again: they know of it.
 - **Each place's row for an alert says what it has heard and what is still to be told.** It is marked before a message sets off and settled after. So an alert that ends while it is being sent is told as over
   next, and the end reaches a place that heard of it, whatever levels it gets by then.
 - **News is kept until it was sent.** A failure is tried again with the same waits as webhooks. After the last try, or a refusal, it is kept and goes with the next news. A worker

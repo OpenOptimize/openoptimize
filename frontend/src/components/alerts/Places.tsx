@@ -196,6 +196,7 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
               </div>
             )}
           </fieldset>
+          {!alerts && !form.digest && <p className="text-[12.5px] text-muted-foreground">Choose which alerts to send, or a weekly summary.</p>}
           {many && (
             <Pick label="Sites" value={form.all_sites ? 'all' : 'one'} set={(v) => put({ all_sites: v === 'all' })} options={[['one', `Only ${site.name}`], ['all', 'All sites, and those added later']]} className="w-full" />
           )}

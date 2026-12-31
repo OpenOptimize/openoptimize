@@ -5,6 +5,7 @@ Nothing here reads or writes anything."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from uuid import UUID
 
 from sites.models import Site
@@ -15,6 +16,8 @@ from .models import Alert, Destination, Told
 LISTED = 20
 LEVELS = dict(Alert.Severity.choices)
 OVER = "Over"
+# Slack cuts a message at 40,000 characters: https://docs.slack.dev/reference/methods/chat.postMessage/
+SLACK_ROOM = 35_000
 _ORDER = {Alert.Severity.LOOK: 0, Alert.Severity.WATCH: 1, Alert.Severity.GOOD: 2}
 
 
@@ -70,6 +73,10 @@ def footer(to: Destination, site: Site, what: str = "alerts for") -> str:
     return f"OpenOptimize sends {one_line(whose)} here. To stop or change this, open Where alerts go:"
 
 
+def sites(n: int) -> str:
+    return "1 site" if n == 1 else f"{n} sites"
+
+
 def stop_url(base: str, site: Site) -> str:
     return alerts_url(base, site.id, "?tab=settings#where")
 
@@ -113,12 +120,13 @@ def news(to: Destination, rows: list[Told], base: str) -> Message:
 
 def test(to: Destination, site: Site, base: str) -> Message:
     whose = site.name if to.site_id else "all sites"
+    what = "alerts for" if to.levels else "a weekly summary of"
     return Message(
-        subject=one_line(f"Test: alerts for {whose}"),
+        subject=one_line(f"Test: {what} {whose}"),
         parts=[],
-        footer=footer(to, site),
+        footer=footer(to, site, what),
         stop_url=stop_url(base, site),
-        intro=one_line(f"This is a test. Alerts for {whose} will come here."),
+        intro=one_line(f"This is a test. {what[0].upper()}{what[1:]} {whose} will come here."),
         body={"test": True, "alerts": []},
     )
 
@@ -134,6 +142,11 @@ def _line(row: Told, base: str) -> Line:
     )
 
 
+def began(alert: Alert) -> date | None:
+    """The day it began, when that is known. A check that can't tell leaves the day it was first found."""
+    return alert.began if alert.began and alert.since and alert.began < alert.since else None
+
+
 def _body(row: Told, base: str) -> dict:
     alert = row.alert
     return {
@@ -145,7 +158,8 @@ def _body(row: Told, base: str) -> dict:
         "title": alert.title,
         "what": alert.what,
         "figures": alert.figures,
-        "began": str(alert.began) if alert.began else None,
+        "began": str(day) if (day := began(alert)) else None,
+        "found": str(alert.since) if alert.since else None,
         "day": str(alert.day) if alert.day else None,
         "url": _line(row, base).url,
     }
@@ -156,7 +170,8 @@ def _labeled(line: Line) -> str:
 
 
 def _more(message: Message) -> str:
-    return f"{message.more} more{f' {message.more_of}' if message.more_of else ''}"
+    of = message.more_of[:-1] if message.more == 1 else message.more_of
+    return f"{message.more} more{f' {of}' if of else ''}"
 
 
 def as_email(message: Message) -> str:
@@ -192,17 +207,27 @@ def as_slack(message: Message) -> dict:
     blocks = [f"*{plain(message.subject)}*"]
     if message.intro:
         blocks.append(plain(message.intro))
+    room = SLACK_ROOM
+    cut = False
     for part in message.parts:
-        if part.tight:
-            more = [f"<{part.more_url}|See more>"] if part.more_url else []
-            blocks.append("\n".join([f"*{plain(part.heading)}*", *map(_head, part.lines), *more]))
-            continue
-        if len(message.parts) > 1:
-            blocks.append(f"*{plain(part.heading)}*")
-        for line in part.lines:
-            head = _head(line)
-            blocks.append(f"{head}\n{plain(line.what)}" if line.what else head)
-    if message.more:
+        said = _slack_part(part, len(message.parts) > 1)
+        room -= len(said)
+        if room < 0:
+            # Slack would cut the end off itself, and how to stop these with it.
+            cut = True
+            break
+        blocks.append(said)
+    if cut:
+        blocks.append(f"<{message.more_url}|There is more than fits in Slack>")
+    elif message.more:
         blocks.append(f"<{message.more_url}|And {_more(message)}>")
     blocks.append(f"{plain(message.footer)} <{message.stop_url}|settings>")
     return {"text": "\n\n".join(blocks)}
+
+
+def _slack_part(part: Part, named: bool) -> str:
+    if part.tight:
+        more = [f"<{part.more_url}|See more>"] if part.more_url else []
+        return "\n".join([f"*{plain(part.heading)}*", *map(_head, part.lines), *more])
+    lines = [f"{_head(line)}\n{plain(line.what)}" if line.what else _head(line) for line in part.lines]
+    return "\n\n".join([f"*{plain(part.heading)}*", *lines] if named else lines)

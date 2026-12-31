@@ -13,7 +13,7 @@ from googledata import query
 from publishing.models import Publication, PublishAttempt
 from sites.models import Site
 
-from . import reading, wording
+from . import reading, registry, wording
 from .models import Alert, Destination
 from .wording import Line, Message, Part, one_line
 
@@ -24,6 +24,7 @@ NAMED, NAMED_EACH = 5, 3
 SITES = 40
 # Figures come in two or three days late. Any later and the last week isn't this one.
 FRESH = timedelta(days=7)
+DUE = "Was due to go live"
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,12 @@ class SiteWeek:
 
 
 def gather(workspace: Workspace, site: Site, now: datetime) -> SiteWeek:
-    day, week, why = figures.last_day(workspace, site), None, ""
+    day, week, why = None, None, ""
+    try:
+        day = figures.last_day(workspace, site)
+    except registry.CannotSay as e:
+        # Such as a first import that is still running. The other sites have a week all the same.
+        why = str(e)
     if day is not None and now.date() - day > FRESH:
         why = f"No new figures since {_day(day)}."
     elif day is not None:
@@ -75,17 +81,21 @@ def posts(workspace: Workspace, site: Site, now: datetime) -> list[Post]:
     recent = sends.filter(finished__gt=since, finished__lte=now, post_status__in=("publish", "future"))
     for sent in recent.select_related("publication__brief").order_by("finished", "id"):
         found[sent.publication_id] = sent
+    before = sends.filter(publication__in=list(found))
     live = set(
-        sends.filter(publication__in=list(found), finished__lte=since, post_status="publish").values_list(
-            "publication_id", flat=True
-        )
+        before.filter(finished__lte=since, post_status="publish").values_list("publication_id", flat=True)
     )
+    scheduled = set(before.filter(post_status="future").values_list("publication_id", flat=True))
     said = []
     for sent in found.values():
+        post = sent.publication
         if sent.post_status == "future":
-            label = "Scheduled"
+            label = DUE if post.post_date and post.post_date <= now else "Scheduled"
+        elif post.id in live:
+            label = "Updated"
         else:
-            label = "Updated" if sent.publication_id in live or sent.publication.linked else "Published"
+            # Nothing here says whether one that was linked or scheduled had gone live by then.
+            label = "Published or updated" if post.linked or post.id in scheduled else "Published"
         title = sent.sent.get("title") if isinstance(sent.sent, dict) else ""
         said.append(Post(label, one_line(str(title or sent.publication.brief.keyword)), sent.post_link))
     due = Publication.objects.in_workspace(workspace).filter(
@@ -93,7 +103,7 @@ def posts(workspace: Workspace, site: Site, now: datetime) -> list[Post]:
     )
     for post in due.exclude(id__in=list(found)).select_related("brief").order_by("post_date", "id"):
         title = post.brief.title or post.brief.keyword
-        said.append(Post("Was due to go live", one_line(title), post.post_link or ""))
+        said.append(Post(DUE, one_line(title), post.post_link or ""))
     return said
 
 
@@ -111,7 +121,9 @@ def message(
         return None
     alone = to.site_id is not None or len(sites) == 1
     kept = told[:SITES]
-    subject = f"Weekly summary: {told[0].site.name}" if alone else f"Weekly summary: {len(told)} sites"
+    subject = (
+        f"Weekly summary: {told[0].site.name}" if alone else f"Weekly summary: {wording.sites(len(told))}"
+    )
     if alone and told[0].week and (change := _change(*told[0].week.clicks)):
         subject += f", clicks {change}"
     first = told[0].site
@@ -200,7 +212,9 @@ def _parts(s: SiteWeek, base: str, alone: bool) -> list[Part]:
         more = f"{home}/alerts" if len(s.alerts) > named else ""
         parts.append(Part(heading(f"Open alerts: {len(s.alerts)}"), lines, tight=True, more_url=more))
     if s.posts:
-        lines = [Line(p.label, p.title, "", p.link) for p in s.posts]
+        lines = [Line(p.label, p.title, "", p.link) for p in s.posts[:named]]
+        if len(s.posts) > named:
+            lines.append(Line("", f"And {len(s.posts) - named} more"))
         parts.append(Part(heading("Sent to the website"), lines, tight=True))
     return parts
 
@@ -250,5 +264,6 @@ def _body(s: SiteWeek, base: str) -> dict:
             }
             for a in s.alerts[:NAMED]
         ],
-        "posts": [{"what": p.label, "title": p.title, "link": p.link} for p in s.posts],
+        "posts": [{"what": p.label, "title": p.title, "link": p.link} for p in s.posts[:NAMED]],
+        "posts_total": len(s.posts),
     }
