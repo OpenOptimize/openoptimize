@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Pages that should link here**, in the editor's Links view and in a page's panel: pages that already use the title or keyword and don't link to it,
+  with the sentence and the words to link. No content score changes. Scorer 0.12.0 (decision 0208).
 - **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken
   or go through a redirect (decision 0207).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers

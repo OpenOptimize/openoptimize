@@ -1,3 +1,4 @@
+import type { LinkSource } from '@openoptimize/scorer'
 import type { AiPageParts, AiTick, AiWeights, Brief, Weights } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 
@@ -634,3 +635,5 @@ export type PageLinkIn = { page: string; address: string; title: string; words: 
 export type PageLinkOut = { page: string | null; address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }
 export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
+export type Linkers = { state: 'no_site' | 'no_words' | 'ready'; matches: Linker[]; read: number; listed: number }

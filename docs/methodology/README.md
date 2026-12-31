@@ -1049,6 +1049,21 @@ and it is part of the page's main text (`backend/engine/pagefacts.py`). It is **
 answers 404 or 410, and **goes through a redirect** when the address sends the reader on before answering.
 An address inside the site that was not asked for, because the site's rules leave it out, is **not checked**.
 
+## Pages that could link to a page
+
+For a page of a site, or a draft, the scorer lists the pages that already write its name and do not link to it
+(decision [0208](../decisions/0208-pages-that-should-link-here.md), `packages/scorer/src/links/inbound.ts`,
+from scorer `0.12.0`). No AI, and no part of any score.
+
+- **The names looked for** are the page's target keyword, its title, its main heading, its address and a search it
+  is found for, chosen as for [link suggestions](#internal-link-suggestions). Subheadings and distinctive terms are
+  left out, as they may be about anything. A draft uses its own title and the brief's keyword.
+- **A page is listed** when its main text writes one of them, matched as in the editor, outside words that are
+  already a link. A page that links to it in its text is left out, as is the page itself.
+- **Each shows** the words as written there, their sentence and what they match. Pages are ordered by impressions
+  over the last three months, for those who may see them.
+- **It covers the pages read.** A page not read yet cannot be listed, and the list says how many were looked at.
+
 ## Versions
 
 - `schema` in a brief: the shape of the brief. Changes when fields change.
@@ -1059,7 +1074,8 @@ An address inside the site that was not asked for, because the site's rules leav
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
   added AI search advice, 0.6.0 the readability guide, 0.7.0 the AI search
-  score, 0.8.0 internal link suggestions and 0.9.0 AI points told apart by product, each leaving the content score as it was).
+  score, 0.8.0 internal link suggestions, 0.9.0 AI points told apart by product and
+  0.12.0 pages that could link to a page, each leaving the content score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

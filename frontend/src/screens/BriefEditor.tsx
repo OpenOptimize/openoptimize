@@ -21,7 +21,7 @@ import { useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useSites } from '@/lib/sites'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { HistorySource } from '@/components/History'
-import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow, UnsavedKept } from '@/lib/types'
+import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow, UnsavedKept, Linkers } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
@@ -146,6 +146,7 @@ export function BriefEditor() {
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
     find: (words, any) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
+    linkers: () => api.get<Linkers>(`/briefs/${id}/linkers`),
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
   }), [id, reads, siteId, chosen])
   const { sites } = useSites()
