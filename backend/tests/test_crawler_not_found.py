@@ -7,6 +7,7 @@ import io
 
 import pytest
 
+from crawlers import figures_api, notfound
 from crawlers.models import CrawlerLog
 from crawlers.notfound import Closest, words
 
@@ -91,8 +92,60 @@ def test_alike_pages_go_by_the_folder_then_the_shorter(owner, looked_for):
     assert find("example.com/x/brush-kits").address == "https://example.com/au/shop/brush-kit"
 
 
+@pytest.mark.parametrize(
+    ("own", "asked_for"),
+    [
+        (["/au/2", "/au/part-2"], "/au/page/2"),
+        (["/au/12-days-of-christmas"], "/au/2019/05/12/"),
+        (["/au/v3-guide"], "/au/v2-guide"),
+        (["/au/phone15-case"], "/au/phone14-case"),
+        (["/au/this-house"], "/au/this-product"),
+        (["/au/बच्चों-की-कहानी"], "/au/किराने-की-सूची"),
+        (["/au/product.php?id=5", "/au/product.php?id=6"], "/au/products"),
+    ],
+)
+def test_one_that_isnt_the_page_meant_is_never_suggested(owner, looked_for, own, asked_for):
+    pages(looked_for, *own)
+    assert Closest(CrawlerLog.objects.get(site_id=looked_for["id"])).to(f"example.com{asked_for}") is None
+
+
+def test_a_page_with_nothing_after_the_question_mark_stands_for_the_others(owner, looked_for):
+    pages(looked_for, "/au/product.php?id=5", "/au/product.php")
+    find = Closest(CrawlerLog.objects.get(site_id=looked_for["id"])).to
+    assert find("example.com/au/products").address == "https://example.com/au/product.php"
+
+
+def test_a_word_every_address_has_tells_nothing_apart(owner, looked_for, monkeypatch):
+    monkeypatch.setattr(notfound, "COMMON", 2)
+    pages(looked_for, "/au/widget-red", "/au/widget-blue", "/au/widget-green")
+    find = Closest(CrawlerLog.objects.get(site_id=looked_for["id"])).to
+    assert find("example.com/au/widget-black") is None
+    assert find("example.com/au/red-widgets").address == "https://example.com/au/widget-red"
+
+
+def test_a_page_found_after_it_was_asked_for_is_known_however_it_is_spelled(owner, looked_for):
+    odd = asked("/au/caf%C3%A9", at=ago(2), status=404), asked("/au/%e4%bd%a0", at=ago(2), status=404)
+    add_file(owner, looked_for, text(*odd), name="b.log")
+    count()
+    assert get(owner, looked_for)["total"] == 4
+    pages(looked_for, "/au/café", "/au/%E4%BD%A0")
+    assert get(owner, looked_for)["total"] == 2
+
+
+def test_an_export_that_takes_too_long_is_refused(owner, looked_for, monkeypatch):
+    class Slow(Closest):
+        def to(self, address):
+            monkeypatch.setattr(figures_api.time, "monotonic", lambda: float("inf"))
+            return super().to(address)
+
+    monkeypatch.setattr(notfound, "Closest", Slow)
+    said = owner.get(f"/api/sites/{looked_for['id']}/crawlers/unknown.csv")
+    assert said.status_code == 400 and "too many to export" in said.json()["detail"]
+
+
 def test_words_are_whole_and_plain():
     assert words("How-to_Clean%20Gutters-2026.html") == {"clean", "gutter"}
+    assert words("किराने-की-सूची") == {"किराने", "की", "सूची"}
 
 
 def test_it_can_be_taken_away(owner, looked_for):

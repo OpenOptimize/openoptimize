@@ -227,17 +227,19 @@ models.
 
 ## Addresses that were never there
 
-**Not found** has the addresses crawlers asked for that were only ever answered with
-404 or 410, and that aren't pages of your site. Some are links typed wrongly, and
-some are made up by an AI tool.
+**Not found** has the addresses crawlers asked for that were answered with 404 or 410,
+never worked for any crawler, and aren't pages of your site. Some are links typed
+wrongly, and some are made up by an AI tool.
 
 Beside each is the **closest page** you have, when one is close. It is the page whose
-address shares the most words with the one asked for: at least half of them, and any
-number has to match. If that is the page that was meant, redirect the address to it on
-your own server.
+address is most like the one asked for. At least half of the words in the last part of
+the two have to be the same, and any number has to match. If that is the page that was
+meant, redirect the address to it on your own server.
 
-An address that worked at any time in your log isn't here. Choose **404** under
-**Status codes** to see those too.
+An address that worked at any time in your log isn't here, and neither is one that was
+ever redirected. If your site sends every http address on to https, that leaves out any
+that was first asked for over http. Choose **404** under **Status codes** to see those
+too.
 
 ## Is it really Googlebot?
 

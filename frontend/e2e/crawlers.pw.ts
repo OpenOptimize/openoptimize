@@ -266,6 +266,18 @@ test('an address that was never there is shown with the closest page, which open
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/unknown.csv?')
 })
 
+test('on a phone a long closest page is cut and the list stays as wide as the screen', async ({ page }) => {
+  await page.route('**/crawlers/unknown?*', async (route) => {
+    const row = { at: 'example.com/x', address: 'https://example.com/x', now: 3, before: null, crawlers: [], of: 0, last: '2026-12-01T00:00:00Z', status: 404, closest: { page: 'page-1', address: 'https://example.com/y', title: 'A very long title of a page '.repeat(10) } }
+    await route.fulfill({ json: { rows: [row], total: 1, page: 1, page_size: 50 } })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sites/s1/crawlers?list=unknown')
+  const near = page.getByRole('button', { name: /A very long title/ })
+  await expect(near).toBeVisible()
+  expect(await near.evaluate((e) => { const box = e.closest('ul')!; return box.scrollWidth - box.clientWidth })).toBeLessThanOrEqual(0)
+})
+
 test('the AI list is about AI however it is linked to, and says whose requests it counts', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/crawlers?list=ai')
