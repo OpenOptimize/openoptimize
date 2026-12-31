@@ -76,7 +76,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
-| Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `start`, `end`, `limit` and `offset` |
+| Read its [Bing](bing.md) figures | `GET /api/v1/sites/{id}/bing` with `what` as `totals`, `queries`, `pages`, `crawl`, `issues` or `links`, and `limit` and `offset`. `start` and `end` apply to totals, queries, pages and crawl |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on

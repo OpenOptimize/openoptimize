@@ -596,3 +596,6 @@ def test_before_an_import_an_empty_list_isnt_said_to_be_nothing(owner, fake):
     for path in ("links", "crawl/issues", "crawl"):
         found = owner.get(f"/api/sites/{site}/bing/{path}").json()
         assert "hasn’t been imported" in found["note"]
+    crawl = read(f"/api/v1/sites/{site}/bing?what=crawl").json()
+    assert (crawl["end"], crawl["rows"][-1]["name"]) == (crawl["rows"][-1]["name"], str(D2))
+    assert crawl["start"] == str(D2 - timedelta(days=27))

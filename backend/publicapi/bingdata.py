@@ -13,13 +13,22 @@ from ninja.errors import HttpError
 from pydantic import Field
 
 from bing import crawl, linking, screen, state
-from bing.models import BingSite, TotalDay
+from bing.models import BingSite, CrawlDay, TotalDay
 
 from .searchdata import Day, _site
 
 router = Router()
 
 MOST = 1000
+# The import list each answer is read from.
+METHODS = {
+    "totals": "GetRankAndTrafficStats",
+    "queries": "GetQueryStats",
+    "pages": "GetPageStats",
+    "crawl": "GetCrawlStats",
+    "issues": "GetCrawlIssues",
+    "links": "GetLinkCounts",
+}
 
 
 class BingRow(Schema):
@@ -48,6 +57,8 @@ class BingOut(Schema):
 
 def _notes(workspace, row: BingSite, what: str, covers_more: bool) -> list[str]:
     notes = []
+    if why := crawl.unknown(workspace, row, METHODS[what]):
+        notes.append(f"An empty answer doesn't mean Bing has nothing. {why}")
     if covers_more:
         notes.append(f"For all of {row.url}, which takes in more than this site.")
     if what in ("queries", "pages"):
@@ -93,6 +104,13 @@ def bing(
             start = start or end - timedelta(days=27)
             if start > end:
                 raise HttpError(400, "`start` is after `end`.")
+    elif what == "crawl":
+        last = CrawlDay.objects.in_workspace(workspace).filter(bing_site=row).order_by("-day")
+        newest = last.values_list("day", flat=True).first()
+        end = end or newest
+        start = start or (end - timedelta(days=27) if end else None)
+        if start and end and start > end:
+            raise HttpError(400, "`start` is after `end`.")
     else:
         start = end = None
     if what == "totals" and start:
@@ -107,7 +125,7 @@ def bing(
         total = len(listed)
         rows = [{"name": r["name"], **r["now"]} for r in listed[offset : offset + limit]]
     elif what == "crawl":
-        held = crawl.crawl(workspace, row, 0)["days"]
+        held = [d for d in crawl.crawl(workspace, row, 0)["days"] if start and start <= d["day"] <= end]
         total = len(held)
         rows = [
             {"name": d["day"].isoformat(), **{k: d[k] for k in ("crawled", "errors", "in_index")}}
