@@ -578,6 +578,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
 
+        choices = _JsonList(archive, path("site-choices.json"), redactor)
+        for row in (
+            SiteChoice.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("site_id", "user_id")
+            .iterator(chunk_size=500)
+        ):
+            choices.add(_row(row), _named(SiteChoice))
+        choices.close()
+
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)
         for row in (

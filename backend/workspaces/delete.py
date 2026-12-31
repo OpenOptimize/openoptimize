@@ -49,6 +49,7 @@ from googledata.models import (
     SiteProperty,
     WorkspaceConnection,
 )
+from portfolio.models import CountedDay, SiteChoice, SiteCount
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -144,6 +145,9 @@ ORDER = (
     SearchGap,
     SearchQuery,
     SearchAddress,
+    CountedDay,
+    SiteCount,
+    SiteChoice,
     SiteProperty,
     Property,
     SitePage,
