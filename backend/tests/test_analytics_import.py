@@ -277,6 +277,8 @@ def test_a_day_with_nothing_is_nothing_and_not_unknown(owner, fake, site):
     # Known without asking for it, by leaving it out of the list of days.
     assert fake.kinds_asked(ago(10)) == []
     assert AnalyticsPart.objects.filter(day=ago(10)).count() == len(kinds.SPECS)
+    # Counted by now, so the newest days the screen adds up are all known.
+    assert AnalyticsPart.objects.filter(day=ago(3)).count() == len(kinds.SPECS)
     # The newest may only not be counted yet, so that stays unknown.
     assert not AnalyticsPart.objects.filter(day=ago(2)).exists()
 

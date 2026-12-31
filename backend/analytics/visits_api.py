@@ -41,6 +41,7 @@ from . import visits
 router = Router(auth=django_auth)
 
 NONE_YET = "There are no Google Analytics figures for this site yet."
+NOT_GIVEN = "Google hasn't given these figures for these dates, so there is nothing to download."
 NOT_SPLIT = "Google Analytics figures narrowed to one part are only split by page and by date."
 Measure = Literal["sessions", "new_people", "engagement", "key_events", "revenue"]
 List = Literal["channels", "sources", "pages", "countries", "devices", "events", "dates"]
@@ -105,6 +106,8 @@ class PointOut(Schema):
 
 class DayOut(FiguresOut):
     day: date
+    # Not in, though a later one is.
+    missing: bool
 
 
 class ChartOut(Schema):
@@ -172,6 +175,14 @@ class VisitsTableOut(Schema):
     cost_paid: float
 
 
+class LackOut(Schema):
+    """A list that is short of some days of these dates, or has none of them."""
+
+    by: List
+    absent: bool
+    missing: int
+
+
 class PageVisitsOut(Schema):
     period: PeriodOut
     before_period: PeriodOut | None
@@ -184,6 +195,7 @@ class PageVisitsOut(Schema):
     channels: list[VisitsRowOut]
     sources: list[VisitsRowOut]
     events: list[VisitsRowOut]
+    lacks: list[LackOut]
 
 
 @contextmanager
@@ -366,6 +378,8 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
             raise HttpError(400, NOT_SPLIT)
         pay = visits.money(workspace, site_id, asked.periods)
         found = visits.table(workspace, site_id, asked, _listed(given), None, 0, pay)
+        if found["absent"]:
+            raise HttpError(400, NOT_GIVEN)
     only = given.cut == "event" or given.by == "events"
     names = {"key_events": COLUMNS["key_events"]} if only else dict(COLUMNS)
     if "revenue" in names:

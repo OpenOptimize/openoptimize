@@ -702,6 +702,8 @@ export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_event
 /** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
 export type Visits = Record<VisitMeasure | 'time', number | null>
 export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
+/** One Google may still change. Missing when it isn't in, though a later one is. */
+export type VisitDay = Visits & { day: string; missing: boolean }
 export type VisitList = 'channels' | 'sources' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
 export type VisitCut = 'channel' | 'source' | 'country' | 'device' | 'event'
 export type VisitScreen = {
@@ -714,7 +716,7 @@ export type VisitScreen = {
   revenue_unknown: '' | 'hidden' | 'currencies'
   /** What the totals leave out: in days, and in visits for `nowhere`. */
   left_out: { short: number; sampled: number; held_back: number; rolled_up: number; nowhere: number } | null
-  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: (Visits & { day: string })[]; absent: boolean } | null
+  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: VisitDay[]; absent: boolean } | null
 }
 export type VisitRow = {
   /** As Google writes it, and in two letters for a country. */
@@ -755,4 +757,6 @@ export type PageVisits = {
   channels: VisitRow[]
   sources: VisitRow[]
   events: VisitRow[]
+  /** The lists that are short of some days of these dates, or have none of them. */
+  lacks: { by: VisitList; absent: boolean; missing: number }[]
 }
