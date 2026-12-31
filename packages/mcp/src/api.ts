@@ -5,6 +5,29 @@ import type { Block } from './markdown.ts'
 
 export type Config = { baseUrl: string; token: string }
 
+export type LinksReport = {
+  show: string
+  columns: { key: string; label: string; help: string }[]
+  rows: { page_id: string; address: string; title: string; values: Record<string, number | string | null>; why: string }[]
+  total: number
+  page: number
+  pages_read: number
+  pages_listed: number
+  notes: string[]
+}
+export type PageLinks = {
+  into: { address: string; title: string; words: string[]; in_text: boolean }[]
+  out: { address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }[] | null
+  read: number
+  listed: number
+}
+export type PageLinkers = {
+  state: 'no_site' | 'no_words' | 'ready'
+  matches: { address: string; title: string; phrase: string; words: string; sentence: string; impressions: number | null }[]
+  read: number
+  listed: number
+}
+
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
 /** A draft marked done: when, by whom, and whether it was edited after. Never part of the score. */
@@ -461,6 +484,19 @@ export class OpenOptimizeApi {
 
   querySearchConsole(siteId: string, question: SearchQuestion): Promise<SearchAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/search-console/query`, question)
+  }
+
+  linksReport(siteId: string, show?: string, page?: number): Promise<LinksReport> {
+    const query = new URLSearchParams({ ...(show && { show }), ...(page && { page: String(page) }) })
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/internal-links?${query}`)
+  }
+
+  pageLinks(siteId: string, address: string): Promise<PageLinks> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/page-links?${new URLSearchParams({ address })}`)
+  }
+
+  pageLinkers(siteId: string, address: string): Promise<PageLinkers> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/page-linkers?${new URLSearchParams({ address })}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
