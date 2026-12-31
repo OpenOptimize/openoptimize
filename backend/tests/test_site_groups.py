@@ -91,7 +91,7 @@ def test_weeks_with_days_missing_are_marked(owner, google):  # noqa: F811
     SiteCount.objects.update(first=D3 - DAY * 119)
     asked = {"group": made["id"], "range": f"{D3 - DAY * 119}_{D3}", "compare": "none"}
     lost = [D3 - DAY * n for n in range(8, 13)]
-    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, known=False)
+    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, held=False, known=False)
     points = get(owner, **asked)["total"]["points"]
     # The first is one day, and one of the others has two of its seven.
     assert [(p["now"]["clicks"], p["part"]) for p in (points[0], points[-2], points[-1])] == [

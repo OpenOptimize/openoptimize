@@ -12,13 +12,15 @@ from django.db.models import Count, DateField, F, Func, IntegerField, Q, Sum, Va
 from googledata import query, sitepages, upkeep
 from googledata.figures import SETTLED
 from googledata.models import Property, SiteProperty
-from googledata.properties import BUSY, GOOGLE_ZONE, narrowness
+from googledata.properties import BUSY, narrowness
 from googledata.sitepages import Period
 
 from . import counting
 from .models import CountedDay, SiteCount
 
 SUMS = counting.SUMS
+# A day with figures, or known to be quiet. Some of it can still be missing, unless it is `known`.
+SAID = Q(known=True) | Q(held=True)
 
 
 @dataclass
@@ -34,7 +36,8 @@ class Row:
     problem: str = ""
     first: date | None = None
     last: date | None = None
-    # The last day known of: with figures, or asked for once Google had made it final and found quiet.
+    # The last day all of is known of, as `SiteCount` has it. Before `last` when one of its
+    # properties isn't in yet.
     reach: date | None = None
     # As `query.answers` gives them. No `before` when the two can't be compared fairly, and why.
     now: dict | None = None
@@ -56,7 +59,7 @@ class Point:
 
     now: dict | None
     before: dict | None
-    # How many of its days are known.
+    # How many of its days all is known of.
     days: int = 0
 
 
@@ -79,13 +82,20 @@ def ends(lasts: list[date]) -> date:
     return near[(len(near) - 1) // 2]
 
 
+def _end(row: Row) -> date:
+    """The last day to show: not one that some of its properties are only a little late with."""
+    assert row.last and row.reach
+    late = timedelta(0) < row.last - row.reach <= timedelta(days=SETTLED)
+    return row.reach if late else row.last
+
+
 def answer(workspace, span: str, compare: str, only: set[UUID] | None = None) -> Answer:
     """How each site did, or each of `only`, whose own days then decide the dates."""
     rows, waits = _standing(workspace, only)
     ready = [row for row in rows.values() if row.last and row.state == "ready"]
     if not ready:
         return Answer(None, 1, list(rows.values()), waits)
-    first, last = min(row.first for row in ready if row.first), ends([row.last for row in ready if row.last])
+    first, last = min(row.first for row in ready if row.first), ends([_end(row) for row in ready])
     dates = sitepages.dates(min(first, last), last, span, compare)
     step = _step(dates.periods[0])
     _fill(workspace, {row.id: row for row in ready}, dates.periods, step)
@@ -114,10 +124,7 @@ def _standing(workspace, only: set[UUID] | None) -> tuple[dict[UUID, Row], bool]
         unread = (not current or (not done and site_id in late)) and any(
             p.imported_at or p.stage for p in held
         )
-        # One never imported leaves nothing known past the last day with figures.
-        asked = [p.imported_at.astimezone(GOOGLE_ZONE).date() for p in held if p.imported_at]
         last = count.last if done and count else None
-        reach = min(asked) - timedelta(days=SETTLED) if len(asked) == len(held) else None
         rows[site_id] = Row(
             site_id,
             "ready" if done else "counting" if unread else "importing" if busy else "waiting",
@@ -127,7 +134,7 @@ def _standing(workspace, only: set[UUID] | None) -> tuple[dict[UUID, Row], bool]
             problem=next((said[p.id] for p in held if p.id in said), ""),
             first=count.first if done and count else None,
             last=last,
-            reach=max(last, reach) if last and reach else last,
+            reach=count.reach if done and count else None,
         )
     return rows, bool(late & set(of))
 
@@ -181,7 +188,7 @@ def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
             **told,
             of=Count("id", filter=Q(held=True)),
             unfit=Count("id", filter=Q(fits=False)),
-            some=Count("id", filter=_in(periods[0]) & Q(known=True)),
+            some=Count("id", filter=_in(periods[0]) & SAID),
             short=Count("id", filter=_in(periods[0]) & (Q(known=False) | Q(whole=False))),
         )
     ):
@@ -211,17 +218,16 @@ def _judge(row: Row, said: dict, periods: list[Period]) -> None:
     all_ = query.answers(said, periods)
     before = all_.pop("previous")
     start, end = periods[0]
-    row.partial = bool(said["short"]) or row.first > start or row.reach < end
-    # Days after its last are quiet ones, up to the last asked for.
-    quiet = row.last < end and row.reach >= max(start, row.last + timedelta(days=1))
-    if row.first > end or not (said["some"] or quiet):
+    final = max(row.last, row.reach)
+    row.partial = bool(said["short"]) or row.first > start or final < end
+    if not said["some"]:
         row.unfair = "none"
         return
     row.now = {m: all_[m] for m in query.METRICS}
     row.sums = said
     if before is None:
         return
-    if row.reach < max(last for _first, last in periods):
+    if final < max(last for _first, last in periods):
         row.unfair = "stopped"
     elif row.first > min(period[0] for period in periods):
         row.unfair = "started"
@@ -250,13 +256,20 @@ def _draw(days, rows: dict[UUID, Row], periods: list[Period], step: int) -> None
             days.filter(day__gte=first, day__lte=min(last, end))
             .annotate(place=place)
             .values("site_id", "property_id", "place")
-            .annotate(**{f"{name}_0": Sum(name) for name in SUMS}, some=Count("id", filter=Q(known=True)))
+            .annotate(
+                **{f"{name}_0": Sum(name) for name in SUMS},
+                some=Count("id", filter=SAID),
+                whole_days=Count("id", filter=Q(known=True)),
+            )
         )
         kept.append(
             {
                 (row["site_id"], row["place"]): row
                 for row in found
-                if row["property_id"] == rows[row["site_id"]].counted and row["some"]
+                if row["property_id"] == rows[row["site_id"]].counted
+                and row["some"]
+                # A week cut short by the end of the dates compared with would look like a fall.
+                and end - timedelta(days=row["place"] * step) <= last
             }
         )
 
@@ -265,12 +278,5 @@ def _draw(days, rows: dict[UUID, Row], periods: list[Period], step: int) -> None
             continue
         for n in reversed(range(count)):
             sums = [each.get((site_id, n)) for each in kept]
-            known = sums[0]["some"] if sums[0] else 0
-            if row.last and row.reach:
-                # Google lists no day with nothing on it, so those it was asked about since were quiet.
-                end = periods[0][1] - timedelta(days=n * step)
-                start = max(periods[0][0], end - timedelta(days=step - 1), row.last + timedelta(days=1))
-                quiet = max(0, (min(end, row.reach) - start).days + 1)
-                known += quiet
-                sums[0] = sums[0] or ({} if quiet else None)
+            known = sums[0]["whole_days"] if sums[0] else 0
             row.points.append(Point(sums[0], sums[1] if len(sums) > 1 else None, known))
