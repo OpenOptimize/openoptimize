@@ -11,10 +11,11 @@ from django.utils import timezone
 from accounts.models import Membership
 from briefs import jobs
 from briefs.models import Job
+from googledata.models import SiteProperty
 from googledata.properties import google_today
 from googleindex import allowance, checking, chosen, listing, reasons
 from googleindex.models import Allowance, IndexDay, PageIndex
-from sites.models import Page
+from sites.models import Page, SitePage
 
 from .helpers import send
 from .test_google_connection import disconnect
@@ -32,6 +33,7 @@ from .test_google_index import (  # noqa: F401 (fixtures)
     url,
     work,
 )
+from .test_search_console import DOMAIN, WWW, site_for, use
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -97,7 +99,7 @@ def test_it_may_use_what_is_kept_back_for_it(owner, fake, site):
     ask(owner, site, [a])
     work()
     Allowance.objects.update(used=allowance.A_DAY - 1)
-    assert "1 more checks" in ask(owner, site, [a, b], 400)["detail"]
+    assert "only 1 more check today" in ask(owner, site, [a, b], 400)["detail"]
     ask(owner, site, [b])
     work()
     assert owner.get(url(site)).json()["properties"][0]["used"] == allowance.A_DAY
@@ -159,7 +161,83 @@ def test_one_page_google_wont_answer_about_doesnt_stop_the_rest(owner, fake, sit
 
 def test_pages_in_no_property_or_another_site_are_refused(owner, fake, site):
     [away] = add_pages(site, "x", home="https://other.example.org/")
+    [near] = add_pages(site, "a")
+    assert "1 of these pages is in none" in ask(owner, site, [near, away], 400)["detail"]
     assert "None of these pages" in ask(owner, site, [away, uuid4()], 400)["detail"]
+
+
+def test_the_first_pages_refused_do_not_stop_the_rest(owner, fake, site):
+    ask(owner, site, add_pages(site, *"abcde"))
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if address[-1] in "abc" else None
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("done", 2)
+
+
+def test_one_propertys_failure_leaves_anothers_pages_alone(owner, fake, site):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    pages = add_pages(site, "a") + add_pages(site, "b", home="https://blog.example.com/")
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if address == HOME + "a" else None
+    ask(owner, site, pages)
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("failed", 1) and "can't check" in now["error"]
+
+
+def test_a_property_taken_off_before_it_starts_is_said(owner, fake, site):
+    ask(owner, site, add_pages(site, "a"))
+    SiteProperty.objects.all().delete()
+    work()
+    assert owner.get(url(site)).json()["now"]["error"] == chosen.CHANGED and not fake.inspected
+
+
+def test_what_is_waiting_counts_against_what_is_left(owner, fake, site):
+    pages = add_pages(site, "a", "b")
+    other = site_for(owner, WWW + "other/", name="Other")
+    use(owner, other, WWW)
+    for page in pages:
+        SitePage.objects.create(workspace_id=page.workspace_id, site_id=other, page=page)
+    ask(owner, site, pages[:1])
+    work()
+    Allowance.objects.update(used=allowance.A_DAY - 2)
+    ask(owner, site, pages)
+    assert "no more checks today" in ask(owner, other, pages, 400)["detail"]
+
+
+def test_a_check_past_the_end_of_the_day_counts_on_both(owner, fake, site, monkeypatch):
+    today = google_today()
+    now = [today]
+    for module in (checking, allowance, chosen):
+        monkeypatch.setattr(module, "google_today", lambda: now[0])
+    ask(owner, site, add_pages(site, "a", "b"))
+    fake.on_inspect = lambda a: now.__setitem__(0, today + timedelta(days=1)) if a[-1] == "b" else None
+    work()
+    assert list(IndexDay.objects.order_by("day").values_list("day", "checked")) == [
+        (today, 1),
+        (today + timedelta(days=1), 2),
+    ]
+
+
+def test_a_long_check_stands_aside_for_anothers(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(chosen, "waiting", lambda: len(fake.order) == 1)
+    ask(owner, site, add_pages(site, "a", "b"))
+    work()
+    assert fake.order == ["a"]
+    assert owner.get(url(site)).json()["now"]["state"] == "queued"
+    Job.objects.filter(kind=chosen.JOB).update(run_after=timezone.now())
+    work()
+    assert fake.order == ["a", "b"] and owner.get(url(site)).json()["now"]["state"] == "done"
+
+
+def test_a_job_waiting_for_a_worker_counts_as_checking(owner, fake, site):
+    add_pages(site, "a")
+    said = switch(owner, site)
+    assert owner.get(url(site)).json()["checking"], said
+    work()
+    after = owner.get(url(site)).json()
+    assert (after["checking"], after["waiting"]) == (False, 0)
 
 
 def test_it_stops_when_google_is_disconnected_or_the_person_loses_their_role(owner, fake, site):
@@ -252,6 +330,7 @@ def test_a_page_shows_its_history(owner, fake, site):
     assert [h["status"] for h in found["history"]] == ["not-indexed", "indexed"]
     assert found["meaning"].startswith("Google read the page")
     assert found["sitemaps"] == ["https://www.example.com/sitemap.xml"]
+    assert found["row"]["status"] == "not-indexed" and found["row"]["site_url"] == WWW
     assert found["link"].startswith("https://search.google.com/")
     assert found["rich"] == [
         {

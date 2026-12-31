@@ -13,14 +13,16 @@ import { primary } from './bits'
 const FEW = 5
 const out = 'inline-flex max-w-full items-center gap-1 hover:underline'
 
-export function IndexPanel({ site, row, over, busy, onCheck, close }: { site: Site; row: IndexRow; over: boolean; busy: boolean; onCheck?: () => void; close: () => void }) {
+export function IndexPanel({ site, row: listed, over, busy, every, problem, now, onCheck, close }: { site: Site; row: IndexRow; over: boolean; busy: boolean; every: number | null; problem: string; now: ReactNode; onCheck?: () => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
-  useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
-  const { data, error, fresh, reload } = useLoad(() => api.get<IndexDetail>(`/sites/${site.id}/google-index/pages/${row.id}`), [row.id, row.checked])
+  useEffect(() => closer.current?.focus({ preventScroll: true }), [listed.id])
+  const { data, error, fresh, reload } = useLoad(() => api.get<IndexDetail>(`/sites/${site.id}/google-index/pages/${listed.id}`), [listed.id, listed.checked], every)
+  // The page's own answer is newer than a list it may have left.
+  const row = data?.row.id === listed.id ? data.row : listed
   const address = shortAddress(row.address, site.home)
   const title = row.title || address
   // Asking changes nothing for a page that says no, leads elsewhere or can't be read.
-  const askable = row.status === 'not-indexed' && !row.google_address && !row.own_address && !!data && ['', 'ALLOWED'].includes(data.robots) && ['', 'INDEXING_ALLOWED'].includes(data.indexing) && ['', 'SUCCESSFUL'].includes(data.fetch)
+  const askable = row.status === 'not-indexed' && !row.google_address && !row.own_address && !/redirect|removal/i.test(row.reason) && !!data && ['', 'ALLOWED'].includes(data.robots) && ['', 'INDEXING_ALLOWED'].includes(data.indexing) && ['', 'SUCCESSFUL'].includes(data.fetch)
   const short = (a: string) => shortAddress(a, site.home)
   return (
     <>
@@ -48,6 +50,9 @@ export function IndexPanel({ site, row, over, busy, onCheck, close }: { site: Si
               {onCheck && <button className="btn max-sm:h-10!" disabled={busy} onClick={onCheck}>Check now</button>}
             </div>
             {data?.link && askable && <p className="mt-2 text-[12.5px] text-muted-foreground">Opens Search Console. Press Request Indexing there, as Google doesn’t let other apps ask.</p>}
+            {!onCheck && <p className="mt-2 text-[12.5px] text-muted-foreground">It can’t be checked, as none of the site’s Search Console properties has it.</p>}
+            {/* The screen says these too, behind this when it covers the screen. */}
+            {over && (problem || now) && <div className="mt-3">{problem ? <Notice tone="over">{problem}</Notice> : now}</div>}
           </section>
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {!error && !data && <p className="text-muted-foreground">Loading…</p>}
@@ -60,11 +65,11 @@ export function IndexPanel({ site, row, over, busy, onCheck, close }: { site: Si
                 {data.robots && <Fact name="Crawling">{named(data.robots)}</Fact>}
                 {data.indexing && <Fact name="Indexing">{named(data.indexing)}</Fact>}
                 <Fact name="Google’s address">{data.google_canonical ? (row.google_address ? <a href={row.google_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.google_address)}</span></a> : 'This page') : 'Not given'}</Fact>
-                <Fact name="Your address">{data.user_canonical ? (row.own_address ? <a href={row.own_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.own_address)}</span></a> : 'This page') : 'No canonical tag'}</Fact>
+                <Fact name="Your address">{data.user_canonical ? (row.own_address ? <a href={row.own_address} target="_blank" rel="noreferrer" className={out}><span className="wrap-anywhere">{short(row.own_address)}</span></a> : 'This page') : row.crawled ? 'No canonical tag' : 'Not known'}</Fact>
               </dl>
               <section>
                 <h3 className="mb-1 font-medium">Rich results</h3>
-                {data.rich.length === 0 ? <p className="text-muted-foreground">Google found none.</p> : (
+                {data.rich.length === 0 ? <p className="text-muted-foreground">{row.crawled ? 'Google found none.' : 'Not known, as Google hasn’t read the page.'}</p> : (
                   <ul className="divide-y">
                     {data.rich.map((r) => (
                       <li key={r.type} className="py-2">

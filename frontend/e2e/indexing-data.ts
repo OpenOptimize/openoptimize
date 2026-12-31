@@ -7,7 +7,7 @@ import type { MockApi } from './mock-api.ts'
 const HOME = 'https://www.example.com'
 export const row = (n: number, more: Partial<IndexRow> = {}): IndexRow => ({
   id: `page-${n}`, address: `${HOME}/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, status: 'indexed', reason: 'Submitted and indexed', clicks: 200 - n * 20,
-  crawled: '2026-12-20T04:00:00Z', checked: '2026-12-30T02:00:00Z', changed: '2026-11-02T02:00:00Z', google_address: '', own_address: '', rich: 'PASS', rich_types: ['Breadcrumbs', 'FAQ'], ...more,
+  crawled: '2026-12-20T04:00:00Z', checked: '2026-12-30T02:00:00Z', changed: '2026-11-02T02:00:00Z', google_address: '', own_address: '', rich: 'PASS', rich_types: ['Breadcrumbs', 'FAQ'], site_url: 'sc-domain:example.com', ...more,
 })
 const OUT: Partial<IndexRow> = { status: 'not-indexed', rich: '', rich_types: [] }
 const days = Array.from({ length: 40 }, (_, n) => ({ day: new Date(Date.UTC(2026, 10, 21 + n)).toISOString().slice(0, 10), pages: 120, checked: Math.min(112, 40 + n * 4), indexed: Math.min(88, 34 + n * 3) - (n > 30 ? 6 : 0) })).filter((_, n) => n !== 12)
@@ -29,11 +29,12 @@ export const LIST: IndexList = {
   ],
 }
 export const CHECKING: IndexChecking = {
-  state: 'on', checking: false, next_due: '2026-12-31T08:00:00Z', pages: 120, checked: 112, indexed: 82, outside: 3, round_days: 1, has_figures: true, now: null,
+  state: 'on', checking: false, next_due: '2026-12-31T08:00:00Z', pages: 120, checked: 112, indexed: 82, outside: 3, waiting: 5, round_days: 1, has_figures: true, now: null,
   properties: [{ site_url: 'sc-domain:example.com', pages: 117, share: 117, checked_today: 40, limit: 2000, used: 640, problem: '', paused_until: null }],
 }
 const change = { google_address: '', own_address: '', robots: 'ALLOWED', indexing: 'INDEXING_ALLOWED', fetch: 'SUCCESSFUL', rich: '' }
 export const DETAIL: IndexDetail = {
+  row: row(3, { ...OUT, reason: 'Crawled - currently not indexed' }),
   meaning: 'Google read the page and chose not to index it. It may later. Make it more useful than what already ranks, and link to it from your other pages.',
   robots: 'ALLOWED', indexing: 'INDEXING_ALLOWED', fetch: 'SUCCESSFUL', crawled_as: 'MOBILE', google_canonical: '', user_canonical: `${HOME}/guides/gutter-guide-3/`, first_checked: '2026-10-01T00:00:00Z', error: '',
   sitemaps: [`${HOME}/sitemap.xml`], linked_from: Array.from({ length: 7 }, (_, n) => `${HOME}/linking-page-${n}/`), link: 'https://search.google.com/search-console/inspect?id=1',

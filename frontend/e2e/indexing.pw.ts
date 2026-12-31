@@ -80,6 +80,37 @@ test('with none left today, nothing can be checked now', async ({ page, api }) =
   await expect(page.getByRole('button', { name: 'Check now' })).toBeDisabled()
 })
 
+test('choosing pages starts again when the list is narrowed', async ({ page, api }) => {
+  api.indexing!.list.rows[4]!.site_url = ''
+  await open(page)
+  await expect(page.getByRole('checkbox', { name: /gutter-guide-5/ })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Select every page listed' }).check()
+  await expect(page.getByText('5 selected')).toBeVisible()
+  await page.getByRole('region', { name: 'What Google says' }).getByRole('button', { name: /^Crawled/ }).click()
+  await expect(page.getByText('5 selected')).toHaveCount(0)
+})
+
+test('a panel says why its page wasn’t checked, and stays when the page leaves the list', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  api.indexing!.checking.now = { state: 'failed', total: 1, done: 0, error: 'Google isn’t answering. Try again soon.' }
+  await open(page)
+  await page.getByRole('button', { name: /part 3/ }).click()
+  const panel = page.getByRole('complementary', { name: /part 3/ })
+  await expect(panel.getByText('Google isn’t answering.')).toBeVisible()
+  api.indexing!.list.rows = api.indexing!.list.rows.filter((r) => r.id !== 'page-3')
+  api.indexing!.detail.row.reason = 'Submitted and indexed'
+  await panel.getByRole('button', { name: 'Check now' }).click()
+  await expect(panel.getByText('Submitted and indexed').first()).toBeVisible({ timeout: 9000 })
+})
+
+test('it keeps up with checks that start by themselves', async ({ page, api }) => {
+  Object.assign(api.indexing!.checking, { checking: true, indexed: 1 })
+  await open(page)
+  await expect(page.getByRole('region', { name: 'Indexed pages' }).getByText('1', { exact: true })).toBeVisible()
+  api.indexing!.checking.indexed = 77
+  await expect(page.getByRole('region', { name: 'Indexed pages' }).getByText('77', { exact: true })).toBeVisible({ timeout: 9000 })
+})
+
 test('it starts and stops', async ({ page, api }) => {
   Object.assign(api.indexing!.checking, { state: 'off', checked: 0, indexed: 0, round_days: 4 })
   await open(page)

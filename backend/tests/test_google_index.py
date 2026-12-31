@@ -13,6 +13,7 @@ from accounts.models import Membership, Workspace
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
 from googledata import console, properties
+from googledata.models import SiteProperty
 from googledata.properties import google_today
 from googleindex import allowance, checking, inspection
 from googleindex.models import Allowance, IndexChange, IndexDay, PageIndex, SiteShare
@@ -574,6 +575,107 @@ def test_a_site_that_cannot_check_leaves_its_share_to_others(owner, fake, site, 
     switch(owner, site)
     work()
     assert len(fake.inspected) == 4
+
+
+def a_day_later() -> None:
+    PageIndex.objects.update(tried=timezone.now() - timedelta(days=1))
+    Allowance.objects.update(day=google_today() - timedelta(days=1))
+    SiteShare.objects.update(day=google_today() - timedelta(days=1))
+
+
+@pytest.mark.parametrize("problem", ["reconnect", "no-access"])
+def test_a_site_let_in_again_gets_its_share_back(owner, fake, site, monkeypatch, problem):
+    monkeypatch.setattr(allowance, "BY_ITSELF", 4)
+    monkeypatch.setattr(allowance, "A_DAY", 6)
+    add_pages(site, *"abcdef")
+    other = site_for(owner, WWW + "other/", name="Other")
+    use(owner, other, WWW)
+    add_pages(other, *"uvwxyz")
+    for one in (site, other):
+        switch(owner, one)
+    work()
+    SiteShare.objects.filter(site_id=other).update(problem=problem)
+    for _ in range(3):
+        a_day_later()
+        fake.inspected.clear()
+        # The site with no problem always comes first, and would take all of it.
+        turn(site)
+        turn(other)
+    assert owner.get(url(other)).json()["properties"][0]["problem"] == ""
+    assert sum(a in "abcdef" for a in fake.order) == sum(a in "uvwxyz" for a in fake.order) == 2
+
+
+def test_a_page_one_property_is_refused_is_asked_about_through_another(owner, fake, site):
+    [page] = add_pages(site, "a")
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED")
+    switch(owner, site)
+    work()
+    other = site_for(owner, WWW + "other/", name="Other")
+    fake.add(DOMAIN, {})
+    use(owner, other, DOMAIN)
+    SitePage.objects.create(workspace_id=page.workspace_id, site_id=other, page=page)
+    fake.on_inspect = lambda address: None
+    switch(owner, other)
+    work()
+    assert fake.inspected == [(WWW, HOME + "a"), (DOMAIN, HOME + "a")]
+    assert owner.get(url(other)).json()["checked"] == 1
+
+
+def test_a_property_taken_off_the_site_is_asked_no_more(owner, fake, site):
+    add_pages(site, *"abcd")
+    gone = lambda address: SiteProperty.objects.all().delete() and None  # noqa: E731
+    fake.on_inspect = lambda address: gone(address) if len(fake.inspected) == 2 else None
+    switch(owner, site)
+    work()
+    assert fake.order == ["a", "b"]
+    # The answer that came after that is not kept.
+    assert PageIndex.objects.count() == 1
+    assert owner.get(url(site)).json()["state"] == "connect"
+
+
+def test_a_refused_property_waits_for_the_next_turn_while_another_goes_on(owner, fake, site, monkeypatch):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    add_pages(site, *"abcd")
+    add_pages(site, *"vwxyz", home="https://blog.example.com/")
+
+    def ask(address: str):
+        if address.startswith(HOME):
+            return refusal(403, "PERMISSION_DENIED")
+        # From here on each page has a job of its own.
+        monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+        return None
+
+    fake.on_inspect = ask
+    switch(owner, site)
+    work()
+    asked = [site_url for site_url, _ in fake.inspected]
+    assert (asked.count(WWW), asked.count(DOMAIN)) == (checking.IN_A_ROW, 5)
+
+
+def test_not_being_let_in_is_blamed_on_no_page(owner, fake, site):
+    add_pages(site, "a")
+    fake.live.clear()
+    switch(owner, site)
+    work()
+    assert not PageIndex.objects.exists() and not fake.inspected
+
+
+def test_many_bad_addresses_in_a_row_are_not_the_pages_fault(owner, fake, site):
+    add_pages(site, *"abcdefgh")
+    fake.on_inspect = lambda address: refusal(400, "INVALID_ARGUMENT")
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == checking.IN_A_ROW
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "unreachable"
+
+
+def test_a_pause_is_never_made_shorter():
+    now = timezone.now()
+    allowance.take(WWW, 5)
+    for hours in (4, 1):
+        allowance.pause(WWW, now + timedelta(hours=hours))
+    assert Allowance.objects.get().paused_until == now + timedelta(hours=4)
 
 
 def test_an_old_problem_goes_even_with_nothing_left_to_check(owner, fake, site):

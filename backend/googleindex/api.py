@@ -36,6 +36,7 @@ class ThroughOut(Schema):
     # How many of these pages can be checked by themselves in a day, as the property's allowance
     # is shared with every other site here that uses it.
     share: int
+    # Asked about by themselves today, whether or not Google answered.
     checked_today: int
     # What Google allows for the property in a day, and what this install has used of it today.
     limit: int
@@ -64,6 +65,8 @@ class CheckingOut(Schema):
     indexed: int
     # Pages in none of the site's properties, which Google can't be asked about.
     outside: int
+    # Pages in one of them that Google hasn't answered for yet.
+    waiting: int
     # Days until every page has been checked once more. None when none can be.
     round_days: int | None
     has_figures: bool
@@ -100,6 +103,8 @@ class RowOut(Schema):
     own_address: str
     rich: str
     rich_types: list[str]
+    # The property it is asked about through, whose allowance it uses. Empty when none has it.
+    site_url: str
 
 
 class ReasonOut(Schema):
@@ -158,6 +163,7 @@ class ChangeOut(Schema):
 
 
 class PageOut(Schema):
+    row: RowOut
     meaning: str
     robots: str
     indexing: str
@@ -249,11 +255,12 @@ def list_pages(
     page = min(page, max(1, -(-len(rows) // PAGE_SIZE)))
     shown = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     answers = listing.answers(workspace, [row.id for row in shown])
+    through = properties.of_site(workspace, site_id)
     counts = {"indexed": 0, "not_indexed": 0, "unknown": 0}
     for row in everything:
         counts[row.status.replace("-", "_")] += 1
     return {
-        "rows": [_row(row, answers.get(row.id) or {}) for row in shown],
+        "rows": [_row(row, answers.get(row.id) or {}, through) for row in shown],
         "total": len(rows),
         "page": page,
         "page_size": PAGE_SIZE,
@@ -263,7 +270,7 @@ def list_pages(
     }
 
 
-def _row(row: listing.Row, answer: dict) -> dict:
+def _row(row: listing.Row, answer: dict, through: list) -> dict:
     known = row.known
     return {
         "id": row.id,
@@ -279,6 +286,7 @@ def _row(row: listing.Row, answer: dict) -> dict:
         "own_address": row.own_address,
         "rich": known.rich if known else "",
         "rich_types": [r["type"] for r in listing.rich_of(answer)],
+        "site_url": next((p.site_url for p in through if checking.holds(p.site_url, row.address)), ""),
     }
 
 
@@ -290,4 +298,8 @@ def get_page(request: HttpRequest, site_id: UUID, page_id: UUID):
     found = listing.one(workspace, site_id, page_id)
     if found is None:
         raise HttpError(404, PAGE_GONE)
-    return found
+    row = next((r for r in listing.everything(workspace, site_id) if r.id == page_id), None)
+    if row is None:
+        raise HttpError(404, PAGE_GONE)
+    answer = listing.answers(workspace, [page_id]).get(page_id) or {}
+    return {**found, "row": _row(row, answer, properties.of_site(workspace, site_id))}

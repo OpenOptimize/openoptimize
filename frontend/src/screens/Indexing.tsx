@@ -10,7 +10,7 @@ import { IndexPanel } from '@/components/site/IndexPanel'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
-import { leftToday, named, PROBLEMS, roundOf, roundWhy, STATUS } from '@/lib/indexing'
+import { leftFor, leftToday, named, PROBLEMS, roundOf, roundWhy, STATUS } from '@/lib/indexing'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, plural, shortAddress } from '@/lib/sites'
@@ -36,7 +36,7 @@ function Screen({ site }: { site: Site }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [ticked, setTicked] = useState<ReadonlyMap<string, string>>(new Map())
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [moving, setMoving] = useState(false)
@@ -52,17 +52,38 @@ function Screen({ site }: { site: Site }) {
   for (const key of ['q', 'status', 'reason', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
   const base = `/sites/${site.id}/google-index`
   const every = moving ? 4000 : null
-  const check = useLoad(() => api.get<IndexChecking>(base), [], every)
+  // Slower between turns, as the next one starts by itself.
+  const [on, setOn] = useState(false)
+  const check = useLoad(() => api.get<IndexChecking>(base), [], every ?? (on ? 30_000 : null))
   const pages = useLoad(() => api.get<IndexList>(`${base}/pages?${asked}`), [asked.toString()], every)
   const state = check.data
   const data = pages.data
   const active = !!state && (state.checking || going(state.now))
   if (active !== moving) setMoving(active)
+  if (state && (state.state === 'on') !== on) setOn(state.state === 'on')
+  const reloading = useRef(pages.reload)
+  reloading.current = pages.reload
+  // The last answers can come after the list was last loaded.
+  const was = useRef(false)
+  useEffect(() => {
+    if (was.current && !active) void reloading.current()
+    was.current = active
+  }, [active])
+  // What is chosen is always in the list as it is narrowed now, on this page of it or another.
+  const narrowed = [q, get('status'), get('reason')].join('\n')
+  const before = useRef(narrowed)
+  if (before.current !== narrowed) {
+    before.current = narrowed
+    if (ticked.size > 0) setTicked(new Map())
+  }
 
   const list = useNarrow(1000)
   const over = useNarrow(1280)
   const phone = useNarrow(640)
-  const open = data?.rows.find((r) => r.id === get('open'))
+  // A page can leave a narrowed list just as its answer comes. Its panel stays.
+  const last = useRef<IndexRow | undefined>(undefined)
+  const open = data?.rows.find((r) => r.id === get('open')) ?? (last.current?.id === get('open') ? last.current : undefined)
+  last.current = open
   const beside = !!open && !over
   const columns = COLUMNS.filter(([c]) => c !== 'clicks' || state?.has_figures)
   const usual: Sort = state?.has_figures ? 'clicks' : 'title'
@@ -77,11 +98,11 @@ function Screen({ site }: { site: Site }) {
     change({ open: '' })
     requestAnimationFrame(() => opener.current?.focus())
   }
-  const tick = (ids: string[], on: boolean) => setTicked((old) => {
-    const next = new Set(old)
-    for (const id of ids) {
-      if (on) next.add(id)
-      else next.delete(id)
+  const tick = (rows: IndexRow[], on: boolean) => setTicked((old) => {
+    const next = new Map(old)
+    for (const row of rows) {
+      if (on) next.set(row.id, row.site_url)
+      else next.delete(row.id)
     }
     return next
   })
@@ -101,7 +122,7 @@ function Screen({ site }: { site: Site }) {
   }
   const automatic = (on: boolean) => send(() => api.put<IndexChecking>(`${base}/automatic`, { on }))
   const checkNow = async (ids: string[]) => {
-    if (await send(() => api.post<IndexChecking>(`${base}/check`, { pages: ids }))) setTicked(new Set())
+    if (await send(() => api.post<IndexChecking>(`${base}/check`, { pages: ids }))) setTicked(new Map())
   }
   const clear = () => {
     setText('')
@@ -114,10 +135,12 @@ function Screen({ site }: { site: Site }) {
       </button>
     </th>
   )
-  const box = (row: IndexRow, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />
+  const box = (row: IndexRow, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} disabled={!row.site_url} title={row.site_url ? undefined : 'In none of the site’s Search Console properties'} checked={ticked.has(row.id)} onChange={(e) => tick([row], e.target.checked)} />
   const failed = check.error && !state ? check.error : pages.error && !data ? pages.error : null
   const wrong = [...new Set((state?.properties ?? []).map((p) => p.problem))].filter((p) => p !== '')
-  const left = state ? leftToday(state) : 0
+  const { left, fits } = state && ticked.size > 0 ? leftToday(state, [...ticked.values()]) : { left: 0, fits: false }
+  const able = data?.rows.filter((r) => r.site_url) ?? []
+  const elsewhere = [...ticked.keys()].filter((id) => !data?.rows.some((r) => r.id === id)).length
   const started = !!state && (state.state === 'on' || state.checked > 0 || !!state.now)
 
   return (
@@ -135,7 +158,7 @@ function Screen({ site }: { site: Site }) {
         <Blank title="Find this site’s pages first"><Link to={`/sites/${site.id}/pages`} className={primary}>Open Pages</Link></Blank>
       ) : !started ? (
         <Blank title="See which pages Google has indexed">
-          <div className="max-w-[420px] space-y-1 text-muted-foreground"><p>Google is asked about each page a few times a day, and every change is kept.</p><p>{roundOf(state)}<Explain of="how long it takes">{roundWhy(state)}</Explain></p></div>
+          <div className="max-w-[420px] space-y-1 text-muted-foreground"><p>Google is asked about your pages in turn, and every change is kept.</p><p>{roundOf(state)}<Explain of="how long it takes">{roundWhy(state)}</Explain></p></div>
           {problem && <Notice tone="over">{problem}</Notice>}
           <button className={primary} disabled={busy} onClick={() => void automatic(true)}>Start checking</button>
         </Blank>
@@ -151,15 +174,15 @@ function Screen({ site }: { site: Site }) {
                 {state.now && <Now now={state.now} />}
                 <div className="grid gap-4 @[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                   <Totals state={state} data={data} height={phone ? 140 : 170} />
-                  <Reasons data={data} picked={get('reason')} pick={(reason) => change({ reason, status: '' })} />
+                  <Reasons data={data} picked={get('reason')} pick={(reason, status) => change({ reason, status })} />
                 </div>
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {ticked.size > 0 ? (
                     <>
-                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                      <button className={primary} disabled={busy || going(state.now) || left < ticked.size} onClick={() => void checkNow([...ticked])}>Check now</button>
+                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected{elsewhere > 0 && `, ${count(elsewhere)} on other pages`}</b>
+                      <button className={primary} disabled={busy || going(state.now) || !fits} onClick={() => void checkNow([...ticked.keys()])}>Check now</button>
                       <span className="tabular-nums text-muted-foreground">{plural(left, 'check')} left today</span>
-                      <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
+                      <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Map())}><X className="size-4" /></button>
                     </>
                   ) : (
                     <>
@@ -204,7 +227,7 @@ function Screen({ site }: { site: Site }) {
                       <colgroup><col style={{ width: 36 }} /><col />{columns.map(([c, , width]) => <col key={c} style={{ width }} />)}{!beside && <><col style={{ width: 180 }} /><col style={{ width: 150 }} /></>}</colgroup>
                       <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
                         <tr>
-                          <th scope="col" className="pl-3"><input type="checkbox" aria-label="Select every page listed" className="block size-4 accent-(--brand)" checked={data.rows.every((r) => ticked.has(r.id))} onChange={(e) => tick(data.rows.map((r) => r.id), e.target.checked)} /></th>
+                          <th scope="col" className="pl-3"><input type="checkbox" aria-label="Select every page listed" className="block size-4 accent-(--brand)" disabled={able.length === 0} checked={able.length > 0 && able.every((r) => ticked.has(r.id))} onChange={(e) => tick(able, e.target.checked)} /></th>
                           {sorter('title', 'Page')}{columns.map(([c, label]) => sorter(c, label, c !== 'reason'))}
                           {!beside && <><th scope="col" className="px-3 py-2 font-medium">Google’s address</th><th scope="col" className="px-3 py-2 font-medium">Rich results</th></>}
                         </tr>
@@ -226,7 +249,7 @@ function Screen({ site }: { site: Site }) {
                               {!beside && (
                                 <>
                                   <td className="px-3 py-2.5">{row.google_address ? <span title={row.google_address} className="line-clamp-2 wrap-anywhere">{shortAddress(row.google_address, site.home)}</span> : <span className="text-muted-foreground">{row.status === 'indexed' ? 'Same' : '–'}</span>}</td>
-                                  <td className="px-3 py-2.5">{row.rich_types.length > 0 ? <><span className="line-clamp-2">{row.rich_types.join(', ')}</span>{row.rich === 'FAIL' && <span className="block text-[12.5px] text-over">{named('FAIL')}</span>}</> : <span className="text-muted-foreground">{row.checked ? 'None' : '–'}</span>}</td>
+                                  <td className="px-3 py-2.5">{row.rich_types.length > 0 ? <><span className="line-clamp-2">{row.rich_types.join(', ')}</span>{row.rich === 'FAIL' && <span className="block text-[12.5px] text-over">{named('FAIL')}</span>}</> : <span className="text-muted-foreground">{row.crawled ? 'None' : '–'}</span>}</td>
                                 </>
                               )}
                             </tr>
@@ -240,7 +263,7 @@ function Screen({ site }: { site: Site }) {
             </div>
             <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
           </div>
-          {open && <IndexPanel site={site} row={open} over={over} busy={busy || going(state.now) || left < 1} onCheck={state.properties.length ? () => void checkNow([open.id]) : undefined} close={close} />}
+          {open && <IndexPanel site={site} row={open} over={over} busy={busy || going(state.now) || leftFor(state, open.site_url) < 1} every={every} problem={problem} now={state.now && <Now now={state.now} />} onCheck={open.site_url ? () => void checkNow([open.id]) : undefined} close={close} />}
         </div>
       )}
     </div>
@@ -254,7 +277,7 @@ function Said({ row }: { row: IndexRow }) {
 }
 
 function Totals({ state, data, height }: { state: IndexChecking; data: IndexList; height: number }) {
-  const waiting = data.counts.unknown - state.outside
+  const { waiting } = state
   return (
     <section aria-label="Indexed pages" className="min-w-0 rounded-[12px] border p-4">
       <h2 className="flex items-center font-medium text-muted-foreground">
@@ -274,15 +297,15 @@ function Totals({ state, data, height }: { state: IndexChecking; data: IndexList
   )
 }
 
-function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick: (reason: string) => void }) {
+function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick: (reason: string, status: string) => void }) {
   return (
     <section aria-label="What Google says" className="flex max-h-[330px] min-w-0 flex-col rounded-[12px] border py-4">
       <h2 className="px-4 pb-1 font-medium text-muted-foreground">What Google says</h2>
       {data.reasons.length === 0 ? <p className="px-4 py-2.5 text-muted-foreground">Nothing yet</p> : (
         <ul className="min-h-0 overflow-y-auto px-2">
           {data.reasons.map((r) => (
-            <li key={`${r.reason}${r.indexed}`} className={`flex items-center rounded-lg ${picked === r.reason ? 'bg-muted' : 'hover:bg-muted'}`}>
-              <button aria-pressed={picked === r.reason} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left" onClick={() => pick(picked === r.reason ? '' : r.reason)}>
+            <li key={`${r.reason}${r.indexed}`} className={`flex items-center rounded-lg ${r.reason && picked === r.reason ? 'bg-muted' : 'hover:bg-muted'}`}>
+              <button aria-pressed={!!r.reason && picked === r.reason} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left" onClick={() => (r.reason ? pick(picked === r.reason ? '' : r.reason, '') : pick('', r.indexed ? 'indexed' : 'not-indexed'))}>
                 <span aria-hidden className={`size-1.5 flex-none rounded-full ${r.indexed ? 'bg-good' : 'bg-over'}`} />
                 <span className="min-w-0 flex-1">{r.reason || (r.indexed ? STATUS.indexed : STATUS['not-indexed'])}</span>
                 <b className="font-semibold tabular-nums">{count(r.pages)}</b>

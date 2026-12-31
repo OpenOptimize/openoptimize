@@ -657,6 +657,8 @@ export type IndexChecking = {
   indexed: number
   /** Pages in none of the site's properties. */
   outside: number
+  /** Pages in a property that Google hasn’t answered for yet. */
+  waiting: number
   round_days: number | null
   has_figures: boolean
   properties: IndexThrough[]
@@ -678,6 +680,8 @@ export type IndexRow = {
   own_address: string
   rich: '' | 'PASS' | 'PARTIAL' | 'FAIL' | 'NEUTRAL'
   rich_types: string[]
+  /** The property whose allowance it uses. Empty when it can't be checked. */
+  site_url: string
 }
 export type IndexList = {
   rows: IndexRow[]
@@ -690,6 +694,7 @@ export type IndexList = {
 }
 export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
 export type IndexDetail = {
+  row: IndexRow
   meaning: string
   robots: string
   indexing: string
