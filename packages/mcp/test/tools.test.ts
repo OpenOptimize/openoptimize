@@ -516,6 +516,53 @@ describe('WordPress', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('names the post that is there already', async () => {
+    const base = publication('conflict')
+    const found = { id: 12, type: 'page', title: 'Dog beds', status: 'publish', slug: 'dog-beds', by: 'source' as const }
+    const exists = { ...base, conflict: { ...base.conflict!, why: 'exists' as const, detail: 'It is there already.', link: 'https://example.com/dog-beds/', found, choices: [{ overwrite: 'abc', live: true }, { as_new: true }] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: exists }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('The draft was brought in from: "Dog beds" (page, publish) https://example.com/dog-beds/')
+    expect(said).toContain('- {"overwrite":"abc","live":true}')
+  })
+
+  it('says what updating the post would do', async () => {
+    const base = publication('conflict')
+    const moves = { was: 'https://example.com/beds/', now: 'https://example.com/dog-beds/' }
+    const does = { ...base, conflict: { ...base.conflict!, moves, status_change: { was: 'pending', now: 'draft' }, replaces: ['title', 'content', 'seo_title'] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: does }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('changes its address from https://example.com/beds/ to https://example.com/dog-beds/.')
+    expect(said).toContain('changes its status from pending to draft.')
+    expect(said).toContain('replaces: title, content, seo_title.')
+  })
+
+  it('says when the site could not be checked', async () => {
+    const base = publication('conflict')
+    const unchecked = { ...base, conflict: { ...base.conflict!, why: 'unchecked' as const, detail: 'OpenOptimize couldn\'t check.', choices: [{ as_new: true }, {}] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: unchecked }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('couldn\'t check')
+    expect(said).toContain('- {"as_new":true}\n- nothing, to try the same again')
+  })
+
+  it('says how to try again when it would go live, and names a page it could not read', async () => {
+    const base = publication('conflict')
+    const unread = { ...base, conflict: { ...base.conflict!, why: 'unchecked' as const, detail: 'Found but not read.', link: 'https://example.com/dog-beds/', choices: [{ as_new: true }, { live: true }] } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: unread }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('- {"live":true}, to try the same again')
+    expect(said).toContain('https://example.com/dog-beds/')
+  })
+
+  it('says when only the part after "?" differs', async () => {
+    const base = publication('conflict')
+    const found = { id: 12, type: 'page', title: 'Dog beds', status: 'publish', slug: 'dog-beds', by: 'near' as const }
+    const near = { ...base, conflict: { ...base.conflict!, why: 'exists' as const, found } }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: near }])
+    expect(text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))).toContain('may be another page: "Dog beds"')
+  })
+
   it('sends again with the choice', async () => {
     const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
     await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', overwrite: 'abc' })

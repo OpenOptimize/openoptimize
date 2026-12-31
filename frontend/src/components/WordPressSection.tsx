@@ -4,12 +4,12 @@ import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago as agoFrom } from '@/lib/format'
-import { endsAs, siteTime, standing, statusesFor, zoneName } from '@/lib/publish'
-import { AS, ASKED, leftOut, sentAs, STATUS, type SendState } from '@/lib/sending'
-import type { SendAttempt, SendChoice, SentPost, SiteTerm } from '@/lib/types'
+import { endsAs, kindOf, siteTime, standing, statusesFor, zoneName } from '@/lib/publish'
+import { AS, ASKED, leftOut, onlyLinked, sentAs, STATUS, type SendState } from '@/lib/sending'
+import type { ListedPost, SendAttempt, SendChoice, SentPost, SiteTerm } from '@/lib/types'
 import { savedSlug } from '@/lib/slug'
 import { useLoad } from '@/lib/useLoad'
-import { OpenPost } from './Send'
+import { OpenPost, without } from './Send'
 
 const label = 'text-[12.5px] font-semibold text-muted-foreground'
 const box = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
@@ -133,6 +133,83 @@ function Terms({ to, kind, value, canAdd, onChange, adding, onAdd }: { to: SendC
   )
 }
 
+/** A post that is there already, found by its address or title, for this draft to update. Its button
+ *  is `${ids}-button`, and its box `${ids}-box`. */
+function LinkPost({ ids, to, busy, onPick, onLeave }: { ids: string; to: SendChoice; busy: boolean; onPick: (post: ListedPost) => void; onLeave: () => void }) {
+  const [shown, setShown] = useState(false)
+  const [text, setText] = useState('')
+  const [found, setFound] = useState<{ search: string; posts: ListedPost[] } | null>(null)
+  const [error, setError] = useState('')
+  // The option the arrow keys are on. The box keeps the focus.
+  const [at, setAt] = useState(-1)
+  const input = useRef<HTMLInputElement>(null)
+  // One request to the site at a time, as for categories.
+  const asking = useRef<Promise<void>>(Promise.resolve())
+  const search = text.trim()
+  const enough = search.length > 1
+
+  useEffect(() => { if (shown) input.current?.focus() }, [shown])
+  useEffect(() => {
+    if (!enough) return setFound(null)
+    let gone = false
+    const timer = window.setTimeout(() => {
+      asking.current = asking.current.then(async () => {
+        if (gone) return
+        try {
+          const got = await api.get<{ posts: ListedPost[] }>(`/publishing/connections/${to.id}/posts?search=${encodeURIComponent(search)}`)
+          if (!gone) { setFound({ search, posts: got.posts }); setError(''); setAt(-1) }
+        } catch (e) {
+          if (!gone) { setFound(null); setError(said(e)) }
+        }
+      })
+    }, 300)
+    return () => { gone = true; window.clearTimeout(timer) }
+  }, [search, enough, to.id])
+
+  if (!shown) return <button type="button" id={`${ids}-button`} className="btn justify-center" disabled={busy} onClick={() => setShown(true)}>Update an existing post</button>
+  const close = () => { setShown(false); setText(''); setError(''); onLeave() }
+  const posts = found?.posts ?? []
+  const current = found?.search === search
+  const open = enough && !error
+  return (
+    <div className="grid gap-1.5" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
+      <label htmlFor={`${ids}-box`} className={label}>Existing post</label>
+      <input
+        ref={input} id={`${ids}-box`} className={box} value={text} maxLength={2000} autoComplete="off" placeholder="Paste its address or type its title" disabled={busy}
+        role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${ids}-list`} aria-activedescendant={open && posts[at] ? `${ids}-${posts[at].id}` : undefined}
+        onChange={(e) => { setText(e.target.value); setError(''); setAt(-1) }}
+        onKeyDown={(e) => {
+          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && posts.length) {
+            e.preventDefault()
+            setAt((n) => (e.key === 'ArrowDown' ? (n + 1) % posts.length : (n <= 0 ? posts.length : n) - 1))
+          }
+          if (e.key === 'Enter') { e.preventDefault(); if (current && posts[at]) onPick(posts[at]) }
+        }}
+      />
+      {open && (
+        <div className="max-h-60 overflow-y-auto rounded-lg p-1 shadow-[inset_0_0_0_1px_var(--border)]" onMouseDown={(e) => e.preventDefault()}>
+          <div id={`${ids}-list`} role="listbox" aria-label="Posts on the site">
+            {posts.map((p, n) => (
+              <div
+                key={p.id} id={`${ids}-${p.id}`} role="option" aria-selected={n === at} className="grid cursor-pointer gap-0.5 rounded-lg px-2 py-1.5 text-[13.5px] hover:bg-muted aria-selected:bg-muted"
+                onClick={() => { if (!busy) onPick(p) }} ref={n === at ? (el) => { el?.scrollIntoView({ block: 'nearest' }) } : undefined}
+              >
+                <span className="truncate font-medium">{p.title || 'No title'}</span>
+                <span className={`truncate ${quiet}`}>{without(p.link)}</span>
+                <span className={quiet}>{kindOf(to, p.type)} · {STATUS[p.status] ?? p.status}</span>
+              </div>
+            ))}
+          </div>
+          {!posts.length && <p className={`px-2 py-1 ${quiet}`}>{current ? 'No post matches.' : `Asking ${to.name}…`}</p>}
+        </div>
+      )}
+      <span role="status" className="sr-only">{open && current ? (posts.length ? `${posts.length} to choose from` : 'No post matches.') : ''}</span>
+      {error && <p role="alert" className="text-[12.5px] text-destructive">{error}</p>}
+      <button type="button" className="justify-self-start text-[12.5px] font-medium underline underline-offset-2" onClick={close}>Cancel</button>
+    </div>
+  )
+}
+
 function Sent({ briefId, id }: { briefId: string; id: string }) {
   const { data, error } = useLoad(() => api.get<SentPost>(`/publishing/briefs/${briefId}/history/${id}`), [briefId, id])
   if (error) return <p className={quiet}>{error.message}</p>
@@ -207,6 +284,13 @@ function When({ value, zone, disabled, onChange }: { value: string | null; zone:
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
   const [history, setHistory] = useState(false)
+  // Where the keyboard goes once what it was on is gone.
+  const [landing, setLanding] = useState<'button' | 'box' | 'linked' | ''>('')
+  useEffect(() => {
+    if (!landing || state.busy) return
+    document.getElementById(`${ids}-find-${landing}`)?.focus()
+    setLanding('')
+  }, [landing, state.busy, ids])
   const { info, to, row, filing, keep, add, adding, busy, problem, briefId } = state
   if (!briefId) return null
   const past = (info.seen.length > 0 || info.publications.some((p) => p.post || p.error)) && (
@@ -249,7 +333,7 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
   // The time it has there already, when it was scheduled in WordPress.
   const goesAt = filing.status === 'future' && !fixed ? filing.date : post?.date ?? filing.date
   // Only when WordPress changed it: offered until the draft has it.
-  const changed = post && post.slug && post.slug !== post.asked_slug && post.slug !== savedSlug(slug) ? post.slug : ''
+  const changed = post && post.slug && !(post.linked && !post.asked_slug) && post.slug !== post.asked_slug && post.slug !== savedSlug(slug) ? post.slug : ''
   const off = !editable || busy
   return (
     <section aria-labelledby={`${ids}-heading`} className="grid gap-3 border-t pt-4" data-testid="wordpress-section">
@@ -286,7 +370,14 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd adding={adding} onAdd={(name) => void add(to, 'tags', name)} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
-      {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent${sentAs(post, to.time_zone)}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
+      {!post && editable && !to.stopped && <LinkPost key={to.id} ids={`${ids}-find`} to={to} busy={busy} onPick={(p) => void state.link(to.id, p).then((row) => setLanding(row ? 'linked' : 'box'))} onLeave={() => setLanding('button')} />}
+      {post && onlyLinked(row!) && (
+        <div id={`${ids}-find-linked`} tabIndex={-1} className="flex flex-wrap items-center gap-2 text-[13.5px]" data-testid="linked">
+          <span className="min-w-0 break-words [overflow-wrap:anywhere]">Linked to <OpenPost href={post.link || post.edit_link}><span className="break-all">{without(post.link || post.edit_link)}</span></OpenPost></span>
+          {editable && post.can_unlink && <button type="button" className="btn" disabled={busy} onClick={() => void state.unlink(to.id).then((row) => { if (row) setLanding('button') })}>Unlink</button>}
+        </div>
+      )}
+      {post && !onlyLinked(row!) && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent${sentAs(post, to.time_zone)}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
       {changed && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 break-words">WordPress changed the slug to <span className="font-medium">{changed}</span></span>

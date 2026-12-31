@@ -26,6 +26,11 @@ A brief keeps the builder version it was built with until you rebuild it.
   Guests and share links can read the site's name and those pages' titles for the briefs they have. Search Console figures stay with owners and admins.
 - **Internal links through the API and MCP.** List the pages a draft could link to with the words, the sentence and the reason for each, link to one, or skip
   it. An AI agent can do the same with `get_links`, `add_link` and `skip_link`. See [the guide](docs/guide/api.md#link-a-draft-to-your-other-pages).
+- **Update the live page instead of making a second post.** When a draft came from a page on your WordPress site, or a post there already has its slug,
+  **Send to WordPress** shows that post and asks whether to update it or send a new draft. In **Publishing** you can also choose **Update an existing post** and find it by address or title.
+  It says what would be replaced, and if the page's address or status would change. If the site can't be checked, you choose whether to send a new draft or try again.
+  The API and MCP stop with a new `exists` or `unchecked` conflict, and take `as_new` on a first send. A script that changes the slug of a live
+  post is now asked first, with the old and new address, even if it sent `live`. See [the guide](docs/guide/publish-to-wordpress.md#if-the-page-is-already-on-your-site) and decision 0127.
 - **Social sharing** in **Publishing** sets the title, description and image people see when a page is shared,
   with a preview. Left blank, they use the SEO title, meta description and featured image. They go with the
   exports, the API and the MCP server, and to WordPress through Yoast SEO, Rank Math, All in One SEO or SEOPress.

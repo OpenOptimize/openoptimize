@@ -5,11 +5,11 @@ from __future__ import annotations
 from briefs import facts, groups
 from briefs import properties as page_properties
 from briefs.done import done_out
-from briefs.models import Brief
+from briefs.models import FEATURED_NONE, SOCIAL_CHOSEN, Brief
 from engine.targets import targets_out
 from publishing import times
-from publishing.models import Publication, PublishAttempt, default_settings
-from publishing.send import FILING, SCHEDULED, Why, becomes, needs_leave, stands
+from publishing.models import Publication, PublishAttempt, SeoPlugin, default_settings
+from publishing.send import FILING, SCHEDULED, Why, becomes, needs_leave, stands, status_for
 
 
 def _weights_of(brief: Brief) -> dict | None:
@@ -109,7 +109,20 @@ CONFLICTS = {
     Why.TRASHED: "The post is in the Trash in WordPress. Nothing was sent.",
     Why.DELETED: "The post is no longer in WordPress. Nothing was sent.",
     Why.LIVE: "The post is live in WordPress, so updating it changes the page at once. Nothing was sent.",
+    Why.EXISTS: "A post this draft may be meant for is already in WordPress. Nothing was sent.",
+    Why.UNCHECKED: "OpenOptimize couldn't check whether this is already in WordPress. Nothing was sent.",
 }
+
+
+def _detail(why: str, row: Publication) -> str:
+    if why == Why.LIVE and row.asks.get("moves"):
+        return "Updating the post would change its address. Nothing was sent."
+    if why == Why.UNCHECKED and (seen := row.asks.get("seen")):
+        title = seen["title"] or "No title"
+        return f"OpenOptimize found “{title}” in WordPress but couldn't read it. Nothing was sent."
+    if why == Why.UNSURE and row.linked and row.sent_at is None:
+        return "This is the first update of a post that was already in WordPress. Nothing was sent."
+    return CONFLICTS[why]
 
 
 def _conflict(row: Publication) -> dict | None:
@@ -117,24 +130,67 @@ def _conflict(row: Publication) -> dict | None:
     if not row.asks:
         return None
     why, version = row.asks["why"], row.asks.get("version", "")
-    wanted = (default_settings() | row.settings)["status"]
-    going = needs_leave(becomes(wanted, stands(row)))
+    found = row.asks.get("found")
+    now = found["status"] if found else stands(row)
+    ends = becomes(status_for(row.settings, now) if found else _status(row), now)
+    if why == Why.UNCHECKED:
+        # There is no post yet, so it would have the status that was chosen.
+        ends = _status(row)
+    going = needs_leave(ends)
     live = {"live": True} if going else {}
     # Only what a token could do here.
     barred = going and not row.connection.tokens_publish_live
     if why == Why.LIVE:
         choices = [] if barred else [{"live": True}]
-    elif why in (Why.CHANGED, Why.UNSURE):
+    elif why in (Why.CHANGED, Why.UNSURE, Why.EXISTS):
+        barred = barred or bool(found and not found["can_update"])
         choices = [*([] if barred else [{"overwrite": version, **live}]), {"as_new": True}]
+    elif why == Why.UNCHECKED:
+        # The second tries the same again.
+        choices = [{"as_new": True}, *([] if barred else [live])]
     else:
         choices = [{"as_new": True}]
+    # What updating it would do, where that is one of the choices.
+    updates = any(not choice.get("as_new") for choice in choices) and why != Why.UNCHECKED
     return {
         "why": why,
-        "detail": CONFLICTS[why],
-        "link": row.asks.get("link", ""),
+        "detail": _detail(why, row),
+        "link": row.asks.get("link") or row.asks.get("seen", {}).get("link", ""),
         "keeps_versions": row.asks.get("keeps_versions", False),
+        "found": found and {name: found[name] for name in ("id", "type", "title", "status", "slug", "by")},
+        "moves": row.asks.get("moves") if updates else None,
+        "status_change": {"was": now, "now": ends} if updates and ends != now else None,
+        "replaces": _replaces(row) if updates else [],
         "choices": choices,
     }
+
+
+def _status(row: Publication) -> str:
+    return (default_settings() | row.settings)["status"]
+
+
+def _replaces(row: Publication) -> list[str]:
+    """What an update writes over: the title and text, and whatever else the draft has filled in."""
+    draft, filing = _draft_of(row.brief), default_settings() | row.settings
+    if draft is None:
+        return []
+    takes = row.connection.seo_plugin_used not in (SeoPlugin.NONE, SeoPlugin.SEO_FRAMEWORK)
+    seo = {
+        "seo_title": draft.seo_title,
+        "description": draft.description,
+        "social_title": draft.social_title,
+        "social_description": draft.social_description,
+        "social_image": draft.social_mode == SOCIAL_CHOSEN and draft.social_upload_id,
+    }
+    featured = page_properties.out(row.brief, draft, "")["featured"]["resolved"]
+    rest = {
+        "excerpt": draft.excerpt.strip()
+        or (row.connection.description_as_excerpt and draft.description.strip()),
+        "featured_image": draft.featured_mode != FEATURED_NONE and (featured or {}).get("id"),
+        "categories": filing["categories"],
+        "tags": filing["tags"],
+    }
+    return ["title", "content", *(name for name, value in ((seo if takes else {}) | rest).items() if value)]
 
 
 def attempt_out(row: PublishAttempt) -> dict:
@@ -151,7 +207,7 @@ def attempt_out(row: PublishAttempt) -> dict:
         "status": status,
         "post_status": row.post_status,
         "link": row.post_link,
-        "error": CONFLICTS[row.asked] if row.asked else row.error,
+        "error": _detail(row.asked, row.publication) if row.asked else row.error,
         "left_out": row.left_out,
         "created": row.created,
         "finished": row.finished,
@@ -198,5 +254,5 @@ def publication_event(attempt: PublishAttempt) -> dict:
         "status": "" if gone else status,
         "link": "" if gone else row.post_link or "",
         "left_out": attempt.left_out,
-        "error": CONFLICTS[attempt.asked] if attempt.asked else attempt.error,
+        "error": _detail(attempt.asked, row) if attempt.asked else attempt.error,
     }

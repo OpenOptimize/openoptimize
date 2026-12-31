@@ -26,6 +26,7 @@ from .test_publishing_send import (  # noqa: F401 - fixtures, used by name
     connected,
     paragraph,
     person,
+    press,
     sent,
     work,
     workspace,
@@ -172,13 +173,154 @@ def test_an_edit_in_wordpress_is_a_conflict_with_the_choices(api, wp, connected,
 
 
 def test_or_a_new_post_is_made_beside_it(api, wp, connected, brief):
-    assert api("post", f"{at(brief, connected)}/send", {"as_new": True}).status_code == 409
     go(api, brief, connected)
+    assert api("post", f"{at(brief, connected)}/send", {"as_new": True}).status_code == 409
     wp.edit(wp.posts[0], status="trash")
     found = go(api, brief, connected)
     assert found["conflict"]["why"] == "trashed" and found["conflict"]["choices"] == [{"as_new": True}]
     found = go(api, brief, connected, **found["conflict"]["choices"][0])
     assert len(wp.posts) == 2 and wp.posts[0]["status"] == "trash" and found["post"]["status"] == "draft"
+
+
+def test_a_post_that_is_there_already_is_a_conflict(api, wp, connected, brief):
+    link = "https://wp.example.test/guards/"
+    page = wp.add_post("Guards", "best-gutter-guards", type="page", status="publish", link=link)
+    found = go(api, brief, connected)
+    conflict = found["conflict"]
+    assert (conflict["why"], conflict["link"], found["post"]) == ("exists", link, None)
+    assert conflict["found"] == {
+        "id": page["id"],
+        "type": "page",
+        "title": "Guards",
+        "status": "publish",
+        "slug": "best-gutter-guards",
+        "by": "slug",
+    }
+    # It is live, and a token may not change what is.
+    assert conflict["choices"] == [{"as_new": True}]
+    allow()
+    overwrite, as_new = go(api, brief, connected)["conflict"]["choices"]
+    assert overwrite.keys() == {"overwrite", "live"} and as_new == {"as_new": True}
+    refused = api("post", f"{at(brief, connected)}/send", {"overwrite": overwrite["overwrite"]})
+    assert refused.status_code == 409 and "`live`" in refused.json()["detail"]
+    found = go(api, brief, connected, **overwrite)
+    assert found["conflict"] is None and found["post"]["id"] == page["id"] and len(wp.posts) == 1
+    assert found["settings"]["post_type"] == "page" and "slug" not in page["body"]
+
+
+def test_a_conflict_says_what_updating_would_do(api, wp, connected, brief):
+    allow()
+    link = "https://wp.example.test/guards/best/"
+    page = wp.add_post("Guards", "best", type="page", status="publish", link=link)
+    Brief.objects.update(imported_from=link)
+    Draft.objects.update(slug="new", excerpt="Short.")
+    conflict = go(api, brief, connected)["conflict"]
+    assert conflict["moves"] == {"was": link, "now": "https://wp.example.test/guards/new/"}
+    assert conflict["status_change"] is None
+    assert conflict["replaces"] == ["title", "content", "seo_title", "description", "excerpt"]
+
+    # Moved again before the answer: it was to another address, so it is asked again.
+    Draft.objects.update(slug="newer", revision=4)
+    again = go(api, brief, connected, **conflict["choices"][0])["conflict"]
+    assert (again["why"], again["moves"]["now"]) == ("unsure", "https://wp.example.test/guards/newer/")
+    assert "first update" in again["detail"] and "body" not in page
+    found = go(api, brief, connected, **again["choices"][0])
+    assert found["conflict"] is None and page["slug"] == "newer"
+
+
+def test_a_conflict_over_a_live_post_says_where_it_would_move(api, owner, wp, connected, brief):
+    allow()
+    go(api, brief, connected)
+    page = wp.posts[0]
+    page.update(status="publish", link=f"https://wp.example.test/{page['slug']}/")
+    Draft.objects.update(slug="newest", revision=5)
+    # Someone on screen was told it had gone live since.
+    assert press(owner, brief, connected).status_code == 202
+    work()
+    row = Publication.objects.get()
+    asked = api("get", f"/publications/{row.id}").json()["conflict"]
+    assert (asked["why"], asked["moves"]["now"]) == ("live", "https://wp.example.test/newest/")
+    before = page["slug"]
+    Draft.objects.update(slug="last", revision=6)
+    asked = go(api, brief, connected, **asked["choices"][0])["conflict"]
+    assert (asked["why"], asked["moves"]["now"]) == ("live", "https://wp.example.test/last/")
+    assert page["slug"] == before
+    assert go(api, brief, connected, **asked["choices"][0])["conflict"] is None and page["slug"] == "last"
+
+
+def test_a_conflict_says_when_the_status_would_change(api, wp, connected, brief):
+    wp.add_post("Guards", "best-gutter-guards", status="pending")
+    assert go(api, brief, connected)["conflict"]["status_change"] is None
+    conflict = go(api, brief, connected, settings={"status": "draft"})["conflict"]
+    assert conflict["status_change"] == {"was": "pending", "now": "draft"}
+
+
+def test_a_site_that_cannot_be_looked_through_is_a_conflict(api, wp, connected, brief):
+    wp.fails("GET", "wp/v2/pages", web_page(403), times=2)
+    conflict = go(api, brief, connected)["conflict"]
+    assert (conflict["why"], conflict["found"], conflict["replaces"]) == ("unchecked", None, [])
+    assert "couldn't check" in conflict["detail"] and conflict["choices"] == [{"as_new": True}, {}]
+    # The second choice asks the site again.
+    assert go(api, brief, connected, **conflict["choices"][1])["post"]["status"] == "draft"
+
+
+def test_trying_again_can_still_go_live(api, wp, connected, brief):
+    allow()
+    wp.fails("GET", "wp/v2/pages", web_page(403), times=2)
+    conflict = go(api, brief, connected, settings={"status": "publish"}, live=True)["conflict"]
+    assert conflict["choices"] == [{"as_new": True}, {"live": True}]
+    assert go(api, brief, connected, **conflict["choices"][1])["post"]["status"] == "publish"
+
+
+def test_a_page_that_could_not_be_read_is_named(api, wp, connected, brief):
+    link = "https://wp.example.test/guards/"
+    page = wp.add_post("Guards", "best-gutter-guards", status="publish", link=link)
+    wp.fails("GET", rf"wp/v2/posts/{page['id']}", web_page(403))
+    conflict = go(api, brief, connected)["conflict"]
+    assert (conflict["why"], conflict["link"]) == ("unchecked", link) and "“Guards”" in conflict["detail"]
+
+
+@pytest.mark.parametrize("status", ["publish", "private"])
+def test_a_script_is_asked_before_it_moves_a_live_page(api, wp, connected, brief, status):
+    """However sure it was: it says `live` for the words, and may not know of the slug."""
+    allow()
+    go(api, brief, connected, settings={"status": status}, live=True)
+    page = wp.posts[0]
+    page["link"] = f"https://wp.example.test/{page['slug']}/"
+    write(brief, paragraph("Newer."), revision=5)
+    # Nothing to ask while the slug is as it was.
+    assert go(api, brief, connected, live=True)["conflict"] is None
+    was = page["slug"]
+    page["link"] = f"https://wp.example.test/{was}/"
+    Draft.objects.update(slug="newest", revision=6)
+    conflict = go(api, brief, connected, live=True)["conflict"]
+    assert (conflict["why"], page["slug"]) == ("live", was)
+    assert conflict["moves"] == {"was": page["link"], "now": "https://wp.example.test/newest/"}
+    assert conflict["detail"].startswith("Updating the post would change its address.")
+    assert go(api, brief, connected, **conflict["choices"][0])["conflict"] is None
+    assert page["slug"] == "newest"
+    # Once is enough.
+    assert go(api, brief, connected, live=True)["conflict"] is None
+
+
+def test_what_was_found_is_not_told_to_a_token_that_only_reads(owner, wp, workspace, connected, brief, api):
+    wp.add_post("Not for everyone", "best-gutter-guards")
+    found = go(api, brief, connected)
+    assert found["conflict"]["found"]["title"] == "Not for everyone"
+    person(workspace, "viewer")
+    viewer = User.objects.get(email="viewer@example.com")
+    reads = Api(ApiToken.issue(workspace, "reads", viewer)[1])
+    for path in (f"/publications/{found['id']}", f"/briefs/{brief.id}/publications"):
+        answer = reads("get", path)
+        assert answer.status_code == 403 and "Not for everyone" not in answer.content.decode()
+
+
+def test_a_new_draft_can_be_asked_for_from_the_start(api, wp, connected, brief):
+    allow()
+    wp.add_post("Guards", "best-gutter-guards")
+    found = go(api, brief, connected, as_new=True, settings={"status": "publish"})
+    assert found["conflict"] is None and len(wp.posts) == 2
+    assert (found["post"]["status"], found["settings"]["status"]) == ("draft", "draft")
 
 
 def test_the_choices_for_a_live_post_are_enough_to_change_it(api, wp, connected, brief):

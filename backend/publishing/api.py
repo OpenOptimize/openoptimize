@@ -28,9 +28,10 @@ from accounts.models import Workspace
 from briefs.models import Brief
 from sites.models import Site
 
-from . import choices, connect, times, wordpress
+from . import choices, connect, existing, posts, times, wordpress
 from . import send as sending
 from .models import (
+    ADDRESS_MAX,
     NAME_MAX,
     TERM_NAME_MAX,
     Publication,
@@ -303,6 +304,8 @@ def remove(request: HttpRequest, connection_id: UUID):
 class PostTypeOut(Schema):
     type: str
     name: str
+    # What one of them is called. Empty for a site connected before 1.9.
+    singular: str = ""
     taxonomies: list[str]
     # Whether the site's own user may publish one.
     can_publish: bool
@@ -353,22 +356,62 @@ class PostOut(Schema):
     date: str | None
     # The one that was asked for, which WordPress may have changed.
     asked_slug: str
+    # It was there before the draft, and the draft was pointed at it.
+    linked: bool
+    # Whether that can be undone: nothing has gone there from here.
+    can_unlink: bool
+
+
+class FoundOut(Schema):
+    """A post that is on the site already."""
+
+    id: int
+    type: str
+    title: str
+    # Its address, and the version `overwrite` agrees to.
+    link: str
+    version: str
+    status: str
+    slug: str
+    # Whether it is under another page, where the same slug is no clash.
+    nested: bool = False
+    # Which rule found it: the page the draft came from, one at that address but for its query, or the
+    # slug it would ask for.
+    by: Literal["source", "near", "slug"]
+    can_update: bool
+    # Whether WordPress would keep what an update replaces.
+    keeps_versions: bool
+    # The keyword of another brief here that last sent to it.
+    other: str
+
+
+class UnreadOut(Schema):
+    """A post that was found and couldn't then be read."""
+
+    title: str
+    link: str
 
 
 class AsksOut(Schema):
     """Why the last send stopped to ask. Nothing was written."""
 
-    why: Literal["changed", "unsure", "trashed", "deleted", "live"]
+    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists", "unchecked"]
     # Names the post as it was found. Sent back as `overwrite` to write over that version only.
     version: str = ""
     link: str = ""
     # Whether WordPress has old versions of it to go back to.
     keeps_versions: bool = False
+    # The post that is there already, when that is the question.
+    found: FoundOut | None = None
+    # The post that was found and couldn't be read, when that is why it is `unchecked`.
+    seen: UnreadOut | None = None
 
 
 class PublicationOut(Schema):
     connection: UUID
     settings: FilingOut
+    # Whether someone picked the status. If not, a post there already keeps its own.
+    status_chosen: bool
     sending: bool
     # What a send under way is doing now.
     progress: str
@@ -439,6 +482,31 @@ class SendIn(Schema):
 class AddressOut(Schema):
     # Empty where it can't be told.
     address: str
+    # Looked for only while the draft has no post there.
+    found: FoundOut | None = None
+    # The page the draft came from, if it is on this site and WordPress has no post for it.
+    missing: str = ""
+    # Nothing was found, but the site couldn't be looked through.
+    unchecked: bool = False
+    # Unless this is set: it was found, and couldn't then be read.
+    seen: UnreadOut | None = None
+
+
+class ListedPostOut(Schema):
+    id: int
+    type: str
+    title: str
+    link: str
+    status: str
+
+
+class ListedPostsOut(Schema):
+    posts: list[ListedPostOut]
+
+
+class LinkIn(Schema):
+    type: str = Field(max_length=60)
+    id: int = Field(gt=0, lt=2**63)
 
 
 class TermsOut(Schema):
@@ -506,18 +574,29 @@ def _publication(row: Publication) -> dict:
             if row.post_date and status == sending.SCHEDULED
             else None,
             "asked_slug": made.sent.get("slug", "") if made else "",
+            "linked": row.linked,
+            "can_unlink": sending.only_linked(row),
         }
+    asks = row.asks or None
+    if asks and (found := asks.get("found")):
+        other = existing.last_sent_by(row, row.connection, found["id"])
+        asks = asks | {"found": _found(found | {"other": other}, asks)}
     return {
         "connection": row.connection_id,
         "settings": default_settings() | row.settings,
+        "status_chosen": sending.status_chosen(row.settings),
         "sending": row.sending,
         "progress": row.progress,
         "error": last.error if last else "",
         "left_out": last.left_out if last else {},
-        "asks": row.asks or None,
+        "asks": asks,
         "post": post,
         "sent_at": row.sent_at,
     }
+
+
+def _found(post: dict, more: dict) -> dict:
+    return post | {name: more[name] for name in ("link", "version", "keeps_versions")}
 
 
 def _place(request: HttpRequest, brief_id: UUID) -> tuple[access.Place, UUID | None, bool]:
@@ -597,10 +676,55 @@ def _manages(request: HttpRequest, workspace: Workspace) -> bool:
 def live_address(
     request: HttpRequest, brief_id: UUID, connection_id: UUID, slug: str = Query("", max_length=200)
 ):
-    """Where the post will be once it is live, asked of the site now."""
+    """Where the post will be once it is live, and any post that is there already which this draft may
+    be meant for, asked of the site now."""
     workspace = allowed(request, Action.CHANGE).workspace
     with said_plainly():
-        return {"address": choices.address(workspace, brief_id, connection_id, slug.strip())}
+        ahead = choices.ahead(workspace, brief_id, connection_id, slug.strip())
+    match = ahead.found.match
+    return {
+        "address": ahead.address,
+        "missing": ahead.found.missing,
+        "unchecked": ahead.found.unchecked,
+        "seen": ahead.found.seen and sending.as_seen(ahead.found.seen),
+        "found": match
+        and _found(sending.as_found(match) | {"other": ahead.other}, sending.as_asked(match.post)),
+    }
+
+
+@router.put("/briefs/{brief_id}/connections/{connection_id}/link", response=PublicationOut)
+def link_post(request: HttpRequest, brief_id: UUID, connection_id: UUID, payload: LinkIn):
+    """Have the draft update a post that is there already. Nothing is written in WordPress."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    with said_plainly():
+        post = choices.read_post(workspace, connection_id, payload.type, payload.id)
+        with transaction.atomic():
+            workspace = held(request, Action.CHANGE)
+            return _publication(choices.link(workspace, brief_id, connection_id, post))
+
+
+@router.delete("/briefs/{brief_id}/connections/{connection_id}/link", response=PublicationOut)
+def unlink_post(request: HttpRequest, brief_id: UUID, connection_id: UUID):
+    """Undo that, while nothing has been sent to it from here."""
+    allowed(request, Action.CHANGE)
+    with transaction.atomic():
+        workspace = held(request, Action.CHANGE)
+        with said_plainly():
+            return _publication(choices.unlink(workspace, brief_id, connection_id))
+
+
+@router.get("/connections/{connection_id}/posts", response=ListedPostsOut)
+def list_posts(request: HttpRequest, connection_id: UUID, search: str = Query("", max_length=ADDRESS_MAX)):
+    """The site's posts at an address or with these words in their titles, asked for now."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    with said_plainly():
+        found = choices.find_posts(workspace, connection_id, search.strip())
+    return {
+        "posts": [
+            {"id": p.id, "type": p.type, "title": posts.title(p), "link": p.link, "status": p.status}
+            for p in found
+        ]
+    }
 
 
 @router.post("/briefs/{brief_id}/send", response={202: PublicationOut})

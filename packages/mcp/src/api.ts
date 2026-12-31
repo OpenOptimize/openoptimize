@@ -212,11 +212,17 @@ export type PublicationSettingsInput = { post_type?: string; status?: PostStatus
 export type SendInput = { settings?: PublicationSettingsInput; revision?: number; live?: boolean; overwrite?: string; as_new?: boolean }
 
 export type Conflict = {
-  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'
+  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists' | 'unchecked'
   detail: string
   link: string
   keeps_versions: boolean
-  /** Each is the body to send again with. */
+  /** The post that is there already, when `why` is `exists`. */
+  found?: { id: number; type: string; title: string; status: string; slug: string; by: 'source' | 'near' | 'slug' } | null
+  /** What updating the post would do: move its live address, change its status, and write over these. */
+  moves?: { was: string; now: string } | null
+  status_change?: { was: string; now: string } | null
+  replaces?: string[]
+  /** Each is the body to send again with. After `unchecked`, the one without `as_new` tries the same again. */
   choices: SendInput[]
 }
 
