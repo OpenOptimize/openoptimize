@@ -42,6 +42,7 @@ from engine.terms import clean_also
 from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
+from portfolio import api as portfolio_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
@@ -2367,4 +2368,5 @@ api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
+api.add_router("", portfolio_api.router)
 api.add_router("/publishing", publishing_api.router)

@@ -5,7 +5,7 @@ import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 import { fill as fillOpportunities } from './opportunities-data.ts'
 import { fill as fillFigures, numbers, SCREEN } from './search-console-data.ts'
 
-// A site's Overview, and All sites (decision 0116). Every figure is made up.
+// A site's Overview (decision 0116). Every figure is made up.
 
 const summary = (more: Partial<SiteSummary> = {}): SiteSummary => ({ pages: 120, scored: 14, search: SCREEN.search, now: numbers(100, 3900, 5.2), before: numbers(80, 3600, 6), opportunities: 3, ...more })
 function fill(api: MockApi) {
@@ -78,18 +78,4 @@ test('before the first day is in, the import and the pages show', async ({ page,
   await page.goto('/sites/s1/overview')
   await expect(page.getByText('0 of 480 days')).toBeVisible()
   await expect(panel(page, 'Pages found')).toBeVisible()
-})
-
-test('All sites shows how each is doing and where its import is', async ({ page, api }) => {
-  api.sites = [api.sites[0]!, { ...api.sites[0]!, id: 's2', name: 'Second', is_default: false }]
-  await page.goto('/sites')
-  const row = page.getByRole('row', { name: /Second/ })
-  await expect(row).toContainText('100')
-  await expect(row).toContainText('Up to')
-  await expect(row.getByRole('link', { name: '3 opportunities for Second' })).toHaveAttribute('href', '/sites/s2/opportunities')
-  api.summary = summary({ now: null, before: null, opportunities: null, search: { ...SCREEN.search, state: 'importing', importing: true, days_done: 12, days_total: 480, period: null, before: null } })
-  await page.reload()
-  await expect(row).toContainText('12 of 480 days')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expectNoPageOverflow(page)
 })

@@ -1,0 +1,32 @@
+import type { AllSites, Site, SiteFigures } from '../src/lib/types.ts'
+import type { MockApi } from './mock-api.ts'
+import { day, numbers } from './search-console-data.ts'
+
+// Made-up sites, each in a state All sites has to show (decision 0220).
+
+const wave = (clicks: number, slope: number) => Array.from({ length: 28 }, (_, n) => Math.max(0, Math.round((clicks / 28) * (1 + slope * (n / 27 - 0.5) + 0.25 * Math.sin(n * 0.9)))))
+export const figures = (id: string, clicks: number, was: number, more: Partial<SiteFigures> = {}): SiteFigures => ({
+  id, state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', first: '2025-08-01', last: day(30),
+  now: numbers(clicks, clicks * 34, 8.4), before: numbers(was, was * 36, 9.1), unfair: '', partial: false,
+  clicks: wave(clicks, clicks > was ? 0.4 : -0.6), clicks_before: wave(was, 0), ...more,
+})
+const none = { now: null, before: null, clicks: [], clicks_before: [] }
+export const NAMES: [string, string, SiteFigures | null][] = [
+  ['s1', 'Harbor Gutters', figures('s1', 4210, 4020)],
+  ['s2', 'Summit Roofing and Restoration of Greater Springfield', figures('s2', 1830, 2960)],
+  ['s3', 'Maple Dental', figures('s3', 12480, 12455)],
+  ['s4', 'Brightside Tutors', figures('s4', 640, 0, { before: null, unfair: 'started', first: day(9), partial: true, clicks_before: [] })],
+  ['s5', 'Old Mill Bakery', figures('s5', 310, 0, { before: null, unfair: 'stopped', last: day(18), partial: true, clicks: wave(310, 0).map((c, n) => (n > 15 ? null : c)), clicks_before: [], problem: 'Google no longer lets this connection read the property.' })],
+  ['s6', 'Lakeview Vets', { ...figures('s6', 0, 0), ...none, state: 'importing', importing: true, days_done: 120, days_total: 480, first: null, last: null }],
+  ['s7', 'Corner Books', null],
+  ['s8', 'Pine Street Yoga', figures('s8', 96, 118)],
+]
+export function fill(api: MockApi) {
+  const [first] = api.sites as [Site]
+  api.sites = NAMES.map(([id, name], n) => ({ ...first, id, name, home: `https://${name.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 24)}.example/`, is_default: n === 0 }))
+  const period = { start: day(3), end: day(30) }, before = { start: '2026-10-06', end: day(2) }
+  api.allSites = {
+    dates: { range: '28', compare: 'previous', spans: { 7: { start: day(24), end: day(30) }, 28: period, all: { start: '2025-08-01', end: day(30) } }, first: '2025-08-01', last: day(30), period, before, step: 1 },
+    sites: NAMES.flatMap(([, , f]) => (f ? [f] : [])), choices: [], counting: false,
+  } satisfies AllSites
+}

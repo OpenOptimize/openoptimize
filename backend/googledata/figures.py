@@ -384,6 +384,51 @@ def kind_figures(
     return by_page
 
 
+@dataclass(frozen=True)
+class OwnDays:
+    """One of the properties that could stand for the whole site, day by day."""
+
+    property: Property
+    held: set[date]
+    # Those on which its own total isn't the site's.
+    unfit: set[date]
+
+
+def own_days(workspace, site_id, properties: list[Property], first: date, last: date) -> list[OwnDays]:
+    """What `kind_figures` asks of a property's own web totals, answered for each day, in the order
+    it asks. Between any two days it takes the first property that holds one of them and is unfit
+    on none, or else counts by page. A test holds the two together."""
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    likely = [p for p in properties if _same_folder(p.site_url, scopes)]
+    if not likely:
+        return []
+    within = Q(property__in=properties, day__gte=first, day__lte=last)
+    parts = SearchPart.objects.in_workspace(workspace).filter(within, source=Source.WEB)
+    days = SearchDay.objects.in_workspace(workspace).filter(within)
+    known = {day for rows in (parts, days) for day in rows.values_list("day", flat=True).distinct()}
+    seen = [rows.filter(within) for rows in _naming_pages(workspace, Source.WEB)]
+    here = in_scopes(scopes)
+
+    def when(which: Q) -> set[date]:
+        return {day for rows in seen for day in rows.filter(which).values_list("day", flat=True).distinct()}
+
+    found = []
+    for prop in likely:
+        held = set(parts.filter(property=prop, kind=Kind.TOTAL).values_list("day", flat=True))
+        lacks = known - held
+        outside = list(
+            SearchAddress.objects.in_workspace(workspace)
+            .filter(in_scopes(scopes, at=""))
+            .exclude(address__startswith=prop.site_url)
+            .values_list("id", flat=True)
+        )
+        unfit = when(here & Q(day__in=lacks)) if lacks else set()
+        if outside:
+            unfit |= when(Q(address__in=outside))
+        found.append(OwnDays(prop, held, unfit))
+    return found
+
+
 def exact(workspace, site_id, properties: list[Property]) -> set[UUID]:
     """Those that cover exactly what the site does, so that their own figures can be its own."""
     scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))

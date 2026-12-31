@@ -1,0 +1,72 @@
+"""Every site of a workspace beside the others. See docs/decisions/0220."""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+
+from briefs.models import WorkspaceOwned
+from googledata.models import Property
+from sites.models import Site
+
+
+class SiteCount(WorkspaceOwned):
+    """How far a site's `CountedDay` rows go. No row, not counted yet."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    # What the site covers and its properties, as they were then (`counting.shapes`). Figures
+    # counted for another shape are of another site, so they are never shown.
+    shape = models.CharField(max_length=64)
+    # Everything imported by then is in it.
+    counted = models.DateTimeField()
+    # The first and last day with figures, or none.
+    first = models.DateField(null=True, blank=True)
+    last = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["site"], name="portfolio_sitecount_unique")]
+
+
+class CountedDay(WorkspaceOwned):
+    """A site's web search on one day, worked out ahead by the rules of `googledata.figures`: by
+    page, and beside it as each property that could stand for the whole site counts it. There is
+    a row for every day from the site's first to its last."""
+
+    id = models.BigAutoField(primary_key=True)
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+", db_index=False)
+    # None when added up from pages.
+    property = models.ForeignKey(Property, null=True, on_delete=models.CASCADE, related_name="+")
+    day = models.DateField()
+    clicks = models.BigIntegerField(default=0)
+    impressions = models.BigIntegerField(default=0)
+    # The impressions that came with a position, and the sum of each position times its impressions.
+    placed = models.BigIntegerField(default=0)
+    weighted = models.FloatField(default=0)
+    # Whether the property has the day, and whether it says all there is to say of the site then.
+    held = models.BooleanField(default=True)
+    fits = models.BooleanField(default=True)
+    # False when some or all of the day never came in, so nought here says nothing.
+    known = models.BooleanField(default=True)
+    # False when Google gave less than there was.
+    whole = models.BooleanField(default=True)
+    # When the newest of the figures it was counted from came in.
+    mark = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["site", "day", "property"], name="portfolio_countedday_unique", nulls_distinct=False
+            )
+        ]
+
+
+class SiteChoice(WorkspaceOwned):
+    """How one person wants a site on their All sites. Nobody else's screen changes."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    pinned = models.BooleanField(default=False)
+    hidden = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "site"], name="portfolio_sitechoice_unique")]

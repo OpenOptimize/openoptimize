@@ -1,6 +1,6 @@
 # 0116: Overview gathers what the other site screens show
 
-**Status:** accepted (2026-12-29). Builds on [0110](0110-a-sites-pages.md), [0113](0113-the-search-console-screen.md) and
+**Status:** accepted (2026-12-29). What it says of All sites is superseded by [0220](0220-all-sites-side-by-side.md). Builds on [0110](0110-a-sites-pages.md), [0113](0113-the-search-console-screen.md) and
 [0114](0114-opportunities.md).
 
 ## Decision

@@ -108,6 +108,12 @@ class Command(BaseCommand):
             default=int(os.environ.get("WORKER_SCORE_THREADS", "1")),
             help="Threads that run only the scoring of a site's pages, so nothing else waits behind it",
         )
+        parser.add_argument(
+            "--count-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_COUNT_THREADS", "1")),
+            help="Threads that only add up each site's days for All sites",
+        )
 
     def handle(self, *args, **options) -> None:
         # Pages are fetched here, so older cache entries must be under their new keys first.
@@ -122,6 +128,7 @@ class Command(BaseCommand):
             for name, kinds, threads in (
                 ("sites", jobs.LONG_KINDS, options["site_threads"]),
                 ("scores", jobs.SCORE_KINDS, options["score_threads"]),
+                ("counts", jobs.COUNT_KINDS, options["count_threads"]),
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),

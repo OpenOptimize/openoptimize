@@ -26,7 +26,23 @@ days already in and how many are left.
 
 ## All sites
 
-With more than one site, **All sites** lists each with its pages, clicks over the last 28 days beside the 28 before,
-opportunities, and how up to date its Search Console figures are.
+With more than one site, **All sites** puts them side by side: clicks, impressions, CTR and position, how each has changed, and a
+small chart of clicks. Show them as a table or as cards, and sort by **Clicks**, **Biggest fall** or **Name**. The biggest fall is the
+most clicks lost, not the largest percent.
+
+Every site is shown for the same dates, which end on the newest day that at least half of your sites have. Select a site to
+open its Overview on those dates.
+
+A change is only shown when every day of both dates is there. Otherwise the site says why:
+
+- **No figures after** or **Figures start**: the site has figures for only some of these dates.
+- **Some days are missing**: days between never came in.
+- **Needs attention**: its Search Console figures have stopped. Select it to see why.
+- A **+** after a number: there could be more, as some days are missing or were cut short by Google.
+
+New figures can take a few minutes to show here. A site whose figures are still being worked out says **Adding up…**.
+
+Under **⋯** beside a site, **Pin to top** keeps it first and **Hide** leaves it out. Both are only for you. Hidden sites are under the
+list, and a search finds them too.
 
 Next: [Find what to work on next](opportunities.md).

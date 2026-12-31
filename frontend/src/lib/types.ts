@@ -543,6 +543,35 @@ export type OpportunityList = {
 }
 /** A site in one line. Null for someone who may not see figures, and without any. */
 export type SiteSummary = { pages: number; scored: number; search: SiteSearch | null; now: Numbers | null; before: Numbers | null; opportunities: number | null }
+/** What choosing dates needs to know. */
+export type DateSearch = Pick<SiteSearch, 'range' | 'compare' | 'spans' | 'first' | 'last' | 'empty' | 'period' | 'before'>
+/** How one site did beside the others, over the dates they share (decision 0220). */
+export type SiteFigures = {
+  id: string
+  state: 'importing' | 'waiting' | 'counting' | 'ready'
+  importing: boolean
+  days_done: number
+  days_total: number
+  problem: string
+  first: string | null
+  last: string | null
+  now: Numbers | null
+  /** Null too when the two can't be compared fairly, and `unfair` says why. */
+  before: Numbers | null
+  unfair: '' | 'stopped' | 'started' | 'gaps' | 'none'
+  partial: boolean
+  /** At each point, oldest first. Null is unknown. */
+  clicks: (number | null)[]
+  clicks_before: (number | null)[]
+}
+/** How one person wants a site on their own screen. */
+export type SiteChoice = { site_id: string; pinned: boolean; hidden: boolean }
+export type AllSites = {
+  dates: (Omit<DateSearch, 'empty'> & { step: number }) | null
+  sites: SiteFigures[]
+  choices: SiteChoice[]
+  counting: boolean
+}
 /** A search the site is shown for that none of its pages is about (decision 0115). */
 export type Idea = {
   keyword: string

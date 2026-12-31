@@ -79,6 +79,7 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
+from portfolio.models import CountedDay, SiteChoice, SiteCount
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -162,6 +163,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    SiteChoice: "site-choices.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -180,6 +182,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     ProvisionalDay: "Search Console figures Google may still change. They are replaced every few hours.",
     ProvisionalPage: "Search Console figures Google may still change. They are replaced every few hours.",
+    SiteCount: "Added up from the Search Console figures, which are here day by day.",
+    CountedDay: "Added up from the Search Console figures, which are here day by day.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",

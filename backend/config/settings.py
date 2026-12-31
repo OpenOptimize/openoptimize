@@ -140,6 +140,7 @@ INSTALLED_APPS = [
     "usage",
     "sites",
     "googledata",
+    "portfolio",
 ]
 
 MIDDLEWARE = [

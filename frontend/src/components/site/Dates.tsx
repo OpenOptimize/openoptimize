@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { beside, daysFrom, lengthOf, monthOf, plusDays, RANGES, rangesOf, spelled, weeksOf } from '@/lib/days'
 import { useNarrow } from '@/lib/page'
 import { daysName } from '@/lib/sites'
-import type { DayRange, SiteSearch } from '@/lib/types'
+import type { DateSearch, DayRange } from '@/lib/types'
 import { Pick, primary } from './bits'
 
 type Next = { range?: string; compare?: string }
@@ -20,7 +20,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 const whole = (p: Picked): p is DayRange => [p.start, p.end].every((d) => d.length === 10 && d > '2000') && p.start <= p.end
 
 /** `asked` is the address, which is ahead of the figures while they load. */
-export function Dates({ search, asked, change }: { search: SiteSearch; asked: URLSearchParams; change: (next: Next) => void }) {
+export function Dates({ search, asked, change }: { search: DateSearch; asked: URLSearchParams; change: (next: Next) => void }) {
   const [open, setOpen] = useState(false)
   if (!search.period || !search.first || !search.last) return null
   const named = RANGES[search.range]
@@ -41,7 +41,7 @@ export function Dates({ search, asked, change }: { search: SiteSearch; asked: UR
   )
 }
 
-function Chooser({ search, asked, first, last, period, change, close }: { search: SiteSearch; asked: URLSearchParams; first: string; last: string; period: DayRange; change: (next: Next) => void; close: () => void }) {
+function Chooser({ search, asked, first, last, period, change, close }: { search: DateSearch; asked: URLSearchParams; first: string; last: string; period: DayRange; change: (next: Next) => void; close: () => void }) {
   const phone = useNarrow(760)
   const within = (p: Picked) => whole(p) && p.start >= first && p.end <= last
   // From the address where it can be answered, and from what came of it where it can't.

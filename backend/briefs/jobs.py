@@ -64,6 +64,9 @@ LONG_KINDS = (
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Adding up every site's days for All sites (docs/decisions/0220). Seconds for most sites, and a minute or
+# more for a huge one the first time, so on a thread of its own.
+COUNT_KINDS = ("count_sites",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery
