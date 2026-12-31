@@ -472,6 +472,13 @@ def absent(
     return found
 
 
+def behind(prop: Property, own: set[date], others: set[date]) -> set[date]:
+    """The days after a property's last that others have, and that it can't be known to have had nothing
+    on. `never_asked` can't tell for the newest ones, as Google may not have finished them."""
+    last = max(own, default=date.min)
+    return {day for day in others if day > last and not _looked(prop, day)}
+
+
 def never_asked(
     workspace,
     site_id,
