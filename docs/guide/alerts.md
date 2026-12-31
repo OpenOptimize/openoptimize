@@ -1,0 +1,47 @@
+---
+title: Hear about changes on your site
+description: Alerts for pages and searches that fall, rise or stop appearing in Google, and how to choose what you hear about.
+---
+
+**Alerts**, under your site's name in the menu, tells you when something changes in your Search Console figures. The checks run each time new
+figures come in. They're for owners and admins, once Search Console is [connected](search-console.md).
+
+The number in the menu is how many are open, leaving out good news.
+
+## What you hear about
+
+- **Clicks fell** and **Impressions fell**: the last 7 days are well below a usual week.
+- **Pages losing clicks**: a page has far fewer clicks than in its best 28 days of the six months before.
+- **Pages that stopped appearing**: a page shown every week is no longer shown.
+- **Pages rising fast**: a page has far more clicks than in the weeks before.
+- **Searches that left the top** and **Searches new in the top**: your site's average position for a search left or reached the top 10.
+- **Figures stopped coming in**: your Google sign-in ended, or imports aren't bringing anything new.
+
+Changes that could be chance are left out. So are dips that came at the same time last year, when your figures go back that far. Days missing from your
+figures are never counted as a fall.
+
+## Read an alert
+
+Open one to see what changed, a chart, and the pages or searches behind it. The shaded part of the chart is since it began. A gap is a day
+without figures. The question mark says how it was worked out.
+
+- **Optimize** builds a brief for a page, and **Continue** opens the one it has, as in [Pages](site-pages.md#start-work-on-a-page).
+- A page's title opens it in **Pages**. A search opens in **Search Console**.
+
+Pages or searches that changed in the same week share one alert.
+
+## Deal with it
+
+- **Resolve** when you've dealt with it. It opens again if it's still there in 4 weeks.
+- **Snooze** to hide it for 1, 2 or 4 weeks.
+- **Dismiss** when it isn't a problem. You won't hear of it again until it's over and comes back.
+
+You can select several at once. An alert also resolves by itself when the figures recover. Choose **Resolved**, **Snoozed** or **Dismissed** at the
+top of the list to see those.
+
+With more than one site, **All sites** shows every site's alerts in one list.
+
+## Choose your checks
+
+Open **Settings** at the top of **Alerts**. Turn each check on or off, and change its limits, for that site. Higher limits mean fewer alerts.
+**Waiting** means a check can't answer yet, and says why.

@@ -14,9 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Alerts for sites, being built.** Each time a site's Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer
-  shown, pages rising, searches that left or reached the top 10, and figures that stopped coming in. The screens to see them come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decisions 0210 and 0211).
+- **Alerts for each site.** Each time new Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer shown, pages
+  rising, searches that left or reached the top 10, and figures that stopped coming in. **Alerts** in the site's menu shows what changed, day by day, with the pages or
+  searches behind it and what to do next. Resolve, snooze or dismiss each one, and choose the checks and their limits for each site. For owners and admins. A worker thread is
+  kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

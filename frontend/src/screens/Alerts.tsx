@@ -105,7 +105,6 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
     <>
       <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
         {(error || problem) && <Notice tone="over">{problem || error!.message}</Notice>}
-        {site && status === 'open' && data.waiting.length > 0 && <Waiting site={site} list={data.waiting} />}
         <div className="flex min-h-8 flex-wrap items-center gap-2">
           {ticked.size > 0 ? (
             <>
@@ -122,6 +121,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
             </>
           )}
         </div>
+        {site && status === 'open' && data.waiting.length > 0 && <Waiting site={site} list={data.waiting} />}
       </div>
       <div className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
@@ -167,9 +167,9 @@ function Row({ row, site, open, ticked, tick, show }: { row: AlertRow; site?: Si
 function Waiting({ site, list }: { site: Site; list: AlertList['waiting'] }) {
   const reasons = [...new Set(list.map((w) => w.why))]
   return (
-    <Notice>
-      {plural(list.length, 'check')} can’t answer yet. {reasons.length === 1 ? reasons[0] : <Link to={`/sites/${site.id}/alerts?tab=settings`} className="font-semibold underline underline-offset-2">See why</Link>}
-    </Notice>
+    <p className="text-[12.5px] text-muted-foreground">
+      {plural(list.length, 'check')} can’t answer yet. {reasons.length === 1 ? reasons[0] : <Link to={`/sites/${site.id}/alerts?tab=settings`} className="underline underline-offset-2 hover:text-foreground">See why</Link>}
+    </p>
   )
 }
 

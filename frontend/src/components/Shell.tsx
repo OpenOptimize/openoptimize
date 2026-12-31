@@ -133,11 +133,11 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
 ]
 
-/** How many wait for someone. Said in words to a screen reader, where a lone number means nothing. */
+/** How many wait for someone. Seen only: the name of what it is in says it in words, as a lone number means nothing. */
 function Waiting({ n, hide = '' }: { n: number; hide?: string }) {
-  if (n === 0) return null
-  return <span className={`ml-auto text-[12px] tabular-nums text-muted-foreground ${hide}`}><span aria-hidden>{n > 99 ? '99+' : n}</span><span className="sr-only">, {n} open</span></span>
+  return n > 0 && <span aria-hidden className={`ml-auto text-[12px] tabular-nums text-muted-foreground ${hide}`}>{n > 99 ? '99+' : n}</span>
 }
+const withOpen = (name: string, n: number) => (n > 0 ? `${name}, ${n} open` : name)
 
 /** The site's name heads its screens and is how to change to another. With no site there is only a way to add one. */
 function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?: () => void }) {
@@ -165,6 +165,7 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
     navigate(to)
   }
   const alerts = pressing(counts?.[site.id])
+  const everywhere = sites.reduce((n, s) => n + pressing(counts?.[s.id]), 0)
   // Another site opens on the screen being looked at.
   const screen = siteScreens.find((s) => s.path === at?.params['*'])?.path ?? 'overview'
   return (
@@ -182,13 +183,13 @@ function SiteMenu({ hide, item, onPick }: { hide: string; item: string; onPick?:
             </button>
           ))}
           {sites.length > 1 && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/sites')}><LayoutGrid className="size-[18px]" />All sites</button>}
-          {sites.length > 1 && can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go('/alerts')}><Bell className="size-[18px]" />Alerts for all sites<Waiting n={sites.reduce((n, s) => n + pressing(counts?.[s.id]), 0)} /></button>}
+          {sites.length > 1 && can('manage') && <button className="nav-item flex-none max-sm:h-10" aria-label={withOpen('Alerts for all sites', everywhere)} onClick={() => go('/alerts')}><Bell className="size-[18px]" />Alerts for all sites<Waiting n={everywhere} /></button>}
           {can('manage') && <button className="nav-item flex-none max-sm:h-10" onClick={() => go(add)}><Plus className="size-[18px]" />Add site</button>}
         </PopoverContent>
       </Popover>
       {siteScreens.filter((s) => !s.needs || can(s.needs)).map((s) => {
         const to = `/sites/${site.id}/${s.path}`
-        return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to ? 'page' : undefined}>
+        return <NavLink key={s.path} to={to} title={s.label} onClick={onPick} className={`nav-item ${item}`} aria-current={location.pathname === to ? 'page' : undefined} aria-label={s.path === 'alerts' ? withOpen(s.label, alerts) : undefined}>
           <span className="relative flex-none"><s.icon className="size-4" />{s.path === 'alerts' && alerts > 0 && hide !== '' && <span aria-hidden className={`absolute -right-1 -top-1 size-2 rounded-full bg-over ${hide === 'sr-only' ? '' : 'xl:hidden'}`} />}</span>
           <span className={hide}>{s.label}</span>{s.path === 'alerts' && <Waiting n={alerts} hide={hide} />}
         </NavLink>

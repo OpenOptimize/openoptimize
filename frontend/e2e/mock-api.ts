@@ -2,10 +2,11 @@
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import { ANSWERS, QUOTES } from './ai-answers.ts'
+import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AlertCheck, AlertRow, AlertStatus, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -399,6 +400,12 @@ export class MockApi {
   sitePage: SitePageDetail = { points: [], searches: [] }
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
+  /** Every alert there is, what was asked of them, and what was done with them. */
+  alerts: AlertRow[] = []
+  alertsAsked: Record<string, string>[] = []
+  alertsMarked: { alerts: string[]; status: AlertStatus; until?: string }[] = []
+  alertChecks: AlertCheck[] = []
+  alertChecksSent: { name: string; on: boolean; limits: Record<string, number> }[] = []
   opportunities: OpportunityList | null = null
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
@@ -860,6 +867,41 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (method === 'GET' && path === '/alerts/counts') {
+      const open = (site: string, severity: string) => this.alerts.filter((a) => a.site === site && a.status === 'open' && a.severity === severity).length
+      return json(this.sites.map(({ id }) => ({ site: id, look: open(id, 'look'), watch: open(id, 'watch'), good: open(id, 'good') })))
+    }
+    if (method === 'POST' && path === '/alerts/mark') {
+      const said = route.request().postDataJSON() as MockApi['alertsMarked'][number]
+      this.alertsMarked.push(said)
+      for (const a of this.alerts) if (said.alerts.includes(a.id)) Object.assign(a, { status: said.status, snoozed_until: said.until ?? null, changed_by: 'Sam' })
+      return json({ changed: said.alerts.length })
+    }
+    if (method === 'GET' && path === '/alerts') {
+      const asked = Object.fromEntries(url.searchParams)
+      this.alertsAsked.push(asked)
+      const of = this.alerts.filter((a) => !asked.site || a.site === asked.site)
+      const rows = of.filter((a) => a.status === asked.status && (!asked.severity || a.severity === asked.severity) && (!asked.check || a.check === asked.check))
+      const n = (status: AlertStatus) => of.filter((a) => a.status === status).length
+      return json({
+        rows, total: rows.length, page: 1, page_size: 50, counts: { open: n('open'), resolved: n('resolved'), dismissed: n('dismissed'), snoozed: n('snoozed') },
+        checks: Object.fromEntries(this.alertChecks.map((c) => [c.name, c.title])), checked: asked.site && this.alertChecks.length ? day(0) : null,
+        waiting: asked.site ? this.alertChecks.filter((c) => c.on && c.unsure).map((c) => ({ title: c.title, why: c.unsure })) : [],
+      })
+    }
+    if (method === 'GET' && path.startsWith('/alerts/')) {
+      const found = this.alerts.find((a) => path === `/alerts/${a.id}`)
+      return found ? json(detail(found)) : json({ detail: 'That alert is gone.' }, 404)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/alerts\/checks$/.test(path)) return json(this.alertChecks)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/alerts\/checks\//.test(path)) {
+      const name = path.split('/').at(-1)!
+      const said = route.request().postDataJSON() as { on: boolean; limits: Record<string, number> }
+      this.alertChecksSent.push({ name, ...said })
+      const check = this.alertChecks.find((c) => c.name === name)!
+      Object.assign(check, { on: said.on, limits: check.limits.map((l) => ({ ...l, value: said.limits[l.name]! })) })
+      return json(check)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
       this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
