@@ -36,7 +36,7 @@ Pages or searches that changed in the same week share one alert.
 
 - **Resolve** when you've dealt with it. It opens again if it's still there in 4 weeks.
 - **Snooze** to hide it for 1, 2 or 4 weeks.
-- **Dismiss** when it isn't a problem. You won't hear of it again until it's over and comes back.
+- **Dismiss** when it isn't a problem. You won't hear of it again unless it has been over for a week and comes back.
 
 You can select several at once. An alert also resolves by itself when the figures recover. Choose **Resolved**, **Snoozed** or **Dismissed** at the
 top of the list to see those.
@@ -45,5 +45,5 @@ With more than one site, **All sites** shows every site's alerts in one list.
 
 ## Choose your checks
 
-Open **Settings** at the top of **Alerts**. Turn each check on or off, and change its limits, for that site. Higher limits mean fewer alerts.
+Open **Settings** at the top of **Alerts**. Turn each check on or off, and change its limits, for that site. A higher minimum means fewer alerts.
 **Waiting** means a check can't answer yet, and says why.

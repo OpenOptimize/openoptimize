@@ -660,6 +660,7 @@ export type AlertRow = {
   returned: number
   /** The first few pages or searches behind it, and how many there are. */
   names: string[]
+  kind: AlertItem['kind'] | ''
   items_total: number
 }
 export type AlertList = {
@@ -669,9 +670,10 @@ export type AlertList = {
   page_size: number
   counts: Record<AlertStatus, number>
   checks: Record<string, string>
-  /** For one site: the newest day answered for, and the checks that can't answer yet. */
+  /** For one site, the newest day answered for. */
   checked: string | null
-  waiting: { title: string; why: string }[]
+  /** The checks that can't answer yet. */
+  waiting: { site: string; title: string; why: string }[]
 }
 export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
 export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }

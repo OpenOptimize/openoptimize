@@ -588,9 +588,11 @@ def _search_alerts(look: Look, found: dict[str, dict], say: Callable[[list[dict]
     return alerts
 
 
-def _weekly(now: int, before: int) -> tuple[int, int]:
+def _weekly(now: int, before: int) -> tuple[float, float]:
     """Of 14 days and of 28, which are no fall or rise as they stand."""
-    return round(now * WEEK / (2 * WEEK)), round(before * WEEK / MONTH)
+    a, b = now / 2, before * WEEK / MONTH
+    # One click in two weeks isn't none.
+    return round(a, None if a >= 10 else 1), round(b, None if b >= 10 else 1)
 
 
 def _aged(look: Look, after: timedelta) -> set[str]:

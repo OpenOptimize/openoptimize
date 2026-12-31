@@ -569,12 +569,14 @@ def test_the_fixture_builds_every_tenant_model(two_workspaces):
 
 
 def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(owner, two_workspaces):
-    files, _ = _export(owner)
     a, b = two_workspaces["a"], two_workspaces["b"]
+    # As it was when asked: the worker goes on to other jobs after the export, and those write too.
+    there = {model: list(_rows(model, a)) for model in IN_ARCHIVE}
+    files, _ = _export(owner)
 
     for model, file in IN_ARCHIVE.items():
         text = files[file].decode()
-        for row in _rows(model, a):
+        for row in there[model]:
             wanted = str(row.user_id) if model is Membership else str(row.pk)
             if model is Organisation:
                 wanted = row.name

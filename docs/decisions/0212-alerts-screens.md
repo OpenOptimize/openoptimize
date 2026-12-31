@@ -19,9 +19,9 @@ An alert is worth having when someone can see in a few seconds what happened, wh
 - **Three ways to deal with one:**
   - **Resolve:** it was dealt with. It opens again if the check still finds it after 4 weeks.
   - **Snooze:** hidden for 1, 2 or 4 weeks. Once that has passed it counts as open, whether or not new figures came in.
-  - **Dismiss:** it isn't a problem. It stays quiet until it is over and comes back.
+  - **Dismiss:** it isn't a problem. It stays quiet unless it has been over for a week and comes back.
 - **One that is over by itself can't be opened again,** as the figures no longer show it.
-- **A check that can't answer is named above the list,** so an empty list is never read as all being well. An empty list says up to which day it was checked.
+- **When some checks can't answer, a line above the list says how many and why,** so an empty list is never read as all being well. The list for all sites names the sites it is so for. An empty list for one site says up to which day it was checked.
 - **Limits are changed for each site, and saved one check at a time.** Only what someone changed is stored, so better starting limits reach the other sites. A changed limit has
   the check answer again at once (0210).
 

@@ -26,12 +26,18 @@ export function Moved({ of, named = false }: { of: AlertFigure; named?: boolean 
 /** Most checks compare weeks, so they can say when they found it and not when it began. */
 export const beganOn = (row: AlertRow) => (row.began !== null && row.since !== null && row.began < row.since ? row.began : null)
 
+/** The reader's own day of a moment, as a day of figures is written. */
+function here(iso: string): string {
+  const at = new Date(iso)
+  return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+
 export function when(row: AlertRow): string {
   if (row.status === 'open') return beganOn(row) ? `Since ${dayName(row.began!, true)}` : row.since ? `Found ${dayName(row.since, true)}` : `Found ${ago(row.created).toLowerCase()}`
-  if (row.status === 'snoozed' && row.snoozed_until) return `Until ${dayName(row.snoozed_until.slice(0, 10), true)}`
+  if (row.status === 'snoozed' && row.snoozed_until) return `Until ${dayName(here(row.snoozed_until), true)}`
   const by = row.changed_by ? ` by ${row.changed_by}` : ''
-  const at = dayName(row.changed.slice(0, 10), true)
-  return row.status === 'dismissed' ? `Dismissed${by}, ${at}` : by ? `Resolved${by}, ${at}` : `Over since ${at}`
+  const at = dayName(here(row.changed), true)
+  return row.status === 'dismissed' ? `Dismissed${by}, ${at}` : by || !row.over ? `Resolved${by}, ${at}` : `Over since ${at}`
 }
 
 const DAY = 86_400_000
@@ -51,7 +57,7 @@ export function Actions({ status, over = false, busy, mark, children }: { status
           {SNOOZES.map(([name, days]) => <button key={days} className="nav-item flex-none max-sm:h-10" onClick={() => mark('snoozed', new Date(Date.now() + days * DAY).toISOString())}>{name}</button>)}
         </PopoverContent>
       </Popover>
-      <button className={look} disabled={busy} title="It isn’t a problem. You won’t hear of it again until it’s over and comes back." onClick={() => mark('dismissed')}>Dismiss</button>
+      <button className={look} disabled={busy} title="It isn’t a problem. You won’t hear of it again unless it has been over for a week and comes back." onClick={() => mark('dismissed')}>Dismiss</button>
       {children}
     </>
   )

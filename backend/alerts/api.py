@@ -72,8 +72,9 @@ class AlertRowOut(Schema):
     # The check no longer finds it, so it can't be opened again.
     over: bool
     returned: int
-    # The first few pages or searches behind it, and how many there are.
+    # The first few of what is behind it, what kind they are, and how many there are.
     names: list[str]
+    kind: Literal["page", "search", "other", ""]
     items_total: int
 
 
@@ -86,6 +87,7 @@ class ListIn(Schema):
 
 
 class WaitingOut(Schema):
+    site: UUID
     title: str
     why: str
 
@@ -99,8 +101,9 @@ class ListOut(Schema):
     counts: dict[str, int]
     # The checks that have alerts here, by name.
     checks: dict[str, str]
-    # For one site: the newest day any check has answered for, and the checks that can't answer yet.
+    # For one site, the newest day any check has answered for.
     checked: date | None
+    # The checks that can't answer yet.
     waiting: list[WaitingOut]
 
 
@@ -220,12 +223,17 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     page = min(max(given.page, 1), max(1, -(-total // PAGE_SIZE)))
     # The pages and points behind each are for the alert itself, and can be long.
     shown = rows.select_related("changed_by").defer("items", "series", "members", "left", "notes")
-    shown = shown.annotate(**{f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)})
+    named = {f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)}
+    shown = shown.annotate(**named, kind=KT("items__0__kind"))
     names = every.order_by().values_list("check_name", flat=True).distinct()
-    checked, waiting = _standing(workspace, given.site) if given.site else (None, [])
+    checked, waiting = _standing(workspace, given.site)
     return {
         "rows": [
-            {**_line(a), "names": [name for n in range(NAMED) if (name := getattr(a, f"name_{n}"))]}
+            {
+                **_line(a),
+                "names": [name for n in range(NAMED) if (name := getattr(a, f"name_{n}"))],
+                "kind": a.kind or "",
+            }
             for a in shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
         ],
         "total": total,
@@ -238,12 +246,15 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     }
 
 
-def _standing(workspace: Workspace, site_id: UUID) -> tuple[date | None, list[dict]]:
-    rows = SiteCheck.objects.in_workspace(workspace).filter(site_id=site_id)
+def _standing(workspace: Workspace, site_id: UUID | None) -> tuple[date | None, list[dict]]:
+    rows = SiteCheck.objects.in_workspace(workspace)
+    if site_id is not None:
+        rows = rows.filter(site_id=site_id)
     on = [(c, row) for row in rows if (c := registry.CHECKS.get(row.check_name)) and runs.is_on(c, row)]
     days = [row.day for _, row in on if row.day]
-    return max(days, default=None), [
-        {"title": check.title, "why": row.unsure}
+    # Sites have days of their own, so there is none to give for all of them.
+    return max(days, default=None) if site_id else None, [
+        {"site": row.site_id, "title": check.title, "why": row.unsure}
         for check, row in sorted(on, key=lambda pair: list(registry.CHECKS).index(pair[0].name))
         if row.unsure
     ]
@@ -318,6 +329,7 @@ def get_alert(request: HttpRequest, alert_id: UUID):
         "figures": alert.figures,
         "items": [{**i, "page": pages.get(UUID(i["page"])) if i["page"] else None} for i in alert.items],
         "names": [i["name"] for i in alert.items[:NAMED]],
+        "kind": alert.items[0]["kind"] if alert.items else "",
         "series": alert.series if alert.series.get("points") else None,
         "notes": alert.notes,
         "about": check.about if check else "",
@@ -331,8 +343,13 @@ def _pages(workspace: Workspace, site_id: UUID, wanted: set[UUID]) -> dict[UUID,
     """The site's own rows for them, so each can be optimized. Their figures are in the alert."""
     if not wanted:
         return {}
-    last = sitepages.standing(workspace, site_id).last
-    rows = [row for row in sitepages.everything(workspace, site_id, None, last) if row.id in wanted]
+    try:
+        with query.answering():
+            last = sitepages.standing(workspace, site_id).last
+            rows = [row for row in sitepages.everything(workspace, site_id, None, last) if row.id in wanted]
+    except query.Refused:
+        # The alert still says which pages they are. They just can't be optimized from it.
+        return {}
     spelled = {keywords.spelled(row.target.keyword) for row in rows}
     paid = scoring.paid_for(workspace, spelled, *market(workspace, site_id))
     return {row.id: _row(row, paid) for row in rows}
@@ -386,8 +403,9 @@ def _check(check: registry.Check, row: SiteCheck | None) -> dict[str, Any]:
                 "title": said.get("title", name),
                 "value": stored.get(name, usual[name]),
                 "usual": usual[name],
-                "least": said.get("minimum", said.get("exclusiveMinimum")),
-                "most": said.get("maximum", said.get("exclusiveMaximum")),
+                # A bound that is itself too far is left for the check to refuse.
+                "least": said.get("minimum"),
+                "most": said.get("maximum"),
                 "whole": said.get("type") == "integer",
             }
             for name, said in fields.items()

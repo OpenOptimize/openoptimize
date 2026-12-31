@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { X } from 'lucide-react'
 import { AlertPanel } from '@/components/alerts/AlertPanel'
 import { Actions, Level, Moved, when, type Mark } from '@/components/alerts/bits'
@@ -12,7 +12,7 @@ import { LEVELS, loadCounts } from '@/lib/alerts'
 import { api, ApiError } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
-import { count, dayName, plural, shortAddress, useSites } from '@/lib/sites'
+import { count, dayName, loadSites, plural, shortAddress, useSites } from '@/lib/sites'
 import type { AlertList, AlertRow, AlertStatus, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -48,20 +48,26 @@ function OfSite({ site }: { site: Site }) {
 /** Alerts for every site, in one list. */
 export function AllAlerts() {
   const can = useCan()
-  const { sites } = useSites()
+  const { sites, failed } = useSites()
+  const { search } = useLocation()
   if (!can('manage')) return <Refused />
-  if (sites?.length === 1) return <Navigate to={`/sites/${sites[0]!.id}/alerts`} replace />
+  if (sites?.length === 1) return <Navigate to={`/sites/${sites[0]!.id}/alerts${search}`} replace />
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <Head title="Alerts for all sites" />
-      {!sites ? <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p> : <List sites={sites} />}
+      {sites ? <List sites={sites} /> : failed ? <Blank title="This didn’t load"><button className="btn" onClick={() => void loadSites()}>Try again</button></Blank> : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>}
     </div>
   )
 }
 
 function List({ sites, site }: { sites: Site[]; site?: Site }) {
   const [params, change] = useAddress()
-  const get = (key: string) => params.get(key) ?? ''
+  // Anyone can write anything in the address, so only what there is counts.
+  const real: Record<string, (value: string) => boolean> = { severity: (v) => v in LEVELS, page: (v) => /^[1-9]\d{0,6}$/.test(v), site: (v) => sites.some((s) => s.id === v) }
+  const get = (key: string) => {
+    const value = params.get(key) ?? ''
+    return real[key]?.(value) === false ? '' : value
+  }
   const status = (STATUSES.find(([s]) => s === get('status'))?.[0] ?? 'open')
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -75,10 +81,15 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<AlertList>(`/alerts?${asked}`), [asked.toString()])
   const open = get('open')
   const opener = useRef<HTMLElement | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  // Its row may have left the list since.
+  const back = () => requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : list.current)?.focus())
   const close = () => {
     change({ open: '' })
-    requestAnimationFrame(() => opener.current?.focus())
+    back()
   }
+  // What is ticked is what is on screen: another page or filter starts with none.
+  useEffect(() => setTicked(new Set()), [asked.toString(), fresh])
   const turn = (next: Record<string, string>) => {
     setTicked(new Set())
     change({ ...next, open: '', page: '' })
@@ -88,10 +99,12 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
     setProblem('')
     try {
       await api.post('/alerts/mark', { alerts: ids, status: to, ...(until && { until }) })
-      setTicked(new Set())
+      setTicked((old) => new Set([...old].filter((id) => !ids.includes(id))))
       setChanged((n) => n + 1)
       void loadCounts()
       await reload()
+      // The buttons for several went with the selection.
+      if (!open) list.current?.focus()
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
     }
@@ -121,10 +134,10 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
             </>
           )}
         </div>
-        {site && status === 'open' && data.waiting.length > 0 && <Waiting site={site} list={data.waiting} />}
+        {status === 'open' && data.waiting.length > 0 && <Waiting site={site} sites={sites} list={data.waiting} />}
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className={`min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
+        <div ref={list} tabIndex={-1} aria-label="Alerts" role="region" className={`min-w-0 flex-1 overflow-auto outline-none ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh} inert={!fresh}>
           {data.rows.length > 0 ? (
             <ul className="px-3 pb-4 max-sm:px-1">
               {data.rows.map((row) => (
@@ -138,7 +151,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
           ) : narrowed ? <Blank title="No alerts match"><button className="btn" onClick={() => turn({ severity: '', check: '', site: '' })}>Clear</button></Blank>
             : <None status={status} site={site} data={data} />}
         </div>
-        {open && <AlertPanel id={open} sites={sites} one={!!site} changed={changed} over={over} busy={busy} mark={(to, until) => void mark([open], to, until)} close={close} />}
+        {open && <AlertPanel id={open} sites={sites} one={!!site} changed={changed} over={over} busy={busy} problem={problem} mark={(to, until) => void mark([open], to, until)} close={close} />}
       </div>
       <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
     </>
@@ -148,7 +161,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
 /** The pages or searches it is about, which say more than how it was found. */
 function behind(row: AlertRow, home: string) {
   const more = row.items_total - row.names.length
-  return row.names.map((n) => shortAddress(n, home)).join(', ') + (more > 0 ? ` and ${count(more)} more` : '')
+  return row.names.map((n) => (row.kind === 'page' ? shortAddress(n, home) : n)).join(', ') + (more > 0 ? ` and ${count(more)} more` : '')
 }
 
 function Row({ row, home, site, open, ticked, tick, show }: { row: AlertRow; home: string; site?: Site; open: boolean; ticked: boolean; tick: (on: boolean) => void; show: (from: HTMLElement) => void }) {
@@ -163,17 +176,25 @@ function Row({ row, home, site, open, ticked, tick, show }: { row: AlertRow; hom
           {row.figure && <Moved of={row.figure} named />}
           <span className="whitespace-nowrap">{when(row)}</span>
         </span>
-        <span className="mt-1 line-clamp-2 wrap-anywhere text-muted-foreground">{row.names.length > 0 ? behind(row, home) : row.what}</span>
+        <span className="mt-1 line-clamp-2 wrap-anywhere text-muted-foreground">{row.kind === 'page' || row.kind === 'search' ? behind(row, home) : row.what}</span>
       </button>
     </li>
   )
 }
 
 /** Checks that have no answer, so that a short list is never read as all being well. */
-function Waiting({ site, list }: { site: Site; list: AlertList['waiting'] }) {
+function Waiting({ site, sites, list }: { site?: Site; sites: Site[]; list: AlertList['waiting'] }) {
   const reasons = [...new Set(list.map((w) => w.why))]
+  if (!site) {
+    const named = sites.filter((s) => list.some((w) => w.site === s.id))
+    return (
+      <p className="text-[12.5px] text-muted-foreground">
+        Some checks can’t answer yet for {named.map((s, n) => <span key={s.id}>{n > 0 && ', '}<Link to={`/sites/${s.id}/alerts`} className="underline underline-offset-2 hover:text-foreground">{s.name}</Link></span>)}.
+      </p>
+    )
+  }
   return (
-    <p className="text-[12.5px] text-muted-foreground">
+    <p className="text-[12.5px] text-muted-foreground" title={list.map((w) => w.title).join(', ')}>
       {plural(list.length, 'check')} can’t answer yet. {reasons.length === 1 ? reasons[0] : <Link to={`/sites/${site.id}/alerts?tab=settings`} className="underline underline-offset-2 hover:text-foreground">See why</Link>}
     </p>
   )
@@ -183,7 +204,7 @@ function None({ status, site, data }: { status: AlertStatus; site?: Site; data: 
   let said: ReactNode = null
   if (status === 'open' && site) {
     if (data.checked) said = <p className="text-muted-foreground">Checked with the figures up to {dayName(data.checked, true)}.</p>
-    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts start once the site has figures from Search Console.</p><Link to="/settings/sites" className="btn">Site settings</Link></Blank>
+    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts start once the site has figures from Search Console and a check is on.</p><Link to="/settings/sites" className="btn">Site settings</Link></Blank>
   }
   return <Blank title={NONE[status]}>{said}</Blank>
 }
