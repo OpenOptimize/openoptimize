@@ -21,6 +21,7 @@ import { useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useSites } from '@/lib/sites'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { HistorySource } from '@/components/History'
+import { propertiesOf } from '@/lib/properties'
 import type { BriefFull, Cost, DoneInfo, DraftBody, Restored, Saved, VersionFull, VersionList, VersionRow, UnsavedKept, Linkers } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
@@ -166,6 +167,10 @@ export function BriefEditor() {
       nameDraft: (name, revision) => api.post<VersionRow>(at, { name, revision }),
       name: (version, name) => api.put<VersionRow>(`${at}/${version}/name`, { name }),
       restore: (version, parts, revision) => api.post<Restored>(`${at}/${version}/restore`, { parts, revision }),
+      current: async () => {
+        const { draft } = await api.get<BriefFull>(`/briefs/${id}`)
+        return { doc: draft.doc, words: draft.words, title: draft.seo_title, description: draft.description, slug: draft.slug ?? '', props: propertiesOf(draft.properties), ticked: draft.facts_ticked ?? [], missing: draft.facts_missing ?? [] }
+      },
     }
   }, [id])
   const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
