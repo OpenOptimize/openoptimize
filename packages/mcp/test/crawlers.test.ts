@@ -92,7 +92,7 @@ describe('Crawler tools', () => {
     const { calls, call } = await connect([{ body: page }])
     const said = text(await call('get_page_crawlers', { site_id: 's1', address: 'https://example.com/a?b=1&c' }))
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/crawlers/page?address=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c`)
-    expect(said).toContain('Requests: not known. No crawler has ever asked for it.')
+    expect(said).toContain('Requests: not known. This log has no request for it by a crawler.')
   })
 
   it('refuses a field it doesn’t know, and gives the server’s own words for one a list can’t use', async () => {

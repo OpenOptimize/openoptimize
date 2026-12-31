@@ -6,6 +6,7 @@ zero: nothing tells a quiet day from one whose log never came.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
@@ -20,9 +21,10 @@ from django.utils import timezone
 from googledata import query, sitepages
 from sites.models import Page, PageUrl, SitePage
 
+from .counting import spellings
 from .known import Kind, everyone
 from .models import Check, CrawledAddress, CrawlerDay, CrawlerLog, CrawlerPageDay, LogDay
-from .taking import address_digest
+from .taking import address_digest, as_kept, bare_query
 
 Period = tuple[date, date]
 # Leaves out some of the totals by address.
@@ -599,6 +601,48 @@ def page_at(log: CrawlerLog, key: str) -> UUID | None:
         key=key, page__in=_own_pages(log).values("id")
     )
     return urls.values_list("page_id", flat=True).first()
+
+
+@dataclass(frozen=True)
+class Place:
+    """What is known of an address someone typed."""
+
+    # As it is kept.
+    key: str
+    page: UUID | None
+    address: CrawledAddress | None
+    # Only the address without what is after its `?` is known, as values there aren't kept.
+    cut: bool = False
+
+
+def place_at(log: CrawlerLog, typed: str) -> Place | None:
+    """The page or address meant, however it is spelled, or None when neither is known."""
+    said = re.sub(r"^https?://", "", typed.replace("\0", "").strip(), flags=re.IGNORECASE).split("#", 1)[0]
+    host, rest = re.fullmatch(r"([^/?]*)(.*)", said, re.DOTALL).groups()
+    host = re.sub(r":(80|443)$", "", host.lower())
+    path, _mark, asked = rest.partition("?")
+    try:
+        paths = list(dict.fromkeys((path or "/", as_kept(path or "/"))))
+    except UnicodeError:
+        return None
+    whole = [key for p in paths for key in spellings(host, f"{p}?{asked}" if asked else p)]
+    ends = [f"{p}?{bare_query(asked)}" for p in paths] if asked else []
+    bare = [key for end in ends for key in spellings(host, end)]
+    page_of = dict(
+        PageUrl.objects.in_workspace(log.workspace_id)
+        .filter(key__in=whole, page__in=_own_pages(log).values("id"))
+        .values_list("key", "page_id")
+    )
+    digests = {key: address_digest(host, key.removeprefix(host)) for key in (*whole, *bare)}
+    rows = CrawledAddress.objects.in_workspace(log.workspace_id).filter(log=log, digest__in=digests.values())
+    kept = {row.digest: row for row in rows}
+    for keys in (whole, bare):
+        page_key = next((key for key in keys if key in page_of), None)
+        row = next((kept[digests[key]] for key in keys if digests[key] in kept), None)
+        if page_key or row:
+            key = page_key or f"{row.host}{row.path}"
+            return Place(key, page_of.get(page_key), row, keys is bare)
+    return None
 
 
 def ever(log: CrawlerLog) -> list[str]:
