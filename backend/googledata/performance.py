@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from sites import addresses as site_addresses
 from sites.models import PageUrl, SitePage
 
 from . import figures, kinds, query, sitepages
@@ -303,13 +304,19 @@ def bands(workspace, site_id, asked: Asked, listed: Listed) -> dict[str, int]:
 
 
 def pages_at(workspace, site_id, addresses: list[str]) -> dict[str, UUID]:
-    """Which of the site's pages each address Google gave is."""
+    """Which of the site's pages each address is, whether Google gave it or not."""
     keys = dict(
         SearchAddress.objects.in_workspace(workspace)
         .filter(property__in=of_site(workspace, site_id), address__in=addresses)
         .exclude(key="")
         .values_list("address", "key")
     )
+    # A site with no Search Console, or a report on its own pages, has addresses Google never gave.
+    for address in set(addresses) - set(keys):
+        try:
+            keys[address] = site_addresses.page_key(site_addresses.page_address(address))[0]
+        except site_addresses.Refused:
+            continue
     urls = PageUrl.objects.in_workspace(workspace).filter(key__in=set(keys.values()))
     page_of = dict(urls.values_list("key", "page_id"))
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page__in=page_of.values())

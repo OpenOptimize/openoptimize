@@ -177,14 +177,10 @@ class Row:
     why: str
 
 
-IMPRESSIONS = Column(
-    "impressions", "Impressions", "count", "Times Google showed the page, last 3 months"
-)
-CLICKS = Column("clicks", "Clicks", "count", "Clicks from Google in the last 3 months")
+IMPRESSIONS = Column("impressions", "Impressions", "count", "Times Google showed the page, on these dates")
+CLICKS = Column("clicks", "Clicks", "count", "Clicks from Google on these dates")
 IN_TEXT = Column("in_text", "Links in text", "count", "Other pages that link to it in their main text")
-IN_ANY = Column(
-    "in_any", "Links anywhere", "count", "Other pages linking to it, menus and footers too"
-)
+IN_ANY = Column("in_any", "Links anywhere", "count", "Other pages linking to it, menus and footers too")
 DEPTH = Column("depth", "Clicks from home", "count", "The fewest links to follow from the home page")
 WORDS = Column("words", "Words used", "text", "The words of links to it in other pages' text")
 
@@ -196,7 +192,8 @@ def show(built: Built, figures: dict[UUID, dict] | None, which: str, few: int = 
     def seen(page_id: UUID, name: str) -> int | None:
         if figures is None:
             return None
-        return (figures.get(page_id) or {}).get(name)
+        # A page Google has nothing on was shown no times, as on the Pages screen.
+        return figures[page_id][name] if page_id in figures else 0
 
     def said(node: Node, **values) -> dict:
         found = {"impressions": seen(node.id, "impressions"), "clicks": seen(node.id, "clicks")}

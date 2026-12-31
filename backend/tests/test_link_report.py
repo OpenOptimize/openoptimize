@@ -72,7 +72,7 @@ def test_clicks_from_the_home_page_follow_any_link(linked_site):
     assert [address for address, _ in shown(found, "deep", deep=1)] == ["/au/cars", "/au/hotels"]
 
 
-def test_impressions_order_the_rows_and_unknown_is_not_zero(linked_site):
+def test_impressions_order_the_rows_and_a_page_google_has_nothing_on_has_none(linked_site):
     found = built(linked_site)
     hotels, flights = by_path("/au/hotels").id, by_path("/au/flights").id
     figures = {hotels: {"impressions": 5, "clicks": 1}, flights: {"impressions": 900, "clicks": 9}}
@@ -81,7 +81,7 @@ def test_impressions_order_the_rows_and_unknown_is_not_zero(linked_site):
     _, few = linkreport.show(found, figures, "few")
     assert [(r.page, r.values["impressions"]) for r in few] == [(flights, 900), (hotels, 5)]
     _, none = linkreport.show(found, figures, "none")
-    assert none[0].values["impressions"] is None
+    assert none[0].values["impressions"] == 0
     columns, _ = linkreport.show(found, None, "most")
     assert "impressions" not in [c.key for c in columns]
 

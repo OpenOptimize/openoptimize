@@ -302,7 +302,7 @@ def test_another_app_can_add_one_without_search_figures(fixture_site, monkeypatc
 
     one = Report("few-links", "Few links", "", 5, work, action="see_all", needs_search=False)
     monkeypatch.setitem(registry._reports, one.key, one)
-    assert [r["key"] for r in get(client, site, "")["reports"]] == ["few-links", CLOSE]
+    assert [r["key"] for r in get(client, site, "")["reports"]] == ["few-links", CLOSE, "internal-links"]
     assert get(client, site, "/few-links")["card"]["value"] == 1
     assert get(client, site, "/few-links/card")["sentence"] == "Has few links."
 

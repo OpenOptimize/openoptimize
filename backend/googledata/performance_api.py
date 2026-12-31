@@ -318,7 +318,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
 
 
 def with_pages(
-    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date, rows: list[dict]
+    workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date | None, rows: list[dict]
 ) -> list[dict]:
     """Each with the site's own page, where its address is one."""
     at = performance.pages_at(workspace, site_id, [r["address"] for r in rows if r.get("address")])

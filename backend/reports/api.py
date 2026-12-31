@@ -324,10 +324,10 @@ def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
         {"name": r.name, "on": r.on, "values": r.values, "address": r.address, "why": r.why}
         for r in answer.rows
     ]
-    if not asked.periods or asked.stand is None or asked.stand.last is None:
-        return rows
-    screen = performance.Asked(Source.WEB, asked.periods)
-    return with_pages(asked.workspace, site_id, screen, asked.stand.last, rows)
+    # A report that needs no Search Console leads to the site's pages without it too.
+    screen = performance.Asked(Source.WEB, asked.periods or [])
+    last = asked.stand.last if asked.stand else None
+    return with_pages(asked.workspace, site_id, screen, last, rows)
 
 
 # --- saving -------------------------------------------------------------------------------
