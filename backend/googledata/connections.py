@@ -153,12 +153,14 @@ def save(
     renews: tuple[uuid.UUID, str] | None = None,
     given: datetime | None = None,
     still_here: Callable[[], bool] = lambda: True,
+    loses_nothing: bool = True,
 ) -> bool:
     """Keep a new grant. One for an account that is listed already takes the place of its old one.
     `renews` names the connection it was asked for, by id and `revision`: False when the person
     then picked another Google account, which is added and leaves that one be. `given` is a
     moment before Google gave the grant. `still_here` is asked last, once the locks are held:
-    whether the browser is still signed in to this workspace.
+    whether the browser is still signed in to this workspace. `loses_nothing` is False when the new
+    account may not read all that the one it renews does (`properties.loses_nothing`).
 
     The grant it replaces is not revoked: Google ends every grant the account has given this
     install at once, so revoking the old one would end the new one with it.
@@ -176,8 +178,9 @@ def save(
             if old is None or revision(old) != renews[1]:
                 raise Replaced
         row = next((r for r in rows.values() if r.subject == grant.subject), None)
-        # One from before accounts had names is taken to be the one just picked for it.
-        as_asked = old is None or old.subject in ("", grant.subject)
+        # One from before accounts had names is taken to be the one just picked for it, unless that would
+        # leave a property nobody can read.
+        as_asked = old is None or old.subject == grant.subject or (not old.subject and loses_nothing)
         if row is None and old is not None and as_asked:
             row = old
         if row is None:

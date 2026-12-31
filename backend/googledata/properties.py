@@ -338,7 +338,7 @@ def _lists(workspace: Workspace, rows: list[Connection]) -> tuple[dict[UUID, lis
             problem = "api-off"
         except google.GoogleError:
             problem = "unreachable"
-        problems.append({"email": row.email, "problem": problem})
+        problems.append({"account": row.id, "email": row.email, "problem": problem})
     return lists, problems
 
 
@@ -355,27 +355,60 @@ def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], lis
     return found, problems
 
 
+def loses_nothing(workspace: Workspace, old: Connection, grant: google.Grant) -> bool:
+    """Whether the account just picked can stand in for one connected before accounts had names: it
+    reads all that one does, or that one no longer works. False when that can't be told. Asks Google."""
+    if old.subject or old.product != google.SEARCH_CONSOLE:
+        return True
+    try:
+        before = console.properties(connections.access_token(old, workspace))
+    except (google.Withdrawn, console.TokenRefused):
+        return True
+    except google.GoogleError:
+        return False
+    try:
+        now = console.properties(google.fresh_access(old.product, grant.token))
+    except google.GoogleError:
+        return False
+    return {site_url for site_url, _ in before} <= {site_url for site_url, _ in now}
+
+
 def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
     """What becomes of each property read with this account once it is gone: the account that
     takes it over, or none, and whether Google said just now that it can. Asks Google."""
     rows = connections.accounts(row.product, workspace)
+    used = list(in_use(workspace)) if row.product == google.SEARCH_CONSOLE else []
+    works = [r for r in rows if r.problem != connections.Problem.RECONNECT]
+    lists, problems = _lists(workspace, works) if used else ({}, [])
+    # Google may say only now that one is withdrawn.
+    lost = {said["account"] for said in problems if said["problem"] == "reconnect"}
+    works = [r for r in works if r.id not in lost]
+
+    def able(p: Property) -> list[Connection]:
+        """Those that can read it, or couldn't be asked, in the order the import tries them."""
+        found = [r for r in works if r.id not in lists or p.site_url in lists[r.id]]
+        return sorted(found, key=lambda r: p.account is None and r.level != p.level)
 
     def reads(p: Property) -> UUID | None:
-        """The account it was last read with, working or not, or the one that comes next."""
-        if any(r.id == p.account for r in rows):
+        """The account it is read with: the last one that did, or the next when that one can't any
+        more. With nobody left it stays with the last."""
+        able_to = [r.id for r in able(p)]
+        if p.account in able_to:
             return p.account
+        if able_to:
+            return able_to[0]
         first = connections.pick(rows, p.level, p.account)
-        return first.id if first else None
+        return first.id if first and p.account not in {r.id for r in rows} else p.account
 
-    mine = [p for p in in_use(workspace) if row.product == google.SEARCH_CONSOLE and reads(p) == row.id]
-    others = [r for r in rows if r.id != row.id and r.problem != connections.Problem.RECONNECT]
-    lists, _problems = _lists(workspace, others) if mine else ({}, [])
+    # The last one that did is told of too, as it may be the one to put right.
+    mine = [p for p in used if row.id in (p.account, reads(p))]
     still_allowed(workspace, user_id)
     said = []
     for p in sorted(mine, key=lambda p: name_of(p.site_url)):
-        sure = next((r for r in others if p.site_url in lists.get(r.id, [])), None)
+        others = [r for r in able(p) if r.id != row.id]
+        sure = next((r for r in others if r.id in lists), None)
         # One that couldn't be asked may still do it.
-        next_one = sure or next((r for r in others if r.id not in lists), None)
+        next_one = sure or next(iter(others), None)
         said.append(
             {
                 "name": name_of(p.site_url),

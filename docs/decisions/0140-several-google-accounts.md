@@ -19,7 +19,10 @@ Search Console.
   accounts apart, so connecting one that is listed renews it, and its address is
   shown. Connections made before this have neither until they are reconnected.
   They go on working. Choosing another account while reconnecting adds that one
-  and leaves the first as it was, and the screen says so.
+  and leaves the first as it was, and the screen says so. Which account an unnamed
+  one is can't be asked, so the one chosen takes its place only if it can read
+  every property the unnamed one can, or if that one no longer works. Otherwise it
+  is added.
 - **A property is listed once**, whichever accounts can read it. People choose
   properties, never the account to read one with.
 - **A property remembers the account it was last read with** and stays with it.
@@ -49,6 +52,7 @@ Search Console.
 
 ## Consequences
 
+- The migration can only be undone while each level has one account at most.
 - People see one more line on Google's screen, for the email address.
 - An account connected before this keeps every other disconnect from being told
   to Google until it is reconnected.
