@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from django.utils import timezone
 
 from briefs import jobs
 from engine import extract, pagefacts
@@ -261,3 +262,20 @@ def test_a_redirect_to_no_real_host_or_no_answer_leaves_the_link_unchecked(fixtu
     gone = targets["https://example.com/au/gone"]
     assert (gone.status, gone.checked, gone.broken) == (None, False, False)
     assert targets["https://example.com/au/old"].broken  # the ones after it are still asked
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_refused_or_failed_second_check_keeps_what_was_learned(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    for path in ("/au/gone", "/au/hotels/"):
+        replies[path] = httpx.Response(404)
+    replies["/au/old"] = httpx.Response(301, headers={"location": "/au/flights"})
+    read(client, site)
+    check()
+    replies["/au/gone"] = replies["/au/old"] = httpx.Response(503)
+    jobs.Job.objects.filter(kind="check_links").update(status="queued", created=timezone.now())
+    check()
+    _, targets = graph(site)
+    assert targets["https://example.com/au/gone"].broken
+    assert targets["https://example.com/au/old"].page == by_path("/au/flights").id
