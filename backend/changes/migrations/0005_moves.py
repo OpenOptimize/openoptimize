@@ -74,7 +74,7 @@ class Migration(migrations.Migration):
                 ('new', models.CharField(max_length=2000)),
                 ('new_key', models.CharField(max_length=2000)),
                 ('keys', models.JSONField(default=list)),
-                ('lists', models.JSONField(default=list)),
+                ('lists', models.JSONField(null=True)),
                 ('how', models.CharField(choices=[('redirect', 'Redirect'), ('person', 'Person')], max_length=10)),
                 ('day', models.DateField(null=True)),
                 ('apart', models.BooleanField(default=False)),

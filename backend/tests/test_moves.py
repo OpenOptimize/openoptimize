@@ -246,6 +246,7 @@ def test_whatever_is_joined_and_undone_each_move_is_true_and_can_be_undone(fixtu
     site = Site.objects.get(id=made["id"])
     workspace = site.workspace
     pairs = list(itertools.permutations([f"{AT}{name}" for name in ("flights", "hotels", "cars")], 2))
+    keys = [f"example.com/au/{name}" for name in ("flights", "hotels", "cars")]
     seen = 0
 
     def walk(steps: tuple[str, ...]) -> None:
@@ -256,6 +257,9 @@ def test_whatever_is_joined_and_undone_each_move_is_true_and_can_be_undone(fixtu
         assert len({m.old_key for m in going}) == len(going), steps
         for move in said:
             assert (holder(workspace, move.old_key) == holder(workspace, move.new_key)) != move.apart, steps
+        # Each move is one branch: as many as it takes, so none is lost and each can be undone.
+        ends = {holder(workspace, key) for key in keys}
+        assert len(going) == len(keys) - len(ends), steps
         if len(steps) == 3:
             return
         for old, new in pairs:
@@ -298,6 +302,60 @@ def test_a_chain_taken_apart_stays_apart_however_it_was_made(fixture_site):  # n
     undo(client, site, at("hotels"))
     read(client, made)
     assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
+
+
+def test_an_undoing_never_touches_another_move(fixture_site):  # noqa: F811
+    """What a move brought can have left since, and come back by a move of its own."""
+    client, made, _, _ = fixture_site
+    site = made["id"]
+    read(client, made)
+
+    def at(old: str, new: str) -> dict:
+        rows = Move.objects.filter(old_key__endswith=f"/{old}", new_key__endswith=f"/{new}")
+        return {"id": str(rows.get().id)}
+
+    join(client, site, ("/au/flights", "/au/hotels"), ("/au/hotels", "/au/cars"))
+    undo(client, site, at("flights", "hotels"))
+    join(client, site, ("/au/flights", "/au/cars"))
+    undo(client, site, at("hotels", "cars"))
+    assert leads() == {"flights": "cars", "hotels": "hotels", "cars": "cars"}
+    undo(client, site, at("flights", "cars"))
+    # One no page had becomes one when a page was joined to it.
+    join(client, site, ("/au/old", "/au/hotels"))
+    join(client, site, ("/au/flights", "/au/old"))
+    join(client, site, ("/au/old", "/au/cars"))
+    undo(client, site, at("old", "cars"))
+    assert leads() == {"flights": "old", "old": "old", "hotels": "hotels", "cars": "cars"}
+    undo(client, site, at("flights", "old"))
+    assert leads() == {"flights": "flights", "old": "old", "hotels": "hotels", "cars": "cars"}
+
+
+@pytest.mark.parametrize("then", ["old", "own"])
+def test_a_page_moves_on_after_its_redirect_was_turned_around(fixture_site, then):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    flights = replies["/au/flights"]
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    replies["/au/flights"] = flights
+    redirects(replies, "hotels", "flights")
+    read(client, made)
+    if then == "old":
+        join(client, site, ("/au/hotels", "/au/cars"))
+        assert leads() == {"flights": "flights", "hotels": "cars", "cars": "cars"}
+    else:
+        redirects(replies, "flights", "cars")
+        read(client, made)
+        said = {
+            (m["old"].removeprefix(AT), m["page"]["address"].removeprefix(AT)) for m in moves(client, site)
+        }
+        assert said == {("hotels", "cars"), ("flights", "cars")}
+        undo(client, site, next(m for m in moves(client, site) if m["old"].endswith("flights")))
+        assert leads() == {"flights": "flights", "hotels": "flights", "cars": "cars"}
+    undo(client, site, next(m for m in moves(client, site) if m["old"].endswith("hotels")))
+    assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
+    assert listed(site) == {"flights", "hotels", "cars"}
 
 
 def test_another_site_keeps_the_old_pages_history(fixture_site):  # noqa: F811

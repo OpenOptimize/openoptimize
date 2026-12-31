@@ -174,10 +174,11 @@ class Move(WorkspaceOwned):
     new_key = models.CharField(max_length=ADDRESS_MAX)
     # The page the old address had to itself. None when it had none, or it was the same one all along.
     was = models.ForeignKey(Page, null=True, on_delete=models.SET_NULL, related_name="+")
-    # [key, kind] of every address that came with it, as they were. A kind of "" is one no page had.
+    # [key, kind] of every address that came with it, as they were. A kind of "" is one no page had. What goes
+    # when this is undone is worked out then: these only say how it stood, and what an alias belongs to.
     keys = models.JSONField(default=list)
-    # The IDs of the sites that listed the old page. Empty when that isn't known.
-    lists = models.JSONField(default=list)
+    # The IDs of the sites that listed the old page. None when that isn't known.
+    lists = models.JSONField(null=True)
     how = models.CharField(max_length=10, choices=How.choices)
     # As Google counts days: when it moved, or when a read first saw it. None for one from before this
     # was recorded.

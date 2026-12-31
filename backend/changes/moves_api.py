@@ -87,8 +87,7 @@ def shown(workspace: Workspace, rows: list[Move]) -> list[dict]:
     pages = marks.shown(workspace, found)
     return [
         {
-            **{name: getattr(m, name) for name in ("id", "how", "day", "apart")},
-            "old": moves.old_of(m, said["pages"][0]["address"]),
+            **{name: getattr(m, name) for name in ("id", "old", "how", "day", "apart")},
             "page": said["pages"][0],
             "by": (m.author.name or m.author.email) if m.author else "",
         }

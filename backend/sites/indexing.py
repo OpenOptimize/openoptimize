@@ -78,7 +78,8 @@ UNREAD: list[Callable[[Page], bool]] = []
 # Told once a run someone started has read the site, in the transaction that ends it.
 READ: list[Callable[[Site], None]] = []
 # Told that a page redirects, before its addresses change hands: the page, the page that has the new address
-# if one does, the new address and its key, and now. In the transaction that writes it, the pages held.
+# if one does, the new address and its key, and now. Also when the page goes back to an address it had,
+# whatever sent it there. In the transaction that writes it, the pages held.
 MOVED: list[Callable[[Page, object | None, str, str, datetime], None]] = []
 # Whether someone said the page at one key isn't the one another key, or this other page, is.
 APART: list[Callable[[object, str, str, object | None], bool]] = []
@@ -643,8 +644,8 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                 mark = Mark.CANONICAL
             elif target is not None:
                 # The address it leads to is this page's own from now on, and the old one an alias.
-                for told in MOVED if moved and other is None else ():
-                    told(page, None, target[0], target[1], now)
+                for told in MOVED if moved or other is not None else ():
+                    told(page, other, target[0], target[1], now)
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
                 PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).exclude(
                     key=target[1]
