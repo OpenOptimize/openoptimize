@@ -551,10 +551,10 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
 
-    def access_ends_as_the_hook_goes_off(hook, workspace):
+    def access_ends_as_the_hook_goes_off(hook, delivery):
         # A real removal lands just after the first read: the membership goes, and its signal
         # turns the webhook off and fails the delivery, all in one transaction.
-        _elsewhere(lambda: remove(hook.created_by_id, workspace.organisation_id))
+        _elsewhere(lambda: remove(hook.created_by_id, delivery.workspace.organisation_id))
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)
@@ -563,10 +563,10 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
     real = webhooks._may_hear
     calls = []
 
-    def once_after_claim(hook, workspace):
+    def once_after_claim(hook, delivery):
         # The claim's own check passes; only the send-time check meets the race.
         calls.append(1)
-        return real(hook, workspace) if len(calls) == 1 else access_ends_as_the_hook_goes_off(hook, workspace)
+        return real(hook, delivery) if len(calls) == 1 else access_ends_as_the_hook_goes_off(hook, delivery)
 
     monkeypatch.setattr(webhooks, "_may_hear", once_after_claim)
     call_command("runworker", "--once")
