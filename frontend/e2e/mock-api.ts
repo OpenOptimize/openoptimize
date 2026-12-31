@@ -409,7 +409,7 @@ export class MockApi {
   crawledPages: CrawledAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
   missedPages: MissedPages = { rows: [], total: 0, all: 0, page: 1, page_size: 50 }
   oneCrawled: OneCrawled = { address: '', row: null, search: null, cost: 0, cost_paid: 0, history: null }
-  aiReads: AiReads = { rows: [], total: 0, steps: { read: 0, asked: 0, never: 0 }, page: 1, page_size: 50 }
+  aiReads: AiReads = { rows: [], total: 0, steps: { read: 0, asked: 0, never: 0 }, visits: null, page: 1, page_size: 50 }
   unknownAddresses: UnknownAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
   crawledAsked: Record<'top' | 'pages' | 'missed' | 'ai' | 'unknown' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], ai: [], unknown: [], one: [] }
   crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }

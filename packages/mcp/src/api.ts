@@ -307,6 +307,7 @@ export type CrawledRow = {
   crawler_count?: number
   last: string | null
   status?: number | null
+  visits?: number | null
   closest?: { address: string; title: string } | null
 }
 

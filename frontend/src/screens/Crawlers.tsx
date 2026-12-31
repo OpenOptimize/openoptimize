@@ -21,8 +21,8 @@ import { useLoad } from '@/lib/useLoad'
 const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not visited', ai: 'Read by AI', unknown: 'Not found' } as const
 const STEPS: Record<AiStep, string> = { read: 'Read', asked: 'Asked for, not given', never: 'Not asked for' }
 type List = keyof typeof LISTS
-type Sort = 'requests' | 'reads' | 'last' | 'crawlers' | 'address'
-const SORTS: Record<Sort, string> = { requests: 'Requests', reads: 'Times read', last: 'Last visit', crawlers: 'Crawlers', address: 'Page' }
+type Sort = 'requests' | 'reads' | 'visits' | 'last' | 'crawlers' | 'address'
+const SORTS: Record<Sort, string> = { requests: 'Requests', reads: 'Times read', visits: 'Visits from AI', last: 'Last visit', crawlers: 'Crawlers', address: 'Page' }
 
 export function Crawlers() {
   const can = useCan()
@@ -72,12 +72,12 @@ function Screen({ site }: { site: Site }) {
   if (more !== waiting) setWaiting(more)
 
   const list = (get('list') in LISTS ? get('list') : 'crawlers') as List
-  const sorts: Sort[] = list === 'ai' ? ['reads', 'last', 'address'] : ['requests', 'last', 'crawlers', 'address']
+  const sorts: Sort[] = list === 'ai' ? ['reads', 'visits', 'last', 'address'] : ['requests', 'last', 'crawlers', 'address']
   const sort = sorts.find((s) => s === get('sort')) ?? sorts[0]!
   const direction = get('direction') || (sort === 'address' ? 'asc' : 'desc')
   const table = new URLSearchParams(top)
   const searched = list === 'pages' || list === 'missed' || list === 'ai' || list === 'unknown'
-  if (searched) for (const key of { pages: ['q', 'status', 'sort', 'direction'], missed: ['q'], ai: ['q', 'step', 'sort', 'direction'], unknown: ['q', 'sort', 'direction'] }[list]) if (get(key)) table.set(key, get(key))
+  if (searched) for (const key of { pages: ['q', 'status', 'sort', 'direction'], missed: ['q'], ai: ['q', 'step', 'visited', 'sort', 'direction'], unknown: ['q', 'sort', 'direction'] }[list]) if (get(key)) table.set(key, get(key))
   const listed = table.toString()
   if (get('page')) table.set('page', get('page'))
   const ready = data?.state === 'ready'
@@ -120,14 +120,14 @@ function Screen({ site }: { site: Site }) {
   const go = (next: List, more: Record<string, string> = {}) => {
     setText('')
     const others = next === 'ai' && !get('kind').startsWith('ai')
-    change({ list: next === 'crawlers' ? '' : next, q: '', status: '', step: '', sort: '', direction: '', open: '', ...(others && { kind: 'ai', crawler: '' }), ...more })
+    change({ list: next === 'crawlers' ? '' : next, q: '', status: '', step: '', visited: '', sort: '', direction: '', open: '', ...(others && { kind: 'ai', crawler: '' }), ...more })
   }
   const clear = () => {
     setText('')
-    change({ kind: list === 'ai' ? 'ai' : '', crawler: '', check: '', files: '', q: '', status: '', step: '', open: '' })
+    change({ kind: list === 'ai' ? 'ai' : '', crawler: '', check: '', files: '', q: '', status: '', step: '', visited: '', open: '' })
   }
   const filtered = (get('kind') && !(list === 'ai' && get('kind') === 'ai')) || ['crawler', 'check', 'files'].some((k) => get(k))
-  const narrowed = filtered || (list === 'pages' && !!get('status')) || (list === 'ai' && !!get('step')) || (searched && !!q)
+  const narrowed = filtered || (list === 'pages' && !!get('status')) || (list === 'ai' && (!!get('step') || !!get('visited'))) || (searched && !!q)
   const reading = data?.dates && fresh ? data : null
 
   const nameOf = (address: string, title: string) => title || shortAddress(address, site.home)
@@ -231,11 +231,13 @@ function Screen({ site }: { site: Site }) {
       if (!ai.rows.length) return ai.steps && !(ai.steps.read + ai.steps.asked + ai.steps.never) ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted('No pages match')
       // One it wasn't always given says how often it asked.
       const asks = (r: AiReads['rows'][number]) => r.asks > r.reads && `asked ${plural(r.asks, 'time')}`
-      return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'read' ? `read ${plural(r.reads, 'time')}` : STEPS[r.step], asks(r), who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn(beside ? [170] : [170, 220, 170, 80], <>{heading('address')}{heading('reads')}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
+      const came = !!ai.visits && ai.visits.state !== 'none'
+      return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'read' ? `read ${plural(r.reads, 'time')}` : STEPS[r.step], asks(r), r.visits !== null && `${plural(r.visits, 'visit')} from AI`, who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn([170, ...(came ? [130] : []), ...(beside ? [] : [220, 170, 80])], <>{heading('address')}{heading('reads')}{came && heading('visits', true)}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
           ai.rows.map((r) => (
             <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}>
               <td>{name(r.page, r.address, r.title)}</td>
               <td>{r.step === 'read' ? count(r.reads) : <span className={r.step === 'asked' ? 'text-over' : 'text-muted-foreground'}>{STEPS[r.step]}</span>}{asks(r) && <span className="block text-[12.5px] text-muted-foreground">{asks(r)}</span>}</td>
+              {came && <td className="text-right">{r.visits === null ? <span title="Not known">–</span> : count(r.visits)}</td>}
               {!beside && <td title={who(r)}><span className="line-clamp-2">{who(r) || '–'}</span></td>}{!beside && <td className="text-right">{r.last ? momentName(r.last) : '–'}</td>}{!beside && <td className="text-right">{r.status === null ? '–' : <Answer status={r.status} />}</td>}
             </tr>
           )))
@@ -293,6 +295,7 @@ function Screen({ site }: { site: Site }) {
                       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" maxLength={1000} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
+                  {list === 'ai' && (ai?.visits?.state === 'held' || !!get('visited')) && <Pick label="Visits" value={get('visited')} set={(v) => change({ visited: v, open: '' })} options={[['', 'Visits or none'], ['yes', 'Visited from AI'], ['no', 'No visits from AI']]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}
                   {(list === 'pages' || list === 'ai' || list === 'unknown') && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={sorts.map((s) => [s, sortName(s)])} />}
                   {save}
@@ -300,6 +303,11 @@ function Screen({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">{given} {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
+                {ai?.visits && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">
+                  {ai.visits.state === 'none' ? <><Link to="/settings/sites" className="font-semibold underline underline-offset-2">Connect Google Analytics</Link> to see which pages people came to from AI tools.</>
+                    : ai.visits.state === 'absent' ? 'Google Analytics has no figures for visits from AI tools on these dates.'
+                      : <><Link to={`/sites/${site.id}/analytics?cut=ai`} className="font-semibold underline underline-offset-2">Links in AI tools</Link> brought {plural(ai.visits.sessions, 'visit')} to {plural(ai.visits.pages, 'page')}, by Google Analytics. The real number is higher, as many arrive with no source.{ai.visits.missing > 0 && ` ${plural(ai.visits.missing, 'day')} of its figures ${ai.visits.missing === 1 ? 'is' : 'are'} missing.`}</>}
+                </p>}
                 {searched && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals{(list === 'ai' || list === 'missed') && ', so a page here may have been asked for'}.</p>}
                 {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t pages of this site. Redirect one to its closest page if that is what was meant.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}

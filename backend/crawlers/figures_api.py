@@ -7,6 +7,7 @@ import csv
 import io
 import time
 from collections.abc import Iterable
+from dataclasses import asdict
 from datetime import date, datetime
 from functools import partial
 from typing import Annotated, Any, Literal
@@ -429,7 +430,9 @@ def _costs() -> dict[str, float]:
 class AiIn(AskedIn):
     q: str = ""
     step: Literal["", "read", "asked", "never"] = ""
-    sort: Literal["reads", "last", "address"] = "reads"
+    # Whether anyone came to it from an AI tool.
+    visited: Literal["", "yes", "no"] = ""
+    sort: Literal["reads", "visits", "last", "address"] = "reads"
     direction: Literal["", "asc", "desc"] = ""
 
     @property
@@ -450,6 +453,17 @@ class AiPageOut(Schema):
     # When it was last asked for, and the answer.
     last: datetime | None
     status: int | None
+    # From AI tools, as Google Analytics has them. None when they aren't known.
+    visits: int | None
+
+
+class AiVisitsOut(Schema):
+    # `none` without a Google Analytics property, or `absent` when it has nothing for the dates.
+    state: Literal["none", "absent", "held"]
+    missing: int
+    # To every page of the site, whatever is searched for, and how many of them had any.
+    sessions: int
+    pages: int
 
 
 class StepsOut(Schema):
@@ -463,6 +477,7 @@ class AiPagesOut(Schema):
     total: int
     # Every page of the site, whatever is searched for. None when nothing came in on the dates.
     steps: StepsOut | None
+    visits: AiVisitsOut | None
     page: int
     page_size: int
 
@@ -472,7 +487,7 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
     """Each page of the site, and whether an AI crawler was given it."""
     try:
         with query.answering():
-            found, rows = _ai(request, site_id, given)
+            found, visits, rows = _ai(request, site_id, given)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     page = min(max(page, 1), max(1, -(-len(rows) // PAGE_SIZE)))
@@ -489,24 +504,31 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn], page: int =
                 "of": len(row.by),
                 "last": row.last,
                 "status": row.status,
+                "visits": row.visits,
             }
             for row in rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
         ],
         "total": len(rows),
+        "visits": visits and asdict(visits),
         "steps": None if found is None else aipath.steps(found),
         "page": page,
         "page_size": PAGE_SIZE,
     }
 
 
-def _ai(request: HttpRequest, site_id: UUID, given: AiIn) -> tuple[list[aipath.Row] | None, list[aipath.Row]]:
-    """Every page, and those asked for in their order."""
+def _ai(
+    request: HttpRequest, site_id: UUID, given: AiIn
+) -> tuple[list[aipath.Row] | None, aipath.Visits | None, list[aipath.Row]]:
+    """Every page, the visits they had, and those asked for in their order."""
     asked = given.asked()
     log, chosen, anything = _needed(request, site_id, given)
     if not anything:
-        return None, []
+        return None, None, []
     found = aipath.rows(log, asked, chosen.periods[0])
-    return found, aipath.chosen(found, step=given.step, search=given.q, sort=given.sort, down=given.down)
+    visits = aipath.add_visits(log, chosen.periods[0], found)
+    visited = {"yes": True, "no": False}.get(given.visited)
+    order = {"sort": given.sort, "down": given.down}
+    return found, visits, aipath.chosen(found, step=given.step, search=given.q, visited=visited, **order)
 
 
 @router.get("/sites/{site_id}/crawlers/ai.csv", response={200: None})
@@ -514,14 +536,20 @@ def export_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
     """The same list, whole. Times are in UTC."""
     try:
         with query.answering():
-            _found, rows = _ai(request, site_id, given)
+            _found, visits, rows = _ai(request, site_id, given)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     head = ["Title", "Address", "Step", "Times read", "Times asked for", "Crawlers"]
+    # Without Google Analytics there is nothing to say of visits, so no column of blanks.
+    more = visits is not None and visits.state != "none"
     return _csv(
         "pages-read-by-ai",
-        [*head, "Last request", "Last status code"],
-        ([r.title, r.address, r.step, r.reads, r.asks, len(r.by), _time(r.last), r.status] for r in rows),
+        [*head, "Last request", "Last status code", *(["Visits from AI tools"] if more else [])],
+        (
+            [r.title, r.address, r.step, r.reads, r.asks, len(r.by), _time(r.last), r.status]
+            + ([r.visits] if more else [])
+            for r in rows
+        ),
     )
 
 

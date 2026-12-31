@@ -101,7 +101,11 @@ class AiIn(PartIn, CheckedIn):
         description="`read` is a page an AI crawler was given, `asked` one that was asked for and never "
         "given, `never` one none asked for.",
     )
-    sort: Literal["reads", "last", "address"] = "reads"
+    visited: bool | None = Field(
+        default=None,
+        description="Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+    )
+    sort: Literal["reads", "visits", "last", "address"] = "reads"
 
 
 class CrawledPageIn(DatesIn):
@@ -254,6 +258,9 @@ class PageReadByAiRow(Schema):
     crawler_count: int
     last: datetime | None
     status: int | None
+    visits: int | None = Field(
+        description="Visits from AI tools, as Google Analytics has them. Null when they aren't known."
+    )
 
 
 class PagesReadByAiSteps(Schema):
@@ -584,10 +591,14 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
     _only_known(request, given)
     with _answering():
         stand = _stand(*_held(request, site_id), given)
-        found = aipath.rows(stand.log, stand.asked, stand.periods[0]) if stand.anything else []
-        rows = aipath.chosen(found, step=given.step or "", search=given.q, sort=given.sort, down=given.down)
+        found, notes = [], ["Being given a page doesn't show that it was used in an answer."]
+        if stand.anything:
+            found = aipath.rows(stand.log, stand.asked, stand.periods[0])
+            notes += _of_visits(aipath.add_visits(stand.log, stand.periods[0], found))
+        order = {"sort": given.sort, "down": given.down}
+        rows = aipath.chosen(found, step=given.step or "", search=given.q, visited=given.visited, **order)
         return {
-            **stand.dated("Being given a page doesn't show that it was used in an answer."),
+            **stand.dated(*notes),
             "steps": aipath.steps(found) if stand.anything else None,
             "total_rows": len(rows),
             "rows": [
@@ -601,10 +612,27 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
                     "crawler_count": len(row.by),
                     "last": row.last,
                     "status": row.status,
+                    "visits": row.visits,
                 }
                 for row in rows[given.offset : given.offset + given.limit]
             ],
         }
+
+
+def _of_visits(visits: aipath.Visits) -> list[str]:
+    """What has to be known before the visits are used."""
+    if visits.state == "none":
+        return ["Visits from AI tools aren't known, as this site has no Google Analytics property."]
+    if visits.state == "absent":
+        return [
+            "Visits from AI tools aren't known, as Google Analytics has no figures for them on these dates."
+        ]
+    days = "1 day is" if visits.missing == 1 else f"{visits.missing} days are"
+    return [
+        "Visits from AI tools are at least this many: those that came with no source aren't in them. They "
+        "are from any AI tool, whichever crawlers are asked for.",
+        *([f"{days} missing from the visits, in whole or in part."] if visits.missing else []),
+    ]
 
 
 @router.get(

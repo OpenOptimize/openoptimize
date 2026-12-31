@@ -1,7 +1,7 @@
-"""How far each of a site's pages got with AI tools. See docs/decisions/0189.
+"""How far each of a site's pages got with AI tools. See docs/decisions/0189 and 0193.
 
-A log shows whether an AI crawler was given a page. It can't show whether the page was then used in an
-answer.
+A log shows whether an AI crawler was given a page, and Google Analytics whether someone came to it from an
+AI tool. Nothing shows whether the page was used in an answer.
 """
 
 from __future__ import annotations
@@ -14,6 +14,9 @@ from uuid import UUID
 from django.db.models import F, Max, QuerySet, Sum
 from django.db.models.functions import Concat
 
+from analytics import visits
+from analytics.models import Kind as Split
+from analytics.properties import of_site
 from googledata import query
 from sites.models import PageUrl
 
@@ -38,6 +41,8 @@ class Row:
     last: datetime | None = None
     status: int | None = None
     by: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    # Visits that came from an AI tool. None when they aren't known, which is not the same as none.
+    visits: int | None = None
 
     @property
     def step(self) -> str:
@@ -51,6 +56,7 @@ class Row:
 
 SORTS = {
     "reads": lambda row: (row.reads, row.asks),
+    "visits": lambda row: (row.visits or 0, row.reads, row.asks),
     "last": lambda row: row.last.timestamp() if row.last else 0,
     "address": lambda row: row.address,
 }
@@ -93,6 +99,49 @@ def _asks(log: CrawlerLog, asked: Asked, period: Period, urls: QuerySet[PageUrl]
     return summed.annotate(n=Sum("requests"), at=Max("last_at")).order_by()
 
 
+@dataclass(frozen=True)
+class Visits:
+    """What Google Analytics says of visits from AI tools on the dates."""
+
+    # `none` without a property, `absent` when no day of these has them, or `held`.
+    state: str
+    # Days with no figures, or without those of one of the site's properties.
+    missing: int = 0
+    # To the site's pages, and how many of those had any.
+    sessions: int = 0
+    pages: int = 0
+
+
+def add_visits(log: CrawlerLog, period: Period, found: list[Row]) -> Visits:
+    """Put each page's visits from AI tools in its row. Its days are the property's own, and the log's are
+    in UTC."""
+    workspace, site_id = log.workspace, log.site_id
+    if not of_site(workspace, site_id):
+        return Visits("none")
+    cover = visits.coverage(workspace, site_id, Split.SOURCE, [period])
+    if not cover["held"]:
+        return Visits("absent")
+    came = visits.table(
+        workspace, site_id, visits.Asked([period], cut="ai"), visits.Listed("pages"), None, 0
+    )["rows"]
+    at = {row["name"]: row["now"]["sessions"] for row in came}
+    rows = {row.id: row for row in found}
+    for row in found:
+        row.visits = 0
+    urls = PageUrl.objects.in_workspace(workspace).filter(
+        key__in=list(at), page__in=_own_pages(log).values("id")
+    )
+    for key, page_id in urls.values_list("key", "page_id"):
+        if row := rows.get(page_id):
+            row.visits += at[key]
+    return Visits(
+        "held",
+        len(cover["gaps"]) + cover["short"],
+        sum(row.visits for row in found),
+        sum(1 for row in found if row.visits),
+    )
+
+
 def steps(found: list[Row]) -> dict[str, int]:
     counts = {READ: 0, ASKED: 0, NEVER: 0}
     for row in found:
@@ -100,12 +149,16 @@ def steps(found: list[Row]) -> dict[str, int]:
     return counts
 
 
-def chosen(found: list[Row], *, step: str, search: str, sort: str, down: bool) -> list[Row]:
+def chosen(
+    found: list[Row], *, step: str, search: str, sort: str, down: bool, visited: bool | None = None
+) -> list[Row]:
     words = [word.casefold() for word in _words(search)]
     kept = [
         row
         for row in found
         if (not step or row.step == step)
+        # Neither, when visits aren't known.
+        and (visited is None or (row.visits is not None and bool(row.visits) == visited))
         and all(word in row.address.casefold() or word in row.title.casefold() for word in words)
     ]
     # Twice, as those alike go by address whichever way the rest does.

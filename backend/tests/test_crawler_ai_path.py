@@ -95,7 +95,14 @@ def test_dates_with_no_log_say_nothing_of_any_page(owner, read):
     add_file(owner, at, text(asked("/au/a", GPTBOT, ago(60))), name="c.log")
     count()
     hole = f"{ago(40).date().isoformat()}_{ago(30).date().isoformat()}"
-    assert get(owner, at, range=hole) == {"rows": [], "total": 0, "steps": None, "page": 1, "page_size": 50}
+    assert get(owner, at, range=hole) == {
+        "rows": [],
+        "total": 0,
+        "steps": None,
+        "visits": None,
+        "page": 1,
+        "page_size": 50,
+    }
     assert get(owner, at, range=f"{day}_{day}")["steps"]["read"] == 1
 
 

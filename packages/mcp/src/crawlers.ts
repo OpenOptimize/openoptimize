@@ -69,6 +69,7 @@ function line(row: CrawledRow): string {
   const said = [
     row.step && STEPS[row.step],
     row.reads !== undefined && `given ${count(row.reads)} of ${count(row.asks ?? 0)} times`,
+    typeof row.visits === 'number' && `${count(row.visits)} visits from AI tools`,
     row.requests !== undefined && `${count(row.requests)} requests${was(row.previous ?? null)}`,
     row.status && `last answer ${row.status}`,
     row.crawlers?.length && `by ${row.crawlers.map((c) => c.name).join(', ')}${(row.crawler_count ?? 0) > row.crawlers.length ? ` and ${(row.crawler_count ?? 0) - row.crawlers.length} more` : ''}`,
@@ -130,7 +131,7 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
       title: 'List a site’s pages by what crawlers did',
       description:
         'One of four lists of a site’s pages. `pages`: those crawlers asked for, most asked for first; with status `errors` or a code, only those answered so. ' +
-        '`ai`: whether AI crawlers were given each page, were turned away, or never asked (narrow it with step). Being given a page doesn’t show it was used in an answer. ' +
+        '`ai`: whether AI crawlers were given each page, were turned away, or never asked (narrow it with step), and with Google Analytics the visits each had from AI tools. Being given a page doesn’t show it was used in an answer. ' +
         '`not-visited`: pages in the sitemaps no crawler asked for. `not-found`: addresses that were never there, with the closest real page to redirect each to.',
       inputSchema: z.strictObject({
         site_id: site,
@@ -145,7 +146,8 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
         q: z.string().optional().describe('Words the address has to have, each of them'),
         status: z.string().regex(/^([1-5]|[1-9]\d\d|errors)$/).optional().describe('For pages only. A code (404), its first digit (5), or errors for 400 and up'),
         step: z.enum(['read', 'asked', 'never']).optional().describe('For ai only. `asked` is asked for and never given'),
-        sort: z.enum(['requests', 'reads', 'last', 'crawlers', 'address']).optional().describe('Not for not-visited. For ai: reads, last or address. For the others: requests, last, crawlers or address'),
+        visited: z.boolean().optional().describe('For ai only, and with Google Analytics. true for pages someone came to from an AI tool, false for those nobody did'),
+        sort: z.enum(['requests', 'reads', 'visits', 'last', 'crawlers', 'address']).optional().describe('Not for not-visited. For ai: reads, visits, last or address. For the others: requests, last, crawlers or address'),
         descending: z.boolean().optional().describe('Not for not-visited. Default true, but addresses come in order'),
         limit: z.number().int().min(1).max(1000).optional().describe('Rows to return, up to 1,000 (default 50)'),
         offset: z.number().int().min(0).optional().describe('Rows to skip'),

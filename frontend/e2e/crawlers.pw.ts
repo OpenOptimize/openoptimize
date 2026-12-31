@@ -255,6 +255,28 @@ test('how far each page got with AI is a list of its own, about AI crawlers alon
   await expect(page.getByRole('combobox', { name: 'Kind' }).getByRole('option')).toHaveText(['AI, both kinds', 'AI answers', 'AI training'])
 })
 
+test('visits from AI tools are beside each page, and say so when they aren’t known', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/crawlers?list=ai')
+  await expect(page.getByText('Links in AI tools brought 34 visits to 6 pages, by Google Analytics.')).toContainText('2 days of its figures are missing.')
+  await expect(page.getByRole('link', { name: 'Links in AI tools' })).toHaveAttribute('href', '/sites/s1/analytics?cut=ai')
+  await expect(page.getByRole('row', { name: /part 1 / }).getByRole('cell').nth(2)).toHaveText('21')
+  await expect(page.getByRole('row', { name: /part 2 / }).getByRole('cell').nth(2)).toHaveText('0')
+  await page.getByRole('button', { name: 'Visits from AI' }).click()
+  await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits' })
+  await page.getByRole('combobox', { name: 'Visits' }).selectOption({ label: 'No visits from AI' })
+  await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', sort: 'visits', visited: 'no' })
+  api.aiReads.visits = { state: 'absent', missing: 0, sessions: 0, pages: 0 }
+  for (const row of api.aiReads.rows) row.visits = null
+  await page.goto('/sites/s1/crawlers?list=ai')
+  await expect(page.getByText('no figures for visits from AI tools on these dates')).toBeVisible()
+  await expect(page.getByRole('row', { name: /part 1 / }).getByRole('cell').nth(2)).toHaveText('–')
+  api.aiReads.visits.state = 'none'
+  await page.goto('/sites/s1/crawlers?list=ai')
+  await expect(page.getByRole('link', { name: 'Connect Google Analytics' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Visits from AI' })).toHaveCount(0)
+})
+
 test('an address that was never there is shown with the closest page, which opens', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/crawlers?list=unknown')

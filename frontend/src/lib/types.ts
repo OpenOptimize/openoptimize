@@ -744,9 +744,9 @@ export type MissedPage = { page: string; at: string; address: string; title: str
 export type MissedPages = { rows: MissedPage[]; total: number; all: number; page: number; page_size: number }
 export type AiStep = 'read' | 'asked' | 'never'
 /** A page of the site, and whether an AI crawler was given it. `last` and `status` are of its last request. */
-export type AiRead = { page: string; address: string; title: string; step: AiStep; reads: number; asks: number; crawlers: CrawlerNamed[]; of: number; last: string | null; status: number | null }
-/** `steps` counts every page of the site, whatever is searched for. */
-export type AiReads = { rows: AiRead[]; total: number; steps: Record<AiStep, number> | null; page: number; page_size: number }
+export type AiRead = { page: string; address: string; title: string; step: AiStep; reads: number; asks: number; crawlers: CrawlerNamed[]; of: number; last: string | null; status: number | null; visits: number | null }
+/** `steps` and `visits` are of every page of the site, whatever is searched for. A state of `none` is a site without Google Analytics. */
+export type AiReads = { rows: AiRead[]; total: number; steps: Record<AiStep, number> | null; visits: { state: 'none' | 'absent' | 'held'; missing: number; sessions: number; pages: number } | null; page: number; page_size: number }
 /** An address the site never had, with the page whose address is nearest. */
 export type UnknownAddress = Omit<CrawledAddress, 'page' | 'title'> & { closest: { page: string; address: string; title: string } | null }
 export type UnknownAddresses = { rows: UnknownAddress[]; total: number; page: number; page_size: number }

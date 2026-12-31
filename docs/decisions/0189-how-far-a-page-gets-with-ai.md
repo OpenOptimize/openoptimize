@@ -13,7 +13,7 @@ An AI tool reads a page, uses it in an answer, and someone comes from that answe
 - **By any address the page is known by,** as for pages not visited.
 - **AI crawlers only.** Both kinds count at first, and either can be chosen alone: a page read only for training may never be used in an answer. Fakes are left out until asked for.
 - **It never says a page was used in an answer.** No log shows that. The screen says so.
-- **Visits from AI answers join the same rows** once a site has them from Google Analytics. Until then the list says nothing of visits rather than showing zero.
+- **Visits from AI answers join the same rows** once a site has them from Google Analytics. Until then the list says nothing of visits rather than showing zero. [0193](0193-visits-from-ai-tools-beside-crawlers.md) has how.
 
 ## Consequences
 

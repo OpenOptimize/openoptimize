@@ -177,6 +177,7 @@
             "default": "reads",
             "enum": [
               "reads",
+              "visits",
               "last",
               "address"
             ],
@@ -212,6 +213,18 @@
             ],
             "description": "`read` is a page an AI crawler was given, `asked` one that was asked for and never given, `never` one none asked for.",
             "title": "Step"
+          },
+          "visited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+            "title": "Visited"
           }
         },
         "title": "AiIn",
@@ -4001,6 +4014,18 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "visits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visits from AI tools, as Google Analytics has them. Null when they aren't known.",
+            "title": "Visits"
           }
         },
         "required": [
@@ -4012,7 +4037,8 @@
           "crawlers",
           "crawler_count",
           "last",
-          "status"
+          "status",
+          "visits"
         ],
         "title": "PageReadByAiRow",
         "type": "object"
@@ -7704,6 +7730,24 @@
             }
           },
           {
+            "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+            "in": "query",
+            "name": "visited",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only pages with visits from AI tools, or only those without. Needs Google Analytics.",
+              "title": "Visited"
+            }
+          },
+          {
             "in": "query",
             "name": "sort",
             "required": false,
@@ -7711,6 +7755,7 @@
               "default": "reads",
               "enum": [
                 "reads",
+                "visits",
                 "last",
                 "address"
               ],

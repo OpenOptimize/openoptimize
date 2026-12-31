@@ -17,7 +17,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Crawlers**: see which search engines and AI tools read a site, which pages they asked for and which they haven't, and what your server gave them. Each request is
   checked against the crawler's maker, so fakes are left out. Add a log file, or keep it up to date with a Cloudflare
   Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
-- See which pages AI crawlers were given, were turned away from, or never asked for (decision 0189).
+- See which pages AI crawlers were given, were turned away from, or never asked for (decision 0189). With Google Analytics connected, see which of
+  them people came to from an AI tool (decision 0193).
 - See the addresses crawlers asked for that were never there, with the closest page you have (decision 0190).
 - The public API and the MCP server can say what crawlers did on a site (decision 0191).
 - Alerts say when a crawler stopped coming, crawlers get more errors, an AI crawler is turned away, or a site's log

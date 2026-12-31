@@ -225,6 +225,21 @@ An AI tool may also know a page it never asked you for, from a search engine or 
 copy. Choose **AI answers** to leave out crawlers that only collect pages to train
 models.
 
+### Did anyone come from an AI tool?
+
+With [Google Analytics](google-analytics.md) connected, each page also has its
+**Visits from AI**: those that followed a link in ChatGPT, Perplexity, Gemini, Claude,
+Copilot or another AI tool. Put the list in that order, or show only pages with
+visits or without.
+
+- A page that is read and has no visits may not be used in answers, or may be used
+  without a link. Neither can be seen from here.
+- The real number is higher, as many visits arrive with no source. A dash means the
+  number isn't known.
+- The visits are from any AI tool, whichever crawlers you choose.
+- Google Analytics counts days in its property's time zone, and this screen in UTC, so
+  a visit near midnight can be on the day beside.
+
 ## Addresses that were never there
 
 **Not found** has the addresses crawlers asked for that were answered with 404 or 410,
