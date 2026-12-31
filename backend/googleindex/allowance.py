@@ -32,18 +32,28 @@ class UsedUp(Exception):
     """There are no more of these today."""
 
 
+class Paused(Exception):
+    """Google said its limit was reached, to whichever site asked last."""
+
+    def __init__(self, until: datetime) -> None:
+        super().__init__()
+        self.until = until
+
+
 def key_of(site_url: str) -> str:
     return hashlib.sha256(site_url.encode()).hexdigest()
 
 
 def take(site_url: str, most: int, now: datetime | None = None) -> float:
     """Count one inspection before it is made. 0 when it may go now, or how many seconds to wait
-    and ask again. Raises `UsedUp` once `most` were made today, whoever made them."""
+    and ask again. Raises `UsedUp` once `most` were made today, whoever made them, and `Paused`."""
     now, today = now or timezone.now(), google_today()
     key = key_of(site_url)
     with transaction.atomic():
         Allowance.objects.get_or_create(key=key, defaults={"day": today, "minute": now})
         row = Allowance.objects.select_for_update().get(key=key)
+        if row.paused_until is not None and row.paused_until > now:
+            raise Paused(row.paused_until)
         if row.day != today:
             row.day, row.used = today, 0
         if row.used >= most:
@@ -56,6 +66,11 @@ def take(site_url: str, most: int, now: datetime | None = None) -> float:
         row.in_minute += 1
         row.save()
     return 0.0
+
+
+def pause(site_url: str, until: datetime) -> None:
+    """Leave the property alone, whichever site's checks are next."""
+    Allowance.objects.filter(key=key_of(site_url)).update(paused_until=until)
 
 
 def used(site_urls: list[str]) -> dict[str, int]:

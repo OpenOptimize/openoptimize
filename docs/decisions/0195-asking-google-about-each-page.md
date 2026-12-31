@@ -18,25 +18,28 @@ project (both pages read in December 2026). A site of 10,000 pages takes days to
 - **Each page is asked about through the narrowest of the site's properties that has it.** Each property has an allowance of its own, so a folder with one is checked sooner.
   Pages in none of them are counted and said.
 - **Pages with clicks in the last 28 days, and pages first seen in the last 30 days that aren't indexed yet, go first.** If a day can't hold everything, every other check is for
-  the rest, or a site with many clicked pages would never look at the others. In each group the page asked about longest ago is next. A page is asked about at most once a day.
+  the rest, or a site with many clicked pages would never look at the others. In each group the page asked about longest ago is next. A page Google answered for is not in
+  the queue again that day.
 - **Every inspection is counted before it is made, tries after a failure too,** in one row for each property that all workspaces share, as Google counts by property whoever asks. It
   holds only a hash of the property's name.
 - **At most 1,800 a day are made by themselves,** so 200 are left for a person who wants an answer now. At most 300 a minute: our minute and Google's start at
   different moments, so two of ours can fall in one of Google's. The day is Pacific time, as Google's days are elsewhere. Google doesn't say when this one starts.
-- **Sites share a property's day evenly.** One that needs less than its part leaves it to the others. How many pages other workspaces' sites have is read to work this out, and nothing
-  else about them. Nobody is shown it.
+- **Sites share a property's day evenly.** One that needs less than its part leaves it to the others. A site that can't check, as it has lost its access, say, is left out until
+  it can. Turning a site off and on again doesn't give it a second part. How many pages other workspaces' sites have is read to work this out, and nothing else
+  about them. Someone can see that others use the property from how much of its day is used, but not who.
 - **Where it had got to isn't written anywhere.** The order comes from when each page was last asked about, and each answer has a transaction of its own, so it goes on from
   wherever it stopped. A job works for five minutes, then goes to the back of the queue, so sites take turns.
 - **A change is a change of state, not of crawl.** The verdict, the reason, robots.txt, noindex, how the fetch went, either canonical address, or the verdict on rich results. Each is a
   row with the date it was seen, the first state too. The last answer is kept whole, and earlier ones are not.
 - **Indexed means Google's verdict is `PASS`, or its reason starts with "Indexed".** Google has pages in its index with warnings, such as "Indexed, though blocked by robots.txt".
-  Any other reason is not indexed, one Google adds later included. No answer is unknown, and is never counted as not indexed.
+  Any other reason is not indexed, one Google adds later included. No answer is unknown, and so is one that doesn't say. Neither is counted as not indexed.
 - **Google is asked in American English,** so its reasons can be told apart. They are kept in its words.
 - **How a site stood is written down each day something was checked.** Its list of pages changes, so this couldn't be worked out later. A day with no checks has no row.
-- **When Google says its quota is used up, or doesn't answer, that property waits:** two minutes, doubled each time in a row, up to four hours. A
-  refused key, a withdrawn grant or no access waits for the next turn and is said on the site.
-- **One address Google refuses holds up nothing.** Google gives the same answer for a page outside a property and for a property it won't let us read, so three such
-  answers in a row are taken to be about the property.
+- **When Google says its quota is used up, the property waits for every site that uses it:** two minutes, doubled each time in a row, up to four hours. When it
+  doesn't answer, that site waits as long. A refused key, a withdrawn grant or no access waits for the next turn and is said on the site.
+- **One page Google won't answer for holds up nothing.** It is noted, goes behind the others and is asked about again some hours later. Three in a row may be more than
+  that. If Google didn't answer at all, we wait. If it refused, which it also does for a page outside a property, a page the property is known to have is asked
+  about again: an answer means the pages were refused for themselves, and another refusal that the property was.
 - **Owners and admins only,** as everything from Search Console is.
 - **It has a worker thread of its own** (`WORKER_INSPECT_THREADS`), so no import or brief waits behind it.
 - **Google's answers, changes and daily counts are in the workspace's export,** and go with the workspace. A site that is deleted takes its daily counts. Its pages, and what

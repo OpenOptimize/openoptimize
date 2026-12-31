@@ -147,3 +147,5 @@ class Allowance(models.Model):
     used = models.IntegerField(default=0)
     minute = models.DateTimeField()
     in_minute = models.IntegerField(default=0)
+    # Until when Google wants no more, as it said its own limit was reached.
+    paused_until = models.DateTimeField(null=True, blank=True)
