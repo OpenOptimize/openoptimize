@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count, F, Q, QuerySet, Sum, TextField, Value
+from django.db.models import Case, Count, F, Q, QuerySet, Sum, TextField, Value, When
 from django.db.models.functions import Concat
 from django.utils import timezone
 
@@ -23,9 +23,9 @@ from googledata import sitepages
 from googledata.sitepages import Period
 from sites.models import Page, PageUrl, SitePage
 
-from . import figures, kinds, upkeep
+from . import ai_tools, figures, kinds, upkeep
 from .importing import zone_of
-from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, Kind
+from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, AnalyticsSource, Kind
 from .properties import BUSY, of_site
 
 # Google finishes a day within 48 hours of its end.
@@ -34,6 +34,7 @@ CHANGING = 2
 MEASURES = ("sessions", "new_people", "engagement", "key_events", "revenue")
 SUMS = ("sessions", "engaged", "seconds", "new_people", "key_events", "revenue")
 SOURCE = "said_source"
+TOOL = "ai_tool"
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class Split:
 LISTS = {
     "channels": Split(Kind.CHANNEL, "channel"),
     "sources": Split(Kind.SOURCE, SOURCE),
+    "ai": Split(Kind.SOURCE, TOOL),
     "pages": Split(Kind.LANDING, "place__key"),
     "countries": Split(Kind.COUNTRY, "country"),
     "devices": Split(Kind.DEVICE, "device"),
@@ -56,6 +58,8 @@ LISTS = {
 CUTS = {
     "channel": "channels",
     "source": "sources",
+    # With no value, every AI tool at once.
+    "ai": "ai",
     "country": "countries",
     "device": "devices",
     "event": "events",
@@ -77,7 +81,9 @@ class Asked:
         return Split(LISTS[CUTS[self.cut]].kind, own.by) if self.cut else own
 
 
-def lists(cut: str) -> list[str]:
+def lists(cut: str, value: str = "") -> list[str]:
+    if cut == "ai" and not value:
+        return ["ai", "pages", "dates"]
     return ["pages", "dates"] if cut else list(LISTS)
 
 
@@ -177,7 +183,7 @@ def coverage(workspace, site_id, kind: Kind, periods: list[Period]) -> dict:
 # --- figures ------------------------------------------------------------------------------
 
 
-def _rows(workspace, site_id, kind: Kind, period: Period, asked: Asked) -> QuerySet:
+def _rows(workspace, site_id, kind: Kind, period: Period, asked: Asked, by: str = "") -> QuerySet:
     rows = figures.site_days(kinds.SPECS[kind].model, workspace, site_id, period)
     if kind == Kind.SOURCE:
         # As Google Analytics writes them together.
@@ -188,11 +194,28 @@ def _rows(workspace, site_id, kind: Kind, period: Period, asked: Asked) -> Query
                 )
             }
         )
-    if asked.cut:
+    if by == TOOL or asked.cut == "ai":
+        rows = _by_tool(workspace, site_id, rows)
+    if asked.cut and (asked.cut != "ai" or asked.value):
         rows = rows.filter(**{LISTS[CUTS[asked.cut]].by: asked.value})
     if asked.pages:
         rows = rows.filter(place__key__in=asked.pages)
     return rows
+
+
+def _by_tool(workspace, site_id, rows: QuerySet) -> QuerySet:
+    """Only the visits that came from an AI tool, each with its name."""
+    sources = AnalyticsSource.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
+    ids: dict[str, list[int]] = defaultdict(list)
+    for id_, source, medium in sources.filter(ai_tools.maybe()).values_list("id", "source", "medium"):
+        if tool := ai_tools.tool_of(source, medium):
+            ids[tool].append(id_)
+    if not ids:
+        return rows.none().annotate(**{TOOL: Value("", output_field=TextField())})
+    named = [When(source_id__in=own, then=Value(tool)) for tool, own in ids.items()]
+    return rows.filter(source_id__in=[id_ for own in ids.values() for id_ in own]).annotate(
+        **{TOOL: Case(*named, output_field=TextField())}
+    )
 
 
 def _sums(kind: Kind) -> dict[str, Any]:
@@ -342,7 +365,7 @@ def table(
     pay = pay or money(workspace, site_id, asked.periods)
     found: dict[Any, list[dict]] = {}
     for n, period in enumerate(asked.periods):
-        rows = _rows(workspace, site_id, split.kind, period, asked).order_by()
+        rows = _rows(workspace, site_id, split.kind, period, asked, split.by).order_by()
         for row in rows.values(split.by).annotate(**_sums(split.kind)).iterator():
             name = row.pop(split.by)
             # A day is compared with the one as far into its own dates.

@@ -936,7 +936,7 @@ export class MockApi {
         return json(this.visitTables[asked.by as VisitList])
       }
       this.visitsAsked.push(asked)
-      if (this.visits) return json({ ...this.visits, ...(asked.cut && { lists: ['pages', 'dates'] }), ...(asked.cut === 'event' && { measures: ['key_events'] }) } satisfies VisitScreen)
+      if (this.visits) return json({ ...this.visits, ...(asked.cut && { lists: asked.cut === 'ai' && !asked.value ? ['ai', 'pages', 'dates'] : ['pages', 'dates'] }), ...(asked.cut === 'event' && { measures: ['key_events'] }) } satisfies VisitScreen)
       return json({
         search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false },
         lists: [], measures: [], currency: '', revenue_unknown: '', left_out: null, chart: null,

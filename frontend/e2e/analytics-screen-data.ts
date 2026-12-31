@@ -11,7 +11,7 @@ const event = (count: number): Visits => ({ sessions: null, new_people: null, en
 
 export const VISITS_SCREEN: VisitScreen = {
   search: { ...SEARCH.search },
-  lists: ['channels', 'sources', 'pages', 'countries', 'devices', 'events', 'dates'],
+  lists: ['channels', 'sources', 'ai', 'pages', 'countries', 'devices', 'events', 'dates'],
   measures: ['sessions', 'new_people', 'engagement', 'key_events', 'revenue'],
   currency: 'AUD', revenue_unknown: '',
   left_out: { short: 0, sampled: 0, held_back: 3, rolled_up: 0, nowhere: 12 },
@@ -29,6 +29,7 @@ export function fill(api: MockApi) {
   api.visitTables = {
     channels: visitTable('channels', [visitRow('Organic Search', 1400, 1100), visitRow('Direct', 600, 640), visitRow('AI Assistant', 90, 20), visitRow('Unassigned', 0, 4)]),
     sources: visitTable('sources', [visitRow('google / organic', 1350, 1090), visitRow('(direct) / (none)', 600, 640)]),
+    ai: visitTable('ai', [visitRow('ChatGPT', 70, 15), visitRow('Perplexity', 20, 5)]),
     pages: visitTable('pages', [
       visitRow('www.example.com/guides/gutter-guide-1/', 480, 390, { address: guide.address, page: guide }),
       visitRow('www.example.com/shop/', 210, 260, { address: 'https://www.example.com/shop/' }),

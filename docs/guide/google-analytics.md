@@ -66,6 +66,19 @@ the totals.
 A dash means unknown, not zero. Revenue is unknown when the connected account isn't
 allowed to see it, or when the dates have more than one currency.
 
+### See visits from AI tools
+
+Under the chart, press **AI tools**. It lists the visits that followed a link in an
+answer from ChatGPT, Perplexity, Gemini, Claude, Copilot and others.
+
+- Press a tool to see its landing pages and its visits over time, or **See all AI
+  tools over time** for all of them together.
+- Ads in AI tools aren't counted.
+
+The real number is higher. Apps and copied links often don't say where a visit came
+from, so Google counts those as Direct. Google puts visits from its own AI Overviews
+and AI Mode in Organic Search, and doesn't say which they are.
+
 ## See visits beside search
 
 With Search Console connected too, owners and admins also see these figures there:

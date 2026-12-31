@@ -44,11 +44,12 @@ router = Router(auth=django_auth)
 
 NONE_YET = "There are no Google Analytics figures for this site yet."
 NOT_SPLIT = "Google Analytics figures narrowed to one part are only split by page and by date."
-List = Literal["channels", "sources", "pages", "countries", "devices", "events", "dates"]
-Cut = Literal["", "channel", "source", "country", "device", "event"]
+List = Literal["channels", "sources", "ai", "pages", "countries", "devices", "events", "dates"]
+Cut = Literal["", "channel", "source", "ai", "country", "device", "event"]
 HEADS = {
     "channels": "Channel",
     "sources": "Source / medium",
+    "ai": "AI tool",
     "pages": "Landing page",
     "countries": "Country",
     "devices": "Device",
@@ -216,7 +217,7 @@ def get_visits(request: HttpRequest, site_id: UUID, given: Query[VisitsIn]):
         dates = _dates(stand, given)
         out = {
             "search": _search(stand, dates),
-            "lists": visits.lists(given.cut),
+            "lists": visits.lists(given.cut, given.value),
             "measures": [],
             "currency": "",
             "revenue_unknown": "",
@@ -262,7 +263,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
     with _answering():
         workspace, site = _site(request, site_id)
         asked, _ = _needed(workspace, site_id, given)
-        if given.by not in visits.lists(given.cut):
+        if given.by not in visits.lists(given.cut, given.value):
             raise HttpError(400, NOT_SPLIT)
         found = visits.table(workspace, site_id, asked, _listed(given), None, 0)
         pages = max(1, -(-found["total"] // PAGE_SIZE))
@@ -326,7 +327,7 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
     with _answering():
         workspace, site = _site(request, site_id)
         asked, _ = _needed(workspace, site_id, given)
-        if given.by not in visits.lists(given.cut):
+        if given.by not in visits.lists(given.cut, given.value):
             raise HttpError(400, NOT_SPLIT)
         pay = visits.money(workspace, site_id, asked.periods)
         found = visits.table(workspace, site_id, asked, _listed(given), None, 0, pay)

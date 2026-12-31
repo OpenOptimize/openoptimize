@@ -19,14 +19,14 @@ import type { Site, SitePageRow, VisitCut, VisitList, VisitMeasure, VisitRow, Vi
 import { useLoad } from '@/lib/useLoad'
 
 const LISTS: Record<VisitList, { many: string; one: string; cut?: VisitCut }> = {
-  channels: { many: 'Channels', one: 'Channel', cut: 'channel' }, sources: { many: 'Sources', one: 'Source / medium', cut: 'source' }, pages: { many: 'Landing pages', one: 'Landing page' },
+  channels: { many: 'Channels', one: 'Channel', cut: 'channel' }, sources: { many: 'Sources', one: 'Source / medium', cut: 'source' }, ai: { many: 'AI tools', one: 'AI tool', cut: 'ai' }, pages: { many: 'Landing pages', one: 'Landing page' },
   countries: { many: 'Countries', one: 'Country', cut: 'country' }, devices: { many: 'Devices', one: 'Device', cut: 'device' }, events: { many: 'Key events', one: 'Key event', cut: 'event' }, dates: { many: 'Dates', one: 'Date' },
 }
-const CUTS: Record<VisitCut, string> = { channel: 'Channel', source: 'Source', country: 'Country', device: 'Device', event: 'Key event' }
+const CUTS: Record<VisitCut, string> = { channel: 'Channel', source: 'Source', ai: 'AI tool', country: 'Country', device: 'Device', event: 'Key event' }
 const WIDTHS: Record<VisitMeasure, number> = { sessions: 96, new_people: 108, engagement: 112, key_events: 108, revenue: 116 }
 const SHARE = 72
 /** What Google writes for one it couldn't place. */
-const written = (cut: VisitCut | undefined, name: string) => (!name ? 'Unknown' : cut === 'country' ? countryName(name) : cut === 'device' ? name.replace(/^./, (c) => c.toUpperCase()) : name)
+const written = (cut: VisitCut | undefined, name: string) => (!name ? (cut === 'ai' ? 'All AI tools' : 'Unknown') : cut === 'country' ? countryName(name) : cut === 'device' ? name.replace(/^./, (c) => c.toUpperCase()) : name)
 type Sort = 'name' | VisitMeasure
 
 export function Analytics() {
@@ -128,9 +128,9 @@ function Screen({ site }: { site: Site }) {
   )
 
   const narrowed = words && (!!q || (even && !!get('show')))
-  const many = about.many.toLowerCase()
+  const many = by === 'ai' ? 'AI tools' : about.many.toLowerCase()
   const clear = <button className="btn" onClick={() => split({ cut: '', value: '' })}>Show everything</button>
-  const absent = found?.refused ? `Google won’t split this site’s figures by ${about.one.toLowerCase()}` : importing ? `${about.many} are still importing` : `Google hasn’t given ${many} for these dates`
+  const absent = found?.refused ? `Google won’t split this site’s figures by ${by === 'ai' ? 'source' : about.one.toLowerCase()}` : importing ? `${about.many} are still importing` : `Google hasn’t given ${many} for these dates`
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
@@ -173,6 +173,12 @@ function Screen({ site }: { site: Site }) {
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', `Change in ${VISITS[counted].label.toLowerCase()}`] as [string, string]]), ...measures.map((m): [string, string] => [m, VISITS[m].label]), ['name', about.one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/visits.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
+                {(by === 'ai' || cut === 'ai') && (
+                  <p className="text-[12.5px] text-muted-foreground">
+                    Visits from a link in an AI tool’s answer. Many are missing: apps and copied links often don’t say where a visit came from, so Google counts those as Direct. Visits from Google’s own AI Overviews and AI Mode are in Organic Search.
+                    {by === 'ai' && !cut && !!found?.rows.length && <> <button className="font-medium text-foreground underline underline-offset-2" onClick={() => split({ by: 'ai', cut: 'ai', value: '' })}>See all AI tools over time</button></>}
+                  </p>
+                )}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {found && !found.absent && found.missing > 0 && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(found.missing, 'day')} of this list {found.missing === 1 ? 'is' : 'are'} missing{data.search.before ? ', counting the dates it is compared with' : ''}, so its figures can be too low.</p>}
               </div>
@@ -182,7 +188,7 @@ function Screen({ site }: { site: Site }) {
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
                 ) : found.absent ? <Blank title={absent}>{cut && clear}</Blank>
                   : found.rows.length === 0 ? (
-                    <Blank title={narrowed ? `No ${many} match` : by === 'events' ? 'No key events on these dates' : 'No visits on these dates'}>
+                    <Blank title={narrowed ? `No ${many} match` : by === 'events' ? 'No key events on these dates' : by === 'ai' ? 'No visits from AI tools on these dates' : 'No visits on these dates'}>
                       {narrowed ? <button className="btn" onClick={() => split({})}>Clear</button> : by === 'events' ? <p className="text-muted-foreground">Mark an event as a key event in Google Analytics to count it here.</p> : cut && clear}
                     </Blank>
                   ) : list ? (

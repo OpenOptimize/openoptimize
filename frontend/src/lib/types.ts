@@ -714,8 +714,9 @@ export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_event
 /** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
 export type Visits = Record<VisitMeasure | 'time', number | null>
 export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
-export type VisitList = 'channels' | 'sources' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
-export type VisitCut = 'channel' | 'source' | 'country' | 'device' | 'event'
+export type VisitList = 'channels' | 'sources' | 'ai' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
+/** `ai` with no value is every AI tool at once. */
+export type VisitCut = 'channel' | 'source' | 'ai' | 'country' | 'device' | 'event'
 export type VisitScreen = {
   search: SiteSearch
   lists: VisitList[]
