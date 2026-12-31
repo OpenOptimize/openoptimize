@@ -19,7 +19,7 @@ from accounts.models import Workspace
 from googleindex import checking, listing, sitemaps
 from sites import addresses
 from webvitals import listing as vitals
-from webvitals.reading import origin_of
+from webvitals import reading
 
 from .searchdata import _site
 
@@ -77,7 +77,11 @@ class IndexedPage(Schema):
     reason: str = Field(description="In Google's words.")
     clicks: int | None = CLICKS
     crawled: datetime | None = Field(description="When Google last read it, as of `checked`.")
-    checked: datetime | None = Field(description="When Google was last asked.")
+    checked: datetime | None = Field(description="When Google last answered for it.")
+    tried: datetime | None = Field(description="When Google was last asked, with an answer or not.")
+    error: Literal["", "no-answer", "bad-address"] = Field(
+        description="Why there was no answer that time: none came, or Google doesn't take the address."
+    )
     changed: datetime | None
     google_address: str = Field(description="The address Google shows instead. Empty when it is this one.")
     own_address: str = Field(description="The address its canonical tag names. Empty when it is this one.")
@@ -141,6 +145,7 @@ class SitemapRow(Schema):
     google_pages: int | None = Field(description="How many pages Google found in it.")
     read: datetime | None = Field(description="When its file was last read here.")
     holds: int | None = Field(description="How many addresses the file held then.")
+    error: str = Field(description="Why the file couldn't be read the last time, if it couldn't.")
     away: int | None = Field(description="How many of them aren't among the site's pages.")
     indexed: int | None
     not_indexed: int | None
@@ -182,7 +187,7 @@ class WeekRow(Schema):
     cls: float | None
 
 
-class WholeOut(MeasuredOut):
+class VitalsWholeOut(MeasuredOut):
     first_day: date | None
     last_day: date | None
     checked: datetime | None
@@ -190,7 +195,7 @@ class WholeOut(MeasuredOut):
     history: list[WeekRow] = Field(description="One for each week, the oldest first.")
 
 
-class DeviceOut(WholeOut):
+class DeviceOut(VitalsWholeOut):
     pages: CountsOut
     clicks: CountsOut | None = Field(
         description="Google clicks by how the page they went to stands, from every kind of device, "
@@ -226,8 +231,8 @@ class VitalsPageOut(Schema):
     address: str
     title: str
     clicks: int | None = CLICKS
-    phone: WholeOut
-    desktop: WholeOut
+    phone: VitalsWholeOut
+    desktop: VitalsWholeOut
     notes: list[str] = NOTES
 
 
@@ -247,6 +252,7 @@ STUCK = {
     "quota": "Google's limit for it is used up for now",
     "unreachable": "Google isn't answering",
 }
+OFF = "Checking is off, so {} can be out of date. It is turned on in the site's {} screen."
 NO_CLICKS = "There are no Search Console figures for the site, so clicks are null."
 
 
@@ -255,12 +261,10 @@ def _index_notes(standing: dict) -> list[str]:
     if standing["state"] == "connect":
         notes.append("The site has no Search Console property, so Google can't be asked about its pages.")
     elif standing["state"] == "off":
-        notes.append(
-            "Checking is off, so these can be out of date. It is turned on in the site's Indexing screen."
-        )
+        notes.append(OFF.format("these", "Indexing"))
     if unknown := standing["pages"] - standing["checked"]:
         notes.append(
-            _pages(unknown, "hasn't been checked, so it is", "haven't been checked, so they are")
+            _pages(unknown, "has no answer from Google, so it is", "have no answer from Google, so they are")
             + " neither indexed nor not indexed."
         )
     if standing["outside"]:
@@ -287,10 +291,7 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
     if not standing["ready"]:
         notes.append("This install has no Google key for Core Web Vitals, so nothing new comes in.")
     elif not standing["on"]:
-        notes.append(
-            "Checking is off, so these can be out of date. It is turned on in the site's Core Web "
-            "Vitals screen."
-        )
+        notes.append(OFF.format("these", "Core Web Vitals"))
     elif standing["problem"]:
         notes.append("Google couldn't be asked the last time, so these can be out of date.")
     for device in devices:
@@ -307,6 +308,8 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
             )
     if standing["shares"]["phone"]["clicks"] is None:
         notes.append(NO_CLICKS)
+    else:
+        notes.append("Clicks are from every kind of device, not only the one the figures are for.")
     return notes
 
 
@@ -363,10 +366,18 @@ def index_pages(
     sort = sort or ("clicks" if any(row.clicks is not None for row in rows) else "title")
     descending = direction == "desc" if direction else sort not in listing.FIRST_UP
     found = listing.ordered(listing.narrowed(rows, q, status, reason, need, among), sort, descending)
+    notes = _index_notes(checking.standing(workspace, site.id))
+    if sitemap is not None:
+        own = next(r for r in sitemaps.standing(workspace, site.id)["sitemaps"] if r["id"] == sitemap)
+        if own["holds"] is None:
+            notes.append("That sitemap hasn't been read whole, so which pages are in it isn't fully known.")
+    for row in listing.needing(rows) if need else []:
+        if row["need"] == need and (row["pages"] is None or row["least"]):
+            notes.append("It isn't known of every page whether it needs this, so there can be more.")
     return {
         "total_rows": len(found),
         "rows": [_indexed(row) for row in found[offset : offset + limit]],
-        "notes": _index_notes(checking.standing(workspace, site.id)),
+        "notes": notes,
     }
 
 
@@ -381,6 +392,8 @@ def _indexed(row: listing.Row) -> dict:
         "clicks": row.clicks,
         "crawled": known.crawled if known else None,
         "checked": known.checked if known else None,
+        "tried": known.tried if known else None,
+        "error": known.error if known else "",
         "changed": known.changed if known else None,
         "google_address": row.google_address,
         "own_address": row.own_address,
@@ -422,6 +435,8 @@ def index_page(request: HttpRequest, site_id: UUID, address: Address):
     notes = []
     if row.status == "unknown":
         notes.append("Google hasn't answered for this page, so whether it is indexed isn't known.")
+    if not checking.is_on(workspace, site.id):
+        notes.append(OFF.format("this", "Indexing"))
     if row.clicks is None:
         notes.append(NO_CLICKS)
     return {**found, **_indexed(row), "notes": notes}
@@ -435,13 +450,13 @@ def index_sitemaps(request: HttpRequest, site_id: UUID):
     notes = []
     if not found["connected"]:
         notes.append("The site has no Search Console property, which is where its sitemaps are listed.")
-    elif found["checked"] is None:
+    elif found["checked"] is None and not found["problem"] and not found["sitemaps"]:
         notes.append("Search Console hasn't been asked for the site's sitemaps yet.")
     if found["problem"]:
         notes.append(f"Search Console couldn't be asked the last time: {STUCK[found['problem']]}.")
-    if unread := sum(row["read"] is None for row in found["sitemaps"]):
+    if unread := sum(row["holds"] is None for row in found["sitemaps"]):
         what = "1 sitemap hasn't" if unread == 1 else f"{unread:,} sitemaps haven't"
-        notes.append(f"{what} been read here, so what is in them and how it stands is null.")
+        notes.append(f"{what} been read whole here, so what is in them and how it stands is null.")
     return {**found, "notes": notes}
 
 
@@ -456,7 +471,7 @@ def web_vitals(request: HttpRequest, site_id: UUID):
     found = vitals.standing(workspace, site)
     return {
         "checking": found["on"],
-        "origin": origin_of(site),
+        "origin": reading.origin_of(site),
         "pages": found["pages"],
         **{device: {**found["site"][device], **found["shares"][device]} for device in ("phone", "desktop")},
         "notes": _vitals_notes(found, "phone", "desktop"),
@@ -525,4 +540,8 @@ def web_vitals_page(request: HttpRequest, site_id: UUID, address: Address):
         for device in ("phone", "desktop")
         if found[device]["measured"]
     ]
+    if not reading.is_on(workspace, site.id):
+        notes.append(OFF.format("this", "Core Web Vitals"))
+    if found["clicks"] is None:
+        notes.append(NO_CLICKS)
     return {**found, "notes": notes}

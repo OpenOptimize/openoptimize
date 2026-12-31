@@ -1,7 +1,7 @@
 # 0200: Indexing and Core Web Vitals are read through the API, and never asked for
 
 **Status:** accepted (2026-12-31). Refs #437. Builds on
-[0094](0094-asking-search-console-anything.md), [0195](0195-asking-google-about-each-page.md) to
+[0094](0094-search-console-figures-are-queried-freely.md), [0195](0195-asking-google-about-each-page.md) to
 [0199](0199-core-web-vitals.md).
 
 ## Context
@@ -22,7 +22,7 @@ looks like a slow one or a fast one.
 - **A page is asked for by its address**, not its id, as that is what an agent has: from Search
   Console figures, a link or the person it works for. One that isn't among the site's pages is a 404.
 - **Not known is its own answer.** `unknown` is counted apart from not indexed, and `none` (Google has
-  no figures) from `unknown` (it wasn't asked). A missing figure is null.
+  no figures) from `unknown` (no answer yet, asked or not). A missing figure is null.
 - **Every answer has `notes` in words**, as in 0094: pages not checked, checking that is off or stuck,
   how long a full round takes, pages without figures. The MCP tools put them before the rows.
 - **Only an owner's or admin's token can read these**, as in the app.

@@ -326,6 +326,8 @@ export type IndexedPage = {
   clicks: number | null
   crawled: string | null
   checked: string | null
+  tried: string | null
+  error: '' | 'no-answer' | 'bad-address'
   changed: string | null
   google_address: string
   own_address: string
@@ -360,6 +362,7 @@ export type Sitemaps = {
     google_pages: number | null
     read: string | null
     holds: number | null
+    error: string
     away: number | null
     indexed: number | null
     not_indexed: number | null

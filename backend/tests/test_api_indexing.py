@@ -1,11 +1,15 @@
 """Google's index and Core Web Vitals through the public API: docs/decisions/0200. Every address
 and number is made up."""
 
+import importlib
+import pkgutil
 from datetime import date, timedelta
 
 import pytest
 from django.utils import timezone
+from ninja import Schema
 
+import publicapi
 from accounts.models import Membership, Workspace
 from briefs.models import Schedule
 from googleindex import checking
@@ -79,7 +83,7 @@ def test_how_the_site_stands_and_what_isnt_known(ask, site):
     ]
     notes = " ".join(said["notes"])
     assert "no Search Console property" in notes and "clicks are null" in notes
-    assert "1 page hasn't been checked, so it is neither indexed nor not indexed." in notes
+    assert "1 page has no answer from Google, so it is neither indexed nor not indexed." in notes
 
 
 def test_pages_are_filtered_sorted_and_given_in_parts(ask, site, clicks):
@@ -125,10 +129,33 @@ def test_sitemaps_say_what_couldnt_be_read(ask, site):
         (2, 1, 1),
         (None, None, None),
     ]
-    assert "1 sitemap hasn't been read here" in said["notes"][-1]
+    assert "1 sitemap hasn't been read whole here" in said["notes"][-1]
     assert "couldn't be asked the last time: Google isn't answering." in " ".join(said["notes"])
     assert ask(site, "indexing/pages", sitemap=str(good.id))["total_rows"] == 1
+    unread = said["sitemaps"][1]["id"]
+    # Nothing found in one that wasn't read isn't none.
+    assert "isn't fully known" in ask(site, "indexing/pages", sitemap=unread)["notes"][-1]
     ask(site, "indexing/pages", 404, sitemap=site)
+
+
+def test_a_list_that_may_be_short_says_so(ask, site):
+    [page] = add_pages(site, "a")
+    answered(page, False, "Crawled - currently not indexed")
+    said = ask(site, "indexing/pages", need="sitemap-out")
+    assert said["total_rows"] == 0 and "there can be more" in said["notes"][-1]
+    assert "there can be more" not in str(ask(site, "indexing/pages", need="dropped"))
+
+
+def test_a_page_google_gave_no_answer_for_is_told_from_one_not_asked_about(ask, site):
+    page, _other = add_pages(site, "a", "b")
+    own = {"workspace_id": page.workspace_id, "page": page, "address": page.address}
+    PageIndex.objects.create(**own, tried=NOW, error="bad-address")
+    rows = ask(site, "indexing/pages", sort="address", direction="asc")["rows"]
+    assert [(r["status"], r["checked"], r["error"]) for r in rows] == [
+        ("unknown", None, "bad-address"),
+        ("unknown", None, ""),
+    ]
+    assert rows[0]["tried"] and not rows[1]["tried"]
 
 
 def test_core_web_vitals_keep_no_data_apart(ask, site, clicks, monkeypatch):
@@ -164,6 +191,21 @@ def test_when_checking_is_off_or_there_is_no_key_it_says_so(ask, site, monkeypat
     assert "no Google key" in ask(site, "web-vitals")["notes"][0]
     monkeypatch.setenv("GOOGLE_CRUX_API_KEY", "crux-sentinel-key")
     assert "Checking is off" in ask(site, "web-vitals/pages")["notes"][0]
+
+
+def test_no_two_answers_share_a_name():
+    """The published description has room for one of each name, and would leave the other out."""
+    home: dict[str, set[str]] = {}
+    for found in pkgutil.iter_modules(publicapi.__path__):
+        module = importlib.import_module(f"publicapi.{found.name}")
+        for name, thing in vars(module).items():
+            if (
+                isinstance(thing, type)
+                and issubclass(thing, Schema)
+                and thing.__module__.startswith("publicapi")
+            ):
+                home.setdefault(name, set()).add(thing.__module__)
+    assert not {name: at for name, at in home.items() if len(at) > 1}
 
 
 def test_only_the_workspaces_own_sites_and_only_who_may(ask, client, owner, site):
