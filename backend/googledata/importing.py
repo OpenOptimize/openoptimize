@@ -211,12 +211,14 @@ def run(job: Job) -> None:
         _pause(job)
     except google.Withdrawn:
         if not _pass_on(job):
-            raise jobs.JobFailed(WITHDRAWN) from None
+            # An account that works but lost the property says more than a dead one tried after it.
+            raise jobs.JobFailed(NO_ACCESS if job.payload.get("shut_out") else WITHDRAWN) from None
     except google.KeysRefused:
         raise jobs.JobFailed(KEYS) from None
     except console.ApiOff:
         raise jobs.JobFailed(API_OFF) from None
     except console.NoAccess:
+        job.payload["shut_out"] = True
         if not _pass_on(job):
             raise jobs.JobFailed(NO_ACCESS) from None
     except console.BadRequest:

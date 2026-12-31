@@ -256,6 +256,7 @@ def _finish(request: HttpRequest, attempt: ConnectAttempt) -> str:
     try:
         given = timezone.now()
         grant = google.trade_code(attempt.product, code, attempt.verifier, attempt.redirect_uri)
+        old = connections.get(workspace, attempt.account, attempt.level) if attempt.account else None
         as_asked = connections.save(
             attempt.product,
             attempt.level,
@@ -265,6 +266,7 @@ def _finish(request: HttpRequest, attempt: ConnectAttempt) -> str:
             (attempt.account, attempt.replaces) if attempt.account else None,
             given,
             lambda: _still_here(request, workspace.id),
+            properties.loses_nothing(workspace, old, grant) if old else True,
         )
     except google.ScopeMissing:
         return "scope"
