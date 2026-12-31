@@ -271,7 +271,9 @@ def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.R
     return sitepages.ordered(rows, sitepages.shown_as(sort, given.titles), down), everything
 
 
-def _row(row: sitepages.Row, paid: set[str]) -> dict:
+def _row(row: sitepages.Row, paid: set[str], known: list[bool]) -> dict:
+    """`known` is as `sitepages.known` gives it."""
+    now = row.found if known and known[0] else None
     return {
         "id": row.id,
         "address": row.address,
@@ -288,9 +290,9 @@ def _row(row: sitepages.Row, paid: set[str]) -> dict:
         "score_error": row.score_error,
         "score_refused": row.score_error == scoring.TURNED_AWAY,
         "paid": keywords.spelled(row.target.keyword) in paid,
-        "now": row.found,
-        "before": row.found["previous"] if row.found else None,
-        "queries": row.queries if row.found else None,
+        "now": now,
+        "before": row.found["previous"] if row.found and known[1:] == [True] else None,
+        "queries": row.queries if now else None,
     }
 
 
@@ -349,6 +351,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
             asked = _asked(request, site_id, given.range, given.compare)
             rows, everything = _rows(asked, site_id, given)
             search = _search(asked, site_id)
+            known = sitepages.known(asked.workspace, site_id, asked.periods)
             # With the rows, so a run that has ended never comes beside a score from before it did.
             run = last_run(asked.workspace, site_id)
     except query.Refused as e:
@@ -360,7 +363,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
     wanted = {keywords.spelled(row.target.keyword) for row in listed}
     paid = scoring.paid_for(asked.workspace, wanted, *market(asked.workspace, site_id))
     return {
-        "rows": [_row(row, paid) for row in listed],
+        "rows": [_row(row, paid, known) for row in listed],
         "total": len(rows),
         "all": len(everything),
         "unread": sum(not row.title for row in everything),

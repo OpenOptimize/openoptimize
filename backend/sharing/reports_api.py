@@ -25,7 +25,7 @@ from sites.models import Site
 from . import brand, reports
 from .api import NO_REPORT, NO_SITE, offered, refuse_figures, telling
 from .holding import held
-from .models import SiteLink, SiteReport
+from .models import LinkEmail, SiteLink, SiteReport
 from .sections import SECTIONS, Section
 from .shows import About
 
@@ -244,10 +244,14 @@ def delete_report(request: HttpRequest, site_report_id: UUID):
         except HttpError:
             raise HttpError(404, NO_REPORT) from None
         links = SiteLink.objects.in_workspace(workspace).filter(report_id=site_report_id)
-        list(links.select_for_update().order_by("id").values_list("id", flat=True))
+        ids = list(links.select_for_update().order_by("id").values_list("id", flat=True))
+        emailed = LinkEmail.objects.in_workspace(workspace).filter(link__in=ids)
+        list(emailed.select_for_update().order_by("id").values_list("id", flat=True))
         report = _reports(workspace).select_for_update(of=("self",)).filter(id=site_report_id).first()
         if report is None:
             raise HttpError(404, NO_REPORT)
-        links.delete()
+        # Deleted as they were locked, which Django's own cascade wouldn't do.
+        for rows in (emailed, links):
+            rows._raw_delete(rows.db)
         SiteReport.objects.in_workspace(workspace).filter(id=report.id).delete()
     return Status(204, None)

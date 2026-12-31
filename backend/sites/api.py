@@ -548,8 +548,11 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        emailed = LinkEmail.objects.in_workspace(workspace).filter(link__site=site)
-        emailed._raw_delete(emailed.db)
+        # A link before its emails, as when one is changed. Deleted as they were locked.
+        links = SiteLink.objects.in_workspace(workspace).filter(site=site)
+        held = list(links.select_for_update().order_by("id").values_list("id", flat=True))
+        for rows in (LinkEmail.objects.in_workspace(workspace).filter(link__in=held), links):
+            rows._raw_delete(rows.db)
         for model in (
             SiteScope,
             SiteMarket,
@@ -559,7 +562,6 @@ def delete_site(request: HttpRequest, site_id: UUID):
             PageScore,
             DismissedPage,
             DismissedIdea,
-            SiteLink,
             SiteReport,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)

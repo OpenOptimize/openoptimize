@@ -69,7 +69,7 @@ export function SharedLinks() {
               <span className="w-[90px] flex-none truncate text-muted-foreground" title={l.by}>{l.by || 'Someone who left'}</span>
               <span className="w-[84px] flex-none text-muted-foreground">{l.used ? ago(l.used) : 'Not yet'}</span>
               <span className="w-[70px] flex-none text-muted-foreground">{ago(l.created)}</span>
-              <span className="w-[84px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span>{!l.ended && l.site?.email && <Mail role="img" aria-label={mailed(l.site.email)} className={`ml-1.5 inline size-3.5 ${l.site.email.trouble ? 'text-(--over)' : 'text-muted-foreground'}`}><title>{mailed(l.site.email)}</title></Mail>}</span>
+              <span className="w-[84px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span>{!l.ended && l.site?.email && l.site.email.to.length > 0 && <Mail role="img" aria-label={mailed(l.site.email)} className={`ml-1.5 inline size-3.5 ${l.site.email.trouble ? 'text-(--over)' : 'text-muted-foreground'}`}><title>{mailed(l.site.email)}</title></Mail>}</span>
               <span className="flex w-[232px] flex-none items-center justify-end gap-1.5">
                 {l.site && (l.site.shows || l.site.report_id) && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
                 {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}

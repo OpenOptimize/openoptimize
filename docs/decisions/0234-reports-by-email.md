@@ -18,7 +18,7 @@ at the 4th, when Google's figures for the month before are in. Days are in UTC, 
 **Each person gets their own**, so nobody sees who else does.
 
 **Anyone can stop theirs.** Each email ends with a link to a page with one button. Opening the page does nothing by itself, as mail programs open links to check them.
-What proves it is signed, and comes after the `#`, so it is in no server's log. An address taken off that way can't be put back on that link by the people here.
+What proves it is signed, and comes after the `#`, so it is in no server's log. An address taken off that way can't be put back on that link by the people here. So the list is kept for as long as the link is, even with the emails turned off.
 
 **Sent once.** The next day is written down before anything is sent. If something goes wrong half way, an email is missed and never doubled. What went wrong is shown beside the link, and the
 next one goes on its day. Days missed while the server was off are not caught up one by one: one email goes when it is back.
