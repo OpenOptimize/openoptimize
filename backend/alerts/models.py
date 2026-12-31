@@ -65,12 +65,15 @@ class Alert(WorkspaceOwned):
     items = models.JSONField(default=list, blank=True)
     # How many there are, when more than are kept.
     items_total = models.IntegerField(default=0)
+    # What tells each of them apart, for an alert about several that began together.
+    members = models.JSONField(default=list, blank=True)
     series = models.JSONField(default=list, blank=True)
     # What the figures leave out.
     notes = models.JSONField(default=list, blank=True)
 
-    # The day it began in the data, and the newest day of data it was found in.
+    # The day it began in the data, and the first and newest day of data it was found in.
     began = models.DateField(null=True, blank=True)
+    since = models.DateField(null=True, blank=True)
     day = models.DateField(null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField()

@@ -419,7 +419,13 @@ def _import(job: Job) -> None:
         )
         # Last, and as a job of its own, so it can neither fail nor hold up what is final.
         provisional.queue(job.workspace, found.id)
-        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE)
+        users = users_of(job.workspace_id, [found.id])
+        if before is None:
+            # The site's figures had none of this property's until now, whatever day they reached.
+            for site_id in sorted(users):
+                alerts.again(job.workspace, site_id, [SOURCE])
+        else:
+            alerts.queue(job.workspace, users, SOURCE)
         jobs.finish(job)
 
 
@@ -1061,7 +1067,7 @@ def failed(job: Job) -> None:
         status=Status.FAILED, run=None, error=error[:500], waiting_until=None
     ):
         # Whatever keeps figures from coming in can be a check's to say.
-        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE)
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, brought=False)
         # The days finished before it failed are kept, so they count.
         if _by_itself(job) and not _brought(job, found):
             return

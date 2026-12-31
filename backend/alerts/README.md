@@ -23,13 +23,15 @@ def clicks_fell(look: Look) -> list[Found]:
     if now is None or before is None:
         raise CannotSay("Some of the days are missing.")
     lost = before - now
-    if lost < look.settings.least or lost * 100 < before * look.settings.percent:
+    # One already found is over at half the limits, so it doesn't come and go every day.
+    easier = 0.5 if look.was("") else 1
+    if lost < look.settings.least * easier or lost * 100 < before * look.settings.percent * easier:
         return []
     return [
         Found(
             title="Clicks from Bing fell",
             severity=LOOK,
-            what="Clicks fell by more than usual, compared with the same days a week before.",
+            what="Fewer clicks in the last 14 days than in the 14 before.",
             figures=[Figure("Clicks", now, before)],
         )
     ]
@@ -38,10 +40,13 @@ def clicks_fell(look: Look) -> list[Found]:
 - **Return every problem that is there now,** each time, for as long as it lasts. One you leave out is over.
 - **`subject` tells problems of one check apart,** such as a page's id. The same problem must have the same
   one each time, so never put a figure or a date in it. A check that finds one thing at most leaves it empty.
+- **One alert for many pages or searches.** A check that can find hundreds uses `groups.grouped`, which puts those that began in the
+  same week in one alert and keeps each there until it is over. Give each `Found` its keys as `members`.
 - **Say when you can't say.** Unknown is never 0. Raise `CannotSay("why")` when the days needed are missing: nothing
   is opened or resolved, and you are asked again. If that is so for one problem only, add its
-  subject to `look.unsure`.
-- **Ask for more before saying it is over.** `look.open` has the subjects you found before. Use a gentler limit for
+  subject to `look.unsure`: its alert stays as it is, and you are asked again.
+- **Ask for more before saying it is over.** `look.going` has what you found before, by subject, and `look.was(subject)`
+  gives one of them. Use a gentler limit for
   those, or a problem right at its limit comes and goes every day.
 - **Give a minimum size.** A small site must not get alerts about nothing.
 - **Use the counting rules there are** (`googledata/figures.py` and `query.py` for Search Console). No AI and no randomness.
@@ -69,7 +74,9 @@ registry.register(
 )
 ```
 
-`whole_until(workspace, site_id)` gives the newest day whose figures are all in, or `None` with none. Data without days
+`whole_until(workspace, site_id)` gives the newest day whose figures are all in. It gives `None` when the site has no such
+data, which ends its alerts, and raises `CannotSay` when the first is still to come. Only count what an import has finished with: each check answers once for
+a day, so one that was half in would never be looked at again. Data without days
 of its own, such as a daily look at which pages are indexed, uses the day it was looked at.
 
 The name is stored, so never change it. `on=False` has it start turned off. `every_look=True` runs it every time
@@ -85,9 +92,11 @@ from alerts import runs
 runs.queue(workspace, site_ids, "bing")
 ```
 
-Call it in the transaction that finishes bringing the source up to date, and when that failed. Each check runs once for each new
+Call it in the transaction that finishes bringing the source up to date, which must hold the workspace (`hold_workspace`). When that failed or is stuck
+half way, add `brought=False`, and only the checks with `every_look` run. Each check runs once for each new
 day, so calling it when nothing is new is fine. There is no timer. When what a site takes from the source changes,
-such as another property, add `anew=True` and they answer again for the day they already have.
+such as another property, or a source's first import finishes, call `runs.again(workspace, site_id, ["bing"])` last in that transaction: they answer again
+for the day they already have.
 
 ## 4. Test it
 

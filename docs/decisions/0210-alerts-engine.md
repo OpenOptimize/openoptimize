@@ -16,7 +16,7 @@ settings and several emails about one thing.
 - **A check runs when its source has been looked at, never on a clock alone.** Whatever brings the data in queues a job at the end. A check answers
   once for each new day of data. When several days come in together, it is asked about the newest only: yesterday's news of a problem that is over is noise.
 - **A few checks run at every look,** new day or not. Those are about the source itself, such as a sign-in that ended, when no new day ever comes. A failed import
-  queues them too, and so does the regular look that finds an import still under way.
+  runs these alone, and so does the regular look that finds an import still under way: the newest day may only be half in.
 - **A check gives back everything that is wrong now.** The engine works out what is new, what goes on and what is over. A check never sees or writes an
   alert, so no two of them can do it differently.
 - **An alert is one problem for as long as it lasts.** It has a subject that tells it from the check's others, and the database allows one that isn't over for
@@ -28,14 +28,18 @@ settings and several emails about one thing.
   - **Resolved by a person is taken at its word for 28 days** while the check still finds it, as what they did can take weeks to show. After that it opens again.
     If the check says it is over and then it comes back, it opens at once.
   - **Snoozed opens again at the first new data after its date,** if the problem is still there.
+- **What begins together is one alert.** A check that can find hundreds of pages or searches puts those it first finds within 7 days in one alert.
+  Each stays there until it is over. So such a check opens one new alert a week at most, and dismissing one says nothing of pages that come later.
 - **Unknown is not over.** A check with days missing says it can't say. Then nothing opens and nothing resolves, the reason is kept, and it is asked again at
-  the next look. It can say so for one subject alone.
+  the next look. It can say so for one subject alone, and is asked again then too. The same goes for a source whose first import hasn't finished.
 - **A check that breaks stops nothing else.** The log has the check, the site and the kind of error, never its message, which could hold a site's figures.
 - **Settings are the check's own class,** by site. Only what someone changed is stored, so a better starting limit reaches everyone else. A change has the
   check answer again from the data already here. Turning it off resolves its alerts.
-- **A day counts once every property of the site has reached it.** Otherwise a site with two would seem to fall each time one came in before the other. One more
-  than 10 days behind the rest has stopped, and doesn't hold them back.
-- **When the site's properties change, its checks answer anew.** With none left, their alerts are over.
+- **A day of Search Console counts once every property of the site has its pages and searches.** Otherwise a site with two would seem to fall each time one
+  came in before the other. One more than 10 days behind the rest has stopped, and doesn't hold them back. Nor does one with figures on fewer than 20 of its
+  last 28 days: Google lists no day it had nothing on, so there may be nothing to wait for.
+- **When what a site covers or its properties change, its checks answer anew,** and again when a new property's first import finishes. An answer being worked
+  out meanwhile is thrown away. With no property left, their alerts are over.
 - **Alerts are for owners and admins,** as the figures in them are.
 - **Locks:** workspace → job → site → the check's row → its alerts, in id order. They come after briefs and publishing and before webhooks. A run reads outside any
   transaction, then writes one check at a time, and throws its answer away if the check's settings or day changed meanwhile.

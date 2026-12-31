@@ -8,7 +8,6 @@ Locks: the workspace, the job, the site, the check's row, then its alerts in id 
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from collections.abc import Iterable
@@ -16,7 +15,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from pydantic import ValidationError
 
@@ -26,8 +25,8 @@ from briefs.models import Job
 from sites.models import Site
 
 from . import registry
-from .models import SUBJECT_MAX, Alert, SiteCheck
-from .registry import Check, Found
+from .models import Alert, SiteCheck
+from .registry import Check, Found, subject_of
 
 log = logging.getLogger(__name__)
 
@@ -39,19 +38,39 @@ SAME = timedelta(days=7)
 TRUSTED = timedelta(days=28)
 ITEMS_KEPT = 200
 POINTS_KEPT = 500
+MEMBERS_KEPT = 5000
 
 BROKE = "This check stopped with an error. It is tried again when new data comes in."
+SOME_UNSURE = "It can't say anything about some of them yet, as figures are missing."
 BAD_LIMITS = "The limits saved for this check can't be used. Set them again."
 
 
-def queue(workspace: Workspace, site_ids: Iterable[UUID], source: str, anew: bool = False) -> None:
-    """Have the source's checks run for these sites. Call it in the transaction that finishes bringing
-    the source up to date, and when that failed, which holds the workspace. With nothing new it costs
-    next to nothing. `anew`
-    has them answer for a day they already have, as when what the site takes from the source changed."""
+def queue(workspace: Workspace, site_ids: Iterable[UUID], source: str, *, brought: bool = True) -> None:
+    """Have the source's checks run for these sites. Call it in the transaction that finishes bringing the
+    source up to date, which holds the workspace. With nothing new it costs next to nothing.
+
+    When that failed, or is stuck half way, say so with `brought=False`: only the checks of the source
+    itself run then, as the newest day may not be whole."""
     for site_id in site_ids:
-        payload = {"site_id": str(site_id), "source": source}
-        jobs.enqueue(workspace, JOB_KIND, payload | ({"anew": True} if anew else {}))
+        payload = {"site_id": str(site_id), "source": source, "brought": brought}
+        jobs.enqueue(workspace, JOB_KIND, payload)
+
+
+def again(workspace: Workspace, site_id: UUID, sources: Iterable[str] | None = None) -> None:
+    """Have the checks answer anew for the day they already have, as when what the site covers or takes
+    from the source changed. Call it in that transaction, after everything else is locked. Whatever
+    a run under way finds is thrown away."""
+    names = set(registry.SOURCES if sources is None else sources)
+    checks = [check.name for check in registry.CHECKS.values() if check.source in names]
+    SiteCheck.objects.bulk_create(
+        [SiteCheck(workspace=workspace, site_id=site_id, check_name=name) for name in checks],
+        ignore_conflicts=True,
+    )
+    rows = SiteCheck.objects.in_workspace(workspace).filter(site_id=site_id, check_name__in=checks)
+    held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
+    rows.filter(id__in=held).update(day=None, ran=timezone.now())
+    for name in sorted(names):
+        queue(workspace, [site_id], name)
 
 
 def run(job: Job) -> None:
@@ -62,11 +81,27 @@ def run(job: Job) -> None:
     site = Site.objects.in_workspace(workspace).filter(id=job.payload.get("site_id")).first()
     if site is None:
         return
-    day = source.newest(workspace, site.id)
+    day: date | None = None
+    waiting = ""
+    try:
+        day = source.newest(workspace, site.id)
+    except registry.CannotSay as e:
+        waiting = str(e)[:300]
+    except Exception as e:
+        log.error("Newest day of %s failed for site %s: %s", source.name, site.id, type(e).__name__)
+        waiting = BROKE
     for check in list(registry.CHECKS.values()):
-        if check.source == source.name:
-            jobs.heartbeat(job)
-            _run(job, workspace, site, check, day)
+        if check.source != source.name or not (check.every_look or job.payload.get("brought", True)):
+            continue
+        jobs.heartbeat(job)
+        try:
+            _run(job, workspace, site, check, day, waiting)
+        except jobs.LeaseLost:
+            raise
+        except Exception as e:
+            # The type only: what can't be stored is named in its message.
+            log.error("Alerts of %s not kept for site %s: %s", check.name, site.id, type(e).__name__)
+            _broke(job, site, check)
 
 
 # --- one check ---------------------------------------------------------------------------
@@ -85,39 +120,64 @@ def is_on(check: Check, row: SiteCheck | None) -> bool:
     return check.on if row is None or row.on is None else row.on
 
 
-def live(workspace, site_id: UUID, name: str):
+def live(workspace: Workspace, site_id: UUID, name: str) -> QuerySet[Alert]:
     """The check's alerts that aren't over, whatever people have done with them."""
     return Alert.objects.in_workspace(workspace).filter(site_id=site_id, check_name=name, over=None)
 
 
-def _run(job: Job, workspace: Workspace, site: Site, check: Check, day: date | None) -> None:
+def _run(job: Job, workspace: Workspace, site: Site, check: Check, day: date | None, waiting: str) -> None:
     row = SiteCheck.objects.in_workspace(workspace).filter(site=site, check_name=check.name).first()
     seen = _state(row)
+    answer: _Answer | None = None
     unsure = ""
-    if not is_on(check, row) or (day is None and not check.every_look):
+    if not is_on(check, row) or (day is None and not waiting and not check.every_look):
         # Turned off, or its source is gone, so nothing would ever say its alerts are over.
         if not live(workspace, site.id, check.name).exists():
             return
-        answer: _Answer | None = _Answer({}, set(), None)
-    elif not (check.every_look or job.payload.get("anew")) and row is not None and row.day == day:
+        answer = _Answer({}, set(), None)
+    elif waiting and not check.every_look:
+        unsure = waiting
+    elif (
+        not check.every_look
+        and row is not None
+        and row.day is not None
+        and day is not None
+        and day <= row.day
+    ):
+        # Never for an older day either: a property that was far behind can bring one.
         return
     else:
         answer, unsure = _ask(workspace, site, check, row, day)
     with jobs.leased(job):
-        if not hold_site(workspace.id, site.id):
+        own = _held_row(site, check)
+        if own is None or _state(own) != seen:
+            # The site is gone. Or someone changed it while it ran, which queued another run, or
+            # another run was quicker.
             return
-        rows = SiteCheck.objects.in_workspace(workspace).filter(site=site, check_name=check.name)
-        own = rows.select_for_update().first()
-        if _state(own) != seen:
-            # Someone changed it while it ran, which queued another run, or another run was quicker.
-            return
-        if own is None:
-            own = SiteCheck(workspace=workspace, site=site, check_name=check.name)
         own.ran, own.unsure = timezone.now(), unsure
         if answer is not None:
-            own.day = answer.day
+            # With one it can't say anything about, the day isn't done and is asked about again.
+            own.day = own.day if answer.unsure else answer.day
+            own.unsure = SOME_UNSURE if answer.unsure else ""
             _write(workspace, site, check, answer)
         own.save()
+
+
+def _held_row(site: Site, check: Check) -> SiteCheck | None:
+    """The check's row for the site, held or new. None when the site is gone."""
+    if not hold_site(site.workspace_id, site.id):
+        return None
+    rows = SiteCheck.objects.in_workspace(site.workspace_id).filter(site=site, check_name=check.name)
+    return rows.select_for_update().first() or SiteCheck(
+        workspace_id=site.workspace_id, site=site, check_name=check.name
+    )
+
+
+def _broke(job: Job, site: Site, check: Check) -> None:
+    with jobs.leased(job):
+        if (own := _held_row(site, check)) is not None:
+            own.ran, own.unsure = timezone.now(), BROKE
+            own.save()
 
 
 def _state(row: SiteCheck | None) -> tuple:
@@ -132,7 +192,10 @@ def _ask(
         limits = check.settings(**(row.limits if row else {}))
     except ValidationError:
         return None, BAD_LIMITS
-    going = frozenset(live(workspace, site.id, check.name).values_list("subject", flat=True))
+    going = {
+        a.subject: registry.Going(Alert.Status(a.status), a.began, a.since, a.members, a.items)
+        for a in live(workspace, site.id, check.name)
+    }
     look = registry.Look(workspace, site, day, limits, going)
     try:
         found = check.run(look)
@@ -158,11 +221,10 @@ def hold_site(workspace_id: UUID, site_id: UUID) -> bool:
 # --- keeping its alerts ------------------------------------------------------------------
 
 
-def subject_of(subject: str) -> str:
-    """As it is stored: one too long for its column by its digest."""
-    if len(subject) <= SUBJECT_MAX:
-        return subject
-    return "sha256:" + hashlib.sha256(subject.encode()).hexdigest()
+def _plain(value: object) -> str:
+    if isinstance(value, date | UUID):
+        return str(value)
+    raise TypeError(f"{type(value).__name__} can't be kept in an alert")
 
 
 def _content(found: Found) -> dict:
@@ -172,13 +234,14 @@ def _content(found: Found) -> dict:
         "items": found.items[:ITEMS_KEPT],
         "series": found.series[-POINTS_KEPT:],
     }
-    text = json.dumps({k: [asdict(x) for x in v] for k, v in lists.items()}, default=str, allow_nan=False)
+    text = json.dumps({k: [asdict(x) for x in v] for k, v in lists.items()}, default=_plain, allow_nan=False)
     return {
         **json.loads(text),
         "severity": registry.Severity(found.severity),
         "title": found.title[:300],
         "what": found.what,
         "items_total": len(found.items),
+        "members": found.members[:MEMBERS_KEPT],
         "notes": [str(note) for note in found.notes],
     }
 
@@ -198,7 +261,7 @@ def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> N
             _still(alert, now)
         for name, value in content.items():
             setattr(alert, name, value)
-        alert.began = alert.began or began
+        alert.began, alert.since = alert.began or began, alert.since or answer.day
         alert.day, alert.updated = answer.day, now
         alert.save()
     for alert in held:

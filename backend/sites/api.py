@@ -30,6 +30,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from alerts import runs as alerts
 from alerts.models import Alert, SiteCheck
 from briefs.models import Brief
 from engine.serp import LOCATIONS
@@ -531,7 +532,12 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
                 site.save()
         except IntegrityError as e:
             raise _taken(cleaned["name"]) from e
+        scopes = SiteScope.objects.in_workspace(workspace).filter(site=site)
+        covered = set(scopes.values_list("host", "path", "kind"))
         _write_children(site, cleaned)
+        if covered != set(scopes.values_list("host", "path", "kind")):
+            # Its figures are other pages' now, whichever day they reach.
+            alerts.again(workspace, site.id)
         return _one(workspace.id, site.id)
 
 

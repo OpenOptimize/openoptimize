@@ -12,13 +12,14 @@
     registry.register("bing.clicks-fell", "Clicks from Bing fell", Settings, run, source="bing")
 
 Call these from `AppConfig.ready`, and `runs.queue(workspace, site_ids, "bing")` whenever the
-source has been brought up to date, or could not be.
+source has been brought up to date.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -30,7 +31,7 @@ from ninja import Schema
 from accounts.models import Workspace
 from sites.models import Site
 
-from .models import CHECK_MAX, Alert
+from .models import CHECK_MAX, SUBJECT_MAX, Alert
 
 Severity = Alert.Severity
 LOOK, WATCH, GOOD = Severity.LOOK, Severity.WATCH, Severity.GOOD
@@ -88,11 +89,26 @@ class Found:
     what: str = ""
     figures: list[Figure] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
+    # Of an alert about several that began together, what tells each apart (`groups.grouped`).
+    members: list[str] = field(default_factory=list)
     # For the chart, oldest first.
     series: list[Point] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     # The first day it shows in the data. Kept from the first time it was found.
     began: date | None = None
+
+
+@dataclass(frozen=True)
+class Going:
+    """An alert of the check's that isn't over, as last stored."""
+
+    status: Alert.Status
+    began: date | None
+    # The day of data it was first found in.
+    since: date | None
+    members: list[str]
+    # As stored: the fields of `Item`, and no more than 200 of them.
+    items: list[dict]
 
 
 @dataclass(frozen=True)
@@ -105,18 +121,23 @@ class Look:
     day: date | None
     # An instance of the check's own settings.
     settings: Any
-    # The subjects it has found and not yet said are over, so it can ask for more before it says so.
+    # What it has found and not yet said is over, by subject, so it can ask for more before it says so.
     # A problem right at its limit would otherwise come and go every day.
-    open: frozenset[str] = frozenset()
+    going: Mapping[str, Going] = field(default_factory=dict)
     # Add a subject here when nothing can be said about it today: its alert stays as it is.
     unsure: set[str] = field(default_factory=set)
+
+    def was(self, subject: str) -> Going | None:
+        """The alert it has for this one now, if there is one."""
+        return self.going.get(subject_of(subject))
 
 
 @dataclass(frozen=True)
 class Source:
     name: str
     title: str
-    # The newest day whose figures are all in, or None with none.
+    # The newest day whose figures are all in. None when the site has no such data, which ends its
+    # alerts. `CannotSay` when it is still to come, which leaves them as they are.
     newest: Callable[[Workspace, UUID], date | None]
 
 
@@ -131,6 +152,13 @@ class Check:
     about: str
     on: bool
     every_look: bool
+
+
+def subject_of(subject: str) -> str:
+    """As it is stored, and given in `Look.going`: one too long for its column by its digest."""
+    if len(subject) <= SUBJECT_MAX:
+        return subject
+    return "sha256:" + hashlib.sha256(subject.encode()).hexdigest()
 
 
 SOURCES: dict[str, Source] = {}

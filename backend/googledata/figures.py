@@ -404,17 +404,30 @@ def days_of(workspace, properties: list[Property], source: Source) -> dict[UUID,
 
 
 def whole_until(workspace, site_id) -> date | None:
-    """The newest day of web search that every one of the site's properties has reached. One that has
-    fallen far behind the others has stopped, and doesn't hold the rest back."""
-    held = days_of(workspace, of_site(workspace, site_id), Source.WEB)
-    newest = [max(days) for days in held.values() if days]
-    if not newest:
+    """The newest day of web search that all of the site's properties have, pages and searches too.
+    Only those imported whole once count. One with figures on few of its days isn't waited for, as
+    Google lists no day it had nothing on, nor is one so far behind that it has stopped."""
+    done = [p for p in of_site(workspace, site_id) if p.imported_at is not None]
+    rows = SearchDay.objects.in_workspace(workspace).filter(property__in=done)
+    held: dict[UUID, set[date]] = {}
+    for property_id, day in rows.values_list("property_id", "day"):
+        held.setdefault(property_id, set()).add(day)
+    if not held:
         return None
-    return min(day for day in newest if day >= max(newest) - FALLEN_BEHIND)
+    newest = max(max(days) for days in held.values())
+    least, span = REGULAR
+    waited = [
+        max(days)
+        for days in held.values()
+        if max(days) >= newest - FALLEN_BEHIND and sum(d > max(days) - span for d in days) >= least
+    ]
+    return min(waited, default=newest)
 
 
 # How far behind a site's other properties one can be and still be coming.
 FALLEN_BEHIND = timedelta(days=10)
+# Days with figures, of so many, for a property that has some on most days.
+REGULAR = 20, timedelta(days=28)
 # Google has made a day final by this many days later: two or three, and now and then more.
 SETTLED = 5
 

@@ -13,12 +13,13 @@ from django.utils import timezone
 from ninja import Field, Schema
 
 from accounts.models import User, Workspace, hold_workspace
-from alerts import changes, registry, runs
+from alerts import changes, groups, registry, runs
 from alerts.models import Alert, SiteCheck
 from alerts.registry import LOOK, CannotSay, Figure, Found, Item, Point, What
 from briefs import jobs
 from briefs.models import Job
-from googledata import properties
+from googledata import figures, properties
+from googledata.models import Property, SearchDay, SiteProperty
 from sites.models import Site
 
 from .helpers import send
@@ -87,10 +88,16 @@ def held(site: Site) -> Iterator[None]:
         yield
 
 
-def go(site: Site, source: str = "made", **extra) -> None:
+def go(site: Site, brought: bool = True) -> None:
     """The source has been looked at, and the worker has done what follows."""
     with held(site):
-        runs.queue(site.workspace, [site.id], source, **extra)
+        runs.queue(site.workspace, [site.id], "made", brought=brought)
+    work()
+
+
+def again(site: Site) -> None:
+    with held(site):
+        runs.again(site.workspace, site.id)
     work()
 
 
@@ -158,8 +165,44 @@ def test_a_check_runs_once_for_each_new_day(made, site):
     go(site)
     assert [look.day for look in made.looks] == [MONDAY, MONDAY + 3 * DAY]
     # What the site takes from the source changed.
-    go(site, anew=True)
+    again(site)
     assert len(made.looks) == 3
+    # One far behind can bring an older day, which was answered for already.
+    made.day = MONDAY
+    go(site)
+    assert len(made.looks) == 3
+
+
+def test_a_day_that_may_be_half_in_is_left_until_it_is_whole(made, site):
+    go(site, brought=False)
+    assert made.looks == []
+    go(site)
+    assert len(made.looks) == 1
+
+
+def test_what_is_still_to_come_ends_nothing(made, site, monkeypatch):
+    def to_come(workspace, site_id):
+        raise CannotSay("The first import hasn't finished.")
+
+    made.finds("a")
+    go(site)
+    monkeypatch.setitem(registry.SOURCES, "made", registry.Source("made", "Made up", to_come))
+    again(site)
+    row = SiteCheck.objects.get()
+    assert (only().status, row.day, row.unsure) == (S.OPEN, None, "The first import hasn't finished.")
+
+
+def test_an_answer_from_before_the_source_changed_is_thrown_away(made, site):
+    def meanwhile(look):
+        if len(made.looks) == 1:
+            with held(site):
+                runs.again(site.workspace, site.id)
+            return [Found("By the old figures", LOOK)]
+        return []
+
+    made.found = meanwhile
+    go(site)
+    assert len(made.looks) == 2 and not Alert.objects.exists()
 
 
 def test_a_check_waits_for_a_first_day_unless_it_is_about_the_source(made, site):
@@ -176,7 +219,7 @@ def test_a_check_waits_for_a_first_day_unless_it_is_about_the_source(made, site)
 def test_a_site_or_source_that_is_gone_is_nothing_to_do(made, site):
     with held(site):
         runs.queue(site.workspace, [site.id], "nowhere")
-        runs.queue(site.workspace, [site.workspace_id], "made")
+        runs.queue(site.workspace, [site.workspace_id], "made", brought=False)
     work()
     assert made.looks == []
 
@@ -307,6 +350,11 @@ def test_one_subject_alone_can_be_unknown(made, site):
     made.found = lambda look: look.unsure.add("a") or []
     go(site)
     assert dict(Alert.objects.values_list("subject", "status")) == {"a": S.OPEN, "b": S.RESOLVED}
+    # So the day isn't done.
+    assert (SiteCheck.objects.get().day, SiteCheck.objects.get().unsure) == (MONDAY, runs.SOME_UNSURE)
+    made.finds()
+    go(site)
+    assert not Alert.objects.filter(status=S.OPEN).exists()
 
 
 def test_a_check_is_told_what_it_found_before(made, site):
@@ -315,10 +363,11 @@ def test_a_check_is_told_what_it_found_before(made, site):
     mark(site, S.DISMISSED)
     next_day(made, site, "a")
     next_day(made, site)
-    assert [look.open for look in made.looks] == [frozenset(), {"a", "b"}, {"a"}]
+    assert [set(look.going) for look in made.looks] == [set(), {"a", "b"}, {"a"}]
+    assert made.looks[1].going["a"].since == MONDAY
 
 
-@pytest.mark.parametrize("how", ["raises", "twice", "nan"])
+@pytest.mark.parametrize("how", ["raises", "twice", "nan", "text", "missing"])
 def test_a_check_that_breaks_stops_no_other_and_logs_no_figures(made, site, caplog, how):
     def breaks(look):
         raise RuntimeError("secret search 4321")
@@ -327,6 +376,8 @@ def test_a_check_that_breaks_stops_no_other_and_logs_no_figures(made, site, capl
         "raises": breaks,
         "twice": lambda look: [Found("x", LOOK), Found("y", LOOK)],
         "nan": lambda look: [Found("x", LOOK, figures=[Figure("Clicks", float("nan"))])],
+        "text": lambda look: [Found("secret\x00 4321", LOOK)],
+        "missing": lambda look: [Found("secret 4321", LOOK, what=None)],
     }[how]
     other = lambda look: [Found("Fine", LOOK)]  # noqa: E731
     registry.register("made.other", "Other", Limits, other, source="made")
@@ -353,7 +404,7 @@ def test_long_subjects_and_long_lists_fit(made, site):
     assert Alert.objects.count() == 2 and Alert.objects.filter(over=None).count() == 1
     kept = Alert.objects.get(over=None)
     made.finds(long, items=items, series=series)
-    go(site, anew=True)
+    again(site)
     kept.refresh_from_db()
     assert (len(kept.items), kept.items_total, len(kept.series)) == (200, 300, 500)
     assert kept.series[-1]["value"] == 599
@@ -465,11 +516,53 @@ def test_checks_run_when_an_import_finishes(owner, fake, site, searched):  # noq
     assert searched[-1] == D2
 
 
-def test_checks_run_when_an_import_fails(owner, fake, site, searched):  # noqa: F811
+def test_only_checks_of_the_source_run_when_an_import_fails(owner, fake, site, searched):  # noqa: F811
+    daily = []
+    registry.register("search.daily", "Daily", Limits, lambda k: daily.append(k.day) or [], source="search")
     fake.on_query = lambda body: error("forbidden")
     fetch(owner, str(site.id))
     work()
-    assert searched and set(searched) == {None}
+    assert searched and set(searched) == {None} and daily == []
+
+
+def test_a_quiet_property_holds_no_other_back_and_a_busy_one_does(site):
+    today = date(2026, 6, 30)
+    busy, quiet = (
+        Property.objects.create(
+            workspace=site.workspace, site_url=url, level="workspace", imported_at=timezone.now()
+        )
+        for url in (WWW, "http://www.example.com/")
+    )
+    for prop in (busy, quiet):
+        SiteProperty.objects.create(workspace=site.workspace, site=site, property=prop)
+
+    def days(prop: Property, *back: int) -> None:
+        SearchDay.objects.bulk_create(
+            SearchDay(workspace=site.workspace, property=prop, day=today - n * DAY, imported=timezone.now())
+            for n in back
+        )
+
+    days(busy, *range(30))
+    days(quiet, 6)
+    assert figures.whole_until(site.workspace, site.id) == today
+    days(quiet, *range(7, 40))
+    assert figures.whole_until(site.workspace, site.id) == today - 6 * DAY
+    # Its first import is still under way, so its days say nothing yet.
+    Property.objects.filter(id=quiet.id).update(imported_at=None)
+    assert figures.whole_until(site.workspace, site.id) == today
+
+
+def test_checks_answer_again_when_the_site_covers_something_else(owner, made, site):
+    go(site)
+    body = {"name": site.name, "home": site.home, "markets": [{"country": "AU", "language": "en"}]}
+    assert send(owner, "put", f"/api/sites/{site.id}", body).status_code == 200
+    work()
+    assert len(made.looks) == 1
+    body["scopes"] = [{"host": "www.example.com", "path": "/au/", "kind": "include"}]
+    response = send(owner, "put", f"/api/sites/{site.id}", body)
+    assert response.status_code == 200, response.content
+    work()
+    assert len(made.looks) == 2
 
 
 def test_checks_answer_again_when_the_properties_change(owner, fake, site, searched):  # noqa: F811
@@ -479,3 +572,33 @@ def test_checks_answer_again_when_the_properties_change(owner, fake, site, searc
     use(owner, str(site.id))
     work()
     assert searched == [None]
+
+
+# --- many that began together --------------------------------------------------------------
+
+
+def test_what_begins_in_the_same_week_is_one_alert(made, site):
+    def several(*keys: str) -> None:
+        made.found = lambda look: [
+            Found(f"{len(held)} pages", LOOK, subject=subject, members=held)
+            for subject, held in groups.grouped(look, keys).items()
+        ]
+        go(site)
+        made.day += DAY
+
+    def held() -> list[tuple[list[str], str]]:
+        rows = Alert.objects.filter(over=None).order_by("since", "created")
+        return [(sorted(a.members), a.status) for a in rows]
+
+    several("a", "b")
+    several("a", "b", "c")
+    assert held() == [(["a", "b", "c"], S.OPEN)]
+    # Dismissed, so what comes next is said, even in the same week.
+    mark(site, S.DISMISSED)
+    several("a", "c", "d")
+    assert held() == [(["a", "c"], S.DISMISSED), (["d"], S.OPEN)]
+    made.day += 7 * DAY
+    several("a", "d", "e")
+    assert held() == [(["a"], S.DISMISSED), (["d"], S.OPEN), (["e"], S.OPEN)]
+    several("e")
+    assert held() == [(["e"], S.OPEN)]

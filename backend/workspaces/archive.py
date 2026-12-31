@@ -762,6 +762,8 @@ draft-versions.json  Earlier versions of each draft, as the editor stores them.
 drafts/            Every draft as Markdown, with its SEO title and description.
 writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
+alerts.json        What the checks found on each site, and what became of it.
+alert-checks.json  Which checks are on for each site, and the limits someone changed.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every
