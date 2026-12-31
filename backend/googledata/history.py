@@ -77,10 +77,19 @@ def lacking(workspace, site_id, periods: list[Period]) -> list[frozenset[date]]:
     held = gaps(workspace, site_id, periods)
     scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
     # What no property has says nothing, such as the half of these that the site isn't on.
-    places = [f"{scheme}://{scope.host}{scope.path}" for scope in scopes for scheme in ("https", "http")]
+    places = [place for scope in scopes for place in _halves(f"{scope.host}{scope.path}", held.within)]
     # A property for a part of one of them can have less than the rest.
     parts = [url for url in held.within if any(url.startswith(place) for place in places)]
     return [held.of([place]) for place in (*places, *parts)]
+
+
+def _halves(place: str, properties: Iterable[str]) -> list[str]:
+    """Its https address and its http one. A property for a whole domain has both, so when only it has one of
+    them, and the other has a property of its own, that is the half the site isn't on."""
+    halves = [f"https://{place}", f"http://{place}"]
+    exact = [url for url in properties if not url.startswith("sc-domain:")]
+    own = [half for half in halves if any(figures.holds(url, half) for url in exact)]
+    return own or halves
 
 
 def most_of(parts: Iterable[frozenset[date]], periods: list[Period]) -> list[int]:

@@ -82,7 +82,7 @@ def _could_hide(gone: frozenset[date], ask: Ask, shown: Shown, is_new: bool) -> 
     if near is None:
         return False
     days = (between[0] + timedelta(days=n) for n in range(1, (between[1] - between[0]).days))
-    return sum(day not in gone for day in days) < shown.wait
+    return sum(day not in gone for day in days) < shown.wait(gone)
 
 
 def _too_many(missing: int, ask: Ask) -> bool:
@@ -124,8 +124,7 @@ def _pages(ask: Ask) -> Found:
         return Found(why)
     gaps = history.gaps(ask.workspace, ask.site.id, ask.periods)
     found, judged, most = Found(), 0, [0, 0]
-    # For those that are new, then lost, when each address was shown.
-    shown_in: dict[bool, dict[str, Shown]] = {}
+    changed: list[tuple[history.History, bool, frozenset[date], list[int]]] = []
     for page in history.by_page(ask.workspace, ask.site.id, ask.periods):
         now, was = page.figures
         gone = gaps.of(page.addresses)
@@ -138,12 +137,20 @@ def _pages(ask: Ask) -> Found:
         shown = max(now["impressions"], was["impressions"])
         if (now["impressions"] and was["impressions"]) or shown < ask.settings["impressions"]:
             continue
-        is_new = bool(now["impressions"])
+        changed.append((page, bool(now["impressions"]), gone, missing))
+    # When each address of the new ones was shown, and of the lost ones. A site can have far more pages than
+    # these, so it is only asked of them.
+    shown_in: dict[bool, dict[str, Shown]] = {}
+    for is_new, period in zip((True, False), ask.periods, strict=True):
+        doubted = {
+            a for page, new, gone, _missing in changed if new == is_new and gone for a in page.addresses
+        }
+        if doubted:
+            shown_in[is_new] = appearances.pages_shown_in(ask.workspace, ask.site.id, period, doubted)
+    for page, is_new, gone, missing in changed:
+        now, was = page.figures
         kind, figures, to = ("New", now, found.new) if is_new else ("Lost", was, found.lost)
         if gone:
-            if is_new not in shown_in:
-                period = ask.periods[0 if is_new else 1]
-                shown_in[is_new] = appearances.pages_shown_in(ask.workspace, ask.site.id, period)
             days = [shown_in[is_new][address] for address in page.addresses if address in shown_in[is_new]]
             if days and _could_hide(gone, ask, Shown(frozenset().union(*(d.days for d in days))), is_new):
                 found.hide(is_new)
