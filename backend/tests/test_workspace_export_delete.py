@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -478,7 +478,8 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     BrandQueryDay.objects.create(**split, query=query, brand="branded")
     HourTotal.objects.create(**split, hour=when)
     HourPage.objects.create(**split, address=address, hour=when)
-    log = CrawlerLog(workspace=workspace, site=site)
+    # Looked at for today, so the worker that makes the export has nothing to add after it.
+    log = CrawlerLog(workspace=workspace, site=site, looked=timezone.now().astimezone(UTC).date())
     log.give(f"oo_log_{tag}-sentinel")
     log.save()
     mine = {"workspace": workspace, "log": log}
