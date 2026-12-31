@@ -9,6 +9,7 @@ parts are how filters were first written, so addresses from before still open.""
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -267,6 +268,25 @@ def _limits(on: str, operator: str, name: str, found: dict) -> Part:
 
 def _small(name: str) -> str:
     return name if name.isupper() else name[0].lower() + name[1:]
+
+
+def tidy(text: str) -> Any:
+    """Conditions as they can be stored: what `read` passes over, Postgres refuses to hold."""
+
+    def number(said: str) -> float:
+        value = float(said)
+        if not math.isfinite(value):
+            raise Refused("A number in these filters is too large.")
+        return value
+
+    def clean(found: Any) -> Any:
+        if isinstance(found, dict):
+            return {_clean(key): clean(value) for key, value in found.items()}
+        if isinstance(found, list):
+            return [clean(value) for value in found]
+        return _clean(found) if isinstance(found, str) else found
+
+    return clean(json.loads(text, parse_float=number, parse_constant=number))
 
 
 def _clean(value: str) -> str:

@@ -20,6 +20,9 @@ pytestmark = pytest.mark.django_db(transaction=True)
 GUARD = json.dumps([{"on": "query", "operator": "contains", "value": "guard"}])
 
 
+BUYING = json.dumps([{"on": "query_is", "operator": "is", "value": "buying"}])
+
+
 def ask(client, method: str, site: str, tail: str = "", body=None, status: int = 200):  # noqa: F811
     path = f"/api/sites/{site}/{tail}"
     answer = client.get(path) if method == "get" else send(client, method, path, body)
@@ -48,7 +51,10 @@ def test_one_is_seen_by_its_maker_until_it_is_shared(place, fixture_site):  # no
     assert saved(vic, site)["Guards"]["can_change"] is False
     ask(vic, "delete", site, at, status=403)
     assert saved(owner, site)["Guards"]["can_change"] is True
-    assert ask(owner, "patch", site, at, {"name": "Gutter guards"})["name"] == "Gutter guards"
+    # Or a name could say that a private one has it.
+    ask(owner, "patch", site, at, {"name": "Gutter guards"}, 403)
+    assert ask(owner, "patch", site, at, {"name": "Guards", "filters": BUYING})["name"] == "Guards"
+    assert ask(mel, "patch", site, at, {"name": "Gutter guards"})["name"] == "Gutter guards"
     ask(owner, "delete", site, at, status=204)
     assert not SavedFilter.objects.exists()
     ask(gus, "get", site, "saved-filters", status=403)
@@ -108,3 +114,14 @@ def test_kept_ones_are_not_found_from_another_workspace_and_go_with_the_site(own
         kept.find(other, site, kept_id)
     assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
     assert not KeptFilter.objects.exists() and not SavedFilter.objects.exists()
+
+
+def test_what_postgres_cannot_hold_is_cleaned_or_refused(fixture_site):  # noqa: F811
+    owner, made, _, _ = fixture_site
+    odd = r'[{"on":"query","operator":"in","values":["a\u0000b","c\ud83d"]}]'
+    row = ask(owner, "post", made["id"], "saved-filters", {"name": "Odd", "filters": odd}, 201)
+    assert json.loads(row["filters"])[0]["values"] == ["ab", "c?"]
+    ask(owner, "post", made["id"], "kept-filters", {"filters": odd}, 201)
+    for number in ("NaN", "1e999"):
+        wrong = f'[{{"on":"query","operator":"contains","value":"a","to":{number}}}]'
+        ask(owner, "post", made["id"], "kept-filters", {"filters": wrong}, 400)

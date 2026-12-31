@@ -96,9 +96,9 @@ def _conditions(workspace: Workspace, site_id: UUID, text: str) -> Any:
             return kept.find(workspace, site_id, text.removeprefix(kept.PREFIX))
         if not tree.read(text, ANY):
             raise HttpError(400, "Add a filter first.")
+        return tree.tidy(text)
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
-    return json.loads(text)
 
 
 def _name(text: str) -> str:
@@ -177,6 +177,9 @@ def change(request: HttpRequest, site_id: UUID, filter_id: UUID, payload: Change
     try:
         with _writing(request, place.workspace, site_id):
             row = _changeable(request, place.workspace, site_id, filter_id)
+            if name not in (None, row.name) and row.made_by_id != request.user.pk:
+                # A name already taken by one of theirs would give away that it is there.
+                raise HttpError(403, "Only whoever saved it can rename it.")
             if payload.shared is not None and payload.shared != row.shared:
                 _may_share(request, place.workspace)
                 row.shared = payload.shared
