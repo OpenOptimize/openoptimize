@@ -235,7 +235,7 @@ def _open_days(own: dict, days: set[date]) -> set[date]:
 _ESCAPE = re.compile(r"%[0-9A-Fa-f]{2}")
 
 
-def _spellings(host: str, path: str) -> list[str]:
+def spellings(host: str, path: str) -> list[str]:
     """The ways a page's address could be spelled in the site's own list, likeliest first."""
     ways = [
         path,
@@ -252,7 +252,7 @@ def _addresses(own: dict, requests: list[Request]) -> dict[tuple[str, str, str],
     that very address, so `/?p=12` is a page and what someone searched for is not kept."""
     asked = {(r.host, r.path, r.query) for r in requests}
     spelled: dict[tuple[str, str, str], list[str]] = {
-        (h, p, q): _spellings(h, f"{p}?{q}" if q else p) for h, p, q in asked if q or "%" in p
+        (h, p, q): spellings(h, f"{p}?{q}" if q else p) for h, p, q in asked if q or "%" in p
     }
     urls = PageUrl.objects.in_workspace(own["workspace_id"]).filter(
         key__in={key for ways in spelled.values() for key in ways}

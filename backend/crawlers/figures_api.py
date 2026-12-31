@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import io
+import time
 from collections.abc import Iterable
 from datetime import date, datetime
 from functools import partial
@@ -601,6 +602,9 @@ def _closest(page: notfound.Page | None) -> dict[str, Any] | None:
     return {"page": page.id, "address": page.address, "title": page.title} if page else None
 
 
+TOO_MANY = "There are too many to export at once. Choose fewer dates, or search for part of an address."
+
+
 @router.get("/sites/{site_id}/crawlers/unknown.csv", response={200: None})
 def export_unknown(request: HttpRequest, site_id: UUID, given: Query[UnknownIn]):
     """The same list, whole. Times are in UTC."""
@@ -611,13 +615,20 @@ def export_unknown(request: HttpRequest, site_id: UUID, given: Query[UnknownIn])
             only = partial(notfound.never_there, log)
             rows = figures.every_page(log, asked, chosen.periods, **given.ordered(), only=only)
             closest = notfound.Closest(log)
-            near = ((r, closest.to(r.address.removeprefix("https://"))) for r in rows)
+            until = time.monotonic() + query.SECONDS
+
+            def beside(row: figures.Line) -> notfound.Page | None:
+                # The database's own limit doesn't count the time spent here.
+                if time.monotonic() > until:
+                    raise query.Refused(TOO_MANY)
+                return closest.to(row.address.removeprefix("https://"))
+
             return _csv(
                 "addresses-not-found",
                 ["Address", "Requests", "Crawlers", "Last request", "Status code", "Closest page"],
                 (
                     [r.address, r.now, r.of, _time(r.last), r.status, page.address if page else ""]
-                    for r, page in near
+                    for r, page in ((row, beside(row)) for row in rows)
                 ),
             )
     except query.Refused as e:
