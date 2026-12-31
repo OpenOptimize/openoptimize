@@ -89,6 +89,15 @@ function Screen({ site }: { site: Site }) {
   const over = useNarrow(1280)
   const phone = useNarrow(640)
   const opener = useRef<HTMLElement | null>(null)
+  // On a phone the row of lists is wider than the screen, so the chosen one is brought into it.
+  const lists = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = lists.current, chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!row || !chosen) return
+    const at = chosen.getBoundingClientRect(), all = row.getBoundingClientRect()
+    if (at.left < all.left) row.scrollLeft += at.left - all.left
+    else if (at.right > all.right) row.scrollLeft += at.right - all.right
+  }, [list, ready])
   const open = get('open')
   const [openTitle, setOpenTitle] = useState('')
   const show = (key: string, title: string, from: HTMLElement) => {
@@ -249,7 +258,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={get('crawler') ? data.known.find((c) => c.id === get('crawler'))?.kind : get('kind')} /></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
+                  <div ref={lists} className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
                   {!searched && save}
                 </div>
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
@@ -264,7 +273,7 @@ function Screen({ site }: { site: Site }) {
                 </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
-                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. An AI tool can only use a page it was given.</p>}
+                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
                 {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}

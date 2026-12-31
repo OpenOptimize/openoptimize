@@ -253,3 +253,9 @@ test('how far each page got with AI is a list of its own, about AI crawlers alon
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/ai.csv?kind=ai&step=never')
   await expect(page.getByRole('combobox', { name: 'Kind' }).getByRole('option')).toHaveText(['AI, both kinds', 'AI answers', 'AI training'])
 })
+
+test('on a phone the chosen list is in sight, whether it is picked or linked to', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sites/s1/crawlers?list=ai&kind=ai')
+  await expect(page.getByRole('button', { name: 'Read by AI' })).toBeInViewport({ ratio: 1 })
+})

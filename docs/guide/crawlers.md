@@ -208,9 +208,10 @@ is the last one that got it.
 - **Not asked for**: no AI crawler came for it on these dates. A link from a page
   they do read, and a place in your sitemap, help them find it.
 
-An AI tool can only use a page it was given. Being read doesn't mean it was used:
-nothing in a log shows that. Choose **AI answers** to leave out crawlers that only
-collect pages to train models.
+Being read doesn't mean a page was used in an answer: nothing in a log shows that.
+An AI tool may also know a page it never asked you for, from a search engine or a
+copy. Choose **AI answers** to leave out crawlers that only collect pages to train
+models.
 
 ## Is it really Googlebot?
 
