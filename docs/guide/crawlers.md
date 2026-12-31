@@ -175,7 +175,9 @@ off:
 | **Other** | Everything else that says it is a bot |
 
 A gap in a line means nothing came in that day. It doesn't mean no crawler came.
-Days are in UTC and the dates end yesterday, as today isn't over.
+Days are in UTC and the dates end yesterday, as today isn't over. Under the lists'
+buttons it says how many days are missing, and when the last data was for if it has
+stopped.
 
 Under the chart are four lists:
 
@@ -187,8 +189,11 @@ Under the chart are four lists:
 - **Status codes**: what your server answered. Press one to see the pages behind
   it.
 - **Not visited**: pages of your site no crawler asked for on these dates, with
-  the last time one did. Choose a kind first to see, for example, the pages no AI
-  tool has read.
+  the last time one did. Choose **AI, both kinds** first to see the pages no AI tool
+  has read.
+
+With a status code chosen, **Pages** counts only those answers, and the last visit
+is the last one that got it.
 
 ## Is it really Googlebot?
 

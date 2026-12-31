@@ -8,8 +8,8 @@ The figures come from a log, which can stop, start and have holes. They hold req
 
 ## Decision
 
-- **A day on which nothing came in is a gap, not zero.** The log says which days it has anything for. A total over dates with a gap is what was logged, and the point on the chart says some days are missing.
-- **Days are UTC,** as a log's times are turned into it on the way in. The dates end on the last whole day, so today never looks like a fall. Today is shown only while it is all there is.
+- **A day on which nothing came in is a gap, not zero.** The log says which days it has anything for. A total over dates with a gap is what was logged, and the screen says how many days are missing. Dates with nothing at all have no total, no list and nothing compared with them.
+- **Days are UTC,** as a log's times are turned into it on the way in. The dates end yesterday, so today never looks like a fall. Today is shown only while it is all there is. When a log stops, the days since are gaps, and the screen gives the last day it has.
 - **A point is a day for up to 92 days, and a week after that.**
 - **Requests that failed the check are left out until someone asks for them.** Those that can't be checked are counted, as they are not known to be fakes. The list of crawlers always says how many of each there were, whatever is being shown.
 - **When at least 20 were checked and nine in ten failed, the screen says the log is the likely cause:** it probably has the address of a proxy in front of the site. It offers to show everything.

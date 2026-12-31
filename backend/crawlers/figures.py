@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count, F, Max, Min, Q, QuerySet, Sum
-from django.db.models.functions import Concat
+from django.db.models import BigIntegerField, Count, ExpressionWrapper, F, Max, Min, Q, QuerySet, Sum
+from django.db.models.functions import Cast, Concat, Extract
 from django.utils import timezone
 
 from googledata import sitepages
@@ -59,7 +59,8 @@ class Asked:
         if self.crawler:
             return [self.crawler]
         if self.kind:
-            return [c.id for c in everyone().values() if c.kind == self.kind]
+            kinds = (Kind.AI_ANSWERS, Kind.AI_TRAINING) if self.kind == "ai" else (self.kind,)
+            return [c.id for c in everyone().values() if c.kind in kinds]
         return None
 
 
@@ -74,12 +75,19 @@ def days_held(log: CrawlerLog) -> list[date]:
 
 
 def dates(held: list[date], span: str, compare: str) -> sitepages.Dates:
-    """The dates asked for, up to the last whole day: today's figures would look like a fall. On the
-    first day there is only today."""
-    today = timezone.now().astimezone(UTC).date()
-    whole = [day for day in held if day < today]
-    last = whole[-1] if whole else held[-1]
-    return sitepages.dates(held[0], last, span, compare)
+    """The dates asked for, up to yesterday, the last whole day: today's figures would look like a fall.
+    When a log stopped before that, the days since are missing and have to look it. On the first day there
+    is only today. Nothing is compared with dates that have nothing at all."""
+    yesterday = timezone.now().astimezone(UTC).date() - timedelta(days=1)
+    said = sitepages.dates(held[0], yesterday if held[0] <= yesterday else held[-1], span, compare)
+    if len(said.periods) > 1 and not any_held(held, said.periods[1]):
+        return replace(said, periods=said.periods[:1])
+    return said
+
+
+def any_held(held: Iterable[date], period: Period) -> bool:
+    """Whether anything came in on these dates. If not, nothing is known of them, not even a zero."""
+    return any(period[0] <= day <= period[1] for day in held)
 
 
 def _within(period: Period) -> Q:
@@ -146,7 +154,7 @@ def points(by_day: dict[date, dict[str, int]], period: Period, held: Collection[
         days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
         have = [day for day in days if day in held]
         now = {k.value: sum(by_day.get(d, {}).get(k, 0) for d in have) for k in Kind} if have else None
-        found.append(Point(start, end, now, part=bool(have) and len(have) < step))
+        found.append(Point(start, end, now, part=bool(have) and len(have) < len(days)))
         end = start - timedelta(days=1)
     return found[::-1]
 
@@ -159,7 +167,7 @@ def chart(log: CrawlerLog, asked: Asked, periods: list[Period], held: Collection
         return {k.value: sum(n.get(k, 0) for d, n in by_day.items() if start <= d <= end) for k in Kind}
 
     return {
-        "now": total(periods[0]),
+        "now": total(periods[0]) if any_held(held, periods[0]) else None,
         "before": total(periods[1]) if len(periods) > 1 else None,
         "points": points(by_day, periods[0], held),
     }
@@ -277,7 +285,8 @@ def _status(status: str) -> Q:
 
 def bare(search: str) -> str:
     """What someone pasted, as an address is kept: without https:// or the part after #."""
-    said = search.strip()
+    # The database takes no zero byte, and no address has one.
+    said = search.replace("\0", "").strip()
     for start in ("https://", "http://"):
         said = said.removeprefix(start)
     return said.split("#", 1)[0]
@@ -290,22 +299,12 @@ def _searched(rows: QuerySet, search: str, host: str, path: str) -> QuerySet:
     return rows
 
 
-def pages(
-    log: CrawlerLog,
-    asked: Asked,
-    periods: list[Period],
-    *,
-    search: str = "",
-    status: str = "",
-    sort: str = "requests",
-    down: bool = True,
-    size: int | None = None,
-    page: int = 1,
-) -> tuple[list[Row], int, int]:
-    """The addresses asked for in these dates, how many there are, and which page of them this is:
-    the last, when there are fewer than it was asked for."""
+def _asked_for(log: CrawlerLog, asked: Asked, periods: list[Period], search: str, status: str) -> QuerySet:
     rows = _page_rows(log, asked).filter(_status(status)).exclude(address__host="")
-    rows = _searched(rows.filter(_either(periods)), search, "address__host", "address__path")
+    return _searched(rows.filter(_either(periods)), search, "address__host", "address__path")
+
+
+def _summed(rows: QuerySet, periods: list[Period], sort: str, down: bool) -> QuerySet:
     summed = (
         rows.values("address_id", "spelled")
         .annotate(
@@ -315,12 +314,72 @@ def pages(
         )
         .filter(n0__gt=0)
     )
-    total = summed.count()
-    if size:
-        page = min(max(page, 1), max(1, -(-total // size)))
     order = SORTS[sort]
-    summed = summed.order_by(F(order).desc() if down else F(order).asc(), "spelled", "address_id")
-    found = list(summed[(page - 1) * size : page * size] if size else summed)
+    return summed.order_by(F(order).desc() if down else F(order).asc(), "spelled", "address_id")
+
+
+@dataclass
+class Line:
+    """An address in an export."""
+
+    title: str
+    address: str
+    now: int
+    before: int | None
+    of: int
+    last: datetime
+    status: int
+
+
+def every_page(
+    log: CrawlerLog,
+    asked: Asked,
+    periods: list[Period],
+    *,
+    search: str = "",
+    status: str = "",
+    sort: str = "requests",
+    down: bool = True,
+) -> Iterable[Line]:
+    """All of them, for an export. There can be hundreds of thousands, so they are one question, with the
+    last answer worked out in it: the time and the status as one number, and the highest of those."""
+    at = Cast(Extract("last_at", "epoch") * 1_000_000, BigIntegerField())
+    both = ExpressionWrapper(at * 1000 + F("status"), output_field=BigIntegerField())
+    mark = Max(both, filter=_within(periods[0]))
+    rows = _summed(_asked_for(log, asked, periods, search, status), periods, sort, down).annotate(mark=mark)
+    titles = _titles(log)
+    compared = len(periods) > 1
+    for row in rows.values_list("spelled", "n0", "n1" if compared else "n0", "of", "last", "mark"):
+        at, now, before, of, last, last_mark = row
+        beside = before if compared else None
+        yield Line(titles.get(at, ""), f"https://{at}", now, beside, of, last, last_mark % 1000)
+
+
+def _titles(log: CrawlerLog) -> dict[str, str]:
+    urls = PageUrl.objects.in_workspace(log.workspace_id).filter(page__in=_own_pages(log).values("id"))
+    named = urls.values_list("key", "page__title", "page__h1")
+    return {key: " ".join((title or h1).split()) for key, title, h1 in named}
+
+
+def pages(
+    log: CrawlerLog,
+    asked: Asked,
+    periods: list[Period],
+    *,
+    search: str = "",
+    status: str = "",
+    sort: str = "requests",
+    down: bool = True,
+    size: int,
+    page: int = 1,
+) -> tuple[list[Row], int, int]:
+    """The addresses asked for in these dates, how many there are, and which page of them this is:
+    the last, when there are fewer than it was asked for."""
+    rows = _asked_for(log, asked, periods, search, status)
+    summed = _summed(rows, periods, sort, down)
+    total = summed.count()
+    page = min(max(page, 1), max(1, -(-total // size)))
+    found = list(summed[(page - 1) * size : page * size])
     ids = [row["address_id"] for row in found]
     addresses = CrawledAddress.objects.in_workspace(log.workspace_id).in_bulk(ids) if ids else {}
     details = _details(rows.filter(_within(periods[0])), ids)

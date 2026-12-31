@@ -267,3 +267,66 @@ def test_each_list_can_be_taken_away(owner, crawled, by, rows, first):
 def test_another_workspaces_figures_are_never_there(owner, crawled):
     other = Site.objects.get(id=crawled["id"])
     assert get(owner, {"id": other.workspace_id}, answer=404)
+
+
+def test_dates_with_no_log_have_no_figures_rather_than_noughts(owner, site):  # noqa: F811
+    lines = [asked("/au/a", at=ago(day)) for day in (*range(2, 12), 120)]
+    add_file(owner, site, text(*lines))
+    count()
+    pages(site, "/au/z")
+    said = owner.get(f"/api/sites/{site['id']}/crawlers").json()
+    # The four weeks before these have nothing, so they aren't compared with.
+    assert said["dates"]["before"] is None and said["chart"]["before"] is None
+    assert [c["before"] for c in said["crawlers"]] == [None]
+    # The log stopped the day before yesterday, and that shows.
+    assert said["dates"]["last"] == (TODAY - timedelta(days=1)).isoformat()
+    assert said["chart"]["points"][-1]["now"] is None and said["dates"]["empty"][-1] == said["dates"]["last"]
+    hole = f"range={TODAY - timedelta(days=60)}_{TODAY - timedelta(days=50)}"
+    said = owner.get(f"/api/sites/{site['id']}/crawlers?{hole}").json()
+    assert said["chart"]["now"] is None and said["crawlers"] == []
+    said = owner.get(f"/api/sites/{site['id']}/crawlers/missed?{hole}").json()
+    assert (said["rows"], said["total"], said["all"]) == ([], 0, 1)
+    said = owner.get(f"/api/sites/{site['id']}/crawlers.csv?by=missed&{hole}")
+    assert len(said.content.decode("utf-8-sig").splitlines()) == 1
+
+
+def test_a_short_week_with_every_day_is_not_said_to_miss_any(owner, site):  # noqa: F811
+    add_file(owner, site, text(*(asked("/au/a", at=ago(day)) for day in range(1, 101))))
+    count()
+    points = owner.get(f"/api/sites/{site['id']}/crawlers?range=all").json()["chart"]["points"]
+    assert points[0]["start"] != points[0]["end"] and not any(p["part"] for p in points)
+
+
+def test_both_kinds_of_ai_are_asked_for_at_once(owner, crawled):
+    said = owner.get(f"/api/sites/{crawled['id']}/crawlers?kind=ai").json()
+    assert [c["id"] for c in said["crawlers"]] == ["gptbot"]
+
+
+def test_a_zero_byte_finds_nothing(owner, crawled):
+    at = f"/api/sites/{crawled['id']}/crawlers"
+    for asks in ("/pages?q=%00", "/missed?q=%00", ".csv?by=pages&q=%00"):
+        assert owner.get(at + asks).status_code == 200
+    assert owner.get(at + "/address?at=example.com/%00").status_code == 404
+
+
+def test_a_page_of_a_site_with_no_log_has_no_history(owner, site):  # noqa: F811
+    page = pages(site, "/au/z")["/au/z"]
+    said = owner.get(f"/api/sites/{site['id']}/crawlers/address?page={page}&only_history=true&compare=none")
+    assert said.status_code == 200 and said.json()["history"] is None
+
+
+def test_an_export_has_what_the_list_has(owner, crawled):
+    at = f"/api/sites/{crawled['id']}/crawlers"
+    listed = owner.get(at + "/pages").json()["rows"]
+    text_ = owner.get(at + ".csv?by=pages").content.decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(text_)))
+    assert [(r["Address"], int(r["Requests"]), int(r["Last status code"])) for r in rows] == [
+        (r["address"], r["now"], r["status"]) for r in listed
+    ]
+
+
+def test_it_says_while_a_file_is_still_being_counted(owner, crawled):
+    at = f"/api/sites/{crawled['id']}/crawlers"
+    assert owner.get(at).json()["counting"] is False
+    add_file(owner, crawled, text(asked("/au/n", at=ago(4))), name="more.log")
+    assert owner.get(at).json()["counting"] is True

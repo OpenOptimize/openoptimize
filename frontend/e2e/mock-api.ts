@@ -853,7 +853,7 @@ export class MockApi {
       if (list === 'pages') return json(this.crawledPages)
       if (list === 'missed') return json(this.missedPages)
       if (list === 'one') return json(this.oneCrawled)
-      return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, kept_at: null } satisfies Crawled))
+      return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, counting: false, kept_at: null } satisfies Crawled))
     }
     const logged = /^\/sites\/[^/]+\/crawler-log(\/\w+)?$/.exec(path)
     if (logged) {

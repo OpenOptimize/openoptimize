@@ -322,6 +322,12 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
     return upload
 
 
+def is_reading(log: CrawlerLog) -> bool:
+    """Whether a file is still being read, or counted."""
+    going = (LogUpload.Status.READING, LogUpload.Status.COUNTING)
+    return LogUpload.objects.in_workspace(log.workspace_id).filter(log=log, status__in=going).exists()
+
+
 def uploads(log: CrawlerLog) -> list[LogUpload]:
     rows = LogUpload.objects.in_workspace(log.workspace_id).filter(log=log)
     return list(rows.order_by("-started")[:UPLOADS_SHOWN])
