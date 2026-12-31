@@ -21,6 +21,7 @@ from django.db.models import Max, Q, QuerySet
 from sites.models import PageUrl, SiteScope
 
 from . import history, keywords, query
+from .figures import Counted
 from .models import SearchDay, SearchPart, SearchQuery, Source
 from .properties import of_site
 from .sitepages import Period, _of_pages
@@ -197,6 +198,12 @@ def in_bands(
         Bands(p, counts[p], marks[p], True) if p in counts else Bands(p, kept[marks[p]], marks[p])
         for p in periods
     ]
+
+
+def only_by_page(workspace, site_id, over: Period) -> bool:
+    """Whether `searches` over these dates counts a search once for each of the pages shown for it."""
+    asked = query.Question(source=Source.WEB, start=over[0], end=over[1], by=["query"])
+    return query.figures_of(workspace, site_id, asked).counted != Counted.PROPERTY
 
 
 def _edge(edge: float) -> float:

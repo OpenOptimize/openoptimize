@@ -40,6 +40,12 @@ SETTINGS = (
 )
 
 
+BY_PAGE = (
+    "The site's own figures for searches aren't here for every day stored, so a search is counted once for "
+    "each page shown. Beside the table it can have fewer impressions and another position."
+)
+
+
 @dataclass(frozen=True)
 class Found:
     rows: list[Row]
@@ -217,6 +223,11 @@ def work(ask: Ask) -> Answer:
             "can be compared.",
         ],
         left_out=[
+            *(
+                [BY_PAGE]
+                if appearances.only_by_page(ask.workspace, ask.site.id, (ask.first, ask.last))
+                else []
+            ),
             "Google leaves out rare searches, so the site appears for more than these.",
             "Searches with an operator, such as site:, are left out.",
         ],
