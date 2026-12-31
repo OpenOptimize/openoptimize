@@ -133,7 +133,7 @@ export function Figures({ of, height }: { of: Vitals; height: number }) {
     <>
       <p className="flex items-center"><b className={`text-[15px] font-semibold ${tone(of.state)}`}>{name}</b><Explain of={name}>{meaning}</Explain></p>
       {of.error === 'bad-address' && of.state === 'none' && <p className="text-muted-foreground">Google doesn’t take this address.</p>}
-      {of.error === 'no-answer' && <p className="text-muted-foreground">Google didn’t answer the last time. It is asked again tomorrow.</p>}
+      {of.error === 'no-answer' && <p className="text-muted-foreground">Google didn’t answer the last time.</p>}
       {of.last_day && of.first_day && <p className="text-[12.5px] text-muted-foreground">{daysName(of.first_day, of.last_day)}</p>}
       {of.last_day && of.state !== 'none' && <div className="mt-3"><Three of={of} picked={metric} pick={setMetric} /></div>}
       {of.history.length > 1 && (

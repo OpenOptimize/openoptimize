@@ -197,6 +197,7 @@ def run(job: Job) -> None:
             key = allowance.key_of(prop.site_url)
             if key in trouble:
                 continue
+            unasked = {page.id for page in pages}
             try:
                 for page, asked, answer in _answers(workspace, site_id, prop, pages, alive):
                     if google_today() != day:
@@ -205,7 +206,9 @@ def run(job: Job) -> None:
                         day, kept = google_today(), False
                     _keep(job, site_id, page, asked, answer, key)
                     kept = kept or isinstance(answer, dict)
-                    if time.monotonic() - started > checking.SLICE_SECONDS and waiting():
+                    unasked.discard(page.id)
+                    # Not after its last page: what they add up to is yet to be said.
+                    if unasked and time.monotonic() - started > checking.SLICE_SECONDS and waiting():
                         if kept:
                             # Before it is let go of, as the day can end while it waits.
                             checking.keep_day(job, site_id, day)

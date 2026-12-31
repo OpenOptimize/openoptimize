@@ -377,6 +377,26 @@ def test_an_outage_is_said_when_little_was_due(owner, fake, site):
     assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 2)
 
 
+def test_one_odd_page_is_no_outage(owner, fake, site):
+    add_pages(site, "a")
+    fake.held = {HOME + "a": refusal(503)}
+    switch(owner, site)
+    work()
+    PageVitals.objects.update(tried=timezone.now() - timedelta(days=1))
+    turn(site)
+    assert len(fake.asked) == 6 and shown(owner, url(site))["problem"] == ""
+
+
+def test_an_outage_is_said_though_another_site_waits(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b")
+    fake.held = dict.fromkeys([ORIGIN, HOME + "a", HOME + "b"], refusal(503))
+    monkeypatch.setattr(reading, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(reading, "_another_waits", lambda: True)
+    switch(owner, site)
+    work()
+    assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 1)
+
+
 def test_a_pause_goes_on_by_itself(owner, fake, site):
     add_pages(site, "a")
     fake.held = {HOME + "a": refusal(429)}
