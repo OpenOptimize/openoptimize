@@ -18,11 +18,11 @@ from ninja.security import django_auth
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
-from briefs import budget
 from googledata import keywords, query, sitepages, sitepages_api
 from googledata.sitepages_api import PAGE_SIZE, Compare, PeriodOut, Range, RowOut, SearchOut
 from sites import scoring
 from sites.models import Site
+from usage import budget
 
 from . import figures, logs
 from .api import GONE
@@ -415,7 +415,7 @@ def get_address(
 
 
 def _costs() -> dict[str, float]:
-    return {"cost": budget.estimate_build(), "cost_paid": budget.estimate_import()}
+    return {"cost": budget.estimate_build("build_brief", None) + budget.estimate_import(), "cost_paid": budget.estimate_import()}
 
 
 def _latest(log: CrawlerLog, ids: list[int]) -> list[dict[str, Any]]:

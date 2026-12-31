@@ -227,6 +227,8 @@ def test_one_page_shows_its_history_beside_its_own_row(owner, crawled):
     by_page = get(owner, crawled, "/address", page=own["/au/a"], range="7")
     by_address = get(owner, crawled, "/address", at="example.com/au/a", range="7")
     assert by_page == by_address
+    alone = get(owner, crawled, "/address", page=own["/au/a"], range="7", only_history="true")
+    assert (alone["row"], alone["history"]) == (None, by_page["history"])
     history = by_page["history"]
     assert by_page["row"]["title"] == "Title of /au/a"
     assert (history["requests"], history["failed"]) == (7, 1)
