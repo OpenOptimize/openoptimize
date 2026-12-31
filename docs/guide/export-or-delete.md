@@ -38,6 +38,8 @@ The download is a zip file. It holds:
 - what Google said of each page's indexing, with every change, each day's count
   and the sitemaps (the files that start with `index-`), and Core Web Vitals
   (`web-vitals-sites.json`, `web-vitals-pages.json`);
+- the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
+  (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

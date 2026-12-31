@@ -142,6 +142,7 @@ INSTALLED_APPS = [
     "googledata",
     "googleindex",
     "webvitals",
+    "alerts",
 ]
 
 MIDDLEWARE = [

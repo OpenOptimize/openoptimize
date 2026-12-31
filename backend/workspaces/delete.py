@@ -19,6 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
+from alerts.models import Alert, SiteCheck
 from briefs.models import (
     Brief,
     BriefTag,
@@ -117,6 +118,8 @@ LOCK_ORDER = (
     Publication,
     PublishAttempt,
     PublishedMedia,
+    SiteCheck,
+    Alert,
     Webhook,
     WebhookDelivery,
 )
@@ -168,6 +171,8 @@ ORDER = (
     PageVitals,
     SiteVitals,
     VitalsCheck,
+    Alert,
+    SiteCheck,
     SitePage,
     PageKeyword,
     DismissedPage,

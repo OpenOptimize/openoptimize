@@ -3,12 +3,13 @@ import type { Brief } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Tag, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
-import { byDay, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
+import { changesOf, showChanges, summaryOf, textRuns } from '@/lib/changes'
+import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
 import type { ImageAddresses } from '@/lib/image-address'
 import { propertiesOf } from '@/lib/properties'
 import type { Restored, RestorePart, SavedBy, VersionFull, VersionLabel, VersionList, VersionRow } from '@/lib/types'
 import { useScore } from '@/score/useScore'
-import { Draft, useReader } from './Editor'
+import { Draft, readDoc, useReader } from './Editor'
 import { MetaFields } from './MetaFields'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
@@ -24,6 +25,8 @@ export type HistorySource = {
   /** Names a version, or takes its name away when blank. */
   name: (id: string, name: string) => Promise<VersionRow>
   restore: (id: string, parts: RestorePart[], revision: number) => Promise<Restored>
+  /** The draft as the server has it now. */
+  current: () => Promise<Held>
 }
 
 const FAILED = 'History could not be loaded. Try again.'
@@ -68,6 +71,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
   const pick = async (version: VersionRow) => {
     if (!source) return
     const n = ++reading.current
+    setComparing(false)
     setPicked(version)
     setFull((had) => (had?.id === version.id ? had : null))
     setReadError('')
@@ -78,7 +82,9 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
       if (n === reading.current) setReadError(said(e, 'That version could not be loaded. Try again.'))
     }
   }
-  /** Opens the list at one version, known only by its id. */
+  // Opened to see what differs from the draft, rather than to read.
+  const [comparing, setComparing] = useState(false)
+  /** Opens the list at one version, known only by its id, on what differs from the draft now. */
   const openAt = async (id: string) => {
     if (!source) return
     const n = ++reading.current
@@ -86,7 +92,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
     void load(wanted.current)
     try {
       const got = await source.read(id)
-      if (n === reading.current) { setPicked(got); setFull(got) }
+      if (n === reading.current) { setComparing(true); setPicked(got); setFull(got) }
     } catch (e) {
       if (n === reading.current) setError(said(e, FAILED))
     }
@@ -121,7 +127,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
   return {
     source, open, start, openAt, close, only, choose: (which: 'all' | 'key') => { wanted.current = which; setOnly(which); void load(which) },
     list, error, busy, again: () => void load(only), more: () => void load(only, list?.versions.at(-1)?.id),
-    picked, full, readError, pick, leave, rename,
+    picked, full, readError, comparing, pick, leave, rename,
   }
 }
 
@@ -259,12 +265,13 @@ export function HistoryPanel({ state, now, narrow, onClose }: { state: HistorySt
 const nothing = () => {}
 
 /** An earlier version on the page, in the draft's place. It can be read and copied, never typed in. */
-export function VersionPage({ state, brief, keyword, addresses, cannot, wrong, takesFocus, onBack, onRestore }: {
+export function VersionPage({ state, brief, keyword, addresses, draftNow, cannot, wrong, takesFocus, onBack, onRestore }: {
   state: HistoryState
   brief: Brief
   keyword: string
   addresses?: ImageAddresses
-  /** Why nothing can be put back just now. */
+  /** The draft as it is now, to compare with. */
+  draftNow: () => Promise<Held>
   /** Why nothing can be restored until the page is reloaded. */
   cannot: string
   /** Why the last try didn't work. It can be tried again. */
@@ -276,6 +283,9 @@ export function VersionPage({ state, brief, keyword, addresses, cannot, wrong, t
 }) {
   const { picked, full } = state
   const [reader, setReader] = useState<Editor | null>(null)
+  const [view, setView] = useState<'text' | 'in' | 'since'>('text')
+  // Each version opens on its own text.
+  useEffect(() => { setView(state.comparing ? 'since' : 'text') }, [picked?.id, state.comparing])
   const back = useRef<HTMLButtonElement>(null)
   // Where the list has made way for this, focus comes along. Beside the list it stays there, to go down it.
   useEffect(() => { if (takesFocus) back.current?.focus() }, [takesFocus])
@@ -285,14 +295,119 @@ export function VersionPage({ state, brief, keyword, addresses, cannot, wrong, t
     <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden" data-testid="version-page">
       {/* One header throughout, so focus on it is not lost when the version arrives. */}
       <Head picked={picked} back={back} onBack={onBack} name={takesFocus && <NameVersion state={state} />} cannot={cannot} wrong={wrong} restore={ready ? () => onRestore(ready.full, ready.reader) : undefined} />
+      {full && (
+        <div className="flex-none border-b px-3 py-1.5">
+          <div className="seg" role="group" aria-label="What to show">
+            {VIEWS.filter(([id]) => id !== 'in' || !isUnsaved(full)).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{id === 'since' && isUnsaved(full) ? 'What differs' : label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {/* The version stays loaded behind its changes: a restore reads from it. */}
+      {full && view !== 'text' && <Changes key={`${full.id} ${view}`} full={full} view={view} source={state.source!} draftNow={draftNow} addresses={addresses} />}
       {full
-        ? <Loaded key={full.id} full={full} brief={brief} keyword={keyword} addresses={addresses} onReader={setReader} />
+        ? <Loaded key={full.id} hidden={view !== 'text'} full={full} brief={brief} keyword={keyword} addresses={addresses} onReader={setReader} />
         : (
           <p className="p-8 text-muted-foreground" role={state.readError ? 'alert' : 'status'}>
             {state.readError || 'Loading…'} {state.readError && <button type="button" className="font-semibold underline" onClick={() => void state.pick(picked)}>Try again</button>}
           </p>
         )}
     </div>
+  )
+}
+
+const VIEWS = [['text', 'Version'], ['in', 'What it changed'], ['since', 'Changed since']] as const
+const isUnsaved = (version: VersionRow) => version.labels.some((label) => label.what === 'unsaved')
+
+/** Two drafts side by side as one: the newer, with what was taken out of the older put back in, struck through. */
+function Changes({ full, view, source, draftNow, addresses }: { full: VersionFull; view: 'in' | 'since'; source: HistorySource; draftNow: () => Promise<Held>; addresses?: ImageAddresses }) {
+  const [pair, setPair] = useState<{ before: Held; after: Held } | 'first' | null>(null)
+  const [error, setError] = useState('')
+  const [tries, setTries] = useState(0)
+  const asks = useRef({ source, draftNow })
+  asks.current = { source, draftNow }
+  useEffect(() => {
+    let gone = false
+    setError('')
+    void (async () => {
+      const { source, draftNow } = asks.current
+      const mine = heldOf(full, full.doc)
+      try {
+        let got: { before: Held; after: Held } | 'first' = 'first'
+        if (view === 'since') {
+          const now = await draftNow()
+          // An unsaved copy was written over the draft and never became it, so it is the newer of the two.
+          got = isUnsaved(full) ? { before: now, after: mine } : { before: mine, after: now }
+        } else {
+          for (let from = full.id, more = true; more && got === 'first';) {
+            const page = await source.list('all', from)
+            const earlier = page.versions.find((version) => !isUnsaved(version))
+            if (earlier) {
+              const was = await source.read(earlier.id)
+              got = { before: heldOf(was, was.doc), after: mine }
+            }
+            more = page.more
+            from = page.versions.at(-1)?.id ?? from
+          }
+        }
+        if (!gone) setPair(got)
+      } catch (e) {
+        if (!gone) setError(said(e, 'What changed could not be worked out. Try again.'))
+      }
+    })()
+    return () => { gone = true }
+  }, [full, view, tries])
+  if (error) return <p className="p-8 text-muted-foreground" role="alert">{error} <button type="button" className="font-semibold underline" onClick={() => setTries(tries + 1)}>Try again</button></p>
+  if (!pair) return <p className="p-8 text-muted-foreground" role="status">Loading…</p>
+  if (pair === 'first') return <p className="p-8 text-muted-foreground" role="status">This is the earliest version kept, so there is nothing to compare it with.</p>
+  return <Compared before={pair.before} after={pair.after} addresses={addresses} />
+}
+
+function Compared({ before, after, addresses }: { before: Held; after: Held; addresses?: ImageAddresses }) {
+  const reader = useReader({ doc: after.doc, addresses, label: 'What changed in the draft' })
+  const [summary, setSummary] = useState('')
+  const [count, setCount] = useState(0)
+  const page = useRef<HTMLDivElement>(null)
+  const at = useRef(-1)
+  useEffect(() => {
+    if (!reader || reader.isDestroyed) return
+    const changes = changesOf(readDoc(before.doc, reader.schema), reader.state.doc)
+    const shown = showChanges(changes)
+    reader.registerPlugin(shown)
+    setSummary(summaryOf(changes, reader.state.doc))
+    setCount(changes.length)
+    return () => { if (!reader.isDestroyed) reader.unregisterPlugin(shown.spec.key!) }
+  }, [reader, before.doc])
+  const step = () => {
+    const marks = page.current?.querySelectorAll<HTMLElement>('[data-change]')
+    if (!marks?.length) return
+    at.current = (at.current + 1) % marks.length
+    marks[at.current]!.scrollIntoView({ block: 'center' })
+  }
+  const parts = changedParts(before, after)
+  return (
+    <>
+      <div className="flex flex-none items-center gap-3 bg-muted px-4 py-1.5 text-[13px]">
+        <p className="min-w-0 flex-1" role="status" data-testid="changes-summary">{summary}</p>
+        {count > 1 && <button type="button" className="btn flex-none bg-(--page-bg)" onClick={step}>Next change</button>}
+      </div>
+      <div ref={page} className="min-h-0 flex-1 overflow-y-auto px-10 pt-8 max-md:px-5 max-md:pt-6">
+        {parts.length > 0 && (
+          <dl className="mb-8 grid gap-2.5 border-b pb-6 text-[13.5px]" data-testid="changed-parts">
+            {parts.map(({ label, was, is }) => (
+              <div key={label} className="grid gap-0.5">
+                <dt className="font-medium text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words" data-change>
+                  {textRuns(was, is).map(({ kind, text }, i) => (kind === 'same' ? <span key={i}>{text}</span> : kind === 'added' ? <ins key={i} className="change-added">{text}</ins> : <del key={i} className="change-removed">{text}</del>))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <Draft editor={reader} />
+      </div>
+    </>
   )
 }
 
@@ -314,7 +429,7 @@ function Head({ picked, back, onBack, name, cannot, wrong, restore }: { picked: 
   )
 }
 
-function Loaded({ full, brief, keyword, addresses, onReader }: { full: VersionFull; brief: Brief; keyword: string; addresses?: ImageAddresses; onReader: (reader: Editor | null) => void }) {
+function Loaded({ hidden, full, brief, keyword, addresses, onReader }: { hidden: boolean; full: VersionFull; brief: Brief; keyword: string; addresses?: ImageAddresses; onReader: (reader: Editor | null) => void }) {
   const reader = useReader({ doc: full.doc, addresses, label: `The draft from ${whenOf(full.at)}` })
   useEffect(() => {
     onReader(reader)
@@ -323,13 +438,13 @@ function Loaded({ full, brief, keyword, addresses, onReader }: { full: VersionFu
   const meta = useMemo(() => ({ title: full.seo_title, description: full.description }), [full.seo_title, full.description])
   const scored = useScore(brief, full.doc, meta)
   return (
-    <>
+    <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       <p className="flex-none bg-muted px-4 py-2 text-[13px]" role="status" data-testid="version-score">{scoreText(full.score, scored?.result.score ?? null, full.brief_changed)}</p>
       <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
         <MetaFields brief={brief} meta={meta} editable={false} onChange={nothing} slug={full.slug} keyword={keyword} />
         <Draft editor={reader} />
       </div>
-    </>
+    </div>
   )
 }
 
