@@ -50,7 +50,7 @@ Open **Settings** at the top of **Alerts**. Turn each check on or off, and chang
 
 ## Set up your own
 
-Choose **New alert** in **Settings** to watch something in particular, such as clicks to one part of the site, or a search leaving the top 3.
+Choose **New alert** in **Settings** to watch something in particular, such as clicks to one part of the site, or impressions for one search.
 
 1. Choose a figure, then how far it has to fall or rise, or a limit it has to pass, and over how many days.
 2. Add filters to watch only some pages, searches, countries or devices. All of them have to match.

@@ -19,9 +19,10 @@ whether a rule will tell them once a year or every day.
 - **Exactly what was asked for.** The built-in checks have limits against chance, and ease off once an alert is open. These don't, as someone chose the limit. The preview and **Fewest impressions**, which
   counts the larger of the two periods, are how to keep them quiet.
 - **Unknown is never 0.** A period with a day that never came in is not judged: nothing opens and nothing ends. The form says how many days that is so for. A period without impressions has no
-  CTR or position, which meets no rule.
+  CTR or position, which meets no rule: to hear of a search that is gone, watch its impressions. A rise from nothing has no percentage, so it meets a rule in
+  numbers only.
 - **They are one check with many rules,** registered like any other. So they run once for each new day of data, end by themselves, and are listed, counted and dealt with like the rest. One that can't answer doesn't stop the others.
-- **Changing the rule starts a new alert.** The old one ends. What someone dismissed was the old rule. A new name or level changes the alert there is.
+- **Changing the rule starts a new alert.** The old one ends at once, as does that of a rule turned off or deleted. What someone dismissed was the old rule. A new name or level changes the alert there is.
 - **An alert lists up to 10 pages:** those that moved the most that way, or for CTR, positions and limits those shown the most.
 
 ## Consequences

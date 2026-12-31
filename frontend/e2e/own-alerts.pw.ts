@@ -64,7 +64,7 @@ test('one is changed, turned off, and deleted once sure', async ({ page, api }) 
   await form(page).getByLabel('How much').fill('50')
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(form(page)).toHaveCount(0)
-  expect(api.ownAlerts[0]!.rule.amount).toBe(50)
+  expect(api.ownAlerts[0]!.rule?.amount).toBe(50)
   await page.getByRole('switch', { name: 'Guides' }).click()
   await expect(page.getByRole('switch', { name: 'Guides' })).not.toBeChecked()
   await page.getByRole('button', { name: 'Edit Guides' }).click()
@@ -82,4 +82,25 @@ test('why it can’t be tried is said, and so is that nothing matches', async ({
   if (typeof answer !== 'string') api.ownAnswer = { ...answer, empty: true, times: [] }
   await form(page).getByRole('button', { name: 'Try again' }).click()
   await expect(form(page).getByText('Nothing matches these filters.')).toBeVisible()
+})
+
+test('a level someone chose stays, and an amount means nothing for another figure', async ({ page }) => {
+  await start(page)
+  await form(page).getByLabel('Level').selectOption('watch')
+  await form(page).getByLabel('Unit').selectOption('number')
+  await form(page).getByLabel('How much').fill('500')
+  await form(page).getByLabel('Figure').selectOption('ctr')
+  await expect(form(page).getByLabel('How much')).toHaveValue('')
+  await form(page).getByLabel('Change or limit').selectOption('under')
+  await expect(form(page).getByLabel('Level')).toHaveValue('watch')
+})
+
+test('one that can’t be read any more can be set again', async ({ page, api }) => {
+  api.ownAlerts = [{ ...api.ownAlerts[0]!, rule: null, sentence: 'What this watches can’t be read any more. Edit it to set it again.' }]
+  await page.goto('/sites/s1/alerts?tab=settings')
+  await expect(page.getByRole('switch', { name: 'Guides' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Edit Guides' }).click()
+  await form(page).getByRole('button', { name: 'Save' }).click()
+  await expect(form(page)).toHaveCount(0)
+  expect(api.ownAlerts[0]!.rule?.metric).toBe('clicks')
 })

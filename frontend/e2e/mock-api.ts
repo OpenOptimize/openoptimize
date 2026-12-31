@@ -917,7 +917,7 @@ export class MockApi {
         return route.fulfill({ status: 204 })
       }
       const said = route.request().postDataJSON() as OwnIn
-      const next: OwnAlert = { ...said, id: own[1] ?? `own-${this.ownAlerts.length + 1}`, sentence: `A rule about ${said.rule.metric}`, alert: null }
+      const next: OwnAlert = { ...said, id: own[1] ?? `own-${this.ownAlerts.length + 1}`, sentence: `A rule about ${said.rule.metric}`, alert: this.ownAlerts.find((o) => o.id === own[1])?.alert ?? null }
       this.ownAlerts = own[1] ? this.ownAlerts.map((o) => (o.id === own[1] ? next : o)) : [...this.ownAlerts, next]
       return json(next, own[1] ? 200 : 201)
     }

@@ -13,6 +13,7 @@ from datetime import date
 from typing import Literal, Self
 from uuid import UUID
 
+from django.utils import timezone
 from ninja import Field, Schema
 from pydantic import ValidationError, model_validator
 
@@ -51,7 +52,8 @@ _WORDS = {
 class FilterIn(Schema):
     on: Literal["page", "query", "country", "device"]
     operator: Literal["equals", "not_equals", "contains", "not_contains", "starts_with"]
-    value: str = Field(min_length=1, max_length=2000)
+    # Postgres refuses a NUL in text.
+    value: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
 
     @model_validator(mode="after")
     def _known(self) -> Self:
@@ -235,7 +237,8 @@ def _holds(rule: Rule, now: float | None, before: float | None) -> bool:
     if rule.metric == "position":
         moved = -moved
     if rule.unit == "percent":
-        return before > 0 and moved * 100 >= before * rule.amount
+        # Rounded, or 89 from 250 isn't quite the 64.4% it is.
+        return before > 0 and round(moved * 100 - before * rule.amount, 6) >= 0
     return moved >= rule.amount
 
 
@@ -302,7 +305,7 @@ def run(look: Look) -> list[Found]:
         except ValidationError:
             why.append(runs.BAD_LIMITS)
             look.unsure.add(subject(own))
-    if why and not found and len(look.unsure) == len(each):
+    if why and len(look.unsure) == len(each) and look.unsure >= set(look.going):
         # Nothing at all can be said, so say why.
         raise CannotSay(why[0])
     return found
@@ -437,15 +440,25 @@ def save(
     own.name, own.severity, own.on = name.strip(), severity, on
     own.save()
     runs.anew(workspace, site_id, NAME)
+    _end(workspace, site_id, own.id, but=subject(own) if on else "")
     return own
 
 
 def remove(workspace: Workspace, site_id: UUID, own_id: UUID) -> None:
-    """Its open alert ends with the run this queues."""
     if not runs.hold_site(workspace.id, site_id):
         raise Gone
     _held(workspace, site_id, own_id).delete()
     runs.anew(workspace, site_id, NAME)
+    _end(workspace, site_id, own_id)
+
+
+def _end(workspace: Workspace, site_id: UUID, own_id: UUID, but: str = "") -> None:
+    """End its alerts for a rule that is no more. The next run may have nothing to say, and would leave
+    them. The caller holds the check's row."""
+    here = runs.live(workspace, site_id, NAME).filter(subject__startswith=f"{own_id}.").exclude(subject=but)
+    for alert in here.select_for_update().order_by("id"):
+        runs.end(alert, timezone.now())
+        alert.save()
 
 
 def _held(workspace: Workspace, site_id: UUID, own_id: UUID) -> OwnAlert:

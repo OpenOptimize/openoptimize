@@ -690,7 +690,7 @@ export type OwnRule = {
 }
 export type OwnIn = { name: string; severity: AlertSeverity; on: boolean; rule: OwnRule }
 /** With its rule in words, and its alert while there is one that isn't over. */
-export type OwnAlert = OwnIn & { id: string; sentence: string; alert: string | null }
+export type OwnAlert = Omit<OwnIn, 'rule'> & { id: string; /** Null when it can't be read, and has to be set again. */ rule: OwnRule | null; sentence: string; alert: string | null }
 /** What it would have found in the last 90 days. */
 export type OwnTried = {
   sentence: string

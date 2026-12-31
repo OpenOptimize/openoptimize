@@ -17,6 +17,7 @@ from django.utils import timezone
 from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import ValidationError
 
 from accounts import access
 from accounts.access import Action
@@ -441,18 +442,24 @@ def change_check(request: HttpRequest, site_id: UUID, name: str, payload: CheckI
 # --- your own -----------------------------------------------------------------------------
 
 OWN_GONE = "That alert isn’t set up any more."
+OWN_BROKEN = "What this watches can’t be read any more. Edit it to set it again."
 
 
 class OwnIn(Schema):
     # Left empty, it is called what the rule says.
-    name: str = Field(default="", max_length=OWN_NAME_MAX)
+    name: str = Field(default="", max_length=OWN_NAME_MAX, pattern=r"^[^\x00]*$")
     severity: Literal["look", "watch", "good"] = "look"
     on: bool = True
     rule: ownalerts.Rule
 
 
-class OwnOut(OwnIn):
+class OwnOut(Schema):
     id: UUID
+    name: str
+    severity: str
+    on: bool
+    # None for one saved before the rules for rules changed, which has to be set again.
+    rule: ownalerts.Rule | None
     # The rule in words.
     sentence: str
     # Its alert, while there is one that isn't over.
@@ -493,7 +500,10 @@ def _own(rows: list[OwnAlert]) -> list[dict[str, Any]]:
     alerts = {subjects[subject]: id_ for subject, id_ in live.values_list("subject", "id")}
     found = []
     for own in rows:
-        rule = ownalerts.Rule(**own.rule)
+        try:
+            rule = ownalerts.Rule(**own.rule)
+        except ValidationError:
+            rule = None
         found.append(
             {
                 "id": own.id,
@@ -501,7 +511,7 @@ def _own(rows: list[OwnAlert]) -> list[dict[str, Any]]:
                 "severity": own.severity,
                 "on": own.on,
                 "rule": rule,
-                "sentence": ownalerts.sentence(rule),
+                "sentence": ownalerts.sentence(rule) if rule else OWN_BROKEN,
                 "alert": alerts.get(own.id),
             }
         )
