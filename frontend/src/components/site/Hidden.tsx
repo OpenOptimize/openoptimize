@@ -12,9 +12,9 @@ const hiddenOf = (amount: HiddenAmount, of: Of) => amount[`hidden_${of}`]
 const share = (amount: HiddenAmount | null, of: Of) => (amount && amount[of] > 0 ? (hiddenOf(amount, of) / amount[of]) * 100 : null)
 const said = (n: number | null) => (n === null ? '–' : n > 0 && n < 1 ? 'under 1%' : `${Math.round(n)}%`)
 
-export function Hidden({ site, asked, show }: { site: Site; asked: string; show: (address: string) => void }) {
+export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; /** Goes up as an import brings days in. */ fed: number; show: (address: string) => void }) {
   const [of, setOf] = useState<Of>('clicks')
-  const { data, error, fresh, reload } = useLoad(() => api.get<HiddenSearches>(`/sites/${site.id}/performance/hidden?${asked}&of=${of}`), [asked, of])
+  const { data, error, fresh, reload } = useLoad(() => api.get<HiddenSearches>(`/sites/${site.id}/performance/hidden?${asked}&of=${of}`), [asked, of, fed])
   const now = data?.now ?? null
   const part = share(now, of)
   const before = share(data?.before ?? null, of)

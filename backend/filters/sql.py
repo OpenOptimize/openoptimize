@@ -110,6 +110,8 @@ class Compiler:
             return query_q(part, at)
         if "branded" not in self._known:
             self._known["branded"] = self._branded()
+        if len(set(part.values)) > 1:
+            return NEVER if part.negative else Q()
         found = among(f"{at}id", self._known["branded"])
         return found if ("yes" in part.values) != part.negative else ~found
 
@@ -145,6 +147,10 @@ class Compiler:
             # A list of pages is grouped by the address alone.
             matching = self._ids(SearchAddress, address_q(part)).values("address")
             return Q(address__address__in=matching)
+        if part.on == "branded":
+            # Nor is one of queries by anything but the text.
+            matching = self._ids(SearchQuery, self._query(part)).values("query")
+            return Q(query__query__in=matching)
         return self._row(part)
 
     def _q(self, item: Part | Group, of: Callable[[Part], Q]) -> Q:

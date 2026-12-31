@@ -243,7 +243,7 @@ People who search for your name already know you. To see how the site does with 
 4. Select **Save**. It counts for every day at once.
 
 A word of five letters or more also counts with one letter wrong, missing, added or swapped with the next, but the first letter must
-be right. Shorter words must be exact. A name of several words is also found with its words joined, or with a hyphen between them.
+be right. Shorter words must be exact, and so must names of more than three words. A name of several words is also found with its words joined, or with a hyphen between them.
 
 You then see two answers side by side:
 

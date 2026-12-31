@@ -1,13 +1,15 @@
 """Telling branded searches from the rest by a site's own list of brand words. See docs/decisions/0162.
 
-The rule is one pattern for all the brands, made here from fixed text, so it can't be one that never
-ends. It is run in Python: every letter that could be wrong makes it long, and Postgres took three
-seconds a brand on 100,000 searches where this takes a fraction of one. Nothing is stored for each
-search, so a change to the list counts at once, for every day there is."""
+The rule is one pattern for all the brands, made here from fixed text. It is run in Python: every
+letter that could be wrong makes it long, and Postgres took three seconds a brand on 100,000 searches
+where this takes a fraction of one. Nothing is stored for each search, so a change to the list counts
+at once, for every day there is."""
 
 from __future__ import annotations
 
 import re
+import sys
+import unicodedata
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -15,6 +17,9 @@ from urllib.parse import urlsplit
 SPELLED_FROM = 5
 # A pattern grows with the square of a word's length.
 SPELLED_TO = 30
+# With more words than this, each could be off by a letter in so many ways at once that a search made to
+# fit could keep the pattern busy for minutes. Longer names have to be spelled right.
+SPELLED_WORDS = 3
 _ANY = r"[^\W_]"
 # "example flights", "example-flights" and "exampleflights" are one brand, and so is "h & m".
 _BETWEEN = r"[\W_]{0,3}"
@@ -23,8 +28,22 @@ _COMPANY = {"co", "company", "corp", "gmbh", "inc", "limited", "llc", "ltd", "pl
 _SECOND = {"ac", "co", "com", "edu", "gov", "net", "or", "org"}
 
 
+# Accents and vowel signs written apart from their letter are part of the word, and Python's patterns
+# say they aren't. Each is read as a letter nobody searches with.
+_MARKS = {
+    code: chr(0x17000 + n)
+    for n, code in enumerate(c for c in range(sys.maxunicode) if unicodedata.category(chr(c))[0] == "M")
+}
+
+
+def small(text: str) -> str:
+    """As searches and brands are both read."""
+    text = text.lower()
+    return text if text.isascii() else unicodedata.normalize("NFC", text).translate(_MARKS)
+
+
 def words_of(brand: str) -> list[str]:
-    return re.findall(r"[^\W_]+", brand.lower())
+    return re.findall(r"[^\W_]+", small(brand))
 
 
 def _joined(brand: str) -> str:
@@ -58,7 +77,8 @@ def pattern(brands: Iterable[str], *, spellings: bool = True) -> re.Pattern[str]
     edged, anywhere = [], []
     for brand in brands:
         if words := words_of(brand):
-            body = _BETWEEN.join(_spellings(word) if spellings else re.escape(word) for word in words)
+            loose = spellings and len(words) <= SPELLED_WORDS
+            body = _BETWEEN.join(_spellings(word) if loose else word for word in words)
             end = "" if _unspaced(words[-1]) else r"(?![^\W_])"
             (anywhere if _unspaced(words[0]) else edged).append(body + end)
     # Said once for them all, so that most of a search is passed over at once.
@@ -75,16 +95,16 @@ def matched(queries: Iterable[tuple[int, str]], words: Iterable[str], never: Ite
     return [
         id_
         for id_, text in queries
-        if wanted.search(small := text.lower()) and not (not_wanted and not_wanted.search(small))
+        if wanted.search(said := small(text)) and not (not_wanted and not_wanted.search(said))
     ]
 
 
 def cleaned(brands: Iterable[str]) -> list[str]:
-    """Each once, as it was typed, whatever the spaces between its words."""
+    """Each once, as it was typed. "North Wind" finds more than "Northwind", so they are two."""
     found: dict[str, str] = {}
     for brand in brands:
-        text = " ".join(brand.replace("\x00", "").split())
-        if key := _joined(text):
+        text = " ".join(brand.replace("\x00", "").encode("utf-8", "replace").decode().split())
+        if key := " ".join(words_of(text)):
             found.setdefault(key, text)
     return list(found.values())
 
