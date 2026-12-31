@@ -141,6 +141,8 @@ INSTALLED_APPS = [
     "sites",
     "googledata",
     "reports",
+    "googleindex",
+    "webvitals",
     "changes",
     "filters",
     "alerts",

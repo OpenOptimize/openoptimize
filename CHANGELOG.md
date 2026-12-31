@@ -50,6 +50,22 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
+- **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
+  go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Alerts for indexing and Core Web Vitals:** pages that dropped out of Google, new pages it hasn't indexed, too few pages in its index, and a site or pages that no
+  longer pass Core Web Vitals. Each has limits of its own for each site (decision 0201).
+- **Indexing, sitemaps and Core Web Vitals can be read through the API and by AI agents**, with what each answer leaves out in words. Only an owner's or admin's
+  token can, and nothing is asked of Google (decision 0200).
+- **Core Web Vitals**, a new screen under a site: how fast people using Chrome found the site and each page, on phones and on computers, over time, and the share of
+  clicks that go to pages that pass. A page Google has no figures for says so. It is off until someone starts it, and needs a free Google key,
+  `GOOGLE_CRUX_API_KEY`. New worker thread: `WORKER_VITALS_THREADS` (decision 0199).
+- **Indexing lists the sitemaps Search Console knows of**, with Google's errors and warnings, and how many of the pages in each are indexed. Each file is read once
+  a day while checking is on (decision 0198).
+- **Indexing shows what needs attention**: pages that dropped out of Google's index, new ones not in it after 14 days, pages in the sitemap that aren't indexed or
+  with clicks but not in it, pages Google picked another address for, and pages not crawled for 90 days. A site's sitemap is noted the next time its pages are found.
+- **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
+  the address Google shows and its rich results. Open a page for its history. **Check now** asks about the pages you choose, and shows what is left of today's allowance. For
+  owners and admins (decision 0196).
 
 ## 1.9.0
 

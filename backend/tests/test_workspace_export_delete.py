@@ -83,6 +83,15 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
+from googleindex.models import (
+    IndexChange,
+    IndexDay,
+    PageIndex,
+    Sitemap,
+    SitemapCheck,
+    SitemapPage,
+    SiteShare,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from reports.models import SavedReport
@@ -103,6 +112,7 @@ from sites.models import (
     SiteSource,
 )
 from usage.models import Budget, CostRecord
+from webvitals.models import PageVitals, SiteVitals, VitalsCheck
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
 from workspaces.delete import delete_workspace, lock
@@ -437,6 +447,32 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         **of_property, source="discover", kind="page", day=when.date(), imported=when, capped=True
     )
     SearchGap.objects.create(**of_property, source="news", kind="query", why="refused")
+    stood = {"workspace": workspace, "page": page, "verdict": "PASS", "indexed": True}
+    PageIndex.objects.create(
+        **stood,
+        address=page.address,
+        tried=when,
+        checked=when,
+        answer={"inspectionResultLink": f"{tag}-link"},
+    )
+    IndexChange.objects.create(**stood, seen=when)
+    IndexDay.objects.create(workspace=workspace, site=site, day=when.date(), pages=1, checked=1, indexed=1)
+    sitemap = Sitemap.objects.create(
+        workspace=workspace,
+        site=site,
+        site_url=prop.site_url,
+        address=f"https://{tag}.example/sitemap.xml",
+        key=f"{tag}-sitemap",
+    )
+    SitemapPage.objects.create(workspace=workspace, sitemap=sitemap, page=page)
+    SitemapCheck.objects.create(workspace=workspace, site=site, tried=when)
+    vitals = {"workspace": workspace, "form": "phone", "tried": when, "checked": when, "lcp": 2400}
+    PageVitals.objects.create(**vitals, page=page, address=page.address)
+    SiteVitals.objects.create(**vitals, site=site, address=f"https://{tag}.example")
+    VitalsCheck.objects.create(workspace=workspace, site=site, tried=when)
+    SiteShare.objects.create(
+        workspace=workspace, site=site, site_url=prop.site_url, key=f"{tag}-key", day=when.date()
+    )
     Schedule.objects.create(
         workspace=workspace, kind="check_search_console", subject=of_property["property"].id, due=when
     )

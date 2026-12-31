@@ -10,6 +10,8 @@ import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
+import { Indexing } from './screens/Indexing'
+import { WebVitals } from './screens/WebVitals'
 import { Opportunities } from './screens/Opportunities'
 import { Report } from './screens/Report'
 import { Reports } from './screens/Reports'
@@ -60,6 +62,8 @@ const router = createBrowserRouter([
       { path: 'sites/:id/reports/:key', element: <Report /> },
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/indexing', element: <Indexing /> },
+      { path: 'sites/:id/web-vitals', element: <WebVitals /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

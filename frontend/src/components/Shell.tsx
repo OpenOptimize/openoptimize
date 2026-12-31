@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, ChartColumn, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
+import { BookOpen, ChartColumn, ChartLine, Check, ChevronsUpDown, CircleHelp, FileSearch, FileText, Gauge, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteIcons, SiteMark } from './SiteIcon'
@@ -131,6 +131,8 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'reports', label: 'Reports', icon: ChartColumn, needs: 'manage' },
   { path: 'changes', label: 'Changes', icon: History },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
+  { path: 'indexing', label: 'Indexing', icon: FileSearch, needs: 'manage' },
+  { path: 'web-vitals', label: 'Core Web Vitals', icon: Gauge, needs: 'manage' },
 ]
 
 /** The site's name heads its screens and is how to change to another. With no site there is only a way to add one. */

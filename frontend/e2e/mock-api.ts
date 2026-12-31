@@ -7,6 +7,7 @@ import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
+import type { IndexChecking, IndexDetail, IndexSitemaps, VitalsList, VitalsPage, VitalsStanding, IndexList } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -406,6 +407,12 @@ export class MockApi {
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
+  /** The Indexing screen, with what was asked of it. */
+  vitals: { standing: VitalsStanding; list: VitalsList; page: VitalsPage } | null = null
+  vitalsAsked: Record<string, string>[] = []
+  indexing: { checking: IndexChecking; list: IndexList; detail: IndexDetail; sitemaps: IndexSitemaps } | null = null
+  indexAsked: Record<string, string>[] = []
+  indexChecked: string[][] = []
   opportunitiesAsked: Record<string, string>[] = []
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
@@ -882,6 +889,35 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (/^\/sites\/[^/]+\/web-vitals/.test(path) && this.vitals) {
+      const { standing, list, page } = this.vitals
+      if (path.endsWith('/automatic')) standing.on = standing.reading = (request.postDataJSON() as { on: boolean }).on
+      if (path.endsWith('/again')) Object.assign(standing, { reading: true, problem: '' })
+      if (path.endsWith('/pages')) {
+        this.vitalsAsked.push(Object.fromEntries(url.searchParams))
+        return json(list)
+      }
+      return json(/\/pages\/[^/]+$/.test(path) ? page : standing)
+    }
+    if (/^\/sites\/[^/]+\/google-index/.test(path) && this.indexing) {
+      const { checking, list, detail, sitemaps } = this.indexing
+      if (path.endsWith('/sitemaps')) {
+        if (request.method() === 'POST') sitemaps.reading = true
+        return json(sitemaps)
+      }
+      if (path.endsWith('/automatic')) checking.state = (request.postDataJSON() as { on: boolean }).on ? 'on' : 'off'
+      if (path.endsWith('/check')) {
+        const { pages } = request.postDataJSON() as { pages: string[] }
+        this.indexChecked.push(pages)
+        checking.now = { state: 'running', total: pages.length, done: 0, error: '' }
+      }
+      if (path.endsWith('/pages')) {
+        this.indexAsked.push(Object.fromEntries(url.searchParams))
+        return json(list)
+      }
+      if (/\/pages\/[^/]+$/.test(path)) return json(detail)
+      return json(checking)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/marks$/.test(path)) {
       const asked = Object.fromEntries(url.searchParams)

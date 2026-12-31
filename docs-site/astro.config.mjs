@@ -28,7 +28,7 @@ export default defineConfig({
       plugins: [starlightLinksValidator({ errorOnRelativeLinks: false })],
       sidebar: [
         { label: 'Start here', items: ['index', 'install'] },
-        { label: 'Your sites', items: ['sites', 'search-console', 'overview', 'opportunities', 'site-pages', 'changes', 'share-figures', 'read-your-site'] },
+        { label: 'Your sites', items: ['sites', 'search-console', 'overview', 'opportunities', 'site-pages', 'changes', 'internal-links', 'indexing', 'web-vitals', 'share-figures', 'read-your-site'] },
         { label: 'Briefs', items: ['create-a-brief', 'read-a-brief', 'manage-briefs'] },
         { label: 'Writing', items: ['write', 'paste-and-export', 'publish-to-wordpress', 'share', 'google-docs'] },
         { label: 'Your workspace', items: ['people', 'usage', 'api', 'export-or-delete'] },

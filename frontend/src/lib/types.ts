@@ -696,6 +696,151 @@ export type ReportAnswer = {
   cost: number
   cost_paid: number
 }
+
+/** Whether Google has a site's pages in its index (decisions 0195 and 0196). */
+export type IndexStatus = 'indexed' | 'not-indexed' | 'unknown'
+export type IndexProblem = '' | 'connect' | 'reconnect' | 'keys' | 'api-off' | 'no-access' | 'quota' | 'unreachable'
+export type IndexThrough = {
+  site_url: string
+  pages: number
+  /** How many of the site's pages can be checked by themselves in a day. */
+  share: number
+  checked_today: number
+  /** What Google allows the property in a day, and what this install has used of it. */
+  limit: number
+  used: number
+  problem: IndexProblem
+  paused_until: string | null
+}
+export type IndexNow = { state: 'queued' | 'running' | 'done' | 'failed'; total: number; done: number; error: string }
+export type IndexChecking = {
+  state: 'connect' | 'off' | 'on'
+  checking: boolean
+  next_due: string | null
+  pages: number
+  checked: number
+  indexed: number
+  /** Pages in none of the site's properties. */
+  outside: number
+  /** Pages in a property that Google hasn’t answered for yet. */
+  waiting: number
+  round_days: number | null
+  has_figures: boolean
+  properties: IndexThrough[]
+  /** The last check someone asked for, while there is something to say of it. */
+  now: IndexNow | null
+}
+export type IndexReason = { reason: string; indexed: boolean; pages: number; meaning: string }
+export type IndexNeed = 'dropped' | 'new-out' | 'sitemap-out' | 'other-address' | 'clicks-no-sitemap' | 'stale'
+export type IndexRow = {
+  id: string
+  address: string
+  title: string
+  status: IndexStatus
+  reason: string
+  clicks: number | null
+  crawled: string | null
+  checked: string | null
+  changed: string | null
+  google_address: string
+  own_address: string
+  rich: '' | 'PASS' | 'PARTIAL' | 'FAIL' | 'NEUTRAL'
+  rich_types: string[]
+  dropped: string | null
+  needs: IndexNeed[]
+  /** The property whose allowance it uses. Empty when it can't be checked. */
+  site_url: string
+}
+export type IndexList = {
+  rows: IndexRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: { indexed: number; not_indexed: number; unknown: number }
+  reasons: IndexReason[]
+  /** No number where it can't be said. */
+  /** `pages` is null when it can't be said, and `least` when there may be more. `figures`: what is missing is Search Console's figures. */
+  needs: { need: IndexNeed; pages: number | null; least: boolean; figures: boolean }[]
+  /** The address of the sitemap the list is narrowed to. */
+  sitemap: string
+  days: { day: string; pages: number; checked: number; indexed: number }[]
+}
+export type IndexSitemap = {
+  id: string
+  address: string
+  /** The index it is in. */
+  within: string | null
+  index: boolean
+  kind: string
+  pending: boolean
+  submitted: string | null
+  downloaded: string | null
+  warnings: number
+  errors: number
+  google_pages: number | null
+  /** When its file was last read here, why it couldn't be the last time, and what it held. */
+  read: string | null
+  error: string
+  holds: number | null
+  away: number | null
+  indexed: number | null
+  not_indexed: number | null
+  unknown: number | null
+  link: string
+}
+export type IndexSitemaps = { connected: boolean; reading: boolean; checked: string | null; problem: IndexProblem; sitemaps: IndexSitemap[] }
+export type IndexChange = { seen: string; address: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexDetail = {
+  row: IndexRow
+  meaning: string
+  robots: string
+  indexing: string
+  fetch: string
+  crawled_as: string
+  google_canonical: string
+  user_canonical: string
+  first_checked: string | null
+  error: string
+  sitemaps: string[]
+  linked_from: string[]
+  link: string
+  rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
+  history: IndexChange[]
+}
+
+export type VitalsMetric = 'lcp' | 'inp' | 'cls'
+export type VitalsForm = 'phone' | 'desktop'
+export type VitalsState = 'passes' | 'fails' | 'unsure' | 'none' | 'unknown'
+export type VitalsRating = '' | 'good' | 'improve' | 'poor'
+export type VitalsProblem = '' | 'key' | 'api-off' | 'quota' | 'unreachable'
+export type VitalsWeek = { day: string } & Record<VitalsMetric, number | null>
+type VitalsFigures = { state: VitalsState; ratings: Record<VitalsMetric, VitalsRating> } & Record<VitalsMetric, number | null>
+export type Vitals = VitalsFigures & {
+  /** The parts of visits that were good, needed improving and were poor. */
+  spread: Partial<Record<VitalsMetric, number[]>>
+  first_day: string | null
+  last_day: string | null
+  /** The address the figures are for, when it isn't the one asked about. */
+  measured: string
+  checked: string | null
+  error: '' | 'no-answer' | 'bad-address'
+  /** The figures for the 28 days up to each day. */
+  history: VitalsWeek[]
+}
+export type VitalsStanding = {
+  /** Whether the install has a key to ask Google with. */
+  ready: boolean
+  on: boolean
+  reading: boolean
+  problem: VitalsProblem
+  pages: number
+  origin: string
+  site: Record<VitalsForm, Vitals>
+  shares: Record<VitalsForm, { pages: Record<VitalsState, number>; clicks: Record<VitalsState, number> | null }>
+}
+export type VitalsRow = VitalsFigures & { id: string; address: string; title: string; clicks: number | null }
+export type VitalsList = { rows: VitalsRow[]; total: number; page: number; page_size: number }
+export type VitalsPage = { id: string; address: string; title: string; clicks: number | null } & Record<VitalsForm, Vitals>
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
 export type NamedPage = { id: string | null; title: string; address: string }
