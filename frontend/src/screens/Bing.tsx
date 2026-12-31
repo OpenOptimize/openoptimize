@@ -62,7 +62,8 @@ function Figures({ site }: { site: Site }) {
   const phone = useNarrow(640)
   const found = rows.data?.by === by ? rows.data : null
   const open = get('open')
-  const show = get('show')
+  // Nothing is rising or falling without a comparison.
+  const show = found && !found.compared ? '' : get('show')
   const sort = (get('sort') || (show ? '' : 'clicks')) as Sort | ''
   const first = (s: Sort) => (s === 'position' || s === 'name' ? 'asc' : 'desc')
   const direction = get('direction') || (sort ? first(sort) : '')
@@ -72,12 +73,12 @@ function Figures({ site }: { site: Site }) {
     requestAnimationFrame(() => opener.current?.focus())
   }
   const columns = MEASURED.filter((m) => !(open && !over) || m !== 'ctr')
-  const main = (name: string, pageId: string | null) => {
+  const main = (name: string, pageId: string | null, address?: string | null) => {
     const title = by === 'pages' ? shortAddress(name, site.home) : name
     return (
       <>
         <button className={`block w-full text-left font-medium hover:underline ${by === 'pages' ? 'truncate' : 'line-clamp-2 wrap-anywhere'}`} title={name} aria-expanded={name === open} onClick={(e) => { opener.current = e.currentTarget; change({ open: name }) }}>{title}</button>
-        {pageId && <Link to={pageLink(site, name, pageId)} className="text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">Open page</Link>}
+        {pageId && <Link to={pageLink(site, address ?? name, pageId)} className="text-[12.5px] text-muted-foreground hover:text-foreground hover:underline">Open page</Link>}
       </>
     )
   }
@@ -144,7 +145,7 @@ function Figures({ site }: { site: Site }) {
                     <Search aria-hidden className="size-3.5 flex-none" />
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder={by === 'pages' ? 'Search URLs' : 'Search queries'} aria-label={by === 'pages' ? 'Search URLs' : 'Search queries'} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
-                  {(found?.compared || show) && <Pick label="Show" value={show} set={(v) => change({ show: v, sort: '', direction: '', page: '' })} options={[['', `All ${by}`], ['growing', 'Rising'], ['declining', 'Falling']]} />}
+                  {found?.compared && <Pick label="Show" value={show} set={(v) => change({ show: v, sort: '', direction: '', page: '' })} options={[['', `All ${by}`], ['growing', 'Rising'], ['declining', 'Falling']]} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '', page: '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...MEASURED.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/bing/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
@@ -159,7 +160,7 @@ function Figures({ site }: { site: Site }) {
                     <ul className="divide-y">
                       {found.rows.map((row) => (
                         <li key={row.name} className="px-6 py-3 max-sm:px-4">
-                          {main(row.name, row.page_id)}
+                          {main(row.name, row.page_id, row.page_address)}
                           <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
                             <span>{plural(row.now.clicks, 'click')} {row.before && <Change now={row.now} before={row.before} of="clicks" />}</span>
                             <span>{plural(row.now.impressions, 'impression')}</span>
@@ -179,7 +180,7 @@ function Figures({ site }: { site: Site }) {
                         <tbody>
                           {found.rows.map((row) => (
                             <tr key={row.name} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row.name === open ? 'bg-muted' : 'hover:bg-muted'}`}>
-                              <td className="px-3 py-2.5">{main(row.name, row.page_id)}</td>
+                              <td className="px-3 py-2.5">{main(row.name, row.page_id, row.page_address)}</td>
                               {columns.map((m) => <td key={m} className="px-3 py-2.5 text-right tabular-nums"><Figure now={row.now} before={row.before} of={m} /></td>)}
                             </tr>
                           ))}

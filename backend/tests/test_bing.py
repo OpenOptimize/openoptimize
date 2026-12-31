@@ -577,3 +577,13 @@ def test_the_public_api_reads_bing_and_says_what_it_leaves_out(owner, fake):
     assert found["rows"][0]["name"] == "sourdough starter"
     assert any("don't add up" in note for note in found["notes"])
     assert read(f"/api/v1/sites/{site}/bing?what=links").json()["rows"][0]["links"] == 1
+
+
+def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
+    site = connected(owner)
+    work()
+    old = date.today() - timedelta(days=200)
+    QueryTrafficDay.objects.update(day=old)
+    one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
+    assert one["points"], "the list's own figures"
+    assert all(p["start"] > old.isoformat() for p in one["points"])
