@@ -651,9 +651,6 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             page.save()
             links = out.links
             counts["index_read" if not mark else "index_excluded"] = 1
-            if mark in linkgraph.ANSWERED:
-                # This read replaces whatever a link check said of the address, so it can't come back.
-                LinkCheck.objects.in_workspace(workspace_id).filter(address=page.address).delete()
         if new_other is not None:
             # The site lists the page this one leads to, so the site's run reads it too.
             listed, created = SitePage.objects.in_workspace(workspace_id).get_or_create(
@@ -670,6 +667,10 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             rows.update(read_at=now)
         if links is not None:
             _links(workspace_id, page, links, rules)
+        if counted and page.read_at == now and page.mark in linkgraph.ANSWERED:
+            # This read replaces whatever a link check said of the address, so it can't come back.
+            # Last, as link checks come after pages and links in the lock order (decision 0040).
+            LinkCheck.objects.in_workspace(workspace_id).filter(address=page.address).delete()
         if not counted:
             counts = dict.fromkeys(counts, 0)
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
