@@ -169,7 +169,7 @@ contradict several facts.) In practice it caught
 
 An automatic penalty is not a safe fix. The model also raised 18 such flags on 9 of the 15 published pages, and by the settled
 labels 9 of the 18 are wrong. Others are right but not the page's fault, because **the fact list can contradict itself.** For
-water it holds both 3.7 and 2.6 litres a day for men, each from 2 of the 14 answers. The page both judges liked best was ticked for
+water it holds both 3.7 and 2.6 liters a day for men, each from 2 of the 14 answers. The page both judges liked best was ticked for
 one and flagged for the other. No page can be right on both. A flag means "check this", not "this is wrong".
 
 ## Other weights
@@ -260,7 +260,7 @@ result above.** Any new design needs new drafts.
   So they don't reward wrong advice, but the sound sentences still earned full marks for Answer up front and
   17.6 of 20 for Citability.
 - **Some wrong advice matches no fact.** I read the five drafts and counted 17 wrong sentences, and the reviewer
-  agreed with them. (An eighteenth, that food does not count towards fluids, is arguable and left out.) A contradicted fact points
+  agreed with them. (An eighteenth, that food does not count toward fluids, is arguable and left out.) A contradicted fact points
   at 13. The
   ants draft has the worst gap: it says to put bait where children can reach it, that bug spray beats bait, and that vinegar is
   safe on marble. No fact mentions any of those, so 3 of its 4 wrong sentences are invisible.

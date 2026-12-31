@@ -15,7 +15,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await open(page)
     await expect(page.getByRole('button', { name: /part 1/ }).first()).toBeVisible()
     await expect(page.getByText('Close to the top').locator('visible=true').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Optimise/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Optimize/ }).first()).toBeVisible()
     await expectNoPageOverflow(page)
   })
 }
@@ -47,20 +47,20 @@ test('the list is narrowed and sorted on the server', async ({ page, api }) => {
   await expect.poll(() => api.opportunitiesAsked.at(-1)).toEqual({ why: 'losing', q: 'part', sort: 'clicks', direction: 'desc' })
 })
 
-test('ticked pages are built once the cost is seen', async ({ page, api }) => {
-  api.optimiseCost = { to_build: 1, have_brief: 1, without_keyword: 1, cost: 0.03 }
+test('selected pages are built once the cost is seen', async ({ page, api }) => {
+  api.optimizeCost = { to_build: 1, have_brief: 1, without_keyword: 1, cost: 0.03 }
   await open(page)
   await page.getByLabel('Select every page listed').check()
   await expect(page.getByRole('button', { name: 'Assign' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Optimise', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Optimize', exact: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Build 1 brief?' })
   await expect(dialog).toContainText('Your live pages won’t change.')
   await expect(dialog).toContainText('1 page without a target keyword will be skipped.')
   await expect(dialog).toContainText('1 page with a brief already will be skipped.')
-  expect(api.optimised).toEqual([])
+  expect(api.optimized).toEqual([])
   await dialog.getByRole('button', { name: 'Build briefs' }).click()
   await expect(dialog).toHaveCount(0)
-  expect(api.optimised).toEqual([{ pages: ['page-1', 'page-2', 'page-3'], agreed: 0.03 }])
+  expect(api.optimized).toEqual([{ pages: ['page-1', 'page-2', 'page-3'], agreed: 0.03 }])
 })
 
 test('pages are assigned to a guest writer', async ({ page, api }) => {
@@ -71,7 +71,7 @@ test('pages are assigned to a guest writer', async ({ page, api }) => {
   const dialog = page.getByRole('dialog', { name: 'Assign 2 pages?' })
   await dialog.getByLabel('Writer').selectOption('Person 3')
   await dialog.getByRole('button', { name: 'Assign' }).click()
-  await expect.poll(() => api.optimised).toEqual([{ pages: ['page-1'], agreed: 0.06, writer: 'u3' }])
+  await expect.poll(() => api.optimized).toEqual([{ pages: ['page-1'], agreed: 0.06, writer: 'u3' }])
 })
 
 test('pages are dismissed, and brought back', async ({ page, api }) => {
@@ -168,7 +168,7 @@ test('ideas are searched and sorted on the server, and there may be none', async
   Object.assign(api.ideas!, { rows: [], total: 0, all: 0, dismissed: 0 })
   await page.reload()
   await expect(page.getByText('No ideas right now')).toBeVisible()
-  await page.getByRole('button', { name: 'Pages to optimise' }).click()
+  await page.getByRole('button', { name: 'Pages to optimize' }).click()
   await expect(page.getByRole('button', { name: LIST.rows[0]!.title }).first()).toBeVisible()
 })
 

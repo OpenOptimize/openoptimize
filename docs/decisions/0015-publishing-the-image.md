@@ -37,4 +37,4 @@ workflow is allowed to do.
 - If the emulated build becomes slow, move to one native runner per
   architecture and keep the same tags.
 - The first publish creates the package on ghcr.io. Its visibility is set
-  once by hand in the organisation's package settings.
+  once by hand in the organization's package settings.

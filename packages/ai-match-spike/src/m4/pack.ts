@@ -12,7 +12,7 @@ const FACTS = 3
 export interface Options {
   /** Facts in one request. */
   per: number
-  /** Most sentences shown for one fact, before the ones shown for its neighbours. */
+  /** Most sentences shown for one fact, before the ones shown for its neighbors. */
   k: number
 }
 

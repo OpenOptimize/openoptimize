@@ -31,7 +31,7 @@ This writes three self-contained files into `packages/google-docs/dist/`:
 ## Try it in a Google Doc (self-hosted or development)
 
 1. Open a Google Doc and choose **Extensions → Apps Script**.
-2. In Project Settings, tick **Show "appsscript.json" manifest file in editor**.
+2. In Project Settings, select **Show "appsscript.json" manifest file in editor**.
 3. Replace `Code.gs`, `appsscript.json`, and create an HTML file named
    `sidebar` (`sidebar.html`) using the files in `packages/google-docs/dist/`.
 4. Reload the Google Doc and open **Extensions → OpenOptimize → Open brief sidebar**.

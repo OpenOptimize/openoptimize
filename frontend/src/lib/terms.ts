@@ -11,7 +11,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 export type Shown = { term: number; from: number; to: number }
 export type TermsState = {
   brief: Brief | null
-  /** Each term's state, by index, for the colour of its marks. */
+  /** Each term's state, by index, for the color of its marks. */
   status: Status[]
   /** Mark every term, or only the one in focus. */
   all: boolean

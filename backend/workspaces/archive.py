@@ -244,7 +244,7 @@ class _JsonList:
 
     def add(self, row: dict, named: Iterable[str] = ()) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        # Redacted value by value, then serialised: the JSON's own syntax is never touched.
+        # Redacted value by value, then serialized: the JSON's own syntax is never touched.
         self.file.write(_compact(self.redactor.row(row, named)).encode())
         self.first = False
 
@@ -312,7 +312,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
 
     def path(name: str) -> str:
         # Names are built from ids and from titles already redacted, never redacted
-        # afterwards: a short install key must not change an id in a path.
+        # afterward: a short install key must not change an id in a path.
         return f"{root}/{name}"
 
     def clean_doc(doc):

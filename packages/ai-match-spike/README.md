@@ -22,7 +22,7 @@ service is called.
 - `TIMING_ONLY=1` skips the accuracy pass.
 - `JSON_OUT=path` also writes the timing and accuracy numbers as JSON (not memory or load time; skipped with `TIMING_ONLY=1`).
 
-`fixtures/` is the labelled test set: one file per keyword, ten facts each, and
+`fixtures/` is the labeled test set: one file per keyword, ten facts each, and
 two drafts (`page`, `planted`) with a label for every fact.
 
 `real/` is the real-page set: ten keywords, facts sampled from real AI answers
@@ -61,13 +61,13 @@ npm run m2:pairs -- <NLI model id>   # runs a local model once and caches its sc
 
 ## Spike 3
 
-The third test set, two independent labellers and every method again. The write-up is in
-[`docs/methodology/ai-match-spike-3.md`](../../docs/methodology/ai-match-spike-3.md), and the labelling rule in
+The third test set, two independent labelers and every method again. The write-up is in
+[`docs/methodology/ai-match-spike-3.md`](../../docs/methodology/ai-match-spike-3.md), and the labeling rule in
 [`docs/methodology/ai-match-labels.md`](../../docs/methodology/ai-match-labels.md).
 
 - `set3/tune/` and `set3/held-out/`: facts, page addresses with hashes, and planted drafts. No page text.
-- `set3/labels-*.json`: the settled label, each labeller's own label, and the reason where they differed.
-- `set3/second-*.json`: the other model's own settling of the cases where the labellers differed.
+- `set3/labels-*.json`: the settled label, each labeler's own label, and the reason where they differed.
+- `set3/second-*.json`: the other model's own settling of the cases where the labelers differed.
 - `set3/settings.json`: each method's setting, frozen on the tuning keywords before the held-out ones were scored.
 - `src/m3/`: run in this order, with `DIR` outside any git repository, as its files hold page text.
 
@@ -84,14 +84,14 @@ node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a p
 
 ## Spike 4
 
-Automatic ticks from a small, cheap language model, and the score worked out from them. The write-up is in
-[`docs/methodology/ai-match-spike-4.md`](../../docs/methodology/ai-match-spike-4.md), and the labelling rule in
+Automatic marks from a small, cheap language model, and the score worked out from them. The write-up is in
+[`docs/methodology/ai-match-spike-4.md`](../../docs/methodology/ai-match-spike-4.md), and the labeling rule in
 [`docs/methodology/ai-match-labels-2.md`](../../docs/methodology/ai-match-labels-2.md).
 
 - `set4/held-out/`: facts, page addresses with hashes, and planted drafts for five new keywords. No page text.
 - `set4/vague.json`: facts dropped as too vague. `labels-practice-changes.json`: spike 3 labels the new rule changes.
 - `set4/labels-held-out.json`: the settled labels. `settling-held-out.json`: the three readings of each disputed one.
-- `set4/answers/`: every model's ticks, sentence numbers, cost and time on the final check. No text.
+- `set4/answers/`: every model's marks, sentence numbers, cost and time on the final check. No text.
 - `src/m4/`: `REQUESTS` holds page text, so it goes outside any git repository. `ask.py` spends money for a request that
   is not in the cache.
 
@@ -112,7 +112,7 @@ write-up is in [`docs/methodology/ai-score-trial.md`](../../docs/methodology/ai-
 
 - `set5/judge.md`: what the judges were asked. `judges-*.json`: their grades and orders. `judge-key-*.json`: which letter was
   which draft.
-- `set5/practice-ticks.json`: the model's saved ticks on spike 3's drafts, as `[label, sentence numbers]`.
+- `set5/practice-ticks.json`: the model's saved marks on spike 3's drafts, as `[label, sentence numbers]`.
 - `BLOCKS` and the judges' files hold page text, so they go outside any git repository.
 
 ```bash
@@ -122,7 +122,7 @@ node --experimental-strip-types src/m5/judge.ts final DIR        # the blind fil
 node --experimental-strip-types src/m5/compare.ts final          # add "first" for the rules before the fixes
 node --experimental-strip-types src/m5/lists.ts final            # 3 to 12 facts
 node --experimental-strip-types src/m5/examples.ts
-node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterwards
+node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterward
 (cd ../../backend && uv run --with numpy python ../packages/ai-match-spike/src/m5/power.py)   # how big a fair test is
 ```
 
@@ -136,7 +136,7 @@ marks and results are in [`docs/methodology/ai-score-simple-core.md`](../../docs
 - `set6/keywords.json`: the keywords, chosen before anything was bought. `facts/`: each one's facts and its ranking pages'
   addresses and hashes. No page text.
 - `set6/drafts/KEYWORD/VERSION.txt`: every draft, written for this test. `changed-*.json`: the sentences made wrong.
-- `set6/checks/`: the model's ticks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
+- `set6/checks/`: the model's marks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
 - `set6/judge.md`, `judge-key-*.json`, `judges-*.json`: what the judges were asked, which letter was which, and what they said.
 - `set6/cited.json`, `cited-parts.json`: the top 30 pages for each keyword, who cites them, and how they score on each part. No page text. Fetched on 23 December 2026.
 - The facts were made with builder 0.12.0 (`main` at `3f086ee`). A later builder gives other lists.

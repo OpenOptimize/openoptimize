@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../src/lib/api'
-import { IMPORT_POLL_MS, IMPORT_START_LIMIT_MS, IMPORT_TIME_LIMIT_MS, ImportCancelled, runImport, type ImportJob } from '../src/lib/import'
+import { IMPORT_POLL_MS, IMPORT_START_LIMIT_MS, IMPORT_TIME_LIMIT_MS, ImportCanceled, runImport, type ImportJob } from '../src/lib/import'
 
 const job = (status: ImportJob['status'], extra: Partial<ImportJob> = {}): ImportJob =>
   ({ id: 'job', status, progress: '', html: null, error: '', ...extra })
@@ -55,7 +55,7 @@ it('gives up on a job left running by a worker that stopped', async () => {
   expect(get).toHaveBeenCalledTimes(IMPORT_TIME_LIMIT_MS / IMPORT_POLL_MS - 1)
 })
 
-it('counts the time requests take towards its limits', async () => {
+it('counts the time requests take toward its limits', async () => {
   const time = clock()
   vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   // Each status request takes as long as the pause before it.
@@ -176,11 +176,11 @@ it('says the import took too long when that limit comes first, even for a job pu
   await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
 })
 
-it('stops waiting once the import is cancelled', async () => {
+it('stops waiting once the import is canceled', async () => {
   vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running'))
   const controller = new AbortController()
   const wait = vi.fn(async () => controller.abort())
-  await expect(runImport('brief', 'https://article.example/', () => {}, wait, controller.signal)).rejects.toBeInstanceOf(ImportCancelled)
+  await expect(runImport('brief', 'https://article.example/', () => {}, wait, controller.signal)).rejects.toBeInstanceOf(ImportCanceled)
   expect(get).not.toHaveBeenCalled()
 })

@@ -117,6 +117,8 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
     payload = {"url": ORIGINAL}
     imported = run_import(owner, f"{ready_draft}/import", payload)
     assert imported.status_code == 200, imported.content
+    # Where a first send to WordPress looks for the page.
+    assert Brief.objects.get().imported_from == DESTINATION
     fragment = imported.json()["html"]
     page = html.fromstring(fragment)
     assert page.findtext(".//h1") == "Refreshing a sourdough starter"
@@ -771,7 +773,7 @@ def test_import_uses_a_paid_page_the_builder_rejected_without_paying_again(web, 
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
 
 
-def test_builder_page_fetch_client_honours_the_environment(web, monkeypatch):
+def test_builder_page_fetch_client_honors_the_environment(web, monkeypatch):
     _, _, replies = web
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
     replies["/old"] = replies["/other"] = httpx.Response(503)
@@ -1456,7 +1458,7 @@ def test_an_older_cached_page_with_a_lone_surrogate_still_imports(web):
 
 
 @pytest.mark.parametrize("newer", ["https://article.example/", "https://article.example"])
-def test_normalising_keeps_the_newest_payment_for_a_page(web, monkeypatch, newer):
+def test_normalizing_keeps_the_newest_payment_for_a_page(web, monkeypatch, newer):
     _, requests, replies = web
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
     paid = {"html": "<p>x</p>", "via": "firecrawl", "error": None, "final_url": "https://article.example/"}
@@ -1475,7 +1477,7 @@ def test_normalising_keeps_the_newest_payment_for_a_page(web, monkeypatch, newer
     assert _scrapes(requests) == 0
 
 
-def test_normalising_keeps_a_readable_page_over_a_failure(web):
+def test_normalizing_keeps_a_readable_page_over_a_failure(web):
     _, requests, replies = web
     cache.put("page", "https://article.example/", {"html": None, "via": "none", "error": "HTTP 404"})
     cache.put("page", "https://article.example", {"html": PAGE, "via": "direct", "error": None})

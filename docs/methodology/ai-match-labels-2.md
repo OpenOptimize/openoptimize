@@ -2,7 +2,7 @@
 
 The rule used to label the test set for automatic ticks (#206, [spike 4](ai-match-spike-4.md)). It is the
 [first version](ai-match-labels.md) with the gaps that spike 3 found filled: either-or facts, limits, sums, and facts too
-vague to check. Every labeller gets this page and nothing else about earlier labels or results.
+vague to check. Every labeler gets this page and nothing else about earlier labels or results.
 
 The question for each fact is: **would someone who read only this draft come away knowing what the fact says?**
 
@@ -66,7 +66,7 @@ touch or overlap by less than half; you would have to guess.
 
 ## Facts too vague to check
 
-Before labelling, each fact is read on its own, without any draft. **It is too vague to check when two people could read a
+Before labeling, each fact is read on its own, without any draft. **It is too vague to check when two people could read a
 draft and fairly disagree on whether it says this, because the fact itself does not say enough.** That is:
 
 - it makes no claim about the subject ("Remember, individual experiences may vary", "Always trust your senses");

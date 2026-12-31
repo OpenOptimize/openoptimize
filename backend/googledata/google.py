@@ -132,7 +132,7 @@ def fresh_access(refresh_token: str) -> str:
 
 
 def revoke(token: str) -> bool:
-    """Give the grant back. True when Google no longer honours it."""
+    """Give the grant back. True when Google no longer honors it."""
     try:
         status, body = _post(REVOKE_URL, {"token": token})
     except Unreachable:

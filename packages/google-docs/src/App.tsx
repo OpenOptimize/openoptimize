@@ -210,22 +210,22 @@ export function Sidebar({ host }: { host: HostBridge }) {
   }, [applySharedBrief, refreshDoc])
 
   useEffect(() => {
-    let cancelled = false
+    let canceled = false
     const init = async () => {
       try {
         const savedUrl = await host.getLinkedBriefUrl()
-        if (cancelled || !savedUrl) return
+        if (canceled || !savedUrl) return
         setLinkInput(savedUrl)
         const parsed = parseShareLink(savedUrl)
         if (!parsed) return
         await connectWithLink(parsed, false)
       } finally {
-        if (!cancelled) setBooting(false)
+        if (!canceled) setBooting(false)
       }
     }
     void init()
     return () => {
-      cancelled = true
+      canceled = true
       activeConnection.current = null
     }
   }, [connectWithLink, host])

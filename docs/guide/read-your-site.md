@@ -14,7 +14,7 @@ after the site's server, firewall or bot protection.
 - **Each page the site lists**, when someone presses **Read pages**. A page is
   read once per press, no faster than the site's rate (2 pages a second unless
   the owner changed it) and no faster than a `Crawl-delay` in `robots.txt`.
-- **One page at a time**, when someone scores it or optimises it.
+- **One page at a time**, when someone scores it or optimizes it.
 - **Only what changed.** A page read before is asked for again with the
   `ETag` and `Last-Modified` it sent, so an unchanged page answers
   `304 Not Modified` and nothing more is sent.
@@ -70,7 +70,7 @@ to let the plain reads through.
 Match on the user agent containing `OpenOptimizeBot`. Typical places to do it:
 
 - **Cloudflare.** Under **Security**, **WAF**, add a custom rule: when
-  *User Agent* contains `OpenOptimizeBot`, choose **Skip** and tick the bot
+  *User Agent* contains `OpenOptimizeBot`, choose **Skip** and select the bot
   protection and rate limiting you use. If **Bot Fight Mode** is on, it can't
   be skipped by a rule: turn it off for the site or use **Super Bot Fight
   Mode**, which can.
@@ -99,7 +99,7 @@ address that doesn't change:
 - **On a single server or VPS**, the server's own public address is usually
   fixed already. Check with your provider that it stays the same after a
   restart.
-- **Behind an office or data-centre firewall**, ask for the address its
+- **Behind an office or data-center firewall**, ask for the address its
   outgoing traffic uses.
 
 Then give that address to whoever looks after the site, to add an allow rule

@@ -43,7 +43,7 @@ const OVER = '[data-explains], [data-closes-first]'
 const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
 const TABS = [
   ['all', 'All', 'Every term. All of them count in the score.'],
-  ['nlp', 'NLP', 'Terms Google NLP also recognises on the ranking pages.'],
+  ['nlp', 'NLP', 'Terms Google NLP also recognizes on the ranking pages.'],
   ['other', 'Other', 'Phrases the ranking pages share that are uncommon in everyday English.'],
 ] as const
 type Tab = (typeof TABS)[number][0]
@@ -291,7 +291,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   // The target keywords are listed above the terms, so the terms list is the coverage terms alone.
   const keywordIds = keywordTermIds(keywords)
   const coverage = terms.filter((t) => !keywordIds.has(t.id))
-  // Tabs only when Google recognised some of the terms: a brief built without a Google key has one list.
+  // Tabs only when Google recognized some of the terms: a brief built without a Google key has one list.
   const nlpIds = new Set(entities.flatMap((e) => (e.term ? [e.term] : [])))
   const nlp = coverage.filter((t) => nlpIds.has(t.id))
   const tabbed = entities.length > 0
@@ -457,7 +457,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </section>
               )
             })}
-            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab !== 'nlp' ? 'No terms here.' : entities.some((e) => e.term && keywordIds.has(e.term)) ? 'Google NLP recognised your target keywords and none of the other terms.' : 'Google NLP recognised none of the terms.'}</p>}
+            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab !== 'nlp' ? 'No terms here.' : entities.some((e) => e.term && keywordIds.has(e.term)) ? 'Google NLP recognized your target keywords and none of the other terms.' : 'Google NLP recognized none of the terms.'}</p>}
             {edit && (
               <>
                 {brief.off && brief.off.length > 0 && (

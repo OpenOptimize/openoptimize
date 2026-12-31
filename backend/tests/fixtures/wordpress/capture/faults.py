@@ -74,7 +74,7 @@ save(
     "header-restored-users-me",
     editor.send("GET", "/wp-json/wp/v2/users/me?context=edit&_fields=id,roles"),
     "Same password once the header gets through: 200. So a 401 straight after the "
-    "Authorise screen handed over a fresh password points at the header.",
+    "Authorize screen handed over a fresh password points at the header.",
 )
 
 # 2. Application passwords switched off (as security plugins do).
@@ -83,7 +83,7 @@ save(
     G,
     "app-passwords-off-rest-root",
     anon.send("GET", "/wp-json/?_fields=name,authentication"),
-    "Switched off: the REST root's authentication block is empty, with no Authorise screen "
+    "Switched off: the REST root's authentication block is empty, with no Authorize screen "
     "address. This is the connect-time signal.",
 )
 save(
@@ -108,7 +108,7 @@ save(
     G,
     "app-passwords-off-authorize-screen",
     ex,
-    "The Authorise screen says application passwords aren't available.",
+    "The Authorize screen says application passwords aren't available.",
     text_limit=3000,
 )
 
@@ -126,7 +126,7 @@ save(
     G,
     "app-passwords-off-for-role-rest-root",
     anon.send("GET", "/wp-json/?_fields=name,authentication"),
-    "Switched off per user only: the REST root still advertises the Authorise screen.",
+    "Switched off per user only: the REST root still advertises the Authorize screen.",
 )
 
 # 3. The REST API blocked for logged-out visitors (common security plugin setting).

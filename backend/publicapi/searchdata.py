@@ -87,7 +87,7 @@ class DataOut(Schema):
 
 
 class Strict(Schema):
-    """Refuses a field it doesn't know. One that was only misspelt would otherwise be left out without a
+    """Refuses a field it doesn't know. One that was only misspelled would otherwise be left out without a
     word, and the answer would be to another question (docs/decisions/0117)."""
 
     model_config = ConfigDict(extra="forbid")

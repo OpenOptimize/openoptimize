@@ -35,7 +35,14 @@ POST_FIELDS = (
     "meta,aioseo_meta_data,_links"
 )
 # And what is compared to tell whether someone has changed it.
-WHOLE_FIELDS = f"{POST_FIELDS},content.raw,excerpt.raw,categories,tags,featured_media"
+WHOLE_FIELDS = f"{POST_FIELDS},content.raw,excerpt.raw,categories,tags,featured_media,parent"
+# Enough to say which post it is.
+NAMING_FIELDS = "id,link,status,type,slug,date_gmt,modified_gmt,title,parent"
+# How many posts a search by title lists of each type.
+FOUND_MAX = 10
+# What WordPress says when its user may not edit a post, or any of its type.
+NOT_THEIRS = frozenset({"rest_forbidden_context", "rest_cannot_edit"})
+TITLE_MAX = 300
 # How much of WordPress's own message is looked at, tags and all.
 SAID_MAX = 4000
 # What WordPress says when it refuses a post before making anything. After any other refusal one
@@ -193,6 +200,13 @@ class Client:
         self.root, self._sign_in, self._seconds = root, sign_in, seconds
         # The site's own clock when it last answered. Posts are dated by it.
         self.clock: datetime | None = None
+        self._limit: wordpress.Clock | None = None
+
+    def within(self, seconds: float) -> Client:
+        """The same site, asked several things that share this much time."""
+        hurried = Client(self.root, self._sign_in, self._seconds)
+        hurried._limit = wordpress.Clock(seconds)
+        return hurried
 
     # --- asking --------------------------------------------------------------------------
 
@@ -200,6 +214,8 @@ class Client:
         url = wordpress.endpoint(self.root, path, **(query or {}))
         options.setdefault("timeout", self._seconds)
         try:
+            if self._limit is not None:
+                options["timeout"] = min(options["timeout"], self._limit.left)
             answer = requests.send(method, url, sign_in=self._sign_in, **options)
         except requests.Refused as e:
             raise Refusal(str(e)) from e
@@ -448,6 +464,44 @@ class Client:
                 return _post(row, 200)
         return None
 
+    def home(self) -> str:
+        """The address of the site's home page. WordPress itself can be in a folder below it."""
+        found = self._checked(self._ask("GET", "", query={"_fields": "home"}), "anything", "edit_posts")
+        return wordpress.home_of(found if isinstance(found, dict) else {})
+
+    def types(self) -> list[dict]:
+        """Every type of post the site has that can be looked in."""
+        # Asked both ways, as connecting does: only the second says which types nobody can visit, and
+        # only the first has those this user can't edit.
+        everyone, editable = (
+            self._checked(self._ask("GET", "wp/v2/types", query=query), "anything", "edit_posts")
+            for query in ({}, {"context": "edit"})
+        )
+        return wordpress.searched(everyone, editable)
+
+    def those(self, path: str, query: dict, *, editable: bool = True) -> list[Post] | None:
+        """The posts of one type that `query` picks, whatever their status, that the user may edit.
+        Without `editable`, the ones anyone can read. None if they may not be listed that way. The
+        trash is never among them."""
+        query = {"_fields": NAMING_FIELDS, "per_page": 100} | query
+        if editable:
+            query |= {"status": "any", "context": "edit"}
+        answer = self._ask("GET", path, query=query)
+        if _status_refused(answer):
+            return None
+        try:
+            data = self._checked(answer, "the post", NEEDS["posts"])
+        except Refusal as e:
+            if e.code in NOT_THEIRS:
+                return None
+            if e.code == "rest_no_route":
+                return []  # the type was taken off the site
+            raise
+        if not isinstance(data, list):
+            raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
+        rows = _rows(data)
+        return [post for post in (_post(row, 200) for row in rows) if post.status != "trash"]
+
     # --- SEO fields ---------------------------------------------------------------------
 
     def rank_math(self, post_id: int, seo: dict, cleared: Sequence[str] = ()) -> None:
@@ -460,6 +514,15 @@ class Client:
 def since(clock: datetime | None) -> datetime:
     """When a request about to be made starts, by the site's clock, or well before by ours."""
     return clock - timedelta(seconds=2) if clock else timezone.now() - timedelta(minutes=10)
+
+
+def _status_refused(answer: Answer) -> bool:
+    """Whether WordPress won't list posts by status for this user, as for an Author and pages. It
+    calls that a bad parameter, not a missing permission."""
+    said = answer.json() if answer.status == 400 else None
+    more = said.get("data") if isinstance(said, dict) and said.get("code") == "rest_invalid_param" else None
+    params = more.get("params") if isinstance(more, dict) else None
+    return isinstance(params, dict) and "status" in params
 
 
 def _is_id(row: Any) -> bool:
@@ -509,6 +572,19 @@ def _post(data: Any, code: int) -> Post:
         revision=linked("predecessor-version", "id") or (0 if count == 0 else None),
         revisions=count,
         date=_moment(data.get("date_gmt")),
+    )
+
+
+def title(post: Post) -> str:
+    """Its title as it reads. Someone who may not edit it is given it as HTML."""
+    said = post.data.get("title")
+    said = said if isinstance(said, dict) else {}
+    raw = said.get("raw")
+    rendered = said.get("rendered")
+    if isinstance(raw, str):
+        return _words(raw)[:TITLE_MAX]
+    return (
+        _words(re.sub(r"<[^<>]*>", "", rendered[:SAID_MAX]))[:TITLE_MAX] if isinstance(rendered, str) else ""
     )
 
 

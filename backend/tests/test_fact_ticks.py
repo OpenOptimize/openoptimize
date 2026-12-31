@@ -1,4 +1,4 @@
-"""The AI answer facts as a checklist the writer ticks (decision 0049): kept on the draft,
+"""The AI answer facts as a checklist the writer marks (decision 0049): kept on the draft,
 shared through links that can edit, returned by the public API, never part of the score."""
 
 import json
@@ -59,12 +59,12 @@ def test_a_tick_is_saved_on_the_draft_and_comes_back_on_reload(owner, offline_bu
     ticked = _tick(owner, path, FACTS[2]["text"])
     assert ticked.status_code == 200, ticked.content
     assert ticked.json() == {"facts_ticked": [FACTS[2]["text"]], "facts_missing": []}
-    # In the brief's order, whatever order they were ticked in.
+    # In the brief's order, whatever order they were marked in.
     assert _tick(owner, path, FACTS[0]["text"]).json() == {
         "facts_ticked": [FACTS[0]["text"], FACTS[2]["text"]],
         "facts_missing": [],
     }
-    # Ticking twice is the same as once.
+    # Marking twice is the same as once.
     assert _tick(owner, path, FACTS[0]["text"]).json()["facts_ticked"] == [FACTS[0]["text"], FACTS[2]["text"]]
 
     reloaded = owner.get(f"/api/briefs/{brief_id}").json()
@@ -92,7 +92,7 @@ def test_a_tick_never_changes_the_score_revision_or_text(owner, offline_builder)
         before.doc,
     )
     assert after.score == saved["score"]
-    # A save after ticking is not refused as stale: a tick is not a revision.
+    # A save after marking is not refused as stale: a mark is not a revision.
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 1}).status_code == 200
     assert Draft.objects.get(brief_id=brief_id).facts_ticked == [f["text"] for f in FACTS]
 
@@ -100,7 +100,7 @@ def test_a_tick_never_changes_the_score_revision_or_text(owner, offline_builder)
 def test_only_a_fact_the_brief_has_can_be_ticked(owner, offline_builder):  # noqa: F811
     brief_id = make_ready_brief(owner)
     path = f"/api/briefs/{brief_id}/draft/facts"
-    # A brief with no facts (built before 0.8.0) has nothing to tick.
+    # A brief with no facts (built before 0.8.0) has nothing to mark.
     assert _tick(owner, path, FACTS[0]["text"]).status_code == 409
     _with_facts(brief_id)
     assert _tick(owner, path, "Something no answer said.").status_code == 409
@@ -114,10 +114,10 @@ def test_a_rebuild_keeps_ticks_on_facts_it_keeps_and_drops_the_rest(owner, offli
     path = f"/api/briefs/{brief_id}/draft/facts"
     _tick(owner, path, FACTS[0]["text"])
     _tick(owner, path, FACTS[1]["text"])
-    # Renumbered, one fact gone: the tick follows the text, not the id.
+    # Renumbered, one fact gone: the mark follows the text, not the id.
     _with_facts(brief_id, [{**FACTS[0], "id": "fact-2"}, {**FACTS[2], "id": "fact-1"}])
     assert owner.get(f"/api/briefs/{brief_id}").json()["draft"]["facts_ticked"] == [FACTS[0]["text"]]
-    # The next tick writes only ticks the brief still has.
+    # The next mark writes only marks the brief still has.
     _tick(owner, path, FACTS[2]["text"])
     assert Draft.objects.get(brief_id=brief_id).facts_ticked == [FACTS[0]["text"], FACTS[2]["text"]]
 
@@ -144,7 +144,7 @@ def test_an_editing_link_ticks_and_a_view_only_link_only_sees(owner, offline_bui
     ticked = _tick(writer, f"/api/shared/{editing['token']}/draft/facts", FACTS[1]["text"])
     assert ticked.status_code == 200, ticked.content
     assert ticked.json() == {"facts_ticked": [FACTS[1]["text"]], "facts_missing": []}
-    # The owner sees the writer's tick, and so does the view-only link.
+    # The owner sees the writer's mark, and so does the view-only link.
     assert owner.get(f"/api/briefs/{brief_id}").json()["draft"]["facts_ticked"] == [FACTS[1]["text"]]
     seen = Client().get(f"/api/shared/{viewing['token']}").json()
     assert seen["draft"]["facts_ticked"] == [FACTS[1]["text"]]
@@ -171,7 +171,7 @@ def test_a_link_made_view_only_or_revoked_ticks_nothing(owner, offline_builder):
 
 
 def test_the_view_only_check_happens_again_inside_the_write(owner, offline_builder, monkeypatch):  # noqa: F811
-    """A link made view only after it was read, but before the write holds it, ticks nothing."""
+    """A link made view only after it was read, but before the write holds it, marks nothing."""
     from briefs import api as briefs_api
 
     brief_id = make_ready_brief(owner)
@@ -198,7 +198,7 @@ def test_a_duplicate_carries_the_ticks(owner, offline_builder):  # noqa: F811
     copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
     assert copy.status_code == 201
     assert copy.json()["draft"]["facts_ticked"] == [FACTS[1]["text"]]
-    # Each draft's ticks are its own from then on.
+    # Each draft's marks are its own from then on.
     _tick(owner, f"/api/briefs/{copy.json()['id']}/draft/facts", FACTS[0]["text"])
     assert Draft.objects.get(brief_id=brief_id).facts_ticked == [FACTS[1]["text"]]
 
@@ -307,7 +307,7 @@ def test_ignoring_a_fact_is_saved_and_changes_nothing_the_score_reads(owner, off
     assert after == before
     assert aicheck.choices_of(brief.data, Draft.objects.get(brief_id=brief_id)) == choices
 
-    # A tick made later leaves what was set aside alone.
+    # A mark made later leaves what was set aside alone.
     _tick(owner, path, texts[1])
     assert _ignore(owner, path, [texts[0]], False).json() == {"facts_ignored": [texts[2]]}
 

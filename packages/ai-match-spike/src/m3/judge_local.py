@@ -2,7 +2,7 @@
 
     python judge_local.py HALF PASSAGES MODEL OUT RULE [URL]
 
-PASSAGES is passages.ts's file. MODEL is an Ollama tag; its digest goes in the output. The prompt is the labelling rule
+PASSAGES is passages.ts's file. MODEL is an Ollama tag; its digest goes in the output. The prompt is the labeling rule
 as written, and was not tuned. Temperature 0. Throwaway spike code (#206).
 """
 

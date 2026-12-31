@@ -240,7 +240,7 @@ export function pickedIn({ selection, doc, schema }: EditorState): Picked | null
 }
 
 const FIND_AFTER = 250
-// Selecting stops and starts more than typing does, and each look-up counts towards a share link's limit.
+// Selecting stops and starts more than typing does, and each look-up counts toward a share link's limit.
 const PICKED_AFTER = 400
 /** As much as is looked for. The server takes 1,000. */
 const LONGEST = 300

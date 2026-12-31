@@ -6,7 +6,7 @@ import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
-import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
+import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -50,10 +50,10 @@ function Pages({ site }: { site: Site }) {
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
   const [hidden, setHidden] = useState(readHidden)
   const [titles, flipTitles] = useTitles()
-  const [optimising, setOptimising] = useState<SitePageRow | null>(null)
+  const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const [problem, setProblem] = useState('')
-  // The pages ticked, kept while the list is paged or filtered.
+  // The pages selected, kept while the list is paged or filtered.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   // Those to ask about scoring: some pages, or 'rest' for all not scored yet.
   const [scoring, setScoring] = useState<string[] | 'rest' | null>(null)
@@ -237,7 +237,7 @@ function Pages({ site }: { site: Site }) {
                             </span>
                           )}
                         </button><div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>{(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} title={title} ask={scoreOne(row)} busy={running} /></div>}</div>
-                        <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
+                        <NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} />
                       </li>
                     )
                   })}
@@ -265,7 +265,7 @@ function Pages({ site }: { site: Site }) {
                               {!apart && <div className="mt-0.5 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>}
                             </td>
                             {apart && <td className="px-3 py-2"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></td>}
-                            {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimise={() => setOptimising(row)} /></td>}
+                            {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} /></td>}
                             {columns.map(([c]) => c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} title={title} ask={scoreOne(row)} busy={running} /></td> : (
                               <td key={c} className="px-3 py-2.5 text-right tabular-nums">
                                 {c === 'keyword_position' ? shown(row.keyword_position, 'position') : c === 'queries' ? (row.queries === null ? '–' : count(row.queries)) : row.now ? <Figure now={row.now} before={row.before} of={c} /> : '–'}
@@ -279,14 +279,14 @@ function Pages({ site }: { site: Site }) {
                 </div>
               )}
             </div>
-            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} onScore={can('change') && !running ? () => setScoring([open.id]) : undefined} />}
+            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimize={() => setOptimizing(open)} onKeyword={() => setChoosing(open)} onScore={can('change') && !running ? () => setScoring([open.id]) : undefined} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
         </>
       )}
       {choosing && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
       {scoring && <ScoreDialog site={site} pages={scoring === 'rest' ? null : scoring} pick={alone && (() => setChoosing(alone))} close={() => setScoring(null)} started={() => { setTicked(new Set()); void reload() }} />}
-      {optimising && data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
+      {optimizing && data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={data.cost} paid={data.cost_paid} close={() => setOptimizing(null)} />}
     </div></Uneven>
   )
 }

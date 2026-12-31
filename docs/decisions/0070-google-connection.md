@@ -1,4 +1,4 @@
-# 0070: Connecting Google for an organisation or a workspace
+# 0070: Connecting Google for an organization or a workspace
 
 **Status:** accepted (2026-12-23). Uses the sealing of [0042](0042-share-link-tokens-sealed-at-rest.md) and [0044](0044-webhook-secrets-sealed-at-rest.md), the roles of [0051](0051-access-per-workspace.md) and the lock order of [0040](0040-export-and-delete-a-workspace.md).
 
@@ -15,11 +15,11 @@ every client, or a client who will only share their own.
   and `OPENOPTIMIZE_GOOGLE_CLIENT_SECRET`, both or neither. Without them
   nothing offers to connect. They are named for Google, not for Search Console,
   so signing in with Google (#193) can use the same client.
-- **Two levels.** An organisation has at most one connection, which every
+- **Two levels.** An organization has at most one connection, which every
   workspace in it can use, and each workspace at most one of its own. They are
   two tables, so each row names its owner and a workspace's own connection is
   never reached from a sibling. Owners and admins manage both: those are
-  organisation roles already.
+  organization roles already.
 - **Read-only Search Console and nothing else** is asked for
   (`webmasters.readonly`). Not even an email address, so the screen says who
   connected and when, not which Google account it was. A grant without that
@@ -62,7 +62,7 @@ every client, or a client who will only share their own.
   Google account. The dialog says this, and the other level is checked after.
 - **Deleting a workspace deletes its token but does not revoke it.** The
   deletion is one transaction with no network calls, and a revoke could end a
-  sibling's connection. The organisation's connection goes with its last
+  sibling's connection. The organization's connection goes with its last
   workspace. The export leaves both out.
 
 ## Consequences
@@ -72,5 +72,5 @@ every client, or a client who will only share their own.
   days.
 - Changing the link key means connecting again.
 - If one Google account is connected in two places, disconnecting either ends
-  both, in another organisation on the install too. Only Google could change
+  both, in another organization on the install too. Only Google could change
   that. The one that stopped shows Reconnect.

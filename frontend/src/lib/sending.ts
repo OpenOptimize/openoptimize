@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import type { Asks, Filing, LeftOut, Publication, SendAnswers, SendChoice, SendingInfo, SeoField, SiteTerm } from './types'
+import type { Asks, Filing, LeftOut, ListedPost, Publication, SendAnswers, SendChoice, SendingInfo, SeoField, SiteTerm } from './types'
 import { siteTime } from './publish'
 import { useLoad } from './useLoad'
 
@@ -9,7 +9,7 @@ const POLL_MS = 1500
 export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }
 
 /** A post's status in WordPress's words, and in the middle of a sentence. */
-export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin', deleted: 'Deleted' }
+export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the Trash', deleted: 'Deleted' }
 export const AS: Record<string, string> = { draft: 'as a draft', pending: 'for review', publish: 'as published', private: 'as private', future: 'as scheduled' }
 
 /** What a post was sent as, to follow "Sent", with its time if it is scheduled. */
@@ -19,10 +19,24 @@ export const sentAs = (post: { status: string; date: string | null }, zone: stri
 export const ASKED: Record<Asks['why'], string> = {
   changed: 'The post was changed in WordPress after it was last sent.',
   unsure: 'An answer from WordPress was lost, so the post there may have been changed since.',
-  trashed: 'The post is in the bin in WordPress.',
+  trashed: 'The post is in the Trash in WordPress.',
   deleted: 'The post is no longer in WordPress.',
   live: 'The post is live now.',
+  exists: 'A post this draft may be meant for is already there.',
+  unchecked: 'OpenOptimize couldn’t check whether this is already in WordPress.',
 }
+
+export const UNREAD = 'OpenOptimize found this in WordPress but couldn’t read it.'
+
+/** Linked to a post that was there already, and nothing has been sent to it yet. */
+export const onlyLinked = (row: Publication) => Boolean(row.post?.linked && !row.sent_at)
+
+/** The same for a send of this draft's, which may be the first to a post that was there already. */
+export const askedOf = (row: Publication, asks: Asks) => (
+  asks.why === 'unsure' && onlyLinked(row) ? 'This is the first update of a post that was already there.'
+    : asks.why === 'live' && row.post?.status === 'private' ? 'Updating it would change its address.'
+    : asks.why === 'unchecked' && asks.seen ? UNREAD : ASKED[asks.why]
+)
 
 const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.message : otherwise)
 
@@ -91,7 +105,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
   const now = useRef({ to, filing })
   now.current = { to, filing }
   const [adding, setAdding] = useState(false)
-  /** Make a category or tag in WordPress and choose it. It carries on if the pane is closed, and
+  /** Make a category or tag in WordPress and choose it. It continues if the pane is closed, and
    *  nothing can be sent until it is there to be seen. */
   const add = async (site: SendChoice, kind: 'categories' | 'tags', name: string) => {
     setAdding(true)
@@ -136,9 +150,31 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
     }
   }
 
+  const [linking, setLinking] = useState(false)
+  const relink = async (ask: () => Promise<Publication>, otherwise: string) => {
+    setLinking(true)
+    setProblem(null)
+    try {
+      const row = await ask()
+      place(row, { chosen: row.connection })
+      return row
+    } catch (e) {
+      setProblem(words(e, otherwise))
+      return null
+    } finally {
+      setLinking(false)
+    }
+  }
+  const at = (connection: string) => `/publishing/briefs/${briefId}/connections/${connection}/link`
+  /** Have the draft update a post that is there already. Nothing is written in WordPress. */
+  const link = (connection: string, post: Pick<ListedPost, 'id' | 'type'>) => relink(() => api.put<Publication>(at(connection), { type: post.type, id: post.id }), 'Could not link that post. Try again.')
+  const unlink = (connection: string) => relink(() => api.delete<Publication>(at(connection)), 'Could not unlink it. Try again.')
+
   return {
     briefId,
     info,
+    link,
+    unlink,
     /** The connection the section shows, how it is filed there, and how its send stands. */
     to,
     row,
@@ -149,7 +185,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
     /** Show another connection, without choosing it for good. */
     pick: setPicked,
     send,
-    busy: starting || sending,
+    busy: starting || sending || linking,
     problem,
     clear: () => setProblem(null),
   }
@@ -158,9 +194,10 @@ export type SendState = ReturnType<typeof useSend>
 
 const SEO_NAMES: Record<SeoField, string> = { title: 'SEO title', description: 'meta description', social_title: 'social title', social_description: 'social description', social_image: 'social image' }
 
-/** The fields an SEO plugin takes, as they are called on the screen: "SEO title and meta description". */
-export function seoNames(fields: SeoField[]): string {
-  const names = fields.map((f) => SEO_NAMES[f])
+/** The fields an SEO plugin takes, as they are called on the screen: "SEO title and meta description".
+ *  `first` are others to name before them. */
+export function seoNames(fields: SeoField[], first: string[] = []): string {
+  const names = [...first, ...fields.map((f) => SEO_NAMES[f])]
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''
 }
 

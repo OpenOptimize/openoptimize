@@ -221,7 +221,7 @@ def _listed(given: TableIn) -> performance.Listed:
 
 
 def _limit(part: PartIn) -> query.Limit:
-    # A CTR is written in per cent, and kept as a part of one.
+    # A CTR is written in percent, and kept as a part of one.
     scale = 100 if part.on == "ctr" else 1
     try:
         low, high = float(part.value) / scale, float(part.to or "0") / scale

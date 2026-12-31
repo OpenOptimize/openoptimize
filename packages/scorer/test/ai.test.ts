@@ -147,7 +147,7 @@ describe('a pasted list', () => {
     expect(r.points[0]!.facts).toContain(twin.text)
     expect(r.points[0]!.state).toBe('copied')
   })
-  it("cannot be talked round by the writer's own tick", () => {
+  it("cannot be talked round by the writer's own mark", () => {
     const r = aiScore(input({ choices: { [GUTTERS[0]!.text]: 'covered' } }), paste(3))
     expect(r.points[0]).toMatchObject({ state: 'copied', by: 'writer' })
   })
@@ -197,7 +197,7 @@ describe('a pasted list', () => {
     const r = aiScore(input({ ticks: { [GUTTERS[3]!.text]: tick('covered', mine, was) } }), [...paste(3), p(`${mine} Look for reinforced palms.`)])
     expect(r.points[3]!.state).toBe('covered')
   })
-  it("cannot be talked round by the writer's tick on a short pasted fact either", () => {
+  it("cannot be talked round by the writer's mark on a short pasted fact either", () => {
     const short = { text: 'Wear thick gloves.', samples: ['s0', 's1'] }
     const r = aiScore(input({ facts: [...GUTTERS, short], choices: { [short.text]: 'covered' } }), [...paste(3), p('4) Wear thick gloves.')])
     expect(r.points.find((x) => x.facts.includes(short.text))!.state).toBe('copied')

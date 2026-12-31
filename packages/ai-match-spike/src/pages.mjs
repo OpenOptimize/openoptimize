@@ -25,7 +25,7 @@ export function safeCacheDir(dir, repo = root) {
 export function pageProblem(page, pin) {
   if (!pin?.text) return `could not be read (${pin?.error ?? "no text"})`;
   const now = sha256(pin.text);
-  if (now !== page.sha256) return `text has changed since ${page.fetched} (sha256 ${now.slice(0, 12)}, labelled ${page.sha256.slice(0, 12)})`;
+  if (now !== page.sha256) return `text has changed since ${page.fetched} (sha256 ${now.slice(0, 12)}, labeled ${page.sha256.slice(0, 12)})`;
   return null;
 }
 

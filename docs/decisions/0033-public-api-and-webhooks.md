@@ -108,7 +108,7 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   other proxy settings, because the address check only protects a direct
   connection to the checked address. An install that reaches the internet
   only through a proxy cannot send webhooks. Brief building and the
-  page-fetch service still honour the install's proxy settings.
+  page-fetch service still honor the install's proxy settings.
 
 - **An MCP server in `packages/mcp`.** A small TypeScript package that speaks
   MCP over stdio and calls `/api/v1` with a token, so an agent can list,
@@ -140,9 +140,9 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   turns it off, and both work again if the person's access returns. A send
   already under way stops before its next address is tried. Its log entry
   says "no longer has access", or "turned off" when the removal also turned
-  the webhook off. Import jobs ask about the organisation, not the first
+  the webhook off. Import jobs ask about the organization, not the first
   workspace of the person's oldest membership; the two only differ for
-  someone in two organisations.
+  someone in two organizations.
 - Brief builds and page searches record who asked: the signed-in person, or
   the token's creator. When the job runs, before it searches or reads a page,
   it asks `has_access` about that person and fails when they have lost it.

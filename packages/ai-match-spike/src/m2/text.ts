@@ -1,4 +1,4 @@
-// Text normalisation for spike 2 (#206): numbers, units, ranges, spelling and
+// Text normalization for spike 2 (#206): numbers, units, ranges, spelling and
 // stems, so a fact and a sentence that say the same thing in slightly different
 // words compare equal. Deterministic and offline. Throwaway spike code.
 import { stemmer } from 'stemmer'

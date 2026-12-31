@@ -413,7 +413,7 @@ describe('what a copy of an image carries, as a person moves between links and b
     }) as never)
     await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/ta'])
     withImage()
-    // Saved at once, not after the usual pause, so a copy made straight away carries it.
+    // Saved at once, not after the usual pause, so a copy made right away carries it.
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(vi.mocked(api.put)).toHaveBeenCalledWith('/shared/ta/draft', expect.anything())
     expect(copied(draftEditor()!)).toContain(`/api/uploads/${ID}/link-a/key-a`)
