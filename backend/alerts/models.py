@@ -67,6 +67,8 @@ class Alert(WorkspaceOwned):
     items_total = models.IntegerField(default=0)
     # What tells each of them apart, for an alert about several that began together.
     members = models.JSONField(default=list, blank=True)
+    # Those over in the last few days, with the day: one that comes back belongs here still.
+    left = models.JSONField(default=dict, blank=True)
     series = models.JSONField(default=list, blank=True)
     # What the figures leave out.
     notes = models.JSONField(default=list, blank=True)
