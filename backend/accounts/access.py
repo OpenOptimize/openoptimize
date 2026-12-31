@@ -6,7 +6,7 @@ module reads memberships or access rows directly.
 
 A person's role in a workspace is the first that applies:
 
-- **owner** or **admin**: their organisation role. They reach every workspace in it.
+- **owner** or **admin**: their organization role. They reach every workspace in it.
 - **member**, **viewer** or **guest**: the role their `WorkspaceAccess` row gives them in
   that workspace. With no row, they have no access to it.
 
@@ -58,7 +58,7 @@ UserId = uuid.UUID | str | None
 
 
 def _membership(user_id: UserId, workspace: Workspace) -> tuple[int, str] | None:
-    """The live membership's id and organisation role, if the login has one there."""
+    """The live membership's id and organization role, if the login has one there."""
     if user_id is None:
         return None
     return (

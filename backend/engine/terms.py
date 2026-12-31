@@ -38,7 +38,7 @@ MIN_SINGLE_EVERYDAY = 0.65
 # A phrase usually followed by another noun is the front of a longer name
 # ("maintaining a sourdough ..."), not a term of its own.
 MAX_CONTINUED = 0.6
-MIN_SAME_NEIGHBOUR = 0.5
+MIN_SAME_NEIGHBOR = 0.5
 # A phrase that adds an everyday word to a stronger term is kept when that
 # word is mostly used in this phrase ("paper wasp"), and dropped when the word
 # turns up everywhere ("large nest").
@@ -52,7 +52,7 @@ LONG_TAIL_PAGES = 2
 LONG_TAIL_LIMIT = 20
 # A dropped word is kept, with its reason, when the scorer finds it on this many pages.
 LEFT_OUT_PAGES = 3
-# A word Google recognises is added when it finds the word on this many pages.
+# A word Google recognizes is added when it finds the word on this many pages.
 GOOGLE_PAGES = 3
 # Per-page cap on counted uses, so one page that repeats a word cannot carry it.
 PAGE_CAP = 10
@@ -189,7 +189,7 @@ def _tokens(doc) -> list[Tok | None]:
             hyphen = False
             continue
         lemma = t.lemma_.lower() if t.pos_ in ("NOUN", "VERB", "ADJ") else text
-        # The lemmatiser sometimes strips a real word to a stub ("pest" read as
+        # The lemmatizer sometimes strips a real word to a stub ("pest" read as
         # a superlative becomes "p"). A stub is never the dictionary form.
         if len(lemma) < 3 <= len(text):
             lemma = text
@@ -199,7 +199,7 @@ def _tokens(doc) -> list[Tok | None]:
 
 
 def _spans(toks: list[Tok | None]):
-    """Every 1 to 4 token span that has the shape of a term, with its neighbours."""
+    """Every 1 to 4 token span that has the shape of a term, with its neighbors."""
     n_toks = len(toks)
     for i in range(n_toks):
         first = toks[i]
@@ -449,7 +449,7 @@ def _merge_inflections(cands: dict[tuple[str, ...], Candidate]) -> None:
     """Fold "feeding" into "feed", and a plural the tagger left alone into its
     singular, when both are candidates, so they are one term.
 
-    The tagger reads a capitalised heading word ("Repairs") as a name and
+    The tagger reads a capitalized heading word ("Repairs") as a name and
     keeps its plural, which would otherwise give "computer repair" and
     "computer repairs" as two terms.
     """
@@ -505,18 +505,18 @@ def _is_fragment(c: Candidate) -> bool:
     """True for a piece of a longer name ("all purpose" from "all purpose flour").
 
     A term that usually sits next to another noun is a piece of something
-    longer only when it is mostly the same neighbour. "Pest control" is
+    longer only when it is mostly the same neighbor. "Pest control" is
     followed by company, service, expert and so on, which makes it a term in
     its own right; "water system" nearly always follows "hot".
     """
     cut_end = (
         c.continued > MAX_CONTINUED * c.uses
-        and max(c.following.values(), default=0) >= MIN_SAME_NEIGHBOUR * c.uses
+        and max(c.following.values(), default=0) >= MIN_SAME_NEIGHBOR * c.uses
     )
     cut_start = (
         len(c.key) > 1
         and c.preceded > MAX_CONTINUED * c.uses
-        and max(c.leading.values(), default=0) >= MIN_SAME_NEIGHBOUR * c.uses
+        and max(c.leading.values(), default=0) >= MIN_SAME_NEIGHBOR * c.uses
     )
     return cut_end or cut_start
 
@@ -551,7 +551,7 @@ class Chosen:
     keyword_part: bool = False  # the longest part of a keyword over four words: always kept
     # Candidate evidence is missing or split across spellings. Use the scorer's counts instead.
     counted_later: bool = False
-    google: bool = False  # only here because Google recognises it (decision 0078)
+    google: bool = False  # only here because Google recognizes it (decision 0078)
 
 
 def _without_repeats(
@@ -622,7 +622,7 @@ def _rate(key: Sequence[str]) -> float:
     return min(table.get(w, 0.0) for w in key)
 
 
-def _recognised(
+def _recognized(
     google: list[nlp.Word],
     cands: dict[tuple[str, ...], Candidate],
     kept: dict[tuple[str, ...], Candidate],
@@ -879,11 +879,11 @@ def choose(
     ours = list(scored)
     # Google's words go in a copy, so they are never weighed up against our own terms.
     wider = dict(kept)
-    recognised = (
-        _recognised(google, cands, wider, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
+    recognized = (
+        _recognized(google, cands, wider, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
     )
     known = {s.key for s in ours}
-    scored += [c for key, (_, c) in recognised.items() if key not in known]
+    scored += [c for key, (_, c) in recognized.items() if key not in known]
 
     # The scorer counts the uses, so a term is ranked on the same counts the brief shows.
     if scored:
@@ -1002,22 +1002,22 @@ def choose(
     for s in in_order[limit:]:
         looked.drop(s.key, "limit")
     joining: list[Chosen] = []
-    if recognised:
+    if recognized:
         have = {s.key for s in ranked}
-        for key, (word, _) in list(recognised.items()):
+        for key, (word, _) in list(recognized.items()):
             # Google can join words over a line break. What the scorer cannot find is no term.
             if found_on[key] < shared:
                 word.out = "pages"
                 if key not in have:
-                    del recognised[key]
+                    del recognized[key]
         # Judged beside the terms that will be in the brief, which are settled already and
         # never change for it. One that will not be cannot make a word a repeat.
         beside = [s for s in ranked if found_on[s.key] >= shared]
-        beside += [s for s in scored if s.key in recognised and s.key not in have]
+        beside += [s for s in scored if s.key in recognized and s.key not in have]
         everything = _without_repeats(
-            beside, wider, word_totals, word_spec, kw_lemmas, min_df, named=recognised
+            beside, wider, word_totals, word_spec, kw_lemmas, min_df, named=recognized
         )
-        for key, (word, _) in recognised.items():
+        for key, (word, _) in recognized.items():
             if key in have:
                 continue
             if key in everything:

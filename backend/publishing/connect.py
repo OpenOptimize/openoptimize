@@ -146,7 +146,7 @@ def _origin(request: HttpRequest) -> str:
 
 
 def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> str | None:
-    """WordPress's Authorise application screen for this attempt, or None if it can't be used.
+    """WordPress's Authorize application screen for this attempt, or None if it can't be used.
 
     A live WordPress refuses to send a password to a plain http address other than the
     computer's own. One that is itself on http is a development copy, which allows it."""
@@ -201,6 +201,8 @@ def finish(request: HttpRequest, row: dict, sign_in: SignIn, *, just_made: bool)
         saved.time_zone = account.time_zone
         saved.seo_plugin = account.seo_plugin
         saved.post_types = account.post_types
+        saved.home = account.home
+        saved.searched = account.searched
         saved.connected_by = request.user
         saved.connected_at = timezone.now()
         saved.suspended = False

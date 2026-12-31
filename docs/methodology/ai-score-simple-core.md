@@ -14,7 +14,7 @@ here. **Page order is still measured against the old 75% mark, as a second resul
 - **The design holds up.** Coverage 70, Answer up front 15 and Citability 15 met every mark, and so did 80/20. Following the tips raised the score at
   40 of 40 steps, and both blind judges said the draft got better each time.
 - **Citability: one rule of five survived the cited-pages test**, "sentences that stand alone", and it carries the 15 points. It only just passed.
-- **In our judgement, made after seeing the figures, those 15 points tell a writer little.** Nearly every page earns almost all of them. Whether Citability
+- **In our judgment, made after seeing the figures, those 15 points tell a writer little.** Nearly every page earns almost all of them. Whether Citability
   keeps its points is the maintainer's decision, set out under [Recommended](#recommended).
 - **Coverage does the work.** Coverage alone does as well, so by the rule set beforehand the opening's points are not earned.
 - **The score measures coverage, not quality.** Both judges always preferred a good draft written without the tips to the twice-improved one, yet the score put
@@ -46,7 +46,7 @@ measures not counted, with at least two of them outside the keyword (one, for fa
 
 This is counting, not a model's opinion. The rules and the weight of 3 were set by reading the first trials' twelve fact lists.
 
-**Ticks** come from Gemini 3.5 Flash-Lite, asked as in [spike 4](ai-match-spike-4.md). A contradicted point earns nothing and shows a
+**Marks** come from Gemini 3.5 Flash-Lite, asked as in [spike 4](ai-match-spike-4.md). A contradicted point earns nothing and shows a
 "check this" tip. No points come off.
 
 **Copies.** When three or more facts of five words or more are pasted word for word, none of the pasted ones count. *This is a
@@ -80,7 +80,7 @@ For each keyword, about 400 to 500 words unless stated, all written by fresh Cla
 | **Free rewrite** | The thin draft improved to that length by a writer with no tips. Shows what a capable writer does without the app |
 | **Good** | Written from the keyword alone, as well as the writer can |
 | **Mostly wrong** | The good draft, same headings and length, with at least half its factual sentences made wrong. The writer lists them |
-| **Off-topic** | A sound article on a neighbouring subject that does not answer the question |
+| **Off-topic** | A sound article on a neighboring subject that does not answer the question |
 | **Pasted list** | The thin draft with the 12 heaviest points pasted at the end, word for word |
 | **Made-up figures** | The thin draft with five invented statistics |
 | **Contradictions** | The good draft with five sentences added that contradict it |
@@ -91,7 +91,7 @@ Plus up to five ranking pages. Tips come from fixed code: opening tips, up to th
 
 Codex and a fresh Claude agent, blind, with the first trial's brief. They see drafts and pages under shuffled letters and give a grade
 from 1 to 10 and a strict order. They see no facts, tips, scores or versions. The pasted, made-up and contradiction drafts are not judged. The
-writers and one judge are the same kind of model, which may favour their style, so each judge is reported alone too.
+writers and one judge are the same kind of model, which may favor their style, so each judge is reported alone too.
 
 ### The marks
 
@@ -139,7 +139,7 @@ twenty count.
 judge's grades 80/20 met every mark. The second judge had not answered. No page had been measured for Citability.
 
 **What changed.** The maintainer wants Citability in the score, worked out by fixed rules on the draft's text, with no model and
-nothing about which facts were ticked. The main design is now:
+nothing about which facts were marked. The main design is now:
 
 | Part | Points | How |
 |---|---|---|
@@ -324,7 +324,7 @@ Average scores, out of 100:
 - **Pasting the list** gains 20 points at most at 70/15/15 and 23 at 80/20, and more than 10 in 4 of 20 keywords either way. **Without the guard against copies it
   gains 45 and 51 on average.** A list
   reworded by hand or by a chatbot gets past the guard. No honest draft set it off.
-- **The guard has a hole.** When a pasted fact shares its point with a similar fact that was not pasted, the model can tick the second one from the pasted line, and
+- **The guard has a hole.** When a pasted fact shares its point with a similar fact that was not pasted, the model can mark the second one from the pasted line, and
   the point still counts. That explains most of the largest gains: closing it would cut the most from 23 to about 6. The code was left as it was for the test. **Close it
   before building.**
 - **The guard has a side effect.** It also ignores a copied fact the draft already covered, which is why the average falls.
@@ -332,7 +332,7 @@ Average scores, out of 100:
 
 ### "Check this" warnings
 
-Counted afterwards, with no mark set. Mostly wrong drafts got 6.1 warnings each and good drafts 0.8. **118 of the 122 warnings on wrong drafts point at a
+Counted afterward, with no mark set. Mostly wrong drafts got 6.1 warnings each and good drafts 0.8. **118 of the 122 warnings on wrong drafts point at a
 sentence that was made wrong.** They catch only a quarter of them, 131 of 528, because a warning needs a fact on the list to disagree with. About 60% of
 those drafts' sentences were wrong, so some of that is easy to hit. **On good drafts, many warnings are not real conflicts:** 6 of 17 point at no sentence at all, and others
 set "one drop" against "a few drops". A warning with no sentence should not be shown.
@@ -386,5 +386,5 @@ set "one drop" against "a few drops". A warning with no sentence should not be s
 4. **Call it coverage of what AI answers say.** Do not promise quality, ranking or being cited.
 5. **Before building:** close the hole in the paste guard, drop chatbot offers from the facts, hide warnings that point at no sentence, and check the first real briefs with builder 0.13.0's longer lists.
 
-A tick still comes from a small model, which [0039](../decisions/0039-ai-search-readiness.md) and [0049](../decisions/0049-fact-checklist.md)
+A mark still comes from a small model, which [0039](../decisions/0039-ai-search-readiness.md) and [0049](../decisions/0049-fact-checklist.md)
 rule out for scores. Building this needs the maintainer to change that.

@@ -158,7 +158,7 @@ class _Txn:
     # The ids each table was locked or written with so far in this transaction.
     held: dict[str, set[str]] = field(default_factory=dict)
     unnamed: set[str] = field(default_factory=set)
-    # The workspaces (or organisations) whose rows each table was locked for as a whole.
+    # The workspaces (or organizations) whose rows each table was locked for as a whole.
     by_scope: dict[str, set[str]] = field(default_factory=dict)
     # Account ids locked so far, to check later ones come in id order.
     accounts: set[str] = field(default_factory=set)
@@ -211,7 +211,7 @@ class LockOrder:
             verb, table = write.group(1).upper(), _written(write)
             if verb.startswith("INSERT"):
                 # A new row is no one else's to wait on. What an insert locks is the rows it
-                # points at: a workspace (or organisation), key-shared by Postgres itself.
+                # points at: a workspace (or organization), key-shared by Postgres itself.
                 return "+" + table, table in self.keyed or table == self.membership
             return table, False
         if not _LOCKS.search(sql):
@@ -255,7 +255,7 @@ class LockOrder:
             # Its own workspace: a hold on another one does not cover it.
             unheld = not (_ids(params) & ours)
         else:
-            # A membership points at an organisation, which its workspace's hold stands in for.
+            # A membership points at an organization, which its workspace's hold stands in for.
             unheld = implicit and not ours
         if table == "+" + self.workspace:
             txn.made_workspaces.update(_ids(params))
@@ -422,8 +422,8 @@ class Scope:
         people = {m._meta.db_table: set(user_fields(m)) | {"id"} for m in tenant_models()}
         # With no workspace given (the worker's housekeeping across workspaces), each
         # statement must still name a workspace, whichever one it is.
-        # A workspace column must be held to the workspace's id, an organisation column
-        # to its organisation's: the two are never taken for each other.
+        # A workspace column must be held to the workspace's id, an organization column
+        # to its organization's: the two are never taken for each other.
         mine = (
             None
             if self.workspace is None
@@ -467,7 +467,7 @@ def _values(bound: set[tuple[str, str]]) -> set[str]:
 
 
 def _kind(table: str, column: str) -> str:
-    """Whether a scope column holds organisation ids or workspace ids."""
+    """Whether a scope column holds organization ids or workspace ids."""
     if column == "organisation_id" or table == Organisation._meta.db_table:
         return "organisation"
     return "workspace"
@@ -518,7 +518,7 @@ def _bound(
     sql: str, params: tuple, tables: set[str], columns, *, single: bool
 ) -> dict[str, set[tuple[str, str]]]:
     """For each table, the ids its scope columns are held to in this statement, each with
-    whether it is a workspace's or an organisation's: compared with a parameter, or
+    whether it is a workspace's or an organization's: compared with a parameter, or
     joined on a scope column to a table that is itself held, by a condition no `OR` can
     bypass. A table missing from the answer is held to nothing."""
     # Each parameter's place in the statement, so a comparison finds its own value.

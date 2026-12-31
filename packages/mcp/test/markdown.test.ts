@@ -52,8 +52,8 @@ describe('markdownToBlocks', () => {
   })
 
   it('carries indented lines on a list item and starts a paragraph after a blank line', () => {
-    expect(markdownToBlocks('- First item\n  carries on\n\nA paragraph.')).toEqual([
-      { type: 'li', text: 'First item carries on' },
+    expect(markdownToBlocks('- First item\n  continues\n\nA paragraph.')).toEqual([
+      { type: 'li', text: 'First item continues' },
       { type: 'p', text: 'A paragraph.' },
     ])
   })

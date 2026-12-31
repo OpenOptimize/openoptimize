@@ -64,7 +64,7 @@ export function points(keyword: string, facts: Listed[], answers: number): Point
       const shared = [...mine].filter((w) => lead.has(w))
       const own = shared.filter((w) => !topic.has(w)).length
       const both = isDirect(kind, f, answers)
-      // Facts that answer the question are short and mostly amounts ("Men: 2.6 litres"), so one shared word is enough for them.
+      // Facts that answer the question are short and mostly amounts ("Men: 2.6 liters"), so one shared word is enough for them.
       return own >= (both && kind !== 'other' ? 1 : 2) && shared.length >= SAME_WORDS * Math.min(mine.size, lead.size) && both === isDirect(kind, x[0], answers)
     })
     if (g) g.push(f)

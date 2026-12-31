@@ -113,20 +113,20 @@ quote. What each check rests on is in
 
 1. Open the **AI search score** and choose **Check the draft**. Your draft
    is saved first.
-2. A small language model reads your draft and ticks the facts it covers. It
-   takes a few seconds. It never gives a number: fixed rules turn the ticks
+2. A small language model reads your draft and marks the facts it covers. It
+   takes a few seconds. It never gives a number: fixed rules turn the marks
    into points.
 3. Work down **What AI answers say**. Each open fact shows the points it is worth.
 
 - **A line that disagrees.** If a line in your draft says something different from
   the AI answers, both are shown at the top. Find out which is right. If yours is,
   leave it.
-- **Change a tick** the check got wrong. Your tick is kept, even after another
+- **Change a mark** the check got wrong. Your mark is kept, even after another
   check.
 - **Skip** a fact that is not for this draft, such as a product you do not sell.
   It moves to **Skipped** at the bottom, where **Bring back** returns it. The
   score does not change: a skipped fact still counts as not covered.
-- **Check again** after you edit. Until then the view says the ticks are from an
+- **Check again** after you edit. Until then the view says the marks are from an
   earlier version. The other two parts update as you type.
 - **Say it in your own words.** Facts pasted from the list word for word do not
   count.
@@ -136,7 +136,7 @@ quote. What each check rests on is in
 
 The first check on a brief costs about 4 US cents and later ones about 1. It
 needs a DataForSEO login. Owners, admins and members can start a check. Guests
-and people with a share link see the result, and can change ticks and skip facts
+and people with a share link see the result, and can change marks and skip facts
 if they can edit the draft.
 
 There is no score when the draft is not in English, or when AI answers agreed
@@ -145,8 +145,8 @@ on too few facts for a fair one.
 ### What leaves your install
 
 When someone presses the button, and only then, lines from the draft go to
-Google's Gemini through your DataForSEO account. OpenOptimize keeps the ticks
-and, with the draft, the lines each tick rests on. The next check replaces them.
+Google's Gemini through your DataForSEO account. OpenOptimize keeps the marks
+and, with the draft, the lines each mark rests on. The next check replaces them.
 
 ### Tips
 

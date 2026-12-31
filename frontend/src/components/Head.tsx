@@ -15,7 +15,7 @@ export function Head({ title, sub, children }: { title: string; sub?: string; ch
 }
 
 export function Notice({ tone = 'low', children }: { tone?: 'low' | 'over'; children: ReactNode }) {
-  const colours = tone === 'over' ? 'bg-(--over-bg) text-(--over-fg)' : 'bg-(--low-bg) text-(--low-fg)'
+  const colors = tone === 'over' ? 'bg-(--over-bg) text-(--over-fg)' : 'bg-(--low-bg) text-(--low-fg)'
   // A problem interrupts; anything else waits its turn.
-  return <div role={tone === 'over' ? 'alert' : 'status'} className={`rounded-[10px] px-3.5 py-2.5 ${colours}`}>{children}</div>
+  return <div role={tone === 'over' ? 'alert' : 'status'} className={`rounded-[10px] px-3.5 py-2.5 ${colors}`}>{children}</div>
 }

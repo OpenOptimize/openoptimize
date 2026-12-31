@@ -1,5 +1,5 @@
 // How the frozen settings in compare.ts were chosen: every setting in grid.ts, scored on
-// the tuning half only (paint, sleep, tyre, kettle, drain), ranked by F0.5 for covered on
+// the tuning half only (paint, sleep, tire, kettle, drain), ranked by F0.5 for covered on
 // all its drafts (precision counts twice as much as recall). The top setting of each
 // family was frozen. Output is metrics only; m2-tune.txt is a saved run.
 //

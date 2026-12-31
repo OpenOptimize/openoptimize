@@ -5,7 +5,7 @@ for the rest: a share link pasted into a draft, an invite link in a writer's bri
 an access token in a note. Any of those would open something to whoever holds the
 archive, so the secret part is replaced wherever it appears.
 
-Values are redacted before anything is serialised, so the JSON's own syntax is never
+Values are redacted before anything is serialized, so the JSON's own syntax is never
 touched. Two kinds of string are told apart:
 
 - Text people wrote: every string value in a document or a free-text column. Every

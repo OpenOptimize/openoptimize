@@ -7,13 +7,13 @@ export const domainOf = (url: string) => {
   try { return new URL(url).hostname } catch { return url }
 }
 
-/** The pages people added by address, each with a tick, and a box to add more. `listed` is every page already there to tick. */
+/** The pages people added by address, each with a checkbox, and a box to add more. `listed` is every page already there to select. */
 export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy }: {
   pages: AddedPage[]
   listed: string[]
   picked: ReadonlySet<string>
   onFlip: (url: string) => void
-  /** New addresses to list, and every address to tick: the new ones and those listed already. */
+  /** New addresses to list, and every address to select: the new ones and those listed already. */
   onAdd: (added: string[], tick: string[]) => void
   /** Whether an address is typed but not added, so a build does not quietly leave it out. */
   onTyping: (typing: boolean) => void
@@ -34,12 +34,12 @@ export function AddPages({ pages, listed, picked, onFlip, onAdd, onTyping, busy 
         wrong.length ? `Not a public web address: ${wrong.join(', ')}` : '',
         ...long.map((address) => `Too long, at more than ${MAX_ADDRESS.toLocaleString('en-AU')} characters: ${address.slice(0, 60)}…`),
       ].filter(Boolean).join(' ') }
-      : { wrong: false, text: [added.length ? `${added.length} added.` : '', repeats.length ? `${repeats.length} already in the list, so ${repeats.length === 1 ? 'it is' : 'they are'} ticked.` : ''].filter(Boolean).join(' ') })
+      : { wrong: false, text: [added.length ? `${added.length} added.` : '', repeats.length ? `${repeats.length} already in the list, so ${repeats.length === 1 ? 'it is' : 'they are'} selected.` : ''].filter(Boolean).join(' ') })
   }
   return (
     <section className="mt-6" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="font-semibold">Add your own pages</h2>
-      <p id={`${id}-hint`} className="mt-0.5 text-[12.5px] text-muted-foreground">For a page the search did not list. Each counts like any other ticked page. One address a line.</p>
+      <p id={`${id}-hint`} className="mt-0.5 text-[12.5px] text-muted-foreground">For a page the search did not list. Each counts like any other selected page. One address a line.</p>
       {pages.length > 0 && (
         <ul className="box mt-2.5 divide-y" aria-label="Pages added by you">
           {pages.map((p) => (

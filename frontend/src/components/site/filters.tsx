@@ -17,7 +17,7 @@ const WORDS: [Operator, string][] = [['contains', 'contains'], ['not_contains', 
 const NUMBERS: [Operator, string][] = [['at_least', 'is at least'], ['at_most', 'is at most'], ['between', 'is between']]
 /** Those with a few set answers. */
 const CHOICES: Partial<Record<Field, [string, string][]>> = {
-  step: [['optimise', 'Optimise'], ['continue', 'Continue']],
+  step: [['optimise', 'Optimize'], ['continue', 'Continue']],
   score_state: [['none', 'Not scored'], ['old', 'Old keyword'], ['current', 'Up to date']],
 }
 const operators = (on: Field): [Operator, string][] => (CHOICES[on] ? [['is', 'is']] : on === 'query' || on === 'address' || on === 'title' || on === 'keyword' ? WORDS : NUMBERS)

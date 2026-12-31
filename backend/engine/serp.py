@@ -118,7 +118,7 @@ def search(
                     "Try again in a few minutes."
                 )
             before_paying()
-            # Noted before paying, so that if nothing can be saved afterwards
+            # Noted before paying, so that if nothing can be saved afterward
             # (a full disk, a crash) a build waiting on this lock does not buy
             # it again at once. Removed once the search is saved.
             try:

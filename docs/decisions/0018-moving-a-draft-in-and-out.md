@@ -11,7 +11,7 @@ to keep a draft's structure in both directions.
 ## Decision
 
 - **Paste keeps structure and drops styling.** The editor's schema already
-  discards what a draft cannot hold (fonts, colours, sizes, spacing).
+  discards what a draft cannot hold (fonts, colors, sizes, spacing).
   `frontend/src/lib/paste.ts` runs first and repairs what word processors keep
   in styling instead of tags:
   - Word lists arrive as paragraphs with a level in their style and the marker

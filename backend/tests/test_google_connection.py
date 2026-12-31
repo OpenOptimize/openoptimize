@@ -411,7 +411,7 @@ def test_the_address_google_returns_to_is_redacted():
     assert "code" not in redact("/api/google/callback%3Fcode=4/0Ab").removeprefix("/api/google/callback")
 
 
-def test_deleting_the_last_workspace_takes_the_organisations_connection(owner, fake):
+def test_deleting_the_last_workspace_takes_the_organizations_connection(owner, fake):
     connect(owner, fake)
     connect(owner, fake, "organisation")
     first = Workspace.objects.get()
@@ -542,7 +542,7 @@ def test_nothing_connects_anywhere_while_google_is_ending_a_grant(owner, fake):
 
     def reconnect() -> None:
         fake.before_answer = lambda: None
-        # Another workspace of the organisation, whose connection may be the same account.
+        # Another workspace of the organization, whose connection may be the same account.
         with pytest.raises(connections.Busy):
             connections.save("workspace", second, User.objects.get().pk, "1//new")
         again = send(owner, "post", "/api/google/disconnect", {"level": "workspace", "revision": seen})

@@ -24,7 +24,7 @@ def password_file(tmp_path):
     return str(path)
 
 
-def test_it_creates_the_owner_organisation_and_workspace(password_file, client):
+def test_it_creates_the_owner_organization_and_workspace(password_file, client):
     run("--email", "Boss@Example.com", "--password-file", password_file)
 
     user = User.objects.get()

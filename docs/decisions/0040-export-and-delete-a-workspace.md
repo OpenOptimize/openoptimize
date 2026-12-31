@@ -60,7 +60,7 @@ someone remembering each table.
 
   | File | Holds |
   | --- | --- |
-  | `workspace.json` | name, organisation name, created, score split |
+  | `workspace.json` | name, organization name, created, score split |
   | `people.json` | each member's id, name, email, role and when they joined |
   | `invites.json` | email, role and dates of each invite |
   | `briefs.json` | every brief's columns, including the built brief, its searches, term changes and the writer's brief |
@@ -159,7 +159,7 @@ someone remembering each table.
   are the same.
 - **Every model is decided.** `workspaces/archive.py` lists each model in
   `IN_ARCHIVE` or `LEFT_OUT`. A test finds every model with a foreign key to
-  a workspace or organisation and fails if one is in neither, so a new table
+  a workspace or organization and fails if one is in neither, so a new table
   cannot be missed silently. Another test builds rows of every such model in
   two workspaces and checks the archive holds each of the first's and nothing
   of the second's. Another scans the archive for every secret and token.
@@ -189,7 +189,7 @@ someone remembering each table.
   earlier step:
   1. the workspace row: `FOR UPDATE` to delete the workspace, `FOR KEY SHARE`
      (`hold_workspace`) for anything else;
-  2. the organisation's memberships;
+  2. the organization's memberships;
   3. accounts, in id order;
   4. the workspace's other rows (briefs, invites, reset links, jobs, exports,
      webhooks and so on), with the rows decision 0038 orders in its order:
@@ -221,9 +221,9 @@ someone remembering each table.
   from recovery.
 - **Rule 2: every statement names the workspace.** In delete, export,
   download and their clean-up, each statement on a workspace table filters on
-  that table's own workspace column (memberships: the organisation),
+  that table's own workspace column (memberships: the organization),
   including every table it joins. Each is held to this workspace's id (an
-  organisation column to its organisation's id, never the other way round)
+  organization column to its organization's id, never the other way round)
   by a condition no `OR` can bypass and no `NOT` turns around (what
   `exclude()` writes). Rows are deleted table by table on that
   column alone, never through Django's cascade, which follows foreign keys
@@ -250,8 +250,8 @@ someone remembering each table.
   gone fails it, as it does before the read (decision 0037). A paid read that fails keeps its result
   under the lock it already holds, never waiting on it again. At most four
   searches run at once, and the next starts only after the check.
-- **People.** Memberships belong to the organisation, which holds one
-  workspace in this release. When its last workspace goes, the organisation
+- **People.** Memberships belong to the organization, which holds one
+  workspace in this release. When its last workspace goes, the organization
   and its memberships go. Then every account the workspace named (members,
   former members who authored its rows, and whoever accepted its invites) is
   deleted, unless another workspace still has it: as a member, or named on

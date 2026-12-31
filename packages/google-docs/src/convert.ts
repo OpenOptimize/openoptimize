@@ -98,7 +98,7 @@ function pushListSequence(
 
 /**
  * Convert a Google Docs snapshot into a Tiptap document.
- * Local scoring passes `includeImages: true` so images count towards structure checks;
+ * Local scoring passes `includeImages: true` so images count toward structure checks;
  * syncing to OpenOptimize passes `includeImages: false` so unhosted Docs image blobs are omitted.
  */
 export function snapshotToDoc(

@@ -177,7 +177,7 @@ export function Toolbar({ editor, className, findPages }: { editor: TEditor | nu
 
 /**
  * After a tool in a popover changes the draft, closing the popover puts the
- * cursor back in the draft so typing carries on there. Closing it unused
+ * cursor back in the draft so typing continues there. Closing it unused
  * returns to its toolbar button as usual.
  */
 function useBackToDraft(editor: TEditor) {

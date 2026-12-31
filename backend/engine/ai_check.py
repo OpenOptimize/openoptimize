@@ -179,5 +179,5 @@ def labels(
     if failed := [errors[f] for f in left if f in errors]:
         raise CheckError(failed[0])
     if facts and not found:
-        raise CheckError("The model labelled no fact at all")
+        raise CheckError("The model labeled no fact at all")
     return {**found, **{f: {"label": "missing", "quotes": []} for f in left}}

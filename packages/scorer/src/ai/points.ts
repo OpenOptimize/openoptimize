@@ -127,7 +127,7 @@ export function pointsOf(keyword: string, facts: AiFact[], answers: number): AiP
       if (mine.name.size > 0 && mine.direct && lead!.direct && kind !== 'other' && !mine.stems.size && !lead!.stems.size) return mine.name.size === lead!.name.size
       const shared = [...mine.stems].filter((w) => lead!.stems.has(w))
       const own = shared.filter((w) => !topic.has(w)).length
-      // Facts that answer an amount question are short and mostly the amount ("Men: 2.6 litres"), so one shared word is enough for them.
+      // Facts that answer an amount question are short and mostly the amount ("Men: 2.6 liters"), so one shared word is enough for them.
       // So is a remark on a product with its name taken off ("4K resolution").
       const brief = mine.name.size > 0 && Math.min(mine.stems.size, lead!.stems.size) === 1
       const need = (mine.direct && kind !== 'other') || brief ? 1 : 2

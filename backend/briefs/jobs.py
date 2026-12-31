@@ -30,7 +30,7 @@ from engine.fetch import fetch, page_key
 from engine.targets import set_targets, targets_of
 
 from . import aicheck, signals
-from .models import Brief, Draft, Job, WorkspaceQuerySet
+from .models import IMPORTED_FROM_MAX, Brief, Draft, Job, WorkspaceQuerySet
 
 log = logging.getLogger(__name__)
 
@@ -350,7 +350,7 @@ def _settled(job: Job) -> None:
 def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
     """A brief that was being rebuilt keeps the brief it had; a first build fails.
 
-    One that was searching for more keywords goes back to choosing, with the pages, the ticks
+    One that was searching for more keywords goes back to choosing, with the pages, the selections
     and the keywords it had (decision 0101).
     """
     if _adds_keywords(job):
@@ -391,9 +391,9 @@ def _adds_keywords(job: Job) -> bool:
 def _with_results(before: list[dict], new: list[dict]) -> list[dict]:
     """The pages listed `before`, with those more searches found, and the choice written on each.
 
-    A page listed before keeps its tick, or its lack of one. A new one starts ticked if a build
+    A page listed before stays selected or not, as it was. A new one starts selected if a build
     would read it by default. An address a person added that a search now lists becomes that
-    result, ticked or not as it was.
+    result, selected or not as it was.
     """
     same = {page_key(f["url"]): f["url"] for f in reversed(new) if f["choosable"]}
     added = [f for f in before if f.get("added")]
@@ -515,7 +515,7 @@ def find_pages(job: Job) -> None:
         where = (brief.country, brief.language, brief.device)
         wanted = _still_wanted(mine)
         if more:
-            # The brief holds what the earlier searches found, with the ticks: only these are new.
+            # The brief holds what the earlier searches found, with the selections: only these are new.
             results = [f for f in brief.found if not f.get("added")]
             new = engine_build.find_more_pages(more, results, *where, still_wanted=wanted)
             pages = _with_results(brief.found, new)
@@ -766,6 +766,10 @@ def import_page(job: Job) -> None:
     fields = page_fields(source.html, source.final_url or source.url)
     with leased(job):
         _current(job).update(result={"html": html, "fields": fields}, progress="")
+        # Where the draft came from, so that sending it can offer to update that page.
+        address = source.final_url or source.url
+        mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+        mine.update(imported_from=address if len(address) <= IMPORTED_FROM_MAX else "")
         finish(job)
 
 
@@ -792,8 +796,8 @@ def check_draft(job: Job) -> None:
     revision = brief.draft.revision
     # An attempt that was cut short had saved the draft's labels. Only the pages are left, whatever the
     # draft says now, unless the brief they were for has gone.
-    labelled = (job.result or {}).get("checked") is True
-    if labelled:
+    labeled = (job.result or {}).get("checked") is True
+    if labeled:
         if brief.status != Brief.Status.READY or made_from != job.payload.get("for"):
             return
     elif aicheck.why_not(brief, brief.draft) is not None:
@@ -816,7 +820,7 @@ def check_draft(job: Job) -> None:
         with leased(job):
             _current(job).update(progress=message, locked=timezone.now())
 
-    if not labelled:
+    if not labeled:
         progress("Checking the draft")
         try:
             ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)

@@ -37,7 +37,7 @@ PAGES_WANTED = 10
 MAX_FETCHES = 24
 # The first search asks for this many results. When they give fewer than
 # DEEPER_BELOW readable pages (one site filling the results, videos, social),
-# one more search asks for DEEPER_DEPTH and reading carries on from there.
+# one more search asks for DEEPER_DEPTH and reading continues from there.
 FIRST_DEPTH = 20
 DEEPER_DEPTH = 50
 DEEPER_BELOW = 8
@@ -49,7 +49,7 @@ MIN_WEIGHT = 0.5
 # A term the person asked for counts at least this much, however rare it is on the pages.
 ADDED_WEIGHT = 2.0
 # Each "also cover" keyword adds up to this many pages of its own. Fewer than
-# the main keyword's ten, so the brief stays centred on the main keyword.
+# the main keyword's ten, so the brief stays centered on the main keyword.
 EXTRA_PAGES_WANTED = 5
 SEARCHES_AT_ONCE = 4
 NOT_AN_ARTICLE = "Not an article (video, social, forum or shop)"
@@ -258,7 +258,7 @@ def read_pages(
     """Fetch and extract sources in rank order until enough are readable.
 
     Returns how many are readable. Safe to call again after adding sources:
-    it carries on from what has already been read. When any source is marked
+    it continues from what has already been read. When any source is marked
     as chosen, exactly the chosen ones are read and the usual rules are skipped.
     `taken` names sites already read for another keyword. `still_wanted` runs before
     any read that would be paid for, and raises to stop the build. `for_keyword` ends
@@ -517,7 +517,7 @@ def _read_extra(
 ) -> None:
     """Read an "also cover" keyword's pages.
 
-    Pages already read for an earlier keyword count towards its share.
+    Pages already read for an earlier keyword count toward its share.
     """
     by_url = {s.url: s for s in sources}
     shared = sum(1 for u in results if by_url[u].page is not None)

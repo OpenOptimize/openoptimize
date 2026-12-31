@@ -99,6 +99,9 @@ class Tag(WorkspaceOwned):
         ]
 
 
+IMPORTED_FROM_MAX = 2000
+
+
 class Brief(WorkspaceOwned):
     class Status(models.TextChoices):
         QUEUED = "queued"
@@ -148,6 +151,8 @@ class Brief(WorkspaceOwned):
     site = models.ForeignKey("sites.Site", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # The live page this brief is for, once published or refreshed. Cleared if the page goes.
     page = models.ForeignKey("sites.Page", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # The page its draft was last brought in from, on whatever site. Sending offers to update it.
+    imported_from = models.CharField(max_length=IMPORTED_FROM_MAX, blank=True, default="")
     # Instructions for the writer, kept beside the draft and never in it: never scored, never exported.
     writer_brief = models.JSONField(default=empty_doc)
     # Goes up by one on every save, like the draft's, so a stale tab cannot overwrite newer instructions.

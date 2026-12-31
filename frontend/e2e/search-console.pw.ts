@@ -60,7 +60,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await expect(dialog.getByText('Importing web search… 12 of 90 days')).toBeVisible()
   await expect(dialog.getByText('12 days of figures, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next automatic import will.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to continue now, or the next automatic import will.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeVisible()
 })
 
@@ -83,11 +83,11 @@ test('a look answered after Stop does not bring the import back', async ({ page,
   })
   await page.waitForRequest('**/api/sites/au/search-console')
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next automatic import will.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to continue now, or the next automatic import will.')).toBeVisible()
   const late = page.waitForResponse('**/api/sites/au/search-console')
   answer()
   await late
-  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next automatic import will.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to continue now, or the next automatic import will.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Stop' })).toHaveCount(0)
 })
 

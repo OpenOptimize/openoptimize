@@ -530,7 +530,7 @@ def _skipped(workspace, prop: Property, days: set[date]) -> set[date]:
         first, last = spans.get(at) or _month_to(at)
         spans[at] = min(first, day), max(last, day)
         oldest = min(oldest, day)
-    # The last one too, which may have found nothing new, with those it carried on from.
+    # The last one too, which may have found nothing new, with those it continued from.
     if prop.imported_at is not None:
         at = prop.imported_at.astimezone(GOOGLE_ZONE).date()
         first, last = spans.get(at) or _month_to(at)

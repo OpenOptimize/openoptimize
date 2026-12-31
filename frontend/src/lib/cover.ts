@@ -89,7 +89,7 @@ export function addToCover(editor: Editor, text: string): Added {
     // Blank means empty paragraphs only: a divider or an empty list holds no words but was put there.
     const blank = isBlank(doc.toJSON()) && doc.content.content.every((node) => node.type.name === 'paragraph')
     if (blank) tr.replaceWith(0, doc.content.size, made)
-    // Above the empty line at the end, where the person would carry on writing.
+    // Above the empty line at the end, where the person would continue writing.
     else tr.insert(doc.content.size - (last && last.type.name === 'paragraph' && !last.content.size ? last.nodeSize : 0), made)
   }
   editor.view.dispatch(closeHistory(tr))

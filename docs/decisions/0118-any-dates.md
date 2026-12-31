@@ -5,7 +5,7 @@
 ## Context
 
 The site screens offered up to four ranges and two comparisons, in two menus. That hid why a comparison was
-missing, and couldn't answer everyday questions such as how one campaign's fortnight did against another.
+missing, and couldn't answer everyday questions such as how one campaign's two weeks did against another.
 Search and analytics tools commonly put named ranges beside a calendar, with the comparison in the same place.
 
 ## Decision

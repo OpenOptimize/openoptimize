@@ -309,7 +309,7 @@ def test_shared_cache_keeps_the_spend_tally_and_flags(shared):
     assert totals["dataforseo"] == pytest.approx(0.006)
     assert totals["total"] == pytest.approx(0.007)
     assert not cache.has_flag("page-keys-normalised")
-    assert fetch.normalise_cache() == 0
+    assert fetch.normalize_cache() == 0
     assert cache.has_flag("page-keys-normalised")
     assert _local_files() == []
 
@@ -380,7 +380,7 @@ def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, mo
         assert got == {"one": True, "two": False}
         assert one.still_held()
     finally:
-        # Never left running: it would carry on into the next test's storage.
+        # Never left running: it would continue into the next test's storage.
         if second.ident is not None:
             second.join()
         one.release()

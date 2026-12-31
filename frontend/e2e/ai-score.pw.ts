@@ -13,7 +13,7 @@ async function open(page: Page, name: RegExp) {
 }
 
 for (const size of SIZES) {
-  test(`a draft can be checked and a tick changed, and both stay after a reload, at ${size.width} × ${size.height}`, async ({ page, api }) => {
+  test(`a draft can be checked and a mark changed, and both stay after a reload, at ${size.width} × ${size.height}`, async ({ page, api }) => {
     await page.setViewportSize(size)
     await page.goto(`/briefs/${BRIEF_ID}`)
     await open(page, /^AI search score: Not checked yet/)
@@ -68,14 +68,14 @@ for (const size of SIZES) {
   })
 }
 
-test('writing after a check says the ticks are from an earlier version', async ({ page, api }) => {
+test('writing after a check says the marks are from an earlier version', async ({ page, api }) => {
   api.check = { ticks: TICKS, model: 'test', revision: 3, at: '2026-12-26T00:00:00Z' }
   await page.goto(`/briefs/${BRIEF_ID}`)
   await open(page, /^AI search score: \d+ of 100/)
   await expect(panel(page).getByText('earlier version')).toHaveCount(0)
   await page.getByRole('textbox', { name: 'Draft' }).click()
   await page.keyboard.type('More. ')
-  await expect(panel(page).getByText('The ticks are from an earlier version of this draft.')).toBeVisible()
+  await expect(panel(page).getByText('These marks are from an earlier version of this draft.')).toBeVisible()
 })
 
 test('a check that fails says why and leaves the button to try again', async ({ page, api }) => {
@@ -87,7 +87,7 @@ test('a check that fails says why and leaves the button to try again', async ({ 
   await expect(panel(page).getByRole('button', { name: 'Check the draft' })).toBeEnabled()
 })
 
-test('a view-only link shows the ticks but cannot change them or start a check, on a phone', async ({ page, api }) => {
+test('a view-only link shows the marks but cannot change them or start a check, on a phone', async ({ page, api }) => {
   api.check = { ticks: TICKS, model: 'test', revision: 3, at: '2026-12-26T00:00:00Z' }
   await page.setViewportSize({ width: PHONES[1], height: 700 })
   await page.goto(`/s/${VIEW_TOKEN}`)

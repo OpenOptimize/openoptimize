@@ -132,7 +132,7 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Add webhook</DialogTitle>
-          <DialogDescription className="text-[13.5px]">Sends a signed POST to this address for the events you tick. Failed sends are retried for about a day.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">Sends a signed POST to this address for the events you select. Failed sends are retried for about a day.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>

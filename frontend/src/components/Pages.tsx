@@ -19,7 +19,7 @@ const presets = [['Top 10', 10], ['Top 20', 20], ['All', Infinity]] as const
 /** The pages the brief reads now, to rebuild it from the same ones. An added page that could not be read is still asked for, so a rebuild says why again. */
 export const pagesRead = (brief: Brief) => brief.competitors.filter((c) => !c.excluded || (c.added && c.excluded !== NOT_CHOSEN)).map((c) => c.url)
 
-/** Every result the brief lists, with a tick for the ones it reads. A rebuild reads the ticked ones. */
+/** Every result the brief lists, with a checkbox for the ones it reads. A rebuild reads the selected ones. */
 export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: string; rebuild: PagesControl['rebuild'] }) {
   const all = brief.competitors
   const keywordOf = (c: Brief['competitors'][number]) => c.keyword ?? brief.keyword
@@ -44,7 +44,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
     if (!next.delete(url)) next.add(url)
     return next
   })
-  // The presets are about the results: added pages keep the tick they have.
+  // The presets are about the results: added pages keep the selection they have.
   const top = (n: number) => setPicked((old) => new Set([...[...mine.map((c) => c.url), ...added].filter((url) => old.has(url)), ...keywords.flatMap((k) => choosable.filter((c) => !c.added && keywordOf(c) === k).slice(0, n).map((c) => c.url))]))
 
   const go = async () => {
@@ -62,13 +62,13 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
   return (
     <div className="ev">
       <div className="ev-title">Pages this brief reads</div>
-      <div className="ev-sub">{own > 0 && `It read ${all.filter((c) => !c.excluded).length} pages, ${own} added by you. `}Tick the pages to use, then rebuild. Your draft is kept.</div>
+      <div className="ev-sub">{own > 0 && `It read ${all.filter((c) => !c.excluded).length} pages, ${own} added by you. `}Select the pages to use, then rebuild. Your draft is kept.</div>
       {(failed || error) && <div className="mt-3"><Notice tone="over">{failed || `The last rebuild did not work, so the brief is unchanged. ${error}`}</Notice></div>}
       {google && <div className="mt-3"><Notice>{google.text}</Notice></div>}
       {old && <div className="mt-3"><Notice>An older version of OpenOptimize built this brief. Rebuild it to get the current terms and AI facts. Your draft's scores can change.</Notice></div>}
       <div className="mt-4 flex items-center gap-1.5">
         {presets.map(([label, n]) => <button key={label} className="btn h-7! px-2.5! text-[12.5px]" onClick={() => top(n)}>{label}</button>)}
-        <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground" role="status">{picked.size} of {choosable.length + added.length} ticked</span>
+        <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground" role="status">{picked.size} of {choosable.length + added.length} selected</span>
       </div>
       {keywords.map((keyword) => (
         <section key={keyword} className="mt-4">
@@ -109,7 +109,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
       />
       <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 flex items-center gap-3 border-t bg-(--panel) px-5 py-3 max-sm:flex-wrap max-sm:gap-y-2">
         <button className="flex h-8 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || typing || picked.size < MIN} onClick={() => void go()}>{busy ? 'Starting…' : 'Rebuild brief'}</button>
-        <span className="text-[12.5px] text-muted-foreground">{typing ? 'Add the address you typed first, or clear it.' : picked.size < MIN ? `Tick at least ${MIN}.` : `${changed ? '' : 'Same pages. '}No new search. Takes a minute or two.`}</span>
+        <span className="text-[12.5px] text-muted-foreground">{typing ? 'Add the address you typed first, or clear it.' : picked.size < MIN ? `Select at least ${MIN}.` : `${changed ? '' : 'Same pages. '}No new search. Takes a minute or two.`}</span>
       </div>
     </div>
   )

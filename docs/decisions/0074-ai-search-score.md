@@ -110,7 +110,7 @@ given the ticks. The editor, API and MCP all show its number. Building it bumps 
 ## Consequences
 
 - Writers get one number they can act on, and every point traces to a fact or a rule.
-- **The split is a judgement.** The trial tested 80/20 and 70/15/15. 70/20/10 was worked out afterwards on the same
+- **The split is a judgment.** The trial tested 80/20 and 70/15/15. 70/20/10 was worked out afterward on the same
   drafts. It matched the judges' order of the drafts as often as 80/20 with the opening checked by rule (78%), and rose at all 40 steps. That shows it does no
   harm, not that it is better.
 - **The opening's 20 points are a choice.** Coverage alone ordered the drafts as well.

@@ -770,7 +770,7 @@ def test_a_day_put_off_that_google_has_dropped_since_is_not_waited_for(owner, fa
     old = properties.first_day(properties.google_today(), 16)
     fake.on_query = lambda b: error("quotaExceeded") if b["dimensions"] == ["country", "device"] else None
     assert fetch(owner, site, months=16)["properties"][0]["status"] == "waiting"
-    # As the job that carries on is told, of a day that was there when the last one looked.
+    # As the job that continues is told, of a day that was there when the last one looked.
     job = Job.objects.get(kind=properties.IMPORT_JOB, status="queued")
     job.payload["later"] = [["web", "property", str(old)]]
     job.save()

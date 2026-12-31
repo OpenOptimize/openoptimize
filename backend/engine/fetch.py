@@ -1015,7 +1015,7 @@ async def _fetch(
     typed_until = asyncio.get_running_loop().time() + TYPED_DIRECT_TIMEOUT
     checked: set[str] = set()
     if direct is not None:
-        # The direct read already happened in an earlier call: carry on from its result.
+        # The direct read already happened in an earlier call: continue from its result.
         html, via, error, final_url = direct.html, direct.via, direct.error, direct.final_url
     else:
         if for_import:
@@ -1112,7 +1112,7 @@ async def _fetch(
     return Fetched(url, html, via, error, final_url=final_url)
 
 
-def normalise_cache() -> int:
+def normalize_cache() -> int:
     """Move page cache entries written before keys had one spelling to that spelling.
 
     Runs once per cache folder. Where two spellings meet, a paid page is kept

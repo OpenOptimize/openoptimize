@@ -32,7 +32,7 @@ export const LEFT_OUT: Made[] = [
   { name: 'Sydney', type: 'LOCATION', salience: [0.01, 0.01, 0.01], wikipedia: 'https://en.wikipedia.org/wiki/Sydney', out: 'place' },
 ]
 
-/** The brief with Google's data: every second term is one Google also recognises, and three words were left out. */
+/** The brief with Google's data: every second term is one Google also recognizes, and three words were left out. */
 export function withGoogle(b: Brief): Brief {
   const own = b.terms.filter((t) => /^term-\d+$/.test(t.id))
   const entities: Made[] = [
