@@ -81,7 +81,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from sharing.models import SiteLink
+from sharing.models import SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -162,6 +162,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
     SiteLink: "site-links.json",
+    SiteReport: "site-reports.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     PublishConnection: "publish-connections.json",
@@ -686,6 +687,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             shared.add(_row(row), _named(SiteLink))
         shared.close()
+
+        written = _JsonList(archive, path("site-reports.json"), redactor)
+        for row in (
+            SiteReport.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace)
+            .order_by("created")
+            .iterator(chunk_size=50)
+        ):
+            written.add(_row(row), _named(SiteReport))
+        written.close()
 
         # What was paid for, call by call (decision 0050). The keywords and addresses in
         # `what` are text people chose, so they are checked like any other.

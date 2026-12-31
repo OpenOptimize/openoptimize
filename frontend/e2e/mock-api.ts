@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, SiteReport, SiteReports, ReportSeen, ReportSetup, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -414,6 +414,10 @@ export class MockApi {
   performance: Performance | null = null
   /** Links to a site's figures, what one can show, and each thing sent about them (decision 0232). */
   siteLinks: SiteLinks = { links: [], types: [], countries: [] }
+  siteReports: SiteReports = { reports: [], sections: [], types: [], countries: [] }
+  /** What a report says, here and through a link. */
+  reportSeen: ReportSeen | null = null
+  siteReportsSent: [string, string, unknown][] = []
   siteLinksSent: [string, string, unknown][] = []
   /** What a visitor with a link sees, and the password it takes. */
   view: SharedView | null = null
@@ -785,8 +789,21 @@ export class MockApi {
         return route.fulfill({ status: 204 })
       }
       const { password, ...given } = sent!
-      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, ...(was as Partial<SiteLink>), ...given, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
+      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, report_id: null, report: '', ...(was as Partial<SiteLink>), ...given, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
       this.siteLinks.links = [made, ...this.siteLinks.links.filter((l) => l !== was)]
+      return json(made, was ? 200 : 201)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/site-reports$/.test(path)) return json(this.siteReports)
+    if (/^\/(sites\/[^/]+\/site-reports|site-reports\/[^/]+)$/.test(path)) {
+      const id = path.split('/')[2]!
+      const was = this.siteReports.reports.find((r) => r.id === id)
+      if (method === 'GET') return was ? json({ report: was, seen: this.reportSeen }) : json({ detail: 'That report is no longer here.' }, 404)
+      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as ReportSetup)
+      this.siteReportsSent.push([method, path, sent])
+      this.siteReports.reports = this.siteReports.reports.filter((r) => r !== was)
+      if (!sent) return route.fulfill({ status: 204 })
+      const made: SiteReport = { id: was?.id ?? 'r-new', kept_at: sent.fixed ? WHEN : null, made_by: 'Sam', updated: WHEN, links: was?.links ?? 0, ...sent }
+      this.siteReports.reports = [made, ...this.siteReports.reports]
       return json(made, was ? 200 : 201)
     }
     if (path.startsWith('/view/')) {
@@ -798,8 +815,9 @@ export class MockApi {
         return route.fulfill({ status: 204 })
       }
       this.viewAsked.push([id ?? what ?? '', Object.fromEntries(url.searchParams)])
-      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
+      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
       if (what === 'site-icons') return json({ icons: {}, waiting: false })
+      if (what === 'report') return this.reportSeen ? json(this.reportSeen) : json({ detail: 'This link doesn’t show that.' }, 404)
       if (what === 'screens') return this.viewScreens[id!] ? json(this.viewScreens[id!]) : json({ detail: 'This link doesn’t show that.' }, 404)
       return json(this.view)
     }

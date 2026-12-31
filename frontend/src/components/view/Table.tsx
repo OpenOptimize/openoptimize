@@ -4,11 +4,11 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, SortBy } from '@/components/site/bits'
 import { api } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
-import { country, deviceName, LISTS, WIDTHS } from '@/lib/performance'
-import { dayName, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import { LISTS, WIDTHS } from '@/lib/performance'
+import { MEASURES, shown, valueOf, type Measure } from '@/lib/sites'
 import type { PerformanceList, SharedTable } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-import { Failed, Notes } from './bits'
+import { Failed, Notes, RowName } from './bits'
 import { whole, type Part } from './part'
 
 type Sort = Measure | 'name'
@@ -38,19 +38,7 @@ export function Table({ view, id, from, dates }: Part) {
   query.set('direction', direction)
   if (params.get('page')) query.set('page', params.get('page')!)
   const { data, error, fresh, reload } = useLoad(() => api.get<SharedTable>(`${from}/screens/${id}?${query}`), [from, id, query.toString()])
-  const titled = (row: SharedTable['rows'][number]) =>
-    by === 'countries' ? country(row.title) : by === 'devices' ? deviceName(row.name) : by === 'dates' ? dayName(row.name, true) : by === 'pages' ? row.title || shortAddress(row.name, view.home) : row.name
-  const name = (row: SharedTable['rows'][number]) => {
-    const title = titled(row)
-    if (by !== 'pages') return <span className="font-medium wrap-anywhere">{title}</span>
-    const address = shortAddress(row.name, view.home)
-    return (
-      <a href={row.name} target="_blank" rel="noreferrer" title={row.name} className="group block min-w-0">
-        <span className="block truncate font-medium group-hover:underline">{title}</span>
-        {address !== title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
-      </a>
-    )
-  }
+  const name = (row: SharedTable['rows'][number]) => <RowName by={by} row={row} home={view.home} />
   const sorter = (key: Sort, label: string, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
       <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key), page: '' })}>

@@ -14,6 +14,7 @@ import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
+import { EditSiteReport, ReadSiteReport, SiteReports } from './screens/SiteReports'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -56,6 +57,10 @@ const router = createBrowserRouter([
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/site-reports', element: <SiteReports /> },
+      { path: 'sites/:id/site-reports/new', element: <EditSiteReport /> },
+      { path: 'sites/:id/site-reports/:report', element: <ReadSiteReport /> },
+      { path: 'sites/:id/site-reports/:report/edit', element: <EditSiteReport /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

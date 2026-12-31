@@ -31,9 +31,9 @@ class Only(Schema):
     value: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")
 
 
-class Shows(Schema):
-    # Of `screens.SCREENS`, in the order they are shown.
-    screens: list[str] = Field(min_length=1, max_length=50)
+class About(Schema):
+    """Which of Google's figures, for a link or a report."""
+
     measures: list[Measure] = Field(min_length=1, max_length=4)
     type: Source = Source.WEB
     range: Range = "28"
@@ -41,10 +41,15 @@ class Shows(Schema):
     country: str = Field("", pattern=r"^[a-z]{0,3}$")
     device: Literal["", "desktop", "mobile", "tablet"] = ""
     only: list[Only] = Field([], max_length=ONLY_MOST)
-    # Whether whoever opens it can look at other dates. All of them, then.
-    choose_dates: bool = False
     # The small "Made with OpenOptimize" at the foot.
     mark: bool = True
+
+
+class Shows(About):
+    # Of `screens.SCREENS`, in the order they are shown.
+    screens: list[str] = Field(min_length=1, max_length=50)
+    # Whether whoever opens it can look at other dates. All of them, then.
+    choose_dates: bool = False
 
 
 @dataclass(frozen=True)
@@ -104,10 +109,10 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
 
 
 def filters(only: Iterable[Only]) -> Iterable[query.Filter]:
-    return (query.Filter(part.on, part.operator, _spellings(part)) for part in only)
+    return (query.Filter(part.on, part.operator, spellings(part)) for part in only)
 
 
-def _spellings(part: Only) -> list[str]:
+def spellings(part: Only) -> list[str]:
     """Each way the text can be written in what Google gives. One left out must not get through
     because it was typed as the app shows it: addresses come with their accents encoded, and an
     accent can be part of its letter or follow it."""
@@ -117,6 +122,19 @@ def _spellings(part: Only) -> list[str]:
         # What is ASCII is left as it was typed, an encoded letter with it.
         said += [quote(one, safe=ASCII) for one in said] + [unquote(text)]
     return list(dict.fromkeys(said))
+
+
+class OnlyOut(Schema):
+    on: str
+    operator: str
+    value: str
+
+
+def told(only: list[Only]) -> list[dict]:
+    """The filters, for whoever has a link. What is left out is said to be, without naming it: that is
+    often why it was left out."""
+    said = [part.dict() | ({"value": ""} if part.operator == "not_contains" else {}) for part in only]
+    return [part for n, part in enumerate(said) if part not in said[:n]]
 
 
 def kept(stored: Any) -> Shows | None:

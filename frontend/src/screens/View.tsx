@@ -1,9 +1,11 @@
 // What someone sees from a link to a site's figures: only what the link shows (decision 0232).
 import { useState, type FormEvent } from 'react'
+import { Printer } from 'lucide-react'
 import { useParams } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Logo } from '@/components/Shell'
 import { SiteIcons, SiteMark } from '@/components/SiteIcon'
+import { Report } from '@/components/report/Report'
 import { primary, Uneven } from '@/components/site/bits'
 import { Dates } from '@/components/site/Dates'
 import { Input } from '@/components/ui/input'
@@ -16,7 +18,7 @@ import { evenly } from '@/lib/days'
 import { useAddress, useTitle } from '@/lib/page'
 import { Centered } from '@/lib/session'
 import { daysName } from '@/lib/sites'
-import type { SharedView, SiteSearch } from '@/lib/types'
+import type { ReportSeen, SharedView, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 /** What draws each kind of screen that `backend/sharing/screens.py` offers. */
@@ -41,6 +43,7 @@ function Opened({ from }: { from: string }) {
 
   if (!data) return <Page mark={false}><Centered>{error ? (error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message) : 'Loading…'}</Centered></Page>
   if (data.locked) return <Page mark={false}><Unlock from={from} opened={reload} /></Page>
+  if (data.report) return <OpenReport from={from} />
   // The picker leaves the app's usual dates out. The link has its own, so they are named here.
   const search = data.dates && searchOf(data)
   const tables = data.screens.filter((s) => s.kind === 'table')
@@ -83,11 +86,25 @@ function Opened({ from }: { from: string }) {
   )
 }
 
-function Page({ mark, children }: { mark: boolean; children: React.ReactNode }) {
+function OpenReport({ from }: { from: string }) {
+  const { data, error } = useLoad(() => api.get<ReportSeen>(`${from}/report`), [from])
+  useTitle(data?.title ?? 'Shared report')
+  if (!data) return <Page mark={false}><Centered>{error ? error.message : 'Loading…'}</Centered></Page>
+  return (
+    <SiteIcons from={`${from}/site-icons`}>
+      <Page mark={data.mark} narrow>
+        <button type="button" data-not-printed className="btn -mb-1 self-end max-sm:h-10" onClick={() => window.print()}><Printer aria-hidden className="size-3.5" />Print or save as PDF</button>
+        <Report said={data} />
+      </Page>
+    </SiteIcons>
+  )
+}
+
+function Page({ mark, narrow = false, children }: { mark: boolean; narrow?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col p-2 text-[13.5px]">
       <main className="card flex min-h-0 flex-1 flex-col overflow-auto">
-        <div className="@container mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-5 px-6 py-6 max-sm:px-4 max-sm:py-4">
+        <div className={`@container mx-auto flex w-full ${narrow ? 'max-w-[860px]' : 'max-w-[1080px]'} flex-1 flex-col gap-5 px-6 py-6 max-sm:px-4 max-sm:py-4 print:p-0`}>
           {children}
           {mark && <a href={HOME} target="_blank" rel="noreferrer" className="mx-auto mt-auto flex items-center gap-1.5 pt-6 text-[12.5px] text-muted-foreground hover:text-foreground">Made with <Logo size={14} /></a>}
         </div>

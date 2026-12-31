@@ -6,18 +6,43 @@ from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 
-from briefs.models import TokenLink
+from briefs.models import TokenLink, WorkspaceOwned
 from sites.models import Site
 
 
+class SiteReport(WorkspaceOwned):
+    """A report on one site, put together from sections. See docs/decisions/0233."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    title = models.CharField(max_length=120)
+    # `shows.About`: which figures, for which dates. Then a list of `sections.Section`.
+    about = models.JSONField()
+    sections = models.JSONField()
+    # Whether its figures stay as they were. They are in `kept`, as they are sent, and nowhere else.
+    fixed = models.BooleanField(default=False)
+    kept = models.JSONField(default=dict, blank=True)
+    kept_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated"]
+
+
 class SiteLink(TokenLink):
-    """A link that opens some of one site's figures without an account, until it is ended or runs
-    out. What it shows is `shows.Shows`, and nothing else is ever sent through it."""
+    """A link that opens some of one site's figures, or a report on it, without an account, until it
+    is ended or runs out. What it shows is `shows.Shows` or the report, and nothing else is ever
+    sent through it."""
 
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
     # Who it is for, for the people here. Never sent through the link.
     name = models.CharField(max_length=120, blank=True)
-    shows = models.JSONField()
+    # Empty for a link to a report.
+    shows = models.JSONField(default=dict, blank=True)
+    report = models.ForeignKey(SiteReport, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     # Hashed, as an account's is. Empty for a link that opens without one.
     password = models.CharField(max_length=128, blank=True, default="")
     ends = models.DateTimeField(null=True, blank=True)

@@ -39,10 +39,12 @@ def link_for(request: HttpRequest, token: str, kind: str) -> SiteLink:
 def _find(request: HttpRequest, token: str) -> SiteLink:
     now = timezone.now()
     link = (
-        SiteLink.objects.select_related("workspace", "site")
+        SiteLink.objects.select_related("workspace", "site", "report__site")
         .filter(token_hash=linktokens.hash_token(token), revoked__isnull=True)
         # A row that names another workspace's site opens nothing.
         .filter(Q(ends__isnull=True) | Q(ends__gt=now), site__workspace=F("workspace"))
+        # Nor does one that names another site's report.
+        .filter(Q(report__isnull=True) | Q(report__site=F("site"), report__workspace=F("workspace")))
         .first()
     )
     if link is None:

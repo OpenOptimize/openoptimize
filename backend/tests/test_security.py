@@ -33,7 +33,7 @@ from engine import fetch
 from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
-from sharing.models import SiteLink
+from sharing.models import SiteLink, SiteReport
 from sites.models import Site
 
 from .helpers import DOC, member_of, send
@@ -71,6 +71,7 @@ OPEN = {
     ("POST", "/api/view/{token}/unlock"),
     ("GET", "/api/view/{token}/site-icons"),
     ("GET", "/api/view/{token}/screens/{screen}"),
+    ("GET", "/api/view/{token}/report"),
     # Checks who is asking itself: an error page would leave a new password in the address (0068)
     ("GET", "/api/publishing/callback"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
@@ -135,6 +136,11 @@ def routes() -> list[tuple[str, str]]:
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
 PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
+REPORT = {
+    "title": "A report",
+    "about": {"measures": ["clicks"]},
+    "sections": [{"kind": "totals"}],
+}
 BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
     ("PUT", "/api/v1/briefs/{brief_id}/links/skipped"): {"address": "https://example.com/", "skipped": True},
@@ -143,6 +149,8 @@ BODIES = {
         "skipped": True,
     },
     ("POST", "/api/sites/{site_id}/links"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},
+    ("PUT", "/api/site-reports/{site_report_id}"): REPORT,
+    ("POST", "/api/sites/{site_id}/site-reports"): REPORT,
     ("PUT", "/api/site-links/{site_link_id}"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
@@ -322,6 +330,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
     shared = SiteLink.objects.create(workspace=other, site=site, shows={})
+    written = SiteReport.objects.create(workspace=other, site=site, title="Theirs", about={}, sections=[])
     connected = PublishConnection.objects.create(
         workspace=other,
         site=site,
@@ -351,6 +360,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         brief_id=theirs.id,
         link_id=link.id,
         site_link_id=shared.id,
+        site_report_id=written.id,
         user_id=stranger.id,
         invite_id=invite.id,
         token_id=token.id,
@@ -382,7 +392,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
-    assert SiteLink.objects.get().revoked is None
+    assert SiteLink.objects.get().revoked is None and SiteReport.objects.get().title == "Theirs"
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()

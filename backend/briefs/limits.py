@@ -26,6 +26,7 @@ MESSAGES = {
     "image": "Too many images loaded through this link.",
     "icons": "Too many requests for icons through this link.",
     "figures": "Too many requests for this link.",
+    "report": "Too many requests for this link.",
     "locked": "Too many requests for this link.",
     "password": "Too many tries at the password.",
     "miss": "Too many tries with links that do not work.",

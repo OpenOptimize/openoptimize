@@ -288,8 +288,8 @@ export type UnsavedKept = { id: string | null; saved: boolean }
 export type Restored = DraftState & { kept: string }
 
 /** What a link to a site's figures shows (decision 0232). */
-export type LinkShows = {
-  screens: string[]
+/** Which of Google's figures a link or a report is about. */
+export type About = {
   measures: (keyof Numbers)[]
   type: SearchType
   range: string
@@ -297,9 +297,9 @@ export type LinkShows = {
   country: string
   device: '' | 'desktop' | 'mobile' | 'tablet'
   only: { on: 'query' | 'page'; operator: 'contains' | 'not_contains'; value: string }[]
-  choose_dates: boolean
   mark: boolean
 }
+export type LinkShows = About & { screens: string[]; choose_dates: boolean }
 export type SiteLink = {
   id: string
   token: string | null
@@ -308,6 +308,9 @@ export type SiteLink = {
   site: string
   /** Null when another version kept it in a way this one can't read. It opens nothing. */
   shows: LinkShows | null
+  /** For a link to a report, which has nothing of its own to show. */
+  report_id: string | null
+  report: string
   has_password: boolean
   ends: string | null
   made_by: string
@@ -320,10 +323,28 @@ export type SiteLinks = {
   types: { id: SearchType; screens: { id: string; name: string }[]; position: boolean; devices: boolean }[]
   countries: [string, string][]
 }
+export type ReportSection = { kind: string; heading: string; rows: number; text: string }
+export type ReportSetup = { title: string; about: About; sections: ReportSection[]; fixed: boolean }
+/** `about` is null when another version kept it in a way this one can't read. */
+export type SiteReport = Omit<ReportSetup, 'about'> & { id: string; about: About | null; kept_at: string | null; made_by: string; updated: string; links: number }
+export type SiteReports = {
+  reports: SiteReport[]
+  /** What a report can be built from. */
+  sections: { id: string; name: string; listed: boolean; change: boolean; types: string[] }[]
+  types: { id: SearchType; position: boolean; devices: boolean }[]
+  countries: [string, string][]
+}
+/** A part of a report as it is read: `draws` says what shape `answer` has. */
+export type ReportPart = { kind: string; draws: string; list: string; heading: string; text: string; answer: unknown }
+export type ReportSeen = Pick<SharedView, 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before' | 'mark'> & { title: string; kept: string | null; sections: ReportPart[] }
+export type SharedTotals = { now: SomeNumbers | null; before: SomeNumbers | null; absent: boolean; notes: string[] }
+export type SharedPublished = { rows: { title: string; address: string; day: string; updated: boolean }[]; total: number; notes: string[] }
 /** Only the figures the link shows are there. */
 export type SomeNumbers = Partial<Numbers>
 export type SharedView = {
   locked: boolean
+  /** A link to a report, which is asked for apart. */
+  report: boolean
   site: string
   home: string
   screens: { id: string; name: string; kind: string }[]

@@ -164,28 +164,33 @@ def _table(by: str) -> Callable[[View, AskedIn], dict]:
         pages = max(1, -(-found["total"] // PAGE_SIZE))
         if page > pages:
             page, found = pages, of(pages)
-        if found["absent"]:
-            nothing = {"rows": [], "total": 0, "page": 1, "page_size": PAGE_SIZE}
-            return {**nothing, "absent": True, "notes": [exports.ABSENT]}
-        titles = _titles(view, [row["name"] for row in found["rows"]]) if by == "pages" else {}
-        return {
-            "rows": [
-                {
-                    "name": row["name"],
-                    "title": two_letters(row["name"]) if by == "countries" else titles.get(row["name"], ""),
-                    "now": view.numbers(row["now"]),
-                    "before": view.numbers(row["before"]),
-                }
-                for row in found["rows"]
-            ],
-            "total": found["total"],
-            "page": page,
-            "page_size": PAGE_SIZE,
-            "absent": False,
-            "notes": _table_notes(by, found["missing"], found["partial"]),
-        }
+        return rows_of(view, by, found, page, PAGE_SIZE)
 
     return answer
+
+
+def rows_of(view: View, by: str, found: dict, page: int, size: int) -> dict:
+    """A list of Google's figures as `TableOut` has it."""
+    if found["absent"]:
+        nothing = {"rows": [], "total": 0, "page": 1, "page_size": size}
+        return {**nothing, "absent": True, "notes": [exports.ABSENT]}
+    titles = _titles(view, [row["name"] for row in found["rows"]]) if by == "pages" else {}
+    return {
+        "rows": [
+            {
+                "name": row["name"],
+                "title": two_letters(row["name"]) if by == "countries" else titles.get(row["name"], ""),
+                "now": view.numbers(row["now"]),
+                "before": view.numbers(row["before"]),
+            }
+            for row in found["rows"]
+        ],
+        "total": found["total"],
+        "page": page,
+        "page_size": size,
+        "absent": False,
+        "notes": _table_notes(by, found["missing"], found["partial"]),
+    }
 
 
 def _table_notes(by: str, missing: list[date], partial: bool) -> list[str]:
@@ -212,18 +217,18 @@ def _titles(view: View, addresses: list[str]) -> dict[str, str]:
     return {address: titles.get(page, "") for address, page in at.items()}
 
 
-def _split(by: str) -> Callable[[Source], bool]:
+def split(by: str) -> Callable[[Source], bool]:
     return lambda source: by in performance.lists(source)
 
 
 # In the order they are offered, and shown.
 SCREENS: dict[str, Screen] = {
     "chart": Screen("Totals and chart", "chart", ChartOut, chart),
-    "queries": Screen("Queries", "table", TableOut, _table("queries"), _split("queries")),
-    "pages": Screen("Pages", "table", TableOut, _table("pages"), _split("pages")),
-    "countries": Screen("Countries", "table", TableOut, _table("countries"), _split("countries")),
-    "devices": Screen("Devices", "table", TableOut, _table("devices"), _split("devices")),
-    "dates": Screen("Dates", "table", TableOut, _table("dates"), _split("dates")),
+    "queries": Screen("Queries", "table", TableOut, _table("queries"), split("queries")),
+    "pages": Screen("Pages", "table", TableOut, _table("pages"), split("pages")),
+    "countries": Screen("Countries", "table", TableOut, _table("countries"), split("countries")),
+    "devices": Screen("Devices", "table", TableOut, _table("devices"), split("devices")),
+    "dates": Screen("Dates", "table", TableOut, _table("dates"), split("dates")),
 }
 
 

@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Build a report on a site.** Put headline figures, a chart, top lists, what rose and fell, what was published and your own notes in any order. Its figures can follow the dates, or
+  stay as they were. Send it as a link, or print it to PDF. For owners and admins. See [the guide](docs/guide/share-figures.md#build-a-report) and decision 0233.
 - **Send a client a link to a site's figures.** You choose the lists, figures, dates and filters, and can add a password and an end date. No account is needed, and nothing you
   didn't choose is sent. **Shared links** now lists every link with who made it and when it was last opened. For owners and admins. See
   [the guide](docs/guide/share-figures.md#send-a-link) and decision 0232.

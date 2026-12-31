@@ -1,6 +1,6 @@
 ---
 title: Share a site's figures
-description: Send a link to a site's figures, turn any chart into a picture, and any list into a spreadsheet.
+description: Send a link to a site's figures, build a report, turn any chart into a picture, and any list into a spreadsheet.
 ---
 
 ## Send a link
@@ -9,7 +9,7 @@ A link shows some of one site's figures to anyone who has it, with no account. O
 
 ![What someone with a link sees: the site's name and dates, four totals, a chart, and a list of queries that can be searched and sorted.](./images/shared-figures.webp)
 
-1. On **Overview** or **Search Console**, select **Share**. The link starts with the dates, country and device on screen, and with your "contains" and "doesn't contain" filters on queries and URLs. Your search text and other filters don't carry over.
+1. On **Overview** or **Search Console**, select **Share**, then **Send a link**. The link starts with the dates, country and device on screen, and with your "contains" and "doesn't contain" filters on queries and URLs. Your search text and other filters don't carry over.
 2. Say who it is for. Only your team sees that.
 3. Choose what to show, which figures, and the dates.
 4. Under **Limit to**, keep the link to one country or device, or to queries or URLs that contain something. For example, leave out your brand name, or show only `/blog/`. People see the text you limit it to. For what you leave out, they see only that something is.
@@ -28,6 +28,28 @@ you didn't choose, or any other site, people, settings, costs or briefs.
 **Shared links** in the menu lists every link, with who made it and when it was last opened. Select **Change** to change what a link shows without
 sending a new address. Select **End** to stop it at once. A link that has ended can't be brought back.
 A link keeps working when the person who made it leaves, until you end it.
+
+## Build a report
+
+A report puts figures, lists and your own notes on one page. Only owners and admins can build one.
+
+![A report: its title and dates, four headline figures, a note, a chart and a list of queries.](./images/site-report.webp)
+
+1. On **Overview** or **Search Console**, select **Share**, then **Build a report**.
+2. Give it a title, and add the sections you want. Use the arrows to put them in order. **Notes** is for your own words.
+3. Choose the figures, dates and limits. They count for the whole report.
+4. Choose where its figures come from:
+   - **Live**: they are worked out each time someone opens it, and follow the dates.
+   - **Fixed**: they stay as they are when you save. You can still change the notes, headings and order. Changing the dates or limits works them out again.
+5. Select **Build report**.
+
+**Queries that rose** and the lists like it need clicks, and a comparison of the same length. **What was published** lists only what was sent to WordPress with OpenOptimize.
+
+On the report, select **Share** to send it as a link, with a password or an end date if you want. A link always shows the report as it is now, so what you change shows there too.
+Select **Print** to print it, or to save it as a PDF from your browser's print window. If the browser adds its own date and address to each page, turn off
+**Headers and footers** there.
+
+All of a site's reports are under **Share**, then **Built reports**. Deleting one ends its links.
 
 ## Copy a chart as a picture
 

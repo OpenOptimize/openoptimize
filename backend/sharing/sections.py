@@ -1,0 +1,203 @@
+"""What a report can be built from: one line in `SECTIONS` each. See docs/decisions/0233.
+
+To add one, write a function that takes the `View` and the `Section`, and gives an answer in one of the
+shapes here or in `screens.py`, or in a new one with its own component in
+`frontend/src/components/report/`. As with a link's screens, a field that isn't in the shape is
+never sent, and figures go only through `view.numbers`."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+from html import unescape
+from typing import Any
+
+from django.utils.html import strip_tags
+from ninja import Field, Schema
+
+from googledata import performance, sitepages
+from googledata.importing import GOOGLE_ZONE
+from googledata.models import Source
+from publishing.models import PublishAttempt
+from sites.addresses import page_key
+from sites.models import SiteScope
+
+from .screens import SCREENS, AskedIn, Numbers, TableOut, rows_of, split
+from .shows import View, spellings
+
+ROWS_MOST = 50
+SECTIONS_MOST = 20
+PUBLISHED_MOST = 100
+UNEVEN = "The two sets of dates aren’t the same length, so nothing can be said to have risen or fallen."
+UNKNOWN = (
+    "There are no figures for the dates it is compared with, so nothing can be said to have risen or fallen."
+)
+NO_CHANGE = "This needs clicks, and dates to compare with."
+
+
+class Section(Schema):
+    kind: str = Field(max_length=40)
+    # Shown instead of its own name.
+    heading: str = Field("", max_length=120, pattern=r"^[^\x00]*$")
+    # How many rows, for a list.
+    rows: int = Field(10, ge=1, le=ROWS_MOST)
+    # What someone wrote, for a note. Plain text.
+    text: str = Field("", max_length=5000, pattern=r"^[^\x00]*$")
+
+
+class TotalsOut(Schema):
+    now: Numbers | None
+    before: Numbers | None
+    absent: bool
+    notes: list[str]
+
+
+class PublishedRow(Schema):
+    title: str
+    address: str
+    day: date
+    # Whether it was there before, and was changed.
+    updated: bool
+
+
+class PublishedOut(Schema):
+    rows: list[PublishedRow]
+    total: int
+    notes: list[str]
+
+
+@dataclass(frozen=True)
+class Kind:
+    name: str
+    # Which component draws it.
+    draws: str
+    out: type[Schema] | None = None
+    answer: Callable[[View, Section], dict] | None = None
+    has: Callable[[Source], bool] = lambda source: True
+    # Whether someone chooses how many rows.
+    listed: bool = False
+    # Whether it says what rose or fell.
+    change: bool = False
+
+
+def _totals(view: View, section: Section) -> dict:
+    said = SCREENS["chart"].answer(view, AskedIn())
+    return {name: said[name] for name in ("now", "before", "absent", "notes")}
+
+
+def _chart(view: View, section: Section) -> dict:
+    return SCREENS["chart"].answer(view, AskedIn())
+
+
+def _top(by: str) -> Callable[[View, Section], dict]:
+    def answer(view: View, section: Section) -> dict:
+        sort = view.measures[0]
+        listed = performance.Listed(by=by, sort=sort, descending=sort != "position")
+        found = performance.table(view.workspace, view.site_id, view.asked, listed, section.rows, 0)
+        return rows_of(view, by, found, 1, section.rows)
+
+    return answer
+
+
+def _moved(by: str, show: str) -> Callable[[View, Section], dict]:
+    def answer(view: View, section: Section) -> dict:
+        asked = view.asked
+        if asked is None or len(asked.periods) < 2:
+            return _nothing(section, NO_CHANGE)
+        if not asked.even:
+            return _nothing(section, UNEVEN)
+        listed = performance.Listed(by=by, show=show)
+        found = performance.table(view.workspace, view.site_id, asked, listed, section.rows, 0)
+        if sitepages.days_in(asked.periods[1:]) <= set(found["missing"]):
+            return _nothing(section, UNKNOWN)
+        return rows_of(view, by, found, 1, section.rows)
+
+    return answer
+
+
+def _nothing(section: Section, why: str) -> dict:
+    return {"rows": [], "total": 0, "page": 1, "page_size": section.rows, "absent": True, "notes": [why]}
+
+
+def _published(view: View, section: Section) -> dict:
+    """Pages of this site sent from here that are public. Nothing of the brief behind one."""
+    start, end = view.asked.periods[0]
+    tries = (
+        PublishAttempt.objects.in_workspace(view.workspace)
+        .filter(error="", finished__isnull=False, post_status="publish", publication__post_status="publish")
+        .exclude(post_link="")
+        .order_by("finished")
+        .values_list("publication_id", "finished", "action", "post_link", "sent__title")
+    )
+    scopes = list(SiteScope.objects.in_workspace(view.workspace).filter(site_id=view.site_id))
+    found: dict[Any, dict] = {}
+    for publication, finished, action, link, title in tries.iterator(chunk_size=500):
+        day = finished.astimezone(GOOGLE_ZONE).date()
+        if not start <= day <= end or not _inside(link, scopes) or not _kept(link, view):
+            continue
+        made = action == PublishAttempt.Action.CREATE
+        was = found.get(publication)
+        # Made and then changed within the dates is still new.
+        updated = not made and (was is None or was["updated"])
+        first = was["day"] if was and not was["updated"] else day
+        found[publication] = {
+            "title": unescape(strip_tags(title or "")),
+            "address": link,
+            "day": first,
+            "updated": updated,
+        }
+    rows = sorted(found.values(), key=lambda row: (row["day"], row["address"]), reverse=True)
+    # Someone reading a report should know how far it goes.
+    notes = ["Only what was sent to WordPress with OpenOptimize."]
+    return {"rows": rows[:PUBLISHED_MOST], "total": len(rows), "notes": notes}
+
+
+def _inside(address: str, scopes: list[SiteScope]) -> bool:
+    if not address.startswith(("https://", "http://")):
+        return False
+    _key, host, path = page_key(address)
+
+    def within(scope: SiteScope) -> bool:
+        folder = scope.path.rstrip("/")
+        return host == scope.host and (path == folder or path.startswith(folder + "/"))
+
+    kinds = {scope.kind for scope in scopes if within(scope)}
+    return SiteScope.Kind.INCLUDE in kinds and SiteScope.Kind.EXCLUDE not in kinds
+
+
+def _kept(address: str, view: View) -> bool:
+    """Whether the report's own filters by URL let the page through."""
+    for part in view.shows.only:
+        if part.on == "page":
+            has = any(text.casefold() in address.casefold() for text in spellings(part))
+            if has != (part.operator == "contains"):
+                return False
+    return True
+
+
+# In the order they are offered.
+SECTIONS: dict[str, Kind] = {
+    "totals": Kind("Headline figures", "totals", TotalsOut, _totals),
+    "chart": Kind("Totals and chart", "chart", SCREENS["chart"].out, _chart),
+    "queries": Kind("Top queries", "table", TableOut, _top("queries"), split("queries"), True),
+    "pages": Kind("Top pages", "table", TableOut, _top("pages"), split("pages"), True),
+    "queries_up": Kind(
+        "Queries that rose", "table", TableOut, _moved("queries", "growing"), split("queries"), True, True
+    ),
+    "queries_down": Kind(
+        "Queries that fell", "table", TableOut, _moved("queries", "declining"), split("queries"), True, True
+    ),
+    "pages_up": Kind(
+        "Pages that rose", "table", TableOut, _moved("pages", "growing"), split("pages"), True, True
+    ),
+    "pages_down": Kind(
+        "Pages that fell", "table", TableOut, _moved("pages", "declining"), split("pages"), True, True
+    ),
+    "countries": Kind("Top countries", "table", TableOut, _top("countries"), split("countries"), True),
+    "devices": Kind("Devices", "table", TableOut, _top("devices"), split("devices")),
+    "published": Kind("What was published", "published", PublishedOut, _published),
+    "notes": Kind("Notes", "notes"),
+}
+# What the rows of each list are.
+LISTS = {name: name.split("_")[0] for name, kind in SECTIONS.items() if kind.draws == "table"}
