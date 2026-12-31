@@ -20,8 +20,8 @@ suite('filters in the address', () => {
     expect(write(NONE)).toBe('')
   })
   it('says when a list is too long for an address', () => {
-    expect(tooLong({ join: 'all', items: [guard] })).toBe(false)
-    expect(tooLong({ join: 'all', items: [make('query', 'in', Array.from({ length: 500 }, (_, n) => `query ${n}`).join('\n'))] })).toBe(true)
+    expect(tooLong(write({ join: 'all', items: [guard] }))).toBe(false)
+    expect(tooLong(write({ join: 'all', items: [make('query', 'in', Array.from({ length: 500 }, (_, n) => `query ${n}`).join('\n'))] }))).toBe(true)
   })
 })
 

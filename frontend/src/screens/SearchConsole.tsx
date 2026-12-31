@@ -46,7 +46,7 @@ function Console({ site }: { site: Site }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const changing = useRef(change)
@@ -183,10 +183,10 @@ function Console({ site }: { site: Site }) {
                   <SearchTypePick types={data.types} value={type} set={(next) => { reset(); change({ ...own, filters: '', type: next === 'web' ? '' : next, open: '', sort: '', direction: '' }) }} />
                   <Pick label="Country" value={get('country')} set={(v) => change({ country: v, open: '' })} options={[['', 'All countries'], ...countries]} className="max-w-[190px]" />
                   {lists.includes('devices') && <Pick label="Device" value={get('device')} set={(v) => change({ device: v, open: '' })} options={[['', 'All devices'], ...DEVICES]} />}
-                  <Filters group={filters.group} set={filters.set} figures compared={even} offer={offer} countries={countries} />
+                  <Filters filters={filters} figures compared={even} offer={offer} countries={countries} />
                   {cut && <button className="btn max-sm:h-10" onClick={() => change({ country: '', device: '', open: '' })}>Clear</button>}
                 </div>
-                <Chips group={filters.group} set={filters.set} compared={even} countries={countries} />
+                <Chips filters={filters} compared={even} countries={countries} />
                 {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
                   {chart.absent ? <Notice>{waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>

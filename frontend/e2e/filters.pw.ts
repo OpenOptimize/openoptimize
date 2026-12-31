@@ -44,7 +44,7 @@ for (const width of [390, 1440]) {
   })
 }
 
-test('a pasted list is one filter, and one too long says so', async ({ page, api }) => {
+test('a pasted list is one filter, and one too long for the address is kept', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await open(page)
   await page.getByRole('button', { name: 'Add filter' }).click()
@@ -54,7 +54,11 @@ test('a pasted list is one filter, and one too long says so', async ({ page, api
   await expect(page.getByText('2 in the list')).toBeVisible()
   await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual([{ on: 'query', operator: 'in', values: ['gutter guard', 'gutter cleaning'] }])
   await list.fill(Array.from({ length: 900 }, (_, n) => `query ${n}`).join('\n'))
-  await expect(page.getByRole('alert')).toHaveText('That list is too long. Shorten it to use these filters.')
+  await expect.poll(() => api.tablesAsked.at(-1)?.filters).toBe('kept:kept-1')
+  expect(JSON.parse(api.keptFilters['kept-1']!)[0].values).toHaveLength(900)
+  await page.reload()
+  await expect(used(page)).toHaveText('Query is in a list of 900')
+  await open(page)
   await page.getByRole('button', { name: 'Clear all' }).click()
   await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
 })
@@ -83,3 +87,35 @@ test('filters stay on every list, and a kind of search without queries has none 
   await expect(page.getByRole('button', { name: 'Questions' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Losing clicks' })).toBeVisible()
 })
+
+for (const width of [390, 1440]) {
+  test(`filters are saved, shared, changed and used again at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    api.savedFilters = [{ id: 'theirs', name: 'Brand pages', filters: '[{"on":"address","operator":"contains","value":"/shop/"}]', shared: true, mine: false, can_change: false }, { id: 'pages', name: 'Only for pages', filters: '[{"on":"step","operator":"is","value":"optimise"}]', shared: true, mine: false, can_change: false }]
+    await page.goto('/sites/s1/search-console')
+    await open(page)
+    const saved = page.getByRole('group', { name: 'Saved filters' })
+    // One this screen can't use isn't offered.
+    await expect(saved.getByRole('button')).toHaveText(['Brand pages'])
+    await saved.getByRole('button', { name: 'Brand pages' }).click()
+    await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toMatchObject([{ on: 'address', value: '/shop/' }])
+    await expect(page.getByRole('button', { name: 'Delete saved filter' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Questions' }).click()
+    await page.getByRole('button', { name: 'Save these filters' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Shop questions')
+    await page.getByLabel('Share with the workspace').check()
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(saved.getByRole('button', { name: 'Shop questions' })).toHaveAttribute('aria-pressed', 'true')
+    expect(api.savedFilters.at(-1)).toMatchObject({ name: 'Shop questions', shared: true })
+    await saved.getByRole('button', { name: 'Shop questions' }).click()
+    await expect(used(page)).toHaveCount(0)
+    await saved.getByRole('button', { name: 'Shop questions' }).click()
+    await page.getByRole('button', { name: 'Top 3' }).click()
+    await page.getByRole('button', { name: 'Update Shop questions' }).click()
+    await expect.poll(() => JSON.parse(api.savedFilters.at(-1)!.filters)).toHaveLength(3)
+    await page.getByRole('button', { name: 'Delete saved filter' }).click()
+    await expect(saved.getByRole('button')).toHaveText(['Brand pages'])
+    await expect(used(page).getByRole('listitem')).toHaveCount(3)
+  })
+}

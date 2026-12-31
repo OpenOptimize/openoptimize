@@ -1,21 +1,64 @@
 // Filters for any list of a site: conditions joined by and or or, kept in the page's address. A screen
 // says which it can use, with `offer`.
-import { Fragment, useState } from 'react'
-import { ListFilter, Plus, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ListFilter, Plus, Users, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { choices, describe, every, FIELDS, isGroup, isList, isNumber, lines, make, NONE, operators, QUICK, read, ready, same, tooLong, used, write, type Choice, type Field, type Filter, type Group, type Item, type Operator } from '@/lib/filters'
+import { api, ApiError } from '@/lib/api'
+import { alike, choices, describe, every, FIELDS, isGroup, isList, isNumber, KEPT, lines, make, NONE, operators, QUICK, read, ready, same, tooLong, used, write, type Choice, type Field, type Filter, type Group, type Item, type Operator } from '@/lib/filters'
+import { useCan } from '@/lib/session'
+import type { SavedFilter } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
 
-/** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. */
-export function useFilters(params: URLSearchParams, change: (next: Record<string, string>) => void) {
-  const [group, setGroup] = useState<Group>(() => read(params.get('filters')))
-  const set = (next: Group) => {
-    setGroup(next)
-    if (tooLong(next)) return
-    const text = write(next)
-    if (text !== (new URLSearchParams(window.location.search).get('filters') ?? '')) change({ filters: text })
+/** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. Ones too
+ * long for it are kept on the server, and the address names them. */
+export function useFilters(site: string, params: URLSearchParams, change: (next: Record<string, string>) => void) {
+  const inAddress = params.get('filters') ?? ''
+  const [group, setGroup] = useState<Group>(() => read(inAddress))
+  const [problem, setProblem] = useState('')
+  const changing = useRef(change)
+  changing.current = change
+  // What the filters here come to in the address, once it has them.
+  const mine = useRef(inAddress.startsWith(KEPT) ? '' : inAddress)
+  const timer = useRef(0)
+  const turn = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (!inAddress.startsWith(KEPT) || inAddress === mine.current) return
+    const now = turn.current
+    mine.current = inAddress
+    api.get<{ filters: string }>(`/sites/${site}/kept-filters/${inAddress.slice(KEPT.length)}`)
+      .then((said) => { if (turn.current === now) setGroup(read(said.filters)) })
+      // The list says what is wrong with them.
+      .catch(() => {})
+  }, [site, inAddress])
+  const put = (text: string) => {
+    mine.current = text
+    if (text !== (new URLSearchParams(window.location.search).get('filters') ?? '')) changing.current({ filters: text })
   }
-  return { group, set, reset: () => setGroup(NONE) }
+  const set = (next: Group) => {
+    const now = ++turn.current
+    setGroup(next)
+    setProblem('')
+    window.clearTimeout(timer.current)
+    const text = write(next)
+    if (!tooLong(text)) return put(text)
+    // Someone may still be typing, and each one kept stays.
+    timer.current = window.setTimeout(() => {
+      api.post<{ id: string }>(`/sites/${site}/kept-filters`, { filters: text })
+        .then((kept) => { if (turn.current === now) put(KEPT + kept.id) })
+        .catch((e: unknown) => { if (turn.current === now) setProblem(e instanceof ApiError ? e.message : 'Those filters couldn’t be used. Try again.') })
+    }, 600)
+  }
+  const reset = () => {
+    turn.current++
+    window.clearTimeout(timer.current)
+    mine.current = ''
+    setProblem('')
+    setGroup(NONE)
+  }
+  return { site, group, set, reset, problem }
 }
+export type Used = ReturnType<typeof useFilters>
 
 type Offer = { figures: boolean; compared: boolean; offer?: Field[]; countries?: Choice[] }
 /** The first is what a new one starts on. */
@@ -23,7 +66,8 @@ const PAGES: Field[] = ['address', ...FIELDS.map(([f]) => f).filter((f) => f !==
 const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
 const HINTS: Partial<Record<Operator, string>> = { matches: 'As in Search Console, e.g. ^how|^what', not_matches: 'As in Search Console, e.g. ^how|^what' }
 
-export function Filters({ group, set, figures, compared, offer = PAGES, countries = [] }: Offer & { group: Group; set: (group: Group) => void }) {
+export function Filters({ filters, figures, compared, offer = PAGES, countries = [] }: Offer & { filters: Used }) {
+  const { group, set, problem } = filters
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
   const count = every(used(group, compared)).length
@@ -41,11 +85,71 @@ export function Filters({ group, set, figures, compared, offer = PAGES, countrie
             return <button key={label} title={title} aria-pressed={on} className={`btn ${on ? 'bg-accent!' : ''}`} onClick={() => set({ ...group, items: on ? group.items.filter((x) => !same(x, filter)) : [...rest, filter] })}>{label}</button>
           })}
         </div>
+        <Saved filters={filters} can={(on) => fields.some(([f]) => f === on)} />
         <Conditions group={group} set={set} fields={fields} countries={countries} first={offer.find((on) => fields.some(([f]) => f === on)) ?? 'address'} />
-        {tooLong(group) && <p role="alert" className="text-over">That list is too long. Shorten it to use these filters.</p>}
-        {group.items.length > 0 && <button className="btn self-end" onClick={() => set(NONE)}>Clear all</button>}
+        {problem && <p role="alert" className="text-over">{problem}</p>}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Those saved for this site that this screen can use, and saving the ones in use. */
+function Saved({ filters: { site, group, set }, can }: { filters: Used; can: (on: Field) => boolean }) {
+  const allowed = useCan()
+  const { data, reload } = useLoad(() => api.get<SavedFilter[]>(`/sites/${site}/saved-filters`), [site])
+  const [chosen, setChosen] = useState('')
+  const [name, setName] = useState<string | null>(null)
+  const [shared, setShared] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const text = write(group)
+  const listed = (data ?? []).filter((s) => every(read(s.filters)).every((f) => can(f.on)))
+  const same = listed.find((s) => alike(s.filters, text))
+  const from = same ?? (text ? listed.find((s) => s.id === chosen) : undefined)
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await work()
+      setName(null)
+      await reload()
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+    }
+    setBusy(false)
+  }
+  const at = (s: SavedFilter) => `/sites/${site}/saved-filters/${s.id}`
+  return (
+    <>
+      {listed.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Saved filters">
+          <span className="text-muted-foreground">Saved</span>
+          {listed.map((s) => (
+            <button key={s.id} title={s.shared ? 'Shared with the workspace' : 'Only you can see this'} aria-pressed={s === same} className={`btn max-w-full ${s === same ? 'bg-accent!' : ''}`} onClick={() => { setChosen(s.id); set(s === same ? NONE : read(s.filters)) }}>
+              <span className="truncate">{s.name}</span>{s.shared && <Users aria-label="Shared" className="size-3.5 flex-none text-muted-foreground" />}
+            </button>
+          ))}
+        </div>
+      )}
+      {group.items.length > 0 && name === null && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {text && !same && <button className="btn" onClick={() => { setShared(false); setName('') }}>Save these filters</button>}
+          {from?.can_change && !same && <button className="btn max-w-full" disabled={busy} onClick={() => void run(() => api.patch(at(from), { filters: text }))}><span className="truncate">Update {from.name}</span></button>}
+          {same?.can_change && allowed('change') && <button className="btn" disabled={busy} onClick={() => void run(() => api.patch(at(same), { shared: !same.shared }))}>{same.shared ? 'Stop sharing' : 'Share with the workspace'}</button>}
+          {same?.can_change && <button className="btn" disabled={busy} onClick={() => void run(() => api.delete(at(same)))}>Delete saved filter</button>}
+          <button className="btn ml-auto" onClick={() => set(NONE)}>Clear all</button>
+        </div>
+      )}
+      {name !== null && (
+        <form className="flex flex-wrap items-center gap-2 rounded-lg border p-2" onSubmit={(e) => { e.preventDefault(); if (name.trim() && text) void run(() => api.post(`/sites/${site}/saved-filters`, { name, filters: text, shared })) }}>
+          <input aria-label="Name" placeholder="Name" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${box} flex-[1_1_180px]`} />
+          {allowed('change') && <label className="flex items-center gap-2"><input type="checkbox" className="size-4 accent-(--brand)" checked={shared} onChange={(e) => setShared(e.target.checked)} />Share with the workspace</label>}
+          <button type="submit" className="btn" disabled={busy || !name.trim() || !text}>Save</button>
+          <button type="button" className="btn" onClick={() => setName(null)}>Cancel</button>
+        </form>
+      )}
+      {problem && <p role="alert" className="text-over">{problem}</p>}
+    </>
   )
 }
 
@@ -112,7 +216,7 @@ function Row({ label, filter: f, put, drop, fields, countries }: { label: string
   )
 }
 
-export function Chips({ group, set, compared = true, countries = [] }: { group: Group; set: (group: Group) => void; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
+export function Chips({ filters: { group, set }, compared = true, countries = [] }: { filters: Used; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
   const shown = group.items.flatMap((item) => {
     const [use] = used({ join: 'all', items: [item] }, compared).items
     return use ? [[item, describe(use, countries)] as const] : []

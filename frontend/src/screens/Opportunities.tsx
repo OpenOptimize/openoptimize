@@ -48,7 +48,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [optimizing, setOptimizing] = useState<Opportunity | null>(null)
   const [choosing, setChoosing] = useState<Opportunity | null>(null)
@@ -174,14 +174,14 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
                   <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
-                  <Filters group={filters.group} set={filters.set} figures compared={!!search?.before} />
+                  <Filters filters={filters} figures compared={!!search?.before} />
                   {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
               )}
             </div>
-            <Chips group={filters.group} set={filters.set} />
+            <Chips filters={filters} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>

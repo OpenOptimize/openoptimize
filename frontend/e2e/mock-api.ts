@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -377,6 +377,9 @@ export class MockApi {
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
+  savedFilters: SavedFilter[] = []
+  /** Long filters by id, as an address names them. */
+  keptFilters: Record<string, string> = {}
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
@@ -778,6 +781,25 @@ export class MockApi {
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
       return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+    }
+    const filters = /^\/sites\/[^/]+\/(saved|kept)-filters(?:\/([^/]+))?$/.exec(path)
+    if (filters) {
+      const [, kind, id] = filters
+      const sent = (method === 'POST' || method === 'PATCH' ? request.postDataJSON() : {}) as Partial<SavedFilter>
+      if (kind === 'kept') {
+        if (method === 'GET') return json({ filters: this.keptFilters[id!] })
+        const made = `kept-${Object.keys(this.keptFilters).length + 1}`
+        this.keptFilters[made] = sent.filters!
+        return json({ id: made }, 201)
+      }
+      if (method === 'POST') {
+        const row: SavedFilter = { id: `saved-${this.savedFilters.length + 1}`, name: '', filters: '[]', shared: false, mine: true, can_change: true, ...sent }
+        this.savedFilters.push(row)
+        return json(row, 201)
+      }
+      if (method === 'PATCH') Object.assign(this.savedFilters.find((s) => s.id === id)!, sent)
+      if (method === 'DELETE') this.savedFilters = this.savedFilters.filter((s) => s.id !== id)
+      return method === 'DELETE' ? route.fulfill({ status: 204 }) : json(id ? this.savedFilters.find((s) => s.id === id) : this.savedFilters)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))

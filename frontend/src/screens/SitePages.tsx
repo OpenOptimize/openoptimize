@@ -46,7 +46,7 @@ function Pages({ site }: { site: Site }) {
   const can = useCan()
   const [params, change] = useAddress()
   const [text, setText] = useState(params.get('q') ?? '')
-  const filters = useFilters(params, change)
+  const filters = useFilters(site.id, params, change)
   const [hidden, setHidden] = useState(readHidden)
   const [titles, flipTitles] = useTitles()
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
@@ -178,7 +178,7 @@ function Pages({ site }: { site: Site }) {
                   <Search aria-hidden className="size-3.5 flex-none" />
                   <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                 </label>
-                <Filters group={filters.group} set={filters.set} figures={figures} compared={even} />
+                <Filters filters={filters} figures={figures} compared={even} />
                 {!phone && (
                   <Popover>
                     <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
@@ -202,7 +202,7 @@ function Pages({ site }: { site: Site }) {
                 </span>
               </div>
             )}
-            <Chips group={filters.group} set={filters.set} compared={even} />
+            <Chips filters={filters} compared={even} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>

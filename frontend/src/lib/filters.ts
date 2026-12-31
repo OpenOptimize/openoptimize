@@ -92,8 +92,12 @@ export function write(group: Group): string {
   return JSON.stringify(join === 'all' ? items.map(written) : { any: items.map(written) })
 }
 
-/** A server takes an address of about 4,000 characters, and the rest of it needs room too. */
-export const tooLong = (group: Group) => encodeURIComponent(write(group)).length > 3000
+/** A server takes an address of about 4,000 characters, and the rest of it needs room too. Longer ones are
+ * kept there, and the address names them. */
+export const tooLong = (text: string) => encodeURIComponent(text).length > 3000
+export const KEPT = 'kept:'
+/** Whether the two ask for the same, however they are written. */
+export const alike = (a: string, b: string) => write(read(a)) === write(read(b))
 
 /** From the address bar, where anyone can write anything. What can't be read is left out. */
 export function read(text: string | null): Group {

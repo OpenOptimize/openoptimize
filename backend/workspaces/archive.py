@@ -44,6 +44,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
+from filters.models import KeptFilter, SavedFilter
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -158,6 +159,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SitePage: "site-pages.json",
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
+    SavedFilter: "saved-filters.json",
     DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
@@ -169,6 +171,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
+    KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
@@ -573,6 +576,17 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
+
+        # Only those shared: one that isn't is seen by nobody but whoever made it.
+        saved = _JsonList(archive, path("saved-filters.json"), redactor)
+        for row in (
+            SavedFilter.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, shared=True)
+            .order_by("site_id", "name", "id")
+            .iterator(chunk_size=100)
+        ):
+            saved.add(_row(row), _named(SavedFilter))
+        saved.close()
 
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)

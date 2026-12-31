@@ -592,6 +592,8 @@ export type Performance = {
     rare_left_out: boolean
   } | null
 }
+/** `filters` is as the address writes them. */
+export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {
   name: string
   /** A country in two letters. */

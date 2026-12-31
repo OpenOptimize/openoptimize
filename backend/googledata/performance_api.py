@@ -19,7 +19,7 @@ from ninja.security import django_auth
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
-from filters import tree
+from filters import kept, tree
 from filters.sql import Compiler, split
 from sites import scoring
 from usage import budget
@@ -174,10 +174,10 @@ def _dates(
     return stand, sitepages.dates(min(first, stand.last), stand.last, given.range, given.compare)
 
 
-def _filters(given: PerformanceIn, by: str = "") -> tree.Group:
+def _filters(workspace: Workspace, site_id: UUID, given: PerformanceIn, by: str = "") -> tree.Group:
     # What a row is called, as filters on the table were once written.
     name = {"queries": "query", "pages": "address"}.get(by, "")
-    return tree.read(given.filters, tree.CONSOLE, name=name)
+    return kept.read(workspace, site_id, given.filters, tree.CONSOLE, name)
 
 
 def _asked(
@@ -190,7 +190,7 @@ def _asked(
         dates.periods,
         given.country.lower(),
         device,
-        Compiler(workspace, site_id).counted(split(_filters(given, by)).rows),
+        Compiler(workspace, site_id).counted(split(_filters(workspace, site_id, given, by)).rows),
         to_the_last=dates.periods[0][1] == dates.last,
     )
 
@@ -207,7 +207,7 @@ def _needed(
 def _listed(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, given: TableIn
 ) -> performance.Listed:
-    figures = split(_filters(given, given.by)).listed
+    figures = split(_filters(workspace, site_id, given, given.by)).listed
     if not asked.even:
         # One by a change is kept for when there is a fair one again.
         figures = tree.without_changes(figures)
