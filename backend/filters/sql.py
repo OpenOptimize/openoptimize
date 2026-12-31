@@ -24,6 +24,8 @@ from .places import ascii_path, spelled
 from .tree import DIMENSIONS, FIELDS, NONE, Group, Part, Refused, parts
 
 NEVER = Q(pk__in=[])
+# An empty Q would be dropped from an "any", and take what it lets in with it.
+ALWAYS = ~NEVER
 
 
 @dataclass(frozen=True)
@@ -111,7 +113,7 @@ class Compiler:
         if "branded" not in self._known:
             self._known["branded"] = self._branded()
         if len(set(part.values)) > 1:
-            return NEVER if part.negative else Q()
+            return NEVER if part.negative else ALWAYS
         found = among(f"{at}id", self._known["branded"])
         return found if ("yes" in part.values) != part.negative else ~found
 
