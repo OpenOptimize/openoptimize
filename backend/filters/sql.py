@@ -7,13 +7,11 @@ contains a word, but no row of a list of queries is both in one country and out 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import Decimal
 
-from django.db.models import DecimalField, F, Q, QuerySet
-from django.db.models.functions import Cast
-from django.db.models.lookups import GreaterThanOrEqual, LessThanOrEqual
+from django.db.models import Q, QuerySet
 
 from googledata.models import SearchAddress, SearchQuery
 from googledata.properties import of_site
@@ -116,13 +114,12 @@ class Compiler:
 
     def _shown(self, part: Part) -> Q:
         if part.dimension is None:
-            # As it is shown, and as the list of pages has it: 3.004 is a position of 3.
-            figure = Cast(F(f"at_{part.on}"), DecimalField(max_digits=30, decimal_places=_places(part.on)))
+            # As the list of pages has it, rounded: 3.004 is a position of 3.
             found = Q()
             if part.low is not None:
-                found &= Q(GreaterThanOrEqual(figure, Decimal(str(part.low))))
+                found &= Q((f"at_{part.on}__gte", _edge(part.on, part.low, up=False)))
             if part.high is not None:
-                found &= Q(LessThanOrEqual(figure, Decimal(str(part.high))))
+                found &= Q((f"at_{part.on}__lte", _edge(part.on, part.high, up=True)))
             return found
         if part.dimension == "page":
             # A list of pages is grouped by the address alone.
@@ -140,8 +137,26 @@ class Compiler:
         return found
 
 
-def _places(on: str) -> int:
-    return 4 if on == "ctr" else 2 if on.startswith("position") else 0
+def _edge(on: str, limit: float, *, up: bool) -> float:
+    """The last figure, before it is rounded, that is inside a limit once Python has rounded it. The
+    limit moves and not the figure, because Postgres rounds an exact half the other way."""
+    places = 4 if on == "ctr" else 2 if on.startswith("position") else None
+    if places is None or abs(limit) > 1e9:
+        return limit
+    way = math.inf if up else -math.inf
+
+    def inside(figure: float) -> bool:
+        return round(figure, places) <= limit if up else round(figure, places) >= limit
+
+    nearest = round(limit, places)
+    if not inside(nearest):
+        nearest += -(10**-places) if up else 10**-places
+    edge = round(nearest, places) + (0.5 if up else -0.5) * 10**-places
+    while not inside(edge):
+        edge = math.nextafter(edge, -way)
+    while inside(further := math.nextafter(edge, way)):
+        edge = further
+    return edge
 
 
 def _signed(part: Part, found: Q) -> Q:

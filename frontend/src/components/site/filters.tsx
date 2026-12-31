@@ -9,6 +9,8 @@ import { useCan } from '@/lib/session'
 import type { SavedFilter } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
+const inBar = () => new URLSearchParams(window.location.search).get('filters') ?? ''
+
 /** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. Ones too
  * long for it are kept on the server, and the address names them. `asked` is what to ask the server for: only
  * what is shown here. `called` is the field older addresses called a name, when the screen opened. */
@@ -21,19 +23,17 @@ export function useFilters(site: string, params: URLSearchParams, change: (next:
   const [waiting, setWaiting] = useState(inAddress.startsWith(KEPT))
   const changing = useRef(change)
   changing.current = change
-  // Written here and not yet in the address as drawn. Anything else that turns up there is from a link.
-  const mine = useRef<string[]>([])
-  const last = useRef('')
+  // What was last written here. Anything else that turns up in the address is from a link. A kept one is
+  // fetched even when the screen opens on it.
+  const mine = useRef(inAddress.startsWith(KEPT) ? '' : inAddress)
   const timer = useRef(0)
   // Goes up with each change, so an answer about an earlier one is let go.
   const turn = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   useEffect(() => {
-    if (inAddress === last.current) return
-    last.current = inAddress
-    const at = mine.current.indexOf(inAddress)
-    mine.current = at < 0 ? [] : mine.current.slice(at + 1)
-    if (at >= 0) return
+    // Behind the address itself, there is a newer one on its way.
+    if (inAddress === mine.current || inAddress !== inBar()) return
+    mine.current = inAddress
     const now = ++turn.current
     window.clearTimeout(timer.current)
     setProblem('')
@@ -49,9 +49,8 @@ export function useFilters(site: string, params: URLSearchParams, change: (next:
       })
   }, [site, inAddress, name])
   const put = (text: string) => {
-    if (text === (new URLSearchParams(window.location.search).get('filters') ?? '')) return
-    mine.current.push(text)
-    changing.current({ filters: text })
+    mine.current = text
+    if (text !== inBar()) changing.current({ filters: text })
   }
   const set = (next: Group) => {
     const now = ++turn.current
@@ -77,7 +76,7 @@ export function useFilters(site: string, params: URLSearchParams, change: (next:
   const reset = () => {
     turn.current++
     window.clearTimeout(timer.current)
-    if (inAddress) mine.current.push('')
+    mine.current = ''
     setProblem('')
     setWaiting(false)
     setGroup(NONE)
@@ -96,7 +95,7 @@ export function Filters({ filters, figures, compared, offer = PAGES, countries =
   const { group, set, problem, waiting } = filters
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
-  const count = every(used(group, compared)).length
+  const count = problem ? 0 : every(used(group, compared)).length
   const quick = QUICK.filter((q) => can(q.filter.on, q.needs))
   return (
     <Popover>

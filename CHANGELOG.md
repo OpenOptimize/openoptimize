@@ -20,6 +20,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
   One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
   now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
+- **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
+  first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
