@@ -538,8 +538,8 @@ def test_a_failure_part_way_counts_none_of_a_batch_and_is_tried_again(log, monke
 def failing(monkeypatch):
     counted = counting._count
 
-    def count_or_fail(log, rows, *more):
-        return 1 / 0 if rows[0].path == "/au/bad" else counted(log, rows, *more)
+    def count_or_fail(log, rows, *more, **named):
+        return 1 / 0 if rows[0].path == "/au/bad" else counted(log, rows, *more, **named)
 
     monkeypatch.setattr(counting, "_count", count_or_fail)
 

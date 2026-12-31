@@ -238,11 +238,13 @@ BODIES = {
 
 # Parts of an address that aren't IDs, where one that isn't on the list is refused before anything else.
 CHOICES = {"what": "script"}
+# What a route needs after its address, for the same reason as BODIES.
+QUERIES = {"/api/sites/{site_id}/visits/beside": "?start=2026-11-10&end=2026-11-10"}
 
 
 def fill(path: str, **ids: str) -> str:
     ids = {**CHOICES, **ids}
-    return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path)
+    return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path) + QUERIES.get(path, "")
 
 
 def test_the_list_of_open_routes_is_current():
