@@ -21,6 +21,7 @@ from django.db.models import Max, Q, QuerySet
 from sites.models import PageUrl, SiteScope
 
 from . import history, keywords, query
+from .figures import Counted
 from .models import SearchDay, SearchPart, SearchQuery, Source
 from .properties import of_site
 from .sitepages import Period, _of_pages
@@ -109,12 +110,13 @@ class Shown:
     def last(self) -> date:
         return max(self.days)
 
-    @property
-    def wait(self) -> int:
-        """The most days from one to the next. Something shown on workdays waits over every weekend, so the
-        average would be too few."""
-        days = sorted(self.days)
-        return max(((b - a).days for a, b in pairwise(days)), default=1)
+    def wait(self, gone: Collection[date]) -> int:
+        """The most days from one to the next, without those that haven't come in, as it may have been shown
+        on them. Something shown on workdays waits over every weekend, so the average would be too few."""
+        return max(
+            ((b - a).days - sum(a < day < b for day in gone) for a, b in pairwise(sorted(self.days))),
+            default=1,
+        )
 
 
 def shown_in(workspace, site_id, period: Period, searches: Collection[str]) -> dict[str, Shown]:
@@ -128,9 +130,10 @@ def shown_in(workspace, site_id, period: Period, searches: Collection[str]) -> d
     return _shown(rows, "query_id", lambda query_id: texts[query_id])
 
 
-def pages_shown_in(workspace, site_id, period: Period) -> dict[str, Shown]:
+def pages_shown_in(workspace, site_id, period: Period, addresses: Collection[str]) -> dict[str, Shown]:
     """The same for each address."""
-    return _shown(_of_pages(workspace, site_id, [period]), "address__address", lambda address: address)
+    rows = _of_pages(workspace, site_id, [period]).filter(address__address__in=list(addresses))
+    return _shown(rows, "address__address", lambda address: address)
 
 
 def _shown(rows: QuerySet, by: str, name: Callable[[Any], str]) -> dict[str, Shown]:
@@ -197,6 +200,12 @@ def in_bands(
         Bands(p, counts[p], marks[p], True) if p in counts else Bands(p, kept[marks[p]], marks[p])
         for p in periods
     ]
+
+
+def only_by_page(workspace, site_id, over: Period) -> bool:
+    """Whether `searches` over these dates counts a search once for each of the pages shown for it."""
+    asked = query.Question(source=Source.WEB, start=over[0], end=over[1], by=["query"])
+    return query.figures_of(workspace, site_id, asked).counted != Counted.PROPERTY
 
 
 def _edge(edge: float) -> float:
