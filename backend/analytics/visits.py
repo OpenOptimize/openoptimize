@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from django.db.models import Count, F, Q, QuerySet, Sum, TextField, Value
 from django.db.models.functions import Concat
@@ -67,8 +68,8 @@ class Asked:
     # One of `CUTS` and which, or both empty.
     cut: str = ""
     value: str = ""
-    # One page, by its key.
-    page: str = ""
+    # One page, by the keys of its addresses.
+    pages: tuple[str, ...] = ()
 
     def split(self, by: str) -> Split:
         """The figures a list reads: the cut's own when there is one."""
@@ -182,8 +183,8 @@ def _rows(workspace, site_id, kind: Kind, period: Period, asked: Asked) -> Query
         )
     if asked.cut:
         rows = rows.filter(**{LISTS[CUTS[asked.cut]].by: asked.value})
-    if asked.page:
-        rows = rows.filter(place__key=asked.page)
+    if asked.pages:
+        rows = rows.filter(place__key__in=asked.pages)
     return rows
 
 
@@ -423,3 +424,110 @@ def one(workspace, site_id, asked: Asked, pay: Money) -> dict:
         by: table(workspace, site_id, asked, Listed(by), None, 0) for by in ("channels", "sources", "events")
     }
     return {**said, **{by: rows["rows"] for by, rows in found.items()}}
+
+
+# --- beside search ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ByPage:
+    """What Google Analytics has for each of a site's pages, on another screen's dates."""
+
+    pages: dict[UUID, dict]
+    # What a page nobody began a visit on has: nothing, or None when no day is held.
+    none: dict
+    # Whether every day of both periods is held, so that they can be compared.
+    compared: bool
+    missing: int
+    pay: Money
+
+    def at(self, page_id: UUID) -> dict:
+        return self.pages.get(page_id, self.none)
+
+
+def _whole(cover: list[dict]) -> bool:
+    """Whether periods can be compared. With days missing from either, one would look like a gain."""
+    return len(cover) > 1 and not any(each["missing"] or each["short"] for each in cover)
+
+
+def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
+    """None without a property. A page known by several addresses has the visits of all of them, as it
+    has in Search Console's figures."""
+    if not of_site(workspace, site_id):
+        return None
+    pay = money(workspace, site_id, periods)
+    cover = [coverage(workspace, site_id, Kind.LANDING, [period]) for period in periods]
+    page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
+    sums: dict[UUID, list[dict]] = {}
+    for n, period in enumerate(periods):
+        rows = _rows(workspace, site_id, Kind.LANDING, period, Asked(periods)).order_by()
+        for row in rows.values("place__key").annotate(**_sums(Kind.LANDING)).iterator():
+            page_id = page_of.get(row.pop("place__key"))
+            if page_id is None:
+                continue
+            have = sums.setdefault(page_id, [{} for _ in periods])[n]
+            for name, value in row.items():
+                have[name] = have.get(name, 0) + (value or 0)
+    compared = _whole(cover)
+
+    def said(each: list[dict]) -> dict:
+        now, *rest = (
+            answer(one, Kind.LANDING, revenue=adds) for one, adds in zip(each, pay.adds, strict=True)
+        )
+        return {
+            "now": now if cover[0]["held"] else None,
+            "before": rest[0] if compared else None,
+        }
+
+    return ByPage(
+        {page_id: said(each) for page_id, each in sums.items()},
+        said([{} for _ in periods]),
+        compared,
+        len(cover[0]["missing"]),
+        pay,
+    )
+
+
+def keys_of(workspace, site_id, page_id: UUID) -> tuple[str, ...]:
+    """Every address of one of the site's pages. None of them when it isn't one."""
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page_id=page_id)
+    known = Page.objects.in_workspace(workspace).filter(id__in=listed.values("page_id"), excluded=False)
+    urls = PageUrl.objects.in_workspace(workspace).filter(page__in=known)
+    return tuple(urls.order_by("key").values_list("key", flat=True))
+
+
+def beside(
+    workspace, site_id, periods: list[Period], after: Period | None, keys: tuple[str, ...] | None
+) -> dict | None:
+    """Visits on exactly these dates. None without a property. `after` starts on the last day of the
+    period, and ends on the last that Search Console may still change."""
+    if not of_site(workspace, site_id):
+        return None
+    pay = money(workspace, site_id, periods)
+    cover = [coverage(workspace, site_id, Kind.LANDING, [period]) for period in periods]
+    if len(periods) > 1 and not _whole(cover):
+        periods, pay = periods[:1], money(workspace, site_id, periods[:1])
+    asked = Asked(periods, pages=keys or ())
+    newest = sorted(sitepages.days_in([after]) - {after[0]}) if after else []
+    said = one(workspace, site_id, asked, pay) if keys else chart(workspace, site_id, asked, (), pay)
+    if newest:
+        held = coverage(workspace, site_id, Kind.LANDING, [(newest[0], newest[-1])])["held"]
+        have = _by_day(workspace, site_id, Kind.LANDING, (newest[0], newest[-1]), asked)
+        unknown = dict.fromkeys(answer({}, Kind.LANDING))
+        said["changing"] = [
+            {
+                "day": day,
+                **(answer(have.get(day, {}), Kind.LANDING, revenue=pay.adds[0]) if day in held else unknown),
+            }
+            for day in newest
+        ]
+    absent = not cover[0]["held"]
+    return {
+        **said,
+        "now": None if absent else said["now"],
+        "measures": measures("", pay),
+        "currency": pay.currency,
+        "revenue_unknown": pay.why,
+        "missing": len(cover[0]["missing"]),
+        "absent": absent,
+    }

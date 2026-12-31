@@ -21,6 +21,7 @@ from accounts.api import allowed
 from accounts.models import Workspace
 from googledata import keywords, properties, query, sitepages
 from googledata.sitepages_api import (
+    PAGE_GONE,
     PAGE_SIZE,
     Compare,
     PeriodOut,
@@ -37,12 +38,12 @@ from sites.models import Site
 from usage import budget
 
 from . import visits
+from .shapes import ChartOut, DayOut, FiguresOut, Measure, PointOut
 
 router = Router(auth=django_auth)
 
 NONE_YET = "There are no Google Analytics figures for this site yet."
 NOT_SPLIT = "Google Analytics figures narrowed to one part are only split by page and by date."
-Measure = Literal["sessions", "new_people", "engagement", "key_events", "revenue"]
 List = Literal["channels", "sources", "pages", "countries", "devices", "events", "dates"]
 Cut = Literal["", "channel", "source", "country", "device", "event"]
 HEADS = {
@@ -78,43 +79,6 @@ class TableIn(VisitsIn):
     show: Literal["", "growing", "declining"] = ""
     sort: Literal["", "name", "sessions", "new_people", "engagement", "key_events", "revenue"] = ""
     direction: Literal["", "asc", "desc"] = ""
-
-
-class FiguresOut(Schema):
-    """Each is None when Google can't say, which is never 0."""
-
-    sessions: int | None
-    new_people: int | None
-    # Of the visits, how many were engaged: from 0 to 1.
-    engagement: float | None
-    # Seconds the site was in front of someone, for each visit.
-    time: float | None
-    key_events: float | None
-    revenue: float | None
-
-
-class PointOut(Schema):
-    start: date
-    end: date
-    now: FiguresOut | None
-    before: FiguresOut | None
-    before_start: date | None
-    before_end: date | None
-    part: bool
-
-
-class DayOut(FiguresOut):
-    day: date
-
-
-class ChartOut(Schema):
-    now: FiguresOut
-    before: FiguresOut | None
-    points: list[PointOut]
-    # Days Google may still change. In none of the figures.
-    changing: list[DayOut]
-    # These figures aren't in yet, or Google has none.
-    absent: bool
 
 
 class LeftOutOut(Schema):
@@ -210,7 +174,7 @@ def _dates(stand: visits.Standing, given: VisitsIn) -> sitepages.Dates | None:
 
 
 def _asked(dates: sitepages.Dates, given: VisitsIn, page: str = "") -> visits.Asked:
-    return visits.Asked(dates.periods, given.cut, given.value if given.cut else "", page)
+    return visits.Asked(dates.periods, given.cut, given.value if given.cut else "", (page,) if page else ())
 
 
 def _needed(
@@ -384,3 +348,69 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
     response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="google-analytics-{given.by}.csv"'
     return response
+
+
+# --- beside search ------------------------------------------------------------------------
+
+
+class BesideIn(Schema):
+    """The very dates another chart is of, so that both have the same points. Google Analytics may not
+    have them all, which the answer says."""
+
+    start: date
+    end: date
+    before_start: date | None = None
+    before_end: date | None = None
+    # The last of the days Search Console may still change, which come after the period.
+    until: date | None = None
+    # One page of the site, or all of them.
+    page: UUID | None = None
+
+
+class BesideOut(Schema):
+    """All but the first are empty without a property."""
+
+    connected: bool
+    now: FiguresOut | None = None
+    # None too when Google Analytics lacks a day of either period: it would look like a rise or a fall.
+    before: FiguresOut | None = None
+    points: list[PointOut] = []
+    changing: list[DayOut] = []
+    measures: list[Measure] = []
+    currency: str = ""
+    revenue_unknown: Literal["", "hidden", "currencies"] = ""
+    # Days of the period with no figures.
+    missing: int = 0
+    absent: bool = False
+    # One page only.
+    channels: list[VisitsRowOut] = []
+    sources: list[VisitsRowOut] = []
+    events: list[VisitsRowOut] = []
+
+
+# Google Analytics properties of this kind began in 2020, and Search Console gives 16 months at first.
+DAYS_MOST = 366 * 12
+ODD_DATES = "Those dates can't be used. Choose others and try again."
+
+
+def _span(first: date, last: date) -> sitepages.Period:
+    if not 0 <= (last - first).days < DAYS_MOST:
+        raise HttpError(400, ODD_DATES)
+    return first, last
+
+
+@router.get("/sites/{site_id}/visits/beside", response=BesideOut)
+def get_beside(request: HttpRequest, site_id: UUID, given: Query[BesideIn]):
+    """The site's visits, or one page's, on the dates of a Search Console chart. See
+    docs/decisions/0144."""
+    with _answering():
+        workspace, _ = _site(request, site_id)
+        periods = [_span(given.start, given.end)]
+        if given.before_start and given.before_end:
+            periods.append(_span(given.before_start, given.before_end))
+        after = _span(given.end, given.until) if given.until else None
+        keys = visits.keys_of(workspace, site_id, given.page) if given.page else None
+        if keys == ():
+            raise HttpError(404, PAGE_GONE)
+        said = visits.beside(workspace, site_id, periods, after, keys)
+    return {"connected": False} if said is None else {"connected": True, **said}

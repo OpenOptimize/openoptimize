@@ -163,6 +163,10 @@ def left_out(workspace, site_id, periods: list[Period]) -> dict:
 # --- the list -----------------------------------------------------------------------------
 
 
+# What the list can be put in order of from Google Analytics.
+VISITS = ("sessions", "key_events", "revenue")
+
+
 @dataclass
 class Row:
     id: UUID
@@ -185,6 +189,8 @@ class Row:
     # Why it is worth working on, and the clicks that could bring (docs/decisions/0114).
     why: tuple[str, ...] = ()
     potential: int | None = None
+    # Google Analytics' figures on the same dates, as `analytics.visits.ByPage` gives them.
+    visits: dict | None = None
 
     @property
     def keyword_position(self) -> float | None:
@@ -215,6 +221,9 @@ class Row:
             return "none" if self.score is None else "old" if self.score_old else "current"
         if name == "step":
             return "continue" if self.brief else "optimise"
+        if name in VISITS:
+            now = self.visits and self.visits["now"]
+            return now[name] if now else None
         if self.found is None:
             return None
         if name == "queries":
