@@ -69,7 +69,8 @@ class Alert(WorkspaceOwned):
     members = models.JSONField(default=list, blank=True)
     # Those over in the last few days, with the day: one that comes back belongs here still.
     left = models.JSONField(default=dict, blank=True)
-    series = models.JSONField(default=list, blank=True)
+    # Its name, its unit and its points.
+    series = models.JSONField(default=dict, blank=True)
     # What the figures leave out.
     notes = models.JSONField(default=list, blank=True)
 
