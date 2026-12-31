@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any
 
 from django.db import connection
-from django.db.models import F, Max, Min, QuerySet
+from django.db.models import QuerySet
 
 from sites.models import PageUrl
 
@@ -33,6 +33,14 @@ WITH pages AS (
   SELECT DISTINCT ON (query, day) query, day, page FROM pages
   ORDER BY query, day, shown DESC, position, clicks DESC, page
 )
+"""
+
+_LIKELY = """
+SELECT query_id FROM (
+  SELECT query_id, address_id, SUM(impressions) AS shown FROM ({rows}) AS r(query_id, address_id, impressions)
+  GROUP BY 1, 2
+) AS each_address
+GROUP BY query_id HAVING SUM(shown) >= %s AND MAX(shown) * 100 <= SUM(shown) * %s
 """
 
 
@@ -99,7 +107,7 @@ def find(workspace, site_id, period: Period, least: int, share: float) -> Found:
     """Searches shown at least `least` times, where two or more pages each have `share` % of the
     impressions."""
     rows = _rows(workspace, site_id, period)
-    ids = _likely(workspace, site_id, rows, period, least)
+    ids = _likely(workspace, site_id, rows, least, share)
     if not ids:
         return Found([], False)
     rows = rows.filter(query_id__in=list(ids))
@@ -121,15 +129,17 @@ def find(workspace, site_id, period: Period, least: int, share: float) -> Found:
     return Found([s for s in shared if s.own is None or s.own["impressions"] >= least], only_by_page)
 
 
-def _likely(workspace, site_id, rows: QuerySet, period: Period, least: int) -> dict[int, str]:
-    """Those shown often enough for more than one address. What each page had can't be told yet, as it can
-    have any number of addresses."""
+def _likely(workspace, site_id, rows: QuerySet, least: int, share: float) -> dict[int, str]:
+    """Those shown often enough, without what a quick look rules out. What each page had can't be told
+    yet, as it can have any number of addresses."""
     properties = len(of_site(workspace, site_id))
-    # A search is stored once for each property, so the one with the most of it has at least this.
-    summed = query.summed(rows, [period], "query_id").filter(impressions_0__gte=max(1, least / properties))
-    if properties == 1:
-        summed = summed.annotate(one=Min("address_id"), other=Max("address_id")).filter(one__lt=F("other"))
-    texts = _texts(workspace, set(summed.values_list("query_id", flat=True)))
+    # A search is stored once for each property, so the one with the most of it has at least this. And with
+    # only one, an address with nearly all of it leaves too little for a second page.
+    most = 100 - share if properties == 1 else 100
+    sql, params = rows.order_by().values_list("query_id", "address_id", "impressions").query.sql_with_params()
+    with connection.cursor() as cursor:
+        cursor.execute(_LIKELY.format(rows=sql), [*params, max(1, least / properties), most])
+        texts = _texts(workspace, [query_id for (query_id,) in cursor.fetchall()])
     wanted = {text for text in texts.values() if not keywords.has_operators(text)}
     if properties == 1:
         return {query_id: text for query_id, text in texts.items() if text in wanted}
