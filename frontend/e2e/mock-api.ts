@@ -400,7 +400,7 @@ export class MockApi {
   missedPages: MissedPages = { rows: [], total: 0, all: 0, page: 1, page_size: 50 }
   oneCrawled: OneCrawled = { address: '', row: null, search: null, cost: 0, cost_paid: 0, history: null }
   crawledAsked: Record<'top' | 'pages' | 'missed' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], one: [] }
-  crawlerLog: CrawlerLog = { on: false, path: '', secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
+  crawlerLog: CrawlerLog = { on: false, path: '', address: '', public: true, secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
   nextLogFile: LogFile | null = null
   logFilesSent: { name: string; body: string }[] = []
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
@@ -864,7 +864,7 @@ export class MockApi {
         return json(this.nextLogFile, 201)
       }
       if (method === 'DELETE') Object.assign(log, { on: false, path: '', secret: '' })
-      if (method === 'POST') Object.assign(log, { on: true, path: '/api/crawler-logs/log1', secret: `made-up-secret-${logged[1] ? 2 : 1}` })
+      if (method === 'POST') Object.assign(log, { on: true, path: '/api/crawler-logs/log1', address: 'https://seo.example.com/api/crawler-logs/log1', secret: `made-up-secret-${logged[1] ? 2 : 1}` })
       return json(log)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {

@@ -36,10 +36,106 @@ out and why.
 
 ## Send it from your server
 
-To keep the screen up to date by itself, give the site its own address:
+To keep the screen up to date by itself, give the site its own address: press
+**Add data**, then **Create an address**. Then choose one of these. Each file you
+download has the site's address and secret in it already, so keep it to yourself.
 
-1. Press **Add data**, then **Create an address**.
-2. Send requests to the address, with the secret in an `Authorization` header.
+Use **one way only** for a site. Two at once can count the same request twice.
+
+OpenOptimize has to be at an address your server can reach. For Cloudflare that
+means a public `https` address.
+
+The dot under **Send it from your server** turns green when the first data comes.
+
+### Cloudflare
+
+Best for a site behind Cloudflare, as it sees every request, including pages given
+from a cache. The Worker passes each request on untouched. It notes the ones from
+crawlers and sends them after the page has gone out, so it adds no wait.
+
+1. Press **Download the Worker**.
+2. In Cloudflare, make a new Worker and paste the file in as its code.
+3. Add a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/)
+   for your site, such as `www.example.com/*`.
+4. Set the route to fail open. Cloudflare's free plan runs a Worker for 100,000
+   requests a day, counting visits by people too. Past that, a route that fails
+   open carries on without the Worker, and crawlers aren't counted until the next
+   day.
+
+Requests wait about 10 seconds and are sent together. If OpenOptimize can't be
+reached, the Worker tries once more and then lets them go.
+
+### WordPress
+
+Best for a WordPress site with no page cache. **A page that a cache gives out never
+reaches WordPress, so the plugin can't see it.** With a page cache, use Cloudflare
+or your server's log.
+
+1. Press **Download the plugin**.
+2. In WordPress, open **Plugins**, press **Add New Plugin**, then **Upload Plugin**.
+3. Choose the file, install it and activate it.
+
+Crawlers' requests are sent in the background about once a minute. If OpenOptimize
+can't be reached they are kept and sent later, and WordPress tells you so.
+
+When something in front of WordPress has the visitor's address in a header, name
+that header in `wp-config.php`, or crawlers can't be checked. For Cloudflare:
+
+```php
+define( 'OPENOPTIMIZE_CRAWLERS_IP_HEADER', 'HTTP_CF_CONNECTING_IP' );
+```
+
+### Nginx or Apache
+
+Best for a server you can sign in to. A small script follows the access log and
+sends only the lines crawlers made. It needs Python 3.8 or later and nothing else.
+
+1. Press **Download the script** and copy it to your server.
+2. Run it with the path of your access log:
+
+```bash
+python3 send-crawlers.py /var/log/nginx/access.log
+```
+
+It starts from the end of the log. Add `--from-start` the first time to send what
+is there already. It keeps its place, so it can be stopped and started, and it
+carries on after the log is rotated. When the log is packed as soon as it is
+rotated, the last few lines can be missed: Nginx's and Apache's usual settings wait
+a day.
+
+If one log holds several sites, send each site's own log instead. The usual format
+doesn't say which site a request was for.
+
+#### Keep the script running
+
+On a server with systemd, save this as
+`/etc/systemd/system/openoptimize-crawlers.service`, with your own paths:
+
+```ini
+[Unit]
+Description=Send crawlers' requests to OpenOptimize
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/openoptimize/send-crawlers.py /var/log/nginx/access.log
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then start it:
+
+```bash
+sudo systemctl enable --now openoptimize-crawlers
+```
+
+Or run it from cron each minute, with `--once`.
+
+### Anything else
+
+Send requests to the address yourself, with the secret in an `Authorization` header:
 
 ```bash
 curl -X POST "https://your-install.example/api/crawler-logs/THE-ID" \
@@ -51,15 +147,18 @@ curl -X POST "https://your-install.example/api/crawler-logs/THE-ID" \
 Each line is one request, as JSON:
 
 ```json
-{"time": "2026-12-01T09:30:00Z", "host": "www.example.com", "path": "/guides/", "status": 200, "user_agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "ip": "192.0.2.10", "bytes": 5120}
+{"id": "a1b2", "time": "2026-12-01T09:30:00Z", "host": "www.example.com", "path": "/guides/", "status": 200, "user_agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "ip": "192.0.2.10", "bytes": 5120}
 ```
 
-`time`, `path`, `status` and `user_agent` are needed. Without `ip` a crawler
-can't be checked. Lines from an Apache or Nginx log can be sent as they are.
-Sending the same request twice counts it once, so it is safe to try again.
+`time`, `path`, `status` and `user_agent` are needed. Without `ip` a crawler can't
+be checked. Give each request an `id` of its own when you can: one sent twice is
+then counted once. Lines from an Apache or Nginx log can be sent as they are. A site
+can send 120 batches a minute, so send many requests in each.
 
-The secret only works for this site. Press **New secret** to replace it: whatever
-still sends the old one is turned away.
+### Replace the secret
+
+The secret only works for this site. Press **New secret** to replace it. Whatever
+still sends the old one is turned away, so download its file again.
 
 ## Read the screen
 

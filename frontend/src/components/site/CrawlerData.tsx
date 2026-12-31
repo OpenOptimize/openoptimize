@@ -1,15 +1,15 @@
 // How crawlers' requests get here: a log file added by hand, or an address the server sends them to.
 import { useRef, useState } from 'react'
-import { Check, Copy, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import { copyText } from '@/lib/clipboard'
 import { momentName } from '@/lib/crawlers'
 import { count, plural } from '@/lib/sites'
 import type { CrawlerLog, LogCounts, LogFile, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { primary } from './bits'
+import { CrawlerSenders } from './CrawlerSenders'
 
 const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
 const busy = (log: CrawlerLog | null) => !!log?.uploads.some((u) => u.status === 'reading' || u.status === 'counting')
@@ -36,21 +36,6 @@ function File({ file }: { file: LogFile }) {
       </p>
       {file.error && <p className="text-[12.5px] text-over">{file.error}</p>}
     </li>
-  )
-}
-
-function Copied({ label, value }: { label: string; value: string }) {
-  const [done, setDone] = useState(false)
-  return (
-    <div>
-      <span className="mb-1 block text-[12.5px] text-muted-foreground">{label}</span>
-      <span className="flex items-center gap-2">
-        <input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-3 font-mono text-[12.5px] outline-none focus:ring-2 focus:ring-ring max-sm:h-10" />
-        <button type="button" className="btn max-sm:h-10" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copyText(value).then((ok) => { setDone(ok); if (ok) window.setTimeout(() => setDone(false), 1800) })}>
-          {done ? <><Check aria-hidden className="size-4 text-good" />Copied</> : <><Copy aria-hidden className="size-4" />Copy</>}
-        </button>
-      </span>
-    </div>
   )
 }
 
@@ -90,7 +75,7 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !sending) close() }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 text-[13.5px] sm:max-w-[600px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 text-[13.5px] sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Crawler data</DialogTitle>
           <DialogDescription>It has to come from your server or what is in front of it, as most crawlers never run a script on the page. Visits by people are dropped as they arrive.</DialogDescription>
@@ -108,14 +93,13 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
           <h3 className="font-medium">Send it from your server</h3>
           {!data ? !missing && <p className="text-muted-foreground">Loading…</p> : !data.on ? (
             <>
-              <p className="mb-2.5 text-muted-foreground">Give this site an address and a secret, and send it each request as it happens.</p>
+              <p className="mb-2.5 text-muted-foreground">This site gets an address and a secret of its own. You then choose what sends to it: Cloudflare, WordPress, or your server’s own log.</p>
               <button type="button" className="btn max-sm:h-10" disabled={working} onClick={() => void change(() => api.post<CrawlerLog>(base))}>Create an address</button>
             </>
           ) : (
             <div className="space-y-3">
-              <p role="status" className="text-muted-foreground">{!data.received_at ? 'Nothing has arrived yet.' : <>Last arrived {momentName(data.received_at)} UTC{data.received && `, with ${plural(data.received.kept, 'crawler request')} in ${plural(data.received.lines, 'line')}`}.{data.received && leftOut(data.received) && ` Left out: ${leftOut(data.received)}.`}</>}</p>
-              <Copied label="Address" value={`${window.location.origin}${data.path}`} />
-              {data.secret ? <Copied label="Secret" value={data.secret} /> : <Notice>The secret can’t be read any more, as this install’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
+              <p role="status" className="flex items-baseline gap-2 text-muted-foreground"><span aria-hidden className={`size-2 flex-none rounded-full ${data.received_at ? 'bg-good' : 'bg-warn'}`} /><span>{!data.received_at ? 'Waiting for the first data. This says so when it arrives.' : <>Last arrived {momentName(data.received_at)} UTC{data.received && `, with ${plural(data.received.kept, 'crawler request')} in ${plural(data.received.lines, 'line')}`}.{data.received && leftOut(data.received) && ` Left out: ${leftOut(data.received)}.`}</>}</span></p>
+              {data.secret ? <CrawlerSenders site={site} log={data} /> : <Notice>The secret can’t be read any more, as this install’s keys changed. What sends with it still works. Make a new one to see it.</Notice>}
               {asking ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="mr-auto">{asking === 'replace' ? 'Whatever sends with the secret now is turned away until it has the new one.' : 'Nothing more is taken at this address. What came in stays.'}</span>

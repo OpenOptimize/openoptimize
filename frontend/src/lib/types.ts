@@ -674,4 +674,5 @@ export type CrawlerHistory = {
 export type OneCrawled = { address: string; row: SitePageRow | null; search: SiteSearch | null; cost: number; cost_paid: number; history: CrawlerHistory | null }
 export type LogCounts = { lines: number; kept: number; people: number; inner: number; outside: number; dates: number; unreadable: number }
 export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
-export type CrawlerLog = { on: boolean; path: string; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+/** `address` is the whole of it, and `public` whether something outside this network could get there. */
+export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }

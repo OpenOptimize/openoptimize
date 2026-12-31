@@ -15,7 +15,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 ## Unreleased
 
 - **Crawlers**: see which search engines and AI tools read a site, which pages they asked for and which they haven't, and what your server gave them. Each request is
-  checked against the crawler's maker, so fakes are left out. Add a log file, or send requests from your server (decision 0187).
+  checked against the crawler's maker, so fakes are left out. Add a log file, or keep it up to date with a Cloudflare
+  Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
 - **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
   as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves

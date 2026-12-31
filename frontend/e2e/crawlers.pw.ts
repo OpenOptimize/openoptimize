@@ -139,9 +139,10 @@ test('an address is made, its secret replaced after asking, and taken away', asy
   await page.goto('/sites/s1/crawlers')
   await page.getByRole('button', { name: 'Add data' }).click()
   await page.getByRole('button', { name: 'Create an address' }).click()
+  await page.getByRole('button', { name: 'Anything else' }).click()
   await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue(/^http.*\/api\/crawler-logs\/log1$/)
   await expect(page.getByRole('textbox', { name: 'Secret' })).toHaveValue('made-up-secret-1')
-  await expect(page.getByText('Nothing has arrived yet.')).toBeVisible()
+  await expect(page.getByText('Waiting for the first data.')).toBeVisible()
   await page.getByRole('button', { name: 'New secret' }).click()
   expect(api.crawlerLog.secret).toBe('made-up-secret-1')
   await page.getByRole('button', { name: 'Make a new secret' }).click()
@@ -149,4 +150,20 @@ test('an address is made, its secret replaced after asking, and taken away', asy
   await page.getByRole('button', { name: 'Stop taking data' }).click()
   await page.getByRole('button', { name: 'Stop taking data' }).click()
   await expect(page.getByRole('button', { name: 'Create an address' })).toBeVisible()
+})
+
+test('each way to send has its own file and steps, and the first data is said when it comes', async ({ page, api }) => {
+  Object.assign(api.crawlerLog, { on: true, path: '/api/crawler-logs/log1', address: 'https://seo.example.com/api/crawler-logs/log1', secret: 'made-up-secret-1' })
+  await page.goto('/sites/s1/crawlers')
+  await page.getByRole('button', { name: 'Add data' }).click()
+  for (const [way, link, what] of [['Cloudflare', 'Download the Worker', 'worker'], ['WordPress', 'Download the plugin', 'wordpress'], ['Nginx or Apache', 'Download the script', 'script']]) {
+    await page.getByRole('button', { name: way }).click()
+    await expect(page.getByRole('link', { name: link })).toHaveAttribute('href', `/api/sites/s1/crawler-log/senders/${what}`)
+    await expect(page.getByRole('dialog').getByRole('listitem').first()).toBeVisible()
+  }
+  await expect(page.getByText('can’t be reached from outside your network')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Waiting' })).toBeVisible()
+  Object.assign(api.crawlerLog, { public: false, received_at: '2026-12-01T03:00:00Z', received: { lines: 12, kept: 12, people: 0, inner: 0, outside: 0, dates: 0, unreadable: 0 } })
+  await expect(page.getByRole('status').filter({ hasText: 'Last arrived 1 Dec 2026, 03:00 UTC, with 12 crawler requests in 12 lines.' })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('can’t be reached from outside your network')).toBeVisible()
 })

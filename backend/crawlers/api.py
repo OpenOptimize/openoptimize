@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from ipaddress import ip_address
+from typing import Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -15,9 +18,11 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace
 from briefs import limits
+from googledata.api import install_origin
 from sites.models import Site
 
 from . import logs
+from . import sending as senders
 from .models import CrawlerLog, LogUpload
 from .reading import TooBig, Unreadable
 
@@ -75,6 +80,9 @@ class LogOut(Schema):
     on: bool
     # Where to send it, on this install.
     path: str
+    # The same in full, and whether something outside this network could get there.
+    address: str
+    public: bool
     # Empty when it can't be read again, as the install's link key was changed.
     secret: str
     received_at: datetime | None
@@ -103,14 +111,29 @@ def _upload(row: LogUpload) -> dict:
     }
 
 
-def _out(workspace: Workspace, site_id: UUID) -> dict:
+def _is_public(address: str) -> bool:
+    """Whether a server elsewhere could send here, going by the address alone."""
+    parts = urlsplit(address)
+    host = parts.hostname or ""
+    try:
+        return parts.scheme == "https" and ip_address(host).is_global
+    except ValueError:
+        local = host.endswith((".local", ".localhost", ".internal", ".lan", ".home.arpa"))
+        return parts.scheme == "https" and "." in host and not local
+
+
+def _out(request: HttpRequest, workspace: Workspace, site_id: UUID) -> dict:
     log = logs.of_site(workspace, site_id)
     if log is None:
         log = CrawlerLog()
     on = bool(log.token_hash)
+    path = f"/api/crawler-logs/{log.id}" if on else ""
+    address = install_origin(request) + path if on else ""
     return {
         "on": on,
-        "path": f"/api/crawler-logs/{log.id}" if on else "",
+        "path": path,
+        "address": address,
+        "public": on and _is_public(address),
         "secret": (log.secret() or "") if on else "",
         "received_at": log.received_at,
         "received": log.received if log.received_at else None,
@@ -163,7 +186,7 @@ def _change(request: HttpRequest, site_id: UUID, change: Callable[..., None]) ->
         raise HttpError(403, refusal(Action.MANAGE)) from None
     except logs.Gone:
         raise HttpError(404, GONE) from None
-    return _out(workspace, site_id)
+    return _out(request, workspace, site_id)
 
 
 @router.get("/sites/{site_id}/crawler-log", response=LogOut)
@@ -171,7 +194,30 @@ def crawler_log(request: HttpRequest, site_id: UUID):
     """Where the site's requests are sent. For owners and admins, as it holds the secret."""
     workspace = allowed(request, Action.MANAGE).workspace
     _site(workspace, site_id)
-    return _out(workspace, site_id)
+    return _out(request, workspace, site_id)
+
+
+@router.get("/sites/{site_id}/crawler-log/senders/{what}")
+def sender(request: HttpRequest, site_id: UUID, what: Literal["worker", "script", "wordpress"]):
+    """Something to install that sends the site's requests here, with its address and secret in it."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    _site(workspace, site_id)
+    said = _out(request, workspace, site_id)
+    if not said["on"]:
+        raise HttpError(409, "Create an address for this site first.")
+    if not said["secret"]:
+        raise HttpError(409, "The secret can't be read any more. Make a new one first.")
+    form = senders.SENDERS[what]
+    try:
+        body = senders.made(what, said["address"], said["secret"])
+    except ValueError:
+        raise HttpError(400, "This install's address can't be put into code.") from None
+    response = HttpResponse(body, content_type=form.type)
+    response["Content-Disposition"] = f'attachment; filename="{form.file}"'
+    # It holds the secret.
+    response["Cache-Control"] = "no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.post("/sites/{site_id}/crawler-log", response=LogOut)
