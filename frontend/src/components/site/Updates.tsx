@@ -19,9 +19,11 @@ export function Updates({ site, open, set }: { site: Site; open: string; set: (i
       ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
       : <p className="text-muted-foreground">Loading…</p>
   }
+  const read = data.read && new Date(data.read).toLocaleDateString('en-CA')
   return (
     <>
-      {data.failed && <p className="mb-2 text-muted-foreground">Google’s list couldn’t be read just now, so the newest may be missing.{data.read && ` Last read ${daysName(data.read.slice(0, 10), data.read.slice(0, 10))}.`}</p>}
+      {!data.on && <p className="mb-2 text-muted-foreground">Reading Google’s list is turned off on this install, so newer updates may be missing.</p>}
+      {data.on && data.failed && <p className="mb-2 text-muted-foreground">Google’s list couldn’t be read just now, so the newest may be missing.{read && ` Last read ${daysName(read, read)}.`}</p>}
       {data.updates.length === 0 ? <Blank title="No updates since your figures begin" /> : (
         <ul className="divide-y">
           {data.updates.map((update) => <Row key={update.id} site={site} update={update} open={open === update.id} flip={() => set(open === update.id ? '' : update.id)} />)}
@@ -42,6 +44,7 @@ function Row({ site, update, open, flip }: { site: Site; update: SearchUpdate; o
       <span className="flex-none text-right max-sm:basis-full max-sm:text-left">
         <span className={`block font-medium ${said.tone === 'good' ? 'text-good' : said.tone === 'over' ? 'text-over' : ''}`}>{said.text}</span>
         {said.why && <span className="block text-[12.5px] text-muted-foreground">{said.why}</span>}
+        {compared && update.also.length > 0 && <span className="block text-[12.5px] text-muted-foreground">{plural(update.also.length, 'other update')} in the same weeks</span>}
       </span>
     </>
   )
@@ -49,7 +52,7 @@ function Row({ site, update, open, flip }: { site: Site; update: SearchUpdate; o
   return (
     <li>
       {compared
-        ? <button type="button" aria-expanded={open} className={`${look} rounded-md hover:bg-accent`} onClick={flip}>{line}<ChevronDown aria-hidden className={`mt-0.5 size-4 flex-none text-muted-foreground max-sm:hidden ${open ? 'rotate-180' : ''}`} /></button>
+        ? <button type="button" aria-expanded={open} className={`${look} relative -mx-2 w-[calc(100%+1rem)]! rounded-md px-2 hover:bg-accent`} onClick={flip}>{line}<ChevronDown aria-hidden className={`mt-0.5 size-4 flex-none text-muted-foreground max-sm:absolute max-sm:right-2 max-sm:top-3 ${open ? 'rotate-180' : ''}`} /></button>
         : <div className={`${look} sm:pr-8`}>{line}</div>}
       {open && compared && <Report site={site} update={update} />}
     </li>
@@ -71,14 +74,17 @@ function Report({ site, update }: { site: Site; update: SearchUpdate }) {
         <dd className="tabular-nums">{daysName(before.start, before.end)} with {daysName(after.start, after.end)}</dd>
         {update.ordinary && <>
           <dt>Ordinary</dt>
-          <dd title="The same comparison made at every other time there are figures for, a week apart, and a little more. Outside it, a change is called one.">{between(update.ordinary)} <span className="text-muted-foreground">from {count(update.ordinary.count)} other times</span></dd>
+          <dd>{between(update.ordinary)} <span className="text-muted-foreground">from the same comparison at {count(update.ordinary.count)} other times, and a little more</span></dd>
         </>}
         {update.also.length > 0 && <><dt>Same weeks</dt><dd>{update.also.join(', ')}. Their effects can’t be told apart.</dd></>}
       </dl>
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Moved site={site} update={update} by="pages" />
-        {named && <Moved site={site} update={update} by="queries" />}
-      </div>
+      {/* With days unknown, every page would look as if it had lost clicks. */}
+      {update.state !== 'missing' && (
+        <div className="grid gap-5 xl:grid-cols-2">
+          <Moved site={site} update={update} by="pages" />
+          {named && <Moved site={site} update={update} by="queries" />}
+        </div>
+      )}
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
         <span>It happened at the same time, which doesn’t prove Google’s update caused it.</span>
         <a href={update.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">Google’s notice<ExternalLink aria-hidden className="size-3" /></a>

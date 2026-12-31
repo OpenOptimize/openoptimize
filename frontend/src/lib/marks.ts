@@ -48,4 +48,6 @@ export function marksAt(placed: Placed[], n: number, step: number, reach = 5): M
 }
 
 /** Today as Google counts it, in California. Its figures for a day are for that day there. */
-export const googleToday = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+export const googleToday = (now = new Date()) => googleDay(now)
+/** The day Google counts a moment in, so a list and the marks on a chart give the same day. */
+export const googleDay = (at: Date | string) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })

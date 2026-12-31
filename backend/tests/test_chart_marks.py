@@ -314,7 +314,7 @@ def test_the_list_has_everything_newest_first(post, monkeypatch):
     add(client, site, text="New", start="2026-11-20")
     said = changes(client, site)
     assert [r["title"] for r in said["rows"]] == ["New", "Published", "Old"]
-    assert said["kinds"] == {"note": 2, "send": 1, "update": 0}
+    assert said["kinds"] == {"note": 2, "send": 1, "update": 0, "page": 0}
     assert [r["title"] for r in changes(client, site, kind="send")["rows"]] == ["Published"]
     monkeypatch.setattr("changes.api.PAGE_SIZE", 2)
     last = changes(client, site, page=9)

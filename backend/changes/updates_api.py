@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from uuid import UUID
 
+from django.conf import settings
 from django.http import HttpRequest
 from ninja import Router, Schema
 from ninja.errors import HttpError
@@ -31,7 +32,7 @@ class WeeksOut(Schema):
 
 
 class OrdinaryOut(Schema):
-    """What the site's clicks do between such weeks when nothing in particular is going on."""
+    """What the site's clicks do between such weeks at every other time, a little widened."""
 
     low: float
     high: float
@@ -67,6 +68,8 @@ class UpdatesOut(Schema):
     # When Google's list was last read. None when it never has been, or the install doesn't.
     read: datetime | None
     failed: bool
+    # False when the install has it turned off, so the list may stop short of today.
+    on: bool
 
 
 def clicks_by_day(workspace, site_id: UUID, source: Source, first: date, last: date) -> dict[date, int]:
@@ -75,7 +78,9 @@ def clicks_by_day(workspace, site_id: UUID, source: Source, first: date, last: d
     try:
         said = query.ask(workspace, site_id, question)
         rows = query.rows_of(workspace, site_id, question)
-    except query.Refused:
+    except query.Refused as e:
+        if str(e) == query.TOO_LONG:
+            raise  # Not the same as having no figures.
         return {}
     days = said["days"]
     unknown = {*days["missing"], *days["never_imported"]}
@@ -103,7 +108,7 @@ def effects(workspace, site_id: UUID) -> list[dict]:
                     clicks[source] = clicks_by_day(workspace, site_id, source, stand.first, stand.last)
                 effect = compare.judge(clicks[source], update.start, update.end, stand.last)
             if effect.state == "early":
-                ready = update.end + compare.WEEK
+                ready = update.end + compare.WEEK * compare.WEEKS
         around = effect.windows
         said.append(
             {
@@ -153,4 +158,9 @@ def list_search_updates(request: HttpRequest, site_id: UUID):
             found = effects(workspace, site_id)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
-    return {"updates": found, "read": feed and feed.read, "failed": bool(feed and feed.failed)}
+    return {
+        "updates": found,
+        "read": feed and feed.read,
+        "failed": bool(feed and feed.failed),
+        "on": settings.SEARCH_UPDATES,
+    }

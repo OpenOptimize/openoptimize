@@ -703,5 +703,6 @@ export type SearchUpdate = {
   ordinary: { low: number; high: number; count: number } | null
   also: string[]
 }
-export type SearchUpdates = { updates: SearchUpdate[]; read: string | null; failed: boolean }
+/** `on` is false when the install doesn't read Google's list. */
+export type SearchUpdates = { updates: SearchUpdate[]; read: string | null; failed: boolean; on: boolean }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }

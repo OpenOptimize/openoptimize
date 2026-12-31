@@ -13,7 +13,8 @@ from datetime import date, timedelta
 DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 # Long enough to be steady, short enough that the season hasn't turned.
-WEEKS_MOST = 4
+# Fewer until they are all in would give an answer that changes from week to week.
+WEEKS = 4
 # With fewer ordinary changes to go by, too many things that did nothing would look like they did.
 ORDINARY_LEAST = 30
 # The range is made this much wider than the ordinary changes seen, as a few dozen of them won't
@@ -41,7 +42,8 @@ class Ordinary:
 @dataclass(frozen=True)
 class Effect:
     # `early`, `missing` (days with no figures), `few` (clicks), `short` (too few ordinary changes to go
-    # by), or what happened: `up`, `down` or `none`.
+    # by), or what happened: `none`, or `up` or `down` for above or below what is ordinary here. On a site
+    # that is growing fast, `down` can still be more clicks than before.
     state: str
     windows: Windows | None = None
     before: int | None = None
@@ -51,11 +53,10 @@ class Effect:
 
 
 def windows(start: date, end: date, last: date) -> Windows | None:
-    """The weeks either side of `start` to `end`, as many as there are by `last`. None before one is over."""
-    weeks = min(WEEKS_MOST, (last - end).days // 7)
-    if weeks < 1:
+    """The weeks either side of `start` to `end`. None until those after it are over."""
+    if last < end + WEEK * WEEKS:
         return None
-    return Windows((start - WEEK * weeks, start - DAY), (end + DAY, end + WEEK * weeks))
+    return Windows((start - WEEK * WEEKS, start - DAY), (end + DAY, end + WEEK * WEEKS))
 
 
 def total(clicks: dict[date, int], first: date, last: date) -> int | None:

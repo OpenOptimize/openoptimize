@@ -35,7 +35,7 @@ function List({ site }: { site: Site }) {
   const all = data ? Object.values(data.kinds).reduce((a, b) => a + b, 0) : 0
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Changes" count={data && kind !== 'page' ? count(data.total) : undefined}>{all > 0 && add}</SiteHead>
+      <SiteHead site={site} title="Changes" count={data && kind !== 'page' && kind !== 'update' ? count(data.total) : undefined}>{all > 0 && add}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>

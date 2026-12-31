@@ -408,7 +408,7 @@ export class MockApi {
   pageChanges: PageChangeDetail[] = []
   pagesRecorded = 0
   rereading: Rereading = { on: false, pages: 0, paid: 0, ready: false, reading: false, last: null, next: null }
-  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false }
+  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false, on: true }
   marksAsked: Record<string, string>[] = []
   /** What the pages found by title or address are. */
   pageNames: (NamedPage & { id: string })[] = []

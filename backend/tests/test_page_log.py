@@ -211,7 +211,8 @@ def test_a_day_has_one_mark_and_a_page_its_own(fixture_site):  # noqa: F811
     url = f"/api/sites/{site['id']}/marks"
     [mark] = [m for m in client.get(url).json()["marks"] if m["kind"] == "page"]
     assert mark["title"] == "2 pages changed" and len(mark["pages"]) == 2
-    [own] = [m for m in client.get(url, {"page": by_path("/au/hotels").id}).json()["marks"]]
+    of_page = client.get(url, {"page": by_path("/au/hotels").id}).json()["marks"]
+    [own] = [m for m in of_page if m["kind"] == "page"]
     assert own["title"] == "Title changed"
     listed = client.get(f"/api/sites/{site['id']}/changes", {"kind": "page"}).json()
     assert listed["kinds"]["page"] == 1 == listed["total"]

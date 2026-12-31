@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { textRuns } from '@/lib/changes'
+import { googleDay } from '@/lib/marks'
 import { blocksOf, lineOf, PARTS } from '@/lib/page-changes'
 import { useCan } from '@/lib/session'
 import { count, daysName, plural, shortAddress } from '@/lib/sites'
@@ -16,7 +17,7 @@ const dateOf = (at: string) => new Date(at).toLocaleDateString('en-CA')
 const day = (at: string) => daysName(dateOf(at), dateOf(at))
 
 /** When it happened, as far as is known: some time between two reads. */
-const whenOf = (row: PageChange) => daysName(dateOf(row.since ?? row.found), dateOf(row.found))
+const whenOf = (row: PageChange) => daysName(googleDay(row.since ?? row.found), googleDay(row.found))
 
 /** What changed, in a line. */
 function said(row: PageChange): string {
@@ -64,7 +65,7 @@ function Row({ site, row, open, flip }: { site: Site; row: PageChange; open: boo
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={flip} className="flex w-full gap-x-4 gap-y-1 rounded-md py-3 text-left hover:bg-accent max-sm:flex-wrap">
-        <span title="It changed between these two reads" className="w-44 flex-none tabular-nums text-muted-foreground max-sm:basis-full">{whenOf(row)}</span>
+        <span title="It changed between these two reads. Days are Google’s, as in Search Console." className="w-44 flex-none tabular-nums text-muted-foreground max-sm:basis-full">{whenOf(row)}</span>
         <span className="min-w-0 flex-1"><span title={row.page.address} className="block font-medium wrap-anywhere">{name}</span><span className="block text-muted-foreground">{said(row)}</span></span>
         <ChevronDown aria-hidden className={`mt-0.5 size-4 flex-none text-muted-foreground ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -156,7 +157,7 @@ export function OwnChanges({ site, pageId }: { site: Site; pageId: string }) {
       <h3 className="mb-1 font-medium">What changed</h3>
       <ul>
         {data.rows.slice(0, 3).map((row) => (
-          <li key={row.id}><Link to={`${at}&open=${row.id}`} className="-mx-2 flex gap-3 rounded-md px-2 py-1.5 hover:bg-accent"><span className="flex-none tabular-nums text-muted-foreground">{day(row.found)}</span><span className="min-w-0 flex-1">{said(row)}</span></Link></li>
+          <li key={row.id}><Link to={`${at}&open=${row.id}`} className="-mx-2 flex gap-3 rounded-md px-2 py-1.5 hover:bg-accent"><span className="flex-none tabular-nums text-muted-foreground">{daysName(googleDay(row.found), googleDay(row.found))}</span><span className="min-w-0 flex-1">{said(row)}</span></Link></li>
         ))}
       </ul>
       {data.total > 3 && <p className="pt-1"><Link to={at} className="font-medium hover:underline">See all {count(data.total)}</Link></p>}

@@ -58,6 +58,13 @@ test('reading them again can be turned off, by those who manage sites', async ({
   await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
 })
 
+test('a change leads to its page’s figures', async ({ page, api }) => {
+  api.sitePages = { ...api.sitePages, rows: [own(1)], total: 1 }
+  await page.goto('/sites/s1/changes?kind=page&open=c1')
+  await page.getByRole('link', { name: 'See the page’s figures' }).click()
+  await expect(page.getByRole('region', { name: 'What changed' })).toBeVisible()
+})
+
 test('page changes are off on charts until they are turned on', async ({ page, api }) => {
   api.marks = [{ kind: 'page', id: '2026-11-20', start: '2026-11-20', end: '2026-11-20', title: '12 pages changed', whole_site: true, pages: [], at: null, by: '', brief: null, revision: null, score: null }]
   await page.goto('/sites/s1/search-console')

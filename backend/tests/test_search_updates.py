@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from briefs import jobs
+from briefs.management.commands import runworker
 from changes import compare, updates
 from changes.models import GoogleUpdate, UpdateFeed
 from engine import fetch as reader
@@ -93,6 +94,25 @@ def test_one_announced_first_begins_when_it_was_released():
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "start"),
+    [
+        ("Released the update on Mar 18, 2026.", date(2026, 3, 18)),
+        ("Released the update, with rollout ending on April 5, 2026.", date(2026, 3, 19)),
+        ("Released the update on March 18, 2062.", date(2026, 3, 19)),
+        ("Released the update on March 18, 2025.", date(2026, 3, 19)),
+        ("We released the update.", date(2026, 3, 19)),
+        ("The update has been released.", date(2026, 3, 19)),
+        ("The update will be released soon.", None),
+    ],
+)
+def test_a_release_is_read_however_it_is_worded(text, start):
+    early = notice("2026-03-10T18:00:00+00:00", "Preannounced the update.")
+    begin = "2026-03-10T17:00:00+00:00"
+    said = parsed(incident("a", begin, None, early, notice("2026-03-19T18:00:00+00:00", text)))
+    assert said == [("a", start, None)]
+
+
 def test_what_is_not_an_update_or_cannot_be_read_is_left_out():
     released = notice("2026-03-10T18:00:00+00:00", "Released the update.")
     begin = "2026-03-10T17:00:00+00:00"
@@ -102,6 +122,8 @@ def test_what_is_not_an_update_or_cannot_be_read_is_left_out():
         incident("odd", "not a day", None),
         {"id": "empty"},
         "not one at all",
+        incident("half", begin, None, released, external_desc="\ud800"),
+        incident("good", begin, None, released),
         incident("good", begin, None, released),
     ) == [("good", date(2026, 3, 10), None)]
     with pytest.raises(ValueError):
@@ -141,6 +163,12 @@ def test_the_feed_is_read_when_due_and_nothing_is_forgotten(owner, monkeypatch, 
     assert updates.read()
     assert set(GoogleUpdate.objects.values_list("id", flat=True)) == {"a", "b"}
 
+    # So deep that reading it runs out of room. The worker carries on.
+    monkeypatch.setattr(reader, "read_site_file", lambda url, **_: (b"[" * 900_000, url, "application/json"))
+    UpdateFeed.objects.update(due=timezone.now())
+    assert not updates.read() and UpdateFeed.objects.get().failed
+    monkeypatch.setattr(reader, "read_site_file", answer)
+
     feed = httpx.ConnectTimeout("no")
     UpdateFeed.objects.update(due=timezone.now())
     assert not updates.read()
@@ -151,6 +179,23 @@ def test_the_feed_is_read_when_due_and_nothing_is_forgotten(owner, monkeypatch, 
 
 def test_the_worker_looks_for_updates():
     assert updates.read in jobs.HOUSEKEEPING
+
+
+@pytest.mark.django_db
+def test_one_last_read_while_rolling_out_ends_when_it_is_known_to_have(monkeypatch):
+    monkeypatch.setattr(updates, "KNOWN", (("a", "A", FIRST, FIRST + DAY * 9),))
+    GoogleUpdate.objects.create(id="a", name="A", start=FIRST, end=None)
+    assert [u.end for u in updates.known()] == [FIRST + DAY * 9]
+
+
+def test_a_chore_that_fails_does_not_stop_the_work(monkeypatch):
+    ran = []
+    monkeypatch.setattr(jobs, "HOUSEKEEPING", [lambda: 1 / 0, lambda: ran.append(1)])
+    monkeypatch.setattr(jobs, "requeue_stale", lambda kinds: None)
+    monkeypatch.setattr(jobs, "run_next", lambda kinds, skip: False)
+    monkeypatch.setattr(runworker, "close_old_connections", lambda: None)
+    runworker.work(None, True)
+    assert ran == [1]
 
 
 def test_what_was_known_before_the_feed_is_whole():
@@ -186,9 +231,8 @@ def test_the_weeks_compared_are_whole_and_leave_out_the_update():
     assert around is not None
     assert around.before == (START - DAY * 28, START - DAY)
     assert around.after == (END + DAY, END + DAY * 28)
-    assert compare.windows(START, END, END + DAY * 6) is None
-    short = compare.windows(START, END, END + DAY * 20)
-    assert short is not None and short.after == (END + DAY, END + DAY * 14)
+    assert compare.windows(START, END, END + DAY * 27) is None
+    assert compare.windows(START, END, END + DAY * 28) == around
 
 
 def test_a_change_that_happened_is_found():
@@ -206,7 +250,7 @@ def test_no_change_is_said_to_be_none_nearly_every_time():
 
 def test_it_says_when_it_cannot_tell():
     clicks = made_up(-0.2)
-    assert judged(clicks, END + DAY * 6).state == "early"
+    assert judged(clicks, END + DAY * 27).state == "early"
     assert judged(made_up(-0.2, level=1)).state == "few"
     gap = {day: n for day, n in clicks.items() if day != END + DAY * 3}
     assert judged(gap).state == "missing" and judged(gap).change is None
@@ -214,6 +258,12 @@ def test_it_says_when_it_cannot_tell():
     assert judged({d: n for d, n in new.items() if d <= END + DAY * 40}, END + DAY * 40).state == "short"
     assert compare.judge(dict.fromkeys(clicks, 0), START, END, LAST).state == "few"
     assert compare.judge({}, START, END, LAST).state == "missing"
+
+
+def test_a_growing_site_that_grows_less_is_below_what_is_ordinary():
+    clicks = {FIRST + DAY * n: round(200 * 1.03 ** (n / 7) * (0.9 if n >= 200 else 1)) for n in range(400)}
+    found = judged(clicks)
+    assert found.state == "down" and found.change is not None and found.change > 0
 
 
 def test_an_ordinary_change_never_holds_the_one_being_judged():
@@ -244,7 +294,8 @@ def test_updates_are_marked_for_the_whole_site(fixture_site, place):  # noqa: F8
 
 
 @pytest.mark.django_db(transaction=True)
-def test_each_update_is_judged_on_the_sites_own_clicks(owner, fake):  # noqa: F811
+def test_each_update_is_judged_on_the_sites_own_clicks(owner, fake, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(compare, "WEEKS", 1)  # so that a month of figures is enough
     connect(owner, fake)
     row = (f"{WWW}guide", "gutters", "aus", 9, 90, 3.0, "MOBILE", ())
     fake.add(WWW, {D3 - DAY * n: [row] for n in range(28)})
@@ -260,6 +311,7 @@ def test_each_update_is_judged_on_the_sites_own_clicks(owner, fake):  # noqa: F8
         ("announced", None, None),
     ):
         GoogleUpdate.objects.create(id=uid, name=uid, start=start, end=end, announced=D3)
+    GoogleUpdate.objects.create(id="called off", name="x", announced=date(2025, 11, 1))
     said = owner.get(f"/api/sites/{site_id}/search-updates")
     assert said.status_code == 200, said.content
     found = {u["id"]: u for u in said.json()["updates"]}
