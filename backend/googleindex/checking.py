@@ -259,21 +259,41 @@ def run(job: Job) -> None:
         _again(job, again, turn.over)
 
 
+def _still_over(job: Job) -> set[str]:
+    """What the job before left for the next turn, unless that turn has come."""
+    until = job.payload.get("over_until")
+    if not until or timezone.now() >= datetime.fromisoformat(until):
+        return set()
+    return set(job.payload.get("over", []))
+
+
 def _again(job: Job, when: datetime, over: Iterable[str]) -> None:
     """End this job and queue one that goes on, behind those of other sites. It leaves the
     properties that are `over` for this turn alone."""
     with jobs.leased(job):
-        _queue(job.workspace, job.payload["subject"], when, sorted(over))
+        # The next turn starts afresh, though this job may still be waiting and stand for it.
+        turns = Schedule.objects.in_workspace(job.workspace_id).filter(
+            kind=JOB, subject=job.payload["subject"]
+        )
+        due = turns.values_list("due", flat=True).first()
+        _queue(job.workspace, job.payload["subject"], when, sorted(over) if due else [], due)
         jobs.finish(job)
 
 
-def _queue(workspace: Workspace, subject: str, when: datetime, over: list[str] | None = None) -> None:
+def _queue(
+    workspace: Workspace,
+    subject: str,
+    when: datetime,
+    over: Iterable[str] = (),
+    until: datetime | None = None,
+) -> None:
     """Have the site's turn go on at `when`, by the job already waiting to if there is one."""
     waiting = Job.objects.in_workspace(workspace).filter(
         kind=JOB, status=Job.Status.QUEUED, payload__subject=subject
     )
     if not waiting.exists():
-        made = jobs.enqueue(workspace, JOB, {"subject": subject, **({"over": over} if over else {})})
+        left = {"over": list(over), "over_until": until.isoformat()} if over and until else {}
+        made = jobs.enqueue(workspace, JOB, {"subject": subject, **left})
         waiting = waiting.filter(id=made.id)
     # Set apart: the field fills itself in when a row is made.
     waiting.update(run_after=when)
@@ -294,7 +314,7 @@ class _Turn:
         self.failed: list[UUID] = []
         self.last: google.GoogleError | None = None
         # Properties that can't be asked through until the next turn.
-        self.over: set[str] = set(job.payload.get("over", []))
+        self.over: set[str] = _still_over(job)
 
     def alive(self) -> None:
         jobs.heartbeat(self.job)
@@ -599,6 +619,11 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
         if on and not of_site(workspace, site_id):
             raise NoProperty
         if on and not is_on(workspace, site_id):
+            waiting = Job.objects.in_workspace(workspace).filter(
+                kind=JOB, status=Job.Status.QUEUED, payload__subject=str(site_id)
+            )
+            # One that was going on with the turn before would leave out what was refused then.
+            waiting.update(payload={"subject": str(site_id)})
             _queue(workspace, str(site_id), timezone.now())
         schedules.switch(workspace, JOB, site_id, on)
         if not on:
