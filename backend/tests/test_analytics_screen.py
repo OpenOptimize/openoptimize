@@ -185,6 +185,34 @@ def test_a_newest_day_a_split_lacks_is_not_drawn_as_nought(owner, site):
     assert [(d["day"], d["sessions"]) for d in cut] == [(str(ago(2)), 9)]
 
 
+def test_a_newest_day_not_in_keeps_its_place_before_a_later_one(owner, site):
+    held = Held(site)
+    held.visit(1, sessions=9)
+    AnalyticsPart.objects.filter(day=ago(2)).delete()
+    said = get(owner, site)["chart"]["changing"]
+    assert [(d["day"], d["missing"], d["sessions"]) for d in said] == [
+        (str(ago(2)), True, None),
+        (str(ago(1)), False, 9),
+    ]
+
+
+def test_a_split_not_in_for_these_dates_is_never_nought(owner, site):
+    held = Held(site)
+    held.visit(5, sessions=3)
+    held.visit(12, sessions=2)
+    sources = AnalyticsPart.objects.filter(kind=Kind.SOURCE)
+    sources.filter(day=ago(4)).delete()
+    said = get(owner, site, "/page", range="7", name=f"{HOST}/guide")
+    assert said["lacks"] == [{"by": "sources", "absent": False, "missing": 1}]
+    sources.filter(day__gte=ago(9)).delete()
+    said = table(owner, site, "sources", range="7")
+    assert (said["absent"], said["rows"], said["total"]) == (True, [], 0)
+    assert owner.get(f"/api/sites/{site}/visits.csv?by=sources&range=7").status_code == 400
+    said = get(owner, site, "/page", range="7", name=f"{HOST}/guide")
+    assert said["sources"] == [] and said["now"]["sessions"] == 3
+    assert [(one["by"], one["absent"]) for one in said["lacks"]] == [("sources", True)]
+
+
 def test_a_day_that_was_not_held_is_nothing_to_compare_with(owner, site):
     held = Held(site)
     held.visit(5, sessions=3)

@@ -171,7 +171,7 @@ function Screen({ site }: { site: Site }) {
                     </>
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', `Change in ${VISITS[counted].label.toLowerCase()}`] as [string, string]]), ...measures.map((m): [string, string] => [m, VISITS[m].label]), ['name', about.one]]} />}
-                  <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/visits.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
+                  {!found?.absent && <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/visits.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>}
                 </div>
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {found && !found.absent && found.missing > 0 && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(found.missing, 'day')} of this list {found.missing === 1 ? 'is' : 'are'} missing{data.search.before ? ', counting the dates it is compared with' : ''}, so its figures can be too low.</p>}
@@ -241,17 +241,18 @@ function LeftOut({ data, importing }: { data: VisitScreen; importing: boolean })
   const left = data.left_out
   if (!left) return null
   const days = (n: number) => plural(n, 'day')
+  const both = data.search.before ? ', counting the dates these are compared with' : ''
   const reasons = [
     left.nowhere > 0 && `Google didn’t say which page ${plural(left.nowhere, 'visit')} began on, so ${left.nowhere === 1 ? 'it isn’t' : 'they aren’t'} counted.`,
-    left.held_back > 0 && `On ${days(left.held_back)} Google held back small figures so nobody can be recognized.`,
-    left.rolled_up > 0 && `On ${days(left.rolled_up)} Google put its smallest rows together as “(other)”.`,
-    left.sampled > 0 && `Google worked out ${days(left.sampled)} from a sample of visits.`,
+    left.held_back > 0 && `On ${days(left.held_back)}${both}${both && ','} Google held back small figures so nobody can be recognized.`,
+    left.rolled_up > 0 && `On ${days(left.rolled_up)}${both}${both && ','} Google put its smallest rows together as “(other)”.`,
+    left.sampled > 0 && `Google worked out ${days(left.sampled)}${both}${both && ','} from a sample of visits.`,
   ].filter((r): r is string => !!r)
   return (
     <>
       {data.measures.includes('revenue') && data.revenue_unknown === 'hidden' && <Notice>Some revenue is unknown, because the connected Google account isn’t allowed to see it.<Link to="/settings/sites" className="ml-1.5 font-semibold underline underline-offset-2">Open settings</Link></Notice>}
       {data.measures.includes('revenue') && data.revenue_unknown === 'currencies' && <Notice>Revenue on these dates is in more than one currency, so it isn’t added up or compared.</Notice>}
-      {left.short > 0 && !importing && <Notice>On {days(left.short)} figures came in for only some of this site’s properties, so totals can be too low.</Notice>}
+      {left.short > 0 && !importing && <Notice>On {days(left.short)}{both}{both && ','} figures came in for only some of this site’s properties, so totals can be too low.</Notice>}
       {reasons.length > 0 && (
         <details className="text-[12.5px] text-muted-foreground">
           <summary className="w-fit cursor-pointer hover:text-foreground">Why Google Analytics can show other totals</summary>

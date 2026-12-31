@@ -35,6 +35,8 @@ class PointOut(Schema):
 
 class DayOut(FiguresOut):
     day: date
+    # Not in, though a later one is, or another chart beside this one has it.
+    missing: bool
 
 
 class ChartOut(Schema):
