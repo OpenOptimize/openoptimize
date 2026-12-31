@@ -159,6 +159,29 @@ class Row:
 
 
 @dataclass(frozen=True)
+class Step:
+    """One column of a chart: the first and the last day of it, and a figure for each part."""
+
+    start: str
+    end: str
+    # None when too much of it is missing to say.
+    values: list[int] | None
+    # Whether some of its days are missing.
+    part: bool = False
+
+
+@dataclass(frozen=True)
+class Stack:
+    """Columns over time, each made of the same few parts, which are in an order of their own."""
+
+    # What the columns count, such as `Searches`.
+    title: str
+    parts: list[str]
+    # Oldest first, and as long as each other.
+    steps: list[Step]
+
+
+@dataclass(frozen=True)
 class Offer:
     """Other settings that would say more, for a report with nothing in it."""
 
@@ -198,6 +221,9 @@ class Report:
     settings: tuple[Setting, ...] = ()
     # Only when it is much quicker than the whole report.
     card: Callable[[Ask], Card] | None = None
+    # Drawn above the table. Asked for by itself, so that it isn't made again for each page of the table. None
+    # when there is too little to draw.
+    chart: Callable[[Ask], Stack | None] | None = None
     # Who can see it. Search Console figures are for owners and admins (docs/decisions/0071).
     action: Action = Action.MANAGE
     needs_search: bool = True

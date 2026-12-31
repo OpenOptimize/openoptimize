@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: Searches by position.** See how many searches your site appears for in each group of positions, for every 28 days or week stored
+  (decision 0154).
 - **Reports: Rising pages, Steady pages, New and lost searches, and New and lost pages.** See which pages are well up on the months before, which
   have stayed level for six months, and what your site has started or stopped appearing for (decision 0153).
 - **Reports: Pages competing for one search** lists searches where Google keeps changing which of your pages it puts first, with the clicks at

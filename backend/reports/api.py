@@ -69,6 +69,8 @@ class ReportOut(Schema):
     about: str
     needs_search: bool
     dates: bool
+    # Whether it has something drawn above its table, which is asked for by itself.
+    chart: bool
     settings: list[SettingOut]
 
 
@@ -109,6 +111,19 @@ class ReportRowOut(Schema):
     turns: TurnsOut | None = None
     # None when its address isn't one of the site's own pages.
     page: RowOut | None = None
+
+
+class StepOut(Schema):
+    start: str
+    end: str
+    values: list[int] | None
+    part: bool
+
+
+class StackOut(Schema):
+    title: str
+    parts: list[str]
+    steps: list[StepOut]
 
 
 class OfferOut(Schema):
@@ -198,6 +213,7 @@ def _describe(report: Report, site: Site) -> dict:
         "about": report.about,
         "needs_search": report.needs_search,
         "dates": report.dates,
+        "chart": report.chart is not None,
         "settings": [
             {
                 "kind": "number",
@@ -276,6 +292,24 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
         raise HttpError(400, str(e)) from None
 
 
+@router.get("/sites/{site_id}/reports/{key}/chart", response=StackOut | None)
+def get_chart(request: HttpRequest, site_id: UUID, key: str, given: Query[SettingsIn]):
+    """What is drawn above the table. Nothing for a report without one, or with too little to draw."""
+    place = allowed(request, Action.SEE_ALL)
+    report, site = _report(place, key), _site(place, site_id)
+    settings = _read(report, _given(given.settings), site)
+    if report.chart is None:
+        return None
+    try:
+        with query.answering():
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
+            if report.needs_search and not asked.periods:
+                return None
+            return report.chart(_ask(asked, site, settings, Listing(limit=0)))
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+
+
 def _coming_in(asked: Asked, site_id: UUID) -> bool:
     """An import lists every day before it reads what was searched on them. Until most of the days asked
     for are read, a report would find nothing or too little, and nothing isn't what is known."""
@@ -283,7 +317,7 @@ def _coming_in(asked: Asked, site_id: UUID) -> bool:
         return False
     start, end = asked.periods[0]
     # What another property has of the same pages is no loss.
-    return history.most_missing(asked.workspace, site_id, [(start, end)]) * 4 > (end - start).days + 1
+    return max(history.missing(asked.workspace, site_id, [(start, end)])) * 4 > (end - start).days + 1
 
 
 def _card(card: Card) -> dict:

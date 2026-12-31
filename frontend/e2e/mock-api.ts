@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
+import type { ReportAnswer, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,7 @@ export class MockApi {
   dismissed: { pages: string[]; back: boolean }[] = []
   /** The Reports screen, one report's answer whatever is asked, and what was asked. */
   reports: ReportList | null = null
+  reportChart: ReportStack | null = null
   report: ReportAnswer | null = null
   reportsAsked: Record<string, string>[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
@@ -872,6 +873,7 @@ export class MockApi {
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/reports$/.test(path) && this.reports) return json(this.reports)
     if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+\/card$/.test(path) && this.report) return json(this.report.card)
+    if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+\/chart$/.test(path)) return json(this.reportChart)
     if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+$/.test(path) && this.report) {
       const asked = Object.fromEntries(url.searchParams)
       this.reportsAsked.push(asked)

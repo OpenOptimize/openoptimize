@@ -53,7 +53,7 @@ def _searches(ask: Ask) -> Found:
         return Found(why)
     now, before = ask.periods
     # Whose pages a search was for isn't always known, so any part of the site can hide one.
-    if _too_many(history.most_missing(ask.workspace, ask.site.id, ask.periods), ask):
+    if _too_many(max(history.missing(ask.workspace, ask.site.id, ask.periods)), ask):
         return Found(NOT_IN)
     new, lost = appearances.changed(ask.workspace, ask.site.id, now, before, ask.settings["impressions"])
     return Found(

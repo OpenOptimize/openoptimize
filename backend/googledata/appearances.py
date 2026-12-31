@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Collection
 from datetime import date
 
+from django.db import connection
 from django.db.models import Max, Q
 
 from . import history, keywords, query
@@ -20,6 +21,23 @@ Said = dict[str, dict]
 def changed(workspace, site_id, now: Period, before: Period, least: int) -> tuple[Said, Said]:
     """The figures of each search shown at least `least` times in one of the periods and never in the
     other: those that are new, then those that are lost."""
+    new, lost = {}, {}
+    for text, said in searches(workspace, site_id, now, before).items():
+        was = said["previous"]
+        if (said["impressions"] and was["impressions"]) or max(
+            said["impressions"], was["impressions"]
+        ) < least:
+            continue
+        if said["impressions"]:
+            new[text] = said
+        else:
+            lost[text] = was
+    return new, lost
+
+
+def searches(workspace, site_id, now: Period, before: Period) -> Said:
+    """The figures of every search in either period, but for those with an operator: they are people
+    looking for the site itself."""
     asked = query.Question(source=Source.WEB, start=now[0], end=now[1], compare=before, by=["query"])
     rows = query.rows_of(workspace, site_id, asked)
     # A search is stored once for each property, so it is only told which it is once they are added up.
@@ -28,17 +46,60 @@ def changed(workspace, site_id, now: Period, before: Period, least: int) -> tupl
     sums: dict[str, dict] = defaultdict(dict)
     for query_id, text in texts.values_list("id", "query"):
         history.add(sums[text], grouped[query_id])
-    new, lost = {}, {}
-    for text, row in sums.items():
-        shown, was = row["impressions_0"], row["impressions_1"]
-        if (shown and was) or max(shown, was) < least or keywords.has_operators(text):
-            continue
-        said = query.answers(defaultdict(lambda: None, row), [now, before])
-        if shown:
-            new[text] = said
-        else:
-            lost[text] = said["previous"]
-    return new, lost
+    return {
+        text: query.answers(defaultdict(lambda: None, row), [now, before])
+        for text, row in sums.items()
+        if not keywords.has_operators(text)
+    }
+
+
+# Searches are numbered, as adding up by their text takes several times as long.
+_IN_BANDS = """
+SELECT step, {counts} FROM (
+  SELECT width_bucket(r.day, %s::date[]) AS step, {search} AS search, SUM(r.impressions) AS shown,
+         ROUND((SUM(r.position * r.impressions) FILTER (WHERE r.position IS NOT NULL)
+           / NULLIF(SUM(r.impressions) FILTER (WHERE r.position IS NOT NULL), 0))::numeric, 2) AS position
+  FROM ({rows}) AS r(query_id, day, impressions, position) {join}
+  WHERE r.query_id <> ALL(%s::bigint[])
+  GROUP BY 1, 2
+) AS each_search WHERE shown >= %s AND shown > 0 GROUP BY step
+"""
+# One number for a search that several properties have.
+_ONE = """
+JOIN (SELECT id, MIN(id) OVER (PARTITION BY query) AS one FROM googledata_searchquery
+      WHERE workspace_id = %s AND property_id = ANY(%s::uuid[])) AS q ON q.id = r.query_id
+"""
+
+
+def in_bands(
+    workspace, site_id, periods: list[Period], bands: list[tuple[float, float]], least: int
+) -> list[list[int]]:
+    """How many searches had an average position in each band, in each of some periods that follow on
+    from each other. Each was shown at least `least` times in that period."""
+    ordered = sorted(periods)
+    asked = query.Question(source=Source.WEB, start=ordered[0][0], end=ordered[-1][1], by=["query"])
+    rows = query.rows_of(workspace, site_id, asked).order_by()
+    sql, params = rows.values_list("query_id", "day", "impressions", "position").query.sql_with_params()
+    properties = [p.id for p in of_site(workspace, site_id)]
+    several = len(properties) > 1
+    stored = SearchQuery.objects.in_workspace(workspace).filter(property__in=properties)
+    marked = Q()
+    for mark in (":", '"', "{", "}"):
+        marked |= Q(query__contains=mark)
+    operators = [
+        i for i, text in stored.filter(marked).values_list("id", "query") if keywords.has_operators(text)
+    ]
+    counts = ", ".join("COUNT(*) FILTER (WHERE position >= %s AND position < %s)" for _ in bands)
+    text = _IN_BANDS.format(
+        counts=counts, rows=sql, search="q.one" if several else "r.query_id", join=_ONE if several else ""
+    )
+    given = [edge for band in bands for edge in band]
+    given += [[start for start, _end in ordered], *params]
+    given += [workspace.id, properties] if several else []
+    with connection.cursor() as cursor:
+        cursor.execute(text, [*given, operators, max(least, 1)])
+        found = {step: list(counted) for step, *counted in cursor.fetchall()}
+    return [found.get(ordered.index(period) + 1, [0] * len(bands)) for period in periods]
 
 
 def seen(workspace, site_id, held: Period, before: date, searches: Collection[str]) -> dict[str, tuple]:

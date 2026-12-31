@@ -647,13 +647,15 @@ export type ReportSetting = {
   options: [string, string][]
 }
 export type ReportKind = 'count' | 'change' | 'position' | 'percent' | 'text' | 'date'
-export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; settings: ReportSetting[] }
+export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; /** Whether there is something to draw above its table, asked for by itself. */ chart?: boolean; settings: ReportSetting[] }
 export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
 export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
 /** Its headline figure and one sentence. No value is unknown, which is never 0. */
 export type ReportCard = { value: number | null; kind: ReportKind; label: string; sentence: string }
 export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
 /** Which of a few pages was first on each day. `led` is by day from `start`, a number into `addresses`. */
+/** Columns over time, each made of the same few parts. `values` is null when too much of one is missing. */
+export type ReportStack = { title: string; parts: string[]; steps: { start: string; end: string; values: number[] | null; part: boolean }[] }
 export type ReportTurns = { start: string; addresses: string[]; led: (number | null)[] }
 export type ReportRow = {
   name: string

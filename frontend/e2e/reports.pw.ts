@@ -177,3 +177,32 @@ test('cards are asked for again as an import goes on', async ({ page, api }) => 
   await page.clock.runFor(11_000)
   await expect(card.getByText('1,300')).toBeVisible()
 })
+
+for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
+  test(`a report's columns can be read by pointing and by keyboard at ${width} px in ${theme}`, async ({ page, api }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.setViewportSize({ width, height: 900 })
+    api.report!.report.chart = true
+    api.reportChart = {
+      title: 'Searches',
+      parts: ['Position 1 to 3', 'Position 4 to 10', 'Position 11 to 20', 'Position 21 and lower'],
+      steps: [
+        { start: '2026-05-01', end: '2026-05-28', values: [3, 5, 8, 20], part: false },
+        { start: '2026-05-29', end: '2026-06-25', values: null, part: true },
+        { start: '2026-06-26', end: '2026-07-23', values: [4, 6, 0, 1200], part: true },
+      ],
+    }
+    await page.goto(ONE)
+    const chart = page.getByRole('img', { name: /^Searches, / })
+    await expect(chart).toBeVisible()
+    // Four, none for the one with too much missing, and three where a part has nothing.
+    await expect(chart.locator('rect')).toHaveCount(7)
+    await chart.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.getByRole('figure').getByText('Some days are missing')).toBeVisible()
+    await expect(page.getByRole('figure').getByText('1,210', { exact: true })).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(page.getByRole('figure').getByText('Too many days are missing', { exact: true })).toBeVisible()
+    await expectNoPageOverflow(page)
+  })
+}
