@@ -153,13 +153,15 @@ def _row(found: Found, page: History, held: list[int], measure: str) -> Row:
     if measure == POSITION:
         weighed = sum(s["position"] * s["impressions"] for s in shown if s["position"] is not None)
         values[ALL] = round(weighed / impressions, 2) if impressions else None
-        values[IMPRESSIONS] = impressions
+        values[IMPRESSIONS] = impressions if shown else None
     else:
         values[ALL] = sum(said[measure] for said in shown) if shown else None
     return Row(page.address, "page", values, page.address, _why(found, values, measure), shades=shades)
 
 
 def _why(found: Found, values: dict[str, Any], measure: str) -> str:
+    if values[ALL if measure != POSITION else IMPRESSIONS] is None:
+        return "Too many of its days haven't come in yet to tell."
     # As the headline has it: by what came in.
     over = [m for m in found.months if m.whole and values[m.key] is not None]
     if not any(values[m.key] for m in over):

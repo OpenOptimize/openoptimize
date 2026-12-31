@@ -79,7 +79,8 @@ function One({ site, report }: { site: Site; report: string }) {
   const inks = new Set(columns.filter((c) => c.shaded).map((c) => c.key))
   // Shaded cells sit side by side, so they are all as wide as the longest figure in them needs.
   const longest = Math.max(0, ...(data?.rows ?? []).flatMap((r) => columns.filter((c) => c.shaded).map((c) => figure(r.values[c.key], c.kind).length)))
-  const wide = (c: ReportColumn) => (c.shaded ? Math.max(64, longest * 8 + 20) + (sort === c.key ? 14 : 0) : width(c))
+  const rows = data?.rows ?? []
+  const wide = (c: ReportColumn) => (c.shaded ? Math.max(64, longest * 8 + 20) + (sort === c.key ? 14 : 0) : Math.max(width(c), ...(inks.size ? rows.map((r) => figure(r.values[c.key], c.kind).length * 8 + 24) : [])))
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: ReportRow, from: HTMLElement) => {
     opener.current = from
