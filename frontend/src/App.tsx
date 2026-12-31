@@ -8,6 +8,7 @@ import { NewBrief } from './screens/NewBrief'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
+import { Groups } from './screens/Groups'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
@@ -52,6 +53,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id', element: <Navigate to="overview" replace /> },
       { path: 'sites/:id/overview', element: <Overview /> },
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
+      { path: 'sites/:id/groups', element: <Groups /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },

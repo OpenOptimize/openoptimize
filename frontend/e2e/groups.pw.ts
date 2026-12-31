@@ -1,0 +1,102 @@
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import type { MockApi } from './mock-api.ts'
+import { fill, numbers, row, SCREEN, table } from './search-console-data.ts'
+
+// Page groups and keyword groups (decision 0164). Every name and figure is made up.
+
+const filter = (on: string, ...values: string[]) => JSON.stringify([{ on, operator: 'contains', value: values[0], to: '' }])
+
+function groups(api: MockApi) {
+  fill(api)
+  const own = { can_change: true, added: [], removed: [] }
+  api.siteGroups = [
+    { id: 'g1', kind: 'page', name: 'Gutter guides', priority: true, rules: filter('address', '/guides/'), ...own },
+    { id: 'g2', kind: 'page', name: 'Shop', priority: false, rules: filter('address', '/shop/'), ...own },
+    { id: 'g3', kind: 'page', name: 'Spring work', priority: false, rules: filter('address', 'spring'), ...own },
+    { id: 'q1', kind: 'query', name: 'Cleaning', priority: false, rules: filter('query', 'clean'), ...own },
+  ]
+  api.groupFigures = {
+    page: {
+      search: SCREEN.search, missing: 0, rows: [
+        { id: 'g1', count: 42, now: numbers(820, 21000, 6.4), before: numbers(640, 19000, 7.2), problem: '' },
+        { id: 'g2', count: 9, now: numbers(95, 4100, 11.3), before: numbers(130, 4300, 10.1), problem: '' },
+        { id: 'g3', count: null, now: null, before: null, problem: 'That tag was deleted. Remove the filter that uses it.' },
+      ],
+    },
+    query: { search: SCREEN.search, missing: 2, rows: [{ id: 'q1', count: 318, now: numbers(210, 9000, 5), before: null, problem: '' }] },
+  }
+  api.performanceTables.pages = table('pages', [row('https://www.example.com/guides/one/', 60, 40), row('https://www.example.com/guides/two/', 12, 3)])
+  api.groupPreview = { total: 2, rows: [{ name: 'https://www.example.com/tools/ladder/', title: 'Ladders', clicks: 14 }, { name: 'https://www.example.com/tools/', title: 'Tools', clicks: 0 }] }
+}
+
+test.beforeEach(({ api }) => groups(api))
+
+for (const width of [390, 1440]) {
+  test(`groups are listed with their figures and open beside them, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/groups')
+    await expect(page.getByRole('heading', { name: /^Groups/ })).toBeVisible()
+    await expect(page.getByText('1 rising and 1 falling by clicks.')).toBeVisible()
+    await expect(page.getByText('That tag was deleted.')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Gutter guides' }).click()
+    const panel = page.getByRole('complementary', { name: 'Details for Gutter guides' })
+    await expect(panel.getByRole('heading', { name: 'Rising' })).toBeVisible()
+    await expect(panel.getByRole('link', { name: 'guides/one' }).first()).toBeVisible()
+    const only = [{ on: 'page_group', operator: 'is', value: 'g1', to: '' }]
+    expect(JSON.parse(api.performanceAsked.at(-1)!.filters!)).toEqual(only)
+    await expectNoPageOverflow(page)
+    // The same group, as a filter on another screen.
+    await panel.getByRole('link', { name: 'See in Search Console' }).click()
+    await expect(page.getByRole('list', { name: 'Filters in use' })).toContainText('Page group: Gutter guides')
+    await expectNoPageOverflow(page)
+  })
+
+  test(`a group is made with what it finds shown first, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/groups')
+    await page.getByRole('button', { name: 'New group' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await dialog.getByLabel('Name', { exact: true }).fill('Tools')
+    await dialog.getByRole('button', { name: 'Add rule' }).click()
+    await dialog.getByRole('textbox', { name: 'Value' }).fill('/tools/')
+    await dialog.getByLabel('Always leave out').fill('/tools/old/')
+    await dialog.getByLabel('Priority').check()
+    await expect(dialog.getByText('Finds 2 pages.')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
+    expect(api.siteGroups.at(-1)).toMatchObject({ kind: 'page', name: 'Tools', priority: true, removed: ['/tools/old/'] })
+    await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible()
+  })
+}
+
+test('a group is edited, and deleted only when pressed twice', async ({ page, api }) => {
+  await page.goto('/sites/s1/groups?kind=query')
+  await expect(page.getByText('Only searches Google names are counted.')).toBeVisible()
+  await expect(page.getByText('2 days of these dates are missing.')).toBeVisible()
+  await page.getByRole('button', { name: 'Cleaning' }).click()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox', { name: 'Value' })).toHaveValue('clean')
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  expect(api.siteGroups).toHaveLength(4)
+  await dialog.getByRole('button', { name: 'Delete this group' }).click()
+  await expect(page.getByText('No keyword groups yet')).toBeVisible()
+})
+
+test('a filter offers the groups there are, and every priority at once', async ({ page, api }) => {
+  await page.goto('/sites/s1/search-console')
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await expect(page.getByRole('button', { name: 'Priority searches' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Priority pages' }).click()
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  const second = page.getByRole('group', { name: 'Filter 2' })
+  await second.getByLabel('Filter by').selectOption('Keyword group')
+  await expect(second.getByLabel('Value')).toHaveValue('q1')
+  await expect(second.getByLabel('Filter by').getByRole('option', { name: 'Brief tag' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('list', { name: 'Filters in use' }).getByRole('listitem')).toHaveText(['Page group: Any priority', 'Keyword group: Cleaning'])
+  await expect.poll(() => JSON.parse(api.performanceAsked.at(-1)!.filters!)).toHaveLength(2)
+})

@@ -29,7 +29,7 @@ suite('filters in words', () => {
   it('names each kind', () => {
     const said = [guard, busy, make('ctr', 'between', '1', '5'), list, make('query_is', 'is_not', 'near_me'), make('query', 'matches', '^how')].map((f) => describe(f))
     expect(said).toEqual(['Query contains guard', 'Clicks at least 10', 'CTR % 1 to 5', 'URL is in a list of 2', 'Kind of query isn’t Near me', 'Query matches regex ^how'])
-    expect(describe({ join: 'any', items: [guard, make('country', 'is', 'aus')] }, [['aus', 'Australia']])).toBe('Query contains guard or Country: Australia')
+    expect(describe({ join: 'any', items: [guard, make('country', 'is', 'aus')] }, { country: [['aus', 'Australia']] })).toBe('Query contains guard or Country: Australia')
   })
   it('leaves those by a change out without dates to compare', () => {
     const group: Group = { join: 'all', items: [make('clicks_change', 'at_most', '-1'), { join: 'any', items: [make('position_change', 'at_least', '1')] }] }

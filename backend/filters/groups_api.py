@@ -27,9 +27,10 @@ from accounts.models import Workspace, hold_workspace
 from briefs.models import Tag
 from googledata import performance, query, sitepages
 from googledata.models import SearchQuery
-from googledata.performance_api import PerformanceIn, _answering, _needed
+from googledata.performance_api import PerformanceIn, _answering, _asked, _dates
 from googledata.properties import of_site
-from googledata.sitepages_api import NumbersOut
+from googledata.sitepages_api import Asked as Standing
+from googledata.sitepages_api import NumbersOut, SearchOut, _search
 from sites import api as sites_api
 from sites.models import Site, SitePage
 
@@ -121,9 +122,8 @@ class FiguresOut(Schema):
 
 class AllFiguresOut(Schema):
     rows: list[FiguresOut]
-    # Without figures, `why` says why there are none.
-    figures: bool
-    why: str = ""
+    # None for who may not see figures.
+    search: SearchOut | None = None
     # Days of these dates with a part missing. Then nothing is compared.
     missing: int = 0
 
@@ -335,13 +335,14 @@ def get_figures(request: HttpRequest, site_id: UUID, kind: Kind, given: Query[Pe
     place = _place(request, site_id)
     rows = list(_seen(place, site_id).filter(kind=kind).order_by("-priority", "name"))
     if not place.allows(Action.MANAGE):
-        return {"rows": _counted(place, site_id, rows), "figures": False}
+        return {"rows": _counted(place, site_id, rows)}
     with _answering():
-        try:
-            asked, _last = _needed(place.workspace, site_id, given)
-        except HttpError as e:
-            return {"rows": _counted(place, site_id, rows), "figures": False, "why": str(e)}
-        return _with_figures(place, site_id, kind, rows, asked)
+        stand, dates = _dates(place.workspace, site_id, given, given.type)
+        search = _search(Standing(place.workspace, stand, dates), site_id)
+        if dates is None:
+            return {"rows": _counted(place, site_id, rows), "search": search}
+        asked = _asked(place.workspace, site_id, given.type, dates, given)
+        return {**_with_figures(place, site_id, kind, rows, asked), "search": search}
 
 
 def _counted(place, site_id: UUID, rows: list[SiteGroup]) -> list[dict]:
@@ -379,24 +380,27 @@ def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked
     said = query.ask(place.workspace, site_id, question)
     by = {"page": "address_id", "query": "query_id"}[kind]
     found = query.rows_of(place.workspace, site_id, question)
-    sums = {row.pop(by): row for row in query.summed(found, asked.periods, by).iterator()}
+    # Read whole and not through a cursor, which Postgres never works out with more than one process.
+    sums: dict[int, tuple] = {}
+    names: list[str] = []
+    for row in query.summed(found, asked.periods, by):
+        id_ = row.pop(by)
+        names = list(row)
+        sums[id_] = tuple(value or 0 for value in row.values())
     missing = {*said["days"]["missing"], *said["days"]["never_imported"]}
     members = _Members(place.workspace, site_id)
     out = []
     for row in rows:
         one, ids = members.said(row)
         if "problem" not in one:
-            have: dict[str, Any] = defaultdict(lambda: None)
-            for id_ in ids:
-                for name, value in sums.get(id_, {}).items():
-                    if value is not None:
-                        have[name] = (have[name] or 0) + value
+            columns = zip(*(sums[id_] for id_ in ids if id_ in sums), strict=True)
+            have = defaultdict(int, zip(names, map(sum, columns), strict=False))
             answer = query.answers(have, asked.periods)
             # Fewer days in either would look like a rise or a fall.
             one |= {"now": answer, "before": None if missing else answer["previous"]}
         out.append(one)
     shown = sitepages.days_in(asked.periods[:1])
-    return {"rows": out, "figures": True, "missing": len(missing & shown)}
+    return {"rows": out, "missing": len(missing & shown)}
 
 
 @router.get("/sites/{site_id}/groups/{group_id}", response=GroupOut)

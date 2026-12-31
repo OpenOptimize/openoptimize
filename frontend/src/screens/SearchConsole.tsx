@@ -32,7 +32,7 @@ const LISTS: Record<PerformanceList, { many: string; one: string }> = {
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
 const WIDTHS: Record<Measure, number> = { clicks: 88, impressions: 116, ctr: 84, position: 96 }
 const DEVICES: [string, string][] = [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']]
-const QUERIES: Field[] = ['query', 'query_is', 'query_words', 'branded']
+const QUERIES: Field[] = ['query', 'query_is', 'query_words', 'branded', 'query_group']
 const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'impressions_change', 'ctr']
 const PLACES: Field[] = ['position', 'position_change']
 const country = (short: string) => (short ? countryName(short) : 'Unknown')
@@ -175,7 +175,7 @@ function Console({ site }: { site: Site }) {
   // Google gives each split apart, and a filter can need one of its own.
   const splits = cut || filtered.length > 0
   const countries: Choice[] = (data?.countries ?? []).map(([code, short]) => [code, country(short)])
-  const offer: Field[] = [...(named ? QUERIES : []), 'address', 'country', ...(lists.includes('devices') ? ['device' as const] : []), ...FIGURES, ...(data?.position === false ? [] : PLACES)]
+  const offer: Field[] = [...(named ? QUERIES : []), 'address', 'page_group', 'tag', 'country', ...(lists.includes('devices') ? ['device' as const] : []), ...FIGURES, ...(data?.position === false ? [] : PLACES)]
   const ofQueries = filtered.some((f) => QUERIES.includes(f.on))
   // Whether the list is of all the chart counts, so that what it comes to less by is what Google leaves out.
   const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })

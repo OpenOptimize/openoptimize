@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches
+  by their words, or choose them by hand. New pages and searches join by themselves. Each group has its figures, its trend and what in it is rising and
+  falling. Any group, or every group marked as a priority, is also a filter on Pages, Opportunities and Search Console (decision 0164).
 - **See how much Google hides.** Search Console has a **Hidden** list: the share of clicks and impressions from searches Google counts but doesn't name,
   over time and by page. Days that aren't fully imported are left out and never counted as hidden (decision 0163).
 - **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find

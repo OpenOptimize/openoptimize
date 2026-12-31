@@ -244,7 +244,7 @@ def test_who_sees_and_changes_them(place, filled):  # noqa: F811
         client = _login(f"{who}@example.com")
         assert [g["name"] for g in ask(client, "get", site)["groups"]] == ["Flights"]
         said = ask(client, "get", site, "/figures", {"kind": "page"})
-        assert (said["figures"], said["rows"][0]["count"], said["rows"][0]["now"]) == (False, 1, None)
+        assert (said["search"], said["rows"][0]["count"], said["rows"][0]["now"]) == (None, 1, None)
         assert ask(client, "get", site, "/figures", {"kind": "query"})["rows"] == []
         ask(client, "get", site, f"/{query}", status=404)
         ask(client, "patch", site, f"/{page}", {"priority": True}, 200 if may else 403)

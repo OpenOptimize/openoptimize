@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -401,6 +401,11 @@ export class MockApi {
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
   savedFilters: SavedFilter[] = []
+  siteGroups: SiteGroupDetail[] = []
+  groupTags: { id: string; name: string }[] = []
+  groupFigures: Partial<Record<'page' | 'query', GroupFigures>> = {}
+  groupPreview: GroupPreview = { total: 0, rows: [] }
+  groupsAsked: Record<string, string>[] = []
   brandWords: BrandWords = { words: [], never: [], suggested: ['Example'] }
   hiddenSearches: HiddenSearches | null = null
   brandSplits: Partial<Record<'words' | 'google', BrandSplit>> = {}
@@ -862,6 +867,30 @@ export class MockApi {
       if (method === 'PATCH') Object.assign(this.savedFilters.find((s) => s.id === id)!, sent)
       if (method === 'DELETE') this.savedFilters = this.savedFilters.filter((s) => s.id !== id)
       return method === 'DELETE' ? route.fulfill({ status: 204 }) : json(id ? this.savedFilters.find((s) => s.id === id) : this.savedFilters)
+    }
+    const group = /^\/sites\/[^/]+\/groups(?:\/([^/]+))?$/.exec(path)
+    if (group) {
+      const id = group[1]
+      const sent = (method === 'POST' || method === 'PATCH' ? request.postDataJSON() : {}) as Partial<SiteGroupDetail>
+      if (id === 'preview') return json(this.groupPreview)
+      if (id === 'figures') {
+        this.groupsAsked.push(Object.fromEntries(url.searchParams))
+        return json(this.groupFigures[url.searchParams.get('kind') as 'page' | 'query'] ?? { rows: [], search: null, missing: 0 })
+      }
+      if (method === 'GET' && !id) return json({ groups: this.siteGroups, tags: this.groupTags })
+      if (method === 'POST') {
+        const row: SiteGroupDetail = { id: `group-${this.siteGroups.length + 1}`, kind: 'page', name: '', priority: false, can_change: true, rules: '[]', added: [], removed: [], ...sent }
+        this.siteGroups.push(row)
+        return json(row, 201)
+      }
+      const row = this.siteGroups.find((g) => g.id === id)
+      if (!row) return json({ detail: 'That group was deleted.' }, 404)
+      if (method === 'PATCH') Object.assign(row, sent)
+      if (method === 'DELETE') {
+        this.siteGroups = this.siteGroups.filter((g) => g !== row)
+        return route.fulfill({ status: 204 })
+      }
+      return json(row)
     }
     if (/^\/sites\/[^/]+\/brand-words$/.test(path)) {
       if (method === 'PUT') this.brandWords = { ...this.brandWords, ...(request.postDataJSON() as Partial<BrandWords>), suggested: [] }

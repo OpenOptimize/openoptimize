@@ -1,6 +1,6 @@
 // Conditions joined by and or or, the same on every screen of a site (docs/decisions/0160). The server
 // judges them. Here they are only written, read and named.
-export type Field = 'query' | 'query_is' | 'query_words' | 'branded' | 'address' | 'title' | 'keyword' | 'country' | 'device' | 'step' | 'score' | 'score_state'
+export type Field = 'query' | 'query_is' | 'query_words' | 'branded' | 'query_group' | 'address' | 'page_group' | 'tag' | 'title' | 'keyword' | 'country' | 'device' | 'step' | 'score' | 'score_state'
   | 'clicks' | 'clicks_change' | 'impressions' | 'impressions_change' | 'ctr' | 'position' | 'position_change' | 'keyword_position' | 'queries'
 export type Operator = 'contains' | 'not_contains' | 'starts_with' | 'not_starts_with' | 'ends_with' | 'not_ends_with' | 'is' | 'is_not' | 'in' | 'not_in' | 'matches' | 'not_matches'
   | 'at_least' | 'at_most' | 'between'
@@ -11,8 +11,8 @@ export type Choice = [value: string, label: string]
 
 /** What each is called, and whether it needs Search Console. */
 export const FIELDS: [Field, string, boolean][] = [
-  ['query', 'Query', true], ['query_is', 'Kind of query', true], ['query_words', 'Words in the query', true], ['branded', 'Branded', true],
-  ['address', 'URL', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['country', 'Country', true], ['device', 'Device', true],
+  ['query', 'Query', true], ['query_is', 'Kind of query', true], ['query_words', 'Words in the query', true], ['branded', 'Branded', true], ['query_group', 'Keyword group', true],
+  ['address', 'URL', false], ['page_group', 'Page group', false], ['tag', 'Brief tag', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['country', 'Country', true], ['device', 'Device', true],
   ['step', 'Next step', false], ['score', 'Content score', false], ['score_state', 'Scoring', false],
   ['clicks', 'Clicks', true], ['clicks_change', 'Change in clicks', true], ['impressions', 'Impressions', true], ['impressions_change', 'Change in impressions', true],
   ['ctr', 'CTR %', true], ['position', 'Position', true], ['position_change', 'Change in position', true], ['keyword_position', 'Keyword position', true], ['queries', 'Queries', true],
@@ -24,7 +24,10 @@ const WORDS: [Operator, string][] = [
 ]
 const NUMBERS: [Operator, string][] = [['at_least', 'is at least'], ['at_most', 'is at most'], ['between', 'is between']]
 const EITHER: [Operator, string][] = [['is', 'is'], ['is_not', 'isn’t']]
-/** Those with a few set answers. The countries are the site's own, so a screen gives them. */
+/** Answers that are the site's own, so they are given and not listed here. */
+export type Given = Partial<Record<Field, Choice[]>>
+const GIVEN: Field[] = ['country', 'query_group', 'page_group', 'tag']
+/** Those with a few set answers. */
 const CHOICES: Partial<Record<Field, Choice[]>> = {
   query_is: [['question', 'Question'], ['buying', 'Buying words'], ['comparison', 'Comparison'], ['near_me', 'Near me']],
   branded: [['yes', 'Yes'], ['no', 'No']],
@@ -34,13 +37,16 @@ const CHOICES: Partial<Record<Field, Choice[]>> = {
 }
 const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'impressions_change', 'ctr', 'position', 'position_change']
 
+/** In place of a group: every one that is a priority. */
+export const PRIORITY = 'priority'
+
 export const NONE: Group = { join: 'all', items: [] }
 export const isGroup = (item: Item): item is Group => 'items' in item
 export const isList = (f: Filter) => f.operator === 'in' || f.operator === 'not_in'
 export const isNumber = (on: Field) => operators(on) === NUMBERS
 export const nameOf = (on: Field) => FIELDS.find(([f]) => f === on)![1]
-export const choices = (on: Field, countries: Choice[] = []): Choice[] | undefined => (on === 'country' ? countries : CHOICES[on])
-export const operators = (on: Field): [Operator, string][] => (on === 'country' || CHOICES[on] ? EITHER : TEXTS.includes(on) ? WORDS : NUMBERS)
+export const choices = (on: Field, given: Given = {}): Choice[] | undefined => given[on] ?? CHOICES[on] ?? (GIVEN.includes(on) ? [] : undefined)
+export const operators = (on: Field): [Operator, string][] => (GIVEN.includes(on) || CHOICES[on] ? EITHER : TEXTS.includes(on) ? WORDS : NUMBERS)
 export const lines = (text: string) => [...new Set(text.split('\n').map((l) => l.trim()).filter(Boolean))]
 
 export function make(on: Field, operator = operators(on)[0]![0], value = CHOICES[on]?.[0]![0] ?? '', to = ''): Filter {
@@ -65,11 +71,13 @@ export function used(group: Group, compared = true): Group {
 /** Whether any of them picks rows of a list by their figures, which a chart can't follow. */
 export const byFigures = (group: Group) => every(used(group)).some((f) => FIGURES.includes(f.on))
 
-export function describe(item: Item, countries: Choice[] = []): string {
-  if (isGroup(item)) return item.items.map((each) => (isGroup(each) ? `(${describe(each, countries)})` : describe(each, countries))).join(item.join === 'any' ? ' or ' : ' and ')
+/** One that isn't among the answers. An id says nothing to anyone. */
+const unnamed = ({ on, value }: Filter, given: Given) => (on === 'country' || !GIVEN.includes(on) ? value : given[on] ? 'deleted' : '…')
+export function describe(item: Item, given: Given = {}): string {
+  if (isGroup(item)) return item.items.map((each) => (isGroup(each) ? `(${describe(each, given)})` : describe(each, given))).join(item.join === 'any' ? ' or ' : ' and ')
   const name = nameOf(item.on)
-  const choice = choices(item.on, countries)
-  if (choice) return `${name}${item.operator === 'is_not' ? ' isn’t' : ':'} ${choice.find(([v]) => v === item.value)?.[1] ?? item.value}`
+  const choice = choices(item.on, given)
+  if (choice) return `${name}${item.operator === 'is_not' ? ' isn’t' : ':'} ${choice.find(([v]) => v === item.value)?.[1] ?? unnamed(item, given)}`
   if (item.operator === 'between') return `${name} ${item.value} to ${item.to}`
   const said = operators(item.on).find(([o]) => o === item.operator)![1]
   if (isList(item)) {
@@ -151,6 +159,8 @@ export const QUICK: { label: string; needs: boolean; filter: Filter; title?: str
   { label: 'Near me', needs: true, filter: make('query_is', 'is', 'near_me'), title: LISTED },
   { label: 'Branded', needs: true, filter: make('branded', 'is', 'yes'), title: 'With one of this site’s brand words' },
   { label: 'Not branded', needs: true, filter: make('branded', 'is', 'no'), title: 'With none of this site’s brand words' },
+  { label: 'Priority searches', needs: true, filter: make('query_group', 'is', PRIORITY), title: 'In a keyword group marked as a priority' },
+  { label: 'Priority pages', needs: false, filter: make('page_group', 'is', PRIORITY), title: 'In a page group marked as a priority' },
   { label: 'Losing clicks', needs: true, filter: make('clicks_change', 'at_most', '-1') },
   { label: 'Gaining clicks', needs: true, filter: make('clicks_change', 'at_least', '1') },
   { label: 'Top 3', needs: true, filter: make('position', 'at_most', '3') },

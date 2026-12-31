@@ -639,6 +639,18 @@ export type HiddenSearches = {
   why: string
 }
 /** `filters` is as the address writes them. */
+export type GroupKind = 'page' | 'query'
+export type SiteGroup = { id: string; kind: GroupKind; name: string; priority: boolean; can_change: boolean }
+export type SiteGroupDetail = SiteGroup & { /** As `filters` writes them. */ rules: string; added: string[]; removed: string[] }
+export type SiteGroups = { groups: SiteGroup[]; tags: { id: string; name: string }[] }
+/** Without figures for who may not see them. `clicks` is over the newest 28 days. */
+export type GroupPreview = { total: number; rows: { name: string; title: string; clicks: number | null }[] }
+export type GroupFigures = {
+  /** `problem` says why nothing can be said of one, and the others still show. */
+  rows: { id: string; count: number | null; now: Numbers | null; before: Numbers | null; problem: string }[]
+  search: SiteSearch | null
+  missing: number
+}
 export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {
   name: string
