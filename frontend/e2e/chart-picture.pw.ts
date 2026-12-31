@@ -55,7 +55,7 @@ test('hiding the site takes its name and the query out of the picture', async ({
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. gutter cleaning\./)
   await dialog.getByRole('switch', { name: 'Hide the site' }).click()
-  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^One query\. 3 Nov to 30 Nov 2026\. Clicks 30, was 20/)
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^One query\. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026\. Clicks 30, was 20/)
   await expect(dialog.getByLabel('Title')).toHaveValue('One query')
   await dialog.getByLabel('Title').fill('Our best query')
   await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Our best query\./)
@@ -79,7 +79,17 @@ test('it draws the lines that are on, narrowed as the screen is', async ({ page 
   await page.goto('/sites/s1/search-console?country=aus&device=mobile&type=web-ai')
   await page.getByRole('button', { name: 'Total impressions' }).click()
   await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
-  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026. Clicks 100, was 80.')
+  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026. Clicks 100, was 80. The newest days may still change. Google Search Console. Gaps have no figures.')
+})
+
+test('no picture is made while its figures are those of an earlier choice', async ({ page }) => {
+  await page.goto('/sites/s1/search-console')
+  const make = page.getByRole('button', { name: 'Make a picture of Google Search performance' })
+  await expect(make).toBeEnabled()
+  await page.route(/\/performance\?.*country=aus/, (route) => route.fulfill({ status: 500, json: { detail: 'Not now' } }))
+  await page.getByLabel('Country').selectOption('aus')
+  await expect(page.getByText('Not now')).toBeVisible()
+  await expect(make).toBeDisabled()
 })
 
 for (const width of [360, 390, 768, 1440]) {
