@@ -6,8 +6,7 @@ from the days Google has finished with, so the same figures always give the same
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from math import sqrt
@@ -15,18 +14,18 @@ from statistics import median
 from typing import Any
 from uuid import UUID
 
-from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 from ninja import Field, Schema
 
 from alerts import registry
 from alerts.groups import grouped
+from alerts.models import Alert
 from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Look, Point, What
 from sites.models import Page, SitePage
 
 from . import figures, query, sitepages, upkeep
-from .models import Property, Source
+from .models import Property, SearchDay, Source
 from .properties import SOURCE, of_site
 from .query import YEAR, Question
 from .sitepages import Period, days_in
@@ -47,24 +46,18 @@ EASIER = 0.5
 # --- reading ------------------------------------------------------------------------------
 
 
-@contextmanager
-def _moment() -> Iterator[None]:
-    """One moment's figures for a whole check, even while an import is writing."""
-    outer = connection.in_atomic_block
-    with transaction.atomic():
-        if not outer:
-            with connection.cursor() as cursor:
-                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        yield
+# A check adds up far more than a screen does. Well under what a job may take without a sign of life.
+SECONDS = 240
+TOO_MUCH = "There are too many figures to work this out in time."
 
 
 def _check(run: Callable[[Look], list[Found]]) -> Callable[[Look], list[Found]]:
     def checked(look: Look) -> list[Found]:
-        with _moment():
-            try:
+        try:
+            with query.answering(TOO_MUCH, SECONDS):
                 return run(look)
-            except query.Refused as e:
-                raise CannotSay(str(e)) from None
+        except query.Refused as e:
+            raise CannotSay(str(e)) from None
 
     return checked
 
@@ -79,10 +72,23 @@ def _unknown(look: Look, period: Period, by: list[str]) -> set[date]:
     """The days of it that aren't held whole. A day Google was asked about and listed nothing for was a
     quiet one, and is known."""
     first, last = period
-    asked = Question(start=first, end=last, by=by, limit=0)
-    days = query.ask(look.workspace, look.site.id, asked)["days"]
+    asked = Question(start=first, end=last, by=by)
+    unknown, counted = query.unknown_days(look.workspace, look.site.id, asked)
     before = _first(look)
-    return {*days["missing"], *days["never_imported"], *(d for d in days_in([period]) if d < before)}
+    unknown |= {d for d in days_in([period]) if d < before}
+    if counted == figures.Counted.PAGE and "query" not in by:
+        held = SearchDay.objects.in_workspace(look.workspace).filter(
+            property__in=of_site(look.workspace, look.site.id)
+        )
+        days = held.filter(day__range=period)
+        # Asked for the older way, which left rare searches out.
+        unknown |= set(days.filter(by_page=False).values_list("day", flat=True))
+        # Far fewer pages than Google's own total. When that is often so, it is how this site is counted.
+        # Told by the three months before the last, so that a run of them now isn't taken for it.
+        usual = held.filter(day__range=_span(look.day, CHART_DAYS, MONTH), short__gt=0)
+        if usual.values("day").distinct().count() * 10 < CHART_DAYS:
+            unknown |= set(days.filter(short__gt=0).values_list("day", flat=True))
+    return unknown
 
 
 def _first(look: Look) -> date:
@@ -122,15 +128,15 @@ class ImpressionsFell(Schema):
 def _fell(metric: str) -> Callable[[Look], list[Found]]:
     def run(look: Look) -> list[Found]:
         day, limits = look.day, look.settings
-        going = look.going.get("")
+        going = next(iter(look.going.values()), None)
         # Against the weeks before it began, or a fall would be measured from itself.
         began = going.began if going and going.began else day - (WEEK - 1) * DAY
         period = (min(began, day) - (4 * WEEK) * DAY - YEAR, day)
+        rows = query.rows_of(
+            look.workspace, look.site.id, Question(start=period[0], end=day, by=["day"])
+        ).filter(day__range=period)
         by_day = {
-            date.fromisoformat(row["day"]): row[metric]
-            for row in query.ask(
-                look.workspace, look.site.id, Question(start=period[0], end=day, by=["day"], limit=1000)
-            )["rows"]
+            row["day"]: query.answers(row, [period])[metric] for row in query.summed(rows, [period], "day")
         }
         unknown = _unknown(look, period, ["day"])
 
@@ -144,7 +150,7 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
 
         now, before = week(day), usual(began)
         if now is None or before is None:
-            raise CannotSay("Some of the last five weeks aren't in yet, or never came in.")
+            raise CannotSay("Some of the weeks it compares aren't in yet, or never came in.")
         expected, lowest = before
         last_year, then = week(day - YEAR), usual(began - YEAR)
         seasonal = False
@@ -169,16 +175,17 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
         name = metric.capitalize()
         lost_share = round(100 * (before[0] - now) / before[0])
         notes = ["A usual week is the middle one of the four before the fall."]
-        if then is None or last_year is None:
-            notes.append("There are no figures for last year to tell whether it falls every year.")
+        if then is None or last_year is None or then[0] < limits.least:
+            notes.append("There are too few figures for last year to tell whether it falls every year.")
         elif seasonal:
             notes.append("It fell last year at this time too, but by less.")
         week_now, week_before = _span(day, WEEK), _span(began - DAY, WEEK)
         return [
             Found(
+                subject=_fall(look, began),
                 title=f"{name} fell {lost_share}%",
                 severity=LOOK if metric == "clicks" else WATCH,
-                what=f"There were {now:,} {metric} from {_between(week_now)}. A usual week before that had "
+                what=f"{name} from {_between(week_now)}: {now:,}. A usual week before that had "
                 f"{round(before[0]):,}.",
                 figures=[Figure(f"{name} in a week", now, round(before[0]))],
                 items=_fallen_pages(look, week_now, week_before, metric),
@@ -192,8 +199,19 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
     return _check(run)
 
 
+def _fall(look: Look, began: date) -> str:
+    """The fall it was, unless that one had its eight weeks: another after it is a new one."""
+    if look.going:
+        return next(iter(look.going))
+    back = [s for s, had in look.ended.items() if had.began and look.day - had.began < SETTLED]
+    return back[-1] if back else str(began)
+
+
 def _fallen_pages(look: Look, now: Period, before: Period, metric: str) -> list[Item]:
-    """The pages that fell the most, against the last week before it began."""
+    """The pages that fell the most, against the last week before it began. None when a day of either has
+    no pages, though the site's own total has it."""
+    if any(_unknown(look, week, ["page"]) for week in (now, before)):
+        return []
     names = _pages(look)
     found = {
         id_: f
@@ -242,18 +260,21 @@ def _page_alerts(
     look: Look,
     found: dict[UUID, _Moved],
     names: dict[UUID, str],
-    unknown: Collection[date],
     say: Callable[[int, list[UUID]], dict[str, Any]],
     metric: str = "clicks",
 ) -> list[Found]:
     """One alert for all the pages that began in the same week, most changed first."""
+    if not found:
+        return []
     by_key = {str(id_): id_ for id_ in found}
+    chart = _span(look.day, CHART_DAYS)
+    unknown = _unknown(look, chart, ["page"])
     alerts = []
     for subject, keys in grouped(look, by_key).items():
         ids = sorted(
             (by_key[k] for k in keys), key=lambda i: (-abs(found[i].now - found[i].before), names[i])
         )
-        daily = sitepages.daily(look.workspace, look.site.id, ids, _span(look.day, CHART_DAYS))
+        daily = sitepages.daily(look.workspace, look.site.id, ids, chart)
         alerts.append(
             Found(
                 subject=subject,
@@ -294,21 +315,31 @@ def pages_losing(look: Look) -> list[Found]:
     # A day missing from one is left out of all of them, or it would look like a fall.
     out = {(day - d).days % MONTH for span in have.values() for d in days_in([span]) & unknown}
     without = {d for span in have.values() for d in days_in([span]) if (day - d).days % MONTH in out}
+    if len(out) > WEEK:
+        raise CannotSay("Too many days are missing, here and there, to compare months.")
     order = sorted(have)
+    earlier = [n for n in order if 0 < n <= BEST_OF]
     asked = [have[n] for n in order] + [_span(day, WEEK)]
     names = _pages(look)
     going = _members(look)
+    gone, back, once_gone = _told_gone(look)
     found: dict[UUID, _Moved] = {}
-    for id_, each in sitepages.each_period(look.workspace, look.site.id, asked, without).items():
-        # One that no longer appears at all has an alert of its own.
-        if id_ not in names or not each[-1]["impressions"]:
+    for id_, each in sitepages.each_period(look.workspace, look.site.id, asked, without):
+        key = str(id_)
+        # One said to have stopped appearing isn't said again here.
+        if id_ not in names or key in gone:
+            continue
+        # Nor for the weeks it was away, once it is back, nor when it never came back.
+        if key not in going and (key in back or (key in once_gone and not each[-1]["impressions"])):
             continue
         clicks = {n: each[at]["clicks"] for at, n in enumerate(order)}
         now = clicks[0]
-        best = max((n for n in order if 0 < n <= BEST_OF), key=lambda n: (clicks[n], -n))
-        lowest = min(clicks[n] for n in order if 0 < n <= BEST_OF)
-        lost = _expected(clicks, best, now) - now
-        easier = EASIER if str(id_) in going else 1
+        best = max(earlier, key=lambda n: (clicks[n], -n))
+        # From before it was there, or was anything yet, it can have had any few.
+        grown = next(n for n in reversed(earlier) if clicks[n] * 10 >= clicks[best])
+        lowest = min(clicks[n] for n in earlier if n <= grown)
+        easier = EASIER if key in going else 1
+        lost = _expected(clicks, best, now, new=easier == 1) - now
         if (
             lost >= limits.least * easier
             and lost * 100 >= (lost + now) * limits.percent * easier
@@ -321,7 +352,8 @@ def pages_losing(look: Look) -> list[Found]:
 
     def say(count: int, ids: list[UUID]) -> dict[str, Any]:
         lost = sum(found[i].before - found[i].now for i in ids)
-        notes = ["Each page is compared with its own best 28 days of the six months before."]
+        weeks = 4 * len(earlier)
+        notes = [f"Each page is compared with its own best 28 days of the {weeks} weeks before."]
         if out:
             notes.append(f"{_count(len(out), 'day')} of each 28 left out, as some figures are missing.")
         if not whole:
@@ -330,29 +362,46 @@ def pages_losing(look: Look) -> list[Found]:
             "title": f"{_count(count, 'page')} losing clicks",
             # A twentieth of the site's clicks is worth stopping for.
             "severity": LOOK if lost * 20 >= site else WATCH,
-            "what": f"Fewer clicks in the 28 days to {_said(day)} than in the best 28 days of the six months "
-            "before, by more than the time of year explains.",
+            "what": f"Fewer clicks in the 28 days to {_said(day)} than in the best 28 days of the "
+            f"{weeks} weeks before{', by more than the time of year explains' if whole else ''}.",
             "notes": notes,
         }
 
-    return _page_alerts(look, found, names, unknown, say)
+    return _page_alerts(look, found, names, say)
 
 
-def _expected(clicks: dict[int, int], best: int, now: int) -> float:
+def _expected(clicks: dict[int, int], best: int, now: int, new: bool) -> float:
     """The page's best, less what it fell by at the same time last year."""
     same, then = clicks.get(LAST_YEAR), clicks.get(LAST_YEAR + best)
-    if same is not None and then is not None and then >= 10:
-        return clicks[best] * min(same / then, 1)
-    # Its best isn't held for last year. No lower than it was then is a dip that comes every year.
-    if same is not None and 0 < same <= now:
-        return now
-    return clicks[best]
+    if same is None:
+        return clicks[best]
+    if then is None:
+        # Google keeps 16 months, so its best isn't held for last year. When it stands about where it did a
+        # year ago, it is likely the season. One already said isn't taken back for that.
+        if new and same >= 10 and now <= 1.5 * same and not _beyond_chance(same - now, same):
+            return now
+        then = max((clicks[n] for n in clicks if n > LAST_YEAR), default=0)
+    return clicks[best] * same / then if _beyond_chance(then - same, then) and same < then else clicks[best]
+
+
+def _told_gone(look: Look) -> tuple[set[str], set[str], set[str]]:
+    """The pages said to have stopped appearing now, in the last 28 days, and ever."""
+    alerts = Alert.objects.in_workspace(look.workspace).filter(site=look.site, check_name=GONE)
+    now: set[str] = set()
+    lately: set[str] = set()
+    ever: set[str] = set()
+    for members, left, day, over in alerts.values_list("members", "left", "day", "over"):
+        ever.update(members, left)
+        if day is not None and look.day - day < MONTH * DAY:
+            lately.update(members, left)
+        if over is None:
+            now.update(members)
+    return now, lately, ever
 
 
 def _site_clicks(look: Look, period: Period, without: Collection[date]) -> int:
     rows = query.rows_of(look.workspace, look.site.id, Question(start=period[0], end=period[1], by=["page"]))
-    row = query.summed(rows.exclude(day__in=without), [period], "workspace_id").first()
-    return row["clicks_0"] if row else 0
+    return rows.exclude(day__in=without).aggregate(clicks=Sum("clicks"))["clicks"] or 0
 
 
 class PagesRising(Schema):
@@ -372,7 +421,7 @@ def pages_rising(look: Look) -> list[Found]:
     names = _pages(look)
     going = _members(look)
     found: dict[UUID, _Moved] = {}
-    for id_, each in sitepages.each_period(look.workspace, look.site.id, spans, without).items():
+    for id_, each in sitepages.each_period(look.workspace, look.site.id, spans, without):
         if id_ not in names:
             continue
         now, *earlier = (one["clicks"] for one in each)
@@ -394,7 +443,10 @@ def pages_rising(look: Look) -> list[Found]:
             "notes": ["Each page is compared with the better of the two before."],
         }
 
-    return _page_alerts(look, found, names, unknown, say)
+    return _page_alerts(look, found, names, say)
+
+
+GONE = "search.pages-gone"
 
 
 class PagesGone(Schema):
@@ -409,34 +461,37 @@ def pages_gone(look: Look) -> list[Found]:
     if unknown & days_in([spans[0]]):
         raise CannotSay("Some of the last 7 days aren't in yet, or never came in.")
     names = _pages(look)
-    # For one already found, what it had is no longer in the weeks before.
-    going = {
-        key: item
-        for group in look.going.values()
-        if group.since is None or day - group.since < SETTLED
-        for key, item in zip(group.members, group.items, strict=False)
-    }
-    now = sitepages.each_period(look.workspace, look.site.id, spans)
+    each_page = dict(sitepages.each_period(look.workspace, look.site.id, spans))
+    # What one already found had is no longer in the weeks before, so it is read from before that.
+    had: dict[str, int] = {}
+    for group in look.going.values():
+        if group.since is not None and day - group.since < SETTLED:
+            week = _span(group.since, WEEK, WEEK)
+            then = dict(sitepages.each_period(look.workspace, look.site.id, [week]))
+            for key in group.members:
+                one = then.get(UUID(key))
+                had[key] = one[0]["impressions"] if one else 0
     found: dict[UUID, _Moved] = {}
     for id_ in names:
-        each = now.get(id_)
-        if each is not None and each[0]["impressions"]:
-            continue
-        if (old := going.get(str(id_))) is not None:
-            found[id_] = _Moved(0, old["figures"][0]["before"])
-        elif each is not None and all(one["impressions"] >= limits.least for one in each[1:]):
+        each = each_page.get(id_)
+        now = each[0]["impressions"] if each else 0
+        if (before := had.get(str(id_))) is not None:
+            # Shown once or twice isn't back.
+            if now < limits.least * EASIER:
+                found[id_] = _Moved(now, before)
+        elif not now and each is not None and all(one["impressions"] >= limits.least for one in each[1:]):
             found[id_] = _Moved(0, each[1]["impressions"])
 
     def say(count: int, ids: list[UUID]) -> dict[str, Any]:
         return {
             "title": f"{_count(count, 'page')} stopped appearing in Google",
             "severity": LOOK,
-            "what": f"Not shown once in the 7 days to {_said(day)}, after weeks of being shown often. The "
-            "page may have been moved, deleted or blocked, or dropped by Google.",
+            "what": f"Not shown, or hardly, in the 7 days to {_said(day)}, after weeks of being shown often. "
+            "That happens when a page is moved, deleted or blocked, or when Google drops it.",
             "notes": ["Impressions are for 7 days, and for the last 7 days it was shown."],
         }
 
-    return _page_alerts(look, found, names, unknown, say, "impressions")
+    return _page_alerts(look, found, names, say, "impressions")
 
 
 # --- searches -----------------------------------------------------------------------------
@@ -458,17 +513,29 @@ CLEAR = 1
 PLACED_LEAST = 10
 
 
-def _searches(look: Look, wanted: Q, going: Collection[str]) -> tuple[list[dict], set[date], Period, Period]:
-    """Searches in the last 14 days and the 28 before: those wanted, and those in an alert now."""
+def _searches(look: Look, wanted: Q) -> tuple[dict[str, dict], Period]:
+    """The searches wanted, in the last 14 days and the 28 before. One in an alert now is always among them
+    while it was shown in either, and is compared with the 28 days before it was found."""
     now, before = _span(look.day, 2 * WEEK), _span(look.day, MONTH, 2 * WEEK)
     unknown = _unknown(look, (before[0], now[1]), ["query"])
-    if len(unknown & days_in([now])) > 2 or len(unknown & days_in([before])) > 7:
+    if len(unknown & days_in([now])) > 2 or len(unknown & days_in([before])) > WEEK:
         raise CannotSay("Some of the last six weeks aren't in yet, or never came in.")
-    asked = Question(start=before[0], end=now[1], by=["query"])
-    rows = query.summed(query.rows_of(look.workspace, look.site.id, asked), [now, before], "query__query")
-    found = rows.filter(wanted | Q(query__query__in=list(going)))
-    said = [{"query": row["query__query"], **query.answers(row, [now, before])} for row in found.iterator()]
-    return said, unknown, now, before
+
+    def read(before: Period, wanted: Q) -> dict[str, dict]:
+        asked = Question(start=before[0], end=now[1], by=["query"])
+        rows = query.rows_of(look.workspace, look.site.id, asked)
+        # Only the two periods: between them there can be weeks.
+        rows = rows.filter(Q(day__range=now) | Q(day__range=before))
+        found = query.summed(rows, [now, before], "query__query").filter(wanted)
+        return {row["query__query"]: query.answers(row, [now, before]) for row in found.iterator()}
+
+    said = read(before, wanted)
+    for group in look.going.values():
+        then = _span(group.since or look.day, MONTH, 2 * WEEK)
+        for name in group.members:
+            said.pop(name, None)
+        said |= read(then, Q(query__query__in=group.members))
+    return {name: {"query": name, **row} for name, row in said.items()}, before
 
 
 def _search_alerts(look: Look, found: dict[str, dict], say: Callable[[list[dict]], dict]) -> list[Found]:
@@ -496,7 +563,7 @@ def _search_alerts(look: Look, found: dict[str, dict], say: Callable[[list[dict]
                 ],
                 figures=[Figure("Searches", len(rows))],
                 notes=[
-                    "Impressions and clicks are for the last 14 days and the 28 before, so they don't "
+                    "Impressions and clicks are for the last 14 days and for 28 before, so they don't "
                     "compare. Positions do.",
                     "Google leaves rare searches out.",
                 ],
@@ -515,10 +582,9 @@ def _aged(look: Look, after: timedelta) -> set[str]:
 @_check
 def searches_lost(look: Look) -> list[Found]:
     limits, going, aged = look.settings, _members(look), _aged(look, SETTLED)
-    wanted = Q(impressions_1__gte=limits.least)
-    rows, *_ = _searches(look, wanted, going)
+    rows, _before = _searches(look, Q(impressions_1__gte=limits.least))
     found = {}
-    for row in rows:
+    for row in rows.values():
         now, before = row["position"], row["previous"]["position"]
         if row["query"] in going:
             # Until it is back, or has been away so long that this is where it is.
@@ -532,7 +598,11 @@ def searches_lost(look: Look) -> list[Found]:
                 and (
                     row["previous"]["impressions"] >= 2 * limits.least
                     if now is None
-                    else now > limits.top + CLEAR and row["impressions"] >= PLACED_LEAST
+                    else now > limits.top + CLEAR
+                    and (
+                        row["impressions"] >= PLACED_LEAST
+                        or row["previous"]["impressions"] >= 2 * limits.least
+                    )
                 )
             )
         if wrong:
@@ -543,7 +613,8 @@ def searches_lost(look: Look) -> list[Found]:
         return {
             "title": f"{_count(len(rows), 'search', 'searches')} left the top {limits.top}",
             "severity": LOOK if clicks >= PLACED_LEAST else WATCH,
-            "what": f"Average position in the 14 days to {_said(look.day)}, against the 28 days before.",
+            "what": f"Average position in the 14 days to {_said(look.day)}, against the 28 days "
+            "before they left.",
         }
 
     return _search_alerts(look, found, say)
@@ -552,11 +623,11 @@ def searches_lost(look: Look) -> list[Found]:
 @_check
 def searches_new(look: Look) -> list[Found]:
     limits, going, aged = look.settings, _members(look), _aged(look, NEWS)
-    rows, _unknown_days, _now, before = _searches(look, Q(impressions_0__gte=limits.least), going)
+    rows, before = _searches(look, Q(impressions_0__gte=limits.least))
     if before[0] < _first(look):
         raise CannotSay("It needs six weeks of figures.")
     found = {}
-    for row in rows:
+    for row in rows.values():
         now, then = row["position"], row["previous"]["position"]
         if row["query"] in going:
             good = row["query"] not in aged and now is not None and now <= limits.top + CLEAR
@@ -574,7 +645,7 @@ def searches_new(look: Look) -> list[Found]:
         return {
             "title": f"{_count(len(rows), 'search', 'searches')} reached the top {limits.top}",
             "severity": GOOD,
-            "what": f"Average position in the 14 days to {_said(look.day)}. In the 28 days before they were "
+            "what": f"Average position in the 14 days to {_said(look.day)}. In the 28 days before that: "
             "lower, or not shown.",
         }
 
@@ -596,6 +667,18 @@ def _finished(p: Property) -> datetime | None:
     return p.imported_at or p.first_asked_at
 
 
+# Imports finish and bring nothing: Google is far behind, or no longer shows the site at all.
+NOTHING_NEW = upkeep.BEHIND.split("{")[0]
+
+
+def _stopped(said: str) -> str:
+    if said == upkeep.RECONNECT:
+        return "Google sign-in ended"
+    if said.startswith(NOTHING_NEW):
+        return "No new figures from Google"
+    return "Search Console figures stopped coming in"
+
+
 def imports(look: Look) -> list[Found]:
     """A property nothing comes in for. An import that failed once is tried again by itself, so it is
     said only when none has finished for a while."""
@@ -605,16 +688,15 @@ def imports(look: Look) -> list[Found]:
     return [
         Found(
             subject=str(p.id),
-            title="Google sign-in ended"
-            if said[p.id] == upkeep.RECONNECT
-            else "Search Console figures stopped coming in",
+            title=_stopped(said[p.id]),
             severity=LOOK,
             what=said[p.id],
             items=[Item(What.OTHER, p.site_url)],
-            notes=["Other alerts wait until figures come in again."],
+            notes=["Other alerts can wait until figures come in again."],
         )
         for p in properties
-        if p.id in said and (said[p.id] in AT_ONCE or (_finished(p) or quiet) <= quiet)
+        if p.id in said
+        and (said[p.id] in AT_ONCE or (_finished(p) or quiet) <= quiet or said[p.id].startswith(NOTHING_NEW))
     ]
 
 
@@ -628,6 +710,14 @@ def register() -> None:
     week = "Compares the last 7 days with a usual week of the four before, and allows for last year's dip."
     add("clicks-fell", "Clicks fell", ClicksFell, _fell("clicks"), week)
     add("impressions-fell", "Impressions fell", ImpressionsFell, _fell("impressions"), week)
+    # Before the next one, which leaves out the pages this says.
+    add(
+        "pages-gone",
+        "Pages that stopped appearing",
+        PagesGone,
+        pages_gone,
+        "Finds pages shown in Google every week for four weeks and then not at all for 7 days.",
+    )
     add(
         "pages-losing",
         "Pages losing clicks",
@@ -635,13 +725,6 @@ def register() -> None:
         pages_losing,
         "Compares each page's last 28 days with its best 28 of the six months before, and allows for last "
         "year's dip.",
-    )
-    add(
-        "pages-gone",
-        "Pages that stopped appearing",
-        PagesGone,
-        pages_gone,
-        "Finds pages shown in Google every week for four weeks and not once in the last 7 days.",
     )
     add(
         "pages-rising",
