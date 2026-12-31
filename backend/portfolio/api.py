@@ -238,6 +238,8 @@ class FallOut(Schema):
     last_year: int | None
     # Shown less often, or clicked less often when shown.
     cause: Literal["shown", "clicked", "both"]
+    # Its last day with figures, which can be before the end of these dates.
+    last: date
     page: LostOut | None
 
 

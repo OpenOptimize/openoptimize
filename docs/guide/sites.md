@@ -34,8 +34,8 @@ it's under the site's name in the menu. Start one of two ways:
 1. Choose the properties, or **All**, and press **Next**.
 2. Check each name and main country. If a property has a folder for each country, you can have a site for each. A property with the same
    address as a site you have, or as another one chosen, is left out.
-3. Say whether to import their figures now. It is free, but a big site can take many hours and the rest wait their turn. If you say **Not yet**, press
-   **Import** on a site's Search Console screen when you want them.
+3. Say whether to import their figures now. It is free, but a big site can take many hours and the rest wait their turn. If you say **Not yet**,
+   [import them](search-console.md#import-figures-for-a-site) when you want them.
 
 Each is added by itself. If one can't be, it says why and the others are still added.
 

@@ -142,3 +142,19 @@ for (const width of [390, 1440]) test(`many are added at once at ${width} px`, a
   await expect(dialog).toHaveCount(0)
   expect(api.siteCreates).toHaveLength(5)
 })
+
+test('when none of several can be added, none is said to be in', async ({ page, api }) => {
+  connect(api)
+  api.workspaceProperties = { ...api.workspaceProperties, properties: ['https://one.example/', 'https://two.example/'].map((url) => ({ level: 'workspace', site_url: url, readable: true, sites: [] })) }
+  api.aboutProperties = Object.fromEntries(['one', 'two'].map((name) => [`https://${name}.example/`, { home: `https://${name}.example/`, name, country: 'AU', folders: [] }]))
+  await page.route('**/api/new-sites', (route) => route.fulfill({ status: 409, json: { detail: 'There is already a site called that' } }))
+  await page.goto('/settings/sites?add=')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Add several at once' }).click()
+  await dialog.getByRole('checkbox', { name: 'All 2' }).check()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await dialog.getByRole('radio', { name: /^Not yet/ }).check()
+  await dialog.getByRole('button', { name: 'Add 2 sites' }).click()
+  await expect(dialog).toContainText('None could be added.')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+})

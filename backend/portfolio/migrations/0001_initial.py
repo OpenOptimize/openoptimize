@@ -62,6 +62,7 @@ class Migration(migrations.Migration):
                 ('counted', models.DateTimeField()),
                 ('first', models.DateField(blank=True, null=True)),
                 ('last', models.DateField(blank=True, null=True)),
+                ('reach', models.DateField(blank=True, null=True)),
                 ('site', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to='sites.site')),
                 ('workspace', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to='accounts.workspace')),
             ],

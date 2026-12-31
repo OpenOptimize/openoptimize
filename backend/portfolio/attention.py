@@ -14,9 +14,11 @@ from uuid import UUID
 
 from googledata import figures, query, upkeep
 from googledata.models import Kind, Source
+from googledata.properties import google_today
 from googledata.sitepages import Period
 
 from . import reading
+from .models import CountedDay
 
 DAYS = 28
 # A fall is said from this many clicks and this share of what was expected.
@@ -61,6 +63,8 @@ class Fall:
     # The share of its clicks it lost at this time last year. None without enough of last year.
     last_year: int | None
     cause: Cause
+    # Its last day with figures. After it, it wasn't shown at all.
+    last: date
     page: Lost | None = None
 
 
@@ -68,7 +72,7 @@ class Fall:
 class Attention:
     problems: list[Problem]
     falls: list[Fall]
-    # Those that fell no more than they did last year.
+    # Those that fell, and lost too little beyond what they lost last year.
     seasonal: list[UUID]
 
 
@@ -115,12 +119,12 @@ def look(workspace, only: set[UUID] | None = None, without: set[UUID] = frozense
 
 def _falls(workspace, rows: list[reading.Row]) -> tuple[list[Fall], list[UUID]]:
     known = [row for row in rows if row.state == "ready" and row.reach]
-    newest = max((row.reach for row in known if row.reach), default=None)
+    today = google_today()
     # Google is a day or two later with some than with others, so each is judged up to its own last
-    # day. One long behind has no recent days to judge.
+    # day. One long behind has no recent days to judge, whether or not the others have.
     by_end: dict[date, list[reading.Row]] = defaultdict(list)
     for row in known:
-        if row.reach and newest and newest - row.reach <= upkeep.LATE:
+        if row.reach and today - row.reach <= upkeep.LATE:
             by_end[row.reach].append(row)
     falls, seasonal = [], []
     for end, own in by_end.items():
@@ -132,7 +136,7 @@ def _falls(workspace, rows: list[reading.Row]) -> tuple[list[Fall], list[UUID]]:
         year = reading.over(workspace, down, [(a - query.YEAR, b - query.YEAR) for a, b in periods])
         for row in down:
             now, before = found[row.id].now, found[row.id].before
-            assert now and before
+            assert now and before and row.last
             then = year[row.id]
             kept = season(then.before["clicks"], then.now["clicks"]) if then.now and then.before else None
             expected = before["clicks"] * (1.0 if kept is None else kept)
@@ -149,6 +153,7 @@ def _falls(workspace, rows: list[reading.Row]) -> tuple[list[Fall], list[UUID]]:
                     round(expected - now["clicks"]),
                     None if kept is None else round((1 - kept) * 100),
                     cause(before, now),
+                    row.last,
                 )
             )
     falls.sort(key=lambda f: (-f.beyond, str(f.site_id)))
@@ -156,12 +161,21 @@ def _falls(workspace, rows: list[reading.Row]) -> tuple[list[Fall], list[UUID]]:
 
 
 def _down(row: reading.Row) -> bool:
-    return bool(row.now and row.before and fell(row.before["clicks"], row.now["clicks"]))
+    if not (row.now and row.before and row.sums):
+        return False
+    # Google cut more of these days short than of those before, which alone looks like a fall.
+    if row.sums["cut_0"] > row.sums["cut_1"]:
+        return False
+    return fell(row.before["clicks"], row.now["clicks"])
 
 
 def _page(workspace, fall: Fall) -> Lost | None:
     """By address, as Search Console lists them: one can lose clicks before its page is found here."""
     periods = [fall.period, fall.against]
+    # A day's totals can come in hours before its pages, and every page would seem to lose clicks.
+    days = CountedDay.objects.in_workspace(workspace).filter(site_id=fall.site_id, property=None, known=False)
+    if days.filter(day__gte=fall.against[0], day__lte=fall.period[1]).exists():
+        return None
     pages = figures.kind_figures(workspace, fall.site_id, Source.WEB, None, Kind.PAGE_TOTAL, periods)
     if pages is None:
         return None

@@ -147,8 +147,11 @@ test('a group is made, changed and deleted', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Corner Books' }).uncheck()
   await page.getByLabel('Share with everyone in this workspace').check()
+  const asked = api.attentionAsked
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(names(page)).toHaveText(['Maple Dental'])
+  // What needs attention is of the sites now in it.
+  await expect.poll(() => api.attentionAsked).toBeGreaterThan(asked)
   expect(api.allSites.groups).toMatchObject([{ name: 'Two of them', shared: true, sites: ['s3'] }])
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -181,9 +184,19 @@ test('what needs attention comes first, with why and how it is worked out', asyn
     await panel.getByRole('button', { name: 'Show all 4' }).click()
     await expect(panel.getByRole('listitem')).toHaveCount(4)
     await panel.getByRole('button', { name: 'How this is worked out' }).click()
-    await expect(page.getByText('Left out, as they fell no more than last year: Maple Dental.')).toBeVisible()
+    await expect(page.getByText('Left out, as they fell at this time last year too, and by little more now: Maple Dental.')).toBeVisible()
     await expectNoPageOverflow(page)
   }
+})
+
+test('what needs attention says so when it does not load', async ({ page, api }) => {
+  const kept = api.attention
+  api.attention = null
+  await page.goto('/sites')
+  await expect(page.getByRole('alert')).toContainText('What needs attention didn’t load.')
+  api.attention = kept
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('nothing is said when nothing needs attention', async ({ page }) => {
