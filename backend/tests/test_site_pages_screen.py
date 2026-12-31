@@ -284,6 +284,12 @@ def test_a_long_time_is_drawn_by_the_week_with_the_newest_whole(fixture_site):  
     first, *_, last = one["points"]
     assert (last["start"], last["end"], last["now"]["clicks"]) == (str(NEWEST - DAY * 6), str(NEWEST), 7)
     assert (first["now"]["clicks"], first["part"], last["part"]) == (110 % 7, True, False)
+    # A week it is beside can be short too.
+    hold(site, SITE, {NEWEST - DAY * 200: [(FLIGHTS, "early", 1, 10, 2.0)]})
+    span, back = f"{NEWEST - DAY * 104}_{NEWEST}", f"{NEWEST - DAY * 200}_{NEWEST - DAY * 96}"
+    at = f"/api/sites/{site['id']}/pages/{by_path('/au/flights').id}?range={span}&compare={back}"
+    beside = [w["part_before"] for w in client.get(at).json()["points"] if w["before"]]
+    assert beside[0] and not beside[-1]
 
 
 def test_only_those_who_may_see_figures_get_them(place, fixture_site):  # noqa: F811

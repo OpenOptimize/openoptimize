@@ -52,6 +52,8 @@ describe('a picture of a chart', () => {
     expect(said(figures.points)).toEqual(['Gaps have no figures.'])
     // Counted back from the newest day, so the first week of a year has one day.
     expect(said([week('2026-11-01', '2026-11-01', true), week('2026-11-02', '2026-11-08', false)])).toHaveLength(2)
+    // Or the week it is beside is short.
+    expect(said([{ ...week('2026-11-02', '2026-11-08', false), before: n(1, 9, 4), before_start: '2025-11-03', before_end: '2025-11-09', part_before: true }])).toHaveLength(2)
     // An average isn't low for having fewer days, and a day nobody saw has no position.
     const place = [week('2026-11-02', '2026-11-08', true), { ...week('2026-11-09', '2026-11-15', false), now: n(0, 0, null) }]
     expect(searchPicture(subject, { ...figures, points: place, measures: ['position'] }, false).notes).toEqual(['Each point is a week.', 'Gaps have no figures.', 'Some weeks lack days.'])

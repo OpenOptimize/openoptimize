@@ -411,6 +411,8 @@ class Point:
     before_end: date | None = None
     # Some of its days are missing, or it is shorter than the others.
     part: bool = field(default=False)
+    # The same of the one it is beside.
+    part_before: bool = field(default=False)
 
 
 def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: bool = False) -> list[Point]:
@@ -447,7 +449,8 @@ def points(rows: QuerySet, periods: list[Period], held: set[date], *, daily: boo
             back = first - before[0]
             if end - back <= before[1]:
                 point.before_start, point.before_end = start - back, end - back
-                point.before = of(point.before_start, point.before_end)[0]
+                point.before, days = of(point.before_start, point.before_end)
+                point.part_before = point.before is not None and days < step
         found.append(point)
         end = start - timedelta(days=1)
     return found[::-1]
