@@ -82,20 +82,15 @@ def posts(workspace: Workspace, site: Site, now: datetime) -> list[Post]:
     for sent in recent.select_related("publication__brief").order_by("finished", "id"):
         found[sent.publication_id] = sent
     before = sends.filter(publication__in=list(found))
-    live = set(
-        before.filter(finished__lte=since, post_status="publish").values_list("publication_id", flat=True)
-    )
-    scheduled = set(before.filter(post_status="future").values_list("publication_id", flat=True))
+    # By post, as a draft can be sent to a new one in place of the old.
+    of = ("publication_id", "post_id")
+    live = set(before.filter(finished__lte=since, post_status="publish").values_list(*of))
+    scheduled = set(before.filter(post_status="future").values_list(*of))
     said = []
     for sent in found.values():
-        post = sent.publication
-        if sent.post_status == "future":
-            label = DUE if post.post_date and post.post_date <= now else "Scheduled"
-        elif post.id in live:
-            label = "Updated"
-        else:
-            # Nothing here says whether one that was linked or scheduled had gone live by then.
-            label = "Published or updated" if post.linked or post.id in scheduled else "Published"
+        label = _label(sent, live, scheduled, now)
+        if not label:
+            continue
         title = sent.sent.get("title") if isinstance(sent.sent, dict) else ""
         said.append(Post(label, one_line(str(title or sent.publication.brief.keyword)), sent.post_link))
     due = Publication.objects.in_workspace(workspace).filter(
@@ -105,6 +100,22 @@ def posts(workspace: Workspace, site: Site, now: datetime) -> list[Post]:
         title = post.brief.title or post.brief.keyword
         said.append(Post(DUE, one_line(title), post.post_link or ""))
     return said
+
+
+def _label(sent: PublishAttempt, live: set, scheduled: set, now: datetime) -> str:
+    """What is known of a post, or nothing when it was scheduled and then taken back."""
+    post, this = sent.publication, (sent.publication_id, sent.post_id)
+    if sent.post_status == "future":
+        # A later send that stopped to ask can have seen what became of it.
+        if post.post_status == "publish":
+            return "Published or updated" if this in live else "Published"
+        if post.post_status not in ("future", None):
+            return ""
+        return DUE if post.post_date and post.post_date <= now else "Scheduled"
+    if this in live:
+        return "Updated"
+    # Nothing here says whether one that was linked or scheduled had gone live by then.
+    return "Published or updated" if post.linked or this in scheduled else "Published"
 
 
 def message(
