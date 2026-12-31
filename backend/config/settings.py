@@ -241,6 +241,8 @@ def _limit(name: str, default: int) -> int:
 # Whether to ask Google for the icons of websites a brief lists (docs/decisions/0098). Off, each
 # shows two letters of its name instead.
 SITE_ICONS = _flag("OPENOPTIMIZE_SITE_ICONS", True)
+# Whether to read Google's public list of its search updates (docs/decisions/0171).
+SEARCH_UPDATES = _flag("OPENOPTIMIZE_SEARCH_UPDATES", True)
 
 # Requests one share link may make in each window. 0 turns a limit off. See
 # docs/decisions/0031.

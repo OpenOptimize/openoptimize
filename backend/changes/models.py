@@ -50,3 +50,25 @@ class NotePage(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["note", "key"], name="changes_notepage_unique")]
+
+
+class GoogleUpdate(models.Model):
+    """An update to how Google ranks pages, as its status dashboard has it. The same for everyone,
+    so it has no workspace. Days are Google's own."""
+
+    id = models.CharField(primary_key=True, max_length=64)
+    name = models.CharField(max_length=200)
+    announced = models.DateField(null=True)
+    # None while it is only announced.
+    start = models.DateField(null=True)
+    # None while it is rolling out.
+    end = models.DateField(null=True)
+
+
+class UpdateFeed(models.Model):
+    """The one row that says when the dashboard is next read, and how the last time went."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    due = models.DateTimeField()
+    read = models.DateTimeField(null=True)
+    failed = models.BooleanField(default=False)
