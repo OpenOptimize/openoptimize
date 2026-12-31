@@ -20,12 +20,15 @@
 //   { "op": "suggest_links", "targets": LinkTarget[], "blocks": Block[], "links"?: DraftLink[], "closed"?: Place[], "options"?: SuggestOptions } -> LinkSuggestions
 //   { "op": "links_in", "targets": LinkTarget[], "doc": TiptapDoc, "options"?: SuggestOptions } -> DraftLinks
 //   { "op": "add_link", "targets": LinkTarget[], "doc": TiptapDoc, "address": string, "place"?: string, "options"?: SuggestOptions } -> LinkAdded | LinkRefused
+//   { "op": "inbound_target", "page": SitePage, "site": SitePage[] } -> LinkTarget | null
+//   { "op": "inbound_links", "target": LinkTarget, "pages": FromPage[] } -> InboundMatch[]
 //   { "op": "address_keys", "addresses": string[] }           -> (string | null)[] (addresses with equal keys are one page to a link)
 //   { "op": "version" }                                      -> { scorer, schema }
 import { addressKey } from './links/address.ts'
 import { readReply, requestsFor, type AiRequest } from './ai/check.ts'
 import { aiAverage, aiScore, type AiInput, type AiPageParts, type AiWeights } from './ai/score.ts'
 import { addLink, linksIn } from './links/draft.ts'
+import { inboundLinks, inboundTarget, type FromPage } from './links/inbound.ts'
 import { suggestLinks, suggestLinksFromDoc, type DraftLink, type Place, type SuggestOptions } from './links/suggest.ts'
 import { linkTargets, type LinkTarget, type SitePage } from './links/targets.ts'
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
@@ -48,6 +51,8 @@ type Request =
   | { op: 'suggest_links'; targets: LinkTarget[]; doc?: unknown; blocks?: Block[]; links?: DraftLink[] | null; closed?: Place[] | null; options?: SuggestOptions | null }
   | { op: 'links_in'; targets: LinkTarget[]; doc: unknown; options?: SuggestOptions | null }
   | { op: 'add_link'; targets: LinkTarget[]; doc: unknown; address: string; place?: string | null; options?: SuggestOptions | null }
+  | { op: 'inbound_target'; page: SitePage; site: SitePage[] }
+  | { op: 'inbound_links'; target: LinkTarget; pages: FromPage[] }
   | { op: 'address_keys'; addresses: string[] }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
@@ -79,6 +84,10 @@ function handle(req: Request): unknown {
     }
     case 'ai_read':
       return req.replies.map((r) => readReply(r.reply, r.request))
+    case 'inbound_target':
+      return inboundTarget(req.page, req.site)
+    case 'inbound_links':
+      return inboundLinks(req.target, req.pages)
     case 'address_keys':
       return req.addresses.map(addressKey)
     case 'link_targets':
