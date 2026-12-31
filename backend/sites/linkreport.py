@@ -64,6 +64,8 @@ class Built:
     home: UUID | None
     # Addresses linked inside the site that were not asked for, so may or may not work.
     unchecked: int
+    # Linked addresses not yet asked for.
+    waiting: frozenset[str] = frozenset()
 
 
 def build(workspace_id, site: Site) -> Built:
@@ -124,6 +126,7 @@ def build(workspace_id, site: Site) -> Built:
         linkgraph.coverage(workspace_id, site),
         home,
         len(unchecked),
+        frozenset(unchecked),
     )
 
 

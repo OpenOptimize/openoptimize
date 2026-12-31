@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from django.utils import timezone
 
+from alerts import runs
 from briefs import jobs
 from briefs.models import Job
 from engine import fetch
 
-from . import addresses, indexing, linkgraph
+from . import addresses, indexing, link_alerts, linkgraph, linkreport
 from .models import LinkCheck, Page, Site, SiteScope
 
 
@@ -77,3 +78,7 @@ def run(job: Job) -> None:
             LinkCheck.objects.in_workspace(workspace_id).update_or_create(
                 workspace_id=workspace_id, address=address, defaults={**found, "checked_at": timezone.now()}
             )
+    built = linkreport.build(workspace_id, site)
+    with jobs.leased(job):
+        link_alerts.remember(workspace_id, built, timezone.localdate())
+        runs.queue(job.workspace, [site.id], link_alerts.SOURCE)

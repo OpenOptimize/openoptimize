@@ -14,6 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Alerts for internal links:** new broken links, and pages that lost every link to them (decision 0209).
 - **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
   redirect, pages far from the home page, and the words used to link to each page (decision 0206).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
