@@ -787,7 +787,7 @@
             "type": "array"
           },
           "seasonal": {
-            "description": "Those that fell no more than at this time last year.",
+            "description": "Those that fell at this time last year too, and by little more now.",
             "items": {
               "$ref": "#/components/schemas/SiteRef"
             },
@@ -4676,7 +4676,7 @@
             "type": "string"
           },
           "sites": {
-            "description": "Those with a fifth or more of its impressions.",
+            "description": "Those with a fifth or more of its impressions. The rest still count in its totals.",
             "items": {
               "$ref": "#/components/schemas/PartRow"
             },

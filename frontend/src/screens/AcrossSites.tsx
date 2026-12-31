@@ -29,14 +29,23 @@ function Report({ sites }: { sites: Site[] }) {
   const [params, change] = useAddress()
   const what = WHATS.find(([w]) => w === params.get('what'))?.[0] ?? 'searches'
   const way: Way = params.get('way') === 'rose' ? 'rose' : 'fell'
-  const [text, setText] = useState(params.get('q') ?? '')
+  const q = params.get('q') ?? ''
+  const [text, setText] = useState(q)
+  // Back and Forward change what is asked for too.
+  const [was, setWas] = useState(q)
+  if (q !== was) {
+    setWas(q)
+    setText(q)
+  }
   const asked = new URLSearchParams({ what, way })
   for (const key of ['range', 'compare', 'group', 'q', 'page']) if (params.get(key)) asked.set(key, params.get(key)!)
   const [every, setEvery] = useState<number | null>(null)
-  const { data, error, fresh, reload } = useLoad(() => api.get<AcrossSites>(`/all-sites/across?${asked}`), [asked.toString(), sites.length], every)
+  const { data, error, fresh, reload } = useLoad(async () => ({ ...(await api.get<AcrossSites>(`/all-sites/across?${asked}`)), what, way, q }), [asked.toString(), sites.length], every)
   const next = data?.counting ? 10_000 : null
   if (next !== every) setEvery(next)
   const group = data?.groups.find((g) => g.id === params.get('group')) ?? null
+  // An answer to another question says nothing of this one, dimmed or not.
+  const same = data?.what === what && (what === 'competing' || data.way === way)
   const rows = data ? (what === 'competing' ? data.shared.length : data.moved.length) : 0
   return (
     <div className="card flex h-full flex-col overflow-hidden">
@@ -55,13 +64,13 @@ function Report({ sites }: { sites: Site[] }) {
         {data && <PickGroup groups={data.groups} value={group} set={(id) => change({ group: id })} />}
         <form className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10" onSubmit={(e) => { e.preventDefault(); change({ q: text.trim() }) }}>
           <Search aria-hidden className="size-3.5 flex-none" />
-          <input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim() !== (params.get('q') ?? '')) change({ q: text.trim() }) }} enterKeyHint="search" placeholder={what === 'pages' ? 'Search pages' : 'Search searches'} aria-label={what === 'pages' ? 'Search pages' : 'Search searches'} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+          <input value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text.trim() !== q) change({ q: text.trim() }) }} enterKeyHint="search" placeholder={what === 'pages' ? 'Search pages' : 'Search searches'} aria-label={what === 'pages' ? 'Search pages' : 'Search searches'} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
         </form>
       </div>
       <div className={`min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-6 max-sm:px-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message} <button type="button" className="font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button></Notice>}
-        {!data && !error && <p className="text-muted-foreground">Adding up…</p>}
-        {data && (
+        {!same && !error && <p className="text-muted-foreground">Adding up…</p>}
+        {data && same && (
           <>
             {data.counted.length + data.left.length > 0 && (
               <Counted counted={data.counted} left={data.left} sites={sites} title="Added up from pages, so a number can differ a little from a site’s own total.">
@@ -74,12 +83,12 @@ function Report({ sites }: { sites: Site[] }) {
                 {data.top > 0 && ` ${plural(data.top, 'more is', 'more are')} left out, as every site there averages position 3 or better.`}
               </p>
             )}
-            {!rows ? <Blank title={nothing(data, what, way, params.get('q') ?? '')} />
+            {!rows ? <Blank title={nothing(data, what, way, data.q)} />
               : what === 'competing' ? <Competing data={data} sites={sites} /> : <Moved key={asked.toString()} data={data} sites={sites} what={what} way={way} />}
           </>
         )}
       </div>
-      {data && <Foot total={data.total} page={data.page} size={data.size} set={(n) => change({ page: n > 1 ? String(n) : '' })} />}
+      {data && same && <Foot total={data.total} page={data.page} size={data.size} set={(n) => change({ page: n > 1 ? String(n) : '' })} />}
     </div>
   )
 }

@@ -343,6 +343,7 @@ def across_sites(
     group = next((g for g in named if g["id"] == asked.group), None)
     if asked.group and group is None:
         raise HttpError(404, NO_GROUP)
+    counting.nudge(place.workspace, patient=True)
     try:
         with query.answering("That took too long. Choose fewer days, or a group of fewer sites."):
             answer = reading.answer(

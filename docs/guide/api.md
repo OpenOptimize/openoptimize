@@ -514,6 +514,8 @@ person sees.
 | `compare` | `previous` (the default), `last_year` or `none` |
 | `group` | Only the sites of one group, from `GET /api/v1/site-groups` |
 
+Dates there are no figures for at all get a 400. When only part of them, or not the comparison you asked for, can be answered, `notes` says which dates you got.
+
 With a `group` there is a `total`, which counts no page twice. `left_out` names the sites that aren't in it, and says why. **Don't add sites up yourself**, as
 two can cover the same pages.
 

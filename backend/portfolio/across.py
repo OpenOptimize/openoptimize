@@ -103,7 +103,15 @@ def _taking_part(workspace, site_ids: Iterable[UUID], answer: reading.Answer, pe
     out = overlap.left_out(totals.scopes_of(workspace, known))
     found.left += [Left(site_id, "inside" if o.whole else "overlaps", o.by) for site_id, o in out.items()]
     found.counted = [site_id for site_id in known if site_id not in out]
-    found.partial = bool((cut | lacking) & set(found.counted))
+    # There is no row for a day before a site's first or after its last.
+    ends = {
+        row.id
+        for row in rows.values()
+        if row.first and row.last
+        for first, last in periods
+        if row.first > first or max(row.last, row.reach or row.last) < last
+    }
+    found.partial = bool((cut | lacking | ends) & set(found.counted))
     return found
 
 
@@ -181,21 +189,16 @@ def competing(workspace, site_ids: Iterable[UUID], answer: reading.Answer, page:
         if text:
             rows = rows.filter(query__query__icontains=text)
         by = rows.order_by().values("query__query", "country").annotate(shown=Sum("impressions"))
-        # One shown less than this can't have the share, whatever the others have.
+        # One shown less than this can't have the share, though it counts in what the share is of.
         for row in by.filter(shown__gte=LEAST * SHARE // 100):
             impressions[row["query__query"], row["country"]][site_id] = row["shown"]
     # Most searches are one site's alone, so the other figures are only added up for the rest.
-    of_site: dict[UUID, set[str]] = defaultdict(set)
-    for (said, _country), own in impressions.items():
-        if len(own) > 1 and sum(own.values()) >= LEAST:
-            for site_id in own:
-                of_site[site_id].add(said)
+    likely = {at for at, own in impressions.items() if len(own) > 1}
+    those = {said for said, _country in likely}
     sums: dict[tuple[str, str], list[tuple[UUID, dict]]] = defaultdict(list)
-    for site_id, those in of_site.items():
-        rows = kept[site_id].filter(query__query__in=those)
-        for row in query.summed(rows, periods, "query__query", "country"):
-            # Too few to count, as above.
-            if site_id in impressions.get((row["query__query"], row["country"]), ()):
+    for site_id, rows in kept.items() if those else ():
+        for row in query.summed(rows.filter(query__query__in=those), periods, "query__query", "country"):
+            if (row["query__query"], row["country"]) in likely:
                 sums[row["query__query"], row["country"]].append((site_id, row))
     listed = []
     for (said, country), own in sums.items():
@@ -209,8 +212,8 @@ def competing(workspace, site_ids: Iterable[UUID], answer: reading.Answer, page:
             found.top += 1
             continue
         sites.sort(key=lambda one: (-one.now["impressions"], str(one.site_id)))
-        clicks = sum(one.now["clicks"] for one in sites)
-        listed.append(Shared(said, country, clicks, sum(one.now["impressions"] for one in sites), sites))
+        clicks = sum(row["clicks_0"] for _site, row in own)
+        listed.append(Shared(said, country, clicks, shown, sites))
     listed.sort(key=lambda one: (-one.clicks, -one.impressions, one.name, one.country))
     found.total = len(listed)
     found.rows = listed[(page - 1) * SIZE : page * SIZE]

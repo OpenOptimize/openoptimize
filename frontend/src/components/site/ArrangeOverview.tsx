@@ -15,6 +15,7 @@ export function ArrangeOverview({ boxes, onClose, onSaved }: { boxes: Arranged[]
   const [busy, setBusy] = useState(false)
   const title = (box: Arranged) => BOXES.find((b) => b.name === box.name)!
   const move = (n: number, by: -1 | 1) => {
+    if (n + by < 0 || n + by >= now.length) return
     setNow(moveBox(now, n, by))
     setSaid(`${title(now[n]!).title} is now ${n + by + 1} of ${now.length}`)
   }
@@ -36,6 +37,7 @@ export function ArrangeOverview({ boxes, onClose, onSaved }: { boxes: Arranged[]
           <DialogTitle className="text-[16px] font-semibold">Customize Overview</DialogTitle>
           <DialogDescription className="text-[13.5px]">For you only, on every site.</DialogDescription>
         </DialogHeader>
+        {/* Never `disabled`: a box moved to the end would drop the keyboard's place. */}
         <ul className="divide-y rounded-lg border">
           {now.map((box, n) => {
             const { title: name, about } = title(box)
@@ -45,8 +47,8 @@ export function ArrangeOverview({ boxes, onClose, onSaved }: { boxes: Arranged[]
                   <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={box.shown} onChange={() => setNow(now.map((b) => (b === box ? { ...b, shown: !b.shown } : b)))} />
                   <span className="min-w-0"><span className="block truncate font-medium">{name}</span>{about && <span className="block truncate text-[12.5px] text-muted-foreground">{about}</span>}</span>
                 </label>
-                <button type="button" className="tool tool-touch flex-none disabled:opacity-30" aria-label={`Move ${name} up`} title="Move up" disabled={n === 0} onClick={() => move(n, -1)}><ArrowUp aria-hidden className="size-4" /></button>
-                <button type="button" className="tool tool-touch flex-none disabled:opacity-30" aria-label={`Move ${name} down`} title="Move down" disabled={n === now.length - 1} onClick={() => move(n, 1)}><ArrowDown aria-hidden className="size-4" /></button>
+                <button type="button" className="tool tool-touch flex-none aria-disabled:opacity-30" aria-label={`Move ${name} up`} title="Move up" aria-disabled={n === 0} onClick={() => move(n, -1)}><ArrowUp aria-hidden className="size-4" /></button>
+                <button type="button" className="tool tool-touch flex-none aria-disabled:opacity-30" aria-label={`Move ${name} down`} title="Move down" aria-disabled={n === now.length - 1} onClick={() => move(n, 1)}><ArrowDown aria-hidden className="size-4" /></button>
               </li>
             )
           })}

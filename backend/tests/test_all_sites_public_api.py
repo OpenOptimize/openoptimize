@@ -51,6 +51,22 @@ def test_sites_are_compared_with_what_each_lacks_in_words(owner, read):
     read("all-sites", 400, start=str(LAST))
 
 
+def test_other_dates_than_those_asked_for_are_said_or_refused(owner, read):
+    made("big", month(BEFORE, 100), month(LAST, 60))
+    first = LAST - DAY * 55
+    said = read("all-sites", start=str(first - DAY * 9), end=str(LAST))
+    assert said["start"] == str(first)
+    assert any(f"these are for {first} to {LAST}" in note for note in said["notes"])
+    assert "compared with nothing" in " ".join(said["notes"])
+    said = read("all-sites", compare="last_year")
+    assert "compared with the days just before instead" in " ".join(said["notes"])
+    read("all-sites", 400, start="2019-01-01", end="2019-01-31")
+    read("all-sites/across", 400, start=str(LAST), end=str(first))
+    said = read("all-sites/across", start=str(first), end=str(LAST))
+    assert (said["compared_with"], said["changed"]) == (None, [])
+    assert "no earlier figures to compare with" in " ".join(said["notes"])
+
+
 def test_a_group_has_a_total_that_names_who_is_left_out(owner, read):
     big, new = made("big", month(BEFORE, 100), month(LAST, 60)), made("new", (LAST - DAY * 9, LAST, 5))
     workspace = Workspace.objects.get()

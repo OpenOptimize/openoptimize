@@ -40,7 +40,7 @@ export function formatAttention(a: SitesAttention): string {
     lines.push(`- ${site(f)} lost ${count(f.clicks_lost)} clicks (${season}), ${f.start} to ${f.end} against ${f.compared_with.start} to ${f.compared_with.end}: ${cause[f.cause]}.${f.page ? ` Most from ${f.page.address}, ${count(f.page.clicks)}.` : ''}`)
   }
   if (!a.stopped.length && !a.falls.length) lines.push('Nothing needs attention.')
-  if (a.seasonal.length) lines.push(`Fell no more than at this time last year: ${names(a.seasonal)}`)
+  if (a.seasonal.length) lines.push(`Fell at this time last year too, and by little more now: ${names(a.seasonal)}`)
   return lines.join('\n')
 }
 

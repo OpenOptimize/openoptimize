@@ -51,12 +51,29 @@ test('what is asked for is in the address', async ({ page, api }) => {
 test('it says why there is nothing, and when it took too long', async ({ page, api }) => {
   fill(api)
   fillAcross(api)
-  api.across = { ...api.across!, moved: [], shared: [], even: false }
+  api.across = { ...api.across!, moved: [], shared: [], counted: [], left: [], even: false }
   await page.goto('/across')
   await expect(page.getByRole('heading', { name: 'Choose two periods of the same length' })).toBeVisible()
+  api.across = { ...api.across, counted: ['s1', 's2'] }
   await page.getByRole('button', { name: 'Competing' }).click()
   await expect(page.getByRole('heading', { name: 'Your sites only share searches where all are near the top' })).toBeVisible()
   api.across = null
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('That took too long')
+})
+
+test('nothing is said of a list while its own answer is on the way', async ({ page, api }) => {
+  fill(api)
+  fillAcross(api)
+  await page.goto('/across')
+  await expect(page.getByRole('table')).toBeVisible()
+  let go = () => {}
+  const held = new Promise<void>((done) => { go = done })
+  await page.route(/\/all-sites\/across/, async (route) => { await held; await route.fallback() })
+  await page.getByRole('button', { name: 'Competing' }).click()
+  await expect(page.getByText('Adding up…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /compete|near the top/ })).toHaveCount(0)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  go()
+  await expect(page.getByRole('table')).toBeVisible()
 })

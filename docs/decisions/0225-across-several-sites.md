@@ -16,7 +16,7 @@ the same owner can be in each other's way for a search, which neither site's own
 - **A site that shares pages with another, or lacks some of the days, is left out and named,** by the rule for a group's total (0221).
 - **Only two periods of the same length are compared.** More days have more clicks.
 - **Two sites compete for a search in a country** when it was shown at least 100 times there for the sites together, and each of them has 20% or more of
-  that. These are the limits a site's own pages are judged by. A site for each country isn't in the other's way, so countries are never added up.
+  that. Sites with less still count in the total the share is of. These are the limits a site's own pages are judged by. A site for each country isn't in the other's way, so countries are never added up.
 - **Searches where all of those sites average position 3 or better are only counted.** Two of the best places are worth keeping.
 - **Searches with an operator, such as `site:`, don't compete.** They are people checking on a site.
 - **No clicks to win are estimated.** What one site would get without the other can't be known.

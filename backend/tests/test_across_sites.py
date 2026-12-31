@@ -134,6 +134,33 @@ def test_two_sites_compete_in_the_same_country_only(owner, google):  # noqa: F81
     assert (said["total"], said["top"], said["moved"]) == (1, 1, [])
 
 
+def test_a_share_is_of_what_every_site_had_there(owner, google):  # noqa: F811
+    few = {"wide": 19, "near": 0}
+    homes = [WWW, OTHER, *(f"https://small-{n}.example/" for n in range(4))]
+    shown = [{"wide": 80, "near": 45}, {"wide": 20, "near": 45}, {**few, "near": 15}, few, few, few]
+    for home, own in zip(homes, shown, strict=True):
+        made(owner, google, home, home, [("a", name, "aus", 1, n, 8.0) for name, n in own.items() if n], [])
+    counted(owner)
+    # The second has a ninth of the wide one. Two have most of the other, which makes 100 with the third.
+    said = across(owner, what="competing", compare="none")["shared"]
+    assert [(r["name"], r["clicks"], r["impressions"], len(r["sites"])) for r in said] == [
+        ("near", 3, 105, 2)
+    ]
+
+
+def test_a_site_whose_figures_start_later_is_said_to_be_short(owner, google):  # noqa: F811
+    google.add(WWW, {day: [(f"{WWW}a", "gutters", "aus", 1, 100, 8.0)] for day in (BEFORE, NOW)})
+    google.add(OTHER, {NOW: [(f"{OTHER}a", "gutters", "aus", 1, 100, 8.0)]})
+    for home in (WWW, OTHER):
+        site = site_for(owner, home, name=home)
+        use(owner, site, home)
+        fetch(owner, site)
+    counted(owner)
+    asked = {"what": "competing", "compare": "none"}
+    assert across(owner, **asked, range=f"{BEFORE}_{NOW}")["partial"] is True
+    assert across(owner, **asked)["partial"] is False
+
+
 def test_a_site_inside_another_does_not_compete_with_it(owner, google):  # noqa: F811
     rows = [("au/a", "gutters", "aus", 5, 200, 8.0)]
     whole = made(owner, google, WWW, "Whole", rows, rows)

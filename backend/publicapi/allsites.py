@@ -111,7 +111,9 @@ class FallRow(SiteRef):
 class AttentionAnswer(Schema):
     stopped: list[StoppedRow] = Field(description="Sites whose figures no longer come in.")
     falls: list[FallRow] = Field(description="Worst first.")
-    seasonal: list[SiteRef] = Field(description="Those that fell no more than at this time last year.")
+    seasonal: list[SiteRef] = Field(
+        description="Those that fell at this time last year too, and by little more now."
+    )
     notes: list[str]
 
 
@@ -132,7 +134,9 @@ class SharedRow(Schema):
     country: str = Field(description="Three letters, such as `aus`.")
     clicks: int
     impressions: int
-    sites: list[PartRow] = Field(description="Those with a fifth or more of its impressions.")
+    sites: list[PartRow] = Field(
+        description="Those with a fifth or more of its impressions. The rest still count in its totals."
+    )
 
 
 class AcrossAnswer(Schema):
@@ -196,6 +200,8 @@ class Asked(Schema):
     def range(self) -> str:
         if (self.start is None) != (self.end is None):
             raise HttpError(400, "Give both `start` and `end`, or neither.")
+        if self.start and self.end and self.start > self.end:
+            raise HttpError(400, "`start` is after `end`.")
         return f"{self.start}_{self.end}" if self.start else "28"
 
 
@@ -255,9 +261,30 @@ def _days(answer: reading.Answer) -> dict:
     }
 
 
-def _adding(answer: reading.Answer) -> list[str]:
-    said = "Some sites' figures are still being added up, so they are missing or out of date. Ask again soon."
-    return [said] if answer.counting else []
+def _about(asked: Asked, answer: reading.Answer) -> list[str]:
+    """What stands between the question and the answer: figures not in yet, and dates with none."""
+    notes = []
+    if answer.counting:
+        notes.append(
+            "Some sites' figures are still being added up, so they are missing or out of date. Ask again soon."
+        )
+    if answer.dates is None:
+        return [*notes, "No site has figures yet."]
+    first, last = answer.dates.first, answer.dates.last
+    start, end = answer.dates.periods[0]
+    if asked.start and asked.end:
+        if asked.end < first or asked.start > last:
+            raise HttpError(400, f"There are no figures for those dates. They run from {first} to {last}.")
+        if (asked.start, asked.end) != (start, end):
+            notes.append(
+                f"There are only figures for part of those dates, so these are for {start} to {end}."
+            )
+    if asked.compare != "none" and answer.dates.compare != asked.compare:
+        instead = "with the days just before instead" if answer.dates.compare else "with nothing"
+        notes.append(
+            f"The figures start on {first}, too late for that comparison: these are compared {instead}."
+        )
+    return notes
 
 
 @router.get("/site-groups", response=list[SiteGroupRow], summary="List the groups of sites")
@@ -292,7 +319,7 @@ def compare_sites(request: HttpRequest, asked: Query[Asked]):
             total = totals.total(workspace, held, answer) if held is not None else None
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
-    notes = _adding(answer)
+    notes = _about(asked, answer)
     if any(row.unfair for row in answer.rows):
         notes.append("A site that lacks some of these days has no change, and `why` says what it lacks.")
     if any(row.partial for row in answer.rows):
@@ -359,7 +386,8 @@ def attention_needed(request: HttpRequest, group: UUID | None = None):
         ],
         "seasonal": [_ref(sites, site_id) for site_id in found.seasonal],
         "notes": [
-            "Small falls are left out, and so are sites without every one of these days.",
+            "Small falls are left out, and so are sites without every one of these days, or for which Google "
+            "gave less than all of more days than before.",
             "Each site is judged up to its own newest day, so the dates can differ.",
         ],
     }
@@ -392,13 +420,13 @@ def across_sites(
                 found = across.moved(workspace, chosen, answer, what, way, page, contains.strip())
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
-    notes = _adding(answer)
+    notes = _about(asked, answer)
     if what != "pages":
         notes.append("Google leaves out rare searches, so these don't add up to a site's total.")
     if what == "competing" and found.top:
         notes.append(f"{found.top} more are left out, as every site there averages position 3 or better.")
-    if not found.even:
-        notes.append("The dates aren't as long as each other, so nothing is said to rise or fall.")
+    if not found.even and answer.dates:
+        notes.append("Nothing is said to rise or fall, as there are no earlier figures to compare with.")
     if found.partial:
         notes.append("Google gave less than all of some of these days, so a fall can be only that.")
 

@@ -43,7 +43,8 @@ export function searchLine(m: Measure, now: Numbers, before: Numbers | null, poi
 
 type Counted = { start: string; now: number | null; before: number | null }
 /** Something counted by another source, such as visits. It is placed by date on the points of the chart
- * it joins, and a point that source has nothing for is a gap, never zero. */
+ * it joins, so its points must be as many days each: weeks where the chart has weeks. A point that
+ * source has nothing for is a gap, never zero. */
 export function countLine({ key, source, name, tone, now, before, points }: { key: string; source: string; name: string; tone: Tone; now: number | null; before: number | null; points: Counted[] }, along: { start: string }[], uneven: boolean): ChartLine {
   const at = new Map(points.map((p) => [p.start, p]))
   const values = along.map((p) => at.get(p.start)?.now ?? null)

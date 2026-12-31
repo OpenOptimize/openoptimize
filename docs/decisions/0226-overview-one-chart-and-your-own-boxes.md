@@ -22,7 +22,7 @@ theirs would make a long page of small charts. People also look for different th
 
 ## Adding a source
 
-1. Ask for its figures over the same dates in `Overview.tsx`, once the site has that source.
+1. Ask for its figures over the same dates in `Overview.tsx`, once the site has that source. Its points must be as many days each as Search Console's: over a long time each point is a week.
 2. Turn them into a line with `countLine` (`frontend/src/components/site/lines.ts`) and pass it to `PerformanceChart` as `others`. Tiles, scales, colors, tooltip and picture follow.
 3. For a list of its own, add a line to `BOXES` in `frontend/src/lib/overview-boxes.ts` and its part to `box` in `Overview.tsx`. The server needs no change.
 

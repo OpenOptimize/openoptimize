@@ -23,10 +23,14 @@ export function toSite(id: string, name: string, what: What, dates: AcrossSites[
 }
 
 /** Why the list is empty. */
-export function nothing({ counted, even, counting, top }: AcrossSites, what: What, way: Way, text: string): string {
+export function nothing({ counted, even, counting, top, dates }: AcrossSites, what: What, way: Way, text: string): string {
   if (counting && !counted.length) return 'Figures are still being added up'
+  if (!dates) return 'No sites have figures yet'
+  if (what !== 'competing' && !even) {
+    if (dates.before) return 'Choose two periods of the same length'
+    return dates.compare === 'none' ? 'Choose dates to compare with' : 'No earlier figures to compare with. Try fewer days'
+  }
   if (!counted.length) return 'No sites with figures for all of these dates'
-  if (what !== 'competing' && !even) return 'Choose two periods of the same length'
   if (text) return `No ${what === 'pages' ? 'pages' : 'searches'} match`
   if (what === 'competing') return top ? 'Your sites only share searches where all are near the top' : 'No two sites compete for a search'
   return `No ${what} ${way}`
