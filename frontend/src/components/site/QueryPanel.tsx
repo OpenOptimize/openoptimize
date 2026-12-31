@@ -9,7 +9,7 @@ import { useLoad } from '@/lib/useLoad'
 import { NextStep, titleOf } from './Optimize'
 import { PerformanceChart } from './PerformanceChart'
 
-export function QueryPanel({ site, query, asked, search, measures, over, why, onOptimize, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; over: boolean; why?: ReactNode; onOptimize: (page: SitePageRow) => void; close: () => void }) {
+export function QueryPanel({ site, query, asked, search, measures, about, hiddenAbout, old, over, why, onOptimize, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; about: string[]; hiddenAbout: string[]; old: boolean; over: boolean; why?: ReactNode; onOptimize: (page: SitePageRow) => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [query])
   const { data, error, fresh, reload } = useLoad(() => api.get<QueryDetail>(`/sites/${site.id}/performance/query?${asked}&${new URLSearchParams({ text: query })}`), [query, asked])
@@ -31,7 +31,7 @@ export function QueryPanel({ site, query, asked, search, measures, over, why, on
           {!error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {data && fresh && !error && (
             <>
-              <PerformanceChart small measures={measures} now={data.now} before={data.before} points={data.points} period={search.period!} compared={search.before} height={170} />
+              <PerformanceChart small subject={{ title: query, hidden: 'One query', site, about, hiddenAbout, missing: search.missing, old }} measures={measures} now={data.now} before={data.before} points={data.points} period={search.period!} compared={search.before} height={170} />
               {data.pages.length > 0 && (
                 <section>
                   <h3 className="mb-1 font-medium">Pages shown</h3>

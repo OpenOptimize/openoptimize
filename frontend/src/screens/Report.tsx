@@ -9,6 +9,7 @@ import { Dates } from '@/components/site/Dates'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
+import { Marked } from '@/components/site/Marks'
 import { QueryPanel } from '@/components/site/QueryPanel'
 import { HowWorked, ReportSettings, SaveReport } from '@/components/site/ReportTools'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -171,7 +172,7 @@ function One({ site, report }: { site: Site; report: string }) {
               )}
             </div>
             </div>
-            {open?.on === 'query' && data.search && <QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} over={over} why={why} onOptimize={setOptimizing} close={close} />}
+            {open?.on === 'query' && data.search && <Marked site={site} days={data.search.period}><QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} about={[]} hiddenAbout={[]} old={!fresh} over={over} why={why} onOptimize={setOptimizing} close={close} /></Marked>}
             {open?.on === 'page' && open.page && <PagePanel site={site} row={open.page} search={data.search} over={over} why={why} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
