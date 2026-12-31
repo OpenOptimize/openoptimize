@@ -1,8 +1,8 @@
 """What is kept of a log: crawlers' requests for the site's own addresses, and nothing else. See
 docs/decisions/0185.
 
-People's requests are dropped here, before anything is stored. So is every user agent and IP
-address.
+People's requests are dropped here, before anything is stored. So is every user agent. An IP address
+is passed on only for a crawler that can be checked by it, and is gone once it is counted.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from sites.models import ADDRESS_MAX, Site, SiteScope
 
 from . import known
 from .models import CrawlerLog
+from .ranges import methods, plain
 from .reading import Line, line_of, moment, split_target, whole
 
 # A log from longer ago than this is taken to have a wrong clock.
@@ -75,6 +76,8 @@ class Request:
     size: int | None
     # What tells it from every other request: `Sieve._digest`.
     digest: str
+    # Only until its crawler has been checked by it.
+    ip: str = ""
 
     def row(self) -> list:
         """As a batch stores it: `Request(*row)` gives it back."""
@@ -171,6 +174,7 @@ class Sieve:
             crawler,
             whole(line.size, SIZE_MAX),
             str(self._digest(line, at, host, path, query, status)),
+            str(plain(line.ip) or "") if crawler in methods() else "",
         )
 
     def _digest(self, line: Line, at: datetime, host: str, path: str, query: str, status: int) -> UUID:

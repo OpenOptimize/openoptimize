@@ -25,7 +25,7 @@ Postgres is the only datastore.
 
 - **People are dropped in the request that brings them,** before anything is stored. A crawler is known by the name it gives, from a list kept as data (`crawlers/data/known.json`), or by calling itself a bot.
   The names of SEO crawlers are in it because that is what they send. They are data, not a comparison with anyone.
-- **IP addresses and user agents are not stored.** This part doesn't use the IP address at all. Checking a crawler by it is 0186.
+- **User agents are not stored, and an IP address is not kept.** It is used to check a crawler and then dropped (0186).
 - **A query keeps its names and not its values,** unless the site lists that very address as a page. Values are where email addresses and sign-in codes are. A part with no `=` is taken for a value.
   The whole query waits with the request until it is counted, normally within a minute, as only then is the site's own list looked at.
 - **Only addresses the site covers,** plus `robots.txt` on its hosts, with or without `www`. The rest are counted in the answer and dropped.
@@ -49,7 +49,7 @@ Postgres is the only datastore.
 
 ## Consequences
 
-- The name is only what a crawler says. Until 0186 every one is "can't be checked".
+- The name is only what a crawler says. 0186 checks it.
 - A crawler that gives a browser's name is taken for a person and dropped.
 - Two different crawlers with the same name asking for one address in the same second, sent in separate batches without ids, count once.
 - The same request sent from two places, such as Cloudflare and the server's own log, counts twice when one gives it an id. A site should use one.

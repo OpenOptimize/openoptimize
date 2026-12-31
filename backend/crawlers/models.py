@@ -90,6 +90,8 @@ class LogBatch(WorkspaceOwned):
     # A list for each request, as `taking.Request` orders it.
     rows = models.JSONField()
     received = models.DateTimeField()
+    # Whether any row still has the IP address its crawler is to be checked by.
+    addressed = models.BooleanField(default=False)
     # How often counting it has failed. Those that did go last, so they hold up nothing else.
     tries = models.PositiveSmallIntegerField(default=0)
 
@@ -136,6 +138,17 @@ class Check(models.TextChoices):
     FAILED = "failed"
     # Its maker gives no way to check, the log had no IP address, or the check could not be done.
     NONE = "none"
+
+
+class RangeList(models.Model):
+    """A list of addresses a crawler's maker publishes, as `data/checks.json` names it. The same for
+    every workspace."""
+
+    name = models.CharField(primary_key=True, max_length=CRAWLER_MAX)
+    # Each range, and the last day it was in the list.
+    entries = models.JSONField(default=dict)
+    read_at = models.DateTimeField(null=True)
+    tried_at = models.DateTimeField(null=True)
 
 
 class CrawlerRows(WorkspaceOwned):

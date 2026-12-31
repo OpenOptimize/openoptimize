@@ -191,6 +191,7 @@ def _store(log: CrawlerLog, found: list[Request], upload: LogUpload | None) -> N
             upload=upload,
             rows=[request.row() for request in found[n : n + ROWS]],
             received=now,
+            addressed=any(request.ip for request in found[n : n + ROWS]),
         )
         for n in range(0, len(found), ROWS)
     )

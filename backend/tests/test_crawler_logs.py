@@ -120,9 +120,9 @@ def test_a_batch_is_counted_and_people_are_dropped(owner, site, log):
         "dates": 2,
         "unreadable": 1,
     }
-    # What waits to be counted has nothing of the person's, and nobody's address or user agent.
+    # What waits to be counted has nothing of the person's, and nobody's user agent.
     waiting = json.dumps(list(LogBatch.objects.values_list("rows", flat=True)))
-    for gone in ("private-visit", "198.51.100.77", "192.0.2.10", "Mozilla"):
+    for gone in ("private-visit", "198.51.100.77", "Mozilla"):
         assert gone not in waiting
     count()
     assert not LogBatch.objects.exists()
@@ -538,7 +538,7 @@ def test_a_batch_that_never_can_be_counted_holds_up_nothing_and_is_let_go(owner,
     monkeypatch.setattr(
         counting,
         "_count",
-        lambda log, rows, at: counted(log, rows, at) if rows[0].path != "/au/bad" else 1 / 0,
+        lambda log, rows, *more: counted(log, rows, *more) if rows[0].path != "/au/bad" else 1 / 0,
     )
     add_file(owner, site, text(asked("/au/bad"), asked("/au/bad", at=NOW + timedelta(seconds=1))))
     post(log, asked("/au/good").encode())

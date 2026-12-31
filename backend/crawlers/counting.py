@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import time
 from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import unquote
 from uuid import UUID
@@ -24,6 +25,7 @@ from briefs import jobs
 from briefs.models import Job
 from sites.models import PageUrl
 
+from .checking import check
 from .logs import COUNT_JOB, CUT_OFF, REMOVE_JOB, wake
 from .models import (
     MANY,
@@ -48,6 +50,9 @@ RETRY = timedelta(minutes=5)
 TRIES = 12
 # A job counts what comes in within seconds. What still waits after this long has none.
 FORGOTTEN = timedelta(minutes=3)
+# How long an IP address waits for its crawler to be checked. A batch still there after that, because
+# the worker was stopped, is counted without.
+ADDRESSES_KEPT = timedelta(days=1)
 # How long one pass of clearing out may take, as other things wait for it.
 CLEAR_SECONDS = 10
 STOPPED = "Reading stopped part way. Add the file again: nothing is counted twice."
@@ -82,23 +87,35 @@ def run(job: Job) -> None:
 def _count_next(job: Job) -> bool:
     """Count one batch, or finish the job when there is none."""
     workspace_id, log_id = job.workspace_id, job.payload.get("subject")
+    next_one = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id).order_by("tries", "id")
+    ahead = next_one.filter(tries__lt=TRIES).first()
+    states: list[str] = []
+    if ahead is not None:
+        try:
+            # Other servers are asked, so before anything is held.
+            states = check([Request(*row) for row in ahead.rows])
+        except Exception as e:
+            raise _Failed(ahead.id, e) from e
+        jobs.heartbeat(job)
     with jobs.leased(job):
         turn(log_id)
         log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).first()
         batches = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id)
-        batch = batches.order_by("tries", "id").first() if log is not None and log.site_id else None
+        batch = next_one.first() if log is not None and log.site_id else None
         if batch is None:
             _settle(workspace_id, log_id)
             # One that comes in from here on waits for this job's row (`logs.wake`), finds it done and
             # queues its own.
             jobs.finish(job)
             return False
+        if ahead is not None and batch.id != ahead.id:
+            return True  # another worker has counted that one
         if batch.tries >= TRIES:
             _give_up(log, batch)
         else:
             try:
                 with transaction.atomic():
-                    said = _count(log, [Request(*row) for row in batch.rows], batch.received)
+                    said = _count(log, [Request(*row) for row in batch.rows], states, batch.received)
             except Exception as e:
                 raise _Failed(batch.id, e) from e
             if batch.upload_id is not None and any(said.values()):
@@ -146,42 +163,43 @@ def _said(batch: LogBatch, said: dict[str, int]) -> None:
 # --- one batch -------------------------------------------------------------------------------
 
 
-def _count(log: CrawlerLog, requests: list[Request], received: datetime) -> dict[str, int]:
+def _count(log: CrawlerLog, requests: list[Request], states: list[str], received: datetime) -> dict[str, int]:
     """Count these, and say how many came before or were too late. The caller has its turn."""
     own = {"workspace_id": log.workspace_id, "log_id": log.id}
     days = _open_days(own, {_day(r) for r in requests})
-    named = [(UUID(r.digest), r) for r in requests]
+    named = [(UUID(r.digest), r, state) for r, state in zip(requests, states, strict=True)]
     before = CrawlerRequest.objects.in_workspace(log.workspace_id).filter(
-        log=log, digest__in=[digest for digest, _r in named]
+        log=log, digest__in=[digest for digest, _r, _state in named]
     )
     seen = set(before.values_list("digest", flat=True))
-    fresh: dict[UUID, Request] = {}
+    fresh: dict[UUID, tuple[Request, str]] = {}
     late = repeats = 0
-    for digest, request in named:
+    for digest, request, state in named:
         if _day(request) not in days:
             late += 1
         elif digest in seen or digest in fresh:
             repeats += 1
         else:
-            fresh[digest] = request
+            fresh[digest] = request, state
     if fresh:
-        addresses = _addresses(own, list(fresh.values()))
+        addresses = _addresses(own, [r for r, _state in fresh.values()])
         made = [
             CrawlerRequest(
                 **own,
                 crawler=r.crawler,
+                check_state=state,
                 status=r.status,
                 address=addresses[r.host, r.path, r.query],
                 at=datetime.fromtimestamp(r.at, UTC),
                 size=r.size,
                 digest=digest,
             )
-            for digest, r in fresh.items()
+            for digest, (r, state) in fresh.items()
         ]
         CrawlerRequest.objects.bulk_create(made, batch_size=BATCH)
         _add_up(own, made)
         added = LogDay.objects.in_workspace(log.workspace_id).filter(
-            log=log, day__in={_day(r) for r in fresh.values()}
+            log=log, day__in={_day(r) for r, _state in fresh.values()}
         )
         added.update(added=received)
         now = timezone.now()
@@ -323,6 +341,7 @@ def forget() -> None:
     left half done."""
     _clear_days()
     _settle_cut_off()
+    _drop_addresses()
     _wake_forgotten()
     old = Job.objects.filter(
         kind=COUNT_JOB,
@@ -361,6 +380,20 @@ def _clear_days() -> None:
                 which = {"log_id": log_id, "at__gte": start, "at__lt": start + timedelta(days=1)}
                 more = _clear_some(CrawlerRequest, workspace_id, **which) >= CLEAR
                 mine.update(state=LogDay.State.CLOSED if more else LogDay.State.CLEARED)
+
+
+def _drop_addresses() -> None:
+    """Keep no IP address longer than it takes to be used, even when the counting is not being done."""
+    late = LogBatch.objects.filter(addressed=True, received__lt=timezone.now() - ADDRESSES_KEPT)
+    for batch_id, workspace_id in list(late.values_list("id", "workspace_id")):
+        with transaction.atomic():
+            if not hold_workspace(workspace_id, wait=False):
+                continue
+            mine = LogBatch.objects.in_workspace(workspace_id).filter(id=batch_id)
+            batch = mine.select_for_update(skip_locked=True).first()
+            if batch is not None:
+                rows = [replace(Request(*row), ip="").row() for row in batch.rows]
+                mine.update(rows=rows, addressed=False)
 
 
 def _settle_cut_off() -> None:
