@@ -708,3 +708,16 @@ export type BingPerformance = {
 export type BingListed = { name: string; now: Numbers; before: Numbers | null; page_id: string | null }
 export type BingTable = { by: 'queries' | 'pages'; rows: BingListed[]; total: number; page: number; page_size: number; compared: boolean }
 export type BingDetail = { name: string; page_id: string | null; now: Numbers | null; points: ChartPoint[]; rows: { name: string; now: Numbers; page_id: string | null }[] }
+
+/** Crawling and links as Bing gave them (decision 0182). Null is what Bing left out. */
+export type BingCrawlDay = { day: string; in_index: number | null; in_links: number | null; crawled: number | null; errors: number | null }
+export type BingCrawl = {
+  days: BingCrawlDay[]
+  totals: Record<'crawled' | 'errors' | 'code_2xx' | 'code_301' | 'code_302' | 'code_4xx' | 'code_5xx' | 'other_codes' | 'blocked_by_robots' | 'dns_failures' | 'timeouts', number | null>
+  latest: BingCrawlDay | null
+  sitemaps: { url: string; parent: string; status: string; url_count: number | null; last_crawled: string | null }[]
+}
+export type BingIssue = { address: string; http_code: number | null; issues: string[]; in_links: number | null; first_seen: string; page_id: string | null }
+export type BingIssues = { rows: BingIssue[]; total: number; page: number; page_size: number }
+export type BingLinks = { rows: { address: string; count: number; page_id: string | null }[]; total: number; page: number; page_size: number }
+export type BingSources = { rows: { source: string; anchor: string; first_seen: string; last_seen: string }[]; total: number }

@@ -90,6 +90,35 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
   })
 }
 
+function fillCrawl(api: MockApi) {
+  fillScreen(api)
+  const days = Array.from({ length: 30 }, (_, n) => ({ day: day(n + 1), in_index: 400 + n, in_links: 90, crawled: 30 + (n % 6) * 5, errors: n % 4 })).filter((_, n) => n !== 12)
+  api.bingCrawl = {
+    days,
+    latest: days.at(-1)!,
+    totals: { crawled: 1200, errors: 44, code_2xx: 1100, code_301: 40, code_302: 8, code_4xx: 36, code_5xx: 8, other_codes: 0, blocked_by_robots: 3, dns_failures: 0, timeouts: null },
+    sitemaps: [{ url: `${URL}sitemap.xml`, parent: '', status: 'Success', url_count: 420, last_crawled: day(20) }],
+  }
+  api.bingIssues = { total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, http_code: 404, issues: ['Client error (4xx)'], in_links: 12, first_seen: '2026-12-02T00:00:00Z', page_id: 'p1' }] }
+  api.bingLinks = { total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, count: 12, page_id: 'p1' }] }
+  api.bingSources = { total: 1, rows: [{ source: 'https://another-made-up-site.example.net/a-long-list-of-things-worth-reading', anchor: 'a long guide to keeping a starter', first_seen: '2026-12-02T00:00:00Z', last_seen: '2026-12-28T00:00:00Z' }] }
+}
+
+for (const width of [PHONES[2], DESKTOPS[0].width]) {
+  test(`Bing crawling and links fit at ${width}`, async ({ page, api }) => {
+    fillCrawl(api)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/sites/${SITE.id}/bing?view=crawl`)
+    await expect(page.getByRole('region', { name: 'Crawling' })).toContainText('1,200')
+    await expect(page.getByText('Client error (4xx), status 404')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Links' }).click()
+    await page.getByRole('button', { name: /12 links/ }).click()
+    await expect(page.getByText('a long guide to keeping a starter')).toBeVisible()
+    await expectNoPageOverflow(page)
+  })
+}
+
 test('a site with no Bing site is told where to choose one', async ({ page, api }) => {
   fill(api)
   api.bingScreen = { search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false }, url: '', covers_more: false, lists_grain: '', chart: null }

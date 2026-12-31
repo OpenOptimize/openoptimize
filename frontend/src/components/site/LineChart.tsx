@@ -59,7 +59,7 @@ export function dateLabels(points: number, room: number) {
 
 export const named = (p: DayRange) => daysName(p.start, p.end)
 
-export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; of: Measure; height?: number }) {
+export function LineChart({ points, of, height = 120, label }: { points: ChartPoint[]; of: Measure; height?: number; label?: string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const now = points.map((p) => p.now && valueOf(p.now, of))
@@ -90,7 +90,7 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.`}
+          aria-label={`${label ?? MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return

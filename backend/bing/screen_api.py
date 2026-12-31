@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -17,10 +17,10 @@ from accounts.models import Workspace
 from googledata.sitepages_api import Compare, NumbersOut, PointOut, Range, SearchOut, _safe
 from sites.models import Site
 
-from . import linking, screen, state
+from . import crawl, linking, screen, state
 from .api import _manage, _site
 from .importing import BUSY
-from .models import BingSite
+from .models import BingSite, CrawlIssue, LinkedPage
 
 router = Router(auth=django_auth)
 
@@ -238,3 +238,150 @@ def export(request: HttpRequest, site_id: UUID, given: Query[ListedIn]):
     response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="bing-{given.by}-{date.today()}.csv"'
     return response
+
+
+# --- crawling and links (docs/decisions/0182) --------------------------------------------
+
+
+class CrawlDayOut(Schema):
+    day: date
+    in_index: int | None
+    in_links: int | None
+    crawled: int | None
+    errors: int | None
+
+
+class CrawlTotalsOut(Schema):
+    crawled: int | None
+    errors: int | None
+    code_2xx: int | None
+    code_301: int | None
+    code_302: int | None
+    code_4xx: int | None
+    code_5xx: int | None
+    other_codes: int | None
+    blocked_by_robots: int | None
+    dns_failures: int | None
+    timeouts: int | None
+
+
+class SitemapOut(Schema):
+    url: str
+    parent: str
+    status: str
+    url_count: int | None
+    last_crawled: date | None
+
+
+class CrawlOut(Schema):
+    days: list[CrawlDayOut]
+    totals: CrawlTotalsOut
+    latest: CrawlDayOut | None
+    sitemaps: list[SitemapOut]
+
+
+class IssueOut(Schema):
+    address: str
+    http_code: int | None
+    issues: list[str]
+    in_links: int | None
+    first_seen: datetime
+    page_id: str | None
+
+
+class IssuesOut(Schema):
+    rows: list[IssueOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class LinkedOut(Schema):
+    address: str
+    count: int
+    page_id: str | None
+
+
+class LinksOut(Schema):
+    rows: list[LinkedOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class SourceOut(Schema):
+    source: str
+    anchor: str
+    first_seen: datetime
+    last_seen: datetime
+
+
+class SourcesOut(Schema):
+    rows: list[SourceOut]
+    total: int
+
+
+def _linked(request: HttpRequest, site_id: UUID) -> tuple[Workspace, Site, BingSite]:
+    workspace = _manage(request)
+    site = _site(workspace, site_id)
+    row = linking.linked(workspace, site.id)
+    if row is None:
+        raise HttpError(404, NONE_YET)
+    return workspace, site, row
+
+
+def _paged(found, page: int) -> tuple[list, int, int]:
+    total = found.count()
+    page = min(max(page, 1), max(1, -(-total // crawl.PAGE_SIZE)))
+    return list(found[(page - 1) * crawl.PAGE_SIZE : page * crawl.PAGE_SIZE]), total, page
+
+
+@router.get("/sites/{site_id}/bing/crawl", response=CrawlOut)
+def crawling(request: HttpRequest, site_id: UUID, days: Literal["30", "90", "0"] = "90"):
+    workspace, _site_row, row = _linked(request, site_id)
+    return crawl.crawl(workspace, row, int(days))
+
+
+@router.get("/sites/{site_id}/bing/crawl/issues", response=IssuesOut)
+def crawl_issues(request: HttpRequest, site_id: UUID, page: int = 1):
+    workspace, site, row = _linked(request, site_id)
+    rows, total, page = _paged(crawl.issues(workspace, row), page)
+    own = screen.pages_of(workspace, site.id, [r.address for r in rows], CrawlIssue)
+    return {
+        "rows": [
+            {
+                "address": r.address,
+                "http_code": r.http_code,
+                "issues": crawl.issue_names(r.issues),
+                "in_links": r.in_links,
+                "first_seen": r.first_seen,
+                "page_id": own.get(r.address),
+            }
+            for r in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": crawl.PAGE_SIZE,
+    }
+
+
+@router.get("/sites/{site_id}/bing/links", response=LinksOut)
+def links(request: HttpRequest, site_id: UUID, page: int = 1):
+    workspace, site, row = _linked(request, site_id)
+    rows, total, page = _paged(crawl.linked(workspace, row), page)
+    own = screen.pages_of(workspace, site.id, [r.address for r in rows], LinkedPage)
+    return {
+        "rows": [{"address": r.address, "count": r.count, "page_id": own.get(r.address)} for r in rows],
+        "total": total,
+        "page": page,
+        "page_size": crawl.PAGE_SIZE,
+    }
+
+
+@router.get("/sites/{site_id}/bing/links/one", response=SourcesOut)
+def link_sources(request: HttpRequest, site_id: UUID, address: str = ""):
+    workspace, _site_row, row = _linked(request, site_id)
+    found = crawl.sources(workspace, row, address)
+    if found is None:
+        raise HttpError(404, NONE_YET)
+    return {"rows": found[0], "total": found[1]}

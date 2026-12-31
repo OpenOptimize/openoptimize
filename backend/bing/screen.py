@@ -18,6 +18,7 @@ from sites.models import PageUrl, SitePage
 
 from . import position, state
 from .models import (
+    Address,
     BingPage,
     BingQuery,
     BingSite,
@@ -193,10 +194,10 @@ def arranged(found: Listed, show: str, sort: str, descending: bool | None) -> li
     )
 
 
-def pages_of(workspace, site_id, addresses: list[str]) -> dict[str, str]:
+def pages_of(workspace, site_id, addresses: list[str], model: type[Address] = BingPage) -> dict[str, str]:
     """Which of the site's own pages each address Bing gave is, by id."""
     keys = dict(
-        BingPage.objects.in_workspace(workspace)
+        model.objects.in_workspace(workspace)
         .filter(address__in=addresses)
         .exclude(key="")
         .values_list("address", "key")

@@ -22,6 +22,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - A Bing screen for each site: clicks, impressions and CTR over time beside an earlier period,
   and the queries and pages Bing listed, with what is rising and falling.
+- Bing's crawling of a site over time, the addresses it had trouble with, and the pages other
+  sites link to, on the Bing screen.
 - **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
   impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
   against a real Bing account (decision 0180).

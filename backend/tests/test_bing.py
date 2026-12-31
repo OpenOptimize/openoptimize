@@ -510,3 +510,21 @@ def test_a_site_without_bing_says_how_it_stands(owner, fake):
     site = make_site(owner, home=HOME)["id"]
     assert screen(owner, site).json()["search"]["state"] == "connect"
     assert screen(owner, site, "/table").status_code == 404
+
+
+def test_crawling_and_links_are_shown_as_bing_gave_them(owner, fake):
+    site = connected(owner)
+    work()
+    found = owner.get(f"/api/sites/{site}/bing/crawl").json()
+    assert found["latest"]["in_index"] == 30
+    assert found["totals"]["crawled"] == 12
+    # Bing left this one out, which is not nought.
+    assert found["totals"]["timeouts"] is None
+    assert found["sitemaps"][0]["url_count"] == 9
+    issue = owner.get(f"/api/sites/{site}/bing/crawl/issues").json()["rows"][0]
+    assert (issue["address"], issue["issues"]) == (PAGE, ["Client error (4xx)"])
+    linked = owner.get(f"/api/sites/{site}/bing/links").json()["rows"]
+    assert [(r["address"], r["count"]) for r in linked] == [(PAGE, 1)]
+    sources = owner.get(f"/api/sites/{site}/bing/links/one", {"address": PAGE}).json()
+    assert [(r["source"], r["anchor"]) for r in sources["rows"]] == [(OTHER, "a starter")]
+    assert owner.get(f"/api/sites/{site}/bing/links/one", {"address": OTHER}).status_code == 404
