@@ -296,6 +296,10 @@ OWN_LOGIN = {
     ("POST", "/api/session/workspace"),
     ("POST", "/api/leave"),
 }
+# What anyone who sees the workspace may keep for themselves, and nobody else sees.
+EACH_THEIR_OWN = {
+    ("PUT", "/api/all-sites/{site_id}/choice"),
+}
 # Valid bodies, so a refusal comes from the access check rather than from the schema.
 SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
 OWN_BODIES = {
@@ -414,7 +418,10 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
         assert response.status_code == expected, (response.status_code, response.content[:200])
 
 
-@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in EACH_THEIR_OWN],
+)
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
     vic = _login("vic@example.com")

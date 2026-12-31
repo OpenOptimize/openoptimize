@@ -156,6 +156,7 @@ def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int) ->
             **told,
             of=Count("id", filter=Q(held=True)),
             unfit=Count("id", filter=Q(fits=False)),
+            some=Count("id", filter=_in(periods[0]) & Q(known=True)),
             short=Count("id", filter=_in(periods[0]) & (Q(known=False) | Q(whole=False))),
         )
     ):
@@ -187,7 +188,9 @@ def _judge(row: Row, said: dict, periods: list[Period]) -> None:
     before = all_.pop("previous")
     start, end = periods[0]
     row.partial = bool(said["short"]) or row.first > start or row.reach < end
-    if row.last < start and row.reach < end or row.first > end:
+    # Days after its last are quiet ones, up to the last asked for.
+    quiet = row.last < end and row.reach >= max(start, row.last + timedelta(days=1))
+    if row.first > end or not (said["some"] or quiet):
         row.unfair = "none"
         return
     row.now = {m: all_[m] for m in query.METRICS}
