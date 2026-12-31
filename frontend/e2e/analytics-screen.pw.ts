@@ -94,13 +94,33 @@ test('dates, search and order are asked of the table, and the download has them 
 
 test('what is unknown or left out is said, and never drawn as nought', async ({ page, api }) => {
   api.visits = { ...structuredClone(VISITS_SCREEN), revenue_unknown: 'currencies', left_out: { short: 2, sampled: 0, held_back: 3, rolled_up: 1, nowhere: 12 } }
-  api.visits.chart!.now.revenue = null
+  api.visits!.chart!.now.revenue = null
   await page.goto('/sites/s1/analytics')
   await expect(page.getByRole('region', { name: 'Visits' }).getByRole('button', { name: 'Revenue' })).toContainText('–')
   await expect(page.getByText('in more than one currency')).toBeVisible()
-  await expect(page.getByText('On 2 days figures came in for only some')).toBeVisible()
+  await expect(page.getByText('On 2 days, counting the dates these are compared with, figures came in for only some')).toBeVisible()
   await page.getByText('Why Google Analytics can show other totals').click()
   await expect(page.getByText('Google didn’t say which page 12 visits began on')).toBeVisible()
+})
+
+test('a newest day that isn’t in breaks the dotted line', async ({ page, api }) => {
+  const none = { sessions: null, new_people: null, engagement: null, time: null, key_events: null, revenue: null }
+  api.visits!.chart!.changing[0] = { day: '2026-12-01', missing: true, ...none }
+  await page.goto('/sites/s1/analytics')
+  const chart = page.getByRole('region', { name: 'Visits' })
+  // A dot on its own, joined to nothing.
+  await expect(chart.locator('[data-line="sessions"] circle[data-changing]')).toHaveCount(1)
+  await expect(chart.locator('[data-line="sessions"] polyline[data-changing]')).toHaveCount(0)
+})
+
+test('beside a page, a list that isn’t in is never shown as nought', async ({ page, api }) => {
+  Object.assign(api.pageVisits!, { sources: [], lacks: [{ by: 'sources', absent: true, missing: 28 }, { by: 'channels', absent: false, missing: 2 }, { by: 'events', absent: false, missing: 3 }], events: [] })
+  await page.goto('/sites/s1/analytics?by=pages')
+  await page.getByRole('button', { name: /^How to look after your gutters, part 1/ }).first().click()
+  const panel = page.getByRole('complementary')
+  await expect(panel.getByText('Google hasn’t given these for these dates.')).toBeVisible()
+  await expect(panel.getByText('2 days are missing, so these can be too low.')).toBeVisible()
+  await expect(panel.getByText('None on the days that are in. 3 days are missing.')).toBeVisible()
 })
 
 test('a list Google won’t give says so', async ({ page, api }) => {

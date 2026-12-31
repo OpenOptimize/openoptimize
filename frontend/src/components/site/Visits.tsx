@@ -7,7 +7,7 @@ import { timeShown, visitMoved, VISITS, visitShown, visitValue } from '@/lib/ana
 import { api } from '@/lib/api'
 import { lengthOf } from '@/lib/days'
 import { plural, shortAddress } from '@/lib/sites'
-import type { DayRange, PageVisits, Site, SiteSearch, VisitMeasure, VisitPoint, VisitRow, Visits, VisitsAbout, VisitsBeside } from '@/lib/types'
+import type { DayRange, PageVisits, Site, SiteSearch, VisitDay, VisitList, VisitMeasure, VisitPoint, VisitRow, Visits, VisitsAbout, VisitsBeside } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Uneven } from './bits'
 import { named } from './LineChart'
@@ -40,7 +40,7 @@ export function VisitFigure({ now, before, of, currency }: { now: Visits; before
 
 const GRIDS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-2 @min-[640px]:grid-cols-3', 4: 'grid-cols-2 @min-[640px]:grid-cols-4', 5: 'grid-cols-2 @min-[640px]:grid-cols-5' }
 
-type ChartProps = { measures: VisitMeasure[]; now: Visits; before: Visits | null; points: VisitPoint[]; changing?: (Visits & { day: string })[]; period: DayRange; compared: DayRange | null; currency: string; height: number; small?: boolean }
+type ChartProps = { measures: VisitMeasure[]; now: Visits; before: Visits | null; points: VisitPoint[]; changing?: VisitDay[]; period: DayRange; compared: DayRange | null; currency: string; height: number; small?: boolean }
 
 export function VisitsChart({ measures, now, before, points, changing = [], period, compared, currency, height, small = false }: ChartProps) {
   const [on, setOn] = useState<VisitMeasure[]>(['sessions', 'key_events'])
@@ -52,7 +52,7 @@ export function VisitsChart({ measures, now, before, points, changing = [], peri
   }
   const moments: Moment[] = [
     ...points.map((p) => ({ ...p, missing: p.now === null })),
-    ...changing.map((c) => ({ start: c.day, end: c.day, before_start: null, before_end: null, part: false, changing: true, missing: false })),
+    ...changing.map((c) => ({ start: c.day, end: c.day, before_start: null, before_end: null, part: false, changing: !c.missing, missing: c.missing })),
   ]
   const lines: Line[] = drawn.map((m) => ({
     id: m, label: VISITS[m].label, color: VISITS[m].color, most: m === 'engagement' ? 100 : undefined,
@@ -106,14 +106,15 @@ export function PageVisitsSection({ site, name, search }: { site: Site; name: st
   return <PageVisitsBody data={data} period={data.period} compared={data.before_period} />
 }
 
-function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'now' | 'before' | 'points' | 'measures' | 'currency' | 'channels' | 'sources' | 'events'>; period: DayRange; compared: DayRange | null }) {
+function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'now' | 'before' | 'points' | 'measures' | 'currency' | 'channels' | 'sources' | 'events' | 'lacks'>; period: DayRange; compared: DayRange | null }) {
+  const lack = (by: VisitList) => data.lacks.find((l) => l.by === by)
   return (
     <div className="space-y-6">
       <VisitsChart small measures={data.measures} now={data.now} before={data.before} points={data.points} period={period} compared={compared} currency={data.currency} height={150} />
       {data.now.time !== null && <p className="text-muted-foreground">The site was in view for <b className="font-semibold tabular-nums text-foreground">{timeShown(data.now.time)}</b> in an average visit that began here.</p>}
-      <Split title="Channels" head="Channel" rows={data.channels} of="sessions" />
-      <Split title="Sources" head="Source / medium" rows={data.sources} of="sessions" />
-      {data.events.length > 0 && <Split title="Key events" head="Event" rows={data.events} of="key_events" />}
+      <Split title="Channels" head="Channel" rows={data.channels} of="sessions" lack={lack('channels')} />
+      <Split title="Sources" head="Source / medium" rows={data.sources} of="sessions" lack={lack('sources')} />
+      <Split title="Key events" head="Event" rows={data.events} of="key_events" lack={lack('events')} />
     </div>
   )
 }
@@ -174,12 +175,14 @@ export function SiteBeside({ site, period, before, until, narrowed, height }: Da
 }
 
 const FEW = 10
-function Split({ title, head, rows, of }: { title: string; head: string; rows: VisitRow[]; of: 'sessions' | 'key_events' }) {
+function Split({ title, head, rows, of, lack }: { title: string; head: string; rows: VisitRow[]; of: 'sessions' | 'key_events'; lack?: PageVisits['lacks'][number] }) {
   const [all, setAll] = useState(false)
-  if (!rows.length) return null
+  if (lack?.absent) return <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">Google hasn’t given these for these dates.</p></section>
+  if (!rows.length) return lack ? <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">None on the days that are in. {plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing.</p></section> : null
   return (
     <section>
       <h3 className="mb-1 font-medium">{title}</h3>
+      {lack && <p className="text-[12.5px] text-muted-foreground">{plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing, so these can be too low.</p>}
       <table className="ev-table mt-0!">
         <thead><tr><th scope="col">{head}</th><th scope="col" className="n">{VISITS[of].label}</th></tr></thead>
         <tbody>{(all ? rows : rows.slice(0, FEW)).map((r) => <tr key={r.name}><td className="wrap-anywhere">{r.name || 'Unknown'}</td><td className="n">{visitShown(r.now[of], of)}</td></tr>)}</tbody>

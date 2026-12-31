@@ -24,13 +24,10 @@ from googledata.sitepages import Period
 from sites.models import Page, PageUrl, SitePage
 
 from . import ai_tools, figures, kinds, upkeep
-from .importing import zone_of
+from .importing import UNCOUNTED, zone_of
 from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, AnalyticsSource, Kind
 from .properties import BUSY, of_site
 
-# Google finishes a day within 48 hours of its end.
-# https://support.google.com/analytics/answer/11198161
-CHANGING = 2
 MEASURES = ("sessions", "new_people", "engagement", "key_events", "revenue")
 SUMS = ("sessions", "engaged", "seconds", "new_people", "key_events", "revenue")
 SOURCE = "said_source"
@@ -121,7 +118,7 @@ def standing(workspace, site_id) -> Standing:
     held = sorted(set(figures.days_held(workspace, found).values_list("day", flat=True)))
     said = upkeep.warnings(workspace, found)
     now = timezone.now()
-    settled = min(_today(p, now) for p in found) - timedelta(days=CHANGING + 1)
+    settled = min(_today(p, now) for p in found) - timedelta(days=UNCOUNTED + 1)
     # A property imported for the first time today can have nothing older.
     last = next((d for d in reversed(held) if d <= settled), held[-1] if held else None)
     known = set(held)
@@ -328,7 +325,18 @@ def chart(workspace, site_id, asked: Asked, changing: Iterable[date] = (), pay: 
         "points": sitepages.over_time(
             every, lambda sums, _p: answer(sums, kind), asked.periods, cover["held"]
         ),
-        "changing": [{"day": d, **answer(after.get(d, {}), kind, revenue=adds)} for d in newest],
+        "changing": [
+            # One that isn't in keeps its place, so the days beside it are never joined across it.
+            {"day": d, "missing": d not in newest, **said}
+            for d in sorted(sitepages.days_in([(asked.periods[0][1] + timedelta(days=1), newest[-1])]))
+            for said in [
+                answer(after.get(d, {}), kind, revenue=adds)
+                if d in newest
+                else dict.fromkeys(answer({}, kind))
+            ]
+        ]
+        if newest
+        else [],
         "absent": not cover["held"],
         "cover": cover,
     }
@@ -378,6 +386,9 @@ def table(
         for day in cover["held"]:
             found.setdefault(day, [{} for _ in asked.periods])
         found = {day: sums for day, sums in found.items() if day in cover["held"] and first <= day <= last}
+    if not cover["held"]:
+        # What these dates came to isn't known, so no row can say.
+        found = {}
     # With no day of it held, what a row had before isn't known.
     older = asked.periods[1:]
     had = coverage(workspace, site_id, split.kind, older)["held"] if older else set()
@@ -488,7 +499,14 @@ def one(workspace, site_id, asked: Asked, pay: Money, changing: Iterable[date] =
         by: table(workspace, site_id, asked, Listed(by), None, 0, pay)
         for by in ("channels", "sources", "events")
     }
-    return {**said, **{by: rows["rows"] for by, rows in found.items()}}
+    # Only of the newer dates, as these lists aren't compared with the older.
+    missing = {by: _lacking(workspace, site_id, asked.split(by).kind, asked.periods[0]) for by in found}
+    lacks = [
+        {"by": by, "absent": rows["absent"], "missing": missing[by]}
+        for by, rows in found.items()
+        if rows["absent"] or missing[by]
+    ]
+    return {**said, "lacks": lacks, **{by: rows["rows"] for by, rows in found.items()}}
 
 
 # --- beside search ------------------------------------------------------------------------
@@ -580,7 +598,7 @@ def beside(
     # A day that isn't in yet keeps its place, so that both charts have the same points.
     came = {day["day"]: day for day in said["changing"]}
     unknown = dict.fromkeys(answer({}, Kind.LANDING))
-    said["changing"] = [came.get(day, {"day": day, **unknown}) for day in newest]
+    said["changing"] = [came.get(day, {"day": day, "missing": True, **unknown}) for day in newest]
     absent = not cover[0]["held"]
     return {
         **said,
