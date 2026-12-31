@@ -38,7 +38,7 @@ What holds for all of them:
 - **Missing days are never a fall.** A week with one missing isn't used. A day whose pages came in far short of Google's own total counts as missing, unless a tenth of the days are so in the months before. When months of pages are compared, a missing day is left out of every month. With too many missing, the check says it
   can't say (0210).
 - **Pages and searches that begin together share an alert** (0210), so each check opens one a week at most.
-- **A page said to have stopped appearing isn't also said to lose clicks.** One that fades away first stays in the alert it has, and one that is back isn't measured against the weeks it was away.
+- **A page said to have stopped appearing isn't also said to lose clicks.** One that fades away first stays in the alert it has, and one that is back isn't measured against the weeks it was away. Nor does an alert begin when the page's last week alone is back.
 - **A search shown less than twice the limit and then not at all, or under 10 times, isn't said to be lost:** Google leaves rare searches out, so it may still be there.
 
 ## How it was tuned
@@ -54,7 +54,7 @@ The first of these is a test.
 ## Consequences
 
 - A slow decline of a page shows once it adds up to 40% within six months. One slower than that shows in Opportunities and reports instead.
-- Google gives no more than 16 months, so for a page whose best was over 3 months ago last year's dip can't always be worked out. Then a page that has what it had in the same weeks last year, give or take chance, is taken to be in that dip, until its best is held.
+- Google gives no more than 16 months, so for a page whose best was over 3 months ago last year's dip can't always be worked out. Then a page that has what it had in the same weeks last year, give or take chance, is taken to be in that dip, unless it fell further than last year from the months that are held for both.
 - A position is an average over countries and pages. More impressions from a country where the site ranks lower can look like a fall.
 - A check has 4 minutes. On a site too large for that it says there are too many figures, rather than nothing.
 - Real accounts will show whether the starting limits are right. They can change without touching what people set.

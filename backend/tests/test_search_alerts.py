@@ -193,7 +193,7 @@ def test_a_small_or_usual_fall_is_no_alert(make):
 def test_last_years_dip_is_allowed_for(make):
     dip = {n for start in (0, 364) for n in range(start, start + 7)}
     made = make(420)
-    made.page("guide", lambda n: (5, 100) if n in dip else (10, 100))
+    made.page("guide", lambda n: (4, 100) if n in dip else (10, 100))
     assert made.look("clicks-fell") == []
     made.page("other", since(7, (0, 100), (10, 100)))
     (found,) = made.look("clicks-fell")
@@ -462,7 +462,17 @@ def test_a_page_back_from_one_good_month_is_not_losing(make):
 def test_a_page_a_little_under_last_years_low_season_is_not_losing(make):
     # Its best was five months ago, which Google no longer has for last year.
     made = make(420)
-    made.page("season", lambda n: (3, 100) if n < 28 else (4, 100) if n >= 364 else (n // 28 * 7, 300))
+    dips = lambda n: (3, 100) if n < 28 else (n // 28 * 7, 300)  # noqa: E731
+    made.page("season", lambda n: (4, 100) if 364 <= n < 392 else (8, 100) if n >= 392 else dips(n))
+    assert made.look("pages-losing") == []
+    # Last year there was no dip from the month before.
+    made.page("other", lambda n: (4, 100) if n >= 364 else (3, 100) if n < 28 else (30 + (n >= 140), 300))
+    assert len(made.look("pages-losing")[0].members) == 1
+
+
+def test_a_page_whose_last_week_is_back_is_not_losing(make):
+    made = make(140)
+    made.page("back", lambda n: (0, 0) if 8 <= n < 24 else (10, 100))
     assert made.look("pages-losing") == []
 
 
