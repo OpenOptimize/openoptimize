@@ -13,3 +13,9 @@ def shown(raw: int | None) -> float | None:
     if raw is None or raw < 1:
         return None
     return raw / SCALE
+
+
+def average(weighted: int | None, weight: int | None) -> float | None:
+    """A position averaged over rows that have one, weighted by how often each was shown.
+    `weighted` is the sum of what Bing sent times impressions, `weight` of those impressions."""
+    return weighted / weight / SCALE if weight else None

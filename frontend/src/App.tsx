@@ -13,6 +13,7 @@ import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
+import { Bing } from './screens/Bing'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -54,6 +55,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
+      { path: 'sites/:id/bing', element: <Bing /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

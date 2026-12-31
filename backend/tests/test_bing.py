@@ -444,3 +444,69 @@ def test_an_answer_in_an_unknown_shape_is_an_error_and_the_rest_comes_in(owner, 
     assert found["status"] == "done"
     assert next(row for row in found["lists"] if row["method"] == "GetFeeds")["error"]
     assert InboundLink.objects.count() == 1
+
+
+def screen(client, site: str, path: str = "", **params):
+    return client.get(f"/api/sites/{site}/bing/performance{path}", params)
+
+
+def test_the_screen_compares_only_like_with_like(owner, fake):
+    today = date.today()
+    days = [today - timedelta(days=n) for n in range(2, 58)]
+    fake.answers["GetRankAndTrafficStats"] = [
+        {"Date": stamp(d), "Clicks": 2 if d > today - timedelta(days=30) else 1, "Impressions": 20}
+        for d in days
+    ]
+    old, new = today - timedelta(days=40), today - timedelta(days=5)
+    fake.answers["GetQueryStats"] = [
+        figure("rising", old, clicks=1, impressions=10, position=8),
+        figure("rising", new, clicks=4, impressions=30, position=4),
+        figure("new one", new, clicks=1, impressions=10, position=-1),
+    ]
+    site = connected(owner)
+    work()
+    found = screen(owner, site).json()
+    assert found["chart"]["now"] == {"clicks": 56, "impressions": 560, "ctr": 0.1, "position": None}
+    assert found["chart"]["before"]["clicks"] == 28
+    rows = {r["name"]: r for r in screen(owner, site, "/table").json()["rows"]}
+    assert rows["rising"]["now"]["position"] == 4
+    assert rows["rising"]["before"]["clicks"] == 1
+    # Not listed on the dates compared: unknown, not nought. And no position is not a position.
+    assert rows["new one"]["before"] is None
+    assert rows["new one"]["now"]["position"] is None
+    rising = screen(owner, site, "/table", show="growing").json()["rows"]
+    assert [r["name"] for r in rising] == ["rising"]
+    csv = screen(owner, site, ".csv").content.decode()
+    assert "Query,Clicks,Impressions,CTR,Position,Clicks before" in csv
+
+
+def test_totals_by_week_are_drawn_a_week_at_a_time(owner, fake):
+    today = date.today()
+    weeks = [today - timedelta(days=3 + 7 * n) for n in range(10)]
+    fake.answers["GetRankAndTrafficStats"] = [
+        {"Date": stamp(d), "Clicks": 7, "Impressions": 70} for d in weeks
+    ]
+    site = connected(owner)
+    work()
+    chart = screen(owner, site).json()["chart"]
+    assert chart["grain"] == "week"
+    assert len(chart["points"]) == 4
+    assert all(p["now"]["clicks"] == 7 and p["before"]["clicks"] == 7 for p in chart["points"])
+    assert screen(owner, site).json()["search"]["missing"] is None
+
+
+def test_a_search_and_a_page_lead_to_each_other(owner, fake):
+    site = connected(owner)
+    work()
+    one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
+    assert [r["name"] for r in one["rows"]] == [PAGE]
+    assert one["points"][0]["now"]["clicks"] == 1
+    page = screen(owner, site, "/one", by="pages", name=PAGE).json()
+    assert [r["name"] for r in page["rows"]] == ["sourdough starter"]
+    assert screen(owner, site, "/one", by="pages", name=OTHER).status_code == 404
+
+
+def test_a_site_without_bing_says_how_it_stands(owner, fake):
+    site = make_site(owner, home=HOME)["id"]
+    assert screen(owner, site).json()["search"]["state"] == "connect"
+    assert screen(owner, site, "/table").status_code == 404

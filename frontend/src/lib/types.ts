@@ -696,3 +696,15 @@ export interface BingWarning {
   message: string
   imported_at: string | null
 }
+
+/** The Bing screen (decision 0181). */
+export type BingPerformance = {
+  search: SiteSearch
+  url: string
+  covers_more: boolean
+  lists_grain: string
+  chart: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; uneven: boolean; grain: string } | null
+}
+export type BingListed = { name: string; now: Numbers; before: Numbers | null; page_id: string | null }
+export type BingTable = { by: 'queries' | 'pages'; rows: BingListed[]; total: number; page: number; page_size: number; compared: boolean }
+export type BingDetail = { name: string; page_id: string | null; now: Numbers | null; points: ChartPoint[]; rows: { name: string; now: Numbers; page_id: string | null }[] }

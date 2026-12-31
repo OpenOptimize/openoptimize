@@ -33,6 +33,7 @@ from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from bing import api as bing_api
+from bing import screen_api as bing_screen_api
 from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -2635,4 +2636,5 @@ api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
 api.add_router("", bing_api.router)
+api.add_router("", bing_screen_api.router)
 api.add_router("/publishing", publishing_api.router)

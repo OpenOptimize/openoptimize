@@ -53,6 +53,50 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
   })
 }
 
+const figures = (clicks: number, impressions: number, position: number | null = null) => ({ clicks, impressions, ctr: clicks / impressions, position })
+const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`
+const points = Array.from({ length: 28 }, (_, n) => ({ start: day(n + 1), end: day(n + 1), now: figures(20 + (n % 7) * 4, 900 + n * 10), before: figures(18 + (n % 5) * 3, 800), before_start: null, before_end: null, part: false }))
+const PAGE = `${URL}a-guide-with-a-long-address-that-has-to-be-cut/`
+
+function fillScreen(api: MockApi) {
+  fill(api)
+  const period = { start: day(1), end: day(28) }
+  api.bingScreen = {
+    search: { state: 'ready', importing: false, days_done: 0, days_total: 0, problem: '', range: '28', compare: 'previous', spans: { '28': period }, first: '2026-07-01', last: day(28), empty: [], period, before: { start: '2026-11-03', end: '2026-11-30' }, missing: null, partial: false },
+    url: URL,
+    covers_more: true,
+    lists_grain: 'week',
+    chart: { now: figures(880, 28_980), before: figures(672, 22_400), points, uneven: false, grain: 'day' },
+  }
+  api.bingTable = { by: 'queries', total: 2, page: 1, page_size: 50, compared: true, rows: [
+    { name: 'how to keep a sourdough starter alive over a long holiday', now: figures(120, 2400, 3.4), before: figures(90, 2000, 5.1), page_id: null },
+    { name: 'starter', now: figures(4, 300), before: null, page_id: null },
+  ] }
+  api.bingOne = { name: 'starter', page_id: null, now: figures(4, 300, 8), points: points.slice(0, 4), rows: [{ name: PAGE, now: figures(4, 300, 8), page_id: 'p1' }] }
+}
+
+for (const width of [PHONES[2], DESKTOPS[0].width]) {
+  test(`the Bing screen fits at ${width}`, async ({ page, api }) => {
+    fillScreen(api)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/sites/${SITE.id}/bing`)
+    await expect(page.getByRole('region', { name: 'Performance' })).toContainText('880')
+    await expect(page.getByText('which takes in more than this site')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'starter', exact: true }).click()
+    const panel = page.getByRole('complementary', { name: 'Details for starter' })
+    await expect(panel.getByRole('link', { name: 'Open page' })).toHaveAttribute('href', /\/pages\?q=.+&open=p1$/)
+    await expectNoPageOverflow(page)
+  })
+}
+
+test('a site with no Bing site is told where to choose one', async ({ page, api }) => {
+  fill(api)
+  api.bingScreen = { search: { state: 'connect', importing: false, days_done: 0, days_total: 0, problem: '', range: '', compare: '', spans: {}, first: null, last: null, empty: [], period: null, before: null, missing: null, partial: false }, url: '', covers_more: false, lists_grain: '', chart: null }
+  await page.goto(`/sites/${SITE.id}/bing`)
+  await expect(page.getByRole('link', { name: 'Choose Bing site' })).toBeVisible()
+})
+
 test('a site shows what Bing gave and what is missing', async ({ page, api }) => {
   fill(api)
   await page.goto('/settings/sites')

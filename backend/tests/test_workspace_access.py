@@ -392,6 +392,9 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
     ("POST", "/api/bing/kept/{bing_site_id}/delete"): 409,  # a site uses it
+    ("GET", "/api/sites/{site_id}/bing/performance/table"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance/one"): 404,  # nothing imported
+    ("GET", "/api/sites/{site_id}/bing/performance.csv"): 404,
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     SEND: 409,  # nothing is written yet
