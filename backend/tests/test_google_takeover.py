@@ -334,6 +334,38 @@ def test_the_only_account_left_that_works_is_said_to_be_needed(owner, fake, site
     assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": None, "sure": True}]
 
 
+def unanswered(monkeypatch, *people: dict) -> None:
+    """Google gives no answer about what these accounts can read."""
+    real = console.properties
+
+    def properties(token):
+        if token.removeprefix("ya29.") in {who["sub"] for who in people}:
+            raise google.Unreachable
+        return real(token)
+
+    monkeypatch.setattr(console, "properties", properties)
+
+
+def test_the_only_one_known_to_read_it_is_needed_when_an_earlier_one_cannot_be_asked(
+    owner, fake, site, monkeypatch
+):
+    join(owner, fake, BO, WWW)
+    withdrawn(owner, fake)
+    unanswered(monkeypatch, ADA)
+    assert about(owner, BO)["properties"] == [{"name": WWW, "taken_by": "ada@client.example", "sure": False}]
+    assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": "bo@agency.example", "sure": True}]
+
+
+def test_one_that_could_be_needed_is_told_when_the_last_reader_cannot_be_asked(
+    owner, fake, site, monkeypatch
+):
+    join(owner, fake, BO, WWW)
+    unanswered(monkeypatch, SAM)
+    assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": "bo@agency.example", "sure": True}]
+    # Ada's is known to read it and comes first, so nothing waits for Bo's.
+    assert about(owner, BO)["properties"] == []
+
+
 def test_a_dead_account_tried_last_does_not_hide_that_access_was_lost(owner, fake, site):
     fake.end(ADA)
     send(owner, "post", "/api/google/check", {})
