@@ -89,3 +89,7 @@ def test_turning_imports_off_takes_back_that_figures_stopped(owner, fake):  # no
     assert send(owner, "post", f"/api/sites/{site}/bing/automatic", {"on": False}).status_code == 200
     look()
     assert Alert.objects.get(check_name="bing.import-stopped").over is not None
+    # Back on, the import still to come isn't called late.
+    assert send(owner, "post", f"/api/sites/{site}/bing/automatic", {"on": True}).status_code == 200
+    look()
+    assert Alert.objects.get(check_name="bing.import-stopped").over is not None

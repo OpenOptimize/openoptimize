@@ -218,9 +218,11 @@ def set_automatic(workspace: Workspace, user_id, site_id, on: bool) -> None:
         if row is None or row.first_asked_at is None:
             raise Gone
         schedules.switch(workspace, IMPORT_JOB, row.id, on)
-        # With nothing coming by itself, "figures have stopped" may no longer be so.
-        sites = BingLink.objects.in_workspace(workspace).filter(bing_site=row)
-        alerts.queue(workspace, sites.values_list("site_id", flat=True), checks.SOURCE, brought=False)
+        if not on:
+            # With nothing coming by itself, "figures have stopped" may no longer be so. Switching
+            # on looks at nothing: the first import is still to come, and would be called late.
+            sites = BingLink.objects.in_workspace(workspace).filter(bing_site=row)
+            alerts.queue(workspace, sites.values_list("site_id", flat=True), checks.SOURCE, brought=False)
 
 
 def kept(workspace) -> list[BingSite]:

@@ -44,7 +44,7 @@ export function BingPanel({ more, site, by, name, asked, search, over, close }: 
               {data.now && (
                 <p className="tabular-nums text-muted-foreground">{plural(data.now.clicks, 'click')}, {plural(data.now.impressions, 'impression')}{data.now.position !== null && `, position ${shown(data.now.position, 'position')}`}</p>
               )}
-              {data.points.length > 0 && <PerformanceChart small subject={{ title, hidden: by === 'pages' ? 'One page' : 'One query', source: 'Bing Webmaster Tools', site, about: more ? [`All of ${more}`] : [], hiddenAbout: more ? ['Takes in more than this site'] : [], missing: search.missing, old: !fresh }} measures={['clicks', 'impressions', 'ctr']} now={data.now!} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
+              {data.points.length > 0 && <PerformanceChart small subject={{ title, hidden: by === 'pages' ? 'One page' : 'One query', source: 'Bing Webmaster Tools', site, about: more ? [`All of ${more}`] : [], hiddenAbout: more ? ['Takes in more than this site'] : [], old: !fresh }} measures={['clicks', 'impressions', 'ctr']} now={data.now!} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
               {data.rows.length === 0 ? <p className="text-muted-foreground">Bing lists no {by === 'pages' ? 'queries for this page' : 'pages for this query'} on these dates.</p> : (
                 <section>
                   <h3 className="mb-1 font-medium">{by === 'pages' ? 'Queries' : 'Pages shown'}</h3>

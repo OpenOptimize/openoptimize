@@ -395,6 +395,8 @@ class _Run:
 
     def read_list(self, method: str, write: Callable[[Any], int]) -> None:
         self.share()
+        # Before asking, so a day that ends while Bing answers isn't taken as over.
+        asked = timezone.now()
         error, count = "", 0
         try:
             if method == "GetLinkCounts":
@@ -417,7 +419,7 @@ class _Run:
                 method=method,
                 defaults={
                     "workspace": self.workspace,
-                    "asked": timezone.now(),
+                    "asked": asked,
                     "rows": count,
                     "error": error,
                 },
