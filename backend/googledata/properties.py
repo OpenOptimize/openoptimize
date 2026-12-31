@@ -410,14 +410,13 @@ def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
     said = []
     for p in sorted(mine, key=lambda p: name_of(p.site_url)):
         others = [r for r in able(p) if r.id != row.id]
-        sure = next((r for r in others if r.id in lists), None)
-        # One that couldn't be asked may still do it.
-        next_one = sure or next(iter(others), None)
+        # The first the import would try. One that couldn't be asked only may be able to.
+        next_one = next(iter(others), None)
         said.append(
             {
                 "name": name_of(p.site_url),
                 "taken_by": next_one.email if next_one else None,
-                "sure": sure is not None or next_one is None,
+                "sure": next_one is None or next_one.id in lists,
             }
         )
     return said
