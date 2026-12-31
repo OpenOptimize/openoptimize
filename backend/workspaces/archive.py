@@ -45,6 +45,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
+from changes.models import Note, NotePage
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -167,6 +168,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     LinkCheck: "link-checks.json",
+    Note: "notes.json",
+    NotePage: "note-pages.json",
     SiteCheck: "alert-checks.json",
     Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
@@ -609,6 +612,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             built.add(_row(row), _named(KeywordBrief))
         built.close()
+        # What people wrote on the site's charts.
+        for model, order in ((Note, ("site_id", "start", "id")), (NotePage, ("note_id", "key"))):
+            said = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            rows = model.objects.in_workspace(workspace).order_by(*order)
+            for row in rows.iterator(chunk_size=500):
+                said.add(_row(row), _named(model))
+            said.close()
         # The links on each page as last read (issue #259).
         page_links = _JsonList(archive, path("page-links.json"), redactor)
         for row in (
@@ -764,6 +774,9 @@ pages.json         The pages found on the sites, as last read, with their profil
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
+link-checks.json   What each address those links name answered.
+notes.json         Notes about a day or a span on a site's charts.
+note-pages.json    The page addresses each note is about.
 search-*.json      What was imported from Search Console. Figures name their address and
                    search by number: search-addresses.json and search-queries.json say
                    what each is. search-days.json lists the days of web search held whole,

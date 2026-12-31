@@ -171,7 +171,7 @@ function One({ site, report }: { site: Site; report: string }) {
               )}
             </div>
             </div>
-            {open?.on === 'query' && data.search && <QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} over={over} why={why} onOptimize={setOptimizing} close={close} />}
+            {open?.on === 'query' && data.search && <QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} about={[]} hiddenAbout={[]} old={false} over={over} why={why} onOptimize={setOptimizing} close={close} />}
             {open?.on === 'page' && open.page && <PagePanel site={site} row={open.page} search={data.search} over={over} why={why} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />

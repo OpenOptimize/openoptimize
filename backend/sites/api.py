@@ -33,6 +33,7 @@ from accounts.models import Workspace, hold_workspace
 from alerts import runs as alerts
 from alerts.models import Alert, SiteCheck
 from briefs.models import Brief
+from changes import notes as change_notes
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
 from publishing import holds as publish_holds
@@ -570,6 +571,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        change_notes.remove_for_site(workspace, site.id)
         publish_holds.remove_for_site(workspace, site.id)
         search_console.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
