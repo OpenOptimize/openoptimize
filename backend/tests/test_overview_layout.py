@@ -1,10 +1,14 @@
 """How each person arranged a site's Overview (docs/decisions/0226)."""
 
+import pytest
+
 from accounts.models import Workspace
 from portfolio.models import OverviewLayout
 
 from .helpers import send
 from .test_workspace_access import _login, place  # noqa: F401 - a fixture
+
+pytestmark = pytest.mark.django_db
 
 URL = "/api/overview-layout"
 BOXES = [{"name": "queries", "shown": True}, {"name": "each-figure", "shown": False}]

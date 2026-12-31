@@ -381,7 +381,7 @@ def test_another_site_that_moved_to_the_same_one_is_named(owner):
 
 def test_a_redirect_by_way_of_the_domain_without_www(owner):
     old, new = two(owner)
-    feed(old, WWW, span(10, MOVED - DAY, {f"{WWW}a": 5, f"{WWW}b": 4}))
+    feed(old, WWW, {**span(10, MOVED - DAY, {f"{WWW}a": 5, f"{WWW}b": 4}), **span(3, D3, {f"{WWW}left": 1})})
     host = OTHER.split("/")[2]
     twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
     feed(new, OTHER, span(3, D3, {f"{OTHER}a": 5}))
@@ -416,7 +416,7 @@ def test_a_file_opens_and_an_old_read_says_too_little(owner):
 def test_the_old_home_page_when_the_redirect_keeps_what_follows_it(owner):
     old, new = two(owner)
     was = {WWW: 50, f"{WWW}?from=map": 20, f"{WWW}?from=mail": 9, f"{WWW}?from=ad": 3}
-    feed(old, WWW, span(10, MOVED - DAY, was))
+    feed(old, WWW, {**span(10, MOVED - DAY, was), **span(3, D3, {f"{WWW}left": 1})})
     # Google shows one of them at the new address, so that one has a row of its own.
     feed(new, OTHER, span(3, D3, {OTHER: 70, f"{OTHER}?from=ad": 3}))
     for tail in ("?from=map", "?from=ad"):
@@ -428,7 +428,7 @@ def test_the_old_home_page_when_the_redirect_keeps_what_follows_it(owner):
         f"{WWW}?from=ad": (f"{OTHER}?from=ad", "redirect", "across"),
     }
     [home] = [p for p in said["pages"] if p["old"][0] == WWW]
-    assert (home["before"], home["now_new"], len(home["old"])) == (790, 210, 3)
+    assert (home["before"], home["now_new"], len(home["old"])) == (237, 210, 3)
 
 
 def test_an_inner_page_sent_to_the_root_above_the_new_home_page(owner):

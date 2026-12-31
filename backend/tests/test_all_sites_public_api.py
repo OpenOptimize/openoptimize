@@ -14,6 +14,8 @@ from .test_needs_attention import BEFORE, LAST, made, month
 from .test_search_console import D1, D2, D3, DOMAIN, WWW, fake, fetch, site_for, use  # noqa: F401
 from .test_workspace_access import place  # noqa: F401 - a fixture
 
+pytestmark = pytest.mark.django_db(transaction=True)
+
 
 @pytest.fixture
 def read(client, owner):
