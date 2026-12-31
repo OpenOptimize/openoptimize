@@ -147,16 +147,17 @@ def test_each_site_is_judged_up_to_its_own_last_day(owner):
 def test_the_page_that_lost_most_is_named(owner, google):  # noqa: F811
     def day(k: int) -> list:
         early = k >= 28
-        return [row(f"{WWW}a", 9 if early else 2, 90, 2.0), row(f"{WWW}b", 3 if early else 2, 90, 2.0)]
+        return [row(f"{WWW}a", 40 if early else 5, 900, 2.0), row(f"{WWW}b", 9 if early else 5, 900, 2.0)]
 
-    google.add(WWW, {D3 - DAY * k: day(k) for k in range(56)})
+    # Few days with figures, as each takes a while to import. The others were quiet.
+    google.add(WWW, {D3 - DAY * k: day(k) for k in (0, 1, 2, 30, 31, 55)})
     site = site_for(owner)
     use(owner, site, WWW)
     fetch(owner, site, 3)
     counted(owner)
     [fall] = look(owner)["falls"]
-    assert (fall["lost"], fall["cause"], fall["now"]["clicks"]) == (28 * 8, "clicked", 28 * 4)
-    assert (fall["page"]["address"], fall["page"]["clicks"]) == (f"{WWW}a", 28 * 7)
+    assert (fall["lost"], fall["cause"], fall["now"]["clicks"]) == (3 * 39, "clicked", 3 * 10)
+    assert (fall["page"]["address"], fall["page"]["clicks"]) == (f"{WWW}a", 3 * 35)
 
 
 def test_sites_held_up_by_the_same_thing_are_one_line(owner, monkeypatch):
