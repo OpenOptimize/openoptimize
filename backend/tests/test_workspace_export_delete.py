@@ -8,7 +8,7 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -83,7 +83,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from sharing.models import SiteLink, SiteReport
+from sharing.models import Brand, LinkEmail, SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -177,7 +177,11 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     written = SiteReport.objects.create(
         workspace=workspace, site=site, title=f"{tag} report", about={}, sections=[{"kind": "totals"}]
     )
-    SiteLink.objects.create(workspace=workspace, site=site, report=written)
+    sent = SiteLink.objects.create(workspace=workspace, site=site, report=written)
+    LinkEmail.objects.create(
+        workspace=workspace, link=sent, to=["kim@example.com"], every="week", day=1, next_on=date(2027, 1, 4)
+    )
+    Brand.objects.create(workspace=workspace, name=f"{tag} agency", accent="#0a66c2")
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )

@@ -2352,6 +2352,85 @@
         "title": "LinkPlaceOut",
         "type": "object"
       },
+      "LinkRow": {
+        "description": "Without its address, which would open it for anyone, and without who it is emailed to.",
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "ends": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last opened. Null if never.",
+            "title": "Last Used"
+          },
+          "name": {
+            "description": "Who it is for, as written in the app.",
+            "title": "Name",
+            "type": "string"
+          },
+          "open": {
+            "description": "False once it was turned off or its end date passed.",
+            "title": "Open",
+            "type": "boolean"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The report it opens. Null for a link to figures.",
+            "title": "Report Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "report_id",
+          "has_password",
+          "open",
+          "created",
+          "ends",
+          "last_used"
+        ],
+        "title": "LinkRow",
+        "type": "object"
+      },
       "LinkSkipIn": {
         "properties": {
           "address": {
@@ -3380,6 +3459,190 @@
         "title": "RangeOut",
         "type": "object"
       },
+      "ReportFigures": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "filtered": {
+            "description": "Whether it is about only some of the site's pages or searches.",
+            "title": "Filtered",
+            "type": "boolean"
+          },
+          "fixed": {
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "home": {
+            "title": "Home",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its figures were worked out, if they are fixed.",
+            "title": "Kept At"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpanOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there are no figures for its dates."
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "source": {
+            "description": "The kind of search, as in a Search Console query.",
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "site",
+          "home",
+          "source",
+          "country",
+          "device",
+          "period",
+          "compared_with",
+          "fixed",
+          "kept_at",
+          "filtered",
+          "sections"
+        ],
+        "title": "ReportFigures",
+        "type": "object"
+      },
+      "ReportRow": {
+        "properties": {
+          "fixed": {
+            "description": "True when its figures stay as at `kept_at`. If not, they follow the dates.",
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kept_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "fixed",
+          "kept_at",
+          "updated"
+        ],
+        "title": "ReportRow",
+        "type": "object"
+      },
+      "ReportSection": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its figures, in a shape of its kind's own. Its `notes` say what they leave out. A figure that is null isn't known: it is not 0.",
+            "title": "Answer"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "kind": {
+            "description": "For example `totals`, `chart`, `pages` or `notes`.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "description": "What someone wrote, for a note.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "heading",
+          "text",
+          "answer"
+        ],
+        "title": "ReportSection",
+        "type": "object"
+      },
       "ResolvedImage": {
         "properties": {
           "alt": {
@@ -4079,6 +4342,26 @@
         "title": "SourceRow",
         "type": "object"
       },
+      "SpanOut": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "SpanOut",
+        "type": "object"
+      },
       "SplitRow": {
         "properties": {
           "by_page": {
@@ -4535,7 +4818,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress and query the Search Console figures of your sites. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console figures of your sites and read the reports built on them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -5522,6 +5805,42 @@
         "summary": "Read a publication and its attempts"
       }
     },
+    "/api/v1/reports/{site_report_id}": {
+      "get": {
+        "description": "The same figures and notes as in the app. It reads what has been imported and never calls Google.\nRead the `notes` of a section before using its figures.",
+        "operationId": "publicapi_sharingdata_read_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportFigures"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read what a report says"
+      }
+    },
     "/api/v1/sites": {
       "get": {
         "operationId": "publicapi_searchdata_list_sites",
@@ -5548,6 +5867,85 @@
           }
         ],
         "summary": "List the workspace's sites"
+      }
+    },
+    "/api/v1/sites/{site_id}/links": {
+      "get": {
+        "description": "Every link to the site's figures or reports, newest first, ended ones too.",
+        "operationId": "publicapi_sharingdata_list_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LinkRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the links that share a site"
+      }
+    },
+    "/api/v1/sites/{site_id}/reports": {
+      "get": {
+        "operationId": "publicapi_sharingdata_list_reports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List a site's reports"
       }
     },
     "/api/v1/sites/{site_id}/search-console": {

@@ -139,7 +139,7 @@ def test_changing_the_link_leaves_the_emails_unless_they_are_changed(client, sit
 def test_an_email_that_should_not_go_does_not(client, site, report, settings, monkeypatch, how):  # noqa: F811
     link = share(client, site, report, email=MONTHLY)
     if how == "ended":
-        assert client.delete(f"{WHO}/{link['id']}").status_code == 204
+        assert send(client, "delete", f"{WHO}/{link['id']}").status_code == 204
     elif how == "ran out":
         SiteLink.objects.update(ends=timezone.now() - timedelta(minutes=1))
     elif how == "fixed":
@@ -160,9 +160,9 @@ def test_an_email_that_should_not_go_does_not(client, site, report, settings, mo
 
 def test_deleting_the_report_or_the_site_ends_its_emails(client, site, report):  # noqa: F811
     share(client, site, report, email=MONTHLY)
-    assert client.delete(f"/api/site-reports/{report['id']}").status_code == 204
+    assert send(client, "delete", f"/api/site-reports/{report['id']}").status_code == 204
     due()
     assert mail.outbox == [] and not Schedule.objects.filter(kind=emails.JOB_KIND).exists()
     share(client, site, write(client, site, sections=[{"kind": "totals"}]), email=MONTHLY)
-    assert client.delete(f"/api/sites/{site}").status_code == 204
+    assert send(client, "delete", f"/api/sites/{site}").status_code == 204
     assert not LinkEmail.objects.exists()

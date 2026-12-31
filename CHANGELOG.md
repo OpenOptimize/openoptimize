@@ -14,6 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports in the API and for AI agents.** Read a site's reports and list its shared links through the API and the MCP server. See [the guide](docs/guide/api.md#read-a-report) and decision 0236.
 - **Put your name, logo and color on what you share.** Set them in **Settings**, **Branding**, and they are on every link to a site's figures and every report. A color too faint to read is
   made darker or lighter where it needs to be. See [the guide](docs/guide/share-figures.md#add-your-own-name-logo-and-color) and decision 0235.
 - **Email a report on a schedule.** A live report's link can go to up to 10 people every week or month. The email holds the link and none of the figures, and each person can stop theirs.
