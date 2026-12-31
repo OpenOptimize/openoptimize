@@ -184,90 +184,99 @@ def send(lines, tries=AGAIN):
         time.sleep(wait)
 
 
-def moved(path):
-    """The logs before this one that can still be read, oldest first. Packed ones can't."""
-    found = []
-    for other in glob.glob(f"{glob.escape(path)}*"):
-        with contextlib.suppress(OSError):
-            if MOVED.fullmatch(other[len(path) :]) and os.path.isfile(other):
-                found.append((os.stat(other).st_mtime_ns, other))
-    return [other for _when, other in sorted(found)]
+def names(path):
+    """This log and those before it that can still be read. Packed ones can't."""
+    found = [p for p in glob.glob(f"{glob.escape(path)}*") if MOVED.fullmatch(p[len(path) :])]
+    return [path, *(p for p in sorted(found) if os.path.isfile(p))]
 
 
-def is_at(path, name):
-    with open(path, "rb") as file:
-        return mark(file) == name
+@contextlib.contextmanager
+def opened(path):
+    """This log, and those before it with the oldest first. They are held open from here on, as they
+    can be given each other's names at any moment."""
+    for _again in range(10):
+        with contextlib.ExitStack() as held:
+            here = names(path)
+            files = [held.enter_context(open(p, "rb")) for p in here]
+            same = [os.path.samestat(os.stat(p), os.fstat(files[n].fileno())) for n, p in enumerate(here)]
+            if all(same) and names(path) == here:
+                yield files[0], sorted(files[1:], key=lambda file: os.fstat(file.fileno()).st_mtime_ns)
+                return
+    raise FileNotFoundError(path)
 
 
-def read(path, state, at, tries):
+def age(file):
+    return time.time() - os.fstat(file.fileno()).st_mtime
+
+
+def read(file, state, at, tries):
     """Send what the file has from `at` on. False when it couldn't all be sent."""
-    with open(path, "rb") as file:
-        name = mark(file)
-        if at > os.fstat(file.fileno()).st_size:
-            at = 0
-        if not at:
-            save(state, name, 0)
-        file.seek(at)
-        most = MOST_BYTES
-        while True:
-            settled = time.time() - os.fstat(file.fileno()).st_mtime > SETTLED
-            start = file.tell()
-            lines, end = batch(file, settled, most)
-            if lines:
-                try:
-                    answer = send(lines, tries)
-                except TooBig:
-                    if len(lines) > 1 and most > 1:
-                        most = min(most, sum(map(len, lines))) // 2
-                        file.seek(start)
-                        continue
-                    print("A line was too big to send, and is left out.", file=sys.stderr, flush=True)
-                    answer = {}
-                if answer is None:
-                    return False
-                print(f"Sent {len(lines)} lines: {answer.get('kept', 0)} kept", flush=True)
-            if end != start:
-                name = name or mark(file)
-                save(state, name, end)
-            file.seek(end)
-            if end == start:
-                return True
+    name = mark(file)
+    if at > os.fstat(file.fileno()).st_size:
+        at = 0
+    if load(state) != (name, at):
+        save(state, name, at)
+    file.seek(at)
+    most = MOST_BYTES
+    while True:
+        settled = age(file) > SETTLED
+        start = file.tell()
+        lines, end = batch(file, settled, most)
+        if lines:
+            try:
+                answer = send(lines, tries)
+            except TooBig:
+                if len(lines) > 1:
+                    most = min(most, sum(map(len, lines))) // 2
+                    file.seek(start)
+                    continue
+                print("A line was too big to send, and is left out.", file=sys.stderr, flush=True)
+                answer = {}
+            if answer is None:
+                return False
+            print(f"Sent {len(lines)} lines: {answer.get('kept', 0)} kept", flush=True)
+        if end != start:
+            name = name or mark(file)
+            save(state, name, end)
+        file.seek(end)
+        if end == start:
+            return True
 
 
 def once(path, state, from_start, tries=AGAIN):
-    place = load(state)
     if not os.path.exists(path):
         # With a place, this can be the moment between being moved away and made again.
         raise Missing(f"There is no log at {path}")
-    if place is None:
-        with open(path, "rb") as file:
-            name, size = mark(file), os.fstat(file.fileno()).st_size
-        place = (name, size if name and not from_start else 0)
-        save(state, *place)
-    name, at = place
-    before = moved(path)
-    # This one first: it may have been copied without being emptied.
-    here = next((p for p in (path, *before) if is_at(p, name)), None) if name else None
-    if here == path:
-        left = [path]
-    elif here:
-        left = [*before[before.index(here) :], path]
-    else:
-        # It had no lines yet, or can't be read now. All written since then is still to be sent.
-        if name:
-            print(
-                "The log it was in was packed, emptied or deleted, so its last lines may not have been sent.",
-                file=sys.stderr,
-                flush=True,
-            )
-        since, at = os.stat(state).st_mtime_ns, 0
-        left = [p for p in before if os.stat(p).st_mtime_ns > since] + [path]
-    for one in left:
-        if not read(one, state, at, tries):
-            return False
-        at = 0
-        if one != path and time.time() - os.stat(one).st_mtime < QUIET:
-            return True
+    with opened(path) as (newest, before):
+        place = load(state)
+        if place is None:
+            name = mark(newest)
+            place = (name, os.fstat(newest.fileno()).st_size if name and not from_start else 0)
+            save(state, *place)
+        name, at = place
+        # The newest first: it may have been copied without being emptied.
+        here = next((f for f in (newest, *before) if mark(f) == name), None) if name else None
+        if here is newest:
+            left = [newest]
+        elif here:
+            left = [*before[before.index(here) :], newest]
+        else:
+            # It had no lines yet, or can't be read now. All written since then is still to be sent.
+            if name:
+                print(
+                    "The log it was in was packed, emptied or deleted, so its last lines may be missed.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            since, at = os.stat(state).st_mtime_ns, 0
+            left = [f for f in before if os.fstat(f.fileno()).st_mtime_ns > since] + [newest]
+        for file in left:
+            # One with no lines has no mark to keep a place by.
+            if (file is newest or mark(file)) and not read(file, state, at, tries):
+                return False
+            at = 0
+            if file is not newest and age(file) < QUIET:
+                return True
     return True
 
 

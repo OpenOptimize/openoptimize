@@ -201,6 +201,49 @@ def test_logs_rotated_twice_while_it_was_stopped_are_all_sent(followed):
     assert sent == [[asked("/a")], [asked("/b")], [asked("/c")], [asked("/d")]]
 
 
+def test_an_empty_log_among_those_moved_hides_nothing(followed):
+    path, sent, _fails, turn = followed
+    turn()
+    add(path, asked("/a"))
+    turn()
+    rotate(path, "access.log.3")
+    rotate(path, "access.log.2")
+    add(path, asked("/b"))
+    rotate(path)
+    add(path, asked("/c"))
+    # Each was written to less than a minute ago, so none is left at once.
+    for _look in range(3):
+        turn(quiet=False)
+    for _look in range(3):
+        turn()
+    assert sent == [[asked("/a")], [asked("/b")], [asked("/c")]]
+
+
+def test_a_log_rotated_while_it_catches_up_is_not_passed_by(followed, script, monkeypatch):
+    path, sent, _fails, turn = followed
+    turn()
+    add(path, asked("/a"))
+    turn()
+    for name, page in (("access.log.3", "/b"), ("access.log.2", "/c"), ("access.log.1", "/d")):
+        add(path, asked(page))
+        rotate(path, name)
+    add(path, asked("/e"))
+    take = script.send
+
+    def slow(lines, tries):
+        monkeypatch.setattr(script, "send", take)
+        for n in (3, 2, 1):
+            path.with_name(f"access.log.{n}").rename(path.with_name(f"access.log.{n + 1}"))
+        rotate(path)
+        add(path, asked("/f"))
+        return take(lines, tries)
+
+    monkeypatch.setattr(script, "send", slow)
+    turn()
+    turn()
+    assert sent == [[asked(p)] for p in ("/a", "/b", "/c", "/d", "/e", "/f")]
+
+
 def test_a_log_still_written_to_after_it_was_moved_isnt_left(followed):
     path, sent, _fails, turn = followed
     turn()
