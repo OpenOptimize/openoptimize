@@ -51,10 +51,10 @@ SEND_KINDS = ("publish",)
 # Looking up the icons of websites. A thread of its own: a brief that has just opened shows them within
 # seconds, and a slow answer holds up nothing else.
 ICON_KINDS = ("site_icons",)
-# Looking for alerts once a site's data has come in (decision 0210), and weekly summaries (0215). They
-# only read figures, but a big site has a lot of those: with a thread of their own neither a brief nor
+# Looking for alerts once a site's data has come in (decision 0210), and telling people of them (0214, 0215).
+# They only read figures, but a big site has a lot of those: with a thread of their own neither a brief nor
 # the next import waits.
-ALERT_KINDS = ("check_alerts", "tell_digest")
+ALERT_KINDS = ("check_alerts", "tell_alerts", "tell_digest")
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (

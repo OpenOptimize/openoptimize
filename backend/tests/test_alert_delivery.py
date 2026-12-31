@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from accounts.models import User, Workspace
 from alerts import changes, news, tell, wording
-from alerts.models import Alert, Destination, Untold
+from alerts.models import Alert, Destination, Told
 from alerts.registry import GOOD, LOOK, WATCH, Found
 from briefs import jobs
 from briefs.models import Job
@@ -48,6 +48,8 @@ def slack(monkeypatch):
             raise webhooks.TurnedOff("off")
         said.posts.append((url, json.loads(body)["text"]))
         answer = said.answers.pop(0) if said.answers else 200
+        if callable(answer):
+            answer = answer()
         if isinstance(answer, Exception):
             raise answer
         return answer if isinstance(answer, httpx.Response) else httpx.Response(answer)
@@ -89,7 +91,8 @@ def tell_now(times: int = 1) -> None:
 
 def waiting() -> list[tuple[str, str]]:
     return [
-        (u.alert.subject, u.news) for u in Untold.objects.select_related("alert").order_by("alert__subject")
+        (u.alert.subject, u.news)
+        for u in Told.objects.exclude(news="").select_related("alert").order_by("alert__subject")
     ]
 
 
@@ -114,7 +117,7 @@ def test_several_alerts_are_one_email_that_says_how_to_stop_it(made, site, owner
     first = Alert.objects.get(subject="a")
     assert f"https://briefs.example.com/sites/{site.id}/alerts?open={first.id}" in email.body
     assert f"https://briefs.example.com/sites/{site.id}/alerts?tab=settings#where" in email.body
-    assert not Untold.objects.exists()
+    assert waiting() == []
     tell_now()
     assert len(mail.outbox) == 1
 
@@ -129,6 +132,7 @@ def test_the_same_alert_is_told_once_and_again_when_it_is_over(made, site, owner
     next_day(made, site)
     tell_now()
     assert [m.subject for m in mail.outbox][1] == f"Over: Clicks fell: {site.name}"
+    assert not Told.objects.exists()
 
 
 def test_what_came_and_went_before_anyone_heard_is_not_told(made, site, owner):
@@ -139,7 +143,7 @@ def test_what_came_and_went_before_anyone_heard_is_not_told(made, site, owner):
     assert waiting() == []
     # Told, then over and back again before the next message: nothing changed for them.
     next_day(made, site, "a")
-    Untold.objects.all().delete()
+    Told.objects.all().delete()
     next_day(made, site)
     assert waiting() == [("a", "over")]
     next_day(made, site, "a")
@@ -151,7 +155,7 @@ def test_an_alert_dealt_with_meanwhile_is_not_told(made, site, owner):
     next_day(made, site, "a")
     mark(site, "dismissed")
     tell_now()
-    assert not mail.outbox and not Untold.objects.exists()
+    assert not mail.outbox and not Told.objects.exists()
     # Nor is the end of one someone put away.
     next_day(made, site)
     assert waiting() == []
@@ -264,7 +268,7 @@ def test_what_slack_was_too_busy_for_goes_with_the_next_try(made, site, owner, s
     (again,) = Job.objects.filter(kind=news.JOB_KIND, status="queued")
     assert again.run_after > timezone.now() + timedelta(seconds=880)
     tell_now()
-    assert len(slack.posts) == 3 and not Untold.objects.exists()
+    assert len(slack.posts) == 3 and waiting() == []
     (now,) = places(owner, site)["places"]
     assert now["problem"] == "" and now["sent"]
 
@@ -301,6 +305,142 @@ def test_a_mail_server_that_is_down_is_tried_again(made, site, owner, monkeypatc
     monkeypatch.undo()
     # The settings above went with it.
     assert Job.objects.filter(kind=news.JOB_KIND, status="queued").exists()
+
+
+def during(slack, monkeypatch, happens) -> None:
+    """Have this happen while the next message is on its way."""
+    post = webhooks._post
+    left = [happens]
+
+    def meanwhile(*given):
+        if left:
+            left.pop()()
+        return post(*given)
+
+    monkeypatch.setattr(webhooks, "_post", meanwhile)
+
+
+def titles(slack) -> list[str]:
+    return [text.split("\n")[0].strip("*").rsplit(":", 1)[0] for _, text in slack.posts]
+
+
+def test_an_end_that_comes_while_the_alert_is_being_sent_is_told_after_it(
+    made, site, owner, slack, monkeypatch
+):
+    add(owner, site, kind="slack", address=SLACK)
+    next_day(made, site, "a")
+    during(slack, monkeypatch, lambda: next_day(made, site))
+    tell_now(2)
+    assert titles(slack) == ["Clicks fell", "Over: Clicks fell"]
+    assert not Told.objects.exists()
+
+
+def test_one_that_comes_back_while_its_end_is_being_sent_is_told_again(made, site, owner, slack, monkeypatch):
+    add(owner, site, kind="slack", address=SLACK)
+    next_day(made, site, "a")
+    tell_now()
+    next_day(made, site)
+    during(slack, monkeypatch, lambda: next_day(made, site, "a"))
+    tell_now(2)
+    assert titles(slack) == ["Clicks fell", "Over: Clicks fell", "Clicks fell"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "then"), [(TimeoutError(), ["Clicks fell", "Over: Clicks fell"]), (503, ["Clicks fell"])]
+)
+def test_what_may_have_arrived_is_followed_up_and_what_did_not_is_dropped(
+    made, site, owner, slack, monkeypatch, answer, then
+):
+    add(owner, site, kind="slack", address=SLACK)
+    next_day(made, site, "a")
+    slack.answers = [answer]
+    during(slack, monkeypatch, lambda: next_day(made, site))
+    tell_now(3)
+    assert titles(slack) == then
+    assert not Told.objects.exists()
+    assert places(owner, site)["places"][0]["problem"] == ""
+
+
+def test_what_may_have_arrived_is_followed_up_if_it_ends_before_the_next_try(made, site, owner, slack):
+    add(owner, site, kind="slack", address=SLACK)
+    slack.answers = [TimeoutError(), 503]
+    next_day(made, site, "a")
+    Job.objects.filter(kind=news.JOB_KIND).update(run_after=timezone.now())
+    jobs.run_next((news.JOB_KIND,))
+    next_day(made, site)
+    # The next try is known to have failed, which says nothing about the first.
+    tell_now(2)
+    assert titles(slack) == ["Clicks fell", "Over: Clicks fell", "Over: Clicks fell"]
+    assert not Told.objects.exists()
+
+
+def test_the_end_is_told_even_if_it_had_become_less_serious(made, site, owner):
+    row = add(owner, site, levels=["look"])
+    next_day(made, site, "a")
+    tell_now()
+    next_day(made, site, "a", severity=WATCH)
+    next_day(made, site)
+    tell_now()
+    assert [m.subject.split(":")[0] for m in mail.outbox] == ["Clicks fell", "Over"]
+    # Or if they asked for less since they heard.
+    next_day(made, site, "b")
+    tell_now()
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    assert (
+        send(owner, "put", at, {"kind": "email", "person": str(me().id), "levels": ["good"]}).status_code
+        == 200
+    )
+    next_day(made, site)
+    tell_now()
+    assert len(mail.outbox) == 4 and mail.outbox[3].subject.startswith("Over")
+
+
+@pytest.mark.parametrize(("code", "again"), [(450, True), (550, False)])
+def test_a_mail_server_that_says_not_now_is_asked_again(made, site, owner, monkeypatch, code, again):
+    add(owner, site)
+    next_day(made, site, "a")
+    refused = smtplib.SMTPRecipientsRefused({"sam@example.com": (code, b"no")})
+    monkeypatch.setattr(mail.EmailMessage, "send", lambda *a, **k: (_ for _ in ()).throw(refused))
+    tell_now()
+    assert Job.objects.filter(kind=news.JOB_KIND, status="queued").exists() is again
+
+
+def test_a_problem_goes_with_what_could_not_be_sent(made, site, owner, slack):
+    add(owner, site, kind="slack", address=SLACK)
+    slack.answers = [503]
+    next_day(made, site, "a")
+    tell_now()
+    mark(site, "dismissed")
+    tell_now()
+    (now,) = places(owner, site)["places"]
+    assert now["problem"] == "" and now["sent"] is None and Destination.objects.get().tries == 0
+
+
+def test_a_job_that_was_lost_is_queued_again(made, site, owner, monkeypatch):
+    add(owner, site)
+    next_day(made, site, "a")
+    monkeypatch.setattr(tell, "send", lambda *a, **k: 1 / 0)
+    Job.objects.filter(kind=news.JOB_KIND).update(run_after=timezone.now())
+    jobs.run_next((news.JOB_KIND,))
+    monkeypatch.undo()
+    assert Job.objects.filter(kind=news.JOB_KIND, status="failed").count() == 1
+    (again,) = Job.objects.filter(kind=news.JOB_KIND, status="queued")
+    assert again.run_after > timezone.now()
+    assert Destination.objects.get().problem == tell.STOPPED and waiting() == [("a", "new")]
+
+
+def test_two_workers_do_not_send_the_same_news(made, site, owner):
+    add(owner, site)
+    next_day(made, site, "a")
+    place = str(Destination.objects.get().id)
+    other = jobs.enqueue(site.workspace, news.JOB_KIND, {"destination": place})
+    Job.objects.filter(id=other.id).update(status="running", locked=timezone.now())
+    Job.objects.filter(kind=news.JOB_KIND, status="queued").update(run_after=timezone.now())
+    assert jobs.run_next((news.JOB_KIND,))
+    assert not mail.outbox
+    Job.objects.filter(id=other.id).delete()
+    tell_now()
+    assert len(mail.outbox) == 1
 
 
 # --- secrets and access --------------------------------------------------------------------------
@@ -436,7 +576,7 @@ def test_a_webhook_gets_the_figures_and_has_its_own_tries(made, site, owner):
     (alert,) = delivery.payload["alerts"]
     assert (alert["news"], alert["title"], alert["severity"]) == ("new", "Clicks fell", "look")
     assert alert["site"]["id"] == str(site.id) and str(alert["id"]) in alert["url"]
-    assert not Untold.objects.exists()
+    assert waiting() == []
 
 
 def test_a_webhook_turned_off_keeps_the_news_and_says_why(made, site, owner):
@@ -447,6 +587,36 @@ def test_a_webhook_turned_off_keeps_the_news_and_says_why(made, site, owner):
     tell_now()
     assert not WebhookDelivery.objects.exists() and waiting() == [("a", "new")]
     assert places(owner, site)["places"][0]["problem"] == tell.HOOK_OFF
+
+
+def test_a_webhook_turned_off_as_its_news_is_queued_keeps_the_news(made, site, owner, monkeypatch):
+    add(owner, site, kind="webhook", webhook=str(hook_for(site).id))
+    next_day(made, site, "a")
+    # It was on when asked, just before.
+    Webhook.objects.update(revoked=timezone.now())
+    monkeypatch.setattr(tell, "stopped", lambda to: "")
+    tell_now()
+    assert not WebhookDelivery.objects.exists() and waiting() == [("a", "new")]
+    (now,) = places(owner, site)["places"]
+    assert now["problem"] == tell.HOOK_OFF and now["sent"] is None
+
+
+def test_queued_figures_are_not_sent_once_the_maker_can_no_longer_see_alerts(made, place, slack):
+    here = site_in(place["a"])
+    ada = place["people"]["admin"]
+    hook = hook_for(here)
+    Webhook.objects.update(created_by=ada)
+    add(place["owner"], here, kind="webhook", webhook=str(hook.id))
+    next_day(made, here, "a")
+    tell_now()
+    ada.memberships.update(role="viewer")
+    while jobs.run_next():
+        pass
+    (delivery,) = WebhookDelivery.objects.all()
+    assert (delivery.status, delivery.error) == ("failed", webhooks.NO_ACCESS)
+    assert not slack.posts
+    # What it may still hear of, it does.
+    assert Webhook.objects.get().revoked is None
 
 
 # --- changing one ----------------------------------------------------------------------------------
@@ -472,12 +642,76 @@ def test_turned_off_it_hears_nothing_and_starts_afresh(made, site, owner):
     at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
     body = {"kind": "email", "person": str(me().id), "levels": ["look"]}
     assert send(owner, "put", at, body | {"on": False}).status_code == 200
-    assert not Untold.objects.exists()
+    assert not Told.objects.exists()
     next_day(made, site, "a", "b")
     assert send(owner, "put", at, body).status_code == 200
-    assert not Untold.objects.exists()
+    assert not Told.objects.exists()
     assert send(owner, "delete", at).status_code == 204
     assert places(owner, site)["places"] == []
+
+
+def test_one_that_can_get_nothing_any_more_can_be_turned_off(place):
+    owner, here = place["owner"], site_in(place["a"])
+    ada = place["people"]["admin"]
+    hook = hook_for(here)
+    to_ada = add(owner, here, person=str(ada.id))
+    to_hook = add(owner, here, kind="webhook", webhook=str(hook.id))
+    ada.memberships.update(suspended=timezone.now())
+    Webhook.objects.update(revoked=timezone.now())
+    at = f"/api/sites/{here.id}/alerts/places"
+    for row, given in (
+        (to_ada, {"kind": "email", "person": str(ada.id)}),
+        (to_hook, {"kind": "webhook", "webhook": str(hook.id)}),
+    ):
+        given["levels"] = ["look"]
+        assert send(owner, "put", f"{at}/{row['id']}", given).status_code == 400
+        off = send(owner, "put", f"{at}/{row['id']}", given | {"on": False})
+        assert off.status_code == 200 and off.json()["on"] is False
+    # Not a way to choose someone who can't see alerts.
+    vic = str(place["people"]["viewer"].id)
+    body = {"kind": "email", "person": vic, "levels": ["look"], "on": False}
+    assert send(owner, "put", f"{at}/{to_ada['id']}", body).status_code == 400
+
+
+def test_one_kept_for_a_single_site_forgets_the_others(made, site, owner):
+    other = Site.objects.create(workspace=site.workspace, name="Other", home="https://other.example.com/")
+    row = add(owner, site, all_sites=True, when="daily")
+    next_day(made, site, "a")
+    next_day(made, other, "b")
+    assert waiting() == [("a", "new"), ("b", "new")]
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    send(owner, "put", at, {"kind": "email", "person": str(me().id), "levels": ["look"], "when": "now"})
+    assert waiting() == [("a", "new")]
+    tell_now()
+    assert f"sends alerts for {site.name} here" in mail.outbox[0].body
+
+
+def test_a_message_queued_for_the_old_time_does_not_go(made, site, owner):
+    row = add(owner, site)
+    next_day(made, site, "a")
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    send(owner, "put", at, {"kind": "email", "person": str(me().id), "levels": ["look"], "when": "weekly"})
+    tell_now()
+    assert not mail.outbox and waiting() == [("a", "new")]
+
+
+def test_an_old_address_says_nothing_about_the_new_one(made, site, owner, slack):
+    row = add(owner, site, kind="slack", address=SLACK, when="daily")
+    next_day(made, site, "a")
+    news.queue(site.workspace, Destination.objects.get().id, timezone.now())
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    body = {"kind": "slack", "address": f"{SLACK}-2", "levels": ["look"], "when": "daily"}
+    # Changed just after the old one was sent to, and before it answered.
+    slack.answers = [lambda: 404 if send(owner, "put", at, body) else 200]
+    tell_now()
+    assert places(owner, site)["places"][0]["problem"] == ""
+    assert [url for url, _ in slack.posts] == [SLACK, f"{SLACK}-2"] and waiting() == []
+
+
+def test_one_that_is_off_can_be_tested(site, owner, slack):
+    row = add(owner, site, kind="slack", address=SLACK, on=False)
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}/test"
+    assert send(owner, "post", at).json() == {"problem": ""}
 
 
 def test_a_test_says_at_once_whether_it_went(site, owner, slack):
@@ -498,9 +732,9 @@ def test_deleting_a_site_takes_its_places_and_leaves_those_for_all(made, site, o
     add(owner, site)
     add(owner, site, all_sites=True)
     next_day(made, site, "a")
-    assert Untold.objects.count() == 2
+    assert Told.objects.count() == 2
     assert send(owner, "delete", f"/api/sites/{site.id}").status_code in (200, 204)
-    assert not Untold.objects.exists()
+    assert not Told.objects.exists()
     assert [to.site_id for to in Destination.objects.all()] == [None]
     assert len(places(owner, other)["places"]) == 1
 

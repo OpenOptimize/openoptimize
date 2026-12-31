@@ -18,6 +18,7 @@ from publicapi.models import Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
 from sites.models import Site
 
+from .helpers import send
 from .test_alert_delivery import add, mail_on, me, places, slack  # noqa: F401
 from .test_search_alerts import DAY, TODAY, make, since, steady  # noqa: F401
 
@@ -259,6 +260,35 @@ def test_one_that_did_not_go_is_tried_again_and_says_why(make, owner, slack):
     slack.answers = [404]
     turn()
     assert len(slack.posts) == 3 and not Job.objects.filter(status="queued", kind=tell.DIGEST_KIND).exists()
+
+
+def test_one_that_is_added_later_waits_for_its_day(make, owner):
+    made = make(40)
+    made.page("a", steady(10))
+    row = add(owner, made.site)
+    # Its turn came and went while there was no summary to send.
+    Destination.objects.update(digest_due=NOW - DAY)
+    at = f"/api/sites/{made.site.id}/alerts/places/{row['id']}"
+    body = {"kind": "email", "person": str(me().id), "levels": ["look"], "digest": True}
+    assert send(owner, "put", at, body).status_code == 200
+    assert Destination.objects.get().digest_due > NOW
+
+
+def test_one_to_be_tried_again_goes_with_a_change_but_not_at_an_old_time(make, owner, slack):
+    made = make(40)
+    made.page("a", steady(10))
+    url = "https://hooks.slack.com/services/T0/B0/made-up"
+    row = summary(owner, made.site, kind="slack", address=url)
+    to = Destination.objects.get()
+    body = {"kind": "slack", "address": f"{url}-2", "levels": [], "digest": True}
+    body |= {"weekday": to.weekday, "hour": to.hour, "zone": to.zone, "when": to.when}
+    at = f"/api/sites/{made.site.id}/alerts/places/{row['id']}"
+    tell._queue_digest(made.site.workspace, to.id, NOW + DAY, 2)
+    assert send(owner, "put", at, body).status_code == 200
+    (job,) = Job.objects.filter(kind=tell.DIGEST_KIND, status="queued")
+    assert job.run_after == NOW and job.payload["tries"] == 0
+    assert send(owner, "put", at, body | {"hour": (to.hour + 1) % 24}).status_code == 200
+    assert not Job.objects.filter(kind=tell.DIGEST_KIND, status="queued").exists()
 
 
 def test_a_webhook_gets_the_numbers(make, owner):

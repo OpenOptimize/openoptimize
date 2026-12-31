@@ -247,10 +247,15 @@ def _disable(hook_sets: list[WorkspaceQuerySet]) -> None:
     )
 
 
-def _may_hear(hook: Webhook, workspace: Workspace) -> bool:
+# Those that hold a site's figures, which only owners and admins see (decision 0214).
+WITH_FIGURES = ("alerts.changed", "summary.ready")
+
+
+def _may_hear(hook: Webhook, delivery: WebhookDelivery) -> bool:
     """Whether the webhook's maker may still hear about every brief in the workspace: a
     guest, who sees only their own, may not (decision 0051)."""
-    return access.can(hook.created_by_id, Action.SEE_ALL, workspace)
+    action = Action.MANAGE if delivery.event in WITH_FIGURES else Action.SEE_ALL
+    return access.can(hook.created_by_id, action, delivery.workspace)
 
 
 def on_member_removed(sender, instance: Membership, **kwargs) -> None:
@@ -425,7 +430,7 @@ def _send_claimed(job: Job, delivery: WebhookDelivery, body: bytes, headers: dic
             ):
                 return False
             # Access may end between the claim and the send, with no signal to turn the webhook off.
-            lost_access = not _may_hear(hook, delivery.workspace)
+            lost_access = not _may_hear(hook, delivery)
             if (
                 lost_access
                 and not Webhook.objects.in_workspace(delivery.workspace)
@@ -490,7 +495,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     if (
         hook.workspace_id != delivery.workspace_id
         or hook.revoked is not None
-        or not _may_hear(hook, delivery.workspace)
+        or not _may_hear(hook, delivery)
     ):
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None

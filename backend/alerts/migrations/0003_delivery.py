@@ -44,10 +44,12 @@ class Migration(migrations.Migration):
             ],
         ),
         migrations.CreateModel(
-            name='Untold',
+            name='Told',
             fields=[
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('news', models.CharField(choices=[('new', 'New'), ('over', 'Over')], max_length=4)),
+                ('news', models.CharField(blank=True, choices=[('new', 'New'), ('over', 'Over')], default='', max_length=4)),
+                ('heard', models.BooleanField(default=False)),
+                ('sending', models.BooleanField(default=False)),
                 ('created', models.DateTimeField(auto_now_add=True)),
                 ('alert', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to='alerts.alert')),
                 ('destination', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to='alerts.destination')),
@@ -59,7 +61,7 @@ class Migration(migrations.Migration):
             index=models.Index(condition=models.Q(('on', True)), fields=['due'], name='alerts_destination_due'),
         ),
         migrations.AddConstraint(
-            model_name='untold',
-            constraint=models.UniqueConstraint(fields=('destination', 'alert'), name='alerts_untold_once'),
+            model_name='told',
+            constraint=models.UniqueConstraint(fields=('destination', 'alert'), name='alerts_told_once'),
         ),
     ]

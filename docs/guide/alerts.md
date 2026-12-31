@@ -69,7 +69,7 @@ Under **Where alerts go** in **Settings**, choose **Add**.
 - **Webhook** uses one from [API and webhooks](api.md). It gets an `alerts.changed` event.
 
 Choose right away, daily or weekly, and which levels to send. Everything new comes in one message, which also says when an alert is over. **Test** sends a message now. If one can't be
-sent, the reason shows here, and the alerts go with the next message.
+sent, the reason shows here, and the alerts go with the next message. For a webhook, see its deliveries under **API and webhooks**.
 
 ### Weekly summary
 
