@@ -200,6 +200,16 @@ def test_why_a_property_failed_is_remembered_while_others_go_first(owner, fake, 
     assert fake.order.count("a") == 1
 
 
+def test_no_answer_for_any_page_is_said_though_another_check_waits(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(chosen, "waiting", lambda: True)
+    fake.on_inspect = lambda address: refusal(503)
+    ask(owner, site, add_pages(site, *"ab"))
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert now["state"] == "failed" and "answer" in now["error"]
+
+
 def test_one_that_stood_aside_is_not_finished_by_the_worker_that_let_it_go(owner, fake, site, monkeypatch):
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
     waits = iter([True])
