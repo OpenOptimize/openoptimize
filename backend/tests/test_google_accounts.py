@@ -231,7 +231,7 @@ def test_an_account_gone_since_the_page_was_opened(owner, fake):  # noqa: F811
     assert accounts(owner) == [seen]
 
 
-def test_naming_an_old_account_moves_the_properties_of_every_workspace_that_uses_it(owner, fake):
+def test_naming_an_old_account_moves_the_properties_of_every_workspace_that_uses_it(owner, fake):  # noqa: F811
     as_(fake, SAM)
     connect(owner, fake, "organisation")
     old = OrganisationConnection.objects.get()
@@ -249,7 +249,7 @@ def test_naming_an_old_account_moves_the_properties_of_every_workspace_that_uses
     assert set(Property.objects.values_list("account", flat=True)) == {new.id}
 
 
-def test_the_migration_keeps_what_an_install_had(owner, fake):
+def test_the_migration_keeps_what_an_install_had(owner, fake):  # noqa: F811
     def migrate(to=None):
         executor = MigrationExecutor(database)
         executor.loader.build_graph()

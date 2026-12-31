@@ -107,7 +107,7 @@ the next try:
 | What it says | What to do |
 | --- | --- |
 | Google isn't connected | [Connect Google](#connect-google) again |
-| Google no longer accepts the connection | Press [Reconnect](#when-it-says-reconnect), or [add another account](#connect-more-than-one-account) that can see the property |
+| Google no longer accepts the account | Press [Reconnect](#when-it-says-reconnect), or [add another account](#connect-more-than-one-account) that can see the property |
 | The account can't read this property | Give the account access in Search Console, or connect one that has it |
 | The install has no Google keys, or Google refused them | Whoever runs the install [checks the keys](#add-google-keys-to-your-install) |
 | Google has given no final figures for a long time | Nothing is wrong here: see whether Search Console itself shows newer days. A day that is only a little late is never reported |
