@@ -247,7 +247,10 @@ def one(workspace, row: BingSite, by: str, name: str, periods: list[Period]) -> 
             d: numbers(c, i)
             for d, c, i in daily.filter(_within(periods[0])).values_list("day", "clicks", "impressions")
         }
-        by_day = traffic or by_day
+        # Unless they stop short of what the list has, as when it drops out of the top ones.
+        listed = max((d for d in by_day if periods[0][0] <= d <= periods[0][1]), default=None)
+        if traffic and (listed is None or max(traffic) >= listed):
+            by_day = traffic
     points = [
         sitepages.Point(day, day, by_day[day], part=False)
         for day in sorted(by_day)

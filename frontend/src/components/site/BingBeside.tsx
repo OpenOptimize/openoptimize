@@ -11,12 +11,13 @@ export function BingBesideView({ site, asked, open }: { site: Site; asked: strin
     return error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
       : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
   }
-  if (!data.google) return <Blank title="Google has no queries for these dates" />
+  if (!data.google) return <Blank title={data.note || 'Google has no queries for these dates'} />
   return (
     <div className="space-y-6">
       <p className="text-muted-foreground" title="A query counts when both list it with a position. Page one is position 10 or better. A query either leaves out could be anywhere, so it isn’t counted.">
         {daysName(data.start, data.end)}. {plural(data.compared, 'query', 'queries')} in both{data.bing_only > 0 && `, ${count(data.bing_only)} only Bing lists`}.
       </p>
+      {data.notes.map((note) => <p key={note} className="text-[12.5px] text-muted-foreground">{note}</p>)}
       <List title="Page one on Bing, not on Google" rows={data.bing} total={data.bing_total} open={open} />
       <List title="Page one on Google, not on Bing" rows={data.other} total={data.other_total} open={open} />
     </div>

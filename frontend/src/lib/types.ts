@@ -711,18 +711,18 @@ export type BingDetail = { name: string; page_id: string | null; page_address?: 
 
 /** Crawling and links as Bing gave them (decision 0182). Null is what Bing left out. */
 export type BingCrawlDay = { day: string; in_index: number | null; in_links: number | null; crawled: number | null; errors: number | null }
-export type BingCrawl = {
+export type BingCrawl = { note: string; given: Record<string, number>;
   days: BingCrawlDay[]
   totals: Record<'crawled' | 'errors' | 'code_2xx' | 'code_301' | 'code_302' | 'code_4xx' | 'code_5xx' | 'other_codes' | 'blocked_by_robots' | 'dns_failures' | 'timeouts', number | null>
   latest: BingCrawlDay | null
   sitemaps: { url: string; parent: string; status: string; url_count: number | null; last_crawled: string | null }[]
 }
 export type BingIssue = { address: string; http_code: number | null; issues: string[]; in_links: number | null; first_seen: string; page_id: string | null; page_address?: string | null }
-export type BingIssues = { rows: BingIssue[]; total: number; page: number; page_size: number }
-export type BingLinks = { rows: { address: string; count: number; page_id: string | null; page_address?: string | null }[]; total: number; page: number; page_size: number }
+export type BingIssues = { note: string; rows: BingIssue[]; total: number; page: number; page_size: number }
+export type BingLinks = { note: string; rows: { address: string; count: number; page_id: string | null; page_address?: string | null }[]; total: number; page: number; page_size: number }
 export type BingSources = { rows: { source: string; anchor: string; first_seen: string; last_seen: string }[]; total: number }
 
 /** Bing beside Google (decision 0183). */
 export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
 export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
-export type BingBeside = { start: string; end: string; google: boolean; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }
+export type BingBeside = { start: string; end: string; google: boolean; note: string; notes: string[]; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }

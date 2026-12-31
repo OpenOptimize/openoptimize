@@ -51,7 +51,7 @@ export function BingCrawlView({ site }: { site: Site }) {
     <>
       <div className="@container min-h-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">
         <div className="space-y-6">
-          {data.days.length === 0 ? <Notice>Bing has given no crawl figures for this site.</Notice> : (
+          {data.days.length === 0 ? <Notice>{data.note || 'Bing has given no crawl figures for this site.'}</Notice> : (
             <section aria-label="Crawling" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-muted-foreground">{dayName(data.days[0]!.day, true)} to {dayName(data.days.at(-1)!.day, true)}</p>
@@ -72,7 +72,10 @@ export function BingCrawlView({ site }: { site: Site }) {
                 {CODES.map(([key, label]) => (
                   <div key={key} className="flex justify-between gap-2 border-b pb-1">
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="tabular-nums">{data.totals[key] === null ? '–' : count(data.totals[key])}</dd>
+                    <dd className="tabular-nums">
+                      {data.totals[key] === null ? '–' : count(data.totals[key])}
+                      {data.totals[key] !== null && data.given[key]! < data.days.length && <span className="text-muted-foreground" title={`Bing gave this for ${data.given[key]} of ${data.days.length} days`}> in {data.given[key]} days</span>}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -80,7 +83,7 @@ export function BingCrawlView({ site }: { site: Site }) {
           )}
           <section aria-labelledby="bing-issues">
             <h2 id="bing-issues" className="font-semibold">Addresses with problems{issues.data && issues.data.total > 0 && ` (${count(issues.data.total)})`}</h2>
-            {!issues.data ? <Loading error={issues.error} reload={issues.reload} /> : issues.data.rows.length === 0 ? <p className="text-muted-foreground">Bing lists none.</p> : (
+            {!issues.data ? <Loading error={issues.error} reload={issues.reload} /> : issues.data.rows.length === 0 ? <p className="text-muted-foreground">{issues.data.note || 'Bing lists none.'}</p> : (
               <ul className="divide-y">
                 {issues.data.rows.map((row) => (
                   <li key={row.address} className="flex flex-wrap items-center gap-2 py-2.5">
@@ -126,7 +129,7 @@ export function BingLinksView({ site }: { site: Site }) {
   return (
     <>
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">
-        {data.rows.length === 0 ? <Blank title="Bing lists no links to this site" /> : (
+        {data.rows.length === 0 ? <Blank title={data.note || 'Bing lists no links to this site'} /> : (
           <ul className="divide-y" aria-label="Pages other sites link to">
             {data.rows.map((row) => (
               <li key={row.address} className="py-2.5">

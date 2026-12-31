@@ -111,12 +111,13 @@ function Figures({ site }: { site: Site }) {
         <Blank title="See how this site does on Bing"><Link to="/settings/sites" className={primary}>Choose Bing site</Link></Blank>
       ) : view === 'google' && chart ? (
         <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4"><BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
+          <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">{data.covers_more && <p className="pb-3 text-muted-foreground">Bing’s figures are for all of {data.url}, which takes in more than this site. Google’s are for this site.</p>}<BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
           {open && <BingPanel site={site} by="queries" name={open} asked={top.toString()} search={data.search} over={over} close={() => change({ open: '' })} />}
         </div>
       ) : view === 'crawl' || view === 'links' ? (
         <>
           {data.covers_more && <p className="px-6 pb-3 text-muted-foreground max-sm:px-4">For all of {data.url}, which takes in more than this site.</p>}
+          <div className="space-y-3 px-6 pb-3 empty:hidden max-sm:px-4"><Status data={data} /></div>
           {view === 'crawl' ? <BingCrawlView site={site} /> : <BingLinksView site={site} />}
         </>
       ) : !chart ? (

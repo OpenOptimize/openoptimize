@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.db.models import F, Max, Sum
+from django.db.models import Count, F, Max, Sum
 
-from .models import BingSite, CrawlDay, CrawlIssue, InboundLink, LinkedPage, Sitemap
+from .models import Answer, BingSite, CrawlDay, CrawlIssue, InboundLink, LinkedPage, Sitemap
 
 PAGE_SIZE = 50
 # The sources shown for one page.
@@ -53,14 +53,25 @@ def crawl(workspace, row: BingSite, days: int) -> dict:
     held = list(found.order_by("day").values("day", "in_index", "in_links", *ADDED))
     # A figure Bing never gave stays unknown.
     totals = found.aggregate(**{name: Sum(name) for name in ADDED})
+    # How many of the days each total is made of: Bing can leave a figure out of some.
+    given = found.aggregate(**{name: Count(name) for name in ADDED})
     latest = next((d for d in reversed(held) if d["in_index"] is not None), None)
     sitemaps = Sitemap.objects.in_workspace(workspace).filter(bing_site=row).order_by("parent", "url")
     return {
         "days": held,
         "totals": totals,
+        "given": given,
         "latest": latest,
         "sitemaps": list(sitemaps.values("url", "parent", "status", "url_count", "last_crawled")),
     }
+
+
+def unknown(workspace, row: BingSite, method: str) -> str:
+    """Why an empty list can't be taken as Bing having nothing, or empty when it can."""
+    answer = Answer.objects.in_workspace(workspace).filter(bing_site=row, method=method).first()
+    if answer is None:
+        return "This hasn’t been imported from Bing yet."
+    return answer.error
 
 
 def issues(workspace, row: BingSite):
