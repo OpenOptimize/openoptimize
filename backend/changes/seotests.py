@@ -112,9 +112,12 @@ def start(
     """Call it in a transaction that holds the workspace and the site."""
     chosen = dict(send.pages or {}) if send else addresses_of(workspace, site.id, pages, {})
     day = send.start if send else changed
-    already = SeoTest.objects.in_workspace(workspace).filter(changed=day)
-    already = SeoTestPage.objects.in_workspace(workspace).filter(test__in=already, key__in=list(chosen))
-    if already.exists():
+    # By page and not by address, as a tested page can have moved since.
+    already = SeoTestPage.objects.in_workspace(workspace).filter(test__changed=day)
+    taken = set(already.values_list("key", flat=True))
+    urls = PageUrl.objects.in_workspace(workspace)
+    same = urls.filter(key__in=list(chosen), page_id__in=urls.filter(key__in=taken).values("page_id"))
+    if taken & chosen.keys() or same.exists():
         raise Again
     test = SeoTest.objects.create(
         workspace=workspace,

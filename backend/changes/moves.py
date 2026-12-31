@@ -71,16 +71,28 @@ def holder(workspace: Workspace | UUID, key: str) -> UUID | None:
     return urls.values_list("page_id", flat=True).first()
 
 
-def live(workspace: Workspace | UUID) -> QuerySet[Move]:
-    """Moves whose two addresses are one page. A later join can take one of them elsewhere, and undoing
-    that one brings it back."""
+def _placed(workspace: Workspace | UUID) -> QuerySet[Move]:
+    """Every move, with the page each of its two addresses leads to."""
 
     def of(name: str) -> Subquery:
         urls = PageUrl.objects.in_workspace(workspace).filter(key=OuterRef(name))
         return Subquery(urls.values("page_id")[:1])
 
-    rows = Move.objects.in_workspace(workspace).filter(apart=False)
-    return rows.annotate(old_page=of("old_key"), now=of("new_key")).filter(old_page=F("now"))
+    rows = Move.objects.in_workspace(workspace)
+    return rows.annotate(old_page=of("old_key"), now=of("new_key"))
+
+
+def live(workspace: Workspace | UUID) -> QuerySet[Move]:
+    """Moves whose two addresses are one page."""
+    return _placed(workspace).filter(apart=False, old_page=F("now"))
+
+
+def _settle(workspace: Workspace, keys: Collection[str]) -> None:
+    """Forget the moves that stopped being true as these addresses went elsewhere. Kept, one would be true
+    again once its two addresses met some other way, and undoing it would undo what nobody meant."""
+    about = Q(old_key__in=list(keys)) | Q(new_key__in=list(keys))
+    gone = _placed(workspace).filter(about, apart=False).exclude(id__in=live(workspace).values("id"))
+    Move.objects.in_workspace(workspace).filter(id__in=list(gone.values_list("id", flat=True))).delete()
 
 
 # --- redirects, as pages are read -------------------------------------------------------------
@@ -91,15 +103,15 @@ def kept_apart(workspace_id: UUID, old_key: str, new_key: str, other: UUID | Non
     the two redirects, for all that was taken back with the old address, and for the page the other is
     part of by now."""
     said = Move.objects.in_workspace(workspace_id).filter(apart=True)
-    rows = list(said.values_list("old_key", "new_key", "keys"))
+    rows = [sides for split in said.values_list("split", flat=True) for sides in split]
     if not rows:
         return False
     here, there = plain(old_key), {plain(new_key)}
     if other is not None:
         there |= {plain(key) for key, _ in _urls(workspace_id, other)}
-    for old, new, keys in rows:
-        one, two = {plain(old), *(plain(key) for key, _ in keys)}, plain(new)
-        if (here in one and two in there) or (here == two and one & there):
+    for taken, left in rows:
+        one, two = {plain(key) for key in taken}, {plain(key) for key in left}
+        if (here in one and two & there) or (here in two and one & there):
             return True
     return False
 
@@ -116,6 +128,7 @@ def redirected(page: Page, other: UUID | None, new: str, new_key: str, now: date
         (new, new_key),
         was_id=page.id if other else None,
         keys=_urls(page.workspace_id, page.id),
+        lists=_lists(page.workspace_id, page.id),
         how=Move.How.REDIRECT,
         day=now.astimezone(GOOGLE_ZONE).date(),
     )
@@ -124,6 +137,11 @@ def redirected(page: Page, other: UUID | None, new: str, new_key: str, now: date
 def _urls(workspace: Workspace | UUID, page_id: UUID) -> list[list[str]]:
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id).order_by("key")
     return [list(row) for row in urls.values_list("key", "kind")]
+
+
+def _lists(workspace: Workspace | UUID, page_id: UUID) -> list[str]:
+    rows = SitePage.objects.in_workspace(workspace).filter(page_id=page_id).order_by("site_id")
+    return [str(site_id) for site_id in rows.values_list("site_id", flat=True)]
 
 
 def _record(workspace, old: tuple[str, str], new: tuple[str, str], **fields) -> Move:
@@ -175,6 +193,7 @@ def join(
     if was == to:
         raise Refused("They are one page already")
     urls = PageUrl.objects.in_workspace(workspace)
+    lists: list[str] = []
     if was is None:
         keys = [[old_key, ""]]
         urls.create(workspace=workspace, page_id=to, key=old_key, host=host, path=path, kind=Kind.FORMER)
@@ -182,7 +201,7 @@ def join(
         page = Page.objects.in_workspace(workspace).get(id=was)
         whole = key_of(page.address) == old_key
         here = _urls(workspace, was)
-        keys = here
+        keys, lists = here, _lists(workspace, was)
         if not whole:
             # An address the page only used to have leaves with what came to the page with it, and is a
             # page of its own when this is undone. The page's own address takes everything along.
@@ -194,17 +213,21 @@ def join(
         if whole:
             _relist(workspace, was, to)
         elif came:
-            was = came.was_id
-    return _record(
-        workspace, (old, old_key), (new, new_key), was_id=was, keys=keys, how=how, day=day, author=author
-    )
+            was, lists = came.was_id, came.lists
+    said = {"how": how, "day": day, "author": author}
+    move = _record(workspace, (old, old_key), (new, new_key), was_id=was, keys=keys, lists=lists, **said)
+    _settle(workspace, [key for key, _ in keys])
+    return move
 
 
-def _with_followers(workspace: Workspace, page: Page, taken: dict[str, str]) -> dict[str, str]:
+def _with_followers(
+    workspace: Workspace, page: Page, taken: dict[str, str], stays: str = ""
+) -> dict[str, str]:
     """These addresses of the page and those that moved to one of them, which go where it goes. Each with
-    how it stands. The page's own address never follows another."""
+    how it stands. The page's own address never follows another, and nor does the one that `stays`."""
     here = dict(_urls(workspace, page.id))
-    here.pop(key_of(page.address) or "", None)
+    for key in (key_of(page.address), stays):
+        here.pop(key or "", None)
     rows = live(workspace).filter(now=page.id).order_by("created", "id")
     rows = list(rows.values_list("old_key", "new_key", "keys"))
     taken, more = dict(taken), True
@@ -231,13 +254,13 @@ def part(workspace: Workspace, move: Move) -> None:
     here = set(urls.filter(page_id=now).values_list("key", flat=True))
     own = {key: kind for key, kind in move.keys if key in here}
     page = Page.objects.in_workspace(workspace).get(id=now)
-    lists = SitePage.objects.in_workspace(workspace).filter(page_id=now)
-    lists = set(lists.values_list("site_id", flat=True))
-    keys = list(_with_followers(workspace, page, own).items())
+    lists = set(move.lists or _lists(workspace, now))
+    keys = list(_with_followers(workspace, page, own, move.new_key).items())
+    taken = {key for key, _ in keys}
     if len(keys) > len(own):
         # Others lead to an address no page had, so it is a page now.
         keys = [(key, kind or Kind.CURRENT) for key, kind in keys]
-    if key_of(page.address) in {key for key, _ in keys}:
+    if key_of(page.address) in taken:
         # The site turned the redirect around, so the page went back to the address it is losing.
         page.address, page.etag, page.last_modified = move.new, "", ""
         page.save(update_fields=["address", "etag", "last_modified"])
@@ -248,13 +271,13 @@ def part(workspace: Workspace, move: Move) -> None:
         back = _back(workspace, move, {key for key, _ in known})
         for key, kind in known:
             urls.filter(key=key).update(page_id=back, kind=kind)
-        # Those that list the joined page listed the old one. One that covers only the old address lost
-        # it from its list when they were joined.
-        for site in Site.objects.in_workspace(workspace):
-            if site.id in lists or not _covers(site, page.address):
-                _list(site, back)
+        for site in Site.objects.in_workspace(workspace).filter(id__in=lists):
+            _list(site, back)
     move.apart = True
-    move.save(update_fields=["apart"])
+    sides = [sorted(taken | {move.old_key}), sorted(here - taken)]
+    move.split = [*(split for split in move.split if split != sides), sides]
+    move.save(update_fields=["apart", "split"])
+    _settle(workspace, taken)
 
 
 def _back(workspace: Workspace, move: Move, keys: set[str]) -> UUID:
@@ -299,8 +322,10 @@ def of_site(workspace: Workspace, site: Site, page_id: UUID | None = None) -> Qu
     if page_id is not None:
         listed = listed.filter(page_id=page_id)
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=listed.values("page_id"))
-    rows = Move.objects.in_workspace(workspace).filter(new_key__in=urls.values("key"))
-    return rows.filter(Q(apart=True) | Q(id__in=live(workspace).values("id")))
+    rows = _placed(workspace).filter(new_key__in=urls.values("key"))
+    # Two that were taken apart can have become one page some other way since.
+    split = Q(apart=True) & (Q(old_page__isnull=True) | ~Q(old_page=F("now")))
+    return rows.filter(split | Q(apart=False, old_page=F("now")))
 
 
 def old_of(move: Move, address: str) -> str:
@@ -346,8 +371,12 @@ def marks(asked: Asked) -> list[Mark]:
     if asked.last is not None:
         rows = rows.filter(day__lte=asked.last)
     if asked.page is not None:
+        pages = Page.objects.in_workspace(asked.workspace).filter(id=asked.page)
+        address = pages.values_list("address", flat=True).first() or ""
         return [
-            Mark("move", str(m.id), m.day, m.day, f"Moved from {m.old}", pages={m.new_key: m.new})
+            Mark(
+                "move", str(m.id), m.day, m.day, f"Moved from {old_of(m, address)}", pages={m.new_key: m.new}
+            )
             for m in rows
         ]
     counts = dict(rows.order_by().values("day").annotate(n=Count("id")).values_list("day", "n"))

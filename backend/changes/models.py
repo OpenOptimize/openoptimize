@@ -176,12 +176,16 @@ class Move(WorkspaceOwned):
     was = models.ForeignKey(Page, null=True, on_delete=models.SET_NULL, related_name="+")
     # [key, kind] of every address that came with it, as they were. A kind of "" is one no page had.
     keys = models.JSONField(default=list)
+    # The IDs of the sites that listed the old page. Empty when that isn't known.
+    lists = models.JSONField(default=list)
     how = models.CharField(max_length=10, choices=How.choices)
     # As Google counts days: when it moved, or when a read first saw it. None for one from before this
     # was recorded.
     day = models.DateField(null=True)
     # Someone said they are two pages. Kept, or the next read would join them again.
     apart = models.BooleanField(default=False)
+    # Each time they were taken apart: the addresses taken back, and those left on the page.
+    split = models.JSONField(default=list)
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )

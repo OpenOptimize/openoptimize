@@ -3,19 +3,23 @@ Every page and figure is made up. Nothing is fetched."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib
+import itertools
 from datetime import timedelta
 
 import httpx
 import pytest
 from django.apps import apps
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 
 from changes.models import Move
+from changes.moves import Refused, holder, kept_apart, of_site, part
+from changes.moves import join as make_one
 from googledata import sitepages
 from googledata.models import SearchAddress
-from sites.models import Page, PageUrl, SitePage
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
 from .test_page_log import changes, ok
@@ -172,6 +176,12 @@ def test_a_redirect_turned_around_leaves_both_pages_whole(fixture_site):  # noqa
     assert {to for key, (to, _) in urls().items() if key != "cars"} == {"flights"}
     [move] = moves(client, site)
     assert (move["old"], move["page"]["address"]) == (f"{AT}hotels", f"{AT}flights")
+    found = client.get(
+        f"/api/sites/{site}/marks",
+        {"start": move["day"], "end": move["day"], "page": move["page"]["id"]},
+    ).json()["marks"]
+    [mark] = [m for m in found if m["kind"] == "move"]
+    assert mark["title"] == f"Moved from {AT}hotels"
     undo(client, site, move)
     assert urls()["flights"][0] == "flights" and urls()["hotels"] == ("hotels", "current")
     read(client, made)
@@ -227,11 +237,75 @@ def test_the_last_step_joined_first_is_undone_whole(fixture_site):  # noqa: F811
     assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
 
 
+# Hundreds of tries, each undone again in one transaction, which no request does.
+@pytest.mark.no_lock_order_check
+def test_whatever_is_joined_and_undone_each_move_is_true_and_can_be_undone(fixture_site):  # noqa: F811
+    """Every way to join and undo three pages, three steps deep."""
+    client, made, _, _ = fixture_site
+    read(client, made)
+    site = Site.objects.get(id=made["id"])
+    workspace = site.workspace
+    pairs = list(itertools.permutations([f"{AT}{name}" for name in ("flights", "hotels", "cars")], 2))
+    seen = 0
+
+    def walk(steps: tuple[str, ...]) -> None:
+        nonlocal seen
+        seen += 1
+        said = list(of_site(workspace, site))
+        going = [m for m in said if not m.apart]
+        assert len({m.old_key for m in going}) == len(going), steps
+        for move in said:
+            assert (holder(workspace, move.old_key) == holder(workspace, move.new_key)) != move.apart, steps
+        if len(steps) == 3:
+            return
+        for old, new in pairs:
+            with transaction.atomic():
+                with contextlib.suppress(Refused):
+                    make_one(workspace, site, old, new, day=None, author=None)
+                    walk((*steps, f"{old} > {new}"))
+                transaction.set_rollback(True)
+        for move in going:
+            with transaction.atomic():
+                part(workspace, Move.objects.get(id=move.id))
+                ends = [holder(workspace, key) for key in (move.old_key, move.new_key)]
+                assert None not in ends and ends[0] != ends[1], (steps, move.old, move.new)
+                assert kept_apart(workspace.id, move.old_key, move.new_key, ends[1])
+                assert kept_apart(workspace.id, move.new_key, move.old_key, ends[0])
+                walk((*steps, f"undo {move.old} > {move.new}"))
+                transaction.set_rollback(True)
+
+    walk(())
+    assert seen > 100
+
+
+def test_a_chain_taken_apart_stays_apart_however_it_was_made(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    redirects(replies, "flights", "cars")
+    redirects(replies, "hotels", "cars")
+
+    def at(old: str) -> dict:
+        return next(m for m in moves(client, site) if m["old"].endswith(old))
+
+    join(client, site, ("/au/hotels", "/au/cars"), ("/au/flights", "/au/hotels"))
+    undo(client, site, at("hotels"))
+    undo(client, site, at("flights"))
+    read(client, made)
+    assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
+    # Joined again and undone again.
+    undo(client, site, at("hotels"), "together")
+    undo(client, site, at("hotels"))
+    read(client, made)
+    assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
+
+
 def test_another_site_keeps_the_old_pages_history(fixture_site):  # noqa: F811
     client, made, _, replies = fixture_site
     also = make_site(client, name="Also", sitemaps=["https://example.com/sitemap.xml"])
     find(client, also)
     bare = make_site(client, name="Bare")
+    narrow = make_site(client, name="Narrow", home="https://example.com/au/flights")
     read(client, made)
     replies["/au/flights"] = ok(CARS)
     read(client, made)
@@ -240,7 +314,7 @@ def test_another_site_keeps_the_old_pages_history(fixture_site):  # noqa: F811
     assert [c["page"]["address"] for c in changes(client, also)] == [f"{AT}hotels"]
     # One that listed neither page gets neither back.
     undo(client, made["id"], moves(client, made["id"])[0])
-    assert "flights" in listed(also["id"]) and listed(bare["id"]) == set()
+    assert "flights" in listed(also["id"]) and listed(bare["id"]) == listed(narrow["id"]) == set()
 
 
 def test_a_bad_pair_holds_up_none_of_the_rest(fixture_site):  # noqa: F811
@@ -401,6 +475,8 @@ def test_an_seo_test_follows_its_page_and_compares_with_none_that_moved(figured)
     before = result(client, site, test)
     join(client, site, (pages[1].address, pages[2].address), day=CHANGED.isoformat())
     join(client, site, (pages[0].address, pages[3].address), day=(CHANGED + DAY * 3).isoformat())
+    # It is the same page, so the day has its test.
+    start(client, site, 409, pages=[str(pages[3].id)])
     after = result(client, site, test)
     assert [p["page"]["id"] for p in after["pages"]] == [str(pages[3].id)]
     assert after["was"]["clicks"] > before["was"]["clicks"]
