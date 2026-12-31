@@ -21,7 +21,7 @@ import { shortAddress } from '@/lib/sites'
 import type { ReportAnswer, ReportColumn, ReportList, ReportRow, SettingValue, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(88, c.label.length * 7.5 + 40))
+const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
 
 export function Report() {
   const can = useCan()
