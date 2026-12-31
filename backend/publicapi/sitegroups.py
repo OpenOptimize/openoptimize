@@ -264,7 +264,8 @@ def group_figures(request: HttpRequest, site_id: UUID, given: Query[GroupsIn]):
                 "priority": row.priority,
                 "count": found[row.id].get("count"),
                 "figures": _figures(found[row.id].get("now"), found[row.id].get("before")),
-                "problem": found[row.id].get("problem", ""),
+                "problem": found[row.id].get("problem")
+                or ("" if found[row.id].get("now") else "None of these dates are imported."),
             }
             for row in rows
         ],
@@ -284,7 +285,8 @@ def branded(request: HttpRequest, site_id: UUID, given: Query[BrandIn]):
         side = said.get(name)
         sides[name] = side and _figures(side["now"], side["before"])
     if sides["branded"] is not None:
-        notes.append("Google doesn't name rare searches, so the two add up to less than the total.")
+        if given.by == "words":
+            notes.append("Google doesn't name rare searches, so the two add up to less than the total.")
         if said["neither"] is None:
             notes.append("How many searches are on neither side can't be told.")
         if said["missing"]:

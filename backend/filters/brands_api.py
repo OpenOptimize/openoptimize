@@ -21,7 +21,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from googledata import figures, kinds, performance, query, sitepages
-from googledata.models import SearchPart, SearchQuery
+from googledata.models import Property, SearchPart, SearchQuery
 from googledata.performance_api import ChartOut, PerformanceIn, _answering, _drawn, _needed
 from googledata.properties import of_site
 from sites import api as sites_api
@@ -36,6 +36,7 @@ router = Router(auth=django_auth)
 
 NOT_IN = "Google's figures for these searches aren't in for these dates."
 SOME_IN = "Google's figures for these searches aren't in for every one of these dates."
+ELSEWHERE = "Google only tells them apart for a whole property, and this site has figures outside its own."
 FILTERED = "Google doesn't tell them apart with these filters."
 
 GONE = "Site not found"
@@ -218,8 +219,8 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
     try:
         found = _sides(workspace, site_id, asked, side)
     except query.NotWhole:
-        if figures.exact(workspace, site_id, of_site(workspace, site_id)):
-            return {**said, "why": SOME_IN}
+        if own := figures.exact(workspace, site_id, of_site(workspace, site_id)):
+            return {**said, "why": SOME_IN if _lacking(workspace, own, asked) else ELSEWHERE}
         return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
     except query.Refused as e:
         if str(e) == query.TOO_LONG:
@@ -238,6 +239,14 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
             return {**said, "why": NOT_IN}
         return {**said, "why": "Google hasn't told any apart on these dates. It needs enough searches."}
     return {**said, **found}
+
+
+def _lacking(workspace: Workspace, properties: set[UUID], asked: performance.Asked) -> bool:
+    """Whether any of them has a day without the split, which can still come."""
+    kind = kinds.Kind.BRAND_QUERY if "query" in asked.narrow.needs else kinds.Kind.BRAND
+    asked_of = [p for p in Property.objects.in_workspace(workspace).filter(id__in=properties)]
+    periods = [(max(first, kinds.BRAND_SINCE), last) for first, last in asked.periods]
+    return any(figures.coverage(workspace, [p], asked.source, kind, periods).missing for p in asked_of)
 
 
 def _asked_for(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> bool:

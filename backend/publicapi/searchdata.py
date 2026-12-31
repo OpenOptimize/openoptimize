@@ -13,7 +13,7 @@ from uuid import UUID
 from django.http import HttpRequest
 from ninja import Router, Schema
 from ninja.errors import HttpError
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from accounts import access
 from accounts.access import Action
@@ -164,13 +164,20 @@ class ConditionIn(Strict):
         default=None, description="In place of `value`: any one of these, or none of them for a `not`."
     )
 
+    @model_validator(mode="after")
+    def _as_text(self):
+        """A search such as 2024 can come as a number."""
+        if isinstance(self.value, float) and self.on != "query_words":
+            self.value = f"{self.value:.15g}"
+        return self
+
 
 class AllIn(Strict):
-    all: list[ConditionIn]
+    all: list[ConditionIn] = Field(min_length=1)
 
 
 class AnyIn(Strict):
-    any: list[ConditionIn]
+    any: list[ConditionIn] = Field(min_length=1)
 
 
 class EveryIn(Strict):
@@ -178,7 +185,8 @@ class EveryIn(Strict):
 
 
 class EitherIn(Strict):
-    any: list[ConditionIn | AllIn | AnyIn]
+    # None of them would be everything, and not nothing.
+    any: list[ConditionIn | AllIn | AnyIn] = Field(min_length=1)
 
 
 class LimitIn(Strict):

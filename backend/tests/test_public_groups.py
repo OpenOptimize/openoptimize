@@ -101,6 +101,9 @@ def test_a_day_that_is_missing_is_said_and_nothing_compared(filled, read):  # no
     said = read(made["id"], "groups/figures", compare="previous")
     assert said["groups"][0]["figures"]["previous"] is None
     assert "Nothing is compared, because days are missing." in said["notes"]
+    one_day = {"start": str(NEWEST - DAY * 30), "end": str(NEWEST - DAY * 30)}
+    [one] = read(made["id"], "groups/figures", **one_day)["groups"]
+    assert (one["figures"], one["problem"]) == (None, "None of these dates are imported.")
 
 
 def test_dates_it_has_not_are_refused_or_said(filled, read):  # noqa: F811
@@ -137,6 +140,8 @@ def test_a_query_can_ask_for_a_group_and_for_brand_words(filled, query):  # noqa
     assert {r["page"]: r["clicks"] for r in said["rows"]} == {FLIGHTS: 6, HOTELS: 3}
     words = {"on": "query_words", "operator": "at_least", "value": 3}
     assert query(id_, where=[words])["matched"]["clicks"] == 2
+    year = {"on": "query", "operator": "contains", "value": 2024}
+    assert query(id_, where=[year])["matched"]["clicks"] == 0
     # With the plain filters too, both must hold.
     also = [{"dimension": "query", "operator": "contains", "values": ["flights"]}]
     assert query(id_, where=[group], filters=also)["matched"]["clicks"] == 0
@@ -156,6 +161,8 @@ def test_a_query_can_ask_for_a_group_and_for_brand_words(filled, query):  # noqa
         (422, {"where": [{"on": "clicks", "operator": "at_least", "value": 3}]}),
         (422, {"where": [{"on": "query", "operator": "is", "valeu": "x"}]}),
         (422, {"where": {"any": [], "all": []}}),
+        (422, {"where": {"any": []}}),
+        (422, {"where": [{"any": []}]}),
     ],
 )
 def test_conditions_that_cant_be_used_are_refused(filled, query, status, asked):  # noqa: F811
@@ -192,6 +199,9 @@ def test_branded_and_hidden_as_the_app_says(owner, site, read):  # noqa: F811
     said = read(site, "branded", **span)
     assert (said["branded"]["clicks"], said["other"]["clicks"]) == (18, 6)
     assert (said["neither"]["clicks"], said["why"]) == (12, "")
+    assert any("rare searches" in note for note in said["notes"])
+    # Google puts those on a side too.
+    assert not any("rare searches" in note for note in read(site, "branded", by="google", **span)["notes"])
 
     said = read(site, "hidden-searches", **span)
     assert said["total"] == {"clicks": 36, "impressions": 600, "hidden_clicks": 12, "hidden_impressions": 300}

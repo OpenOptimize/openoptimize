@@ -173,7 +173,7 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "partial": of["partial"] or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
         # None of it is in yet: Google gives this split apart from the rest.
-        "absent": _absent(said),
+        "absent": absent(workspace, site_id, asked, said),
     }
 
 
@@ -182,8 +182,17 @@ def _missing(said: dict) -> set[date]:
     return {*said["days"]["missing"], *said["days"]["never_imported"]}
 
 
-def _absent(said: dict) -> bool:
-    return not said["days"]["held"] and bool(_missing(said))
+def absent(workspace, site_id, asked: Asked, said: dict) -> bool:
+    """Whether nothing is known of the dates shown, whatever is of those before."""
+    missing = _missing(said)
+    first, last = asked.periods[0]
+    if not missing & sitepages.days_in(asked.periods[:1]):
+        return False
+    return not said["days"]["held"] or not (
+        sitepages.days_in(asked.periods[:1])
+        - missing
+        - set(empty_days(workspace, site_id, asked.source, first, last))
+    )
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
@@ -273,7 +282,7 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": absent(workspace, site_id, asked, said),
         "partial": said["partial"],
     }
 
@@ -306,7 +315,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         "total": len(have),
         "clicks": sum(p.now["clicks"] for p in have),
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": absent(workspace, site_id, asked, said),
         "partial": said["partial"],
     }
 

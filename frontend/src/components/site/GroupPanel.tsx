@@ -10,6 +10,7 @@ import type { Performance, PerformanceTable, Site, SiteGroup, SiteSearch } from 
 import { useLoad } from '@/lib/useLoad'
 import { evenly } from '@/lib/days'
 import { Change } from './bits'
+import { Marked } from './Marks'
 import { PerformanceChart } from './PerformanceChart'
 
 const MEASURES: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
@@ -48,7 +49,7 @@ export function GroupPanel({ site, group, search, dates, over, round, compared, 
           {ready && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {ready && chart && fresh && !error && (chart.absent ? <p className="text-muted-foreground">Figures for this group aren’t imported yet.</p> : (
             <>
-              <PerformanceChart small subject={{ title: group.name, hidden: page ? 'A page group' : 'A keyword group', site, missing: search.missing }} measures={MEASURES} now={chart.now} before={compared ? chart.before : null} points={compared ? chart.points : chart.points.map((p) => ({ ...p, before: null, before_start: null, before_end: null }))} changing={chart.changing} period={search.period!} compared={compared ? search.before : null} height={170} />
+              <Marked site={site} days={{ start: search.period!.start, end: chart.changing.at(-1)?.day ?? search.period!.end }}><PerformanceChart small subject={{ title: group.name, hidden: page ? 'A page group' : 'A keyword group', site, missing: search.missing }} measures={MEASURES} now={chart.now} before={compared ? chart.before : null} points={compared ? chart.points : chart.points.map((p) => ({ ...p, before: null, before_start: null, before_end: null }))} changing={chart.changing} period={search.period!} compared={compared ? search.before : null} height={170} /></Marked>
               {compared && evenly(search) && <>
                 <Movers site={site} title="Rising" show="growing" by={by} asked={asked} round={round} to={to} />
                 <Movers site={site} title="Falling" show="declining" by={by} asked={asked} round={round} to={to} />

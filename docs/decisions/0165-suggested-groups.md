@@ -21,8 +21,8 @@ searches share.
 - **Words that say little are left out** by a fixed list of common English words. Words such as "price" and "hire" need another word beside them. In other
   languages nothing is on the list, so a common word can be suggested, and the most a word can be in still keeps out the worst.
 - Searches with a brand word are left out once the site has brand words, because **Branded** is a filter already.
-- **At most twelve of a kind.** One whose rule or name the site's groups already have isn't suggested, nor are words that mostly find
-  the same searches as a keyword group. Rules that leave something out don't count.
+- **At most twelve of a kind.** One with the name of a group the site has isn't suggested, nor is one that finds much the same as a
+  group: for a folder, when they share 80% of the larger, and for words, more than half of it.
 - The number beside each is what its rule finds in everything held, the same as the preview shows, and not only in what was looked at.
 - This isn't the scorer's matching of terms, and none of it touches a score. Searches are
   counted as the rule finds them, by the letters, so "gutter" also counts those with "gutters".

@@ -354,13 +354,15 @@ def test_searches_are_counted_as_the_rule_finds_them(fixture_site):  # noqa: F81
     other = [(HOTELS, f"{n}{n} zz{n}", 1, 9, 2.0) for n in range(10)]
     fill(site, 28, {NEWEST: [*one, *many, *hindi, *other]})
     assert _suggested(client, site, "query") == {"Gutter": 10, "अहमदाबाद": 5}
-    # Nor is one much like a group there already.
-    make(client, site, "query", "Roofs", rules=rule("query", "contains", "gutters"))
-    make(client, site, "query", "City", rules=rule("query", "contains", "अहमदाबाद p"))
+    # A group stands for what it finds, and not for each thing its rule says.
+    both = [json.loads(rule("query", "contains", word))[0] for word in ("gutter", "perth")]
+    make(client, site, "query", "Narrow", rules=json.dumps(both))
+    make(client, site, "query", "One", rules=rule("query", "is", "gutter perth"))
     assert _suggested(client, site, "query") == {"Gutter": 10, "अहमदाबाद": 5}
-    make(client, site, "query", "Gutter work", rules=rule("query", "starts_with", "gutter "))
-    make(client, site, "query", "All", rules=rule("query", "contains", "अहमदाबा"))
-    assert _suggested(client, site, "query") == {}
+    make(client, site, "query", "Roofs", rules=rule("query", "starts_with", "gutter"))
+    make(client, site, "query", "By hand", added=[text for _, text, *_ in hindi[:4]])
+    # Half of it is a part, and not the same thing.
+    assert _suggested(client, site, "query") == {"Gutters": 5}
 
 
 def test_no_day_at_all_is_not_no_clicks(filled):
@@ -371,6 +373,26 @@ def test_no_day_at_all_is_not_no_clicks(filled):
     SearchDay.objects.all().delete()
     SearchPart.objects.exclude(kind="total").delete()
     [row] = ask(client, "get", site, "/figures", {"kind": "page"})["rows"]
+    assert row["now"] is None
+
+
+def test_days_before_do_not_make_the_dates_shown_known(filled):
+    client, site = filled
+    make(client, site, "page", "Flights", rules=rule("address", "contains", "flights"))
+    asked = {"kind": "page", "range": "7", "compare": "previous"}
+    [row] = ask(client, "get", site, "/figures", asked)["rows"]
+    assert row["now"]["clicks"] > 0
+    for day in SearchDay.objects.filter(day__gt=NEWEST - DAY * 7):
+        SearchPart.objects.create(
+            workspace=day.workspace,
+            property=day.property,
+            source="web",
+            kind="total",
+            day=day.day,
+            imported=day.imported,
+        )
+        day.delete()
+    [row] = ask(client, "get", site, "/figures", asked)["rows"]
     assert row["now"] is None
 
 

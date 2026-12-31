@@ -36,9 +36,9 @@ const condition = z.strictObject({
   to: z.number().optional(),
   values: z.array(z.string()).optional(),
 })
-const inner = z.union([condition, z.strictObject({ all: z.array(condition) }), z.strictObject({ any: z.array(condition) })])
+const inner = z.union([condition, z.strictObject({ all: z.array(condition).min(1) }), z.strictObject({ any: z.array(condition).min(1) })])
 const where = z
-  .union([z.array(inner), z.strictObject({ all: z.array(inner) }), z.strictObject({ any: z.array(inner) })])
+  .union([z.array(inner), z.strictObject({ all: z.array(inner) }), z.strictObject({ any: z.array(inner).min(1) })])
   .optional()
   .describe(
     'Conditions joined by and or or, beside `filters`: a list where all must hold, or {"any": [...]}, with one more level inside. ' +

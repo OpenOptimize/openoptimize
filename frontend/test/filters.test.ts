@@ -45,5 +45,7 @@ suite('filters in words', () => {
       .toEqual({ join: 'all', items: [guard, { join: 'any', items: [guard, list] }] })
     expect(ofChart(either).items).toEqual([])
     expect(ofChart({ join: 'any', items: [guard, list] }).items).toHaveLength(2)
+    const both: Group = { join: 'all', items: [guard, busy] }
+    for (const join of ['all', 'any'] as const) expect(ofChart({ join, items: [both] })).toEqual({ join: 'all', items: [guard] })
   })
 })

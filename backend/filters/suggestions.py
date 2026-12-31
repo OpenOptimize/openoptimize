@@ -7,7 +7,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import unquote
@@ -21,7 +22,7 @@ from sites.models import SitePage
 from . import tree
 from .groups import PAGE, QUERY, Places
 from .models import NAME_MAX, BrandWords, SiteGroup
-from .places import ascii_path, spelled
+from .places import ascii_path
 from .sql import Compiler
 from .words import SMALL, WANTING
 
@@ -30,6 +31,8 @@ PAGES_LEAST = 5
 SEARCHES_LEAST = 5
 # More of the site than this isn't a part of it.
 WHOLE = 0.8
+# Of the larger of a folder and a group, what they share when they are the same thing.
+ALIKE = 0.8
 # The searches with the most clicks. The rest are many and say little.
 LOOKED_AT = 2000
 # A word in more of the searches than this is what the whole site is about.
@@ -78,18 +81,18 @@ def of_pages(workspace: Any, site_id: UUID, period: sitepages.Period | None) -> 
     )
     out = []
     taken = _taken(workspace, site_id, PAGE)
-    hosts = {places.pages[id_].key.split("/", 1)[0] for id_ in ids}
+    had = _had(_groups(workspace, site_id, PAGE), lambda row: places.of(row).pages & set(ids))
     for same in ranked:
         folder = min(written[same], key=lambda f: (-written[same][f], f))
         rules = [{"on": "address", "operator": "starts_with", "value": folder}]
         name = _named(folder)
-        if taken.values & {same, *(f"{host}{same}".casefold() for host in hosts)}:
+        if any(len(fits[same] & other) > ALIKE * max(len(fits[same]), len(other)) for other in had):
             continue
-        if name.casefold() in taken.names:
+        if name.casefold() in taken:
             name = folder if len(folder) <= NAME_MAX else f"…{folder[1 - NAME_MAX :]}"
-        if name.casefold() in taken.names:
+        if name.casefold() in taken:
             continue
-        taken.names.add(name.casefold())
+        taken.add(name.casefold())
         best = sorted(fits[same], key=lambda i: (-clicks.get(i, 0), places.pages[i].address))
         examples = [places.pages[i].address for i in best[:3]]
         out.append(Suggestion(name, rules, len(fits[same]), examples))
@@ -135,7 +138,11 @@ def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: 
     kept: list[set[str]] = []
     taken = _taken(workspace, site_id, QUERY)
     # What the site's own groups find of these, so that one much like them isn't suggested.
-    had = [{text for text in clicks if value in small[text]} for value in taken.values]
+    top = named.filter(query__in=list(clicks))
+    had = _had(
+        _groups(workspace, site_id, QUERY),
+        lambda row: set(top.filter(compiler.in_group(row)).values_list("query", flat=True)),
+    )
     for phrase in ranked:
         rules = [{"on": "query", "operator": "contains", "value": phrase}]
         if any(len(fits[phrase] & other) > OVERLAP * min(len(fits[phrase]), len(other)) for other in kept):
@@ -143,7 +150,7 @@ def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: 
         # More than half of both: a wide group doesn't stand for each part of it.
         if any(len(fits[phrase] & other) > OVERLAP * max(len(fits[phrase]), len(other)) for other in had):
             continue
-        if phrase.casefold() in taken.names:
+        if phrase.casefold() in taken:
             had.append(fits[phrase])
             continue
         kept.append(fits[phrase])
@@ -203,26 +210,18 @@ def _together(texts: set[str], page_of: dict[str, str]) -> bool:
     return sum(n for n in pages.values() if n > 1) >= TOGETHER * len(texts)
 
 
-@dataclass
-class _Taken:
-    names: set[str]
-    # What their rules look for, written as it is compared here.
-    values: set[str]
+def _groups(workspace: Any, site_id: UUID, kind: str) -> QuerySet:
+    return SiteGroup.objects.in_workspace(workspace).filter(site_id=site_id, kind=kind)
 
 
-def _taken(workspace: Any, site_id: UUID, kind: str) -> _Taken:
-    rows = SiteGroup.objects.in_workspace(workspace).filter(site_id=site_id, kind=kind)
-    names, values = set(), set()
-    for name, rules in rows.values_list("name", "rules"):
-        names.add(name.casefold())
-        for part in tree.parts(tree.from_json(rules, tree.RULES[kind])):
-            if part.negative or part.on not in ("address", "query"):
-                continue
-            if kind == QUERY:
-                values |= {value.lower() for value in part.values if part.test != "matches"}
-                continue
-            if part.test not in ("starts_with", "contains"):
-                continue
-            for typed in (spelled(value, whole=False) for value in part.values):
-                values.add((typed.path or typed.key).casefold())
-    return _Taken(names, values)
+def _had(rows: Iterable[SiteGroup], find: Callable[[SiteGroup], set]) -> list[set]:
+    """What each finds. One that can't be used any more finds nothing."""
+    out = []
+    for row in rows:
+        with suppress(query.Refused, tree.Refused), query.one_of_many():
+            out.append(find(row))
+    return out
+
+
+def _taken(workspace: Any, site_id: UUID, kind: str) -> set[str]:
+    return {name.casefold() for name in _groups(workspace, site_id, kind).values_list("name", flat=True)}

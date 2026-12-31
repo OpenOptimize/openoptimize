@@ -334,6 +334,8 @@ def test_either_side_beside_another_filter_is_everything(owner, site):
 def refuse(*kinds: Kind) -> None:
     prop = Property.objects.get()
     for kind in kinds:
+        # One Google ever answered for isn't refused.
+        SearchPart.objects.filter(kind=kind).delete()
         SearchGap.objects.create(
             workspace_id=prop.workspace_id, property=prop, source="web", kind=kind, why="refused"
         )
@@ -343,8 +345,8 @@ def refuse(*kinds: Kind) -> None:
 def test_google_is_not_said_to_need_a_whole_property_when_a_day_is_missing(owner, site):
     refuse(Kind.BRAND_PAGE)
     assert get(owner, site, "performance/brand/google")["branded"] is not None
-    SearchPart.objects.filter(kind=Kind.BRAND, day=D3).delete()
-    for more in ({}, {"device": "MOBILE"}):
+    SearchPart.objects.filter(kind=Kind.BRAND, day=D2).delete()
+    for more in ({}, {"device": "mobile"}):
         assert "every one of these dates" in get(owner, site, "performance/brand/google", **more)["why"]
 
 

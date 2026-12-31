@@ -385,6 +385,7 @@
             "items": {
               "$ref": "#/components/schemas/ConditionIn"
             },
+            "minItems": 1,
             "title": "All",
             "type": "array"
           }
@@ -402,6 +403,7 @@
             "items": {
               "$ref": "#/components/schemas/ConditionIn"
             },
+            "minItems": 1,
             "title": "Any",
             "type": "array"
           }
@@ -2082,6 +2084,7 @@
                 }
               ]
             },
+            "minItems": 1,
             "title": "Any",
             "type": "array"
           }
