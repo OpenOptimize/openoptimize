@@ -273,11 +273,14 @@ def _content(found: Found) -> dict:
     lists = {
         "figures": found.figures,
         "items": found.items[:ITEMS_KEPT],
-        "series": found.series[-POINTS_KEPT:],
+        "points": found.series[-POINTS_KEPT:],
     }
     text = json.dumps({k: [asdict(x) for x in v] for k, v in lists.items()}, default=_plain, allow_nan=False)
+    kept = json.loads(text)
     return {
-        **json.loads(text),
+        "figures": kept["figures"],
+        "items": kept["items"],
+        "series": {"name": found.series_name, "unit": found.series_unit, "points": kept["points"]},
         "severity": registry.Severity(found.severity),
         "title": found.title[:300],
         "what": found.what,

@@ -91,8 +91,10 @@ class Found:
     items: list[Item] = field(default_factory=list)
     # Of an alert about several that began together, what tells each apart (`groups.grouped`).
     members: list[str] = field(default_factory=list)
-    # For the chart, oldest first.
+    # For the chart, oldest first, with what it shows, such as "Clicks". A unit as for a figure.
     series: list[Point] = field(default_factory=list)
+    series_name: str = ""
+    series_unit: str = ""
     notes: list[str] = field(default_factory=list)
     # The first day it shows in the data. Kept from the first time it was found.
     began: date | None = None

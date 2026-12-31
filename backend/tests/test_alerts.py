@@ -234,6 +234,7 @@ def test_the_same_problem_updates_its_alert(made, site):
         figures=[Figure("Clicks", 40, 90)],
         items=[Item(What.PAGE, "https://example.com/a", [Figure("Clicks", 1, 5)], page=site.id)],
         series=[Point(MONDAY, 3), Point(MONDAY + DAY, None)],
+        series_name="Clicks",
         began=MONDAY - DAY,
     )
     go(site)
@@ -246,7 +247,8 @@ def test_the_same_problem_updates_its_alert(made, site):
     )
     assert first.figures == [{"name": "Clicks", "now": 40, "before": 90, "unit": ""}]
     assert first.items[0]["page"] == str(site.id) and first.items_total == 1
-    assert first.series == [{"day": "2026-06-01", "value": 3}, {"day": "2026-06-02", "value": None}]
+    points = [{"day": "2026-06-01", "value": 3}, {"day": "2026-06-02", "value": None}]
+    assert first.series == {"name": "Clicks", "unit": "", "points": points}
     next_day(made, site, "a", figures=[Figure("Clicks", 30, 90)], began=MONDAY + DAY)
     again = only()
     assert again.id == first.id and again.figures[0]["now"] == 30
@@ -406,8 +408,8 @@ def test_long_subjects_and_long_lists_fit(made, site):
     made.finds(long, items=items, series=series)
     again(site)
     kept.refresh_from_db()
-    assert (len(kept.items), kept.items_total, len(kept.series)) == (200, 300, 500)
-    assert kept.series[-1]["value"] == 599
+    assert (len(kept.items), kept.items_total, len(kept.series["points"])) == (200, 300, 500)
+    assert kept.series["points"][-1]["value"] == 599
 
 
 # --- settings ------------------------------------------------------------------------------

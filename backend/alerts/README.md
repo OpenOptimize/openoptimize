@@ -50,7 +50,7 @@ def clicks_fell(look: Look) -> list[Found]:
   those, or a problem right at its limit comes and goes every day.
 - **Give a minimum size.** A small site must not get alerts about nothing.
 - **Use the counting rules there are** (`googledata/figures.py` and `query.py` for Search Console). No AI and no randomness.
-- `began` is the first day it shows in the data. `series` is for the chart, oldest first, with `None` for a day nothing is known
+- `began` is the first day it shows in the data. `series` is for the chart (`series_name` says of what), oldest first, with `None` for a day nothing is known
   about. `items` are the pages or searches behind it: give a page its `page` id so it can be optimized. At most 200 are kept.
 - Every setting needs a default and a `title`. They become the check's form in the site's settings.
 - Never put a figure, an address or a search in a log.
