@@ -50,27 +50,31 @@ def _searches(ask: Ask) -> list[dict]:
     return [r for r in rows if r["position"] is not None and not keywords.has_operators(r["query"])]
 
 
-def _found(ask: Ask) -> tuple[list[Row], dict[int, float]]:
+def _found(ask: Ask) -> tuple[list[Row], dict[int, float], bool]:
+    """Those listed, the usual CTR at each position, and whether any search could be judged by it."""
     searches = _searches(ask)
     curve = clickrate.usual((r["position"], r["clicks"], r["impressions"]) for r in searches)
-    rows = []
+    rows, judged = [], False
     for r in searches:
         usual = clickrate.usual_at(curve, r["position"])
         if usual is None or r["position"] > ask.settings["last"]:
             continue
         expected = r["impressions"] * usual
-        if expected < EXPECTED_LEAST or r["clicks"] * 100 > expected * ask.settings["share"]:
+        if expected < EXPECTED_LEAST:
+            continue
+        judged = True
+        if r["clicks"] * 100 > expected * ask.settings["share"]:
             continue
         values = {m: r[m] for m in query.METRICS}
         rows.append(
             Row(r["query"], "query", {**values, "usual": usual, "missed": round(expected) - r["clicks"]})
         )
-    return rows, curve
+    return rows, curve, judged
 
 
-def _card(ask: Ask, found: list[Row], curve: dict[int, float]) -> Card:
-    if not curve:
-        return Card(None, "", "Too few searches were shown often enough to know your site's usual CTR.")
+def _card(ask: Ask, found: list[Row], judged: bool) -> Card:
+    if not judged:
+        return Card(None, "", "Too few searches were shown often enough to tell a low CTR from chance.")
     if not found:
         return Card(0, "searches", "None is clicked far less than your others at its position.")
     missed = sum(r.values["missed"] for r in found)
@@ -82,11 +86,12 @@ def _card(ask: Ask, found: list[Row], curve: dict[int, float]) -> Card:
 
 
 def card(ask: Ask) -> Card:
-    return _card(ask, *_found(ask))
+    found, _curve, judged = _found(ask)
+    return _card(ask, found, judged)
 
 
 def work(ask: Ask) -> Answer:
-    found, curve = _found(ask)
+    found, curve, judged = _found(ask)
     listing = ask.listing
     match = matching(found, listing.search)
     sort = listing.sort or "missed"
@@ -97,7 +102,7 @@ def work(ask: Ask) -> Answer:
         row.why = _why(row.values)
     least = ask.settings["impressions"]
     return Answer(
-        card=_card(ask, found, curve),
+        card=_card(ask, found, judged),
         columns=[
             Column("missed", "Below usual", help="The clicks it would have had at your site's usual CTR"),
             Column("ctr", "CTR", "percent"),
@@ -118,7 +123,7 @@ def work(ask: Ask) -> Answer:
             "operator such as site:.",
         ],
         empty="No searches are clicked far less than usual"
-        if curve
+        if judged
         else "Too little data to know your site's usual CTR",
     )
 

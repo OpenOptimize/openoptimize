@@ -80,12 +80,21 @@ def in_scopes(scopes: list[SiteScope], at: str = "address__") -> Q:
     return inside & ~outside
 
 
-def _held_by(site_url: str) -> Q:
+def held_by(site_url: str) -> Q:
     """The addresses Google counts in this property."""
     domain = domain_of(site_url)
     if domain is None:
         return Q(address__address__startswith=site_url)
     return Q(address__host=domain) | Q(address__host__endswith="." + domain)
+
+
+def holds(site_url: str, address: str) -> bool:
+    """The same, of one address."""
+    domain = domain_of(site_url)
+    if domain is None:
+        return address.startswith(site_url)
+    host = urlsplit(address).hostname or ""
+    return host == domain or host.endswith("." + domain)
 
 
 def _overlap(narrower: str, broader: str) -> bool:
@@ -163,7 +172,7 @@ def _of(
                 days = days.exclude(day__in=gone).values("day")
             else:
                 days = [day for day in held.get(narrower.id, []) if day not in gone]
-            mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
+            mine &= ~(held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
     own = Q(address__workspace=workspace)
@@ -776,7 +785,7 @@ def provisional_figures(workspace, site_id, source: Source, *, pages: bool = Fal
             if narrowness(other.site_url) > narrowness(prop.site_url):
                 taken |= early[other.id]
             if taken and (_overlap(other.site_url, prop.site_url) or _overlap(prop.site_url, other.site_url)):
-                mine &= ~(_held_by(other.site_url) & Q(day__in=taken))
+                mine &= ~(held_by(other.site_url) & Q(day__in=taken))
         counted |= mine
     paged = kept.filter(counted & Q(address__workspace=workspace)).filter(in_scopes(scopes))
     shown = set(paged.values_list("day", flat=True).distinct())
@@ -793,7 +802,7 @@ def provisional_figures(workspace, site_id, source: Source, *, pages: bool = Fal
         }
         if settled & set(own.days):
             continue
-        if own.days and shown <= set(own.days) and not paged.exclude(_held_by(prop.site_url)).exists():
+        if own.days and shown <= set(own.days) and not paged.exclude(held_by(prop.site_url)).exists():
             return own
     return _provisional(workspace, Counted.PAGE, paged, ids, source)
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from googledata import history, opportunities
-from googledata.history import DAYS, YEAR, History
+from googledata.history import DAYS, YEAR, Gaps, History
 from sites import limits
 
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
@@ -18,6 +18,8 @@ KEY = "losing-clicks"
 # A fall within three times this is the ups and downs any count of clicks has: the best of many months
 # is always above the rest.
 CHANCE = 3
+# With fewer of the last 28 days than this in, there is too little to judge by.
+DAYS_LEAST = 21
 OUT, IN = "out", "in"
 
 SETTINGS = (
@@ -43,6 +45,8 @@ SETTINGS = (
 @dataclass
 class Fallen:
     page: History
+    # Days of each month its figures are for: all but those that haven't come in for the last one.
+    days: int
     # Which of the months was its best.
     best: int
     # Clicks in the same 28 days a year back. None when they aren't held.
@@ -56,6 +60,10 @@ class Found:
     seasonal: int
     months: list[tuple[date, date]]
     least: float
+    # The least days of the last month any page has, and how many pages have too few to judge.
+    days: int = DAYS
+    unknown: int = 0
+    judged: int = 0
 
 
 def is_beyond_chance(before: int, now: int) -> bool:
@@ -77,34 +85,82 @@ def _found(ask: Ask) -> Found:
     percent = ask.settings["percent"]
     if len(months) < 2:
         return Found([], 0, months, 0)
-    # A day missing now would look like a fall, so the same day is left out of every month.
-    gone = [last - day for day in history.missing(ask.workspace, ask.site.id, months[:1])]
-    without = {end - back for _start, end in months for back in gone}
-    pages = history.by_page(ask.workspace, ask.site.id, months, without)
+    gaps = history.gaps(ask.workspace, ask.site.id, months)
+    out = _every_month(gaps, months)
+    pages = history.by_page(ask.workspace, ask.site.id, months, out)
     least = opportunities.least_lost(sum(p.clicks(1) for p in pages), limits.of(ask.site))
-    fallen = []
+    found = Found([], 0, months, least)
+    # What a page's address says of its gaps is the same for all in one property.
+    judged: dict[frozenset[date], tuple[int, list[bool]]] = {}
     for page in pages:
-        now = page.clicks(0)
-        # The latest of equals.
-        best = max(range(1, len(months)), key=lambda n: (page.clicks(n), -n))
-        most = page.clicks(best)
-        if not opportunities.has_fallen(most, now, least, percent) or not is_beyond_chance(most, now):
+        gone = gaps.of(page.address)
+        if gone not in judged:
+            left_out = out.of(page.address)
+            judged[gone] = (
+                DAYS - sum(months[0][0] <= day <= last for day in gone),
+                [
+                    not any(start <= day <= end and day not in left_out for day in gone)
+                    for start, end in months
+                ],
+            )
+        days, whole = judged[gone]
+        if days < DAYS_LEAST:
+            found.unknown += 1
             continue
-        before = page.clicks(YEAR) if len(months) > YEAR else None
-        fallen.append(Fallen(page, best, before, is_seasonal(now, before, percent)))
-    seasonal = sum(f.seasonal for f in fallen)
+        found.days, found.judged = min(found.days, days), found.judged + 1
+        if fallen := _fallen(page, days, whole, least, percent):
+            found.listed.append(fallen)
+    found.seasonal = sum(f.seasonal for f in found.listed)
     if ask.settings["seasonal"] == OUT:
-        fallen = [f for f in fallen if not f.seasonal]
-    return Found(fallen, seasonal, months, least)
+        found.listed = [f for f in found.listed if not f.seasonal]
+    return found
+
+
+def _every_month(gaps: Gaps, months: list[tuple[date, date]]) -> Gaps:
+    """A day missing now would look like a fall, so the same day is left out of every month. One missing
+    from an earlier month isn't: that month is passed over instead."""
+    last = months[0][1]
+
+    def of(days: frozenset[date]) -> frozenset[date]:
+        back = [last - day for day in days if months[0][0] <= day <= last]
+        # Its pages aren't judged. They are still read, to say how many there are.
+        if DAYS - len(back) < DAYS_LEAST:
+            return frozenset()
+        return frozenset(end - ago for _start, end in months for ago in back)
+
+    within = {site_url: of(days) for site_url, days in gaps.within.items()}
+    return Gaps(of(gaps.everywhere), {site_url: days for site_url, days in within.items() if days})
+
+
+def _fallen(page: History, days: int, whole: list[bool], least: float, percent: float) -> Fallen | None:
+    now = page.clicks(0)
+
+    def down(before: int) -> bool:
+        return opportunities.has_fallen(before, now, least, percent) and is_beyond_chance(before, now)
+
+    # The latest of equals, among months with every day in.
+    could = [n for n in range(1, len(whole)) if whole[n]]
+    if not could:
+        return None
+    best = max(could, key=lambda n: (page.clicks(n), -n))
+    if not down(page.clicks(best)):
+        return None
+    before = page.clicks(YEAR) if len(whole) > YEAR and whole[YEAR] else None
+    # A season comes and goes. A page that has been this low all year fell before it, and hasn't come back.
+    rose = any(down(page.clicks(n)) for n in could if n < YEAR)
+    return Fallen(page, days, best, before, rose and is_seasonal(now, before, percent))
 
 
 def _card(ask: Ask, found: Found) -> Card:
     if len(found.months) < 2:
         return Card(None, "", f"This needs at least {DAYS * 2} days of figures.")
+    if found.unknown and not found.judged:
+        return Card(None, "", f"Too many of the last {DAYS} days haven't come in yet.")
     out = ask.settings["seasonal"] == OUT and found.seasonal
-    seasonal = f" {counted(found.seasonal, 'more looks', 'more look')} seasonal." if out else ""
     if not found.listed:
-        return Card(0, "pages", f"None is well down on its best 28 days.{seasonal}")
+        seasonal = f" {counted(found.seasonal, 'looks', 'look')} seasonal." if out else ""
+        return Card(0, "pages", f"None is well down on its best {DAYS} days.{seasonal}")
+    seasonal = f" {counted(found.seasonal, 'more looks', 'more look')} seasonal." if out else ""
     lost = sum(f.page.clicks(f.best) - f.page.clicks(0) for f in found.listed)
     which = "1 page is" if len(found.listed) == 1 else f"{len(found.listed):,} pages are"
     return Card(
@@ -126,13 +182,14 @@ def _row(fallen: Fallen, months: list[tuple[date, date]]) -> Row:
         "position": page.figures[0]["position"],
     }
     end = months[fallen.best][1]
-    why = f"It got {counted(now, 'click')} in the last {DAYS} days. Its best was {most:,}, from "
+    held = "" if fallen.days == DAYS else f"the {fallen.days} days that are in of "
+    why = f"It got {counted(now, 'click')} in {held}the last {DAYS} days. Its best was {most:,}, from "
     why += f"{spelled(start)} to {spelled(end)}."
     was, is_ = page.figures[fallen.best]["position"], values["position"]
     if was is not None and is_ is not None:
         why += f" Its average position was {was:.1f} then, and is {is_:.1f} now."
     if fallen.last_year is None:
-        why += " There are no figures for this time last year, so this could be seasonal."
+        why += " This time last year isn't known in full, so this could be seasonal."
     elif fallen.seasonal:
         why += f" It got {fallen.last_year:,} at this time last year, so this looks seasonal."
     else:
@@ -173,10 +230,16 @@ def work(ask: Ask) -> Answer:
         on="page",
         how=_how(ask, found),
         left_out=_left_out(ask, found),
-        empty="No page is well down on its best"
-        if len(found.months) > 1
-        else f"This needs at least {DAYS * 2} days of figures",
+        empty=_empty(found),
     )
+
+
+def _empty(found: Found) -> str:
+    if len(found.months) < 2:
+        return f"This needs at least {DAYS * 2} days of figures"
+    if found.unknown and not found.judged:
+        return "Too little has come in to tell"
+    return "No page is well down on its best"
 
 
 def _how(ask: Ask, found: Found) -> list[str]:
@@ -189,19 +252,34 @@ def _how(ask: Ask, found: Found) -> list[str]:
         f"It is listed when it is down by at least {ask.settings['percent']:g}% and "
         f"{counted(math.ceil(found.least), 'click')}, and by more than chance: at least {CHANCE} × the "
         "square root of both months' clicks added together.",
+        "An earlier month with a day missing is passed over.",
     ]
 
 
 def _left_out(ask: Ask, found: Found) -> list[str]:
-    if len(found.months) <= YEAR:
-        return [
+    months = len(found.months)
+    if months < 2:
+        return []
+    out = []
+    if months <= YEAR:
+        out.append(
             f"There aren't yet {DAYS * (YEAR + 1)} days of figures to compare with this time last year, so "
             "seasonal dips are listed too."
-        ]
-    if not found.seasonal or ask.settings["seasonal"] == IN:
-        return []
-    pages = "1 page is" if found.seasonal == 1 else f"{found.seasonal:,} pages are"
-    return [f"{pages} left out as seasonal: down from the best, but no lower than at this time last year."]
+        )
+    elif found.seasonal and ask.settings["seasonal"] == OUT:
+        pages = counted(found.seasonal, "page is", "pages are")
+        out.append(
+            f"{pages} left out as seasonal: down from the best, but no lower than at this time last year."
+        )
+    if found.days < DAYS:
+        out.append(
+            f"Up to {counted(DAYS - found.days, 'day')} of the last {DAYS} haven't come in for some pages. "
+            "The same days are left out of their earlier months, so that they compare."
+        )
+    if found.unknown:
+        pages = counted(found.unknown, "page isn't", "pages aren't")
+        out.append(f"{pages} judged, as too many of the last {DAYS} days haven't come in for them.")
+    return out
 
 
 REPORT = Report(
