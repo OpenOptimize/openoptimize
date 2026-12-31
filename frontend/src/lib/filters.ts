@@ -64,10 +64,23 @@ export function used(group: Group, compared = true): Group {
 /** Whether any of them picks rows of a list by their figures, which a chart can't follow. */
 export const byFigures = (group: Group) => every(used(group)).some((f) => FIGURES.includes(f.on))
 
+/** The same said with no more groups than it needs, as the server does before it tells them apart. */
+function simple(group: Group): Group {
+  const items = group.items.flatMap((item): Item[] => {
+    if (!isGroup(item)) return [item]
+    const inside = simple(item)
+    return inside.items.length < 2 || inside.join === group.join ? inside.items : [inside]
+  })
+  const [only] = items
+  if (only && items.length === 1) return isGroup(only) ? only : { join: 'all', items }
+  return { join: group.join, items }
+}
+
 /** What a chart follows of them. The server leaves out any with a condition on figures in it, and all of "any of these" with one (decision 0160). */
 export function ofChart(group: Group): Group {
+  const { join, items } = simple(group)
   const figures = (item: Item) => every({ join: 'all', items: [item] }).some((f) => FIGURES.includes(f.on))
-  return group.join === 'any' && group.items.some(figures) ? NONE : { join: group.join, items: group.items.filter((item) => !figures(item)) }
+  return join === 'any' && items.some(figures) ? NONE : { join, items: items.filter((item) => !figures(item)) }
 }
 
 export function describe(item: Item, countries: Choice[] = []): string {
