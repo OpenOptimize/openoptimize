@@ -87,13 +87,16 @@ def get_hidden(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
         shown = sitepages.days_in(asked.periods[:1])
         now = found and hidden.total(found.days, asked.periods[0])
         if found is None or now is None:
-            out = {"why": hidden.why_none(asked, found), "days_asked": len(shown)}
-            return {**out, "days_missing": found.missing, "days_cut": found.cut} if found else out
+            if found is None:
+                return {"why": hidden.why_none(asked), "days_asked": len(shown)}
+            why = hidden.why_none(asked, found.missing, found.cut)
+            days = {"days_asked": len(shown), "days_missing": found.missing, "days_cut": found.cut}
+            return {"why": why, **days}
         before = None
         # A share of fewer days isn't the same share.
         if len(asked.periods) > 1 and set(found.days) == sitepages.days_in(asked.periods):
             before = hidden.total(found.days, asked.periods[1])
-        pages, total, days = hidden.by_page(workspace, site_id, asked, given.of)
+        pages, total, days, pages_why = hidden.by_page(workspace, site_id, asked, given.of)
     return {
         "now": _out(now),
         "before": _out(before),
@@ -108,5 +111,5 @@ def get_hidden(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
         "days_cut": found.cut,
         "pages_days": days,
         "counted": "page" if found.by_page else "property",
-        "pages_why": "" if days else hidden.why_none(asked, None),
+        "pages_why": pages_why,
     }
