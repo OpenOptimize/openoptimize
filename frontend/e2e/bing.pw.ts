@@ -96,11 +96,13 @@ function fillCrawl(api: MockApi) {
   api.bingCrawl = {
     days,
     latest: days.at(-1)!,
+    note: '',
+    given: { crawled: 29, errors: 29, code_2xx: 29, code_301: 29, code_302: 29, code_4xx: 29, code_5xx: 29, other_codes: 29, blocked_by_robots: 2, dns_failures: 29, timeouts: 0 },
     totals: { crawled: 1200, errors: 44, code_2xx: 1100, code_301: 40, code_302: 8, code_4xx: 36, code_5xx: 8, other_codes: 0, blocked_by_robots: 3, dns_failures: 0, timeouts: null },
     sitemaps: [{ url: `${URL}sitemap.xml`, parent: '', status: 'Success', url_count: 420, last_crawled: day(20) }],
   }
-  api.bingIssues = { total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, http_code: 404, issues: ['Client error (4xx)'], in_links: 12, first_seen: '2026-12-02T00:00:00Z', page_id: 'p1' }] }
-  api.bingLinks = { total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, count: 12, page_id: 'p1' }] }
+  api.bingIssues = { note: '', total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, http_code: 404, issues: ['Client error (4xx)'], in_links: 12, first_seen: '2026-12-02T00:00:00Z', page_id: 'p1' }] }
+  api.bingLinks = { note: '', total: 1, page: 1, page_size: 50, rows: [{ address: PAGE, count: 12, page_id: 'p1' }] }
   api.bingSources = { total: 1, rows: [{ source: 'https://another-made-up-site.example.net/a-long-list-of-things-worth-reading', anchor: 'a long guide to keeping a starter', first_seen: '2026-12-02T00:00:00Z', last_seen: '2026-12-28T00:00:00Z' }] }
 }
 
@@ -123,7 +125,7 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
   test(`Bing beside Google fits at ${width}`, async ({ page, api }) => {
     fillScreen(api)
     const row = { query: 'starter', bing: figures(4, 300, 3.2), google: figures(1, 900, 24.6) }
-    api.bingBeside = { start: day(1), end: day(28), google: true, compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
+    api.bingBeside = { start: day(1), end: day(28), google: true, note: '', notes: [], compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/sites/${SITE.id}/bing?view=google`)
     await expect(page.getByRole('region', { name: 'Page one on Bing, not on Google' })).toContainText('24.6')

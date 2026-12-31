@@ -577,6 +577,9 @@ def test_the_public_api_reads_bing_and_says_what_it_leaves_out(owner, fake):
     assert found["rows"][0]["name"] == "sourdough starter"
     assert any("don't add up" in note for note in found["notes"])
     assert read(f"/api/v1/sites/{site}/bing?what=links").json()["rows"][0]["links"] == 1
+    crawl = read(f"/api/v1/sites/{site}/bing?what=crawl").json()
+    assert (crawl["end"], crawl["rows"][-1]["name"]) == (crawl["rows"][-1]["name"], str(D2))
+    assert crawl["start"] == str(D2 - timedelta(days=27))
 
 
 def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
@@ -587,3 +590,12 @@ def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
     one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
     assert one["points"], "the list's own figures"
     assert all(p["start"] > old.isoformat() for p in one["points"])
+
+
+def test_before_an_import_an_empty_list_isnt_said_to_be_nothing(owner, fake):
+    site = make_site(owner, home=HOME)["id"]
+    add_key(owner)
+    assert send(owner, "put", f"/api/sites/{site}/bing", {"url": HOME}).status_code == 200
+    for path in ("links", "crawl/issues", "crawl"):
+        found = owner.get(f"/api/sites/{site}/bing/{path}").json()
+        assert "hasn’t been imported" in found["note"]

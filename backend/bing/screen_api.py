@@ -279,6 +279,9 @@ class SitemapOut(Schema):
 class CrawlOut(Schema):
     days: list[CrawlDayOut]
     totals: CrawlTotalsOut
+    given: CrawlTotalsOut
+    # Why there is nothing, when that isn't known to be so.
+    note: str = ""
     latest: CrawlDayOut | None
     sitemaps: list[SitemapOut]
 
@@ -294,6 +297,7 @@ class IssueOut(Schema):
 
 
 class IssuesOut(Schema):
+    note: str = ""
     rows: list[IssueOut]
     total: int
     page: int
@@ -308,6 +312,7 @@ class LinkedOut(Schema):
 
 
 class LinksOut(Schema):
+    note: str = ""
     rows: list[LinkedOut]
     total: int
     page: int
@@ -344,15 +349,17 @@ def _paged(found, page: int) -> tuple[list, int, int]:
 @router.get("/sites/{site_id}/bing/crawl", response=CrawlOut)
 def crawling(request: HttpRequest, site_id: UUID, days: Literal["30", "90", "0"] = "90"):
     workspace, _site_row, row = _linked(request, site_id)
-    return crawl.crawl(workspace, row, int(days))
+    return {**crawl.crawl(workspace, row, int(days)), "note": crawl.unknown(workspace, row, "GetCrawlStats")}
 
 
 @router.get("/sites/{site_id}/bing/crawl/issues", response=IssuesOut)
 def crawl_issues(request: HttpRequest, site_id: UUID, page: int = 1):
     workspace, site, row = _linked(request, site_id)
     rows, total, page = _paged(crawl.issues(workspace, row), page)
+    note = crawl.unknown(workspace, row, "GetCrawlIssues")
     own = screen.pages_of(workspace, site.id, [r.address for r in rows], CrawlIssue)
     return {
+        "note": note,
         "rows": [
             {
                 "address": r.address,
@@ -376,6 +383,7 @@ def links(request: HttpRequest, site_id: UUID, page: int = 1):
     rows, total, page = _paged(crawl.linked(workspace, row), page)
     own = screen.pages_of(workspace, site.id, [r.address for r in rows], LinkedPage)
     return {
+        "note": crawl.unknown(workspace, row, "GetLinkCounts"),
         "rows": [{"address": r.address, "count": r.count, **own.get(r.address, {})} for r in rows],
         "total": total,
         "page": page,
@@ -424,6 +432,9 @@ class BesideOut(Schema):
     end: date
     # Whether Google has queries for these dates.
     google: bool
+    # Why there are none, and what Google's figures say of themselves.
+    note: str = ""
+    notes: list[str] = []
     # Queries both list with a position, and those Google doesn't list.
     compared: int
     bing_only: int
