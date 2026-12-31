@@ -20,12 +20,6 @@ A brief keeps the builder version it was built with until you rebuild it.
   kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
 - **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
   often it would have told you in the last 90 days (decision 0213).
-- **Alerts for sites, being built.** Each time a site's Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer
-  shown, pages rising, searches that left or reached the top 10, and figures that stopped coming in. The screens to see them come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decisions 0210 and 0211).
-- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
-  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
