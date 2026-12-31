@@ -44,7 +44,7 @@ from briefs.models import (
     empty_doc,
 )
 from briefs.uploads import _EXTENSIONS, link_key
-from filters.models import KeptFilter, SavedFilter
+from filters.models import BrandWords, KeptFilter, SavedFilter
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -160,6 +160,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
     SavedFilter: "saved-filters.json",
+    BrandWords: "brand-words.json",
     DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
@@ -576,6 +577,12 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
+
+        brand_words = _JsonList(archive, path("brand-words.json"), redactor)
+        own = BrandWords.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id").iterator(chunk_size=100):
+            brand_words.add(_row(row), _named(BrandWords))
+        brand_words.close()
 
         # Only those shared: one that isn't is seen by nobody but whoever made it.
         saved = _JsonList(archive, path("saved-filters.json"), redactor)

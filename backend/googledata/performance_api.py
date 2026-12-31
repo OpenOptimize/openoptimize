@@ -238,6 +238,10 @@ def _figure(name: str, now: dict, before: dict | None) -> float | None:
     return None if was is None or now[metric] is None else now[metric] - was
 
 
+def _drawn(chart: dict) -> dict:
+    return {**chart, "now": {m: chart[m] for m in query.METRICS}, "before": chart["previous"]}
+
+
 @router.get("/sites/{site_id}/performance", response=PerformanceOut)
 def get_performance(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn]):
     """The totals and the chart, and what else can be asked."""
@@ -270,13 +274,7 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
         "lists": performance.lists(source),
         "position": performance.places(source),
         "countries": [(code, two_letters(code)) for code in countries],
-        "chart": {
-            **chart,
-            "now": {m: chart[m] for m in query.METRICS},
-            "before": chart["previous"],
-        }
-        if chart
-        else None,
+        "chart": _drawn(chart) if chart else None,
     }
 
 

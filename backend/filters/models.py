@@ -44,3 +44,16 @@ class KeptFilter(WorkspaceOwned):
         constraints = [
             models.UniqueConstraint(fields=["site", "digest"], name="filters_keptfilter_unique"),
         ]
+
+
+class BrandWords(WorkspaceOwned):
+    """What people call the site, by which its searches are told apart (docs/decisions/0162)."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    words = models.JSONField(default=list)
+    # Searches with one of these aren't branded, whatever else they have.
+    never = models.JSONField(default=list, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["site"], name="filters_brandwords_unique")]

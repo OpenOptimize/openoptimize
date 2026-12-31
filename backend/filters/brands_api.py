@@ -1,0 +1,240 @@
+"""Branded searches and the rest: the site's own brand words, and the two ways of telling them apart.
+See docs/decisions/0162. Like every Search Console figure, only for owners and admins."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date
+from typing import Annotated, Literal
+from uuid import UUID
+
+from django.db import transaction
+from django.db.models import Q
+from django.http import HttpRequest
+from ninja import Field, Query, Router, Schema
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from pydantic import StringConstraints
+
+from accounts import access
+from accounts.access import Action
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
+from googledata import kinds, performance, query, sitepages
+from googledata.models import SearchQuery
+from googledata.performance_api import ChartOut, PerformanceIn, _answering, _drawn, _needed
+from googledata.properties import of_site
+from sites import api as sites_api
+from sites.models import Site
+
+from . import brands
+from .models import BrandWords
+from .sql import Compiler
+from .tree import Group, Part
+
+router = Router(auth=django_auth)
+
+GONE = "Site not found"
+SHOWN = 50
+Word = Annotated[str, StringConstraints(max_length=80)]
+
+
+class WordsIn(Schema):
+    words: list[Word] = Field(max_length=100)
+    never: list[Word] = Field(default_factory=list, max_length=100)
+
+
+class WordsOut(Schema):
+    words: list[str]
+    never: list[str]
+    # From the site's name and address, and not among its words yet. Used only once someone adds them.
+    suggested: list[str]
+
+
+class FoundOut(Schema):
+    query: str
+    clicks: int
+    impressions: int
+    # Found only because a spelling mistake is allowed for.
+    misspelled: bool
+
+
+class PreviewOut(Schema):
+    # None without figures to look in.
+    first: date | None
+    last: date | None
+    total: int
+    clicks: int
+    rows: list[FoundOut]
+
+
+class AmountOut(Schema):
+    clicks: int
+    impressions: int
+
+
+class SplitOut(Schema):
+    """One way of telling them apart. Without `branded`, `why` says why there is none."""
+
+    by: Literal["words", "google"]
+    branded: ChartOut | None = None
+    other: ChartOut | None = None
+    # What is on neither side. None when it can't be said.
+    neither: AmountOut | None = None
+    # The first day Google tells them apart, for Google's.
+    since: date | None = None
+    # Days of these dates with no answer.
+    missing: int = 0
+    why: str = ""
+
+
+def _site(request: HttpRequest, site_id: UUID) -> tuple[Workspace, Site]:
+    workspace = allowed(request, Action.MANAGE).workspace
+    site = Site.objects.in_workspace(workspace).filter(id=site_id).first()
+    if site is None:
+        raise HttpError(404, GONE)
+    return workspace, site
+
+
+def _out(workspace: Workspace, site: Site) -> dict:
+    own = BrandWords.objects.in_workspace(workspace).filter(site=site).first()
+    words, never = (own.words, own.never) if own else ([], [])
+    has = brands.cleaned(words)
+    more = brands.cleaned([*has, *brands.suggested(site.name, site.home)])[len(has) :]
+    return {"words": words, "never": never, "suggested": more}
+
+
+@router.get("/sites/{site_id}/brand-words", response=WordsOut)
+def get_words(request: HttpRequest, site_id: UUID):
+    return _out(*_site(request, site_id))
+
+
+@router.put("/sites/{site_id}/brand-words", response=WordsOut)
+def set_words(request: HttpRequest, site_id: UUID, payload: WordsIn):
+    """All of them, in place of those before."""
+    workspace, site = _site(request, site_id)
+    with transaction.atomic():
+        if not hold_workspace(workspace.id):
+            raise HttpError(404, "Workspace not found")
+        if not access.held_can(request.user.pk, Action.MANAGE, workspace):
+            raise HttpError(403, refusal(Action.MANAGE))
+        try:
+            sites_api.hold(workspace.id, site_id)
+        except HttpError:
+            raise HttpError(404, GONE) from None
+        BrandWords.objects.update_or_create(
+            workspace=workspace,
+            site_id=site_id,
+            defaults={"words": brands.cleaned(payload.words), "never": brands.cleaned(payload.never)},
+        )
+    return _out(workspace, site)
+
+
+@router.post("/sites/{site_id}/brand-words/preview", response=PreviewOut)
+def preview(request: HttpRequest, site_id: UUID, payload: WordsIn):
+    """What these words would find in the newest 28 days, before they are saved."""
+    workspace, _ = _site(request, site_id)
+    nothing = {"first": None, "last": None, "total": 0, "clicks": 0, "rows": []}
+    stand = sitepages.standing(workspace, site_id)
+    if stand.first is None or stand.last is None:
+        return nothing
+    [first, last] = sitepages.dates(stand.first, stand.last, "28", "none").periods[0]
+    every = SearchQuery.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
+    ids = brands.matched(every.values_list("id", "query").iterator(), payload.words, payload.never)
+    narrow = query.Narrow(needs=frozenset({"query"}), rows=Q(query__in=ids))
+    with _answering():
+        said = query.ask(
+            workspace,
+            site_id,
+            query.Question(start=first, end=last, by=["query"], narrow=narrow, sort="clicks", limit=SHOWN),
+        )
+    exact = brands.pattern(payload.words, spellings=False)
+    return {
+        "first": first,
+        "last": last,
+        "total": said["total_rows"],
+        "clicks": said["matched"]["clicks"],
+        "rows": [
+            {**row, "misspelled": not (exact and exact.search(row["query"].lower()))} for row in said["rows"]
+        ],
+    }
+
+
+@router.get("/sites/{site_id}/performance/brand/{by}", response=SplitOut)
+def get_split(
+    request: HttpRequest, site_id: UUID, by: Literal["words", "google"], given: Query[PerformanceIn]
+):
+    """Clicks and impressions of branded searches and of the rest, over time."""
+    workspace, _ = _site(request, site_id)
+    with _answering():
+        asked, _last = _needed(workspace, site_id, given)
+        if by == "google":
+            return _google(workspace, site_id, asked)
+        own = BrandWords.objects.in_workspace(workspace).filter(site_id=site_id).first()
+        if own is None or not own.words:
+            return {"by": by, "why": "Add what people call this site to tell its branded searches apart."}
+        compiler = Compiler(workspace, site_id)
+
+        def side(yes: bool) -> query.Narrow:
+            return compiler.counted(Group("all", (Part("branded", "is", ("yes" if yes else "no",)),)))
+
+        return {"by": by, **_sides(workspace, site_id, asked, side)}
+
+
+def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> dict:
+    said = {"by": "google", "since": kinds.BRAND_SINCE}
+    if asked.periods[0][1] < kinds.BRAND_SINCE:
+        return {**said, "why": "Google doesn't tell them apart on these dates."}
+
+    def side(yes: bool) -> query.Narrow:
+        return query.Narrow(frozenset({"brand"}), Q(brand="branded" if yes else "non_branded"))
+
+    try:
+        found = _sides(workspace, site_id, asked, side)
+    except query.Refused:
+        if asked.narrow.needs or asked.country or asked.device:
+            return {**said, "why": "Google doesn't tell them apart with these filters."}
+        if asked.source not in kinds.SOURCES or kinds.Kind.BRAND not in kinds.SOURCES[asked.source].kinds:
+            return {**said, "why": "Google doesn't tell them apart for this kind of search."}
+        return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
+    if found["branded"]["absent"] or found["missing"] == len(sitepages.days_in(asked.periods[:1])):
+        return {**said, "why": "Google hasn't told them apart on these dates. It needs enough searches."}
+    return {**said, **found}
+
+
+def _sides(
+    workspace: Workspace, site_id: UUID, asked: performance.Asked, side: Callable[[bool], query.Narrow]
+) -> dict:
+    def chart(extra: query.Narrow) -> dict:
+        narrow = replace(
+            asked.narrow, needs=asked.narrow.needs | extra.needs, rows=asked.narrow.rows & extra.rows
+        )
+        found = performance.chart(workspace, site_id, replace(asked, narrow=narrow))
+        if set(found["missing"]) & sitepages.days_in(asked.periods[1:]):
+            # Fewer days would look like growth.
+            found["previous"] = None
+        return _drawn({**found, "changing": []})
+
+    branded, other = chart(side(True)), chart(side(False))
+    days = sitepages.days_in(asked.periods[:1])
+    missing = [d for d in branded["missing"] if d in days]
+    return {
+        "branded": branded,
+        "other": other,
+        "neither": _neither(workspace, site_id, asked, branded, other) if not missing else None,
+        "missing": len(missing),
+    }
+
+
+def _neither(workspace: Workspace, site_id: UUID, asked: performance.Asked, *sides: dict) -> dict | None:
+    """The searches Google wouldn't name, or wouldn't put on a side. Only against a total counted the
+    same way, of the same days."""
+    if "query" in asked.narrow.needs:
+        # Then the total is of named searches alone.
+        return None
+    whole = performance.chart(workspace, site_id, asked)
+    if whole["absent"] or whole["partial"] or any(s["counted"] != whole["counted"] for s in sides):
+        return None
+    left = {m: whole[m] - sum(s["now"][m] for s in sides) for m in ("clicks", "impressions")}
+    return left if min(left.values()) >= 0 else None

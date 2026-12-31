@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.db.models import DecimalField, F, Q, QuerySet
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Cast
 from django.db.models.lookups import GreaterThanOrEqual, LessThanOrEqual
 
@@ -19,7 +20,8 @@ from googledata.models import SearchAddress, SearchQuery
 from googledata.properties import of_site
 from googledata.query import Narrow
 
-from . import patterns, words
+from . import brands, patterns, words
+from .models import BrandWords
 from .places import ascii_path, spelled
 from .tree import DIMENSIONS, FIELDS, NONE, Group, Part, Refused, parts
 
@@ -96,20 +98,38 @@ class Compiler:
     def _apart(self, item: Part | Group) -> Q:
         on = {DIMENSIONS[part.on] for part in parts(item)}
         if on == {"query"}:
-            return Q(query__in=self._ids(SearchQuery, self._q(item, lambda p: query_q(p))))
+            return Q(query__in=self._ids(SearchQuery, self._q(item, self._query)))
         if on == {"page"}:
             return Q(address__in=self._ids(SearchAddress, self._q(item, lambda p: address_q(p))))
         return self._q(item, self._row)
 
     def _ids(self, model, where: Q) -> QuerySet:
+        rows = model.objects.in_workspace(self.workspace).filter(property__in=self._properties())
+        return rows.filter(where).values("id")
+
+    def _query(self, part: Part, at: str = "") -> Q:
+        if part.on != "branded":
+            return query_q(part, at)
+        if "branded" not in self._known:
+            self._known["branded"] = self._branded()
+        found = Q((f"{at}id__in", RawSQL("SELECT unnest(%s::bigint[])", (self._known["branded"],))))
+        return found if ("yes" in part.values) != part.negative else ~found
+
+    def _branded(self) -> list[int]:
+        own = BrandWords.objects.in_workspace(self.workspace).filter(site_id=self.site_id).first()
+        if own is None or not own.words:
+            raise Refused("Add this site's brand words first. They're on Search Console, under Branded.")
+        every = SearchQuery.objects.in_workspace(self.workspace).filter(property__in=self._properties())
+        return brands.matched(every.values_list("id", "query").iterator(), own.words, own.never)
+
+    def _properties(self) -> list:
         if "properties" not in self._known:
             self._known["properties"] = [p.id for p in of_site(self.workspace, self.site_id)]
-        rows = model.objects.in_workspace(self.workspace).filter(property__in=self._known["properties"])
-        return rows.filter(where).values("id")
+        return self._known["properties"]
 
     def _row(self, part: Part) -> Q:
         if part.dimension == "query":
-            return query_q(part, "query__")
+            return self._query(part, "query__")
         if part.dimension == "page":
             return address_q(part, "address__")
         return _signed(part, Q((f"{part.on}__in", part.values)))

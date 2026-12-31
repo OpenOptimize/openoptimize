@@ -32,7 +32,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from filters.models import KeptFilter, SavedFilter
+from filters.models import BrandWords, KeptFilter, SavedFilter
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -90,6 +90,7 @@ LOCK_ORDER = (
     DismissedIdea,
     SavedFilter,
     KeptFilter,
+    BrandWords,
     PageScore,
     KeywordBrief,
     PageLink,
@@ -155,6 +156,7 @@ ORDER = (
     DismissedIdea,
     SavedFilter,
     KeptFilter,
+    BrandWords,
     PageScore,
     KeywordBrief,
     PageLink,

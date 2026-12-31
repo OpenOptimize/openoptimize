@@ -233,12 +233,12 @@ def narrowed(
 ) -> list[sitepages.Row]:
     try:
         group = kept.read(asked.workspace, site_id, filters, tree.PAGES)
+        # One by a change is kept for when there is a fair one again.
+        if not sitepages.even(asked.periods or []):
+            group = tree.without_changes(group)
+        return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
     except tree.Refused as e:
         raise HttpError(400, str(e)) from None
-    # One by a change is kept for when there is a fair one again.
-    if not sitepages.even(asked.periods or []):
-        group = tree.without_changes(group)
-    return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
 
 
 def _row(row: sitepages.Row, paid: set[str]) -> dict:

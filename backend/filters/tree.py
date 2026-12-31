@@ -30,6 +30,7 @@ OPERATORS: dict[str, tuple[str, ...]] = {
 _CHOICES: dict[str, tuple[str, ...]] = {
     "device": ("desktop", "mobile", "tablet"),
     "query_is": tuple(words.KINDS),
+    "branded": ("yes", "no"),
     "step": ("optimise", "continue"),
     "score_state": ("none", "old", "current"),
 }
@@ -37,6 +38,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "query": (TEXT, "Query"),
     "query_is": (CHOICE, "Kind of query"),
     "query_words": (NUMBER, "Words in the query"),
+    "branded": (CHOICE, "Branded"),
     "address": (TEXT, "URL"),
     "title": (TEXT, "Title"),
     "keyword": (TEXT, "Target keyword"),
@@ -60,6 +62,7 @@ DIMENSIONS = {
     "query": "query",
     "query_is": "query",
     "query_words": "query",
+    "branded": "query",
     "address": "page",
     "country": "country",
     "device": "device",
