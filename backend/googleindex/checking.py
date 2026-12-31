@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from accounts.models import Workspace
@@ -57,10 +57,15 @@ NEW_FOR = timedelta(days=30)
 CLICK_DAYS = 28
 NEVER = datetime(1970, 1, 1, tzinfo=UTC)
 Problem = SiteShare.Problem
-# Google says the same of a page outside a property as of a property it won't let us read. This many
-# pages in a row, and it is the property.
-DENIED = 3
+# These wait for a person. A site with one can't use its part of the allowance.
+LASTING = (Problem.CONNECT, Problem.RECONNECT, Problem.KEYS, Problem.API_OFF, Problem.NO_ACCESS)
+# One page can fail for itself: Google says the same of a page outside a property as of a property
+# it won't let us read, and can fail on one page alone. This many in a row may be more than that.
+IN_A_ROW = 3
 BAD_ADDRESS = "Google didn't accept this address."
+NO_ANSWER = "Google gave no answer for this page. It is asked again later."
+# When a page that got no answer has another turn. Just under `EVERY`, so it is the next one.
+ASK_AGAIN = timedelta(hours=5)
 
 
 class NoProperty(Exception):
@@ -87,6 +92,8 @@ class Candidate:
     # When it was last asked about.
     tried: datetime | None = None
     indexed: bool | None = None
+    # The last time it was asked about there was no answer, which can be different later.
+    failed: bool = False
 
     def goes_first(self, now: datetime) -> bool:
         """Pages people arrive on, and new ones until Google has them."""
@@ -146,12 +153,14 @@ def candidates(workspace: Workspace, site_id: UUID) -> list[Candidate]:
     rows = PageIndex.objects.in_workspace(workspace).filter(page_id__in=listed(workspace, site_id))
     # One at another address since has not been asked about.
     known = {
-        (page, address): (tried, indexed)
-        for page, address, tried, indexed in rows.values_list("page", "address", "tried", "indexed")
+        (page, address): (tried, indexed, error == NO_ANSWER)
+        for page, address, tried, indexed, error in rows.values_list(
+            "page", "address", "tried", "indexed", "error"
+        )
     }
     clicks = clicks_of(workspace, site_id)
     return [
-        Candidate(id_, address, clicks.get(id_, 0), seen, *known.get((id_, address), (None, None)))
+        Candidate(id_, address, clicks.get(id_, 0), seen, *known.get((id_, address), ()))
         for id_, address, seen in listed(workspace, site_id).values_list("id", "address", "first_seen")
     ]
 
@@ -168,7 +177,7 @@ def share_of(key: str, share_id: UUID) -> int:
     """The site's part of a property's checks for the day. The sites can be in different
     workspaces, as Google counts them together: only how many pages each has is read."""
     today = google_today()
-    rows = SiteShare.objects.filter(key=key, day__gte=allowance.since(today))
+    rows = _sharing(key).exclude(~Q(id=share_id) & Q(problem__in=LASTING))
     # One that hasn't had a turn yet today wants each of its pages checked.
     wanted = {
         id_: needs if day == today else pages
@@ -177,10 +186,14 @@ def share_of(key: str, share_id: UUID) -> int:
     return allowance.split(wanted, allowance.BY_ITSELF).get(share_id, 0)
 
 
+def _sharing(key: str):
+    return SiteShare.objects.filter(key=key, day__gte=allowance.since(google_today()))
+
+
 def due_today(pages: list[Candidate]) -> list[Candidate]:
-    """Those not asked about yet on Google's day."""
-    today = start_of(google_today())
-    return [p for p in pages if p.tried is None or p.tried < today]
+    """Those not asked about yet on Google's day, or not answered some hours ago."""
+    today, lately = start_of(google_today()), timezone.now() - ASK_AGAIN
+    return [p for p in pages if p.tried is None or p.tried < today or (p.failed and p.tried < lately)]
 
 
 def _keep_shares(job: Job, site_id: UUID, found: dict[Property, list[Candidate]]) -> dict[str, SiteShare]:
@@ -264,9 +277,13 @@ class _Turn:
         self.job, self.site_id = job, site_id
         self.workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
         self.started = time.monotonic()
-        self.kept = 0
-        self.denied: list[tuple[Candidate, datetime]] = []
-        self.answered = False
+        # Pages asked about, and whether Google answered for any.
+        self.kept, self.told = 0, False
+        self.day = google_today()
+        # The last page Google answered for, and those in a row it didn't.
+        self.answered: Candidate | None = None
+        self.failed: list[UUID] = []
+        self.last: google.GoogleError | None = None
 
     def alive(self) -> None:
         jobs.heartbeat(self.job)
@@ -290,8 +307,8 @@ class _Turn:
         except _Share:
             return timezone.now()
         finally:
-            if self.kept:
-                keep_day(self.job, self.site_id)
+            if self.told:
+                keep_day(self.job, self.site_id, self.day)
         return min(waits, default=None)
 
     def through(self, prop: Property, share: SiteShare, pages: list[Candidate]) -> datetime | None:
@@ -300,14 +317,22 @@ class _Turn:
         due = due_today(pages)
         try:
             source = importing._Google(self.workspace, prop.id)
-            self.denied, self.answered = [], False
+            self.answered, self.failed, self.last = None, [], None
+            if not due and share.problem not in (Problem.NONE, Problem.NO_ACCESS, Problem.API_OFF):
+                # No page to ask about, and being let in is enough to know that this is over.
+                source.check()
+                self.clear(share)
             for page in in_turn(due, room, timezone.now()):
-                if self.kept and time.monotonic() - self.started > SLICE_SECONDS:
+                if google_today() != self.day or (
+                    self.kept and time.monotonic() - self.started > SLICE_SECONDS
+                ):
                     raise _Share
-                self.one(prop, share, source, page)
-            if self.denied and not self.answered:
-                raise console.NoAccess
-            self.keep_denied(share)
+                if not self.asked_since(page):
+                    self.attempt(prop, share, source, page, pages)
+            if self.last is not None and self.answered is None:
+                self.blame(prop, share, source, pages)
+        except allowance.Paused as e:
+            return self.stopped(share, Problem.QUOTA, e.until)
         except allowance.UsedUp:
             # Another workspace's sites, or someone's own checks, had the rest.
             return None
@@ -321,6 +346,44 @@ class _Turn:
         except google.GoogleError as e:
             return self.stopped(share, problem_of(e))
         return None
+
+    def asked_since(self, page: Candidate) -> bool:
+        """Whether a job of another site that has this page got to it first."""
+        rows = PageIndex.objects.in_workspace(self.workspace).filter(page_id=page.id, address=page.address)
+        tried = rows.values_list("tried", flat=True).first()
+        return tried is not None and (page.tried is None or tried > page.tried)
+
+    def attempt(
+        self,
+        prop: Property,
+        share: SiteShare,
+        source: importing._Google,
+        page: Candidate,
+        pages: list[Candidate],
+    ) -> None:
+        """Check a page. One with no answer goes behind the others, or it would always be next."""
+        asked = timezone.now()
+        try:
+            self.one(prop, share, source, page)
+        except (console.NoAccess, google.Unreachable) as e:
+            self.keep(share, page, asked, None, NO_ANSWER)
+            self.last = e
+            self.failed.append(page.id)
+            if len(self.failed) >= IN_A_ROW:
+                self.blame(prop, share, source, pages)
+
+    def blame(
+        self, prop: Property, share: SiteShare, source: importing._Google, pages: list[Candidate]
+    ) -> None:
+        """Raise what the last pages failed with, unless it was for themselves: then a page the
+        property is known to have still gets an answer."""
+        if isinstance(self.last, console.NoAccess):
+            known = [p for p in pages if p.indexed is not None and p.id not in self.failed]
+            sure = self.answered or max(known, key=lambda p: p.tried or NEVER, default=None)
+            if sure is not None:
+                self.one(prop, share, source, sure)
+                return
+        raise self.last
 
     def one(self, prop: Property, share: SiteShare, source: importing._Google, page: Candidate) -> None:
         def ready() -> None:
@@ -336,41 +399,42 @@ class _Turn:
         try:
             answer = source.ask(ask)
         except console.BadRequest:
-            self.keep(share, page, asked, None)
+            self.keep(share, page, asked, None, BAD_ADDRESS)
             return
-        except console.NoAccess:
-            self.denied.append((page, asked))
-            if len(self.denied) >= DENIED:
-                raise
-            return
-        self.answered = True
-        self.keep_denied(share)
+        self.answered, self.failed, self.last, self.told = page, [], None, True
         self.keep(share, page, asked, answer)
+        self.clear(share)
 
-    def keep_denied(self, share: SiteShare) -> None:
-        """Google answered for another page, so these were refused for themselves."""
-        for page, asked in self.denied:
-            self.keep(share, page, asked, None)
-        self.denied = []
-
-    def keep(self, share: SiteShare, page: Candidate, asked: datetime, answer: dict | None) -> None:
+    def keep(
+        self, share: SiteShare, page: Candidate, asked: datetime, answer: dict | None, error: str = ""
+    ) -> None:
         with jobs.leased(self.job):
             _hold(self.job, self.site_id)
             if answer is None:
-                refused(self.workspace.id, page.id, page.address, asked)
+                refused(self.workspace.id, page.id, page.address, asked, error)
             else:
                 keep_answer(self.workspace.id, page.id, page.address, asked, answer)
             share.used += 1
             own = SiteShare.objects.in_workspace(self.workspace).filter(id=share.id)
-            own.update(used=share.used, problem=Problem.NONE, pauses=0, paused_until=None)
-            share.pauses = 0
+            own.update(used=share.used)
         self.kept += 1
 
-    def stopped(self, share: SiteShare, problem: str) -> datetime | None:
-        """Say what is wrong, on the site's own row. Only a pause ends by itself."""
-        until = None
-        if problem in (Problem.QUOTA, Problem.UNREACHABLE):
+    def clear(self, share: SiteShare) -> None:
+        """Google answers, so whatever was wrong no longer is."""
+        if share.problem or share.pauses:
+            share.problem, share.pauses, share.paused_until = Problem.NONE, 0, None
+            with jobs.leased(self.job):
+                _hold(self.job, self.site_id)
+                own = SiteShare.objects.in_workspace(self.workspace).filter(id=share.id)
+                own.update(problem=share.problem, pauses=0, paused_until=None)
+
+    def stopped(self, share: SiteShare, problem: str, until: datetime | None = None) -> datetime | None:
+        """Say what is wrong, on the site's own row. Only a pause ends by itself: `until` when
+        another site was told to wait, or longer each time in a row."""
+        if until is None and problem in (Problem.QUOTA, Problem.UNREACHABLE):
             until = timezone.now() + min(PAUSE * 2 ** min(share.pauses, 10), PAUSE_MAX)
+            if problem == Problem.QUOTA:
+                allowance.pause(share.site_url, until)
         with jobs.leased(self.job):
             _hold(self.job, self.site_id)
             own = SiteShare.objects.in_workspace(self.workspace).filter(id=share.id)
@@ -408,18 +472,16 @@ def _page(workspace_id, page_id: UUID) -> bool:
     return rows.filter(id=page_id).first() is not None
 
 
-def refused(workspace_id, page_id: UUID, address: str, asked: datetime) -> None:
-    """Google won't answer for this address. What it said before stays, and the next has its turn."""
-    if _page(workspace_id, page_id):
-        PageIndex.objects.in_workspace(workspace_id).update_or_create(
-            page_id=page_id,
-            defaults={"address": address, "tried": asked, "error": BAD_ADDRESS},
-            create_defaults={
-                "workspace_id": workspace_id,
-                "address": address,
-                "tried": asked,
-                "error": BAD_ADDRESS,
-            },
+def refused(workspace_id, page_id: UUID, address: str, asked: datetime, error: str) -> None:
+    """Google gave no answer for this address. What it said of it before stays, and the next has
+    its turn. The page's last address is another matter: nothing is known of this one."""
+    if not _page(workspace_id, page_id):
+        return
+    rows = PageIndex.objects.in_workspace(workspace_id).filter(page_id=page_id)
+    if not rows.filter(address=address).update(tried=asked, error=error):
+        rows.delete()
+        PageIndex.objects.create(
+            workspace_id=workspace_id, page_id=page_id, address=address, tried=asked, error=error
         )
 
 
@@ -455,9 +517,12 @@ def keep_answer(workspace_id, page_id: UUID, address: str, asked: datetime, answ
 
 
 def counts(workspace: Workspace, site_id: UUID) -> dict:
-    """How the site's pages stand by Google's last answers."""
+    """How the site's pages stand by Google's last answers. An answer that doesn't say, or for an
+    address the page no longer has, leaves it unknown."""
     pages = listed(workspace, site_id)
-    known = PageIndex.objects.in_workspace(workspace).filter(page_id__in=pages, checked__isnull=False)
+    known = PageIndex.objects.in_workspace(workspace).filter(
+        page_id__in=pages, address=F("page__address"), indexed__isnull=False
+    )
     totals = known.aggregate(checked=Count("id"), indexed=Count("id", filter=Q(indexed=True)))
     reasons: dict[str, int] = defaultdict(int)
     for coverage, n in known.values_list("coverage").annotate(n=Count("id")).order_by():
@@ -465,17 +530,18 @@ def counts(workspace: Workspace, site_id: UUID) -> dict:
     return {"pages": pages.count(), **totals, "reasons": dict(sorted(reasons.items()))}
 
 
-def keep_day(job: Job, site_id: UUID) -> None:
-    """Write how the site stands today, in place of what was written earlier in the day."""
+def keep_day(job: Job, site_id: UUID, day: date) -> None:
+    """Write how the site stands on `day`, in place of what was written earlier in it."""
     with jobs.leased(job):
         rows = Site.objects.in_workspace(job.workspace_id).select_for_update(no_key=True)
         if rows.filter(id=site_id).first() is None:
             return
+        found = counts(job.workspace, site_id)
         IndexDay.objects.in_workspace(job.workspace_id).update_or_create(
             site_id=site_id,
-            day=google_today(),
-            defaults=counts(job.workspace, site_id),
-            create_defaults={"workspace_id": job.workspace_id, **counts(job.workspace, site_id)},
+            day=day,
+            defaults=found,
+            create_defaults={"workspace_id": job.workspace_id, **found},
         )
 
 
@@ -492,8 +558,11 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
             _queue(workspace, str(site_id), timezone.now())
         schedules.switch(workspace, JOB, site_id, on)
         if not on:
-            # Its part of the allowance goes to the other sites at once.
-            SiteShare.objects.in_workspace(workspace).filter(site_id=site_id).delete()
+            # What it hasn't used goes to the other sites at once. What it has still counts, or
+            # starting again would give it a second share of the day.
+            SiteShare.objects.in_workspace(workspace).filter(site_id=site_id).update(
+                pages=0, first=0, wanted=F("used"), problem=Problem.NONE, pauses=0, paused_until=None
+            )
 
 
 def leave(workspace: Workspace, site_id: UUID) -> None:
@@ -533,6 +602,7 @@ def standing(workspace: Workspace, site_id: UUID) -> dict:
             }
         )
     totals = counts(workspace, site_id)
+    inside = sum(len(pages) for pages in found.values())
     active = Job.objects.in_workspace(workspace).filter(kind=JOB, payload__subject=str(site_id))
     return {
         "state": "on" if on else "off" if asked_through else "connect",
@@ -541,9 +611,9 @@ def standing(workspace: Workspace, site_id: UUID) -> dict:
         "pages": totals["pages"],
         "checked": totals["checked"],
         "indexed": totals["indexed"],
-        "outside": totals["pages"] - sum(len(pages) for pages in found.values()),
+        "outside": totals["pages"] - inside,
         # The slowest property's: only then has every page had its turn.
-        "round_days": None if None in days else max(days, default=0),
+        "round_days": None if None in days or (totals["pages"] and not inside) else max(days, default=0),
         "properties": through,
         # Without these nobody can say which pages have clicks, so only new ones go first.
         "has_figures": search_pages._last_day(workspace, site_id) is not None,
@@ -552,6 +622,6 @@ def standing(workspace: Workspace, site_id: UUID) -> dict:
 
 def _part(key: str, site_id: UUID, pages: int) -> int:
     """The site's share if it were checked now, whether or not it is yet."""
-    recent = SiteShare.objects.filter(key=key, day__gte=allowance.since(google_today()))
+    recent = _sharing(key).exclude(problem__in=LASTING)
     wanted = {**dict(recent.values_list("site_id", "pages")), site_id: pages}
     return allowance.split(wanted, allowance.BY_ITSELF)[site_id]

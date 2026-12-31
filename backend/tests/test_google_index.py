@@ -426,8 +426,10 @@ def test_a_problem_is_said_and_only_a_pause_ends_by_itself(owner, fake, site, ma
     assert bool(through["paused_until"]) == pauses
     waiting = Job.objects.filter(kind=checking.JOB, status="queued")
     assert waiting.count() == int(pauses)
-    assert not PageIndex.objects.exists() and not IndexDay.objects.exists()
+    assert not PageIndex.objects.filter(checked__isnull=False).exists() and not IndexDay.objects.exists()
     # Put right, the next turn clears it.
+    Allowance.objects.update(paused_until=None)
+    PageIndex.objects.update(tried=timezone.now() - checking.EVERY)
     fake.on_inspect = lambda address: None
     SiteShare.objects.update(paused_until=None)
     waiting.update(run_after=timezone.now())
@@ -446,6 +448,7 @@ def test_pauses_get_longer(owner, fake, site):
         row = SiteShare.objects.get()
         waits.append(round((row.paused_until - timezone.now()).total_seconds() / 60))
         SiteShare.objects.update(paused_until=None)
+        Allowance.objects.update(paused_until=None)
         Job.objects.filter(status="queued").update(run_after=timezone.now())
         work()
     assert waits == [2, 4, 8]
@@ -472,7 +475,7 @@ def test_an_address_google_refuses_holds_up_nothing_else(owner, fake, site):
     kept = {r.address.removeprefix(HOME): (r.checked is not None, r.error) for r in PageIndex.objects.all()}
     assert kept == {
         "a": (False, checking.BAD_ADDRESS),
-        "b": (False, checking.BAD_ADDRESS),
+        "b": (False, checking.NO_ANSWER),
         "c": (True, ""),
     }
     found = owner.get(url(site)).json()
@@ -484,7 +487,133 @@ def test_a_property_that_cannot_be_read_stops_after_a_few(owner, fake, site):
     fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED")
     switch(owner, site)
     work()
-    assert len(fake.inspected) == checking.DENIED and not PageIndex.objects.exists()
+    assert len(fake.inspected) == checking.IN_A_ROW
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "no-access"
+    # The next turn starts with others, so a few pages of another property's can't hold it up.
+    fake.on_inspect = {HOME + a: refusal(403, "PERMISSION_DENIED") for a in "abc"}.get
+    turn(site)
+    assert fake.order[3:] == ["d", "e", "f"]
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
+
+
+@pytest.mark.parametrize("bad", [refusal(500), refusal(403, "PERMISSION_DENIED")])
+def test_a_page_that_never_gets_an_answer_holds_up_nothing(owner, fake, site, bad):
+    add_pages(site, *"abcd")
+    fake.on_inspect = lambda address: bad if address == HOME + "b" else None
+    switch(owner, site)
+    work()
+    assert set(fake.order) == set("abcd")
+    assert owner.get(url(site)).json()["checked"] == 3
+    again(owner, site)
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
+    assert PageIndex.objects.get(address=HOME + "b").error == checking.NO_ANSWER
+
+
+def test_refused_pages_are_told_from_a_refused_property_by_one_it_has(owner, fake, site):
+    add_pages(site, *"abcdef")
+    refused = {HOME + a: refusal(403, "PERMISSION_DENIED") for a in "bcd"}
+    fake.on_inspect = refused.get
+    switch(owner, site)
+    work()
+    assert fake.order == [*"abcd", "a", *"ef"]
+    # On its own later, with nothing else due.
+    add_pages(site, "g")
+    refused[HOME + "g"] = refusal(403, "PERMISSION_DENIED")
+    turn(site)
+    assert fake.order[7] == "g" and fake.order[8] in "aef" and len(fake.order) == 9
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
+
+
+def test_access_lost_part_way_stops_it(owner, fake, site):
+    add_pages(site, *"abcdefgh")
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if len(fake.inspected) > 2 else None
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == 2 + checking.IN_A_ROW + 1
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "no-access"
+
+
+def test_an_outage_stops_it_after_a_few(owner, fake, site):
+    add_pages(site, *"abcdefgh")
+    fake.on_inspect = lambda address: httpx.Response(200, json={}) if address != HOME + "a" else None
+    switch(owner, site)
+    work()
+    assert fake.order == list("abcd")
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "unreachable"
+
+
+def test_a_pause_google_asks_for_is_the_propertys(owner, fake, site):
+    add_pages(site, "a")
+    other = site_for(owner, WWW + "other/", name="Other")
+    use(owner, other, WWW)
+    add_pages(other, "b")
+    fake.on_inspect = lambda address: refusal(429)
+    switch(owner, site)
+    work()
+    switch(owner, other)
+    work()
+    assert len(fake.inspected) == 1
+    assert owner.get(url(other)).json()["properties"][0]["problem"] == "quota"
+
+
+def test_a_site_that_cannot_check_leaves_its_share_to_others(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(allowance, "BY_ITSELF", 4)
+    add_pages(site, *"abcd")
+    other = SiteShare(
+        workspace=Workspace.objects.get(),
+        site=Site.objects.get(id=site_for(owner, WWW + "other/", name="Other")),
+        site_url=WWW,
+        key=allowance.key_of(WWW),
+        day=google_today(),
+        pages=9,
+        wanted=9,
+        problem="no-access",
+    )
+    other.save()
+    assert owner.get(url(site)).json()["properties"][0]["share"] == 4
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == 4
+
+
+def test_an_old_problem_goes_even_with_nothing_left_to_check(owner, fake, site):
+    add_pages(site, "a")
+    switch(owner, site)
+    work()
+    SiteShare.objects.update(problem="connect")
+    turn(site)
+    assert len(fake.inspected) == 1
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
+
+
+def test_a_turn_stops_when_googles_day_ends(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b")
+    today = google_today()
+    now = [today]
+    for module in (checking, allowance):
+        monkeypatch.setattr(module, "google_today", lambda: now[0])
+    fake.on_inspect = lambda address: now.__setitem__(0, today + timedelta(days=1))
+    switch(owner, site)
+    jobs.run_next(jobs.INSPECT_KINDS)
+    assert fake.order == ["a"]
+    assert IndexDay.objects.get().day == today
+
+
+def test_an_answer_for_an_address_the_page_no_longer_has_counts_for_nothing(owner, fake, site):
+    [page] = add_pages(site, "a")
+    switch(owner, site)
+    work()
+    Page.objects.filter(id=page.id).update(address=HOME + "moved")
+    assert owner.get(url(site)).json()["checked"] == 0
+    fake.on_inspect = lambda address: refusal(400, "INVALID_ARGUMENT")
+    turn(site)
+    row = PageIndex.objects.get()
+    assert (row.address, row.indexed, row.answer, row.error) == (
+        HOME + "moved",
+        None,
+        {},
+        checking.BAD_ADDRESS,
+    )
 
 
 def test_disconnecting_stops_it_and_says_so(owner, fake, site):
@@ -522,7 +651,13 @@ def test_turning_it_off_part_way_stops_and_keeps_what_is_known(owner, fake, site
     switch(owner, site)
     work()
     assert fake.order == ["a", "b"]
-    assert PageIndex.objects.count() == 1 and not SiteShare.objects.exists()
+    assert PageIndex.objects.count() == 1
+    # The rest of the day goes to others, but what it used is not forgotten.
+    assert SiteShare.objects.values_list("pages", "wanted", "used").get() == (0, 1, 1)
+    switch(owner, site)
+    assert owner.get(url(site)).json()["properties"][0]["checked_today"] == 1
+    switch(owner, site, on=False)
+    Job.objects.filter(kind=checking.JOB, status="queued").delete()
     assert not Job.objects.filter(kind=checking.JOB, status__in=["queued", "failed"]).exists()
     said = owner.get(url(site)).json()
     assert (said["state"], said["checked"]) == ("off", 1)
@@ -536,7 +671,9 @@ def test_starting_twice_queues_one_job(owner, fake, site):
 
 def test_a_site_with_no_property_has_nothing_to_ask_through(owner, fake):
     alone = site_for(owner)
-    assert owner.get(url(alone)).json()["state"] == "connect"
+    add_pages(alone, "a")
+    said = owner.get(url(alone)).json()
+    assert (said["state"], said["outside"], said["round_days"]) == ("connect", 1, None)
     assert "property" in switch(owner, alone, status=400)["detail"]
 
 
