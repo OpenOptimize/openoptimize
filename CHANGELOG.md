@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
+  property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
+  name in Settings → Sites (decision 0142).
 - **Import Google Analytics.** Connect it in Settings → Integrations, then press **Analytics** on a site's row in Settings → Sites and choose its
   properties. Visits, engagement, key events and revenue come in for every day Google has, by landing page, channel, source, country and device. If you
   made your own Google keys, turn on the Google Analytics Data API and Admin API and add the `analytics.readonly` scope first. A busy site with 5,000

@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-12-31). Refs #515. Builds on
 [0141](0141-google-analytics-figures.md), and does as Search Console does in
-[0082](0082-scheduled-work.md) and [0086](0086-search-history-is-kept.md).
+[0082](0082-work-that-comes-round-again.md) and [0086](0086-search-console-history-is-only-deleted-on-purpose.md).
 
 ## Context
 

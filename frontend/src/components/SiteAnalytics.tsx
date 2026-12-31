@@ -295,7 +295,7 @@ function AnalyticsDialog({ site, onClose }: { site: { id: string; name: string }
             </div>
             {properties.length > 0 && data.connected && (
               <p className="text-[12.5px] text-muted-foreground">
-                Everything Google has is imported, newest day first. A long history can take days, as Google limits how much is read at once. You can close this: it continues. New days come in by themselves.
+                Everything Google has is imported, newest day first. A long history can take days, as Google limits how much is read at once. You can close this: it continues.
               </p>
             )}
           </>

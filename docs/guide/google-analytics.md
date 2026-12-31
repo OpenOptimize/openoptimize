@@ -45,8 +45,17 @@ A long history can take days. Google limits how much can be read from a property
 in an hour and in a day, and OpenOptimize leaves half of that for your other
 tools. When it has used its half, it waits and continues by itself.
 
-Press **Import** to fetch new days. Google can change a day for up to 12 days, so
-those are fetched again each time.
+## New days come in by themselves
+
+From the first import on, OpenOptimize looks for new days every six hours. Google
+can change a day for up to 12 days, so the last three are fetched again each time,
+and the others once a day. You can press **Import** at any time to do it now.
+
+To turn this off for a property, clear **Import new days automatically** in the
+window. If other sites use the property, it changes there too.
+
+If new days stop coming in, the site's row in **Settings → Sites** says why and
+what to do.
 
 ## What is counted
 
@@ -78,8 +87,8 @@ kind, and on how many Google:
 - **combined the smallest rows** into one, on days with a great many pages.
 
 It says so too if **revenue is unknown**, because the connected account isn't
-allowed to see it. Connect an account that is, press **Import**, and those days are
-filled in.
+allowed to see it. Connect an account that is, and those days are filled in at the
+next import.
 
 People who turn down cookies or block tracking may not be in Google Analytics at all.
 
@@ -96,8 +105,15 @@ page's figures, and the window says how many there were.
 | Google refused this install's keys | Whoever runs the install [checks the keys](search-console.md#add-google-keys-to-your-install) |
 | Google didn't answer | Press **Import** later. It continues from where it stopped |
 
-Taking a property off a site keeps what was imported. Choose it again on any site
-to use it.
+## Keep or delete what was imported
+
+Taking a property off a site, deleting the site or disconnecting Google keeps what
+was imported. **Settings → Sites** lists it under **Kept Google Analytics
+history**. Choose the property again on any site to use it.
+
+To delete it for good, press **Delete** there and type the property's name. This
+can't be undone. You can only import it again while the property still exists in
+Google Analytics and a connected account can read it.
 
 ## Add Google Analytics to your Google keys
 

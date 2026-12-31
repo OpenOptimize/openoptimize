@@ -156,3 +156,30 @@ test('deleting a site asks about each kind of history on its own', async ({ page
   await dialog.getByRole('button', { name: 'Delete site' }).click()
   await expect(page.getByRole('dialog', { name: 'Delete this history for good?' })).toContainText('Everything imported from Google Analytics for Example shop.')
 })
+
+for (const width of [1440, 390]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`warnings, the switch and kept history fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme })
+      const name = 'A property with quite a long name for one website'
+      api.google.configured = true
+      api.google.accounts = [account()]
+      api.analytics.s1 = [property({ name, shared: 1 })]
+      api.analyticsWarnings = [
+        { site_id: 's1', name, message: 'Google no longer accepts the account this is read with, so no new figures come in. Press Reconnect in Settings → Integrations.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+        { site_id: 's1', name: 'Example blog', message: 'Revenue isn’t known: no connected account is allowed to see it. Everything else comes in. To fill it in, connect an account that can see revenue.', stops: false, imported_at: null, under_way: false, next_due: null },
+      ]
+      api.analyticsKept = [{ id: 'a9', number: '9', name, deleting: false, days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 }]
+      await page.goto('/settings/sites')
+      await expect(page.getByRole('region', { name: 'Kept Google Analytics history' })).toBeVisible()
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+      expect(await fits()).toBe(true)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keep-sites-${width}-${colorScheme}.png`, fullPage: true })
+      await page.getByRole('button', { name: /^Google Analytics for/ }).click()
+      await expect(page.getByRole('checkbox', { name: /automatically/ })).toBeVisible()
+      expect(await fits()).toBe(true)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keep-dialog-${width}-${colorScheme}.png` })
+    })
+  }
+}
