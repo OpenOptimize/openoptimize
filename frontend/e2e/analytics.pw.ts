@@ -71,11 +71,12 @@ test('choosing a property starts its import, and what is missing is said', async
   await expect(dialog.getByText('Waiting to import…')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
 
-  api.analyticsSummary = { first: '2026-11-23', last: '2026-12-20', sessions: 1234, nowhere: 5 }
+  api.analyticsSummary = { first: '2026-11-23', last: '2026-12-20', sessions: 1234, nowhere: 5, missing: 3 }
   api.analytics.s1 = [property({
     parts: [part('total', { revenue_hidden: 30 }), part('landing', { sampled: 2, held_back: 1 }), part('landing-source', { days: 0, why: 'refused' })],
   })]
   await expect(dialog.getByText('1,234 sessions')).toBeVisible()
+  await expect(page.getByText('3 of these days aren’t in, so this can be too low.')).toBeVisible()
   await expect(dialog.getByText('Another 5 sessions came to its host with no page named by Google')).toBeVisible()
   await expect(dialog.getByText('Revenue is unknown on 30 days')).toBeVisible()
   await expect(dialog.getByText('Property 123456789 · days in Australia/Sydney time · AUD')).toBeVisible()

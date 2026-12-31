@@ -397,7 +397,7 @@ export class MockApi {
   analyticsAvailable: AnalyticsAvailable = { properties: [], problems: [] }
   analyticsKept: KeptAnalytics[] = []
   analyticsWarnings: AnalyticsWarning[] = []
-  analyticsSummary: AnalyticsSummary = { first: null, last: null, sessions: 0, nowhere: 0 }
+  analyticsSummary: AnalyticsSummary = { first: null, last: null, sessions: 0, nowhere: 0, missing: 0 }
   /** Whether Google was told a connection ended. */
   googleEnded: 'ended' | 'shared' | 'untold' = 'ended'
   /** What disconnecting any account would do. */
