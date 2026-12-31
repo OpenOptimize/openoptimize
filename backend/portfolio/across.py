@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet, Sum
 
 from googledata import figures, keywords, query, sitepages
 from googledata.models import Kind, Source
@@ -107,10 +107,10 @@ def _taking_part(workspace, site_ids: Iterable[UUID], answer: reading.Answer, pe
     return found
 
 
-def _rows(workspace, site_id: UUID, kind: Kind, periods: list[Period], *by: str):
+def _kept(workspace, site_id: UUID, kind: Kind, periods: list[Period]) -> QuerySet:
     said = figures.kind_figures(workspace, site_id, Source.WEB, None, kind, periods)
     assert said is not None
-    return query.summed(said.rows, periods, *by)
+    return said.rows
 
 
 def moved(
@@ -121,34 +121,45 @@ def moved(
     if not sitepages.even(periods):
         return Found(even=False)
     found = _taking_part(workspace, site_ids, answer, periods)
-    kind, name = (Kind.QUERY, "query__query") if what == "searches" else (Kind.PAGE_TOTAL, "address__address")
-    # Only those with a click say anything of a change in clicks, and they are few beside the rest.
-    clicked = Q(clicks_0__gt=0) | Q(clicks_1__gt=0)
-    sums: dict[str, list[tuple[UUID, dict]]] = defaultdict(list)
+    kind, by = (Kind.QUERY, "query") if what == "searches" else (Kind.PAGE_TOTAL, "address")
+    name = f"{by}__{by}"
+    sign = 1 if way == "fell" else -1
+    # By site, then clicks by name. Only days with a click say anything of a change in clicks, and
+    # they are few beside the rest. The other figures are for the rows shown alone: adding them all
+    # up for every search of twenty sites takes far too long.
+    kept, ids = {}, defaultdict(list)
+    change: dict[str, int] = defaultdict(int)
+    clicks = {f"clicks_{n}": Sum("clicks", filter=Q(day__range=dates)) for n, dates in enumerate(periods)}
     for site_id in found.counted:
-        rows = _rows(workspace, site_id, kind, periods, name).filter(clicked)
+        kept[site_id] = _kept(workspace, site_id, kind, periods)
+        rows = kept[site_id].filter(clicks__gt=0)
         if text:
             rows = rows.filter(**{f"{name}__icontains": text})
-        for row in rows:
-            sums[row[name]].append((site_id, row))
-    sign = 1 if way == "fell" else -1
-
-    def change(row: dict) -> int:
-        return sign * (row["clicks_0"] - row["clicks_1"])
-
-    order = {said: sum(change(row) for _site, row in own) for said, own in sums.items()}
-    listed = sorted((said for said, by in order.items() if by < 0), key=lambda said: (order[said], said))
+        # A search or a page has an id in each property that has it.
+        for row in rows.order_by().values(f"{by}_id", name).annotate(**clicks):
+            change[row[name]] += sign * ((row["clicks_0"] or 0) - (row["clicks_1"] or 0))
+            ids[row[name]].append((site_id, row[f"{by}_id"]))
+    listed = sorted(
+        (said for said, moved in change.items() if moved < 0), key=lambda said: (change[said], said)
+    )
     found.total = len(listed)
-    for said in listed[(page - 1) * SIZE : page * SIZE]:
-        own = sorted(sums[said], key=lambda pair: (change(pair[1]), str(pair[0])))
-        found.rows.append(
-            Moved(
-                said,
-                sum(row["clicks_0"] for _site, row in own),
-                sum(row["clicks_1"] for _site, row in own),
-                [_of(site_id, row, periods) for site_id, row in own],
-            )
-        )
+    shown = listed[(page - 1) * SIZE : page * SIZE]
+    of_site: dict[UUID, set[int]] = defaultdict(set)
+    for said in shown:
+        for site_id, one in ids[said]:
+            of_site[site_id].add(one)
+    sums: dict[str, list[tuple[UUID, dict]]] = defaultdict(list)
+    for site_id, those in of_site.items():
+        for row in query.summed(kept[site_id].filter(**{f"{by}__in": those}), periods, name):
+            sums[row[name]].append((site_id, row))
+
+    def least(pair: tuple[UUID, dict]) -> tuple[int, str]:
+        return sign * (pair[1]["clicks_0"] - pair[1]["clicks_1"]), str(pair[0])
+
+    for said in shown:
+        own = sorted(sums[said], key=least)
+        now, before = (sum(row[f"clicks_{n}"] for _site, row in own) for n in (0, 1))
+        found.rows.append(Moved(said, now, before, [_of(site_id, row, periods) for site_id, row in own]))
     return found
 
 
@@ -164,16 +175,28 @@ def competing(workspace, site_ids: Iterable[UUID], answer: reading.Answer, page:
         return Found()
     periods = answer.dates.periods[:1]
     found = _taking_part(workspace, site_ids, answer, periods)
-    sums: dict[tuple[str, str], list[tuple[UUID, dict]]] = defaultdict(list)
-    for site_id in found.counted:
-        # One shown less than this can't have the share, whatever the others have.
-        rows = _rows(workspace, site_id, Kind.QUERY, periods, "query__query", "country").filter(
-            impressions_0__gte=LEAST * SHARE // 100
-        )
+    kept = {site_id: _kept(workspace, site_id, Kind.QUERY, periods) for site_id in found.counted}
+    impressions: dict[tuple[str, str], dict[UUID, int]] = defaultdict(dict)
+    for site_id, rows in kept.items():
         if text:
             rows = rows.filter(query__query__icontains=text)
-        for row in rows:
-            sums[row["query__query"], row["country"]].append((site_id, row))
+        by = rows.order_by().values("query__query", "country").annotate(shown=Sum("impressions"))
+        # One shown less than this can't have the share, whatever the others have.
+        for row in by.filter(shown__gte=LEAST * SHARE // 100):
+            impressions[row["query__query"], row["country"]][site_id] = row["shown"]
+    # Most searches are one site's alone, so the other figures are only added up for the rest.
+    of_site: dict[UUID, set[str]] = defaultdict(set)
+    for (said, _country), own in impressions.items():
+        if len(own) > 1 and sum(own.values()) >= LEAST:
+            for site_id in own:
+                of_site[site_id].add(said)
+    sums: dict[tuple[str, str], list[tuple[UUID, dict]]] = defaultdict(list)
+    for site_id, those in of_site.items():
+        rows = kept[site_id].filter(query__query__in=those)
+        for row in query.summed(rows, periods, "query__query", "country"):
+            # Too few to count, as above.
+            if site_id in impressions.get((row["query__query"], row["country"]), ()):
+                sums[row["query__query"], row["country"]].append((site_id, row))
     listed = []
     for (said, country), own in sums.items():
         shown = sum(row["impressions_0"] for _site, row in own)
