@@ -87,10 +87,19 @@ def of_site(workspace, site_id) -> CrawlerLog | None:
 
 def _held(workspace: Workspace, user_id, site_id) -> CrawlerLog:
     """Inside a transaction: the site's log, made if it has none, held to be changed."""
+    _permitted(workspace, user_id)
+    return _own(workspace, site_id)
+
+
+def _permitted(workspace: Workspace, user_id) -> None:
+    """Hold the workspace, and that this person may change its sites."""
     if not hold_workspace(workspace.id):
         raise Gone
     if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
         raise NotAllowed
+
+
+def _own(workspace: Workspace, site_id) -> CrawlerLog:
     # Held for good measure against two people making it at once, and against a delete.
     site = Site.objects.in_workspace(workspace).select_for_update(no_key=True).filter(id=site_id).first()
     if site is None:
@@ -149,20 +158,21 @@ def opened_by(log_id: UUID, secret: str) -> CrawlerLog | None:
 
 def wake(workspace: Workspace, log_id: UUID | str, wait: timedelta) -> None:
     """Have what is waiting counted, in the transaction that adds it. A job that is still to start does
-    for this as well. It is held until then, so it can't start, find nothing and end just before
-    what it was relied on for is there to be seen."""
-    table = Job._meta.db_table
+    for this as well, sooner if it has to be. It is held until then, so it can't start, find nothing
+    and end just before what it was relied on for is there to be seen."""
+    table, at = Job._meta.db_table, timezone.now() + wait
     with connection.cursor() as cursor:
         cursor.execute(
-            f'SELECT 1 FROM "{table}" WHERE "{table}"."workspace_id" = %s AND "{table}"."kind" = %s '
-            f'AND "{table}"."status" = %s AND "{table}"."payload"->>\'subject\' = %s LIMIT 1 FOR KEY SHARE',
+            f'SELECT id, run_after FROM "{table}" WHERE "{table}"."workspace_id" = %s '
+            f'AND "{table}"."kind" = %s AND "{table}"."status" = %s '
+            f'AND "{table}"."payload"->>\'subject\' = %s LIMIT 1 FOR KEY SHARE',
             [workspace.id, COUNT_JOB, Job.Status.QUEUED, str(log_id)],
         )
-        if cursor.fetchone() is not None:
-            return
-    job = jobs.enqueue(workspace, COUNT_JOB, {"subject": str(log_id)})
-    if wait:
-        Job.objects.in_workspace(workspace).filter(id=job.id).update(run_after=timezone.now() + wait)
+        queued = cursor.fetchone()
+    if queued is None:
+        queued = jobs.enqueue(workspace, COUNT_JOB, {"subject": str(log_id)}).id, None
+    if queued[1] is None or queued[1] > at:
+        Job.objects.in_workspace(workspace).filter(id=queued[0]).update(run_after=at)
 
 
 def _hold_log(log: CrawlerLog) -> None:
@@ -192,6 +202,7 @@ def _store(log: CrawlerLog, found: list[Request], upload: LogUpload | None) -> N
             rows=[request.row() for request in found[n : n + ROWS]],
             received=now,
             addressed=any(request.ip for request in found[n : n + ROWS]),
+            due=now,
         )
         for n in range(0, len(found), ROWS)
     )
@@ -219,17 +230,22 @@ def take_batch(log: CrawlerLog, read: Callable[[int], bytes]) -> Counts:
 
 def _let_it_catch_up(log: CrawlerLog) -> None:
     """Read no faster than the worker counts: what waits is the only copy of it on the disk."""
-    waiting, since = _waiting(log), time.monotonic()
-    while waiting >= FILE_WAITING_MAX:
-        time.sleep(1)
-        before, waiting = waiting, _waiting(log)
-        if waiting < before:
+    # Those that failed wait for their next try, however well the worker is doing.
+    fresh = LogBatch.objects.in_workspace(log.workspace_id).filter(log_id=log.id, tries=0)
+    left, since = None, time.monotonic()
+    while True:
+        now = _waiting(log), fresh.count()
+        if now[0] < WAITING_MAX and now[1] < FILE_WAITING_MAX:
+            return
+        if left is None or now[0] < left[0] or now[1] < left[1]:
             since = time.monotonic()
         elif time.monotonic() - since > STUCK_SECONDS:
             raise Unreadable(
                 "The worker isn't counting what came in, so the rest was left. Check it is running, "
                 "then add the file again: nothing is counted twice."
             )
+        left = now
+        time.sleep(1)
 
 
 def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[[int], bytes]) -> LogUpload:
@@ -237,14 +253,18 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
     What was read before anything went wrong is kept: adding the file again counts it once."""
     with transaction.atomic():
         log = _held(workspace, user_id, site_id)
+    with transaction.atomic():
+        _permitted(workspace, user_id)
+        # The worker counts what is there each time, and one more turn at the end settles it. Before
+        # the site and its log are held, as the worker takes them in that order.
+        wake(workspace, log.id, SOON)
+        log = _own(workspace, site_id)
         if _waiting(log) >= WAITING_MAX:
             raise Behind
         # Each holds one of the web server's threads for as long as it takes.
         reading = LogUpload.objects.in_workspace(workspace).filter(log=log, status=LogUpload.Status.READING)
         if reading.filter(touched__gt=timezone.now() - CUT_OFF).exists():
             raise Busy
-        # The worker counts what is there each time, and one more turn at the end settles it.
-        wake(workspace, log.id, SOON)
         upload = LogUpload.objects.create(
             workspace_id=workspace.id, log=log, name=name, touched=timezone.now()
         )

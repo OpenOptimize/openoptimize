@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 
 from django.db import models
+from django.utils import timezone
 
 from briefs import linktokens
 from briefs.models import WorkspaceOwned
@@ -92,8 +93,9 @@ class LogBatch(WorkspaceOwned):
     received = models.DateTimeField()
     # Whether any row still has the IP address its crawler is to be checked by.
     addressed = models.BooleanField(default=False)
-    # How often counting it has failed. Those that did go last, so they hold up nothing else.
+    # How often counting it has failed, and when it is next tried. The others don't wait for it.
     tries = models.PositiveSmallIntegerField(default=0)
+    due = models.DateTimeField(default=timezone.now)
 
 
 class LogDay(WorkspaceOwned):
