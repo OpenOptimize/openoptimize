@@ -3,6 +3,8 @@ the site they are known from (decision 0205)."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import httpx
 import pytest
 
@@ -85,6 +87,12 @@ def test_a_huge_menu_never_pushes_out_the_links_in_the_text(monkeypatch):
     found = classified(html)
     assert len([p for p in found.values() if p == "nav"]) == 3
     assert found["/in-text"] == "text"
+
+
+def test_a_comment_inside_a_sentence_does_not_hide_a_link_in_it():
+    body = '<p>Read our <!-- -->guide to <a href="/commented">composting scraps</a> first.</p>'
+    html = f"<html><body><main><h1>Bali</h1>{body}{ARTICLE}</main></body></html>"
+    assert classified(html)["/commented"] == "text"
 
 
 # --- reading and checking --------------------------------------------------------------
@@ -203,3 +211,53 @@ def test_links_are_counted_only_from_pages_that_stand_for_themselves(fixture_sit
     sources = {link.source for link in linkgraph.links(held.workspace_id, held)}
     assert by_path("/au/cars").id not in sources
     assert PageLink.objects.filter(page=by_path("/au/flights"), place="nav").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_later_read_of_the_linked_address_outranks_an_older_answer(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    for path in ("/au/gone", "/au/old", "/au/hotels/"):
+        replies[path] = httpx.Response(404)
+    read(client, site)
+    check()
+    address = "https://example.com/au/cars"
+    held = Site.objects.get(id=site["id"])
+    LinkCheck.objects.create(
+        workspace_id=held.workspace_id,
+        address=address,
+        status=200,
+        final_address="https://example.com/au/flights",
+        redirected=True,
+        checked_at=by_path("/au/cars").read_at - timedelta(days=1),
+    )
+    found = linkgraph.resolve(held.workspace_id, held, [address])[address]
+    assert (found.page, found.redirected) == (by_path("/au/cars").id, False)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_broken_link_is_not_credited_to_a_page_spelt_nearly_the_same(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    for path in ("/au/gone", "/au/old", "/au/hotels/"):
+        replies[path] = httpx.Response(404)
+    read(client, site)
+    check()
+    _, targets = graph(site)
+    slash = targets["https://example.com/au/hotels/"]
+    assert (slash.page, slash.broken) == (None, True)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_redirect_to_no_real_host_or_no_answer_leaves_the_link_unchecked(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    for path in ("/au/gone", "/au/old", "/au/hotels/"):
+        replies[path] = httpx.Response(404)
+    replies["/au/gone"] = httpx.Response(301, headers={"location": "https://xn--/"})
+    read(client, site)
+    check()
+    _, targets = graph(site)
+    gone = targets["https://example.com/au/gone"]
+    assert (gone.status, gone.checked, gone.broken) == (None, False, False)
+    assert targets["https://example.com/au/old"].broken  # the ones after it are still asked
