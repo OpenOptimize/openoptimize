@@ -31,7 +31,7 @@ from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
 from googledata.models import Property
-from portfolio.models import SiteGroup
+from portfolio.models import SiteGroup, SiteMove
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from sites.models import Site
@@ -198,6 +198,8 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
     ("POST", "/api/site-groups"): {"name": "A group", "shared": False, "sites": []},
     ("PUT", "/api/site-groups/{group_id}"): {"name": "Mine now", "shared": True, "sites": []},
+    ("POST", "/api/site-moves"): {"old": NOBODY, "new": NOBODY, "moved_on": "2026-01-01"},
+    ("PUT", "/api/site-moves/{move_id}"): {"moved_on": "2026-01-01"},
     ("PUT", "/api/all-sites/{site_id}/choice"): {"pinned": True, "hidden": False},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
@@ -327,6 +329,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         connected_by=stranger,
     )
     group = SiteGroup.objects.create(workspace=other, name="Theirs", owner=stranger, shared=True)
+    move = SiteMove.objects.create(workspace=other, old=site, new=site, moved_on="2026-01-02")
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     version = DraftVersion.objects.create(
         workspace=other,
@@ -355,6 +358,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         tag_id=tag.id,
         site_id=site.id,
         group_id=group.id,
+        move_id=move.id,
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:

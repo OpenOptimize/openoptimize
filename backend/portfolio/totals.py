@@ -36,7 +36,7 @@ class Total:
     left: list[Left]
 
 
-def _scopes(workspace, site_ids: Iterable[UUID]) -> dict[UUID, list[overlap.Scope]]:
+def scopes_of(workspace, site_ids: Iterable[UUID]) -> dict[UUID, list[overlap.Scope]]:
     """Oldest site first, as that is the one counted when two cover the same."""
     sites = Site.objects.in_workspace(workspace).filter(id__in=list(site_ids)).order_by("created", "id")
     found: dict[UUID, list[overlap.Scope]] = {site_id: [] for site_id in sites.values_list("id", flat=True)}
@@ -71,7 +71,7 @@ def total(workspace, site_ids: Iterable[UUID], answer: reading.Answer) -> Total:
             left.append(Left(site_id, row.unfair or "none"))
         else:
             known[site_id] = row
-    out = overlap.left_out(_scopes(workspace, known))
+    out = overlap.left_out(scopes_of(workspace, known))
     left += [Left(site_id, "inside" if o.whole else "overlaps", o.by) for site_id, o in out.items()]
     rows = [row for site_id, row in known.items() if site_id not in out]
     if not rows:

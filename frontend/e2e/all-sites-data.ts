@@ -1,4 +1,4 @@
-import type { AllSites, Site, SiteFigures } from '../src/lib/types.ts'
+import type { AllSites, MovedPage, Site, SiteFigures } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
 import { day, numbers } from './search-console-data.ts'
 
@@ -28,7 +28,7 @@ export function fill(api: MockApi) {
   api.allSites = {
     dates: { range: '28', compare: 'previous', spans: { 7: { start: day(24), end: day(30) }, 28: period, all: { start: '2025-08-01', end: day(30) } }, first: '2025-08-01', last: day(30), period, before, step: 1 },
     sites: NAMES.flatMap(([, , f]) => (f ? [f] : [])), choices: [], groups: [], counting: false,
-    total: null,
+    total: null, moves: [],
   } satisfies AllSites
 }
 /** A group of four of them, one part of another and one still importing. */
@@ -56,3 +56,30 @@ export function fillAttention(api: MockApi) {
     seasonal: ['s3'],
   }
 }
+
+/** One site that took over from another eight weeks into the chart, with pages in every state. */
+export function fillMove(api: MockApi) {
+  const page = (path: string, to: string | null, more: Partial<MovedPage>): MovedPage => ({ old: [`${home('s5')}${path}`], more: 0, to: to === null ? null : `${home('s1')}${to}`, by: to === null ? '' : 'redirect', state: 'across', before: 0, now_old: 0, now_new: 0, ...more })
+  const home = (id: string) => api.sites.find((s) => s.id === id)!.home
+  const points = Array.from({ length: 84 }, (_, n) => {
+    const before = n < 56
+    const old = before ? 60 + (n % 7) * 4 : n < 80 ? Math.max(0, 40 - (n - 56) * 4) : null
+    const next = before ? null : 10 + (n - 56) * 2
+    return { start: plus(n), end: plus(n), old, new: next, total: (old ?? 0) + (next ?? 0), part: n >= 80 }
+  })
+  api.allSites.moves = [{ id: 'm1', old: 's5', new: 's1', moved_on: plus(56) }]
+  api.move = {
+    move: api.allSites.moves[0]!, now: { start: plus(56), end: plus(83) }, before: { start: plus(28), end: plus(55) },
+    clicks_before: 2016, clicks_old: 220, clicks_new: 1036, partial: true, last_year: -6, points,
+    counts: { across: 38, missing: 3, home: 1, unseen: 2 }, clicks: { across: 1612, missing: 260, home: 84, unseen: 60 },
+    pages: [
+      page('sourdough-starter-guide-for-complete-beginners', null, { state: 'missing', before: 210 }),
+      page('menu', '', { state: 'home', before: 84, now_old: 3, now_new: null }),
+      page('catering', 'catering', { state: 'unseen', by: 'address', before: 48, now_old: 6 }),
+      page('', '', { by: 'address', before: 640, now_old: 20, now_new: 580 }),
+      page('visit', 'visit-us', { old: [`${home('s5')}visit`, `${home('s5')}visit?from=map`, `${home('s5')}find-us`], more: 2, before: 320, now_old: 0, now_new: 344 }),
+    ],
+    page: 1, size: 50, total: 5, unread: 2, waiting: [], shared: false,
+  }
+}
+const plus = (n: number) => new Date(Date.UTC(2026, 7, 10 + n)).toISOString().slice(0, 10)

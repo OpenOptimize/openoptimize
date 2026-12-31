@@ -8,9 +8,11 @@ import { Dates } from '@/components/site/Dates'
 import { Legend } from '@/components/site/LineChart'
 import { EditGroup, GroupTotal, PickGroup } from '@/components/site/SiteGroups'
 import { NeedsAttention } from '@/components/site/NeedsAttention'
+import { MoveSite } from '@/components/site/MoveSite'
 import { Spark } from '@/components/site/Spark'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { linesOf, matching, overviewOf, sorted, SORTS, unfairness, type Line, type SortSites } from '@/lib/all-sites'
+import { movesOf, type MoveOf } from '@/lib/moves'
 import { api } from '@/lib/api'
 import { evenly } from '@/lib/days'
 import { useAddress, useNarrow } from '@/lib/page'
@@ -63,6 +65,7 @@ function List({ sites }: { sites: Site[] }) {
   const [view, setView] = useState(kept)
   const [showHidden, setShowHidden] = useState(false)
   const [failed, setFailed] = useState('')
+  const [moving, setMoving] = useState<Site | null>(null)
   const [editing, setEditing] = useState<SiteGroup | 'new' | null>(null)
   const text = params.get('q') ?? ''
   const asked = new URLSearchParams()
@@ -103,7 +106,7 @@ function List({ sites }: { sites: Site[] }) {
     keep(to)
     setView(to)
   }
-  const row = (line: Line): RowProps => ({ line, to: overviewOf(line.site.id, line.figures, dates), loaded: fresh, choose: (choice) => void choose(line.site, choice) })
+  const row = (line: Line): RowProps => ({ line, to: overviewOf(line.site.id, line.figures, dates), loaded: fresh, moves: movesOf(line.site.id, data?.moves ?? [], sites), move: manage && sites.length > 1 ? () => setMoving(line.site) : undefined, choose: (choice) => void choose(line.site, choice) })
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <Head title="All sites">
@@ -143,6 +146,7 @@ function List({ sites }: { sites: Site[] }) {
           {hidden > 0 && !text.trim() && <button type="button" className="mx-6 mt-3 text-muted-foreground hover:text-foreground max-sm:mx-4 max-sm:min-h-10" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Leave out hidden sites' : `Show ${plural(hidden, 'hidden site')}`}</button>}
         </Uneven>
       </div>
+      {moving && <MoveSite site={moving} sites={sites} onClose={() => setMoving(null)} />}
       {editing && (
         <EditGroup
           key={editing === 'new' ? 'new' : editing.id} group={editing === 'new' ? null : editing} sites={sites} onClose={() => setEditing(null)}
@@ -158,7 +162,7 @@ function List({ sites }: { sites: Site[] }) {
   )
 }
 
-type RowProps = { line: Line; to: string; loaded: boolean; choose: (choice: Omit<SiteChoice, 'site_id'>) => void }
+type RowProps = { line: Line; to: string; loaded: boolean; moves: MoveOf[]; move?: () => void; choose: (choice: Omit<SiteChoice, 'site_id'>) => void }
 
 function Table({ rows, figures, phone }: { rows: RowProps[]; figures: boolean; phone: boolean }) {
   const measures = phone ? ALL.slice(0, 1) : ALL
@@ -220,7 +224,7 @@ function Said({ now, before, of, partial }: { now?: Numbers | null; before?: Num
   )
 }
 
-function Name({ line: { site, figures: f, pinned }, to, loaded, figures }: RowProps & { figures: boolean }) {
+function Name({ line: { site, figures: f, pinned }, to, loaded, moves, figures }: RowProps & { figures: boolean }) {
   return (
     <span className="flex items-start gap-2.5">
       <span className="mt-0.5 flex"><SiteMark site={site} size={22} /></span>
@@ -230,6 +234,7 @@ function Name({ line: { site, figures: f, pinned }, to, loaded, figures }: RowPr
           {pinned && <Pin aria-label="Pinned" className="size-3 flex-none text-muted-foreground" />}
         </span>
         <span className="block wrap-anywhere text-[12.5px] text-muted-foreground">{site.home.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+        {moves.map((m) => <Link key={m.id} to={`/moves/${m.id}`} className="block wrap-anywhere text-[12.5px] text-muted-foreground underline underline-offset-2 hover:text-foreground">{m.said}</Link>)}
         {figures && loaded && <Standing figures={f} />}
       </span>
     </span>
@@ -249,7 +254,7 @@ function Standing({ figures: f }: { figures: Line['figures'] }) {
   return why ? line(why) : null
 }
 
-function Options({ line: { site, pinned, hidden }, choose }: RowProps) {
+function Options({ line: { site, pinned, hidden }, move, choose }: RowProps) {
   const [open, setOpen] = useState(false)
   const set = (choice: Omit<SiteChoice, 'site_id'>) => {
     setOpen(false)
@@ -261,6 +266,7 @@ function Options({ line: { site, pinned, hidden }, choose }: RowProps) {
       <PopoverContent align="end" className="w-40 gap-0 p-1 text-[13.5px]">
         <button type="button" className="nav-item max-sm:h-10" onClick={() => set({ pinned: !pinned, hidden: false })}>{pinned ? 'Unpin' : 'Pin to top'}</button>
         <button type="button" className="nav-item max-sm:h-10" onClick={() => set({ pinned: false, hidden: !hidden })}>{hidden ? 'Stop hiding' : 'Hide'}</button>
+        {move && <button type="button" className="nav-item max-sm:h-10" onClick={() => { setOpen(false); move() }}>This site moved</button>}
       </PopoverContent>
     </Popover>
   )

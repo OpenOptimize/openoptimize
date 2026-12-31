@@ -583,6 +583,42 @@ export type SiteChoice = { site_id: string; pinned: boolean; hidden: boolean }
 export type SiteGroup = { id: string; name: string; shared: boolean; can_change: boolean; mine: boolean; sites: string[] }
 /** A site not in a group's total: part of others (`by`), or without the figures for it. */
 export type LeftSite = { site_id: string; why: 'inside' | 'overlaps' | 'waiting' | 'stopped' | 'started' | 'gaps' | 'none'; by: string[] }
+/** One site that took over from another (decision 0224). */
+export type SiteMove = { id: string; old: string; new: string; moved_on: string }
+export type MovedState = 'missing' | 'home' | 'unseen' | 'across' | 'waiting'
+export type MovedPage = {
+  /** Its old addresses, most clicks first, and how many more there are. */
+  old: string[]
+  more: number
+  to: string | null
+  by: 'redirect' | 'address' | ''
+  state: MovedState
+  before: number
+  now_old: number | null
+  now_new: number | null
+}
+export type MovePoint = DayRange & { old: number | null; new: number | null; total: number | null; part: boolean }
+export type MoveReport = {
+  move: SiteMove
+  /** The newest days since the move, and the same weekdays just before it. */
+  now: DayRange | null
+  before: DayRange | null
+  clicks_before: number | null
+  clicks_old: number | null
+  clicks_new: number | null
+  partial: boolean
+  last_year: number | null
+  points: MovePoint[]
+  counts: Partial<Record<MovedState, number>>
+  clicks: Partial<Record<MovedState, number>>
+  pages: MovedPage[]
+  page: number
+  size: number
+  total: number
+  unread: number
+  waiting: string[]
+  shared: boolean
+}
 export type AllSites = {
   dates: (Omit<DateSearch, 'empty'> & { step: number }) | null
   sites: SiteFigures[]
@@ -590,6 +626,7 @@ export type AllSites = {
   groups: SiteGroup[]
   /** Of the group asked for. */
   total: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; partial: boolean; counted: string[]; left: LeftSite[] } | null
+  moves: SiteMove[]
   counting: boolean
 }
 /** A site that lost clicks over its own last 28 days (decision 0222). */

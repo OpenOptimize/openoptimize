@@ -5,16 +5,17 @@ and admins, as everywhere (docs/decisions/0071)."""
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import transaction
 from django.http import HttpRequest
-from ninja import Query, Router, Schema, Status
+from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import StringConstraints
+from pydantic import AliasChoices, StringConstraints
 
 from accounts.access import Action
 from accounts.api import allowed
@@ -25,11 +26,12 @@ from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, PointOut, R
 from googledata.sites_api import GONE
 from sites.models import Site
 
-from . import attention, counting, groups, reading, totals
+from . import attention, counting, groups, moves, reading, totals
 from .models import SiteChoice
 
 router = Router(auth=django_auth)
 NO_GROUP = "That group is gone."
+NO_MOVE = "That move is gone, or one of its sites is."
 NOT_YOURS = "Only the person who made this group, an owner or an admin can do that."
 
 
@@ -98,6 +100,13 @@ class TotalOut(Schema):
     left: list[LeftOut]
 
 
+class MoveOut(Schema):
+    id: UUID
+    old: UUID = Field(validation_alias=AliasChoices("old_id", "old"))
+    new: UUID = Field(validation_alias=AliasChoices("new_id", "new"))
+    moved_on: date
+
+
 class AllSitesOut(Schema):
     # None without any figures, or for someone who may not see them.
     dates: DatesOut | None
@@ -107,6 +116,8 @@ class AllSitesOut(Schema):
     groups: list[GroupOut]
     # Of the group asked for. None without one, or for someone who may not see figures.
     total: TotalOut | None
+    # Sites that moved, newest first, for those who may see figures.
+    moves: list[MoveOut]
     # Whether some are still to be added up, for the first time or again, so more is on its way.
     counting: bool
 
@@ -186,7 +197,7 @@ def all_sites(request: HttpRequest, asked: Query[AskedIn]):
     if asked.group and group is None:
         raise HttpError(404, NO_GROUP)
     if not place.allows(Action.MANAGE):
-        return {**own, "dates": None, "sites": [], "total": None, "counting": False}
+        return {**own, "dates": None, "sites": [], "total": None, "moves": [], "counting": False}
     counting.nudge(place.workspace, patient=True)
     try:
         with query.answering():
@@ -200,6 +211,7 @@ def all_sites(request: HttpRequest, asked: Query[AskedIn]):
         "sites": [_site(row) for row in answer.rows],
         **own,
         "total": total,
+        "moves": list(moves.listed(place.workspace)),
         "counting": answer.counting,
     }
 
@@ -339,3 +351,130 @@ def delete_group(request: HttpRequest, group_id: UUID):
     except groups.NotAllowed:
         raise HttpError(403, NOT_YOURS) from None
     return Status(204, None)
+
+
+class DayIn(Schema):
+    moved_on: date
+
+
+class MoveIn(DayIn):
+    old: UUID
+    new: UUID
+
+
+class MovedOut(Schema):
+    # Its old addresses, most clicks first, and the new one.
+    old: list[str]
+    more: int
+    to: str | None
+    by: Literal["redirect", "address", ""]
+    # No new page found, sent to the new home page, not shown by Google yet, or shown. `waiting` until
+    # there are figures from after the move.
+    state: Literal["missing", "home", "unseen", "across", "waiting"]
+    before: int
+    now_old: int | None
+    now_new: int | None
+
+
+class MovePointOut(Schema):
+    start: date
+    end: date
+    old: int | None
+    new: int | None
+    total: int | None
+    part: bool
+
+
+class MoveReportOut(Schema):
+    move: MoveOut
+    now: PeriodOut | None
+    before: PeriodOut | None
+    clicks_before: int | None
+    clicks_old: int | None
+    clicks_new: int | None
+    partial: bool
+    last_year: int | None
+    points: list[MovePointOut]
+    # How many old pages are in each state, and the clicks they had before.
+    counts: dict[str, int]
+    clicks: dict[str, int]
+    pages: list[MovedOut]
+    page: int
+    size: int
+    total: int
+    unread: int
+    waiting: list[UUID]
+    shared: bool
+
+
+class MoveAsked(Schema):
+    # Only those not across yet, or every old page.
+    show: Literal["left", "all"] = "left"
+    page: int = Field(1, ge=1)
+
+
+MOVED_SIZE = 50
+# How many old addresses of one new page are named.
+OLD_NAMED = 3
+
+
+def _moving(request: HttpRequest, work):
+    try:
+        return work(allowed(request, Action.MANAGE).workspace)
+    except moves.Gone:
+        raise HttpError(404, NO_MOVE) from None
+    except moves.Refused as e:
+        raise HttpError(400, str(e)) from None
+
+
+@router.post("/site-moves", response={201: MoveOut})
+def add_move(request: HttpRequest, payload: MoveIn):
+    """Say that one site took over from another. Saying it again changes the day."""
+    return Status(201, _moving(request, lambda w: moves.make(w, payload.old, payload.new, payload.moved_on)))
+
+
+@router.put("/site-moves/{move_id}", response=MoveOut)
+def change_move(request: HttpRequest, move_id: UUID, payload: DayIn):
+    return _moving(request, lambda w: moves.redate(w, move_id, payload.moved_on))
+
+
+@router.delete("/site-moves/{move_id}", response={204: None})
+def delete_move(request: HttpRequest, move_id: UUID):
+    """The move goes. Its sites and their figures stay."""
+    _moving(request, lambda w: moves.forget(w, move_id))
+    return Status(204, None)
+
+
+@router.get("/site-moves/{move_id}", response=MoveReportOut)
+def one_move(request: HttpRequest, move_id: UUID, asked: Query[MoveAsked]):
+    """How the move went, and its old pages, most clicks lost first."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    move = moves.listed(workspace).filter(id=move_id).first()
+    if move is None:
+        raise HttpError(404, NO_MOVE)
+    counting.nudge(workspace, patient=True)
+    try:
+        with query.answering():
+            found = moves.look(workspace, move)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    counts, clicks = Counter(), Counter()
+    for page in found.pages:
+        counts[page.state] += len(page.old)
+        clicks[page.state] += page.before
+    shown = [p for p in found.pages if asked.show == "all" or p.state not in ("across", "waiting")]
+    start = (asked.page - 1) * MOVED_SIZE
+    return {
+        **vars(found),
+        "now": found.now and _period(found.now),
+        "before": found.before and _period(found.before),
+        "counts": counts,
+        "clicks": clicks,
+        "pages": [
+            {**vars(p), "old": p.old[:OLD_NAMED], "more": max(0, len(p.old) - OLD_NAMED)}
+            for p in shown[start : start + MOVED_SIZE]
+        ],
+        "page": asked.page,
+        "size": MOVED_SIZE,
+        "total": len(shown),
+    }

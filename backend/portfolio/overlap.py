@@ -42,6 +42,12 @@ def _holds(outer: Place, inner: Place) -> bool:
     return inner[1].startswith((under, outer[1] + "?"))
 
 
+def holds(scopes: Iterable[Scope], host: str, path: str) -> bool:
+    """Whether a site covers an address."""
+    over = [s for s in scopes if _holds((s.host, s.path), (host, path))]
+    return any(s.include for s in over) and all(s.include for s in over)
+
+
 def covered(sites: Mapping[object, Iterable[Scope]]) -> dict[object, frozenset[Place]]:
     """What each site covers, as places all of them can be compared by: every spot where any of
     them starts or stops, standing for what is under it and under no deeper one."""

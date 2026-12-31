@@ -38,7 +38,7 @@ from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from googledata.models import Property
-from portfolio.models import GroupedSite, SiteChoice, SiteGroup
+from portfolio.models import GroupedSite, SiteChoice, SiteGroup, SiteMove
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -204,6 +204,7 @@ def _ids(place) -> dict:
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
     group = SiteGroup.objects.create(workspace=a, name="A group", owner=place["people"]["owner"], shared=True)
+    move = SiteMove.objects.create(workspace=a, old=site, new=site, moved_on="2026-01-02")
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=a, site=site, page=page)
@@ -248,6 +249,7 @@ def _ids(place) -> dict:
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
         "group_id": group.id,
+        "move_id": move.id,
         "page_id": page.id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
@@ -270,6 +272,7 @@ def _unchanged(place, ids) -> None:
     assert Workspace.objects.filter(id=place["a"].id).exists()
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
+    assert SiteMove.objects.filter(id=ids["move_id"], moved_on="2026-01-02").exists()
     assert SiteGroup.objects.filter(id=ids["group_id"], name="A group").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     connected = PublishConnection.objects.get()
@@ -368,6 +371,7 @@ CONTROLLED = [r for r in PRIVATE if r not in OWN_LOGIN and r not in OWNER_REFUSE
 # Each is the status that reason gives, so anything else (a 422, a 500) still fails.
 CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/briefs/{brief_id}/draft/import"): 409,  # the draft is not empty
+    ("POST", "/api/site-moves"): 404,  # there are no such sites
     ("POST", "/api/briefs/{brief_id}/duplicate"): 409,  # the brief is not finished
     ("POST", "/api/briefs/{brief_id}/pages"): 409,  # not waiting for its pages
     ("POST", "/api/briefs/{brief_id}/also"): 409,  # the same

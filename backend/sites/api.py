@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import HttpRequest
 from ninja import Router, Schema, Status
@@ -33,7 +34,7 @@ from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
-from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteMove
 from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
@@ -566,6 +567,10 @@ def delete_site(request: HttpRequest, site_id: UUID):
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        moves = SiteMove.objects.in_workspace(workspace).filter(Q(old=site) | Q(new=site))
+        held = list(moves.select_for_update().order_by("id").values_list("id", flat=True))
+        moves = SiteMove._base_manager.filter(workspace=workspace, id__in=held)
+        moves._raw_delete(moves.db)
         publish_holds.remove_for_site(workspace, site.id)
         search_console.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)

@@ -156,6 +156,14 @@ def over(workspace, rows: list[Row], periods: list[Period]) -> dict[UUID, Row]:
     return found
 
 
+def drawn(workspace, rows: list[Row], period: Period) -> tuple[dict[UUID, list[Point]], int]:
+    """The points of each over one stretch of days, and how many days each is. None for a site with
+    nothing known then."""
+    found, step = {row.id: replace(row, points=[]) for row in rows}, _step(period)
+    _fill(workspace, found, [period], step)
+    return {site_id: row.points for site_id, row in found.items()}, step
+
+
 def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int) -> None:
     _sum(workspace, rows, periods)
     _draw(

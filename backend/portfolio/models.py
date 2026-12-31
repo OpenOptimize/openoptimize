@@ -94,3 +94,15 @@ class GroupedSite(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["group", "site"], name="portfolio_groupedsite_unique")]
+
+
+class SiteMove(WorkspaceOwned):
+    """One site that took over from another, and when. See docs/decisions/0224."""
+
+    old = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    new = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    moved_on = models.DateField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["old", "new"], name="portfolio_sitemove_unique")]

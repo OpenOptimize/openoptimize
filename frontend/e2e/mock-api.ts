@@ -2,6 +2,7 @@
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import { ANSWERS, QUOTES } from './ai-answers.ts'
+import type { MoveReport, SiteMove } from '../src/lib/types.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
@@ -406,7 +407,9 @@ export class MockApi {
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
-  allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, counting: false }
+  allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, moves: [], counting: false }
+  move: MoveReport | null = null
+  movesSent: [string, unknown][] = []
   attention: Attention = { problems: [], falls: [], seasonal: [] }
   allSitesAsked: Record<string, string>[] = []
   ideas: IdeaList | null = null
@@ -880,6 +883,16 @@ export class MockApi {
       return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
     }
     if (method === 'GET' && path === '/all-sites/attention') return json(this.attention)
+    const moved = /^\/site-moves(?:\/([^/]+))?$/.exec(path)
+    if (moved) {
+      if (method === 'GET') return this.move ? json(moveSaid(this.move, url.searchParams)) : json({ detail: 'That move is gone, or one of its sites is.' }, 404)
+      this.movesSent.push([method, method === 'DELETE' ? null : request.postDataJSON()])
+      if (method === 'DELETE') return route.fulfill({ status: 204 })
+      const { old, new: to, moved_on } = { ...this.move?.move, ...(request.postDataJSON() as Partial<SiteMove>) }
+      const move = { id: 'm1', old: old!, new: to!, moved_on: moved_on! } satisfies SiteMove
+      if (this.move) this.move.move = move
+      return json(move, method === 'POST' ? 201 : 200)
+    }
     const grouped = /^\/site-groups(?:\/([^/]+))?$/.exec(path)
     if (grouped && method !== 'GET') {
       const others = this.allSites.groups.filter((g) => g.id !== grouped[1])
@@ -1082,4 +1095,10 @@ export class MockApi {
     this.unhandled.push(`${method} ${path}${url.search}`)
     return json({ detail: 'Not answered by the test API.' }, 404)
   }
+}
+
+/** Those asked for, as the server narrows them. */
+const moveSaid = (move: MoveReport, asked: URLSearchParams): MoveReport => {
+  const pages = asked.get('show') === 'all' ? move.pages : move.pages.filter((p) => p.state !== 'across' && p.state !== 'waiting')
+  return { ...move, pages, total: pages.length }
 }

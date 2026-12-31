@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how a move to a new address went.** Say which site took over and when, and both are on one chart with their total. Each old page is matched to its new one by redirect or
+  address, and those that haven't come across are listed. See [the guide](docs/guide/overview.md#when-a-site-moves) and decision 0224.
 - **Add many sites at once** from the Search Console properties you have connected. Names and main countries are filled in for you to check, and it asks before
   importing figures, as that can take hours. See [the guide](docs/guide/sites.md#add-several-at-once) and decision 0223.
 - **What needs attention, at the top of All sites.** Sites whose figures stopped coming in, then those that lost most clicks, each with why in one line and
