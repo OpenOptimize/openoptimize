@@ -17,13 +17,13 @@ function groups(api: MockApi) {
   ]
   api.groupFigures = {
     page: {
-      search: SCREEN.search, missing: 0, rows: [
+      search: SCREEN.search, missing: 0, missing_before: 0, rows: [
         { id: 'g1', count: 42, now: numbers(820, 21000, 6.4), before: numbers(640, 19000, 7.2), problem: '' },
         { id: 'g2', count: 9, now: numbers(95, 4100, 11.3), before: numbers(130, 4300, 10.1), problem: '' },
         { id: 'g3', count: null, now: null, before: null, problem: 'That tag was deleted. Remove the filter that uses it.' },
       ],
     },
-    query: { search: SCREEN.search, missing: 2, rows: [{ id: 'q1', count: 318, now: numbers(210, 9000, 5), before: null, problem: '' }] },
+    query: { search: SCREEN.search, missing: 2, missing_before: 0, rows: [{ id: 'q1', count: 318, now: numbers(210, 9000, 5), before: null, problem: '' }] },
   }
   api.performanceTables.pages = table('pages', [row('https://www.example.com/guides/one/', 60, 40), row('https://www.example.com/guides/two/', 12, 3)])
   api.groupPreview = { total: 2, rows: [{ name: 'https://www.example.com/tools/ladder/', title: 'Ladders', clicks: 14 }, { name: 'https://www.example.com/tools/', title: 'Tools', clicks: 0 }] }
@@ -71,6 +71,43 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible()
   })
 }
+
+test('rules are added and taken away without saving, and none is dropped quietly', async ({ page, api }) => {
+  await page.goto('/sites/s1/groups')
+  await page.getByRole('button', { name: 'Shop' }).click()
+  const asked = api.performanceAsked.length
+  await page.getByRole('complementary').getByRole('button', { name: 'Edit' }).click()
+  const dialog = page.getByRole('dialog')
+  const save = dialog.getByRole('button', { name: 'Save' })
+  await dialog.getByLabel('Always include').fill('/sale/')
+  await dialog.getByRole('button', { name: 'Add rule' }).click()
+  await expect(save).toBeDisabled()
+  await expect(dialog.getByText('Fill in every rule, or remove it, to save.')).toBeVisible()
+  await dialog.getByRole('group', { name: 'Rule 2' }).getByRole('textbox', { name: 'Value' }).fill('/store/')
+  await dialog.getByRole('button', { name: 'Add a set of rules' }).click()
+  await dialog.getByRole('group', { name: 'Set 3' }).getByRole('button', { name: 'Remove rule' }).first().click()
+  await dialog.getByRole('group', { name: 'Set 3' }).getByRole('button', { name: 'Remove rule' }).click()
+  await page.mouse.click(5, 5)
+  await expect(dialog.getByRole('group', { name: 'Rule 2' })).toBeVisible()
+  expect(JSON.parse(api.siteGroups[1]!.rules)).toHaveLength(1)
+  await save.click()
+  await expect(dialog).toBeHidden()
+  expect(JSON.parse(api.siteGroups[1]!.rules)).toHaveLength(2)
+  // The panel beside it asks again.
+  await expect.poll(() => api.performanceAsked.length).toBeGreaterThan(asked)
+})
+
+test('a group that is not compared has nothing rising beside it either', async ({ page, api }) => {
+  const page_ = api.groupFigures.page!
+  page_.missing_before = 1
+  for (const one of page_.rows) one.before = null
+  await page.goto('/sites/s1/groups')
+  await expect(page.getByText('Not compared, because 1 day of the dates before is missing.')).toBeVisible()
+  await page.getByRole('button', { name: 'Shop' }).click()
+  await expect(page.getByRole('complementary').getByRole('link', { name: 'See its pages' })).toBeVisible()
+  await expect(page.getByRole('complementary').getByRole('img').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Rising' })).toHaveCount(0)
+})
 
 test('a group is edited, and deleted only when pressed twice', async ({ page, api }) => {
   await page.goto('/sites/s1/groups?kind=query')

@@ -20,6 +20,8 @@ UNREADABLE = "Those filters can't be read. Clear them and try again."
 # Far more than a person writes. A pasted list is one part.
 PARTS_MOST = 200
 VALUES_MOST = 50_000
+# Each of these is looked for inside every address or query, where a list is looked up whole.
+TRIED_MOST = 200
 
 TEXT, CHOICE, NUMBER = "text", "choice", "number"
 _NOT = ("not_contains", "not_starts_with", "not_ends_with", "not_matches", "is_not", "not_in")
@@ -234,6 +236,7 @@ def _part(found: dict) -> Part:
         not isinstance(on, str)
         or on not in FIELDS
         or found.keys() - {"on", "operator", "value", "to", "values"}
+        or any(isinstance(found.get(key), dict | list) for key in ("value", "to"))
     ):
         raise Refused(UNREADABLE)
     kind, name = FIELDS[on]
@@ -251,6 +254,8 @@ def _part(found: dict) -> Part:
         raise Refused(f"The filter on {_small(name)} is empty.")
     if len(values) > VALUES_MOST:
         raise Refused(f"A list can have up to {VALUES_MOST:,} lines.")
+    if kind == TEXT and operator not in ("is", "is_not", "in", "not_in") and len(values) > TRIED_MOST:
+        raise Refused(f"{name} can be tried against up to {TRIED_MOST} texts at once.")
     if kind == CHOICE:
         values = tuple(v.lower() for v in values)
         if on in _CHOICES and set(values) - set(_CHOICES[on]):

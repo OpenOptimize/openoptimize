@@ -15,7 +15,7 @@ import { PerformanceChart } from './PerformanceChart'
 const MEASURES: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
 const MOST = 5
 
-export function GroupPanel({ site, group, search, dates, over, onEdit, close }: { site: Site; group: SiteGroup; search: SiteSearch | null; /** The dates in the address, which other screens read too. */ dates: Record<string, string>; over: boolean; onEdit: () => void; close: () => void }) {
+export function GroupPanel({ site, group, search, dates, over, round, compared, onEdit, close }: { site: Site; group: SiteGroup; /** Another one asks again. */ round: string; /** Not when a day is missing, as in the list. */ compared: boolean; search: SiteSearch | null; /** The dates in the address, which other screens read too. */ dates: Record<string, string>; over: boolean; onEdit: () => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [group.id])
   const page = group.kind === 'page'
@@ -24,7 +24,7 @@ export function GroupPanel({ site, group, search, dates, over, onEdit, close }: 
   const by = page ? 'pages' : 'queries'
   const asked = new URLSearchParams({ ...dates, filters: JSON.stringify([within]) }).toString()
   const ready = !!search?.period
-  const { data, error, fresh, reload } = useLoad(() => (ready ? api.get<Performance>(`/sites/${site.id}/performance?${asked}`) : Promise.resolve(null)), [asked, ready])
+  const { data, error, fresh, reload } = useLoad(() => (ready ? api.get<Performance>(`/sites/${site.id}/performance?${asked}`) : Promise.resolve(null)), [asked, ready, round])
   const chart = data?.chart ?? null
   return (
     <>
@@ -48,10 +48,10 @@ export function GroupPanel({ site, group, search, dates, over, onEdit, close }: 
           {ready && !error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {ready && chart && fresh && !error && (chart.absent ? <p className="text-muted-foreground">Figures for this group aren’t imported yet.</p> : (
             <>
-              <PerformanceChart small measures={MEASURES} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={search.period!} compared={search.before} height={170} />
-              {evenly(search) && <>
-                <Movers site={site} title="Rising" show="growing" by={by} asked={asked} to={to} />
-                <Movers site={site} title="Falling" show="declining" by={by} asked={asked} to={to} />
+              <PerformanceChart small measures={MEASURES} now={chart.now} before={compared ? chart.before : null} points={compared ? chart.points : chart.points.map((p) => ({ ...p, before: null, before_start: null, before_end: null }))} changing={chart.changing} period={search.period!} compared={compared ? search.before : null} height={170} />
+              {compared && evenly(search) && <>
+                <Movers site={site} title="Rising" show="growing" by={by} asked={asked} round={round} to={to} />
+                <Movers site={site} title="Falling" show="declining" by={by} asked={asked} round={round} to={to} />
               </>}
             </>
           ))}
@@ -61,8 +61,8 @@ export function GroupPanel({ site, group, search, dates, over, onEdit, close }: 
   )
 }
 
-function Movers({ site, title, show, by, asked, to }: { site: Site; title: string; show: string; by: 'pages' | 'queries'; asked: string; to: (screen: string, filter: Filter, more?: Record<string, string>) => string }) {
-  const { data, error } = useLoad(() => api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${asked}&${new URLSearchParams({ by, show })}`), [asked, by, show])
+function Movers({ site, title, show, by, asked, round, to }: { site: Site; round: string; title: string; show: string; by: 'pages' | 'queries'; asked: string; to: (screen: string, filter: Filter, more?: Record<string, string>) => string }) {
+  const { data, error } = useLoad(() => api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${asked}&${new URLSearchParams({ by, show })}`), [asked, by, show, round])
   const on: Field = by === 'pages' ? 'address' : 'query'
   return (
     <section>

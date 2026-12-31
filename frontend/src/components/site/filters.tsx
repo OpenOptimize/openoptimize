@@ -134,7 +134,8 @@ export function Filters({ filters, figures, compared, offer = PAGES, countries =
   const given: Given = { ...filters.given, country: countries }
   // Without any groups there is nothing to choose from.
   const has = (on: Field) => on === 'country' || !choices(on, given) || choices(on, given)!.length > 0
-  const can = (on: Field, needs: boolean) => offer.includes(on) && has(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
+  const could = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
+  const can = (on: Field, needs: boolean) => has(on) && could(on, needs)
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
   const count = problem ? 0 : every(used(group, compared)).length
   const quick = QUICK.filter((q) => can(q.filter.on, q.needs) && (q.filter.value !== PRIORITY || choices(q.filter.on, given)!.some(([v]) => v === PRIORITY)))
@@ -151,7 +152,7 @@ export function Filters({ filters, figures, compared, offer = PAGES, countries =
             return <button key={label} title={title} aria-pressed={on} className={`btn ${on ? 'bg-accent!' : ''}`} onClick={() => set({ ...group, items: on ? group.items.filter((x) => !same(x, filter)) : [...rest, filter] })}>{label}</button>
           })}
         </div>
-        <Saved filters={filters} can={(on) => fields.some(([f]) => f === on)} />
+        <Saved filters={filters} can={(on) => FIELDS.some(([f, , needs]) => f === on && could(on, needs))} />
         <Conditions group={group} set={set} fields={fields} given={given} first={offer.find((on) => fields.some(([f]) => f === on)) ?? 'address'} />
         {problem && <p className="text-over">{problem}</p>}
       </PopoverContent>
@@ -242,16 +243,16 @@ export function Conditions({ group, set, fields, given, first, inside = false, r
         <div key={n} role="group" aria-label={`${rules ? 'Set' : 'Group'} ${n + 1}`} className="flex flex-col gap-2 rounded-lg border p-2">
           <Conditions inside rules={rules} group={item} set={(next) => (next.items.length ? put(n, next) : drop(n))} fields={fields} given={given} first={first} />
         </div>
-      ) : <Row key={n} label={`${rules ? 'Rule' : inside ? 'Condition' : 'Filter'} ${n + 1}`} filter={item} put={(next) => put(n, next)} drop={() => drop(n)} fields={fields} given={given} />))}
+      ) : <Row key={n} label={`${rules ? 'Rule' : inside ? 'Condition' : 'Filter'} ${n + 1}`} filter={item} put={(next) => put(n, next)} drop={() => drop(n)} fields={fields} given={given} rules={rules} />))}
       <div className="flex flex-wrap gap-2">
-        <button className="btn" onClick={() => set({ ...group, items: [...group.items, make(first)] })}><Plus className="size-3.5" />{rules ? 'Add rule' : inside ? 'Add to group' : 'Add filter'}</button>
-        {!inside && group.items.length > 0 && <button className="btn" onClick={() => set({ ...group, items: [...group.items, { join: other, items: [make(first), make(first)] }] })}><Plus className="size-3.5" />{rules ? 'Add a set of rules' : 'Add group'}</button>}
+        <button type="button" className="btn" onClick={() => set({ ...group, items: [...group.items, make(first)] })}><Plus className="size-3.5" />{rules ? 'Add rule' : inside ? 'Add to group' : 'Add filter'}</button>
+        {!inside && group.items.length > 0 && <button type="button" className="btn" onClick={() => set({ ...group, items: [...group.items, { join: other, items: [make(first), make(first)] }] })}><Plus className="size-3.5" />{rules ? 'Add a set of rules' : 'Add group'}</button>}
       </div>
     </>
   )
 }
 
-function Row({ label, filter: f, put, drop, fields, given }: { label: string; filter: Filter; put: (next: Filter) => void; drop: () => void; fields: typeof FIELDS; given: Given }) {
+function Row({ label, filter: f, put, drop, fields, given, rules }: { rules: boolean; label: string; filter: Filter; put: (next: Filter) => void; drop: () => void; fields: typeof FIELDS; given: Given }) {
   const set = choices(f.on, given)
   const shown = fields.some(([on]) => on === f.on) ? fields : FIELDS.filter((field) => field[0] === f.on || fields.includes(field))
   const start = (on: Field) => put(given[on] ? make(on, 'is', given[on][0]?.[0] ?? '') : make(on))
@@ -280,7 +281,7 @@ function Row({ label, filter: f, put, drop, fields, given }: { label: string; fi
           {f.operator === 'between' && <><span className="text-muted-foreground">to</span><input aria-label="Highest value" inputMode="decimal" value={f.to} onChange={(e) => put({ ...f, to: e.target.value })} className={`${box} w-14 flex-1`} /></>}
         </span>
       )}
-      <button aria-label="Remove filter" className="tool tool-touch ml-auto flex-none" onClick={drop}><X className="size-4" /></button>
+      <button type="button" aria-label={rules ? 'Remove rule' : 'Remove filter'} className="tool tool-touch ml-auto flex-none" onClick={drop}><X className="size-4" /></button>
     </div>
   )
 }

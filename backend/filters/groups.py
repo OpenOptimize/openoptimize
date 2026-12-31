@@ -6,7 +6,8 @@ Console's rows are both answered from here, and so can't come to different pages
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
@@ -27,6 +28,7 @@ PAGE, QUERY = SiteGroup.Kind.PAGE, SiteGroup.Kind.QUERY
 GROUPED = frozenset({"page_group", "tag"})
 # In place of a group's id: every group that is a priority.
 PRIORITY = "priority"
+REMOVE = " Remove the filter that uses it."
 _NAMES = {PAGE: "page group", QUERY: "keyword group"}
 
 
@@ -62,9 +64,19 @@ def named(workspace: Any, site_id: UUID, part: Part) -> list[SiteGroup]:
         else:
             these = list(rows.filter(id=_id(value)))
             if not these:
-                raise Refused(f"That {_NAMES[kind]} was deleted. Remove the filter that uses it.")
+                raise Refused(f"That {_NAMES[kind]} was deleted.{REMOVE}")
         found.update((row.id, row) for row in these)
     return list(found.values())
+
+
+@contextmanager
+def naming(row: SiteGroup) -> Iterator[None]:
+    """A filter by a group, or by every priority, says which one is in the way."""
+    try:
+        yield
+    except Refused as e:
+        why = str(e).removesuffix(REMOVE)
+        raise Refused(f"The {_NAMES[row.kind]} “{row.name}” can't be used. {why}") from None
 
 
 def _id(value: str) -> UUID | None:
@@ -110,21 +122,26 @@ class Places:
 
     def passing(self, part: Part) -> Members:
         """Those that pass a condition on a group or a tag."""
-        passes = self._test(part)
+        return self._members(self._test(part))
+
+    def _members(self, passes: Callable[[Place], bool]) -> Members:
         return Members(
             {place.page for place in self.pages.values() if passes(place) and place.page},
             [id_ for id_, place in self.searched if passes(place)],
         )
 
     def of(self, row: SiteGroup) -> Members:
-        return self.passing(Part("page_group", "is", (str(row.id),))) if row.id else Members()
+        return self._members(self.test(row))
 
     def _test(self, part: Part) -> Callable[[Place], bool]:
         if part.on == "tag":
             tagged = self._tagged(part)
             passes = lambda place: place.page in tagged  # noqa: E731
         elif part.on == "page_group":
-            tests = [self.test(row) for row in named(self.workspace, self.site_id, part)]
+            tests = []
+            for row in named(self.workspace, self.site_id, part):
+                with naming(row):
+                    tests.append(self.test(row))
             passes = lambda place: any(test(place) for test in tests)  # noqa: E731
         elif part.test == "matches":
             every = {p.address for p in self.pages.values()} | {p.address for _, p in self.searched}
@@ -153,7 +170,7 @@ class Places:
     def _tagged(self, part: Part) -> set[UUID]:
         wanted = {_id(value) for value in part.values}
         if Tag.objects.in_workspace(self.workspace).filter(id__in=wanted - {None}).count() != len(wanted):
-            raise Refused("That tag was deleted. Remove the filter that uses it.")
+            raise Refused(f"That tag was deleted.{REMOVE}")
         rows = Brief.objects.in_workspace(self.workspace).filter(tags__in=wanted, page__isnull=False)
         return set(rows.values_list("page_id", flat=True))
 

@@ -193,9 +193,23 @@ def answering(too_long: str = TOO_LONG) -> Iterator[None]:
             raise
         raise Refused(too_long) from None
     except DataError as e:
-        if getattr(e.__cause__, "sqlstate", "") != "2201B":
-            raise
-        raise Refused("That pattern isn't a regular expression Postgres can read.") from None
+        raise _unreadable(e) from None
+
+
+def _unreadable(e: DataError) -> Exception:
+    if getattr(e.__cause__, "sqlstate", "") != "2201B":
+        return e
+    return Refused("That pattern isn't a regular expression Postgres can read.")
+
+
+@contextmanager
+def one_of_many() -> Iterator[None]:
+    """Inside `answering`, for one of many answers that a pattern can spoil without spoiling the rest."""
+    try:
+        with transaction.atomic():
+            yield
+    except DataError as e:
+        raise _unreadable(e) from None
 
 
 @contextmanager

@@ -4,10 +4,12 @@ import json
 import uuid
 
 import pytest
+from django.db import connection
 
 from briefs.models import Brief, BriefTag, Tag
 from filters.models import SiteGroup
-from sites.models import Page, PageUrl
+from googledata.models import SearchDay, SearchPart
+from sites.models import Page, PageUrl, SiteScope
 
 from .helpers import send
 from .test_search_console_pages import FLIGHTS, SITE, hold
@@ -251,3 +253,95 @@ def test_who_sees_and_changes_them(place, filled):  # noqa: F811
         make(client, site, "query", "Mine", 403, added=["a"])
         ask(client, "post", site, "/preview", {"kind": "query", "added": ["a"]}, 403)
     ask(_login("mel@example.com"), "delete", site, f"/{page}", status=204)
+
+
+def test_a_pattern_nothing_can_read_spoils_only_its_own_group(place, filled):  # noqa: F811
+    client, site = filled
+    for kind, on in (("page", "address"), ("query", "query")):
+        assert "Postgres can read" in make(
+            client, site, kind, "Bad", 400, rules=rule(on, "matches", "a{5,2}")
+        )
+        good = make(client, site, kind, "Good", rules=rule(on, "matches", "flights"))
+        # As one saved before a newer Postgres stopped reading it.
+        SiteGroup.objects.create(
+            workspace=SiteGroup.objects.get(id=good).workspace,
+            site_id=site["id"],
+            kind=kind,
+            name="Bad",
+            rules=json.loads(rule(on, "matches", "a{5,2}")),
+        )
+        bad, fine = ask(client, "get", site, "/figures", {"kind": kind})["rows"]
+        assert "Postgres can read" in bad["problem"] and bad["now"] is None
+        assert fine["problem"] == "" and fine["count"] > 0 and fine["now"]["clicks"] > 0
+    bad, fine = ask(_login("mel@example.com"), "get", site, "/figures", {"kind": "page"})["rows"]
+    assert bad["problem"] and fine["count"] == 1
+
+
+def test_a_filter_says_which_group_is_in_its_way(filled):
+    client, site = filled
+    page = Page.objects.get(address=HOTELS)
+    tag = Tag.objects.create(workspace_id=page.workspace_id, name="Spring")
+    make(client, site, "page", "Spring", rules=rule("tag", "is", str(tag.id)), priority=True)
+    make(client, site, "page", "Flights", rules=rule("address", "contains", "flights"), priority=True)
+    assert send(client, "delete", f"/api/tags/{tag.id}").status_code == 204
+    said = get(client, site, "pages", 400, filters=rule("page_group", "is", "priority"))["detail"]
+    assert said == "The page group “Spring” can't be used. That tag was deleted."
+
+
+def test_a_keyword_group_is_of_the_sites_own_searches(filled):
+    client, site = filled
+    SiteScope.objects.filter(site_id=site["id"]).update(path="/au/")
+    hold(site, SITE, {NEWEST - DAY * 60: [("https://example.com/us/x", "cheap shoes", 5, 50, 1.0)]})
+    cheap = rule("query", "contains", "cheap")
+    group = make(client, site, "query", "Cheap", rules=cheap)
+    [row] = ask(client, "get", site, "/figures", {"kind": "query"})["rows"]
+    found = ask(
+        client, "post", site, "/preview", {"kind": "query", "rules": rule("query", "contains", "cheap")}
+    )
+    assert (
+        row["count"]
+        == found["total"]
+        == len(table(client, site, "queries", rule("query_group", "is", group)))
+    )
+    assert "cheap shoes" not in {r["name"] for r in found["rows"]}
+
+
+def test_nothing_is_compared_when_a_day_before_is_missing(filled):
+    client, site = filled
+    make(client, site, "page", "All", rules=rule("address", "contains", "/au/"))
+    [row] = ask(client, "get", site, "/figures", {"kind": "page"})["rows"]
+    assert row["before"]["clicks"] > 0
+    # Google has figures for the day, and its pages never came in.
+    day = SearchDay.objects.get(day=NEWEST - DAY * 30)
+    own = {"workspace_id": day.workspace_id, "property_id": day.property_id, "imported": day.imported}
+    SearchPart.objects.create(**own, source="web", kind="total", day=day.day)
+    day.delete()
+    said = ask(client, "get", site, "/figures", {"kind": "page"})
+    assert (said["missing"], said["missing_before"], said["rows"][0]["before"]) == (0, 1, None)
+
+
+def test_searches_added_by_hand_are_found_whatever_their_capitals(filled):
+    client, site = filled
+    hold(
+        site,
+        SITE,
+        {NEWEST - DAY * 60: [(HOTELS, "istanbul gezisi", 2, 20, 3.0), (HOTELS, "οδος", 1, 9, 3.0)]},
+    )
+    typed = ["ISTANBUL GEZISI", "ΟΔΟΣ", "Cheap Flights"]
+    make(client, site, "query", "Typed", added=typed)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(DISTINCT lower(t)) FROM unnest(%s::text[]) t "
+            "WHERE lower(t) IN ('istanbul gezisi', 'οδος', 'cheap flights')",
+            [typed],
+        )
+        [expected] = cursor.fetchone()
+    assert ask(client, "get", site, "/figures", {"kind": "query"})["rows"][0]["count"] == expected
+
+
+def test_odd_rules_are_refused(filled):
+    client, site = filled
+    deep = '[{"on":"address","operator":"contains","value":"a","to":' + "[" * 900 + "]" * 900 + "}]"
+    ask(client, "post", site, "/preview", {"kind": "page", "rules": deep}, 400)
+    many = rule("query", "contains", *(f"word {n}" for n in range(201)))
+    ask(client, "post", site, "/preview", {"kind": "query", "rules": many}, 400)
