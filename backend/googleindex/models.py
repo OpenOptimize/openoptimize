@@ -77,6 +77,8 @@ class IndexChange(IndexState):
 
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+", db_index=False)
     seen = models.DateTimeField()
+    # The address it is about, as a page's own can change.
+    address = models.CharField(max_length=ADDRESS_MAX)
     # Whether it was indexed before. Empty for the first, or when that wasn't known.
     was_indexed = models.BooleanField(null=True)
 

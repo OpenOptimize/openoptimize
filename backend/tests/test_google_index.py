@@ -178,6 +178,18 @@ def test_a_page_is_checked_and_the_whole_answer_kept(owner, fake, site):
     assert said["properties"][0]["used"] == said["properties"][0]["checked_today"] == 1
 
 
+def test_a_page_that_moves_starts_again(owner, fake, site):
+    [page] = add_pages(site, "a")
+    switch(owner, site)
+    work()
+    Page.objects.filter(id=page.id).update(address=HOME + "moved")
+    turn(site)
+    assert list(IndexChange.objects.order_by("seen").values_list("address", "was_indexed")) == [
+        (HOME + "a", None),
+        (HOME + "moved", None),
+    ]
+
+
 def test_only_a_change_of_state_makes_a_row(owner, fake, site):
     [page] = add_pages(site, "a")
     switch(owner, site)
