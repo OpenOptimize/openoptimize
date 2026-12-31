@@ -293,14 +293,14 @@ def test_figures_of_both_addresses_are_one_history_until_it_is_undone(figured): 
     apart = clicks(site, old), clicks(site, new)
     join(client, site, (old.address, new.address), day=CHANGED.isoformat())
     assert (clicks(site, old), clicks(site, new)) == (0, sum(apart))
-    detail = client.get(f"/api/sites/{site}/pages/{new.id}", {"range": "28d"}).json()
-    assert detail["now"]["clicks"] == sum(apart)
-    rows = client.get(f"/api/sites/{site}/pages", {"range": "28d"}).json()["rows"]
+    detail = client.get(f"/api/sites/{site}/pages/{new.id}", {"range": "28"}).json()
+    assert sum(point["now"]["clicks"] for point in detail["points"]) == sum(apart)
+    rows = client.get(f"/api/sites/{site}/pages", {"range": "28"}).json()["rows"]
     assert old.address not in {r["address"] for r in rows}
     assert next(r for r in rows if r["id"] == str(new.id))["now"]["clicks"] == sum(apart)
     # Search Console's own list is by address, as Google has it. Both lead to the page.
-    table = client.get(f"/api/sites/{site}/performance/table", {"by": "pages", "range": "28d"}).json()
-    ids = {r["name"]: r["page_id"] for r in table["rows"]}
+    table = client.get(f"/api/sites/{site}/performance/table", {"by": "pages", "range": "28"}).json()
+    ids = {r["address"] or r["name"]: r["page"] and r["page"]["id"] for r in table["rows"]}
     assert ids[old.address] == ids[new.address] == str(new.id)
     assert SearchAddress.objects.filter(address=old.address).exists()
     undo(client, site, moves(client, site)[0])
