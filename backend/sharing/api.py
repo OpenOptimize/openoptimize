@@ -232,6 +232,8 @@ def create_link(request: HttpRequest, site_id: UUID, payload: SiteLinkIn):
         except HttpError:
             raise HttpError(404, NO_SITE) from None
         reports = SiteReport.objects.in_workspace(workspace).filter(site_id=site_id)
+        # Held, so it can't be deleted before the link to it is saved.
+        reports = reports.select_for_update(no_key=True)
         report = reports.filter(id=payload.report_id).first() if payload.report_id else None
         if payload.report_id and report is None:
             raise HttpError(404, NO_REPORT)
