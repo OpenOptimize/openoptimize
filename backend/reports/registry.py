@@ -133,6 +133,8 @@ class Column:
     kind: Kind = "count"
     # Shown when pointed at.
     help: str = ""
+    # Whether its cells are shaded, by each row's `shades`.
+    shaded: bool = False
 
 
 @dataclass(frozen=True)

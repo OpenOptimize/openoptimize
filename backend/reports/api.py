@@ -93,6 +93,7 @@ class ColumnOut(Schema):
     label: str
     kind: str
     help: str
+    shaded: bool = False
 
 
 class TurnsOut(Schema):

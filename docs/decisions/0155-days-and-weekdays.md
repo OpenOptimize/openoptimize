@@ -14,8 +14,9 @@ People ask which day of the week to publish on, and whether a dip was only a wee
   legend gives its figure.
 - **Averages are over whole weeks**, the last 13 unless another number is chosen. Each needs at least 4 of every weekday, and only days that have come
   in are counted.
-- **A weekday is only named as the busiest when it is above the quietest by more than chance**: at least 3 times the ups and downs any count has. With 7 days to
-  choose from, one is always on top, and on a small site that says nothing. The same rule decides whether a page's row is shaded.
+- **A weekday is only named as the busiest when it is above the quietest by more than chance**: at least 4 times the ups and downs any count has. With 7 days to
+  choose from, one is always on top, and on a small site that says nothing. That is more than the 3 used for two months, as the most and the fewest of 7
+  are further apart by chance than any two. About 1 page in 1,000 without a pattern gets past it. The same rule decides whether a page's row is shaded.
 
 None of this chooses a brief's terms or changes a score.
 

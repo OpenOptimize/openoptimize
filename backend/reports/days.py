@@ -11,7 +11,6 @@ from googledata.history import History
 from googledata.models import Source
 from googledata.sitepages import Period
 
-from .monthly import CHANCE
 from .registry import Answer, Ask, Card, Choice, Column, Days, Report, Row
 from .rows import matching, ordered, paged
 
@@ -20,6 +19,9 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 KEYS = tuple(day[:3].lower() for day in WEEKDAYS)
 # With fewer weeks than this, one odd day makes a weekday.
 WEEKS_LEAST = 4
+# How many times what chance alone would make. Higher than for 2 months, as the most and the fewest of 7 days
+# are further apart by chance than any two of them: about 1 page in 1,000 without a pattern gets past this.
+CHANCE = 4
 CLICKS, IMPRESSIONS = "clicks", "impressions"
 
 SETTINGS = (
@@ -127,7 +129,9 @@ def _found(ask: Ask, *, pages: bool = True) -> Found:
 
 def _said(value: float) -> str:
     """As the table has it."""
-    return f"{value:.1f}" if round(value, 1) < 10 else f"{value:,.0f}"
+    if 0 < value < 0.05:
+        return "fewer than 0.1"
+    return f"{value:.1f}" if value < 9.95 else f"{value:,.0f}"
 
 
 def _card(ask: Ask, found: Found) -> Card:
@@ -150,18 +154,18 @@ def _card(ask: Ask, found: Found) -> Card:
 
 
 def _row(page: History, week: Week, measure: str) -> Row:
-    values = {key: round(week.of(n), 1) for n, key in enumerate(KEYS)}
+    values = {key: round(week.of(n), 3) for n, key in enumerate(KEYS)}
     high, low = week.busiest, week.quietest
     if not week.differs:
         why = f"It gets {_said(week.average)} {measure} a day. No day of the week stands out."
-        return Row(page.address, "page", {"all": round(week.average, 1), **values}, page.address, why)
+        return Row(page.address, "page", {"all": round(week.average, 3), **values}, page.address, why)
     why = (
         f"It gets the most on a {WEEKDAYS[high]}, with {_said(week.of(high))} {measure} on average, and the "
     )
     why += f"fewest on a {WEEKDAYS[low]}, with {_said(week.of(low))}."
     shades = {key: round(week.of(n) / week.of(high), 3) for n, key in enumerate(KEYS)}
     return Row(
-        page.address, "page", {"all": round(week.average, 1), **values}, page.address, why, shades=shades
+        page.address, "page", {"all": round(week.average, 3), **values}, page.address, why, shades=shades
     )
 
 
@@ -196,7 +200,7 @@ def work(ask: Ask) -> Answer:
         columns=[
             Column("all", "A day", "average", f"{measure.capitalize()} on an average day"),
             *(
-                Column(key, name[:3], "average", f"{measure.capitalize()} on an average {name}")
+                Column(key, name[:3], "average", f"{measure.capitalize()} on an average {name}", shaded=True)
                 for key, name in zip(KEYS, WEEKDAYS, strict=True)
             ),
         ],

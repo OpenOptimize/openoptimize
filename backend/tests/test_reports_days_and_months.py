@@ -130,3 +130,43 @@ def test_a_month_with_too_much_missing_is_unknown(fixture_site):  # noqa: F811
     assert (row["values"]["2026-01"], row["values"]["2026-02"], row["values"]["2026-03"]) == (300, None, 310)
     assert row["shades"] == {"2026-01": 1, "2026-03": 1} and len(said["left_out"]) == 2
     assert (said["card"]["value"], said["card"]["label"]) == (310, "clicks in March 2026")
+
+
+@database
+def test_what_is_said_agrees_with_what_is_drawn(fixture_site):  # noqa: F811
+    """The best month and the total go by the cells, and a month with a dash is in neither."""
+    client, site, _, _ = fixture_site
+    hold(site, SITE, monthly(date(2026, 1, 1), {1: 10, 2: 100, 3: 9}))
+    gone = {date(2026, 2, n) for n in range(1, 9)} | {date(2026, 1, n) for n in range(5, 12)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    said = get(client, site, MONTHS)
+    (row,) = said["rows"]
+    assert row["values"] == {"all": 240 + 279, "2026-01": 240, "2026-02": None, "2026-03": 279}
+    # The shade is by the pace, which was a little better in January.
+    assert row["shades"]["2026-01"] == 1 and "best whole month was March 2026, with 279" in row["why"]
+    assert said["card"]["sentence"] == "The most in any of the last 2 whole months."
+
+
+@database
+def test_a_page_has_only_the_days_all_its_addresses_have(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = [date(2026, 1, 1) + DAY * n for n in range(90)]
+    hold(site, SITE, {day: [(FLIGHTS, "flights", 10, 100, 3.0)] for day in days})
+    plain = {d: [(FLIGHTS.replace("https", "http"), "flights", 1, 10, 3.0)] for d in days[:-7]}
+    hold(site, SITE.replace("https", "http"), plain)
+    said = get(client, site, MONTHS)
+    (row,) = said["rows"]
+    assert (row["values"]["2026-01"], row["values"]["2026-03"]) == (341, 264)
+    assert row["shades"]["2026-01"] == row["shades"]["2026-03"] == 1
+    assert "January 2026, with 341" in row["why"] and said["card"]["value"] == 264
+
+
+@database
+def test_a_column_that_is_gone_is_no_longer_sorted_by(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, monthly(date(2026, 1, 1), {1: 10, 2: 10, 3: 10}))
+    assert get(client, site, MONTHS, sort="impressions")["sort"] == "all"
+    assert get(client, site, MONTHS, sort="2026-01", settings={"months": 2})["sort"] == "all"
+    assert get(client, site, MONTHS, sort="2026-01")["sort"] == "2026-01"

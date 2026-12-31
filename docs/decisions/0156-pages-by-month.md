@@ -13,9 +13,11 @@ seasons in one table.
   "so far".
 - **Each row is shaded against its own best month**, so a small page's seasons show as well as a large one's. A month under way, or with days missing,
   is taken to go on at the same pace, for its shade only. The figure drawn is always what came in.
+  With fewer than 7 days of it, a month under way isn't shaded, as one good day would pale the rest of the year.
 - **For positions, the best has the strongest shade.** It goes by 1 over the position, so 2 and 4 are as far apart as 10 and 20.
 - **A month with more than a quarter of its days missing is a dash.** So is the oldest one when figures began too far into it, and it is then left out.
-- **Every page has its figures of all its addresses together**, as in the other reports.
+- **Every page has its figures of all its addresses together**, on the days that came in for all of them, as in the other reports.
+- **A page's best month and its total go by what is drawn**, so that they agree with the cells and the headline. A month with a dash is in neither.
 
 None of this chooses a brief's terms or changes a score.
 
