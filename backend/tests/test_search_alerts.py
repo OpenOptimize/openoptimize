@@ -17,6 +17,7 @@ from googledata.models import (
     QueryDay,
     SearchAddress,
     SearchDay,
+    SearchPart,
     SearchQuery,
     SiteProperty,
 )
@@ -111,10 +112,21 @@ class Made:
         )
 
     def lose(self, *back: int) -> None:
-        """Those days never came in."""
+        """Those days never came in, though Google lists them."""
         days = [TODAY - n * DAY for n in back]
         for model in (SearchDay, PageDay, QueryDay):
             model.objects.filter(day__in=days).delete()
+        SearchPart.objects.bulk_create(
+            SearchPart(
+                workspace=self.site.workspace,
+                property=self.prop,
+                source="web",
+                kind="total",
+                day=day,
+                imported=timezone.now(),
+            )
+            for day in days
+        )
 
     def look(self, name: str, back: int = 0, going: dict[str, Going] | None = None, **limits) -> list[Found]:
         check = CHECKS[f"search.{name}"]
@@ -141,7 +153,7 @@ def going(found: Found, since: date, status: str = "open") -> dict[str, Going]:
         {"name": i.name, "figures": [{"name": f.name, "now": f.now, "before": f.before} for f in i.figures]}
         for i in found.items
     ]
-    return {found.subject: Going(Alert.Status(status), found.began, since, found.members, items)}
+    return {found.subject: Going(Alert.Status(status), found.began, since, found.members, [], items)}
 
 
 # --- the whole site ------------------------------------------------------------------------
@@ -170,7 +182,7 @@ def test_a_small_or_usual_fall_is_no_alert(make):
     assert made.look("clicks-fell") == []
     assert len(made.look("clicks-fell", least=10)) == 1
     # As low as a week not long ago, so it is how the site goes.
-    made.page("wavy", lambda n: (5, 100) if n < 7 or 14 <= n < 21 else (20, 100))
+    made.page("wavy", lambda n: (5, 100) if n < 7 else (3, 100) if 14 <= n < 21 else (20, 100))
     assert made.look("clicks-fell") == []
 
 

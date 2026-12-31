@@ -601,7 +601,7 @@ def imports(look: Look) -> list[Found]:
     return [
         Found(
             subject=str(p.id),
-            title="Sign in to Google again"
+            title="Google sign-in ended"
             if said[p.id] == upkeep.RECONNECT
             else "Search Console figures stopped coming in",
             severity=LOOK,
