@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
+import { SearchPicture } from '@/components/site/ChartPicture'
 import { Dates } from '@/components/site/Dates'
 import { Legend, LineChart } from '@/components/site/LineChart'
 import { Marked, MarksBar } from '@/components/site/Marks'
@@ -18,6 +19,8 @@ import type { Opportunity, OpportunityList, Performance, PerformanceRow, Perform
 import { useLoad } from '@/lib/useLoad'
 
 const ALL: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
+/** A picture has no screen around it to say what its figures are. */
+const IN_GOOGLE: Record<Measure, string> = { clicks: 'Clicks from Google Search', impressions: 'Impressions in Google Search', ctr: 'Click-through rate in Google Search', position: 'Average position in Google Search' }
 const [BEST, QUERIES, MOVERS] = [5, 7, 5]
 
 export function Overview() {
@@ -92,7 +95,10 @@ function Figures({ site }: { site: Site }) {
             <div className="grid gap-4 md:grid-cols-2">
               {ALL.map((m) => (
                 <section key={m} aria-label={MEASURES[m]} className="min-w-0 rounded-[12px] border p-4">
-                  <h2 className="font-medium text-muted-foreground"><Link to={to('')} className="hover:text-foreground">{MEASURES[m]}</Link></h2>
+                  <div className="-mr-1.5 -mt-1.5 flex items-center justify-between">
+                    <h2 className="font-medium text-muted-foreground"><Link to={to('')} className="hover:text-foreground">{MEASURES[m]}</Link></h2>
+                    <SearchPicture subject={{ title: IN_GOOGLE[m], site, missing: data.search.missing }} measures={[m]} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={data.search.before} />
+                  </div>
                   <div className="mb-3 flex items-baseline gap-2">
                     <b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{shown(valueOf(chart.now, m), m)}</b>
                     {chart.before && <Change now={chart.now} before={chart.before} of={m} />}

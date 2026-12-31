@@ -76,9 +76,12 @@ export function SessionGate({ children, setup, signIn }: {
     if (!(await readyToSignOut())) return
     try {
       await api.post('/logout')
-    } catch {
-      window.alert('You are still signed in, because signing out didn’t work. Check your connection, then try again.')
-      return
+    } catch (e) {
+      // A session that has already ended is signed out: what this browser kept still has to go.
+      if (!(e instanceof ApiError && e.status === 401)) {
+        window.alert('You are still signed in, because signing out didn’t work. Check your connection, then try again.')
+        return
+      }
     }
     signedOut()
     forgetAllWriting()

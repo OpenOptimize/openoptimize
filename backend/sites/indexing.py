@@ -51,6 +51,8 @@ from .models import Page, PageLink, PageUrl, Site, SitePage, SiteScope
 log = logging.getLogger(__name__)
 
 JOB_KIND = "index_site"
+# Queued when a run ends: see `sites.linkchecks`.
+LINKS_JOB = "check_links"
 FAILED = "Pages could not be read. Try again."
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NO_MORE_PAYING = "Not paid for: the site has more pages than when reading it was agreed."
@@ -341,8 +343,14 @@ def read_one(
     if not _robots_allow(rules, page.address, key):
         out.mark = Mark.ROBOTS
         return out
-    conditional = page.read_at is not None and page.read_via == "direct" and page.mark in ("", Mark.NOINDEX)
-    conditional = conditional and not any(unread(page) for unread in UNREAD)
+    conditional = (
+        page.read_at is not None
+        and page.read_via == "direct"
+        and page.mark in ("", Mark.NOINDEX)
+        # "Not modified" would keep links read by older rules.
+        and page.links_version == pagefacts.LINKS_VERSION
+        and not any(unread(page) for unread in UNREAD)
+    )
     with meter.tallied() as spent:
         try:
             return _read(page, out, rules, wait, before_paying, conditional)
@@ -429,13 +437,13 @@ def _read(
         return out
     out.via, out.final = via, final
     out.etag, out.last_modified = (read.etag, read.last_modified) if via == "direct" else ("", "")
-    facts = pagefacts.facts(html, final)
     page_text = extract.extract(html, final)
-    out.title, out.h1 = facts.title, facts.h1
     out.headings = page_text.outline
     out.text = "\n\n".join(b["text"] for b in page_text.blocks if b["type"] != "image" and b["text"])
+    facts = pagefacts.facts(html, final, out.text)
+    out.title, out.h1 = facts.title, facts.h1
     out.links = facts.links
-    out.extra = pagerecord.take(html, final, read.robots, out.text)
+    out.extra = pagerecord.take(html, read.robots, facts.links)
     out.canonical = facts.canonical
     out.noindex = facts.noindex or pagefacts.noindex_in(read.robots)
     return out
@@ -597,7 +605,8 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             if out.mark in (Mark.NOT_OK, Mark.ROBOTS, Mark.REDIRECTED):
                 # Gone, or not to be read: what it said before no longer stands.
                 page.etag, page.last_modified = "", ""
-                fields += ["etag", "last_modified"]
+                page.links_version = pagefacts.LINKS_VERSION
+                fields += ["etag", "last_modified", "links_version"]
                 links = []
             page.save(update_fields=fields)
             key = "index_excluded" if out.mark in (Mark.ROBOTS, Mark.REDIRECTED) else "index_failed"
@@ -686,6 +695,7 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             page.etag, page.last_modified = etag, last_modified
             page.title, page.h1, page.headings = out.title, out.h1, out.headings
             page.text, page.text_hash = text, digest
+            page.links_version = pagefacts.LINKS_VERSION
             page.save()
             links = out.links
             learned = counted
@@ -737,6 +747,7 @@ def _links(workspace_id, page: Page, links: list[pagefacts.Link], rules: finding
                 anchor=link.anchor,
                 internal=bool(key) and rules.in_scope(key[1], key[2]),
                 nofollow=link.nofollow,
+                place=link.place,
             )
         )
     PageLink.objects.bulk_create(rows, batch_size=BATCH)
@@ -929,6 +940,30 @@ def _for_nothing(page: Page, out: Outcome) -> None:
 # --- the job ---------------------------------------------------------------------------
 
 
+def _rules(job: Job, site: Site, scopes: list[SiteScope]) -> tuple[finding.Rules, float, set[str]]:
+    """The site's rules as they are now, its robots.txt files read, the longest gap those ask for, and the
+    hosts whose file couldn't be read. Nothing on those is asked for, and it says nothing of a page."""
+    robots: dict = {}
+    unsure: set[str] = set()
+    delay = 0.0
+    if site.respect_robots:
+        for host in dict.fromkeys(s.host for s in scopes if s.kind == SiteScope.Kind.INCLUDE):
+            jobs.heartbeat(job)
+            parser, _, problem = sitemaps.robots(f"https://{host}/")
+            if problem is not None:
+                # A host that serves only plain HTTP keeps its robots.txt there. Only a file it
+                # serves stands in for the one https could not: no file there allows nothing more.
+                plain, _, plain_problem = sitemaps.robots(f"http://{host}/")
+                if plain is not None and plain_problem is None:
+                    parser = plain
+                elif parser is not None:
+                    unsure.add(host)
+            robots[host] = parser
+            if parser is not None:
+                delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
+    return finding.Rules(scopes, site.include, site.exclude, robots), delay, unsure
+
+
 def run(job: Job) -> None:
     workspace_id = job.workspace_id
     site_id = job.payload.get("site_id")
@@ -968,26 +1003,7 @@ def run(job: Job) -> None:
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(**changes)
         site = Site.objects.in_workspace(workspace_id).get(id=site.id)
 
-    robots: dict = {}
-    # Hosts whose robots.txt couldn't be read. Nothing on them is asked for, and it says nothing of a page.
-    unsure: set[str] = set()
-    delay = 0.0
-    if site.respect_robots:
-        for host in dict.fromkeys(s.host for s in scopes if s.kind == SiteScope.Kind.INCLUDE):
-            jobs.heartbeat(job)
-            parser, _, problem = sitemaps.robots(f"https://{host}/")
-            if problem is not None:
-                # A host that serves only plain HTTP keeps its robots.txt there. Only a file it
-                # serves stands in for the one https could not: no file there allows nothing more.
-                plain, _, plain_problem = sitemaps.robots(f"http://{host}/")
-                if plain is not None and plain_problem is None:
-                    parser = plain
-                elif parser is not None:
-                    unsure.add(host)
-            robots[host] = parser
-            if parser is not None:
-                delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
-    rules = finding.Rules(scopes, site.include, site.exclude, robots)
+    rules, delay, unsure = _rules(job, site, scopes)
     wait = _paced(workspace_id, site.id, site.rate, delay, lambda: jobs.heartbeat(job))
     # The most it showed when it was started, which the run never pays past.
     most = Decimal(job.payload.get("most") or estimate(total))
@@ -1085,9 +1101,19 @@ def run(job: Job) -> None:
             if not free:
                 for told in READ:
                     told(found)
+            _queue_link_check(found)
             jobs.finish(job)
             return
     raise jobs.JobFailed(SUFFIX_MOVED)
+
+
+def _queue_link_check(site: Site) -> None:
+    """Have the addresses the site's pages link to checked (decision 0205), once at a time."""
+    waiting = Job.objects.in_workspace(site.workspace_id).filter(
+        kind=LINKS_JOB, status=Job.Status.QUEUED, payload__site_id=str(site.id)
+    )
+    if not waiting.exists():
+        jobs.enqueue(site.workspace, LINKS_JOB, {"site_id": str(site.id)})
 
 
 def failed(job: Job) -> None:

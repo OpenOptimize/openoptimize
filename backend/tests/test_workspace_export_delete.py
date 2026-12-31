@@ -31,6 +31,7 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
+from alerts.models import Alert, SiteCheck
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -88,6 +89,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -206,6 +208,19 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     PageLink.objects.create(
         workspace=workspace, page=page, position=0, address="https://example.com/b", key="example.com/b"
+    )
+    LinkCheck.objects.create(workspace=workspace, address="https://example.com/b", checked_at=timezone.now())
+    SiteCheck.objects.create(workspace=workspace, site=site, check_name="search.fell", on=True)
+    Alert.objects.create(
+        workspace=workspace,
+        site=site,
+        check_name="search.fell",
+        severity="look",
+        title=f"{tag} clicks fell",
+        items=[{"kind": "search", "name": f"{tag} searched for"}],
+        updated=when,
+        changed=when,
+        changed_by=author,
     )
     Brief.objects.filter(id=brief.id).update(site=site, page=page)
     # A guest given this brief (decision 0051).

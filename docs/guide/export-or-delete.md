@@ -26,7 +26,8 @@ The download is a zip file. It holds:
 - the people in the workspace: name, email and role;
 - the workspace's name and score split;
 - its sites, their pages and what was read from each (`sites.json`,
-  `pages.json`), the links on each page (`page-links.json`), the target
+  `pages.json`), the links on each page (`page-links.json`) and
+  what the addresses they name answered (`link-checks.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
   Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), and pages' content scores
   (`page-scores.json`) with what they were scored against (`keyword-briefs.json`);
@@ -40,6 +41,8 @@ The download is a zip file. It holds:
 - SEO tests, with the pages each is of (`seo-tests.json`, `seo-test-pages.json`);
 - how its sites' pages changed, with what each said (`page-versions.json`);
 - which of its pages moved, and from where (`page-moves.json`);
+- the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
+  (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

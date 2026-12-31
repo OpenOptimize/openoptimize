@@ -437,6 +437,7 @@ export class MockApi {
   tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
+  pageAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
   briefsAsked: unknown[] = []
   bringIn: string | null = null
@@ -861,7 +862,10 @@ export class MockApi {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.sitePages)
     }
-    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) {
+      this.pageAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.sitePage)
+    }
     // Until a test gives figures, no property is connected.
     if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
       return json({

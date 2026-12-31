@@ -482,7 +482,8 @@ def read_site_page(
         raise
     except _PageTooLarge:
         return SiteRead(None, url, [], error="Page too large")
-    except (httpx.HTTPError, TimeoutError) as e:
+    except (httpx.HTTPError, TimeoutError, ValueError) as e:
+        # ValueError: a redirect to a name that cannot be a host, raised from inside the request.
         return SiteRead(None, url, [], error=str(e) or type(e).__name__)
 
 

@@ -56,7 +56,7 @@ for (const width of [375, 1366]) {
       const ask = page.getByRole('dialog')
       await expect(ask.getByRole('checkbox', { name: 'Draft text' })).toBeChecked()
       await expect(ask.getByRole('checkbox', { name: 'Slug' })).toBeChecked()
-      await expect(ask).toContainText('Meta description, excerpt, featured image, social sharing and ticked facts are the same in both.')
+      await expect(ask).toContainText('Meta description, excerpt, featured image, social sharing and marked facts are the same in both.')
       await ask.getByRole('checkbox', { name: 'SEO title' }).uncheck()
       await expectNoPageOverflow(page)
       await ask.getByRole('button', { name: 'Restore', exact: true }).click()
@@ -115,17 +115,37 @@ for (const width of [375, 1366]) {
   })
 }
 
-test('the slug is left out once the draft was sent to WordPress', async ({ page, api }) => {
+const POST = { link: 'https://example.com/?p=41', edit_link: 'https://example.com/e', status: 'draft', date: null, slug: 'x', asked_slug: 'x' }
+for (const [when, why] of [
+  ['was sent to WordPress', 'this draft is in WordPress'],
+  ['was linked to a post by hand', 'this draft is in WordPress'],
+  ['may be in WordPress, which could not be read', 'couldn’t check whether this draft is in WordPress'],
+] as const) {
+  test(`the slug is left out once the draft ${when}`, async ({ page, api }) => {
+    await page.setViewportSize({ width: 1366, height: 768 })
+    fill(api)
+    api.connections = [connection()]
+    if (when.startsWith('was sent')) api.publications = [publication('c1', { post: POST, sent_at: '2026-12-22T09:00:00Z' })]
+    if (when.startsWith('was linked')) api.publications = [publication('c1', { post: { ...POST, asked_slug: '', linked: true } })]
+    if (when.startsWith('may be')) await page.route(`**/api/publishing/briefs/${BRIEF_ID}`, (route) => route.fulfill({ status: 503, json: { detail: 'Down' } }))
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await opener(page).click()
+    await list(page).getByRole('button', { name: /Ready for Jo/ }).click()
+    await open(page).getByRole('button', { name: 'Restore…' }).click()
+    await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Slug' })).not.toBeChecked()
+    await expect(page.getByRole('dialog')).toContainText(why)
+  })
+}
+
+test('Change in Publishing shows Publishing in place of History', async ({ page, api }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  fill(api)
   api.connections = [connection()]
-  api.publications = [publication('c1', { post: { link: 'https://example.com/?p=41', edit_link: 'https://example.com/e', status: 'draft', date: null, slug: 'x', asked_slug: 'x' }, sent_at: '2026-12-22T09:00:00Z' })]
   await page.goto(`/briefs/${BRIEF_ID}`)
   await opener(page).click()
-  await list(page).getByRole('button', { name: /Ready for Jo/ }).click()
-  await open(page).getByRole('button', { name: 'Restore…' }).click()
-  await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Slug' })).not.toBeChecked()
-  await expect(page.getByRole('dialog')).toContainText('Left out, because this draft was sent to WordPress')
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Change in Publishing' }).click()
+  await expect(page.getByRole('complementary', { name: 'Publishing' })).toBeVisible()
+  await expect(list(page)).toHaveCount(0)
 })
 
 test('focus mode has History too, and Escape leaves it before focus mode', async ({ page, api }) => {

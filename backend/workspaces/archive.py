@@ -29,6 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
+from alerts.models import Alert, SiteCheck
 from briefs.models import (
     Brief,
     BriefTag,
@@ -86,6 +87,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -163,12 +165,15 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    LinkCheck: "link-checks.json",
     Note: "notes.json",
     NotePage: "note-pages.json",
     SeoTest: "seo-tests.json",
     SeoTestPage: "seo-test-pages.json",
     PageVersion: "page-versions.json",
     Move: "page-moves.json",
+    SiteCheck: "alert-checks.json",
+    Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -623,6 +628,18 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
+        # What the addresses those links name answered (decision 0205).
+        link_checks = _JsonList(archive, path("link-checks.json"), redactor)
+        for row in LinkCheck.objects.in_workspace(workspace).order_by("address").iterator(chunk_size=500):
+            link_checks.add(_row(row), _named(LinkCheck))
+        link_checks.close()
+        # What the site's checks found, and which of them are on (decision 0210).
+        for model in (SiteCheck, Alert):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            rows = model.objects.in_workspace(workspace).filter(site__workspace=workspace)
+            for row in rows.order_by("site_id", "id").iterator(chunk_size=200):
+                listed.add(_row(row), _named(model, "check_name"))
+            listed.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (
@@ -756,9 +773,11 @@ pages.json         The pages found on the sites, as last read, with their profil
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
+link-checks.json   What each address those links name answered.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
 page-versions.json What each page said from one read to the next, kept when it changed.
+page-moves.json     Which addresses moved to another page, when, and whether that was undone.
 seo-tests.json     Changes whose effect on clicks is measured. seo-test-pages.json has the
                    addresses each is of.
 search-*.json      What was imported from Search Console. Figures name their address and
@@ -778,6 +797,8 @@ draft-versions.json  Earlier versions of each draft, as the editor stores them.
 drafts/            Every draft as Markdown, with its SEO title and description.
 writers-briefs/    Each brief's instructions as Markdown.
 images.json        The images uploaded into drafts.
+alerts.json        What the checks found on each site, and what became of it.
+alert-checks.json  Which checks are on for each site, and the limits someone changed.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
 usage.json         Every paid call to a search, AI answer or page service, and every

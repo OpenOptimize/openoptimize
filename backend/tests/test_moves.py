@@ -292,7 +292,7 @@ def test_someone_says_a_page_moved_and_reading_keeps_it(fixture_site):  # noqa: 
     read(client, made)
     before = urls()
     said = join(client, site, ("/au/flights", f"{AT}hotels#top"), day="2026-11-02")
-    assert said == {"joined": 1, "problems": []}
+    assert said == {"joined": 1, "problems": [], "outside": 0}
     assert urls()["flights"] == ("hotels", "former") and listed(site) == {"hotels", "cars"}
     # The old address still answers, and is still in the sitemap.
     find(client, made)
