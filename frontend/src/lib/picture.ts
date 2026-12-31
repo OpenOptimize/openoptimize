@@ -158,6 +158,7 @@ export function place(ctx: CanvasRenderingContext2D, figures: PictureFigure[], w
     ctx.font = `${font} ${font.startsWith('700') ? DISPLAY : UI}`
     return Math.max(0, ...figures.map((f) => ctx.measureText(of(f)).width))
   }
+  const named = NAMED + widest('500 13px', (f) => f.name)
   // Too little height is the lesser trouble: the plot gives way.
   for (const room of [height, Infinity]) {
     for (const was of [true, false]) {
@@ -166,7 +167,7 @@ export function place(ctx: CanvasRenderingContext2D, figures: PictureFigure[], w
         const across = Math.min(width / columns, cap)
         for (let now = size; now >= LEAST; now -= 2) {
           const row = rowOf(now)
-          if (row * Math.ceil(figures.length / columns) <= room && Math.max(moved, widest(`700 ${now}px`, (f) => f.value)) <= across - 10) return { columns, across, size: now, row, was }
+          if (row * Math.ceil(figures.length / columns) <= room && Math.max(named, moved, widest(`700 ${now}px`, (f) => f.value)) <= across - 10) return { columns, across, size: now, row, was }
         }
       }
     }

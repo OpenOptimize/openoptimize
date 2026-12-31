@@ -12,11 +12,12 @@ import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode 
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
-import type { AiPage, DraftBody, DraftState, Restored, RestorePart, Saved, VersionFull, WriterBrief as WriterBriefState } from '@/lib/types'
+import type { AiPage, DraftBody, DraftState, Restored, RestorePart, Saved, UnsavedKept, VersionFull, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
 import { WORKSPACE_MOVED } from '@/lib/api'
-import { forgetWriting, keepWriting, keptText, keptWriting } from '@/lib/kept-writing'
+import { asLines, forgetOwn, forgetWriting, keepWriting, keptText, keptWriting, newOpening, type KeptWriting } from '@/lib/kept-writing'
+import { beforeSignOut } from '@/lib/before-sign-out'
 import { useSignedIn } from '@/lib/session'
 import { isBlank, keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { carryRead, readRevision } from '@/lib/brief-read'
@@ -91,7 +92,7 @@ export function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, reason: saver.reason, changed: saver.changed, saveNow: saver.saveNow, replace: saver.replace, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
+  return { state, reason: saver.reason, changed: saver.changed, saveNow: saver.saveNow, replace: saver.replace, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, losing: () => saver.losing, shut: () => saver.shut, stale: () => saver.state === 'conflict', saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
 
 const ALL_PARTS: RestorePart[] = ['text', 'seo_title', 'description', 'slug', 'excerpt', 'featured', 'social', 'facts']
@@ -109,11 +110,25 @@ export function freeze(editor: Editor) {
   if (!editor.state.plugins.some((p) => p.spec.key === frozen)) editor.registerPlugin(new Plugin({ key: frozen, filterTransaction: (tr) => !tr.docChanged }))
 }
 
+const clashText = (how: 'sending' | 'kept' | 'here' | 'nowhere', inHistory: boolean): string => ({
+  sending: 'Keeping what you typed…',
+  kept: inHistory ? 'What you typed is in History.' : 'What you typed was kept for the team this brief belongs to.',
+  here: 'What you typed is kept in this browser only.',
+  nowhere: 'What you typed could not be kept. Copy it before you reload.',
+})[how]
+
 /**
  * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
  * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
  */
-export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[]) {
+export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[], keep: () => Promise<void> = async () => {}) {
+  // A last save can be refused as stale too: `keep` sends what it held to be kept (decision 0130) before anyone is asked.
+  const lastly = useRef(keep)
+  lastly.current = keep
+  const settleAll = async () => {
+    await Promise.all(savers.map((s) => s.settle()))
+    await lastly.current()
+  }
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
   const leaving = blocker.state === 'blocked'
   const answer = useRef(blocker)
@@ -122,7 +137,7 @@ export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pend
     if (!leaving) return
     let gone = false
     void (async () => {
-      await Promise.all(savers.map((s) => s.settle()))
+      await settleAll()
       if (gone) return
       const lost = savers.some((s) => s.pending())
       if (!lost) answer.current.proceed?.()
@@ -136,14 +151,24 @@ export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pend
     // The savers are the same for the life of the screen; only a new attempt to leave asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaving])
+  useEffect(() => beforeSignOut({
+    ready: async () => {
+      await settleAll()
+      return !savers.some((s) => s.pending()) || window.confirm('Some changes here are not saved and will be lost if you sign out. Sign out anyway?')
+    },
+    // Only once signed out: if that fails, the person is still here, and typing has to go on being saved.
+    done: () => savers.forEach((s) => s.discard()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [])
 }
 
 /** The writer's brief as the screen has it: the saved copy, whether this person may change it, how to save it, and the name this browser remembers reading it under. */
 export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Save; readAs: string }
 
+const copyWriting = (kept: Omit<KeptWriting, 'at'>) => { const text = keptText({ ...kept, at: 0 }); return copyRich(asLines(text), text) }
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, siteChoice, linkPages, ai, done, wordpress, keepAs, history }: {
+export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, siteChoice, linkPages, ai, done, wordpress, keepAs, keepUnsaved, history }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -184,8 +209,10 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   wordpress?: { briefId: string; manages: boolean }
   /** Earlier versions of the draft. Left out where this person may not see them. */
   history?: HistorySource
-  /** The brief's id, under which writing this tab could not save is kept in the browser. */
-  keepAs?: string
+  /** Where writing this tab could not save is kept in the browser: the brief's id, or a share link's own place. */
+  keepAs?: string | { userId: string; briefId: string }
+  /** Keeps what a save refused as stale would have written, beside the draft. */
+  keepUnsaved?: (draft: DraftBody, revision: number) => Promise<UnsavedKept>
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const initialDoc = useRef(draft.doc)
@@ -606,28 +633,98 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   useEffect(() => {
     if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
-  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver, ignoredFacts.saver, linking.saver])
+  useSaveBeforeLeaving([autosave, writerSave, factChoices.saver, ignoredFacts.saver, linking.saver], () => keepClash.current())
 
-  // Another tab moved the session to a different workspace: this tab stops writing until it is
-  // reloaded. What it had not saved is kept in the browser, with the revision it was written
-  // over, to offer back after the reload.
+  // What is not saved is kept in this browser while there is trouble saving it, and offered back when the
+  // brief is opened again: the connection may not come back before the tab is closed.
   const userId = useSignedIn()?.user.id
-  const keeper = keepAs && userId ? { userId, briefId: keepAs } : null
+  const [opening] = useState(newOpening)
+  const keepFor = typeof keepAs === 'string' ? (userId ? { userId, briefId: keepAs } : null) : keepAs ?? null
+  const keeper = keepFor ? { ...keepFor, opening } : null
+  // Another tab moved the session to a different workspace: this tab stops writing until it is reloaded.
+  const stopped = useRef(false)
+  const keptOwn = useRef(false)
+  // An older copy just put back: the browser has it until what it was put into is saved.
+  const putBackFrom = useRef<string | null>(null)
+  const [noRoom, setNoRoom] = useState(false)
+  /** Whether everything not saved is in the browser now. */
+  const keepHere = (): boolean => {
+    if (!keeper) return false
+    const draft = autosave.losing() ? body() : undefined
+    const writerText = writerSave.losing() ? writerLatest.current ?? undefined : undefined
+    if (!draft && !writerText) return true
+    const done = keepWriting(keeper, { draft, draftRevision: autosave.revision(), writer: writerText, writerRevision: writerSave.revision() })
+    keptOwn.current ||= done
+    setNoRoom(!done)
+    return done
+  }
+  const forgetHere = () => {
+    setNoRoom(false)
+    if (keeper && keptOwn.current) forgetOwn(keeper)
+    keptOwn.current = false
+    if (putBackFrom.current) forgetWriting(putBackFrom.current)
+    putBackFrom.current = null
+  }
+  const keeping = useRef({ keepHere, forgetHere })
+  keeping.current = { keepHere, forgetHere }
+  useEffect(() => {
+    if (stopped.current) return
+    // A stale copy whose typing is kept elsewhere has nothing to lose, so it doesn't hold back the other's.
+    if (!autosave.losing() && !writerSave.losing()) return keeping.current.forgetHere()
+    if (!trouble(autosave.state) && !trouble(writerSave.state)) return
+    const soon = window.setTimeout(() => keeping.current.keepHere(), 500)
+    return () => window.clearTimeout(soon)
+  }, [autosave.state, writerSave.state, doc, meta, slug, props])
+  useEffect(() => {
+    // The last chance on a phone, where a tab in the background can be closed without a word.
+    const going = () => { if (!stopped.current && document.visibilityState === 'hidden') keeping.current.keepHere() }
+    window.addEventListener('pagehide', going)
+    document.addEventListener('visibilitychange', going)
+    return () => {
+      window.removeEventListener('pagehide', going)
+      document.removeEventListener('visibilitychange', going)
+    }
+  }, [])
+
+  // Someone else saved first. What was typed here is sent to be kept beside the draft (decision 0130), and
+  // stays in the browser until the server says it has it.
+  const [clash, setClash] = useState<{ how: 'sending' | 'kept' | 'saved' | 'here' | 'nowhere'; id?: string | null } | null>(null)
+  const sendingClash = useRef<Promise<void> | null>(null)
+  const sendClash = async () => {
+    const [mine, over] = [body(), autosave.revision()]
+    const here = keepHere()
+    setClash({ how: 'sending' })
+    try {
+      if (!keepUnsaved) throw new Error('There is nowhere to send it')
+      const got = await keepUnsaved(mine, over)
+      autosave.discard()
+      forgetHere()
+      // The instructions may still be unsaved, and are kept on their own.
+      keepHere()
+      setClash({ how: got.saved ? 'saved' : 'kept', id: got.id })
+    } catch {
+      setClash({ how: here ? 'here' : 'nowhere' })
+      // Leaving tries once more.
+      sendingClash.current = null
+    }
+  }
+  const keepClash = useRef<() => Promise<void>>(async () => {})
+  keepClash.current = async () => {
+    if (!autosave.stale() || !autosave.losing()) return
+    await (sendingClash.current ??= sendClash())
+  }
+  useEffect(() => { if (conflict) void keepClash.current() }, [conflict])
+  const [copiedMine, setCopiedMine] = useState<boolean | null>(null)
+  const copyMine = async () => setCopiedMine(await copyWriting({ draft: body() }))
+  const copyMineButton = <button className="btn bg-(--page-bg) text-foreground" onClick={() => void copyMine()}>{copiedMine ? 'Copied' : copiedMine === false ? 'Couldn’t copy. Try again' : 'Copy it'}</button>
+
   const movedAway = useRef<() => void>(() => {})
   // Only the first notice keeps anything: by a later one the savers are dropped, and what it
   // would keep could leave out what the first kept.
-  const stopped = useRef(false)
   movedAway.current = () => {
     if (stopped.current) return
     stopped.current = true
-    const writerText = writerSave.pending() ? writerLatest.current ?? undefined : undefined
-    const kept = {
-      draft: autosave.pending() ? body() : undefined,
-      draftRevision: autosave.revision(),
-      writer: writerText,
-      writerRevision: writerSave.revision(),
-    }
-    if (keeper && (kept.draft || kept.writer)) keepWriting(keeper.userId, keeper.briefId, kept)
+    keepHere()
     autosave.discard()
     writerSave.discard()
     if (editor && !editor.isDestroyed) editor.setEditable(false, false)
@@ -638,16 +735,20 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     window.addEventListener(WORKSPACE_MOVED, stop)
     return () => window.removeEventListener(WORKSPACE_MOVED, stop)
   }, [])
-  const [kept, setKept] = useState(() => (keeper && canEdit ? keptWriting(keeper.userId, keeper.briefId) : null))
+  const [kept, setKept] = useState(() => (keeper ? keptWriting(keeper.userId, keeper.briefId) : null))
   // Put back only over the copy it was written over: one saved since (by someone else, or this
   // person in another tab) is never overwritten by it. Otherwise it can be copied instead.
   // Compared with what the savers hold now, so a save in this tab after the reload counts too.
-  const fits = Boolean(kept)
-    && (!kept?.draft || kept.draftRevision === autosave.revision())
-    && (!kept?.writer || (canEditBrief && kept.writerRevision === writerSave.revision()))
+  const stands = () => Boolean(kept) && canEdit
+    && (!kept?.draft || (!autosave.stale() && kept.draftRevision === autosave.revision()))
+    && (!kept?.writer || (canEditBrief && !writerSave.stale() && kept.writerRevision === writerSave.revision()))
+  // Nor over anything typed since that has not been saved: it would be gone for good.
+  const typedSince = () => Boolean((kept?.draft && autosave.losing()) || (kept?.writer && writerSave.losing()))
+  const fits = stands() && !typedSince()
   const [copiedKept, setCopiedKept] = useState<boolean | null>(null)
   const putBack = () => {
-    if (!kept || !keeper || !fits) return
+    if (!kept || !keeper || !stands() || typedSince()) return
+    putBackFrom.current = kept.id
     if (kept.draft && editor) {
       onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
       if (kept.draft.slug !== undefined) onSlug(kept.draft.slug)
@@ -659,17 +760,12 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     // Forgotten once it is saved: until then the browser still has it. Told on the way that the
     // workspace moved again, this tab has just kept it afresh, and gives nothing up.
     void Promise.all([autosave.settle(), writerSave.settle()]).then(() => {
-      if (!stopped.current && !autosave.pending() && !writerSave.pending()) forgetWriting(keeper.userId, keeper.briefId)
+      if (!stopped.current && !autosave.losing() && !writerSave.losing()) keeping.current.forgetHere()
     })
   }
-  const copyKept = async () => {
-    if (!kept) return
-    const text = keptText(kept)
-    const html = text.split('\n').map((line) => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')
-    setCopiedKept(await copyRich(html, text))
-  }
+  const copyKept = async () => { if (kept) setCopiedKept(await copyWriting(kept)) }
   const dropKept = () => {
-    if (keeper) forgetWriting(keeper.userId, keeper.briefId)
+    if (kept) forgetWriting(kept.id)
     setKept(null)
   }
 
@@ -808,10 +904,32 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict && !moving} onClose={() => setFinding(false)} />}
         {conflict && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
-            This draft was changed somewhere else, so this copy is now read only.
-            <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
+            <span className="min-w-0 max-sm:basis-full sm:flex-1">
+              {clash?.how === 'saved'
+                ? 'This draft is saved, but the answer never reached this screen. Reload to keep writing.'
+                : 'This draft was changed somewhere else, so this copy is now read only.'}
+              {clash && clash.how !== 'saved' && ` ${clashText(clash.how, Boolean(history && clash.id))}`}
+            </span>
+            <span className="ml-auto flex flex-none gap-2">
+              {clash?.how === 'kept' && clash.id && history
+                ? <button className="btn bg-(--page-bg) text-foreground" onClick={() => { setDrawer(false); void past.openAt(clash.id!) }}>Open it</button>
+                : clash && clash.how !== 'saved' && clash.how !== 'sending' && copyMineButton}
+              {/* Kept in the browser it is offered back, so the browser need not ask about losing it. */}
+              <button className="btn bg-(--page-bg) text-foreground" disabled={clash?.how === 'sending'} onClick={() => { if (clash?.how === 'here') autosave.discard(); window.location.reload() }}>Reload the latest</button>
+            </span>
           </div>
         )}
+        {!conflict && (autosave.state === 'refused' && autosave.shut() ? (
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+            <span className="min-w-0 flex-1">What you typed since the last save can’t be saved here any more.</span>
+            {copyMineButton}
+          </div>
+        ) : noRoom && trouble(autosave.state) && (
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+            <span className="min-w-0 flex-1">This browser has no room to keep what isn’t saved yet. Leave this page open until it saves.</span>
+            {copyMineButton}
+          </div>
+        ))}
         {briefTable && canEdit && canEditBrief && !conflict && !writerConflict && (
           <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-muted px-4 py-2.5" role="status">
             {/* On a phone the question takes a line of its own and the buttons sit under it. */}
@@ -828,8 +946,8 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         {kept && editor && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--low-bg) px-4 py-2.5" role="status">
             {fits
-              ? 'This browser kept writing you had not saved here when the session moved to a different workspace.'
-              : 'This browser kept writing you had not saved here, but this brief was saved since, so it can’t be put back over that. Copy it to add what you need.'}
+              ? 'This browser kept writing you had not saved here.'
+              : `This browser kept writing you had not saved here, but ${stands() ? 'you have typed since' : 'this brief was saved since'}, so it can’t be put back over that. Copy it to add what you need.`}
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
               {fits

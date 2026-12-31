@@ -47,9 +47,15 @@ describe('a picture of a chart', () => {
   it('says when a point is a week, and when one is too low', () => {
     const week = (day: string, end: string, part: boolean): ChartPoint => ({ ...point(day, n(4, 90, 4)), end, part })
     const said = (points: ChartPoint[]) => searchPicture(subject, { ...figures, points, measures: ['clicks'] }, false).notes
-    expect(said([week('2026-11-02', '2026-11-08', false), week('2026-11-09', '2026-11-15', true)])).toEqual(['Each point is a week.', 'Some weeks lack days and are low.'])
+    expect(said([week('2026-11-02', '2026-11-08', false), week('2026-11-09', '2026-11-15', true)])).toEqual(['Each point is a week.', 'Some weeks lack days, so counts are low.'])
     expect(said([week('2026-11-02', '2026-11-02', true)])).toEqual([])
     expect(said(figures.points)).toEqual(['Gaps have no figures.'])
+    // Counted back from the newest day, so the first week of a year has one day.
+    expect(said([week('2026-11-01', '2026-11-01', true), week('2026-11-02', '2026-11-08', false)])).toHaveLength(2)
+    // An average isn't low for having fewer days, and a day nobody saw has no position.
+    const place = [week('2026-11-02', '2026-11-08', true), { ...week('2026-11-09', '2026-11-15', false), now: n(0, 0, null) }]
+    expect(searchPicture(subject, { ...figures, points: place, measures: ['position'] }, false).notes).toEqual(['Each point is a week.', 'Gaps have no figures.', 'Some weeks lack days.'])
+    expect(said([{ ...point('2026-11-03', n(4, 90, 4)), before_start: '2026-10-06', before_end: '2026-10-06' }])).toEqual(['Gaps have no figures.'])
   })
   it('keeps what was chosen last, and nothing it does not know', () => {
     expect(readLook('{"shape":"tall","mark":false,"theme":"dark"}')).toEqual({ ...LOOK, shape: 'tall', mark: false, theme: 'dark' })
@@ -68,6 +74,10 @@ describe('setting text in a picture', () => {
     expect(wrap(ctx, 'あ'.repeat(25), 100, 2)).toEqual(['あ'.repeat(10), `${'あ'.repeat(9)}…`])
     expect(wrap(ctx, 'one two three four', 100, 2)).toEqual(['one two', 'three four'])
     expect(wrap(ctx, 'short', 100, 2)).toEqual(['short'])
+  })
+  it('keeps the names apart', () => {
+    const figures = ['Clicks', 'Impressions', 'CTR', 'Position'].map((name): PictureFigure => ({ name, value: '1', tone: 'brand', change: null }))
+    expect(place(ctx, figures, 324, 200, 28, 324).columns).toBe(2)
   })
   it('never cuts a number short', () => {
     const figure = (value: string, was: string): PictureFigure => ({ name: 'Clicks', value, tone: 'brand', change: { by: was, up: true, better: true, was } })
