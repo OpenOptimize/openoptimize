@@ -14,9 +14,10 @@ from uuid import UUID
 from django.db.models import F, Max, QuerySet, Sum
 from django.db.models.functions import Concat
 
+from googledata import query
 from sites.models import PageUrl
 
-from .figures import NAMED, Asked, Period, _own_pages, _page_rows, _within, _words
+from .figures import NAMED, Asked, Period, _own_pages, _page_rows, _within, _words, kind_of
 from .models import CrawlerLog
 
 AI = ("ai", "ai-answers", "ai-training")
@@ -62,6 +63,8 @@ def given(status: int) -> bool:
 
 def rows(log: CrawlerLog, asked: Asked, period: Period) -> list[Row]:
     """Every page of the site."""
+    if asked.crawler and kind_of(asked.crawler) not in AI:
+        raise query.Refused("That isn't an AI crawler.")
     asked = replace(asked, kind=asked.kind if asked.kind in AI else "ai", files=True)
     own = _own_pages(log)
     found = {
