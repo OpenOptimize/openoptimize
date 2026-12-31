@@ -61,12 +61,14 @@ def gaps(workspace, site_id, periods: list[Period]) -> Gaps:
     addresses that one holds and on the days it does have."""
     properties = of_site(workspace, site_id)
     days = figures.days_of(workspace, properties, Source.WEB)
+    held = set().union(*days.values())
+    asked = {day for day in held if any(first <= day <= last for first, last in periods)}
     within = {}
     for prop in properties:
         gone = figures.coverage(workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods).missing
         own = {prop.id: days[prop.id]}
         never = figures.never_asked(workspace, site_id, [prop], Source.WEB, own, periods)
-        within[prop.site_url] = frozenset(gone | never)
+        within[prop.site_url] = frozenset(gone | never | figures.behind(prop, days[prop.id], asked))
     return Gaps(within)
 
 
@@ -74,7 +76,8 @@ def most_missing(workspace, site_id, period: Period) -> int:
     """How many of the period's days are missing for the part of the site that lacks the most."""
     lacking = gaps(workspace, site_id, [period])
     scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
-    places = [f"https://{scope.host}{scope.path}" for scope in scopes]
+    # What no property has says nothing, such as the half of these that the site isn't on.
+    places = [f"{scheme}://{scope.host}{scope.path}" for scope in scopes for scheme in ("https", "http")]
     # A property for a part of one of them can have less than the rest.
     parts = [url for url in lacking.within if any(url.startswith(place) for place in places)]
     return max((len(lacking.of([place])) for place in (*places, *parts)), default=0)
