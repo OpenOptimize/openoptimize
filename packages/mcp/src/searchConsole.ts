@@ -14,7 +14,7 @@ const METRICS = ['clicks', 'impressions', 'ctr', 'position', 'clicks_change', 'i
 
 // Every object here is strict. A field an agent misspelled would otherwise be dropped, and the figures
 // would answer another question than the one it asked.
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
 const site = z.string().min(1).describe('The site ID, from list_sites')
 const source = z.enum(SOURCES).optional().describe('Which kind of search (default web). Those ending -ai are Google’s AI features, already counted in the kind they are named for')
 const start = day.optional().describe('First day, YYYY-MM-DD (default 28 days up to `end`)')
@@ -29,13 +29,13 @@ const filters = z
   .optional()
   .describe('All must hold. Any one of `values` is enough, or none of them for a not_ operator. `matches` takes a regular expression. Countries are three letters (aus), devices mobile, desktop or tablet, brand branded or non_branded')
 
-const READS = { readOnlyHint: true, openWorldHint: false } as const
+export const READS = { readOnlyHint: true, openWorldHint: false } as const
 
-const count = (n: number) => n.toLocaleString('en-AU')
+export const count = (n: number) => n.toLocaleString('en-AU')
 const signed = (n: number) => (n > 0 ? `+${count(n)}` : count(n))
 const percent = (n: number | null) => (n === null ? '-' : `${(n * 100).toFixed(1)}%`)
 
-function figures(f: SearchFigures): string {
+export function figures(f: SearchFigures): string {
   const now = `${count(f.clicks)} clicks, ${count(f.impressions)} impressions, CTR ${percent(f.ctr)}, position ${f.position ?? '-'}`
   if (!f.previous || !f.change) return now
   // Up is down here, and an agent can take +4 for good news.

@@ -76,10 +76,15 @@ editing. Use the full path to `node` if the client cannot find it.
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
+| `list_site_groups` | Lists the groups of sites this token's maker sees: id, name, whether it is shared, and its sites. |
+| `compare_sites` | Clicks, impressions, CTR and position of every site over the same dates, and how each changed. Optional `start` and `end` (default the newest 28 days), `compare` (`previous`, `last_year` or `none`) and `group`, which adds its total and names the sites that aren't in it. |
+| `sites_needing_attention` | Sites whose figures stopped coming in, then those that lost many clicks beyond the season, worst first, with why. Optional `group`. |
+| `changes_across_sites` | The searches or pages (`what`) whose clicks `fell` or `rose` (`way`) most over several sites, with each site's part, or with `what` `competing`, searches where the sites are in each other's way. Optional `contains`, dates, `compare`, `group` and `page`. |
+| `check_site_move` | How a move to a new address went (`move_id`): clicks of both sites, and old pages that haven't come across. Optional `show` (`left` or `all`) and `page`. Without `move_id`, lists the moves. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console tools refuse a field they don't know, and name it.
+The tools for sites and Search Console refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

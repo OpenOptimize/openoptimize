@@ -76,6 +76,12 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| List groups of sites | `GET /api/v1/site-groups` |
+| Compare every site | `GET /api/v1/all-sites`, as [below](#compare-several-sites) |
+| See which sites need attention | `GET /api/v1/all-sites/attention` |
+| See what rose and fell across sites | `GET /api/v1/all-sites/across` |
+| List the sites that moved | `GET /api/v1/site-moves` |
+| See how a move went | `GET /api/v1/site-moves/{id}` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -495,6 +501,29 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Compare several sites
+
+These read what [All sites](overview.md#all-sites) shows, for web search. The token has to be made by an owner or admin, and it sees the groups that
+person sees.
+
+`GET /api/v1/all-sites?start=2026-11-01&end=2026-11-28&compare=last_year` gives each site's figures, how they changed, and `why` when a site can't be compared.
+
+| Parameter | What it takes |
+| --- | --- |
+| `start`, `end` | Days. Leave both out for the newest 28 that at least half of the sites have |
+| `compare` | `previous` (the default), `last_year` or `none` |
+| `group` | Only the sites of one group, from `GET /api/v1/site-groups` |
+
+With a `group` there is a `total`, which counts no page twice. `left_out` names the sites that aren't in it, and says why. **Don't add sites up yourself**, as
+two can cover the same pages.
+
+- **What needs attention** takes `group`. Each site is judged over its own newest 28 days, less what it lost at this time last year. Sites someone hides in the app are
+  there too.
+- **Across sites** also takes `what` (`searches`, `pages` or `competing`), `way` (`fell` or `rose`), `contains` and `page`. It gives 50 at a time, each with every site's part.
+- **A move** takes `show` (`left` for the pages not across yet, the default, or `all`) and `page`. Clicks are null, not zero, where some days are unknown.
+
+All but the lists come with `notes`, which say in words what the figures leave out.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
@@ -529,6 +558,8 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Which of our sites needs a look first, and why?"
+- "Which searches do two of this client's sites both show up for?"
 
 It is told what the figures leave out, so that it can pass that on.
 

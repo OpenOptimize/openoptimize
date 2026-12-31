@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Read several sites at once through the API and the MCP server**: how each did, group totals, what needs attention, what rose and fell across them, and site
+  moves. Every answer says in words what it leaves out. See [the guide](docs/guide/api.md#compare-several-sites) and decision 0227.
 - **Overview has one chart, and you choose what is on it.** Clicks, impressions, CTR and position share a chart, each on its own scale. **Customize** picks which boxes
   show and their order, for you only. See [the guide](docs/guide/overview.md#overview) and decision 0226.
 - **See what rose and fell across all your sites**, or a group of them: searches and pages, with each site's part. **Competing** shows searches where two of your sites are in
