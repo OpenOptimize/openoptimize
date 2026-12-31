@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
+import type { ChangeList, Mark, MarkKind, MarkList, SearchUpdates, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,7 @@ export class MockApi {
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
   marksFail = false
+  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false }
   marksAsked: Record<string, string>[] = []
   /** What the pages found by title or address are. */
   pageNames: (NamedPage & { id: string })[] = []
@@ -877,8 +878,9 @@ export class MockApi {
       const kind = url.searchParams.get('kind')
       const rows = this.marks.filter((m) => !kind || m.kind === kind)
       const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
-      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send') }, page: 1, page_size: 50 } satisfies ChangeList)
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update') }, page: 1, page_size: 50 } satisfies ChangeList)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/search-updates$/.test(path)) return json(this.searchUpdates)
     if (method === 'GET' && /^\/sites\/[^/]+\/page-names$/.test(path)) {
       const q = (url.searchParams.get('q') ?? '').toLowerCase()
       return json(this.pageNames.filter((p) => `${p.title} ${p.address}`.toLowerCase().includes(q)))

@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See what Google's search updates did to your site.** Each is marked on every chart, and **Changes → Google updates** says whether clicks changed by more than they ordinarily do, with the pages and
+  searches that moved most. It says so when it is too early or there is too little data to tell. Your server reads Google's public list every six hours; `OPENOPTIMIZE_SEARCH_UPDATES=0` turns that
+  off (decision 0171).
 - **See what changed on every chart.** Write a note for a day or several, about the whole site or some pages, and it is marked on the site's charts. Pages published or updated on
   WordPress from here mark themselves, the earlier ones too. **Changes**, under the site's name in the menu, lists them all. See [the guide](docs/guide/changes.md) and decision 0170.
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

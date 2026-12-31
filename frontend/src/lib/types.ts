@@ -632,7 +632,7 @@ export type PerformanceTable = {
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send'
+export type MarkKind = 'note' | 'send' | 'update'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -650,4 +650,25 @@ export type Mark = {
   score: number | null
 }
 export type MarkList = { marks: Mark[] }
+/** One of Google's search updates, and what the site's clicks did around it (decision 0171). */
+export type SearchUpdate = {
+  id: string
+  name: string
+  link: string
+  announced: string | null
+  start: string | null
+  end: string | null
+  source: 'web' | 'discover'
+  state: 'announced' | 'running' | 'early' | 'missing' | 'few' | 'short' | 'none' | 'up' | 'down'
+  ready: string | null
+  before: DayRange | null
+  after: DayRange | null
+  clicks_before: number | null
+  clicks_after: number | null
+  /** As a part of the clicks before: -0.1 is a tenth fewer. */
+  change: number | null
+  ordinary: { low: number; high: number; count: number } | null
+  also: string[]
+}
+export type SearchUpdates = { updates: SearchUpdate[]; read: string | null; failed: boolean }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }

@@ -11,6 +11,7 @@ of the site's Search Console figures.
 | --- | --- |
 | Circle | A note someone wrote |
 | Triangle | A page published or updated [from OpenOptimize](publish-to-wordpress.md) |
+| Diamond | An update to how Google ranks pages, with its days shaded |
 
 A change that took several days has a line from its first day to its last. Point
 at a day on a chart to read what happened. With the keyboard, focus the chart and
@@ -41,6 +42,38 @@ A page appears here by itself when you publish or update it on WordPress from
 OpenOptimize, with its content score at the time. Sends from before this existed
 are there too. A post saved as a draft isn't, because nobody can see it yet. A
 scheduled post appears once its time has come.
+
+## Google's search updates
+
+Google says when it begins and finishes each update to how it ranks pages.
+OpenOptimize reads that list every six hours. Choose **Google updates** in
+**Changes** to see what each one did to your site. This is for owners and admins.
+
+| It says | What it means |
+| --- | --- |
+| Clicks up, Clicks down | The change was bigger than your clicks ordinarily make |
+| No clear change | The change was of a size your clicks often make anyway |
+| Too early to say | There isn't a full week of final figures after it ended |
+| Too little data | There are too few clicks, or too few months of figures, to know what is ordinary |
+
+Press an update to see how it was worked out:
+
+- Up to four whole weeks before it began are compared with as many after it
+  ended, so both sides have the same weekdays.
+- **Ordinary** is what your clicks do between such weeks at other times. A change
+  outside that range is called one.
+- **Pages** and **Searches** list what lost or gained the most clicks. Press one to
+  open it in Search Console on the same dates.
+
+You need about ten months of figures before it can say what is ordinary, so
+[import as many as Google has](search-console.md).
+
+An update and a change in the same weeks may have nothing to do with each other.
+A holiday or a redesign can look the same, and about one time in fifteen a steady
+site's clicks move this much with no cause at all.
+
+To stop reading Google's list, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in `.env` and
+restart. Updates already known stay.
 
 ## Choose what shows
 

@@ -51,6 +51,12 @@ def no_google_keys(settings):
     settings.GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_SECRET = ""
 
 
+@pytest.fixture(autouse=True)
+def no_search_updates(settings):
+    """A test that runs the whole worker doesn't have it read Google's list of updates."""
+    settings.SEARCH_UPDATES = False
+
+
 @pytest.fixture(scope="session")
 def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix) -> str:
     """A test database for each checkout. Every checkout uses the same development server, so

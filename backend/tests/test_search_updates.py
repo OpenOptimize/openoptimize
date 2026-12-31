@@ -247,14 +247,14 @@ def test_updates_are_marked_for_the_whole_site(fixture_site, place):  # noqa: F8
 def test_each_update_is_judged_on_the_sites_own_clicks(owner, fake):  # noqa: F811
     connect(owner, fake)
     row = (f"{WWW}guide", "gutters", "aus", 9, 90, 3.0, "MOBILE", ())
-    fake.add(WWW, {D3 - DAY * n: [row] for n in range(60)})
+    fake.add(WWW, {D3 - DAY * n: [row] for n in range(28)})
     site_id = site_for(owner)
     use(owner, site_id, WWW)
-    fetch(owner, site_id, 3)
+    fetch(owner, site_id)
     for uid, start, end in (
         ("old", D3 - DAY * 90, D3 - DAY * 80),
-        ("whole", D3 - DAY * 20, D3 - DAY * 15),
-        ("beside", D3 - DAY * 13, D3 - DAY * 12),
+        ("whole", D3 - DAY * 14, D3 - DAY * 10),
+        ("beside", D3 - DAY * 8, D3 - DAY * 7),
         ("fresh", D3 - DAY * 5, D3 - DAY * 3),
         ("running", D3 - DAY, None),
         ("announced", None, None),
@@ -272,7 +272,7 @@ def test_each_update_is_judged_on_the_sites_own_clicks(owner, fake):  # noqa: F8
     ]
     assert found["fresh"]["ready"] == (D3 + DAY * 4).isoformat()
     whole = found["whole"]
-    # Sixty days are too few to know what this site's clicks ordinarily do.
+    # A month is too little to know what this site's clicks ordinarily do.
     assert (whole["state"], whole["change"]) == ("short", 0)
-    assert whole["clicks_before"] == whole["clicks_after"] == 9 * 14
+    assert whole["clicks_before"] == whole["clicks_after"] == 9 * 7
     assert "beside" in whole["also"] and "announced" not in whole["also"]

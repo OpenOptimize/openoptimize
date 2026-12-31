@@ -5,6 +5,7 @@ import type { DayRange, Mark, MarkKind } from './types'
 export const MARK_KINDS: { kind: MarkKind; label: string }[] = [
   { kind: 'note', label: 'Notes' },
   { kind: 'send', label: 'Sent from this app' },
+  { kind: 'update', label: 'Google updates' },
 ]
 
 export type Placed = { mark: Mark; from: number; to: number }

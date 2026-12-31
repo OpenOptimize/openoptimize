@@ -83,6 +83,13 @@ who is looking. A site with no icon shows letters of its name.
 To ask Google nothing, set `OPENOPTIMIZE_SITE_ICONS=0` in `.env` and restart.
 Every site then shows its letters.
 
+### Google's search updates
+
+This needs no key either. Your server reads Google's public list of its
+[search updates](changes.md#googles-search-updates) every six hours and sends
+nothing about your sites. To turn it off, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in
+`.env` and restart.
+
 ## Create the first account
 
 The first visit asks you to set up the install:
