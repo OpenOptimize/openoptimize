@@ -46,6 +46,7 @@ from briefs.models import (
 )
 from briefs.uploads import _EXTENSIONS, link_key
 from changes.models import Note, NotePage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     AppearanceDay,
     AppearanceQueryDay,
@@ -179,6 +180,9 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SitePage: "site-pages.json",
     PageKeyword: "page-keywords.json",
     DismissedPage: "dismissed-pages.json",
+    SavedFilter: "saved-filters.json",
+    BrandWords: "brand-words.json",
+    SiteGroup: "page-and-keyword-groups.json",
     DismissedIdea: "dismissed-ideas.json",
     SavedReport: "saved-reports.json",
     PageScore: "page-scores.json",
@@ -197,6 +201,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
+    KeptFilter: "Long filters that links to this server name. The saved ones are in saved-filters.json.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",
@@ -619,6 +624,28 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             reports.add(_row(row), _named(SavedReport, "report"))
         reports.close()
+        brand_words = _JsonList(archive, path("brand-words.json"), redactor)
+        own = BrandWords.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id").iterator(chunk_size=100):
+            brand_words.add(_row(row), _named(BrandWords))
+        brand_words.close()
+
+        grouped = _JsonList(archive, path("page-and-keyword-groups.json"), redactor)
+        own = SiteGroup.objects.in_workspace(workspace).filter(site__workspace=workspace)
+        for row in own.order_by("site_id", "kind", "name", "id").iterator(chunk_size=20):
+            grouped.add(_row(row), _named(SiteGroup))
+        grouped.close()
+
+        # Only those shared: one that isn't is seen by nobody but whoever made it.
+        saved = _JsonList(archive, path("saved-filters.json"), redactor)
+        for row in (
+            SavedFilter.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, shared=True)
+            .order_by("site_id", "name", "id")
+            .iterator(chunk_size=100)
+        ):
+            saved.add(_row(row), _named(SavedFilter))
+        saved.close()
 
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)

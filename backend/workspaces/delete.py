@@ -34,6 +34,7 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Note, NotePage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -102,6 +103,10 @@ LOCK_ORDER = (
     DismissedPage,
     DismissedIdea,
     SavedReport,
+    SavedFilter,
+    KeptFilter,
+    BrandWords,
+    SiteGroup,
     PageScore,
     KeywordBrief,
     PageLink,
@@ -193,6 +198,10 @@ ORDER = (
     DismissedPage,
     DismissedIdea,
     SavedReport,
+    SavedFilter,
+    KeptFilter,
+    BrandWords,
+    SiteGroup,
     PageScore,
     KeywordBrief,
     PageLink,

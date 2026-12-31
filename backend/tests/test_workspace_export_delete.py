@@ -47,6 +47,7 @@ from briefs.models import (
     Upload,
 )
 from changes.models import Note, NotePage
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -196,6 +197,12 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SavedReport.objects.create(
         workspace=workspace, site=site, report="close-to-the-top", name=f"{tag} report", settings={"goal": 3}
     )
+    said = [{"on": "query", "operator": "contains", "value": tag}]
+    own = {"workspace": workspace, "site": site, "conditions": said}
+    SavedFilter.objects.create(**own, name=f"{tag} filter", made_by=author, shared=True)
+    KeptFilter.objects.create(**own, digest=tag)
+    BrandWords.objects.create(workspace=workspace, site=site, words=[tag])
+    SiteGroup.objects.create(workspace=workspace, site=site, kind="page", name=f"{tag} group", rules=said)
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )
@@ -624,6 +631,13 @@ def test_the_fixture_builds_every_tenant_model(two_workspaces):
 
 
 # --- export ---------------------------------------------------------------------
+
+
+def test_a_filter_kept_private_is_not_in_the_export(owner, two_workspaces):
+    made = SavedFilter.objects.get(workspace=two_workspaces["a"])
+    SavedFilter.objects.filter(id=made.id).update(shared=False)
+    files, _ = _export(owner)
+    assert json.loads(files["saved-filters.json"]) == []
 
 
 def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(owner, two_workspaces):

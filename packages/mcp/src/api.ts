@@ -320,6 +320,11 @@ export type SearchSources = {
   }[]
 }
 
+/** One condition, as the app's own filters write it. */
+export type SearchCondition = { on: string; operator: string; value?: string | number; to?: number; values?: string[] }
+type SearchInner = SearchCondition | { all: SearchCondition[] } | { any: SearchCondition[] }
+export type SearchWhere = SearchInner[] | { all: SearchInner[] } | { any: SearchInner[] }
+
 export type SearchQuestion = {
   source?: string
   start?: string
@@ -327,6 +332,7 @@ export type SearchQuestion = {
   compare?: 'previous' | 'last_year' | { start: string; end: string }
   dimensions?: string[]
   filters?: { dimension: string; operator?: string; values: string[] }[]
+  where?: SearchWhere
   limits?: { metric: string; at_least?: number; at_most?: number }[]
   sort?: string
   descending?: boolean
@@ -439,6 +445,50 @@ export type VitalsStanding = { checking: boolean; origin: string; pages: number;
 export type VitalsQuestion = { device?: string; q?: string; state?: string; sort?: string; direction?: string; limit?: number; offset?: number }
 export type VitalsPages = { device: string; total_rows: number; rows: (VitalsFigures & { id: string; address: string; title: string; clicks: number | null })[]; notes: string[] }
 export type VitalsPage = { id: string; address: string; title: string; clicks: number | null; phone: VitalsWhole; desktop: VitalsWhole; notes: string[] }
+export type SiteGroups = {
+  groups: { id: string; kind: 'page' | 'query'; name: string; priority: boolean; rules: unknown; added: number; removed: number }[]
+  notes: string[]
+}
+
+/** The dates and kind of search a report of a site is about. */
+export type SearchPeriod = {
+  source?: string
+  start?: string
+  end?: string
+  compare?: 'previous' | 'last_year'
+  country?: string
+  device?: string
+}
+
+type SearchDated = { source: string; start: string; end: string; compared_with: { start: string; end: string } | null; notes: string[] }
+
+/** `count` is of pages or searches in it, on any date. Without `figures`, `problem` says why. */
+export type GroupFigures = SearchDated & {
+  kind: 'page' | 'query'
+  groups: { id: string; name: string; priority: boolean; count: number | null; figures: SearchFigures | null; problem: string }[]
+}
+
+/** Without `branded`, `why` says why there is no split. */
+export type BrandSplit = SearchDated & {
+  by: 'words' | 'google'
+  branded: SearchFigures | null
+  other: SearchFigures | null
+  neither: { clicks: number; impressions: number } | null
+  why: string
+}
+
+type HiddenSum = { clicks: number; impressions: number; hidden_clicks: number; hidden_impressions: number }
+
+/** Without `total`, `why` says why it can't be measured. */
+export type HiddenSearches = SearchDated & {
+  counted: 'property' | 'page'
+  total: HiddenSum | null
+  previous: HiddenSum | null
+  days_measured: number
+  pages: (HiddenSum & { page: string })[]
+  pages_total: number
+  why: string
+}
 
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
@@ -653,6 +703,22 @@ export class OpenOptimizeApi {
 
   getAlert(id: string): Promise<AlertDetail> {
     return this.#request('GET', `/alerts/${encodeURIComponent(id)}`)
+  }
+
+  siteGroups(siteId: string): Promise<SiteGroups> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups`)
+  }
+
+  groupFigures(siteId: string, asked: SearchPeriod & { kind?: string }): Promise<GroupFigures> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/groups/figures${asQuery(asked)}`)
+  }
+
+  brandSplit(siteId: string, asked: SearchPeriod & { by?: string }): Promise<BrandSplit> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/branded${asQuery(asked)}`)
+  }
+
+  hiddenSearches(siteId: string, asked: SearchPeriod & { of?: string }): Promise<HiddenSearches> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/hidden-searches${asQuery(asked)}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

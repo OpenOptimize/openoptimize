@@ -36,6 +36,7 @@ from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from briefs.models import Brief
 from changes import notes as change_notes
 from engine.serp import LOCATIONS
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import properties as search_console
 from googleindex import checking as google_index
 from publishing import holds as publish_holds
@@ -569,6 +570,10 @@ def delete_site(request: HttpRequest, site_id: UUID):
             DismissedPage,
             DismissedIdea,
             SavedReport,
+            SavedFilter,
+            KeptFilter,
+            BrandWords,
+            SiteGroup,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))

@@ -89,6 +89,10 @@ class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
 
 
+class NotWhole(Refused):
+    """Only a whole property has it, and no property of the site has every one of these days."""
+
+
 class NotGiven(Refused):
     """There is such a split, and Google wouldn't give it when asked."""
 
@@ -194,9 +198,23 @@ def answering(too_long: str = TOO_LONG, seconds: float | None = None) -> Iterato
             raise
         raise Refused(too_long) from None
     except DataError as e:
-        if getattr(e.__cause__, "sqlstate", "") != "2201B":
-            raise
-        raise Refused("That pattern isn't a regular expression Postgres can read.") from None
+        raise _unreadable(e) from None
+
+
+def _unreadable(e: DataError) -> Exception:
+    if getattr(e.__cause__, "sqlstate", "") != "2201B":
+        return e
+    return Refused("That pattern isn't a regular expression Postgres can read.")
+
+
+@contextmanager
+def one_of_many() -> Iterator[None]:
+    """Inside `answering`, for one of many answers that a pattern can spoil without spoiling the rest."""
+    try:
+        with transaction.atomic():
+            yield
+    except DataError as e:
+        raise _unreadable(e) from None
 
 
 @contextmanager
@@ -419,6 +437,8 @@ def _final(workspace, site_id, q: Question) -> dict:
             "last_final": max(listed),
             "still_changing": [],
         },
+        # The days any of the properties has it for, though another can lack them.
+        "known": (known.held - unknown) | _days_of(found.rows, unknown),
         "whole": {
             "counted": total.counted.value,
             "partial": short,
@@ -477,11 +497,15 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
         raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
-        raise Refused(
+        raise NotWhole(
             "Google only gives that for a whole property, and none of the site's covers exactly what the "
             "site does. Name one of its properties to ask for that property's own figures."
         )
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
+
+
+def _days_of(rows: QuerySet, days: set[date]) -> set[date]:
+    return set(rows.filter(day__in=days).values_list("day", flat=True).distinct()) if days else set()
 
 
 def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:

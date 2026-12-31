@@ -226,8 +226,49 @@ Two things to know when you read the figures:
 
 Filters are in the page's address, so you can bookmark a view or send it to someone.
 
+To use the same filters again, select **Save these filters** and give them a name. Only you can see them unless you tick **Share with the
+workspace**. Saved filters are at the top of **Filters** on every screen of the site that can use them. Change the filters after choosing one, and
+**Update** saves the change. Whoever saved a shared filter can change or delete it, and so can owners and admins.
+
 If the site's property covers exactly what the site does, the totals are Google's own. If not, they're added
 up from its pages, so impressions can be higher than in Google's chart.
+
+### See branded searches apart
+
+People who search for your name already know you. To see how the site does with everyone else, open **Search Console** and select
+**Branded** beside the other lists. Only owners and admins can.
+
+1. Select **Brand words** and add what people call the site, one on each line. The site's name and address are suggested.
+2. Check the searches underneath. They are the ones your words find in the last 28 days.
+3. If one of your words is also an everyday word, add the searches it shouldn't find to **Never count searches with**.
+4. Select **Save**. It counts for every day at once.
+
+A word of five letters or more also counts with one letter wrong, missing, added or swapped with the next, but the first letter must
+be right. Shorter words must be exact, and so must names of more than three words. A name of several words is also found with its words joined, or with a hyphen between them.
+
+You then see two answers side by side:
+
+- **By your brand words** covers every day you have. Google hides some searches, and nobody can say whether those are branded, so they have
+  a row of their own.
+- **By Google** starts on 21 February 2026, and only for a whole property with enough searches. It counts hidden searches too. Google doesn't
+  say how it decides, and you can't change it.
+
+The two differ because they count different things. Use yours to filter and to look back, and Google's to check it.
+
+Select **Branded** or **Not branded** to see those queries. **Filters** has the same two buttons on every screen of the site that uses queries.
+
+### See how much Google hides
+
+Google counts rare searches in your totals but doesn't name them. To see how many, open **Search Console** and select **Hidden**.
+
+- **The share** is the part of your clicks or impressions with no search named. At 40%, lists of queries and filters on queries
+  cover the other 60%. The higher it is, the less those lists say about the site as a whole. Totals and page figures aren't affected.
+- **The chart** shows the share over time. It breaks on days with no clicks to share, and on days that can't be measured because a part isn't imported or Google
+  gave only the top rows. Those last are counted under the chart and never as hidden.
+- **Pages with the most hidden** are the ones whose lists of queries leave out the most. Select one to find it in the list of pages.
+
+Clear any filter on queries first, because it only finds searches Google names. With a country or a device chosen, there is no answer for single
+pages: Google leaves hidden searches out of those figures.
 
 ## Stop importing, or delete the history
 

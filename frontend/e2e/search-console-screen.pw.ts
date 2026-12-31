@@ -143,9 +143,9 @@ test('what isn’t in yet is said', async ({ page, api }) => {
 test('it is only in the menu for owners and admins', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/search-console')
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Reports', 'Changes', 'Alerts', 'Search Console', 'Indexing', 'Core Web Vitals'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Groups', 'Reports', 'Changes', 'Alerts', 'Search Console', 'Indexing', 'Core Web Vitals'])
   api.role = 'member'
   await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages', 'Changes'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages', 'Groups', 'Changes'])
   await expect(page.getByRole('heading', { name: 'Only owners and admins can see Search Console' })).toBeVisible()
 })
