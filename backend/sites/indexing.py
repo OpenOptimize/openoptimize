@@ -560,7 +560,9 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             if out.mark in (Mark.NOT_OK, Mark.ROBOTS, Mark.REDIRECTED):
                 # Gone, or not to be read: what it said before no longer stands.
                 page.etag, page.last_modified = "", ""
-                fields += ["etag", "last_modified"]
+                # Where it leads is kept though it is never asked for: a site that moved is matched by it.
+                page.final_address = out.final[:2000] if out.mark == Mark.REDIRECTED else ""
+                fields += ["etag", "last_modified", "final_address"]
                 links = []
             page.save(update_fields=fields)
             key = "index_excluded" if out.mark in (Mark.ROBOTS, Mark.REDIRECTED) else "index_failed"

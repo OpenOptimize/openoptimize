@@ -460,9 +460,9 @@ class MovedOut(Schema):
     more: int
     to: str | None
     by: Literal["redirect", "address", ""]
-    # No new page found, sent to the new home page, not shown by Google yet, or shown. `waiting` until
-    # there are figures from after the move.
-    state: Literal["missing", "home", "unseen", "across", "waiting"]
+    # No new page found, sent to the new home page or to a third site, a new page that doesn't open, one
+    # not shown by Google yet, or shown. `waiting` until the new site has figures from after the move.
+    state: moves.State
     before: int
     now_old: int | None
     now_new: int | None
@@ -497,6 +497,8 @@ class MoveReportOut(Schema):
     unread: int
     waiting: list[UUID]
     shared: bool
+    counting: bool
+    also: list[UUID]
 
 
 class MoveAsked(Schema):
@@ -546,7 +548,7 @@ def one_move(request: HttpRequest, move_id: UUID, asked: Query[MoveAsked]):
         raise HttpError(404, NO_MOVE)
     counting.nudge(workspace, patient=True)
     try:
-        with query.answering():
+        with query.answering("That took too long. Try again in a minute."):
             found = moves.look(workspace, move)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
@@ -555,7 +557,9 @@ def one_move(request: HttpRequest, move_id: UUID, asked: Query[MoveAsked]):
         counts[page.state] += len(page.old)
         clicks[page.state] += page.before
     shown = [p for p in found.pages if asked.show == "all" or p.state not in ("across", "waiting")]
-    start = (asked.page - 1) * MOVED_SIZE
+    # Pages come across, so a list kept open or bookmarked gets shorter.
+    page = min(asked.page, max(1, -(-len(shown) // MOVED_SIZE)))
+    start = (page - 1) * MOVED_SIZE
     return {
         **vars(found),
         "now": found.now and _period(found.now),
@@ -566,7 +570,7 @@ def one_move(request: HttpRequest, move_id: UUID, asked: Query[MoveAsked]):
             {**vars(p), "old": p.old[:OLD_NAMED], "more": max(0, len(p.old) - OLD_NAMED)}
             for p in shown[start : start + MOVED_SIZE]
         ],
-        "page": asked.page,
+        "page": page,
         "size": MOVED_SIZE,
         "total": len(shown),
     }

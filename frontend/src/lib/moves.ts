@@ -14,6 +14,8 @@ export function movesOf(id: string, moves: SiteMove[], sites: Site[]): MoveOf[] 
 export function stateOf({ state }: MovedPage): string {
   if (state === 'missing') return 'No new page found'
   if (state === 'home') return 'Sent to the new home page'
+  if (state === 'elsewhere') return 'Leads to another site'
+  if (state === 'broken') return 'Its new page doesn’t open'
   if (state === 'unseen') return 'Not shown by Google yet'
   return state === 'waiting' ? 'New page found' : 'Across'
 }
@@ -25,14 +27,24 @@ export function changed(before: number | null, now: number | null): string {
   return by === 0 ? 'the same' : `${count(Math.abs(by))}% ${by < 0 ? 'fewer' : 'more'}`
 }
 
-export const clicksNow = ({ clicks_old, clicks_new }: MoveReport) => (clicks_old === null && clicks_new === null ? null : (clicks_old ?? 0) + (clicks_new ?? 0))
+/** Of both sites. Unknown when one of them is, as half of it would look like a loss. */
+export const clicksNow = ({ clicks_old, clicks_new }: MoveReport) => (clicks_old === null || clicks_new === null ? null : clicks_old + clicks_new)
+
+/** Of an old page and its new one. */
+export function pageNow({ now_old, now_new, state }: MovedPage): number | null {
+  if (now_old === null) return null
+  // Only a page that came across, or could, has clicks on the new site to know of.
+  if (now_new === null) return state === 'waiting' ? null : now_old
+  return now_old + now_new
+}
 
 /** How much is across, in pages and in the clicks they had. */
-export function progress({ counts, clicks, now }: MoveReport): string {
+export function progress({ counts, clicks, clicks_before, clicks_new }: MoveReport): string {
   const sum = (of: Partial<Record<string, number>>) => Object.values(of).reduce<number>((n, v) => n + (v ?? 0), 0)
   const all = sum(counts), had = sum(clicks)
+  if (clicks_before === null) return 'No figures from before the move, so the old pages aren’t known.'
   if (!all) return 'Google showed none of the old pages just before the move.'
-  if (!now) return `${plural((counts.waiting ?? 0), 'old page has', 'old pages have')} a new page, of ${count(all)}.`
+  if (clicks_new === null) return `${plural((counts.waiting ?? 0), 'old page has', 'old pages have')} a new page, of ${count(all)}.`
   const share = had ? `, with ${Math.round(((clicks.across ?? 0) / had) * 100)}% of the clicks before the move` : ''
   return `${count(counts.across ?? 0)} of ${plural(all, 'old page is', 'old pages are')} across${share}.`
 }

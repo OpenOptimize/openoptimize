@@ -156,29 +156,41 @@ def standing(workspace, only: set[UUID] | None = None) -> list[Row]:
     return list(_standing(workspace, only)[0].values())
 
 
-def over(workspace, rows: list[Row], periods: list[Period]) -> dict[UUID, Row]:
+# Which property each site is counted by, or None for by page.
+Ways = dict[UUID, UUID | None]
+
+
+def ways(workspace, rows: list[Row], periods: list[Period]) -> Ways:
+    """One way for each site that holds on all these dates, for sums asked for one at a time and then
+    compared."""
+    return {site_id: row.counted for site_id, row in over(workspace, rows, periods).items()}
+
+
+def over(workspace, rows: list[Row], periods: list[Period], by: Ways | None = None) -> dict[UUID, Row]:
     """Those sites over these dates, with nothing to draw. The rows given are left as they are."""
     found = {row.id: replace(row) for row in rows}
-    _sum(workspace, found, periods)
+    _sum(workspace, found, periods, by)
     return found
 
 
-def drawn(workspace, rows: list[Row], period: Period) -> tuple[dict[UUID, list[Point]], int]:
+def drawn(
+    workspace, rows: list[Row], period: Period, by: Ways | None = None
+) -> tuple[dict[UUID, list[Point]], int]:
     """The points of each over one stretch of days, and how many days each is. None for a site with
     nothing known then."""
     found, step = {row.id: replace(row, points=[]) for row in rows}, _step(period)
-    _fill(workspace, found, [period], step)
+    _fill(workspace, found, [period], step, by)
     return {site_id: row.points for site_id, row in found.items()}, step
 
 
-def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int) -> None:
-    _sum(workspace, rows, periods)
+def _fill(workspace, rows: dict[UUID, Row], periods: list[Period], step: int, by: Ways | None = None) -> None:
+    _sum(workspace, rows, periods, by)
     _draw(
         CountedDay.objects.in_workspace(workspace).filter(site__in=list(rows)).order_by(), rows, periods, step
     )
 
 
-def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
+def _sum(workspace, rows: dict[UUID, Row], periods: list[Period], by: Ways | None = None) -> None:
     days = CountedDay.objects.in_workspace(workspace).filter(site__in=list(rows)).order_by()
     within = Q()
     for period in periods:
@@ -215,8 +227,11 @@ def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
         # `figures.kind_figures` has it, or else added up from pages.
         own = sorted((p for p in found[site_id] if p), key=lambda p: narrowness(names[p]), reverse=True)
         fit = (p for p in own if found[site_id][p]["of"] and not found[site_id][p]["unfit"])
-        row.counted = next(fit, None)
-        said = found[site_id][row.counted]
+        row.counted = by.get(site_id) if by is not None else next(fit, None)
+        said = found[site_id].get(row.counted)
+        if said is None:
+            row.unfair = "none"
+            continue
         _judge(row, said, periods)
 
 
