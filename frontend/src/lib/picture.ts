@@ -30,6 +30,8 @@ export type Picture = {
   site: { name: string; home: string }
   /** What the figures were narrowed to, such as a country. */
   about: string[]
+  /** Said instead of `about` with the site hidden, when that could name it: a filter by URL or query. */
+  hiddenAbout?: string[]
   period: DayRange
   compared: DayRange | null
   figures: PictureFigure[]
@@ -90,6 +92,7 @@ export function readLook(saved: string | null): Look {
   }
 }
 
+export const aboutFor = (picture: Picture, hide: boolean) => (hide && picture.hiddenAbout) || picture.about
 export const titleFor = (picture: Picture, hide: boolean) => (hide && picture.hidden) || picture.title
 
 /** A file name that says what it is, and names the site only when the picture does. */
@@ -105,7 +108,7 @@ export function spoken(title: string, picture: Picture, look: Look): string {
   const { period, compared } = picture
   const days = `${daysName(period.start, period.end)}${compared ? `, compared with ${daysName(compared.start, compared.end)}` : ''}`
   const last = [...(picture.changing ? ['The newest days may still change'] : []), picture.source, ...picture.notes].map((said) => said.replace(/\.$/, ''))
-  return `${[...(look.hide ? [] : [picture.site.name]), title, ...picture.about, days, ...figures, ...last].join('. ')}.`
+  return `${[...(look.hide ? [] : [picture.site.name]), title, ...aboutFor(picture, look.hide), days, ...figures, ...last].join('. ')}.`
 }
 
 /** Shortened to fit, with an ellipsis. */
@@ -252,10 +255,11 @@ export function draw(canvas: HTMLCanvasElement, picture: Picture, title: string,
     y += size * 0.16
   }
   const small = `400 14px ${UI}`
-  if (picture.about.length) {
+  const about = aboutFor(picture, look.hide)
+  if (about.length) {
     y += 21
     ctx.font = small
-    say(fit(ctx, picture.about.join(', '), side.width), side.x, y, small, muted)
+    say(fit(ctx, about.join(', '), side.width), side.x, y, small, muted)
   }
   const one = picture.lines.length === 1
   const old = one ? muted : colors.foreground

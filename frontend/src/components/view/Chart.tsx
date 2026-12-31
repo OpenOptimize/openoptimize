@@ -17,7 +17,7 @@ export function Chart({ view, id, from, dates }: Part) {
   return (
     <div className={`space-y-2 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
       <PerformanceChart
-        subject={{ title: 'Google Search performance', site: { name: view.site, home: view.home }, about: narrowedTo(view), old: !fresh }}
+        subject={{ title: 'Google Search performance', site: { name: view.site, home: view.home }, about: narrowedTo(view), hiddenAbout: narrowedTo(view, true), said: data.notes, old: !fresh }}
         measures={view.measures} now={whole(data.now)} before={whole(data.before)}
         points={data.points.map((p) => ({ ...p, now: whole(p.now), before: whole(p.before) }))}
         changing={data.changing.map((d) => ({ day: d.day, ...whole(d.now) }))}
