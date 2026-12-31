@@ -109,6 +109,15 @@ export function read(text: string | null, name?: Field): Group {
     return NONE
   }
 }
+/** Whether all of what was saved can be read here, so that none of it is quietly dropped. */
+export function whole(text: string): boolean {
+  const count = (found: unknown): number => (typeof found !== 'object' || found === null ? 0 : 'on' in found ? 1 : Object.values(found).reduce((n: number, x) => n + count(x), 0))
+  try {
+    return count(JSON.parse(text)) === every(read(text)).length
+  } catch {
+    return false
+  }
+}
 function group(found: unknown, depth: number): Group | null {
   if (Array.isArray(found)) return { join: 'all', items: found.flatMap((item) => one(item, depth)) }
   if (typeof found !== 'object' || found === null) return null

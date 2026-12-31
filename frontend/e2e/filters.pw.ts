@@ -100,7 +100,7 @@ for (const width of [390, 1440]) {
     await expect(saved.getByRole('button')).toHaveText(['Brand pages'])
     await saved.getByRole('button', { name: 'Brand pages' }).click()
     await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toMatchObject([{ on: 'address', value: '/shop/' }])
-    await expect(page.getByRole('button', { name: 'Delete saved filter' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0)
     await page.getByRole('button', { name: 'Questions' }).click()
     await page.getByRole('button', { name: 'Save these filters' }).click()
     await page.getByRole('textbox', { name: 'Name' }).fill('Shop questions')
@@ -115,7 +115,7 @@ for (const width of [390, 1440]) {
     await page.getByRole('button', { name: 'Top 3' }).click()
     await page.getByRole('button', { name: 'Update Shop questions' }).click()
     await expect.poll(() => JSON.parse(api.savedFilters.at(-1)!.filters)).toHaveLength(3)
-    await page.getByRole('button', { name: 'Delete saved filter' }).click()
+    await page.getByRole('button', { name: 'Delete Shop questions' }).click()
     await expect(saved.getByRole('button')).toHaveText(['Brand pages'])
     await expect(used(page).getByRole('listitem')).toHaveCount(3)
   })
@@ -153,6 +153,58 @@ test('filters changed at once don’t outlast a link', async ({ page }) => {
   await page.getByRole('link', { name: 'Search Console' }).first().click()
   await expect(page).not.toHaveURL(/filters=/)
   await expect(used(page)).toHaveCount(0)
+})
+
+test('the saved filter pressed is the one changed, and a change to it can be saved after closing the menu', async ({ page, api }) => {
+  const same = '[{"on":"address","operator":"contains","value":"/shop/"}]'
+  api.savedFilters = [{ id: 'theirs', name: 'A shop', filters: same, shared: true, mine: false, can_change: true }, { id: 'mine', name: 'B shop', filters: same, shared: false, mine: true, can_change: true }]
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  const saved = page.getByRole('group', { name: 'Saved filters' })
+  await saved.getByRole('button', { name: 'B shop' }).click()
+  await expect(saved.getByRole('button', { name: 'B shop' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(saved.getByRole('button', { name: 'A shop' })).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Questions' }).click()
+  await page.keyboard.press('Escape')
+  await open(page)
+  await page.getByRole('button', { name: 'Update B shop' }).click()
+  await page.getByRole('button', { name: 'Delete B shop' }).click()
+  await expect.poll(() => api.savedFilters.map((s) => s.id)).toEqual(['theirs'])
+})
+
+test('kept filters that don’t load are not used, and can be tried again', async ({ page, api }) => {
+  api.keptFilters = { one: '[{"on":"weather","operator":"is","value":"x"},{"on":"query","operator":"contains","value":"gutter"}]' }
+  await page.goto('/sites/s1/search-console?filters=kept:one')
+  await expect(page.getByRole('alert')).toHaveText('These filters can’t be shown here. None of them are used.')
+  await expect.poll(() => api.tablesAsked.at(-1)?.filters).toBeUndefined()
+  api.keptFilters.one = '[{"on":"query","operator":"contains","value":"gutter"}]'
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(used(page)).toContainText('gutter')
+  await expect.poll(() => api.tablesAsked.at(-1)?.filters).toBe('kept:one')
+})
+
+test('leaving while a long filter is kept changes nothing on the next screen', async ({ page, api }) => {
+  fillOpportunities(api)
+  let answer = () => {}
+  await page.route('**/kept-filters', async (route) => {
+    await new Promise<void>((done) => { answer = done })
+    await route.fallback()
+  })
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  await page.getByRole('combobox').nth(-1).selectOption('in')
+  await page.getByRole('textbox', { name: /^List/ }).fill(Array.from({ length: 900 }, (_, n) => `query number ${n}`).join('\n'))
+  const sent = page.waitForRequest('**/kept-filters')
+  await sent
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(page).toHaveURL(/overview/)
+  const back = page.waitForResponse('**/kept-filters')
+  answer()
+  await back
+  await page.waitForTimeout(200)
+  await expect(page).not.toHaveURL(/filters=/)
 })
 
 test('what a list leaves out of the filtered chart is said', async ({ page, api }) => {
