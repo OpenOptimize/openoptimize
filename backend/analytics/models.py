@@ -209,6 +209,11 @@ def _by_day(name: str) -> list[models.Index]:
     return [models.Index(fields=["property", "day"], name=f"analytics_{name}_day")]
 
 
+def _by_place(name: str) -> list[models.Index]:
+    """For one page over time, and for Postgres, which looks here before a place can go."""
+    return [*_by_day(name), models.Index(fields=["place", "day"], name=f"analytics_{name}_place")]
+
+
 class WholeFigures(SessionFigures):
     """Everything there is for a day, whichever page a visit began on."""
 
@@ -245,21 +250,24 @@ class LandingFigures(SessionFigures):
 
 class LandingDay(LandingFigures):
     class Meta:
-        indexes = [*_by_day("landing"), models.Index(fields=["place", "day"], name="analytics_landing_place")]
+        indexes = _by_place("landing")
 
 
 class LandingChannelDay(LandingFigures):
     channel = models.CharField(max_length=100)
 
     class Meta:
-        indexes = _by_day("channel")
+        indexes = _by_place("channel")
 
 
 class LandingSourceDay(LandingFigures):
     source = models.ForeignKey(AnalyticsSource, on_delete=models.CASCADE, related_name="+", db_index=False)
 
     class Meta:
-        indexes = _by_day("source")
+        indexes = [
+            *_by_place("source"),
+            models.Index(fields=["source", "day"], name="analytics_source_source"),
+        ]
 
 
 class LandingCountryDay(LandingFigures):
@@ -267,14 +275,14 @@ class LandingCountryDay(LandingFigures):
     country = models.CharField(max_length=2, blank=True)
 
     class Meta:
-        indexes = _by_day("country")
+        indexes = _by_place("country")
 
 
 class LandingDeviceDay(LandingFigures):
     device = models.CharField(max_length=20)
 
     class Meta:
-        indexes = _by_day("device")
+        indexes = _by_place("device")
 
 
 class PageViewDay(DayFigures):
@@ -289,7 +297,7 @@ class PageViewDay(DayFigures):
     key_events = models.FloatField()
 
     class Meta:
-        indexes = [*_by_day("page"), models.Index(fields=["place", "day"], name="analytics_page_place")]
+        indexes = _by_place("page")
 
 
 class KeyEventDay(DayFigures):
@@ -300,7 +308,7 @@ class KeyEventDay(DayFigures):
     key_events = models.FloatField()
 
     class Meta:
-        indexes = _by_day("event")
+        indexes = _by_place("event")
 
 
 # Every table of figures, for deleting and exporting them all.
