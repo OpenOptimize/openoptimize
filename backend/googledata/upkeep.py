@@ -149,12 +149,12 @@ def warnings(workspace: Workspace, found: list[Property]) -> dict[UUID, str]:
                     said[p.id] = STILL_GOING.format(days=quiet.days)
             elif quiet > QUIET:
                 said[p.id] = STUCK.format(days=quiet.days)
-            elif p.status == Status.DONE and _behind(workspace, p):
+            elif p.status == Status.DONE and behind(workspace, p):
                 said[p.id] = BEHIND.format(day=f"{p.final_until.day} {p.final_until:%B}")
     return said
 
 
-def _behind(workspace, p: Property) -> bool:
+def behind(workspace, p: Property) -> bool:
     """Whether Google is well overdue with a day. One that is only late is nobody's fault, and
     comes in by itself."""
     last = p.final_until

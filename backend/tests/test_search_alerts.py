@@ -170,7 +170,7 @@ def test_clicks_that_fell_are_measured_against_a_usual_week(make):
     (found,) = made.look("clicks-fell")
     assert (found.title, found.severity, found.began) == ("Clicks fell 45%", LOOK, TODAY - 6 * DAY)
     assert (found.figures[0].now, found.figures[0].before) == (42, 77)
-    assert found.what.startswith("There were 42 clicks from 22 June 2026 to 28 June 2026.")
+    assert found.what.startswith("Clicks from 22 June 2026 to 28 June 2026: 42.")
     assert [(i.page, i.figures[0].now, i.figures[0].before) for i in found.items] == [(page.id, 35, 70)]
     assert len(found.series) == 91 and found.series[-1].value == 6
     # There is nothing for those before the first day held. That isn't 0.
@@ -415,6 +415,139 @@ def test_a_small_steady_site_gets_no_alerts(make):
     names = ("clicks-fell", "impressions-fell", "pages-losing", "pages-gone", "pages-rising")
     said = [(name, back) for back in range(0, 90, 3) for name in names if made.look(name, back=back)]
     assert said == []
+
+
+def look_each_day(made: Made, *backs: int) -> None:
+    """As if the figures came in day by day, up to each of those days."""
+    for back in backs:
+        SearchDay.objects.all().delete()
+        SearchDay.objects.bulk_create(
+            SearchDay(
+                workspace=made.site.workspace,
+                property=made.prop,
+                day=TODAY - n * DAY,
+                imported=timezone.now(),
+                by_page=True,
+            )
+            for n in range(back, made.days)
+        )
+        with transaction.atomic():
+            hold_workspace(made.site.workspace_id)
+            runs.queue(made.site.workspace, [made.site.id], properties.SOURCE)
+        while jobs.run_next(jobs.ALERT_KINDS):
+            pass
+        assert not SiteCheck.objects.filter(unsure=runs.BROKE).exists()
+
+
+def test_a_page_that_was_tiny_last_year_can_lose_clicks(make):
+    made = make(540)
+    # 3 in the same four weeks last year, and 2 the four before. It grew, and then fell by most of it.
+    made.page("guide", lambda n: (1, 40) if n < 28 else (10, 100) if n < 170 else (n % 14 == 0, 10))
+    (found,) = made.look("pages-losing")
+    assert found.figures[1].before - found.figures[1].now > 200
+
+
+def test_a_page_that_is_only_months_old_can_lose_clicks(make):
+    made = make(300)
+    made.page("new", lambda n: (2, 40) if n < 28 else (10, 100) if n < 110 else (0, 0))
+    assert len(made.look("pages-losing")) == 1
+
+
+def test_a_page_that_fades_and_then_vanishes_keeps_its_alert(make):
+    made = make(120)
+    # Too few in the last weeks to be said to have stopped appearing.
+    fading = {0: (0, 0), 1: (0, 4), 2: (1, 17), 3: (3, 43)}
+    made.page("guide", lambda n: fading.get(n // 7, (10, 100)))
+    look_each_day(made, 14, 7, 3, 0)
+    assert Alert.objects.get(check_name="search.pages-losing").status == "open"
+    assert not Alert.objects.filter(check_name="search.pages-gone").exists()
+
+
+def test_a_page_said_to_be_gone_is_not_also_losing(make):
+    made = make(120)
+    made.page("guide", since(7, (0, 0), (10, 100)))
+    look_each_day(made, 0)
+    assert [a.check_name for a in Alert.objects.filter(check_name__contains="pages")] == ["search.pages-gone"]
+
+
+def test_many_pages_stay_gone_past_those_listed(make, monkeypatch):
+    monkeypatch.setattr(runs, "ITEMS_KEPT", 2)
+    made = make(80)
+    pages = [made.page(f"p{n}", since(27, (0, 0), (1, 20))) for n in range(5)]
+    # Shown twice since, which isn't being back.
+    PageDay.objects.create(
+        workspace=made.site.workspace,
+        property=made.prop,
+        address_id=made._address("p0"),
+        day=TODAY,
+        country="",
+        clicks=0,
+        impressions=2,
+        position=50,
+    )
+    look_each_day(made, 20, 10, 0)
+    (gone,) = Alert.objects.filter(check_name="search.pages-gone")
+    assert (gone.status, len(gone.members), len(gone.items)) == ("open", len(pages), 2)
+    assert gone.items[0]["figures"][0]["before"] == 140
+
+
+def test_a_second_fall_after_eight_weeks_is_another_alert(make):
+    made = make(200)
+    made.page("guide", lambda n: (3, 100) if n < 13 else (10, 100) if n < 76 else (20, 100))
+    look_each_day(made, 69, 40, 20, 12, 9, 6, 5, 4, 3, 0)
+    fell = Alert.objects.filter(check_name="search.clicks-fell").order_by("created")
+    assert [(a.status, a.returned) for a in fell] == [("resolved", 0), ("open", 0)]
+
+
+def test_a_chart_leaves_out_days_that_are_not_known(make):
+    made = make(80)
+    made.page("guide", since(14, (10, 100), (2, 100)))
+    made.page("gone", since(7, (0, 0), (2, 100)))
+    made.lose(60)
+    for name in ("pages-rising", "pages-gone"):
+        (found,) = made.look(name)
+        points = {p.day: p.value for p in found.series}
+        assert points[TODAY - 60 * DAY] is None and points[TODAY - 85 * DAY] is None
+        assert points[TODAY - 50 * DAY] == 2 if name == "pages-rising" else 100
+
+
+def test_a_search_that_vanished_stays_lost_for_eight_weeks_with_its_old_figures(make):
+    made = make(150)
+    made.search("lost", lambda n: None if n < 50 else (10, 4.0), clicks=1)
+    (found,) = made.look("searches-lost", back=36)
+    (still,) = made.look("searches-lost", going=going(found, TODAY - 36 * DAY))
+    assert still.members == ["lost"] and still.severity == found.severity == LOOK
+    assert still.items[0].figures[0].before == found.items[0].figures[0].before == 4
+
+
+def test_a_search_that_nearly_vanished_is_lost(make):
+    made = make(60)
+    made.search("faded", lambda n: (1, 45.0) if n < 5 else None if n < 14 else (10, 4.0))
+    assert made.look("searches-lost")[0].members == ["faded"]
+
+
+def test_scattered_gaps_are_not_an_all_clear(make):
+    made = make(200)
+    made.page("guide", since(28, (2, 100), (10, 100)))
+    made.lose(0, 1, 2, 31, 32, 33, 62, 63, 64)
+    with pytest.raises(CannotSay):
+        made.look("pages-losing")
+
+
+def test_a_day_cut_short_is_not_compared(make):
+    made = make(80)
+    made.page("guide", steady(10))
+    SearchDay.objects.filter(day=TODAY - DAY).update(short=1)
+    with pytest.raises(CannotSay):
+        made.look("clicks-fell")
+
+
+def test_no_new_figures_is_said_though_imports_finish(make, monkeypatch):
+    made = make(1)
+    monkeypatch.setattr(upkeep, "warnings", lambda *_: {made.prop.id: upkeep.BEHIND.format(day="1 June")})
+    monkeypatch.setattr(upkeep, "behind", lambda *_: True)
+    Property.objects.update(status="done")
+    assert made.look("imports")[0].title == "No new figures from Google"
 
 
 def test_through_the_engine_a_problem_is_one_alert_until_it_is_over(make):

@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -316,10 +316,13 @@ def figures_by_page(
 
 def each_period(
     workspace, site_id, periods: list[Period], without: Collection[date] = ()
-) -> dict[UUID, list[dict]]:
-    """The same for any number of periods: each page's figures in every one, in their order."""
-    sums = _sums_by_page(workspace, site_id, periods, Source.WEB, None, without)
-    return {page_id: query.each(have, periods) for page_id, have in sums.items()}
+) -> Iterator[tuple[UUID, list[dict]]]:
+    """The same for any number of periods: each page's clicks and impressions in every one, in their order.
+    A page at a time, as many periods of many pages are too much to hold twice."""
+    sums = _sums_by_page(workspace, site_id, periods, Source.WEB, None, without, positions=False)
+    while sums:
+        page_id, have = sums.popitem()
+        yield page_id, query.each(have, periods)
 
 
 def _sums_by_page(
@@ -329,6 +332,7 @@ def _sums_by_page(
     source: Source,
     only: Collection[UUID] | None,
     without: Collection[date],
+    positions: bool = True,
 ) -> dict[UUID, dict]:
     urls = PageUrl.objects.in_workspace(workspace)
     found = _of_pages(workspace, site_id, periods, source)
@@ -340,7 +344,7 @@ def _sums_by_page(
     if only is not None:
         found = found.filter(address__key__in=list(page_of))
     sums: dict[UUID, dict] = {}
-    for row in query.summed(found, periods, "address__key").iterator():
+    for row in query.summed(found, periods, "address__key", positions=positions).iterator():
         page_id = page_of.get(row.pop("address__key"))
         if page_id is None:
             continue
