@@ -468,6 +468,11 @@ def answers(row: dict, periods) -> dict:
     return _answers(row, periods)
 
 
+def each(row: dict, periods) -> list[dict]:
+    """The figures of every period, in their order."""
+    return [_figures(row, n) for n in range(len(periods))]
+
+
 def _sum(rows: QuerySet, periods) -> dict:
     return rows.aggregate(**_measures(periods))
 

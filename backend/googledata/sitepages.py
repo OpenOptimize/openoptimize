@@ -310,6 +310,26 @@ def figures_by_page(
 ) -> dict[UUID, dict]:
     """By page. One known by several addresses has the figures of all of them. `without` leaves
     days out."""
+    sums = _sums_by_page(workspace, site_id, periods, source, only, without)
+    return {page_id: query.answers(have, periods) for page_id, have in sums.items()}
+
+
+def each_period(
+    workspace, site_id, periods: list[Period], without: Collection[date] = ()
+) -> dict[UUID, list[dict]]:
+    """The same for any number of periods: each page's figures in every one, in their order."""
+    sums = _sums_by_page(workspace, site_id, periods, Source.WEB, None, without)
+    return {page_id: query.each(have, periods) for page_id, have in sums.items()}
+
+
+def _sums_by_page(
+    workspace,
+    site_id,
+    periods: list[Period],
+    source: Source,
+    only: Collection[UUID] | None,
+    without: Collection[date],
+) -> dict[UUID, dict]:
     urls = PageUrl.objects.in_workspace(workspace)
     found = _of_pages(workspace, site_id, periods, source)
     if without:
@@ -324,13 +344,20 @@ def figures_by_page(
         page_id = page_of.get(row.pop("address__key"))
         if page_id is None:
             continue
-        have = sums.setdefault(page_id, {})
+        have = sums.setdefault(page_id, defaultdict(lambda: None))
         for name, value in row.items():
             if value is not None:
-                have[name] = have.get(name, 0) + value
-    return {
-        page_id: query.answers(defaultdict(lambda: None, have), periods) for page_id, have in sums.items()
-    }
+                have[name] = (have[name] or 0) + value
+    return sums
+
+
+def daily(workspace, site_id, pages: Collection[UUID], period: Period) -> dict[date, dict]:
+    """What the pages had together on each day they had anything."""
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    rows = _of_pages(workspace, site_id, [period]).filter(
+        address__key__in=list(urls.values_list("key", flat=True))
+    )
+    return {row["day"]: query.answers(row, [period]) for row in query.summed(rows, [period], "day")}
 
 
 def some(
