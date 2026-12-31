@@ -1125,7 +1125,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "None with nothing to compare with, or when none of those dates ever came in."
           }
         },
         "required": [
@@ -3815,7 +3816,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "None with nothing to compare with, or when none of those dates ever came in."
           },
           "query": {
             "anyOf": [
@@ -4756,7 +4758,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "None with nothing to compare with, or when none of those dates ever came in."
           }
         },
         "required": [
