@@ -12,15 +12,17 @@ const READS = { readOnlyHint: true, openWorldHint: false } as const
 const SHOWN = 50
 
 const count = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-const value = (n: number | null, unit: string) => (n === null ? (unit === 'position' ? 'none' : 'not known') : `${count(n)}${unit === '%' ? '%' : ''}`)
+const value = (n: number | null, unit: string) => (n === null ? (unit === 'position' ? 'not shown' : 'not known') : `${count(n)}${unit === '%' ? '%' : ''}`)
 
 function figure(f: AlertFigure): string {
   const lower = f.unit === 'position' ? ' (lower is better)' : ''
-  return `${f.name}${lower} ${value(f.now, f.unit)}${f.before === null ? '' : `, from ${value(f.before, f.unit)}`}`
+  // A search new in the top 10 may not have been shown at all before.
+  const before = f.before !== null ? `, from ${value(f.before, f.unit)}` : f.unit === 'position' ? ', no earlier position' : ''
+  return `${f.name}${lower} ${value(f.now, f.unit)}${before}`
 }
 
 function heading(a: AlertSummary): string {
-  const when = [a.snoozed_until ? `snoozed until ${a.snoozed_until.slice(0, 10)}` : '', a.began ? `began ${a.began}` : a.since ? `first found ${a.since}` : '', a.day ? `data to ${a.day}` : ''].filter(Boolean).join(', ')
+  const when = [a.snoozed_until ? `snoozed until ${a.snoozed_until.slice(0, 10)}` : '', a.began ? `began ${a.began}` : a.since ? `first found in data for ${a.since}` : '', a.day ? `data to ${a.day}` : '', a.status === 'open' ? '' : `${a.status} ${a.changed.slice(0, 10)}`, a.over ? 'over' : ''].filter(Boolean).join(', ')
   return `${LEVELS[a.severity]}: ${a.title} [${a.id}], ${a.site_name}${when ? ` (${when})` : ''}`
 }
 
@@ -34,13 +36,13 @@ export function formatAlerts(list: AlertList, status = 'open', offset = 0): stri
   }
   const last = offset + list.alerts.length
   lines.push('', `${count(offset + 1)}–${count(last)} of ${count(list.total)}:`)
-  for (const a of list.alerts) lines.push(`- ${heading(a)}`, ...[a.what, a.figures.map(figure).join('; '), a.url].filter(Boolean).map((x) => `  ${x}`))
+  for (const a of list.alerts) lines.push(`- ${heading(a)}`, ...[a.what, a.figures.map(figure).join('; '), `Check: ${a.check}`, a.url].filter(Boolean).map((x) => `  ${x}`))
   if (last < list.total) lines.push(`More: ask again with offset ${last}.`)
   return lines.join('\n')
 }
 
 export function formatAlert(a: AlertDetail): string {
-  const lines = [heading(a), `Status: ${a.status}${a.over ? ', and over' : ''}`]
+  const lines = [heading(a), `Status: ${a.status}${a.over ? ', and over' : ''}`, `Check: ${a.check}`]
   lines.push(...a.notes.map((n) => `Note: ${n}`))
   if (a.what) lines.push(a.what)
   lines.push(...a.figures.map((f) => `- ${figure(f)}`))

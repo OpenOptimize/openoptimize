@@ -51,7 +51,10 @@ class FigureRow(Schema):
     now: float | None = Field(
         description="Null when it isn't known, or for a position when it wasn't shown. That is not 0."
     )
-    before: float | None = Field(description="What it is compared with. Null when nothing is.")
+    before: float | None = Field(
+        description="What it is compared with. Null when there is nothing to compare it with, or for a "
+        "position when it wasn't shown then."
+    )
     unit: str = Field(description="`%`, `position` (lower is better) or empty.")
 
 
@@ -149,6 +152,8 @@ def list_alerts(request: HttpRequest, given: Query[AlertsIn]):
     # Left out in silence, a filter spelled wrong would give the answer to another question.
     if unknown := sorted(set(request.GET) - set(AlertsIn.model_fields)):
         raise HttpError(422, f"There is no filter called {', '.join(unknown)[:200]}.")
+    if twice := [name for name in request.GET if len(request.GET.getlist(name)) > 1]:
+        raise HttpError(422, f"Give {', '.join(twice)} once.")
     if given.site is None:
         workspace, site = _workspace(request, Action.MANAGE), None
     else:
@@ -182,11 +187,13 @@ def _missing(workspace: Workspace, site: Site | None) -> list[str]:
     big workspace has many of each."""
     sites = Site.objects.in_workspace(workspace)
     sites = [site] if site else list(sites.order_by("name", "id"))
-    rows = {(r.site_id, r.check_name): r for r in SiteCheck.objects.in_workspace(workspace)}
+    held = SiteCheck.objects.in_workspace(workspace).filter(site__in=sites)
+    rows = {(r.site_id, r.check_name): r for r in held}
     own = OwnAlert.objects.in_workspace(workspace)
     has_own = set(own.filter(on=True).values_list("site_id", flat=True))
     own_off = set(own.filter(on=False).values_list("site_id", flat=True))
     unseen: list[str] = []
+    unlooked: dict[tuple, list[str]] = {}
     waiting: dict[tuple, list[str]] = {}
     off: dict[tuple, list[str]] = {}
     for s in sites:
@@ -199,8 +206,12 @@ def _missing(workspace: Workspace, site: Site | None) -> list[str]:
                 why.setdefault(row.unsure, []).append(check.title)
         for reason, titles in why.items():
             waiting.setdefault((reason, *titles), []).append(s.name)
-        if on and not why and not any(row and row.day for _, row in on):
+        # Such as one just turned on, or all of them where figures were in before there were alerts.
+        not_yet = [c.title for c, row in on if row is None or not (row.day or row.unsure)]
+        if not_yet and len(not_yet) == len(on):
             unseen.append(s.name)
+        elif not_yet:
+            unlooked.setdefault(tuple(not_yet), []).append(s.name)
         names = [c.title for c in checks if c.listed and not runs.is_on(c, rows.get((s.id, c.name)))]
         names += ["some of your own alerts"] if s.id in own_off else []
         if names:
@@ -212,10 +223,12 @@ def _missing(workspace: Workspace, site: Site | None) -> list[str]:
     notes = []
     if unseen:
         notes.append(f"No check has looked at {'this site' if site else _some(unseen)} yet.")
+    for titles, names in unlooked.items():
+        notes.append(f"Hasn't looked yet{at(names)}: {', '.join(titles)}.")
     for (reason, *titles), names in waiting.items():
         notes.append(f"Can't answer yet{at(names)}: {', '.join(titles)}. {reason}")
     for titles, names in off.items():
-        notes.append(f"Turned off{at(names)}, so never listed: {', '.join(titles)}.")
+        notes.append(f"Turned off{at(names)}, so nothing new is found: {', '.join(titles)}.")
     return notes
 
 

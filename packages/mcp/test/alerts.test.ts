@@ -65,7 +65,7 @@ describe('Alerts tools', () => {
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/alerts?severity=look&site=s1&limit=1`)
     expect(text(r).startsWith('Note: Turned off')).toBe(true)
     expect(text(r)).toContain('Needs a look: Clicks fell 34% [a1], Shop (began 2026-12-08, data to 2026-12-14)')
-    expect(text(r)).toContain('Clicks 660, from 1,000; Average position (lower is better) none, from 4.2')
+    expect(text(r)).toContain('Clicks 660, from 1,000; Average position (lower is better) not shown, from 4.2')
     expect(text(r)).toContain('More: ask again with offset 1.')
     expect(r.structuredContent).toEqual(list)
   })
@@ -74,8 +74,17 @@ describe('Alerts tools', () => {
     const row = { ...alert, began: null, figures: [{ name: 'CTR', now: 0.04, before: 0.12, unit: '%' }] }
     const { call } = await connect([{ body: { ...list, alerts: [row] } }])
     const said = text(await call('list_alerts', {}))
-    expect(said).toContain('(first found 2026-12-10, data to 2026-12-14)')
+    expect(said).toContain('(first found in data for 2026-12-10, data to 2026-12-14)')
     expect(said).toContain('CTR 0.04%, from 0.12%')
+  })
+
+  it('list_alerts says so when a search had no position before', async () => {
+    const row = { ...alert, status: 'resolved' as const, over: true, figures: [{ name: 'Position', now: 4.2, before: null, unit: 'position' }] }
+    const { call } = await connect([{ body: { ...list, alerts: [row] } }])
+    const said = text(await call('list_alerts', { status: 'resolved' }))
+    expect(said).toContain('Position (lower is better) 4.2, no earlier position')
+    expect(said).toContain('resolved 2026-12-15, over)')
+    expect(said).toContain(`Check: ${alert.check}`)
   })
 
   it('list_alerts tells an empty list from an empty page', async () => {

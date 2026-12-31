@@ -6,11 +6,11 @@ from django.utils import timezone
 
 from accounts.models import User
 from alerts.models import Alert, OwnAlert, SiteCheck
-from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Point, What
+from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Point, What, register
 from publicapi.models import ApiToken
 from sites.models import Site
 
-from .test_alerts import DAY, go, made, mark, next_day, site  # noqa: F401
+from .test_alerts import DAY, Limits, go, made, mark, next_day, site  # noqa: F401
 from .test_workspace_access import place  # noqa: F401 - a fixture
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -57,6 +57,8 @@ def test_it_lists_the_open_ones_most_serious_first(made, site, ask):
     assert ask(site=str(site.id))["checked"] is not None and said["checked"] is None
     # A filter it doesn't know would otherwise be dropped, and answer another question.
     assert "state" in ask("?state=open", 422)["detail"]
+    # The last of two would win, and nobody would hear of the first.
+    assert "status" in ask("?status=open&status=resolved", 422)["detail"]
 
 
 def test_a_snooze_that_has_ended_is_open(made, site, ask):
@@ -117,8 +119,23 @@ def test_an_empty_list_says_what_it_cannot_tell(made, site, ask):
     SiteCheck.objects.update(on=False)
     OwnAlert.objects.create(workspace=site.workspace, site=site, on=False, rule={})
     said = ask(**at)["notes"]
-    (off,) = (n for n in said if n.startswith("Turned off, so never listed: "))
+    (off,) = (n for n in said if n.startswith("Turned off, so nothing new is found: "))
     assert off.endswith("some of your own alerts.") and not any("two weeks" in n for n in said)
+
+
+def test_a_check_that_has_not_looked_is_named_though_another_has(made, site, ask):
+    at = {"site": str(site.id)}
+    register("made.stopped", "Stopped", Limits, lambda look: [], source="made", every_look=True)
+    # A failed import: only the check on imports looks, and there were figures before there were alerts.
+    go(site, brought=False)
+    said = ask(**at)
+    assert said["notes"] == ["Hasn't looked yet: Clicks fell."] and said["checked"] is None
+    go(site)
+    said = ask(**at)
+    assert said["notes"] == [] and said["checked"] == str(made.day)
+    # Its limits changed, and nothing has run since.
+    SiteCheck.objects.filter(check_name="made.fell").update(day=None, unsure="")
+    assert ask(**at)["notes"] == ["Hasn't looked yet: Clicks fell."]
 
 
 def test_only_a_token_from_someone_who_sees_alerts_reads_them(client, place):

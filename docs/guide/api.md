@@ -565,7 +565,7 @@ curl -H "Authorization: Bearer oo_..." \
 `GET /api/v1/alerts/{id}` adds the pages or searches behind one, its figure by day and how the check decides.
 
 **Read `notes` before you take an empty list for good news.** It names the checks that are off, and those that can't answer yet and why. A figure of
-`null` isn't known, which isn't 0. A field that isn't in the table gets a 422 that names it.
+`null` isn't known, which isn't 0. For a position, it means it wasn't shown. A field that isn't in the table gets a 422 that names it.
 
 Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
 [webhook](#alerts).
