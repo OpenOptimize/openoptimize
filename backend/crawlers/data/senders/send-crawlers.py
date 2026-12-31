@@ -209,6 +209,18 @@ def age(file):
     return time.time() - os.fstat(file.fileno()).st_mtime
 
 
+def apart(files):
+    """Those that are not copies of one another. A log someone copied by hand is there twice, and going on
+    from one would lead back to the other. The longest has all that the others do."""
+    longest = {}
+    for file in files:
+        name, size = mark(file), os.fstat(file.fileno()).st_size
+        if name and (name not in longest or size > longest[name][0]):
+            longest[name] = size, file
+    kept = [file for _size, file in longest.values()]
+    return [file for file in files if file in kept]
+
+
 def read(file, state, at, tries):
     """Send what the file has from `at` on. False when it couldn't all be sent."""
     name = mark(file)
@@ -251,6 +263,7 @@ def once(path, state, from_start, tries=AGAIN):
         # With a place, this can be the moment between being moved away and made again.
         raise Missing(f"There is no log at {path}")
     with opened(path) as (newest, before):
+        before = apart(before)
         place = load(state)
         if place is None:
             name = mark(newest)
@@ -284,7 +297,6 @@ def once(path, state, from_start, tries=AGAIN):
         save(state, left[1][1], 0)
     # The next, from how the logs are now.
     return once(path, state, from_start, tries)
-    return True
 
 
 @contextlib.contextmanager
