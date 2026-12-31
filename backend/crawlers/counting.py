@@ -85,7 +85,7 @@ def _count_next(job: Job, over: bool) -> bool:
     due = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id).order_by("id")
     ahead = due.filter(due__lte=timezone.now()).first()
     # Other servers are asked, so before anything is held.
-    states = _checked(ahead) if ahead is not None else []
+    states = _checked(ahead) if ahead is not None and not over else []
     jobs.heartbeat(job)
     with jobs.leased(job):
         turn(log_id)
@@ -430,8 +430,10 @@ def _wake_forgotten() -> None:
 
 
 def remove(job: Job) -> None:
-    """Clear out the log of a site that was deleted, some rows in each transaction."""
+    """Clear out the log of a site that was deleted, some rows in each transaction. The others have
+    their turn in between, as with counting."""
     workspace_id, log_id = job.workspace_id, job.payload.get("subject")
+    until = time.monotonic() + TURN_SECONDS
     while True:
         with jobs.leased(job):
             turn(log_id)
@@ -439,6 +441,10 @@ def remove(job: Job) -> None:
             if not logs.exists() or not any(_clear_some(m, workspace_id, log_id=log_id) for m in MANY):
                 logs._raw_delete(logs.db)
                 jobs.finish(job)
+                return
+            if time.monotonic() > until:
+                jobs.finish(job)
+                jobs.enqueue(job.workspace, REMOVE_JOB, job.payload)
                 return
         jobs.heartbeat(job)
 
