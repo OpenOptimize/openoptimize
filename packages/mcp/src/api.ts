@@ -268,6 +268,7 @@ export type AlertSummary = {
   day: string | null
   created: string
   changed: string
+  snoozed_until: string | null
   over: boolean
   behind: number
   url: string

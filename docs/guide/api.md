@@ -384,7 +384,7 @@ one used only for alerts can have none. There is no `brief`:
       "id": "...", "news": "new", "severity": "look", "check": "search.clicks-fell",
       "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
       "title": "Clicks fell 40%", "what": "...", "figures": ["..."],
-      "began": "2026-12-08", "day": "2026-12-14", "url": "..."
+      "began": "2026-12-08", "found": "2026-12-10", "day": "2026-12-14", "url": "..."
     }
   ],
   "...": "..."
@@ -392,7 +392,7 @@ one used only for alerts can have none. There is no `brief`:
 ```
 
 `news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
-`good` (Good news). A test from that screen has `"test": true` and no alerts.
+`good` (Good news). `began` is `null` when the check can only tell when it was `found`. A test from that screen has `"test": true` and no alerts.
 
 With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
 

@@ -16,12 +16,15 @@ from accounts import mail
 from accounts.access import Action
 from accounts.models import Workspace
 from alerts import reading, registry, runs, wording
-from alerts.models import Alert, SiteCheck
+from alerts.models import CHECK_MAX, Alert, OwnAlert, SiteCheck
 from sites.models import Site
 
 from .searchdata import _site, _workspace
 
 router = Router()
+
+# How many sites a note names before it counts the rest.
+NAMED = 10
 
 Status = Literal["open", "resolved", "dismissed", "snoozed"]
 Severity = Literal["look", "watch", "good"]
@@ -33,14 +36,21 @@ class AlertsIn(Schema):
     severity: Severity | None = Field(
         default=None, description="`look` (Needs a look), `watch` (Watch) or `good` (Good news)."
     )
-    check: str = Field(default="", description="One check's, by its `check` name.")
+    check: str = Field(
+        default="",
+        max_length=CHECK_MAX,
+        pattern=r"^[^\x00]*$",
+        description="One check's, by its `check` name.",
+    )
     limit: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0, le=1_000_000)
 
 
 class FigureRow(Schema):
     name: str
-    now: float | None = Field(description="Null when it isn't known. That is not 0.")
+    now: float | None = Field(
+        description="Null when it isn't known, or for a position when it wasn't shown. That is not 0."
+    )
     before: float | None = Field(description="What it is compared with. Null when nothing is.")
     unit: str = Field(description="`%`, `position` (lower is better) or empty.")
 
@@ -61,6 +71,7 @@ class AlertRow(Schema):
     day: date | None = Field(description="The newest day of data it was found in.")
     created: datetime
     changed: datetime = Field(description="When its status last changed.")
+    snoozed_until: datetime | None
     over: bool = Field(description="The check no longer finds it.")
     behind: int = Field(description="How many pages or searches are behind it.")
     url: str = Field(description="Where to see it in the app.")
@@ -68,7 +79,9 @@ class AlertRow(Schema):
 
 class AlertsOut(Schema):
     total: int
-    counts: dict[str, int] = Field(description="How many of each status, whatever else is chosen.")
+    counts: dict[str, int] = Field(
+        description="How many of each status, whatever other filter than `site` is chosen."
+    )
     checked: date | None = Field(
         description="For one site, the newest day of data any check has looked at. Null means none has."
     )
@@ -115,11 +128,12 @@ def _row(alert: Alert, base: str) -> dict:
         "title": alert.title,
         "what": alert.what,
         "figures": alert.figures,
-        "began": alert.began,
+        "began": wording.began(alert),
         "since": alert.since,
         "day": alert.day,
         "created": alert.created,
         "changed": alert.changed,
+        "snoozed_until": alert.snoozed_until if status == Alert.Status.SNOOZED else None,
         "over": alert.over is not None,
         "behind": alert.items_total,
         "url": wording.alerts_url(base, alert.site_id, f"?open={alert.id}{more}"),
@@ -146,38 +160,68 @@ def list_alerts(request: HttpRequest, given: Query[AlertsIn]):
     if given.severity:
         rows = rows.filter(severity=given.severity)
     if given.check:
+        # One that is gone can still have alerts from before.
+        if given.check not in registry.CHECKS and not every.filter(check_name=given.check).exists():
+            raise HttpError(422, f"There is no check called {given.check}.")
         rows = rows.filter(check_name=given.check)
     shown = reading.ordered(rows, given.status).select_related("site")
     shown = shown.defer("items", "series", "members", "left", "notes")
     base = mail.install_address(request)
-    checked, waiting = reading.standing(workspace, site.id if site else None)
+    checked, _ = reading.standing(workspace, site.id if site else None)
     return {
         "total": rows.count(),
         "counts": {s: reading.of_status(every, s).count() for s in Alert.Status.values},
         "checked": checked,
         "alerts": [_row(a, base) for a in shown[given.offset : given.offset + given.limit]],
-        "notes": _missing(workspace, site, checked, waiting),
+        "notes": _missing(workspace, site),
     }
 
 
-def _missing(workspace: Workspace, site: Site | None, checked: date | None, waiting: list[dict]) -> list[str]:
-    """What keeps a list from being all there is to say."""
+def _missing(workspace: Workspace, site: Site | None) -> list[str]:
+    """What keeps a list from being all there is to say. Sites and checks it is so for share one note, as a
+    big workspace has many of each."""
     sites = Site.objects.in_workspace(workspace)
-    names = {s.id: s.name for s in ([site] if site else sites.order_by("name", "id"))}
-    notes = []
-    if site is not None and checked is None:
-        notes.append("No check has looked at this site yet, so an empty list says nothing about it.")
-    for wait in waiting:
-        where = "" if site else f" for {names.get(wait['site'], 'a site')}"
-        notes.append(f"“{wait['title']}” can't answer yet{where}: {wait['why']}")
+    sites = [site] if site else list(sites.order_by("name", "id"))
     rows = {(r.site_id, r.check_name): r for r in SiteCheck.objects.in_workspace(workspace)}
-    listed = [c for c in registry.CHECKS.values() if c.listed]
-    for site_id, name in names.items():
-        off = [c.title for c in listed if not runs.is_on(c, rows.get((site_id, c.name)))]
-        if off:
-            where = "" if site else f" for {name}"
-            notes.append(f"Turned off{where}, so never listed: {', '.join(off)}.")
+    own = OwnAlert.objects.in_workspace(workspace)
+    has_own = set(own.filter(on=True).values_list("site_id", flat=True))
+    own_off = set(own.filter(on=False).values_list("site_id", flat=True))
+    unseen: list[str] = []
+    waiting: dict[tuple, list[str]] = {}
+    off: dict[tuple, list[str]] = {}
+    for s in sites:
+        checks = [c for c in registry.CHECKS.values() if c.listed or s.id in has_own]
+        on = [(c, rows.get((s.id, c.name))) for c in checks]
+        on = [(c, row) for c, row in on if runs.is_on(c, row)]
+        why: dict[str, list[str]] = {}
+        for check, row in on:
+            if row and row.unsure:
+                why.setdefault(row.unsure, []).append(check.title)
+        for reason, titles in why.items():
+            waiting.setdefault((reason, *titles), []).append(s.name)
+        if on and not why and not any(row and row.day for _, row in on):
+            unseen.append(s.name)
+        names = [c.title for c in checks if c.listed and not runs.is_on(c, rows.get((s.id, c.name)))]
+        names += ["some of your own alerts"] if s.id in own_off else []
+        if names:
+            off.setdefault(tuple(names), []).append(s.name)
+
+    def at(names: list[str]) -> str:
+        return "" if site else f" for {_some(names)}"
+
+    notes = []
+    if unseen:
+        notes.append(f"No check has looked at {'this site' if site else _some(unseen)} yet.")
+    for (reason, *titles), names in waiting.items():
+        notes.append(f"Can't answer yet{at(names)}: {', '.join(titles)}. {reason}")
+    for titles, names in off.items():
+        notes.append(f"Turned off{at(names)}, so never listed: {', '.join(titles)}.")
     return notes
+
+
+def _some(names: list[str]) -> str:
+    rest = len(names) - NAMED
+    return ", ".join(names[:NAMED]) + (f" and {rest} more" if rest > 0 else "")
 
 
 @router.get("/alerts/{alert_id}", response=AlertFull, summary="Read an alert")

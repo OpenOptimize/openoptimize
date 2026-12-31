@@ -5,7 +5,7 @@ import pytest
 from django.utils import timezone
 
 from accounts.models import User
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, OwnAlert, SiteCheck
 from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Point, What
 from publicapi.models import ApiToken
 from sites.models import Site
@@ -50,7 +50,10 @@ def test_it_lists_the_open_ones_most_serious_first(made, site, ask):
     assert [a["title"] for a in ask(severity="good")["alerts"]] == ["Rising"]
     assert [a["title"] for a in ask(limit=1, offset=1)["alerts"]] == ["Impressions fell"]
     assert ask(offset=50)["alerts"] == [] and ask(offset=50)["total"] == 3
-    assert ask(check="nothing.like-it")["total"] == 0
+    assert "nothing.like-it" in ask("?check=nothing.like-it", 422)["detail"]
+    ask("?check=%00", 422)
+    # None of them says when it began, only when it was first found.
+    assert first["began"] is None and first["since"] == first["day"]
     assert ask(site=str(site.id))["checked"] is not None and said["checked"] is None
     # A filter it doesn't know would otherwise be dropped, and answer another question.
     assert "state" in ask("?state=open", 422)["detail"]
@@ -93,19 +96,29 @@ def test_one_has_what_is_behind_it(made, site, ask):
 
 def test_an_empty_list_says_what_it_cannot_tell(made, site, ask):
     at = {"site": str(site.id)}
-    assert any("No check has looked at this site" in n for n in ask(**at)["notes"])
+    assert ask(**at)["notes"][0] == "No check has looked at this site yet."
 
     def cannot(look):
         raise CannotSay("It needs two weeks of figures.")
 
     made.found = cannot
     go(site)
-    assert any("can't answer yet: It needs two weeks of figures." in n for n in ask(**at)["notes"])
-    assert any(f"can't answer yet for {site.name}" in n for n in ask()["notes"])
-    SiteCheck.objects.update(on=False)
     said = ask(**at)["notes"]
-    assert any(n.startswith("Turned off, so never listed: ") for n in said)
-    assert not any("two weeks" in n for n in said)
+    assert any(n.startswith("Can't answer yet: ") and "It needs two weeks" in n for n in said)
+    assert not any("No check has looked" in n for n in said)
+    # Asked about them all, those nothing has looked at are named too, and share a note.
+    for n in range(12):
+        home = f"https://{n}.example.com/"
+        Site.objects.create(workspace=site.workspace, name=f"Site {n:02}", home=home)
+    said = ask()["notes"]
+    assert any(n.startswith(f"Can't answer yet for {site.name}: ") for n in said)
+    (unseen,) = (n for n in said if n.startswith("No check has looked"))
+    assert "Site 00, Site 01" in unseen and unseen.endswith("Site 09 and 2 more yet.")
+    SiteCheck.objects.update(on=False)
+    OwnAlert.objects.create(workspace=site.workspace, site=site, on=False, rule={})
+    said = ask(**at)["notes"]
+    (off,) = (n for n in said if n.startswith("Turned off, so never listed: "))
+    assert off.endswith("some of your own alerts.") and not any("two weeks" in n for n in said)
 
 
 def test_only_a_token_from_someone_who_sees_alerts_reads_them(client, place):
