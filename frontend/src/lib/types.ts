@@ -645,6 +645,7 @@ export type SiteGroupDetail = SiteGroup & { /** As `filters` writes them. */ rul
 export type SiteGroups = { groups: SiteGroup[]; tags: { id: string; name: string }[] }
 /** Without figures for who may not see them. `clicks` is over the newest 28 days. */
 export type GroupPreview = { total: number; rows: { name: string; title: string; clicks: number | null }[] }
+export type GroupSuggestion = { name: string; rules: string; count: number; examples: string[] }
 export type GroupFigures = {
   /** `problem` says why nothing can be said of one, and the others still show. */
   rows: { id: string; count: number | null; now: Numbers | null; before: Numbers | null; problem: string }[]

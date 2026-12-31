@@ -26,7 +26,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Tag
 from googledata import performance, query, sitepages
-from googledata.models import SearchQuery
+from googledata.models import SearchQuery, Source
 from googledata.performance_api import PerformanceIn, _answering, _asked, _dates
 from googledata.properties import of_site
 from googledata.sitepages_api import Asked as Standing
@@ -34,7 +34,7 @@ from googledata.sitepages_api import NumbersOut, SearchOut, _search
 from sites import api as sites_api
 from sites.models import Site, SitePage
 
-from . import groups, tree
+from . import groups, suggestions, tree
 from .models import NAME_MAX, SiteGroup
 from .sql import Compiler
 
@@ -108,6 +108,13 @@ class FoundOut(Schema):
 class PreviewOut(Schema):
     total: int
     rows: list[FoundOut]
+
+
+class SuggestionOut(Schema):
+    name: str
+    rules: str
+    count: int
+    examples: list[str]
 
 
 class FiguresOut(Schema):
@@ -201,8 +208,11 @@ def _listed(row: SiteGroup, place) -> dict:
 
 
 def _out(row: SiteGroup, place) -> dict:
-    rules = json.dumps(row.rules, separators=(",", ":"), ensure_ascii=False)
-    return {**_listed(row, place), "rules": rules, "added": row.added, "removed": row.removed}
+    return {**_listed(row, place), "rules": _said(row.rules), "added": row.added, "removed": row.removed}
+
+
+def _said(rules: Any) -> str:
+    return json.dumps(rules, separators=(",", ":"), ensure_ascii=False)
 
 
 def _find(place, site_id: UUID, group_id: UUID) -> SiteGroup:
@@ -261,6 +271,23 @@ def preview(request: HttpRequest, site_id: UUID, payload: RulesIn):
             return find(place, site_id, row)
         except tree.Refused as e:
             raise HttpError(400, str(e)) from None
+
+
+@router.get("/sites/{site_id}/groups/suggestions", response=list[SuggestionOut])
+def suggest(request: HttpRequest, site_id: UUID, kind: Kind):
+    """Groups to look at, over the newest 28 days. Saving one is up to whoever asked."""
+    place = _place(request, site_id)
+    _may(place, kind)
+    with _answering():
+        period = _newest(place, site_id)
+        if kind == "page":
+            found = suggestions.of_pages(place.workspace, site_id, period)
+        elif period is None:
+            found = []
+        else:
+            asked = performance.Asked(Source.WEB, [period])
+            found = suggestions.of_searches(place.workspace, site_id, asked)
+    return [{**vars(one), "rules": _said(one.rules)} for one in found]
 
 
 def _newest(place, site_id: UUID) -> sitepages.Period | None:

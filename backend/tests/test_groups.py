@@ -4,10 +4,11 @@ import json
 import uuid
 
 import pytest
+from django.utils import timezone
 
 from briefs.models import Brief, BriefTag, Tag
 from filters.models import SiteGroup
-from sites.models import Page, PageUrl
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
 from .test_search_console_pages import FLIGHTS, SITE, hold
@@ -250,4 +251,50 @@ def test_who_sees_and_changes_them(place, filled):  # noqa: F811
         ask(client, "patch", site, f"/{page}", {"priority": True}, 200 if may else 403)
         make(client, site, "query", "Mine", 403, added=["a"])
         ask(client, "post", site, "/preview", {"kind": "query", "added": ["a"]}, 403)
+        ask(client, "get", site, "/suggestions", {"kind": "query"}, 403)
+        ask(client, "get", site, "/suggestions", {"kind": "page"}, 200 if may else 403)
     ask(_login("mel@example.com"), "delete", site, f"/{page}", status=204)
+
+
+def test_folders_are_suggested_until_they_are_groups(filled):
+    client, site = filled
+    row = Site.objects.get(id=site["id"])
+    for n in range(6):
+        for folder in ("au/car-hire/deals", "nz"):
+            page = Page.objects.create(
+                workspace_id=row.workspace_id,
+                address=f"https://example.com/{folder}/{n}",
+                title="",
+                first_seen=timezone.now(),
+                last_seen=timezone.now(),
+            )
+            SitePage.objects.create(workspace_id=row.workspace_id, site=row, page=page)
+    said = ask(client, "get", site, "/suggestions", {"kind": "page"})
+    # Not /au/car-hire/, whose pages are all in the folder inside it. /au/ is 9 of the 15.
+    assert [(s["name"], s["count"]) for s in said] == [("Au", 9), ("Deals", 6), ("Nz", 6)]
+    for one in said:
+        found = ask(client, "post", site, "/preview", {"kind": "page", "rules": one["rules"]})
+        assert found["total"] == one["count"]
+    make(client, site, "page", "New Zealand", rules=said[2]["rules"])
+    make(client, site, "page", "deals", added=["/x"])
+    said = ask(client, "get", site, "/suggestions", {"kind": "page"})
+    assert [s["name"] for s in said] == ["Au", "/au/car-hire/deals/"]
+
+
+def test_searches_that_share_words_and_pages_are_suggested(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    assert ask(client, "get", site, "/suggestions", {"kind": "query"}) == []
+    towns = ("perth", "cairns", "hobart", "darwin", "sydney")
+    hire = [(FLIGHTS, f"car hire {town}", 9, 90, 2.0) for town in towns]
+    # The same word on pages that have nothing in common.
+    colors = enumerate(("red", "blue", "green", "pink", "gold"))
+    apart = [(f"https://example.com/p/{n}", f"{color} lights", 5, 50, 2.0) for n, color in colors]
+    few = [(HOTELS, f"{word} rooms", 5, 50, 2.0) for word in ("big", "small", "quiet", "sunny")]
+    fill(site, 28, {NEWEST: [*hire, *apart, *few]})
+    [one] = ask(client, "get", site, "/suggestions", {"kind": "query"})
+    assert (one["name"], one["count"]) == ("Car hire", 5)
+    assert json.loads(one["rules"]) == [{"on": "query", "operator": "contains", "value": "car hire"}]
+    assert one["examples"] == ["car hire cairns", "car hire darwin", "car hire hobart"]
+    assert ask(client, "post", site, "/preview", {"kind": "query", "rules": one["rules"]})["total"] == 5
+    make(client, site, "query", "Cars", rules=one["rules"])
+    assert ask(client, "get", site, "/suggestions", {"kind": "query"}) == []

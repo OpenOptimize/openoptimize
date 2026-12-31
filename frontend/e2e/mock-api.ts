@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, SiteGroupDetail, GroupFigures, GroupPreview, GroupSuggestion, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,7 @@ export class MockApi {
   groupTags: { id: string; name: string }[] = []
   groupFigures: Partial<Record<'page' | 'query', GroupFigures>> = {}
   groupPreview: GroupPreview = { total: 0, rows: [] }
+  groupSuggestions: GroupSuggestion[] = []
   groupsAsked: Record<string, string>[] = []
   brandWords: BrandWords = { words: [], never: [], suggested: ['Example'] }
   hiddenSearches: HiddenSearches | null = null
@@ -872,6 +873,7 @@ export class MockApi {
     if (group) {
       const id = group[1]
       const sent = (method === 'POST' || method === 'PATCH' ? request.postDataJSON() : {}) as Partial<SiteGroupDetail>
+      if (id === 'suggestions') return json(this.groupSuggestions.filter((s) => !this.siteGroups.some((g) => g.rules === s.rules)))
       if (id === 'preview') return json(this.groupPreview)
       if (id === 'figures') {
         this.groupsAsked.push(Object.fromEntries(url.searchParams))

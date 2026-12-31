@@ -12,6 +12,9 @@ the site's name. Everyone who sees the site's pages sees its **page groups**. **
 2. Select **Add rule**. With more than one, choose whether a page has to match all of them or any.
 3. Check what it finds underneath, then select **Save**.
 
+**Suggestions** has groups you may want: folders with five pages or more, and words that searches share when they also lead to the same pages. Select
+**Preview** to see what one finds, change it if you like, then save it.
+
 New pages and searches that match the rules join by themselves, with the figures they had before.
 
 | For | Use |

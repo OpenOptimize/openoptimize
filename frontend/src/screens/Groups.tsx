@@ -6,6 +6,7 @@ import { Dates } from '@/components/site/Dates'
 import { givenBy } from '@/components/site/filters'
 import { blank, GroupDialog, type Draft } from '@/components/site/GroupDialog'
 import { GroupPanel } from '@/components/site/GroupPanel'
+import { GroupSuggestions } from '@/components/site/GroupSuggestions'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
@@ -36,6 +37,8 @@ function Lists({ site }: { site: Site }) {
   const makes = can(page ? 'change' : 'manage')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [problem, setProblem] = useState('')
+  const [suggesting, setSuggesting] = useState(false)
+  const [made, setMade] = useState(0)
   const dates: Record<string, string> = {}
   for (const key of ['range', 'compare']) if (get(key)) dates[key] = get(key)
   const asked = new URLSearchParams({ ...dates, kind }).toString()
@@ -105,6 +108,7 @@ function Lists({ site }: { site: Site }) {
     <Uneven value={!!search?.before && !evenly(search)}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Groups">
         {search && <Dates search={search} asked={params} change={(next) => change({ ...next, open: '' })} />}
+        {makes && all.length > 0 && <button className="btn max-sm:h-10" aria-pressed={suggesting} onClick={() => setSuggesting(!suggesting)}>Suggestions</button>}
         {makes && all.length > 0 && <button className={primary} onClick={() => setEditing(blank(kind))}><Plus className="size-3.5" />New group</button>}
       </SiteHead>
       <div className="flex min-h-0 flex-1">
@@ -122,15 +126,19 @@ function Lists({ site }: { site: Site }) {
             {figures && rows.length > 0 && (rising > 0 || falling > 0) && evenly(search) && <p className="tabular-nums text-muted-foreground">{count(rising)} rising and {count(falling)} falling by clicks.</p>}
             {figures && !page && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">Only searches Google names are counted.</p>}
             {data && data.missing > 0 && figures && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'is' : 'are'} missing.</p>}
+            {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={made} look={setEditing} />}
           </div>
           {!names.data ? (
             wrong ? <Blank title="This didn’t load"><p className="text-muted-foreground">{wrong.message}</p><button className="btn" onClick={() => { void names.reload(); void reload() }}>Try again</button></Blank>
               : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
           ) : rows.length === 0 ? (
+            <>
             <Blank title={page ? 'No page groups yet' : 'No keyword groups yet'}>
               <p className="max-w-[420px] text-muted-foreground">{page ? 'Follow a folder, a tag or any set of pages together.' : 'Follow searches about the same thing together.'}</p>
               {makes && <button className={primary} onClick={() => setEditing(blank(kind))}><Plus className="size-3.5" />New group</button>}
             </Blank>
+            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={made} look={setEditing} /></div>}
+            </>
           ) : (
             <div className={fresh && data?.kind === kind ? '' : 'opacity-60'} aria-busy={!fresh}>
               {list ? (
@@ -176,7 +184,7 @@ function Lists({ site }: { site: Site }) {
         </div>
         {open && <GroupPanel key={open.id} site={site} group={open} search={search} dates={dates} over={over} onEdit={() => void edit(open.id)} close={close} />}
       </div>
-      {editing && names.data && <GroupDialog site={site} start={editing} given={givenBy(names.data)} close={() => setEditing(null)} saved={() => { void names.reload(); void reload() }} />}
+      {editing && names.data && <GroupDialog site={site} start={editing} given={givenBy(names.data)} close={() => setEditing(null)} saved={() => { setMade((n) => n + 1); void names.reload(); void reload() }} />}
     </div></Uneven>
   )
 }

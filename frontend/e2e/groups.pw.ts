@@ -100,3 +100,26 @@ test('a filter offers the groups there are, and every priority at once', async (
   await expect(page.getByRole('list', { name: 'Filters in use' }).getByRole('listitem')).toHaveText(['Page group: Any priority', 'Keyword group: Cleaning'])
   await expect.poll(() => JSON.parse(api.performanceAsked.at(-1)!.filters!)).toHaveLength(2)
 })
+
+for (const width of [390, 1440]) {
+  test(`a suggested group is looked at before it is saved, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    api.siteGroups = []
+    const rules = JSON.stringify([{ on: 'address', operator: 'starts_with', value: '/tools/', to: '' }])
+    api.groupSuggestions = [{ name: 'Tools', rules, count: 14, examples: ['https://www.example.com/tools/ladder/', 'https://www.example.com/tools/scoop/'] }]
+    await page.goto('/sites/s1/groups')
+    const suggested = page.getByRole('region', { name: 'Suggested groups' })
+    await expect(suggested).toContainText('14 pages')
+    await expectNoPageOverflow(page)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/suggest-${width}.png` })
+    await suggested.getByRole('button', { name: 'Preview Tools' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('textbox', { name: 'Value' })).toHaveValue('/tools/')
+    await expect(dialog.getByText('Finds 2 pages.')).toBeVisible()
+    expect(api.siteGroups).toHaveLength(0)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible()
+    await page.getByRole('button', { name: 'Suggestions' }).click()
+    await expect(suggested).toContainText('No other folder has five pages or more.')
+  })
+}

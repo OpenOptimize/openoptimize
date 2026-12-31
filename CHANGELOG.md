@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Get groups suggested.** **Groups** suggests page groups from a site's folders and keyword groups from searches that share words and pages. Look at what
+  each finds before you save it (decision 0165).
 - **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches
   by their words, or choose them by hand. New pages and searches join by themselves. Each group has its figures, its trend and what in it is rising and
   falling. Any group, or every group marked as a priority, is also a filter on Pages, Opportunities and Search Console (decision 0164).
