@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import timedelta
 from io import StringIO
 from pathlib import Path
@@ -34,7 +35,7 @@ from accounts.models import (
     hold_workspace,
     new_link_token,
 )
-from alerts.models import Alert, OwnAlert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
@@ -240,8 +241,12 @@ def _ids(place) -> dict:
         changed=now,
     )
     own = OwnAlert.objects.create(workspace=a, site=site, name="Our own", rule={"metric": "clicks"})
+    to = Destination.objects.create(
+        workspace=a, site=site, kind="webhook", webhook=hook, levels=["look"], by=place["people"]["owner"]
+    )
     return {
         "alert_id": alert.id,
+        "place_id": to.id,
         "own_id": own.id,
         "name": alert.check_name,
         "version_id": version.id,
@@ -284,6 +289,8 @@ def _unchanged(place, ids) -> None:
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     assert Alert.objects.get(id=ids["alert_id"]).status == "open" and not SiteCheck.objects.exists()
     assert [(own.id, own.name) for own in OwnAlert.objects.all()] == [(ids["own_id"], "Our own")]
+    assert [(to.id, to.levels) for to in Destination.objects.all()] == [(ids["place_id"], ["look"])]
+    assert not Webhook.objects.get(id=ids["hook_id"]).deliveries.exists()
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
@@ -335,6 +342,9 @@ def _body(place, method: str, path: str):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
     if (method, path) == ("POST", "/api/alerts/mark"):
         return {"alerts": [str(Alert.objects.get(workspace=place["a"]).id)], "status": "resolved"}
+    if method in ("POST", "PUT") and re.fullmatch(r"/api/sites/{site_id}/alerts/places(/{place_id})?", path):
+        hook = str(Webhook.objects.get(workspace=place["a"]).id)
+        return {"kind": "webhook", "webhook": hook, "levels": ["look", "watch"]}
     if (method, path) in (SEND, FILE):
         chosen = {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})

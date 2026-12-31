@@ -320,7 +320,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 ## Get told when a brief is ready
 
 1. Under **Webhooks**, choose **Add webhook**.
-2. Enter the https address that should receive it, and pick the events:
+2. Enter the https address that should receive it, and pick the events. For alerts only, pick none:
    - **brief.ready**: the brief is built and can be scored against.
    - **brief.failed**: the build or an extra search failed. A brief that was
      being rebuilt keeps what it had and says why in `error`. One whose pages
@@ -369,6 +369,30 @@ post's as it now stands there, and are empty if there is none:
   "...": "..."
 }
 ```
+
+#### Alerts
+
+To send a site's [alerts](alerts.md) to a webhook, choose it under **Where alerts go** in the
+site's Alerts, under **Settings**. It gets `alerts.changed` whatever events are picked here, so
+one used only for alerts can have none. There is no `brief`:
+
+```json
+{
+  "event": "alerts.changed",
+  "alerts": [
+    {
+      "id": "...", "news": "new", "severity": "look", "check": "search.clicks-fell",
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "title": "Clicks fell 40%", "what": "...", "figures": ["..."],
+      "began": "2026-12-08", "day": "2026-12-14", "url": "..."
+    }
+  ],
+  "...": "..."
+}
+```
+
+`news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
+`good` (Good news). A test from that screen has `"test": true` and no alerts.
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request
