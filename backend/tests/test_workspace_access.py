@@ -37,7 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from filters.models import KeptFilter, SavedFilter
+from filters.models import BrandWords, KeptFilter, SavedFilter
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -240,6 +240,7 @@ def _ids(place) -> dict:
         made_by=place["people"]["owner"],
     )
     return {
+        "by": "words",
         "filter_id": saved.id,
         "kept_id": KeptFilter.objects.create(workspace=a, site=site, digest="0", conditions=filters).id,
         "version_id": version.id,
@@ -285,6 +286,7 @@ def _unchanged(place, ids) -> None:
     assert not Job.objects.filter(kind="publish").exists()
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
+    assert not BrandWords.objects.exists()
     saved = SavedFilter.objects.get()
     assert (saved.id, saved.conditions[0]["value"]) == (ids["filter_id"], "b")
     version = DraftVersion.objects.get()
@@ -388,6 +390,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("GET", "/api/sites/{site_id}/performance/brand/{by}"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties

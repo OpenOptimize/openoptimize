@@ -190,6 +190,8 @@ BODIES = {
     ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("POST", "/api/sites/{site_id}/scores/cost"): {},
     ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
+    ("PUT", "/api/sites/{site_id}/brand-words"): {"words": ["a brand"]},
+    ("POST", "/api/sites/{site_id}/brand-words/preview"): {"words": ["a brand"]},
     ("POST", "/api/sites/{site_id}/saved-filters"): {"name": "A filter", "filters": FILTERS},
     ("PATCH", "/api/sites/{site_id}/saved-filters/{filter_id}"): {"filters": FILTERS},
     ("POST", "/api/sites/{site_id}/kept-filters"): {"filters": FILTERS},
@@ -353,6 +355,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
+        by="words",
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
