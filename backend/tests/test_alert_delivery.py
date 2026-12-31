@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from django.core import mail
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import SignInAttempt, User, Workspace
@@ -860,3 +860,25 @@ def test_tests_cant_be_sent_without_end(site, owner, slack):
     SignInAttempt.objects.update(at=timezone.now() - timedelta(minutes=2))
     assert send(owner, "post", ping).status_code == 202
     assert tested(**to_slack) == "" and tested() == webhooks.TOO_MANY_TESTS
+
+
+def test_a_test_never_waits_for_a_sign_in_that_clears_old_tries(site):
+    old = timezone.now() - timedelta(minutes=30)
+    SignInAttempt.objects.create(key=f"test:{site.workspace_id}", at=old)
+    said = []
+
+    def ask():
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '2s'")
+            said.append(webhooks.may_test(site.workspace_id))
+        finally:
+            connection.close()
+
+    with transaction.atomic():
+        SignInAttempt.objects.filter(at=old).delete()
+        thread = threading.Thread(target=ask)
+        thread.start()
+        thread.join(20)
+        assert said == [True]
+    assert SignInAttempt.objects.count() == 1

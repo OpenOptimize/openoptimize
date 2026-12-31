@@ -147,6 +147,9 @@ def take(limits: dict[str, tuple[int, timedelta]]) -> bool:
         if any(_wait(key, limit, now, window) > 0 for key, (limit, window) in limits.items()):
             return False
         for key, (_, window) in limits.items():
-            SignInAttempt.objects.filter(key=key, at__lte=now - window).delete()
+            # A sign-in clears old rows too, in an order of its own: never wait for one it is deleting.
+            old = SignInAttempt.objects.filter(key=key, at__lte=now - window)
+            ids = list(old.select_for_update(skip_locked=True).values_list("id", flat=True))
+            SignInAttempt.objects.filter(id__in=ids).delete()
         SignInAttempt.objects.bulk_create(SignInAttempt(key=key, at=now) for key in limits)
     return True
