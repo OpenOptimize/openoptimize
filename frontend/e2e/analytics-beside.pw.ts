@@ -58,7 +58,7 @@ test('missing days are said and never shown as none', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await page.getByRole('button', { name: 'Google Analytics', exact: true }).click()
   const under = page.getByRole('region', { name: 'Google Analytics' })
-  await expect(under).toContainText('no figures for 2 days of these dates')
+  await expect(under).toContainText('lacks figures for 2 days of these dates')
   await expect(under).toContainText('aren’t compared')
 })
 
