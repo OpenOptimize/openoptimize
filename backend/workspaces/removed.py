@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import BriefAssignment, Membership, Workspace, WorkspaceAccess, hold_workspace
-from portfolio.models import SiteChoice
+from portfolio.models import GroupedSite, SiteChoice, SiteGroup
 
 from .delete import _delete_accounts, still_needed
 
@@ -64,10 +64,20 @@ def _purge(organisation_id, cutoff) -> int:
         rows = model._base_manager.filter(workspace_id__in=workspaces, membership_id__in=ids).order_by("id")
         list(rows.select_for_update().values_list("id", flat=True))
         rows._raw_delete(rows.db)
-    # Pins and hidden sites are of no use to anyone else, so they don't keep a login.
-    choices = SiteChoice._base_manager.filter(workspace_id__in=workspaces, user_id__in=people).order_by("id")
-    list(choices.select_for_update().values_list("id", flat=True))
-    choices._raw_delete(choices.db)
+    # Pins, hidden sites and private groups are of no use to anyone else, so they don't keep a login.
+    # A shared group stays, as nobody's.
+    own = SiteGroup._base_manager.filter(workspace_id__in=workspaces, owner_id__in=people)
+    list(own.select_for_update().order_by("id").values_list("id", flat=True))
+    own.filter(shared=True).update(owner=None)
+    private = list(own.values_list("id", flat=True))
+    for model, which in (
+        (SiteChoice, {"user_id__in": people}),
+        (GroupedSite, {"group_id__in": private}),
+        (SiteGroup, {"id__in": private}),
+    ):
+        rows = model._base_manager.filter(workspace_id__in=workspaces, **which)
+        list(rows.select_for_update().order_by("id").values_list("id", flat=True))
+        rows._raw_delete(rows.db)
     rows = Membership._base_manager.filter(id__in=ids)
     rows._raw_delete(rows.db)
     unused = set(people) - set(

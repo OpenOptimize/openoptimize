@@ -5,7 +5,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 
-from briefs.models import WorkspaceOwned
+from briefs.models import GROUP_NAME_MAX, WorkspaceOwned
 from googledata.models import Property
 from sites.models import Site
 
@@ -70,3 +70,27 @@ class SiteChoice(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "site"], name="portfolio_sitechoice_unique")]
+
+
+class SiteGroup(WorkspaceOwned):
+    """Some of the workspace's sites, by client, brand or anything else. A site can be in several.
+    See docs/decisions/0221."""
+
+    name = models.CharField(max_length=GROUP_NAME_MAX)
+    # Whose it is. Only a shared group can be without, once that person's login is gone.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Seen by everyone who sees the workspace's sites, or only by its owner.
+    shared = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True)
+
+
+class GroupedSite(WorkspaceOwned):
+    """A site in a group."""
+
+    group = models.ForeignKey(SiteGroup, on_delete=models.CASCADE, related_name="+")
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["group", "site"], name="portfolio_groupedsite_unique")]

@@ -44,6 +44,8 @@ class Row:
     partial: bool = False
     # The property whose own figures these are, or None when they are added up from pages.
     counted: UUID | None = None
+    # What `now` and `before` were worked out from, to be added to other sites'.
+    sums: dict = field(default_factory=dict)
     points: list[Point] = field(default_factory=list)
 
 
@@ -75,8 +77,9 @@ def ends(lasts: list[date]) -> date:
     return near[(len(near) - 1) // 2]
 
 
-def answer(workspace, span: str, compare: str) -> Answer:
-    rows, waits = _standing(workspace)
+def answer(workspace, span: str, compare: str, only: set[UUID] | None = None) -> Answer:
+    """How each site did, or each of `only`, whose own days then decide the dates."""
+    rows, waits = _standing(workspace, only)
     ready = [row for row in rows.values() if row.last and row.state == "ready"]
     if not ready:
         return Answer(None, 1, list(rows.values()), waits)
@@ -87,9 +90,10 @@ def answer(workspace, span: str, compare: str) -> Answer:
     return Answer(dates, step, list(rows.values()), waits)
 
 
-def _standing(workspace) -> tuple[dict[UUID, Row], bool]:
+def _standing(workspace, only: set[UUID] | None) -> tuple[dict[UUID, Row], bool]:
     """Every site with a property, before its figures, and whether any is still to be counted."""
     links = list(SiteProperty.objects.in_workspace(workspace).values_list("site_id", "property_id"))
+    links = [link for link in links if only is None or link[0] in only]
     own = {p.id: p for p in Property.objects.in_workspace(workspace).filter(id__in={p for _s, p in links})}
     said = upkeep.warnings(workspace, list(own.values()))
     shapes = counting.shapes(workspace)
@@ -191,6 +195,7 @@ def _judge(row: Row, said: dict, periods: list[Period]) -> None:
         row.unfair = "none"
         return
     row.now = {m: all_[m] for m in query.METRICS}
+    row.sums = said
     if before is None:
         return
     if row.reach < max(last for _first, last in periods):

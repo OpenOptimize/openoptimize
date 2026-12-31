@@ -33,7 +33,7 @@ from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
-from portfolio.models import CountedDay, SiteChoice, SiteCount
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount
 from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
@@ -560,6 +560,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             CountedDay,
             SiteCount,
             SiteChoice,
+            GroupedSite,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))

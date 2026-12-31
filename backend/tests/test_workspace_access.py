@@ -38,7 +38,7 @@ from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from googledata.models import Property
-from portfolio.models import SiteChoice
+from portfolio.models import GroupedSite, SiteChoice, SiteGroup
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -783,6 +783,9 @@ def test_after_ninety_days_a_removal_is_final(place):
     # A pinned site is nobody else's, so it keeps no login.
     site = Site.objects.create(workspace=place["a"], name="Pinned", home="https://example.com/")
     SiteChoice.objects.create(workspace=place["a"], site=site, user=mel, pinned=True)
+    private = SiteGroup.objects.create(workspace=place["a"], name="Mel's", owner=mel)
+    GroupedSite.objects.create(workspace=place["a"], group=private, site=site)
+    shared = SiteGroup.objects.create(workspace=place["a"], name="Ours", owner=mel, shared=True)
     for person in (mel, vic):
         send(owner, "delete", f"/api/people/{person.id}")
     Membership.objects.filter(user__in=[mel, vic]).update(suspended=timezone.now() - timedelta(days=91))
@@ -792,6 +795,7 @@ def test_after_ninety_days_a_removal_is_final(place):
     assert not WorkspaceAccess.objects.filter(membership__user__in=[mel, vic]).exists()
     assert not User.objects.filter(id=mel.id).exists()
     assert User.objects.get(id=vic.id).is_active is False
+    assert list(SiteGroup.objects.values_list("id", "owner")) == [(shared.id, None)]
     assert purge_suspended() == 0
 
 

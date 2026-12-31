@@ -81,7 +81,7 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
-from portfolio.models import CountedDay, SiteChoice, SiteCount
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteGroup
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -393,6 +393,8 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SiteCount.objects.create(workspace=workspace, site=site, shape=f"{tag}-shape", counted=when)
     CountedDay.objects.create(workspace=workspace, site=site, property=prop, day=when.date(), clicks=3)
     SiteChoice.objects.create(workspace=workspace, site=site, user=author, pinned=True)
+    group = SiteGroup.objects.create(workspace=workspace, name=f"{tag} sites", owner=author)
+    GroupedSite.objects.create(workspace=workspace, group=group, site=site)
     address = SearchAddress.objects.create(
         **of_property, digest=f"{tag}-address", address=f"https://{tag}.example/searched"
     )

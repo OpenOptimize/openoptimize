@@ -6,27 +6,31 @@ and admins, as everywhere (docs/decisions/0071)."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import transaction
 from django.http import HttpRequest
-from ninja import Query, Router, Schema
+from ninja import Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import StringConstraints
 
 from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import hold_workspace
+from briefs.models import GROUP_NAME_MAX
 from googledata import query
-from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, Range
+from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, PointOut, Range
 from googledata.sites_api import GONE
 from sites.models import Site
 
-from . import counting, reading
+from . import counting, groups, reading, totals
 from .models import SiteChoice
 
 router = Router(auth=django_auth)
+NO_GROUP = "That group is gone."
+NOT_YOURS = "Only the person who made this group, an owner or an admin can do that."
 
 
 class DatesOut(Schema):
@@ -68,12 +72,41 @@ class ChoiceOut(Schema):
     hidden: bool
 
 
+class GroupOut(Schema):
+    id: UUID
+    name: str
+    shared: bool
+    # Whether this person can change or delete it, and whether they made it.
+    can_change: bool
+    mine: bool
+    sites: list[UUID]
+
+
+class LeftOut(Schema):
+    site_id: UUID
+    # Counted already as part of others (`by`), partly so, without figures yet, or without every day.
+    why: Literal["inside", "overlaps", "waiting", "stopped", "started", "gaps", "none"]
+    by: list[UUID]
+
+
+class TotalOut(Schema):
+    now: NumbersOut | None
+    before: NumbersOut | None
+    points: list[PointOut]
+    partial: bool
+    counted: list[UUID]
+    left: list[LeftOut]
+
+
 class AllSitesOut(Schema):
     # None without any figures, or for someone who may not see them.
     dates: DatesOut | None
     # Those with a Search Console property.
     sites: list[SiteFiguresOut]
     choices: list[ChoiceOut]
+    groups: list[GroupOut]
+    # Of the group asked for. None without one, or for someone who may not see figures.
+    total: TotalOut | None
     # Whether some are still to be added up, for the first time or again, so more is on its way.
     counting: bool
 
@@ -81,6 +114,8 @@ class AllSitesOut(Schema):
 class AskedIn(Schema):
     range: Range = "28"
     compare: Compare = "previous"
+    # Only the sites of this group, on dates their own days decide.
+    group: UUID | None = None
 
 
 class ChoiceIn(Schema):
@@ -121,23 +156,46 @@ def _choices(workspace, user_id) -> list[SiteChoice]:
     return list(SiteChoice.objects.in_workspace(workspace).filter(user_id=user_id).order_by("site_id"))
 
 
+def _groups(place, user_id) -> list[dict]:
+    found = list(groups.seen(place.workspace, user_id))
+    sites, manages = groups.sites_of(place.workspace, found), place.allows(Action.MANAGE)
+    return [
+        {
+            "id": group.id,
+            "name": group.name,
+            "shared": group.shared,
+            "can_change": groups.may_change(group, user_id, manages),
+            "mine": group.owner_id == user_id,
+            "sites": sites[group.id],
+        }
+        for group in found
+    ]
+
+
 @router.get("/all-sites", response=AllSitesOut)
 def all_sites(request: HttpRequest, asked: Query[AskedIn]):
     """Every site over the same dates."""
     place = allowed(request, Action.SEE_ALL)
-    choices = _choices(place.workspace, request.user.pk)
+    listed = _groups(place, request.user.pk)
+    own = {"choices": _choices(place.workspace, request.user.pk), "groups": listed}
+    group = next((g for g in listed if g["id"] == asked.group), None)
+    if asked.group and group is None:
+        raise HttpError(404, NO_GROUP)
     if not place.allows(Action.MANAGE):
-        return {"dates": None, "sites": [], "choices": choices, "counting": False}
+        return {**own, "dates": None, "sites": [], "total": None, "counting": False}
     counting.nudge(place.workspace, patient=True)
     try:
         with query.answering():
-            answer = reading.answer(place.workspace, asked.range, asked.compare)
+            only = set(group["sites"]) if group else None
+            answer = reading.answer(place.workspace, asked.range, asked.compare, only)
+            total = totals.total(place.workspace, group["sites"], answer) if group else None
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     return {
         "dates": _dates(answer),
         "sites": [_site(row) for row in answer.rows],
-        "choices": choices,
+        **own,
+        "total": total,
         "counting": answer.counting,
     }
 
@@ -163,3 +221,52 @@ def choose(request: HttpRequest, site_id: UUID, payload: ChoiceIn):
         else:
             own.filter(site_id=site_id, user_id=request.user.pk).delete()
     return _choices(workspace, request.user.pk)
+
+
+class GroupIn(Schema):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=GROUP_NAME_MAX)]
+    shared: bool = False
+    sites: list[UUID]
+
+
+def _save(request: HttpRequest, group_id: UUID | None, payload: GroupIn) -> dict:
+    place = allowed(request, Action.SEE_ALL)
+    try:
+        group = groups.save(
+            place.workspace,
+            request.user.pk,
+            group_id,
+            **payload.dict(),
+            manages=place.allows(Action.MANAGE),
+            shares=place.allows(Action.CHANGE),
+        )
+    except groups.Gone:
+        raise HttpError(404, NO_GROUP) from None
+    except groups.NoSuchSite:
+        raise HttpError(404, GONE) from None
+    except groups.NotAllowed:
+        raise HttpError(403, NOT_YOURS) from None
+    return next(g for g in _groups(place, request.user.pk) if g["id"] == group.id)
+
+
+@router.post("/site-groups", response={201: GroupOut})
+def make_group(request: HttpRequest, payload: GroupIn):
+    return Status(201, _save(request, None, payload))
+
+
+@router.put("/site-groups/{group_id}", response=GroupOut)
+def change_group(request: HttpRequest, group_id: UUID, payload: GroupIn):
+    return _save(request, group_id, payload)
+
+
+@router.delete("/site-groups/{group_id}", response={204: None})
+def delete_group(request: HttpRequest, group_id: UUID):
+    """The group goes. Its sites stay."""
+    place = allowed(request, Action.SEE_ALL)
+    try:
+        groups.delete(place.workspace, request.user.pk, group_id, place.allows(Action.MANAGE))
+    except groups.Gone:
+        raise HttpError(404, NO_GROUP) from None
+    except groups.NotAllowed:
+        raise HttpError(403, NOT_YOURS) from None
+    return Status(204, None)

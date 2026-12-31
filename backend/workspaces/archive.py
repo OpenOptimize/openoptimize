@@ -79,7 +79,7 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
-from portfolio.models import CountedDay, SiteChoice, SiteCount
+from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteGroup
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -164,6 +164,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     SiteChoice: "site-choices.json",
+    SiteGroup: "site-groups.json",
+    GroupedSite: "grouped-sites.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -578,15 +580,18 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
 
-        choices = _JsonList(archive, path("site-choices.json"), redactor)
-        for row in (
-            SiteChoice.objects.in_workspace(workspace)
-            .filter(site__workspace=workspace)
-            .order_by("site_id", "user_id")
-            .iterator(chunk_size=500)
+        # How people arranged All sites (decisions 0220 and 0221).
+        for model, own in (
+            (SiteChoice, {"site__workspace": workspace}),
+            (SiteGroup, {}),
+            (GroupedSite, {"site__workspace": workspace, "group__workspace": workspace}),
         ):
-            choices.add(_row(row), _named(SiteChoice))
-        choices.close()
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            for row in (
+                model.objects.in_workspace(workspace).filter(**own).order_by("id").iterator(chunk_size=500)
+            ):
+                listed.add(_row(row), _named(model))
+            listed.close()
 
         # Content scores of live pages, and what was built to score them against (issue #442).
         scores = _JsonList(archive, path("page-scores.json"), redactor)
