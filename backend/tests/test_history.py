@@ -197,7 +197,7 @@ def test_the_api_keeps_one_when_it_takes_over_and_not_one_each_save(desk):
     assert desk.labels == [["before_api"]]
 
 
-def test_an_import_is_labelled_on_the_draft_it_made(desk):
+def test_an_import_is_labeled_on_the_draft_it_made(desk):
     desk.save(BASE, source="import")
     assert desk.labels == [["imported"]]
     assert desk.kept(BASE)
@@ -274,7 +274,7 @@ def test_links_cannot_fill_the_disk_or_use_up_the_teams_protection(desk, setting
     assert desk.kept(["x"])
 
 
-def test_a_links_properties_count_towards_its_room_too(desk, settings):
+def test_a_links_properties_count_toward_its_room_too(desk, settings):
     settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF = 10_000
     link = desk.link()
     for n in range(20):
@@ -283,6 +283,25 @@ def test_a_links_properties_count_towards_its_room_too(desk, settings):
         answer = Client().put(f"/api/shared/{link['token']}/draft", body, content_type="application/json")
         assert answer.status_code == 200, answer.content
     assert 2 <= len(desk.versions) < 10
+
+
+def test_the_list_never_loads_what_links_kept(desk, settings, django_assert_max_num_queries):
+    link = desk.link()
+    for n in range(3):
+        desk.save_link(link, [f"w{n}x{m}" for m in range(40)])
+    settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF = 1
+    draft = desk.draft
+    brief = draft.brief
+    with django_assert_max_num_queries(5) as asked:
+        assert history.link_filling(brief, draft) is not None
+    assert not [q["sql"] for q in asked.captured_queries if '"doc"' in q["sql"]]
+
+
+def test_a_name_postgres_cannot_hold_is_refused(desk):
+    desk.save(BASE)
+    body = {"name": "a\x00b", "revision": desk.draft.revision}
+    answer = send(desk.owner, "post", f"/api/briefs/{desk.id}/versions", body)
+    assert answer.status_code == 422, answer.content
 
 
 def test_a_draft_of_nothing_but_symbols_is_not_blank(desk):
