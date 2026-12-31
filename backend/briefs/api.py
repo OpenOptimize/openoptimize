@@ -914,7 +914,7 @@ def _keep_unsaved(
     by: By = None,
     saver: history.Saver,
 ) -> dict:
-    """Keep what a refused save would have written, beside the draft and never in it (decision 0129).
+    """Keep what a refused save would have written, beside the draft and never in it (decision 0130).
     Checked as a save is, and by the same locks."""
     _check_doc(payload.doc, "The draft is")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
@@ -1899,7 +1899,7 @@ def keep_unsaved(request: HttpRequest, brief_id: UUID, payload: DraftIn):
         )
 
 
-# Earlier versions (decisions 0127 and 0128). Only people who can change the brief: a guest, a viewer or a
+# Earlier versions (decisions 0128 and 0129). Only people who can change the brief: a guest, a viewer or a
 # share link would see text taken out before they were let in, and who else has worked on it.
 
 VERSIONS_SHOWN = 100

@@ -1,4 +1,4 @@
-"""Keeps the draft a save replaces, so no save can lose much writing. See docs/decisions/0127.
+"""Keeps the draft a save replaces, so no save can lose much writing. See docs/decisions/0128.
 
 A version is kept in the transaction of the write that makes it, with the brief held. If it can't
 be stored the save fails with it, and the browser still has the typing."""

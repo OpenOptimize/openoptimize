@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { BRIEF_ID, VIEW_TOKEN, versionOf } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
-// What was typed is never lost to someone else's save, a dropped connection or an ended link (#76, decision 0129).
+// What was typed is never lost to someone else's save, a dropped connection or an ended link (#76, decision 0130).
 
 const STALE = { status: 409, detail: 'This draft was changed somewhere else. Reload to get the latest.' }
 const draft = (page: Page) => page.getByRole('textbox', { name: 'Draft' })
