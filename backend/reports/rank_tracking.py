@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from googledata import history, tracked
+from googledata import appearances, history, tracked
 from googledata.sitepages import Period
 from googledata.tracked import Daily, Tracked
 from sites.models import Page
 
 from . import following
+from .by_position import BY_PAGE
 from .following import Why
 from .registry import Answer, Ask, Card, Choice, Column, Follows, Offer, Report, Row
 from .rows import add_addresses, matching, ordered, paged
@@ -222,7 +223,7 @@ def work(ask: Ask) -> Answer:
             "A page's target keyword is followed for that page. A search can be for the whole site too.",
             "Every time it was shown counts equally, so a day with one impression says little.",
         ],
-        left_out=_left_out(found),
+        left_out=_left_out(ask, found),
         empty="No searches fit these settings" if found.rows else "No searches are followed yet",
         offer=Offer(f"Follow {counted(more, 'suggested keyword')}", {**ask.settings, "suggested": IN})
         if more
@@ -235,11 +236,14 @@ def _is_column(name: str) -> bool:
     return name in ("of", "change")
 
 
-def _left_out(found: Found) -> list[str]:
+def _left_out(ask: Ask, found: Found) -> list[str]:
     out = [
         "Google leaves out rare searches. One not seen may have been shown a few times, or not at all.",
         "The newest two or three days aren't here until Google has finished counting them.",
     ]
+    whole = any(row.follows and row.follows.page is None for row in found.rows)
+    if whole and appearances.only_by_page(ask.workspace, ask.site.id, (ask.first, ask.last)):
+        out.append(BY_PAGE)
     if found.rows and not found.compared:
         out.insert(0, "There are too few figures from before these dates to say what changed.")
     return out

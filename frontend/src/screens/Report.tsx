@@ -26,7 +26,7 @@ import { shortAddress } from '@/lib/sites'
 import type { ReportAnswer, ReportColumn, ReportDays, ReportList, ReportRow, ReportStack, SettingValue, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
+const width = (c: ReportColumn, rows: ReportRow[]) => (c.kind === 'text' ? Math.min(170, Math.max(...[c.label, ...rows.map((r) => String(r.values[c.key] ?? ''))].map((said) => said.length)) * 7.5 + 40) : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
 
 /** Asked for by itself: it is the same for every page and order of the table. */
 function Drawn({ site, report, range, settings, held }: { site: string; report: string; range: string; settings: string; held: string }) {
@@ -81,7 +81,7 @@ function One({ site, report }: { site: Site; report: string }) {
   const inks = new Set(columns.filter((c) => c.shaded).map((c) => c.key))
   // Shaded cells sit side by side, so they are all as wide as the longest figure in them needs.
   const longest = Math.max(0, ...(data?.rows ?? []).flatMap((r) => columns.filter((c) => c.shaded).map((c) => figure(r.values[c.key], c.kind).length)))
-  const wide = (c: ReportColumn) => (c.shaded ? Math.max(64, longest * 8 + 20) + (sort === c.key ? 14 : 0) : width(c))
+  const wide = (c: ReportColumn) => (c.shaded ? Math.max(64, longest * 8 + 20) + (sort === c.key ? 14 : 0) : width(c, data?.rows ?? []))
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: ReportRow, from: HTMLElement) => {
     opener.current = from
