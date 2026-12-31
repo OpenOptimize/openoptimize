@@ -1,6 +1,6 @@
 # 0214: Alerts go to email, Slack and webhooks, one message for all that is new
 
-**Status:** accepted (2026-12-31). Builds on [0210](0210-alerts-engine.md), [0033](0033-public-api-and-webhooks.md) and [0020](0020-invite-links.md).
+**Status:** accepted (2026-12-31). Builds on [0210](0210-alerts-engine.md), [0033](0033-public-api-and-webhooks.md) and [0020](0020-people-and-accounts.md).
 
 ## Decision
 
