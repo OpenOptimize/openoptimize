@@ -63,12 +63,13 @@ function Screen({ site }: { site: Site }) {
   if (state && (state.state === 'on') !== on) setOn(state.state === 'on')
   const reloading = useRef(pages.reload)
   reloading.current = pages.reload
-  // The last answers can come after the list was last loaded.
-  const was = useRef(false)
+  // The last answers can come after the list was last loaded, and a short turn can begin and end between two looks.
+  const stands = state && [active, state.checked, state.indexed, ...state.properties.map((p) => p.checked_today)].join()
+  const was = useRef(stands)
   useEffect(() => {
-    if (was.current && !active) void reloading.current()
-    was.current = active
-  }, [active])
+    if (was.current && was.current !== stands && !active) void reloading.current()
+    was.current = stands
+  }, [stands, active])
   // What is chosen is always in the list as it is narrowed now, on this page of it or another.
   const narrowed = [q, get('status'), get('reason'), get('need')].join('\n')
   const before = useRef(narrowed)
@@ -122,7 +123,9 @@ function Screen({ site }: { site: Site }) {
   }
   const automatic = (on: boolean) => send(() => api.put<IndexChecking>(`${base}/automatic`, { on }))
   const checkNow = async (ids: string[]) => {
-    if (await send(() => api.post<IndexChecking>(`${base}/check`, { pages: ids }))) setTicked(new Map())
+    if (!await send(() => api.post<IndexChecking>(`${base}/check`, { pages: ids }))) return
+    // Those ticked for something else stay when one page is checked from its panel.
+    setTicked((old) => new Map([...old].filter(([id]) => !ids.includes(id))))
   }
   const clear = () => {
     setText('')
@@ -181,7 +184,7 @@ function Screen({ site }: { site: Site }) {
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {ticked.size > 0 ? (
                     <>
-                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected{elsewhere > 0 && `, ${count(elsewhere)} on other pages`}</b>
+                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected{elsewhere > 0 && `, ${count(elsewhere)} not on this page`}</b>
                       <button className={primary} disabled={busy || going(state.now) || !fits} onClick={() => void checkNow([...ticked.keys()])}>Check now</button>
                       <span className="tabular-nums text-muted-foreground">{plural(left, 'check')} left today</span>
                       <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Map())}><X className="size-4" /></button>
