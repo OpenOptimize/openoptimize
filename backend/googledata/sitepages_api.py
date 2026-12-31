@@ -391,6 +391,7 @@ def _export_pages(request: HttpRequest, site_id: UUID, given: AskedIn, as_: tabl
             asked = _asked(request, site_id, given.range, given.compare)
             rows, _everything = _rows(asked, site_id, given)
             search = _search(asked, site_id)
+            known = [*sitepages.known(asked.workspace, site_id, asked.periods), False]
             site = exports.site_of(asked.workspace, site_id)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
@@ -404,10 +405,10 @@ def _export_pages(request: HttpRequest, site_id: UUID, given: AskedIn, as_: tabl
         own: list = [row.title, row.address, row.target.keyword, row.score, row.scored_for]
         own.append(row.measured.date() if row.measured else None)
         if asked.periods:
-            own += [row.keyword_position, *exports.cells(row.found, True)]
-            own.append(row.queries if row.found else None)
+            now = row.found if known[0] else None
+            own += [row.keyword_position, *exports.cells(now, True), row.queries if now else None]
             if compared:
-                own += exports.cells(row.found and row.found["previous"], True)
+                own += exports.cells(row.found["previous"] if row.found and known[1] else None, True)
         return own
 
     # As `_rows` leaves it out too.
@@ -454,13 +455,13 @@ def _export_searches(
             if asked.periods:
                 periods = asked.periods[:1]
                 said = sitepages.one(asked.workspace, site_id, page_id, periods, source, every=True)
-                lacks = sitepages.queries_lack(asked.workspace, site_id, periods, source)
+                lacks = sitepages.queries_lack(asked.workspace, site_id, page_id, periods, source)
                 if lacks == sitepages.days_in(periods):
                     notes = [exports.ABSENT]
                 else:
                     found = said["searches"]
                     listed = {"missing": sorted(lacks), "partial": False}
-                    notes = [*exports.left_out(search, listed), exports.RARE]
+                    notes = [*exports.left_out(search, listed), exports.RARE_ON_PAGE]
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     if search is None:

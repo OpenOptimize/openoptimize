@@ -4,7 +4,7 @@ import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
-import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
@@ -15,13 +15,16 @@ import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
 
+/** The very dates on the screen: a range by its name can start on another day for another kind of search. */
+const between = ({ start, end }: DayRange) => `${start}_${end}`
+
 export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
   const { data, error, fresh, reload } = useLoad(
-    () => (has ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}?${new URLSearchParams({ range: search!.range, compare: search!.compare || 'previous', ...(type !== 'web' && { type }) })}`) : Promise.resolve(null)),
-    [row.id, has, search?.range, search?.compare, type],
+    () => (has ? api.get<SitePageDetail>(`/sites/${site.id}/pages/${row.id}?${new URLSearchParams({ range: between(search!.period!), compare: search!.before ? between(search!.before) : 'none', ...(type !== 'web' && { type }) })}`) : Promise.resolve(null)),
+    [row.id, has, search?.period && between(search.period), search?.before && between(search.before), type],
   )
   const address = shortAddress(row.address, site.home)
   const title = titleOf(row, address)
@@ -67,7 +70,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                         {row.before && <Change now={row.now!} before={row.before} of={m} />}
                       </div>
                       <SearchPicture
-                        subject={{ title: `${MEASURES[m]}: ${title}`, hidden: `${MEASURES[m]}: one page`, site, about: type === 'web' ? [] : [TYPES[type].name] }}
+                        subject={{ title: `${MEASURES[m]}: ${title}`, hidden: `${MEASURES[m]}: one page`, site, missing: search!.missing, about: type === 'web' ? [] : [TYPES[type].name] }}
                         measures={[m]} now={row.now!} before={row.before} points={data.points} period={search!.period!} compared={search!.before}
                       />
                     </div>

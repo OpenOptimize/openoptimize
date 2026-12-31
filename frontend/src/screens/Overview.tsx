@@ -97,7 +97,7 @@ function Figures({ site }: { site: Site }) {
                 <section key={m} aria-label={MEASURES[m]} className="min-w-0 rounded-[12px] border p-4">
                   <div className="-mr-1.5 -mt-1.5 flex items-center justify-between">
                     <h2 className="font-medium text-muted-foreground"><Link to={to('')} className="hover:text-foreground">{MEASURES[m]}</Link></h2>
-                    <SearchPicture subject={{ title: IN_GOOGLE[m], site }} measures={[m]} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={data.search.before} />
+                    <SearchPicture subject={{ title: IN_GOOGLE[m], site, missing: data.search.missing }} measures={[m]} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={data.search.before} />
                   </div>
                   <div className="mb-3 flex items-baseline gap-2">
                     <b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{shown(valueOf(chart.now, m), m)}</b>

@@ -283,6 +283,9 @@ def get_performance(request: HttpRequest, site_id: UUID, given: Query[Performanc
             asked = _asked(source, dates, given)
             chart = performance.chart(workspace, site_id, asked)
             countries = performance.countries(workspace, site_id, asked)
+            if asked.country and asked.country not in countries:
+                # Still named, though it has nothing on these dates.
+                countries.append(asked.country)
         search = _shown_search(workspace, site_id, source, stand, dates, chart)
     return {
         "search": search,

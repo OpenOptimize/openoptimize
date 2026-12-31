@@ -218,3 +218,30 @@ def test_a_pages_queries_say_what_their_own_kind_of_search_lacks(owner, site):  
     asked = {"type": "image", "range": f"{BEFORE}_{D2}"}
     assert f"{tables.day(BEFORE)} is missing" in ",".join(lines(owner, site, f"{path}.csv", **asked))
     assert owner.get(f"/api/sites/{site}/{path}.csv", {"type": "discover"}).status_code == 400
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dates_nothing_came_in_for_are_empty_and_not_0(owner, site):  # noqa: F811
+    page = own_page(site, GUIDE)
+    SearchDay.objects.filter(day=BEFORE).delete()
+    lose("web", BEFORE, "own-query")
+    asked = {"range": f"{D2}_{D2}", "compare": f"{BEFORE}_{BEFORE}"}
+    for path, more in (("performance", {"by": "pages"}), ("performance", {"by": "queries"}), ("pages", {})):
+        [row] = [
+            r
+            for r in csv.DictReader(lines(owner, site, f"{path}.csv", **asked, **more))
+            if GUIDE in r.values() or "gutter guard" in r.values()
+        ]
+        assert row["Clicks"] != "0"
+        assert (row["Clicks before"], row["Impressions before"]) == ("", ""), (path, more)
+    [row] = csv.DictReader(lines(owner, site, "pages.csv", range=f"{BEFORE}_{BEFORE}", compare="none")[:2])
+    assert (row["Address"], row["Clicks"], row["Queries"]) == (page.address, "", "")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ideas_say_what_the_queries_lack_and_not_the_pages(owner, site):  # noqa: F811
+    SearchDay.objects.filter(day=D2).delete()
+    text = ",".join(lines(owner, site, "ideas.csv"))
+    assert "is missing" not in text and exports.RARE_IDEAS in text
+    lose("web", D2, "own-query")
+    assert f"{tables.day(D2)} is missing" in ",".join(lines(owner, site, "ideas.csv"))
