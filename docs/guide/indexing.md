@@ -30,5 +30,5 @@ answers from its index, so a page you just fixed looks the same until Google rea
 
 ## Ask Google to index a page
 
-Open the page and press **Ask to index**. That opens it in Search Console, where you press **Request Indexing**. Google doesn't let other
+Open the page and press **Ask to index**. It is there when nothing on the page itself stops Google. It opens the page in Search Console, where you press **Request Indexing**. Google doesn't let other
 apps ask for ordinary pages.

@@ -137,13 +137,13 @@ def test_it_goes_on_where_it_stopped(owner, fake, site):
         (lambda: refusal(503), "isn't answering"),
     ],
 )
-def test_a_failure_says_what_is_wrong_and_keeps_nothing(owner, fake, site, refused, says):
+def test_a_failure_says_what_is_wrong(owner, fake, site, refused, says):
     ask(owner, site, add_pages(site, "a"))
     fake.on_inspect = lambda address: refused()
     work()
     now = owner.get(url(site)).json()["now"]
     assert (now["state"], now["done"]) == ("failed", 0) and says in now["error"]
-    assert not PageIndex.objects.exists()
+    assert not PageIndex.objects.filter(checked__isnull=False).exists() and not IndexDay.objects.exists()
     Job.objects.filter(kind=chosen.JOB).update(finished=timezone.now() - timedelta(days=2))
     assert owner.get(url(site)).json()["now"] is None
 
@@ -152,7 +152,8 @@ def test_one_page_google_wont_answer_about_doesnt_stop_the_rest(owner, fake, sit
     ask(owner, site, add_pages(site, "a", "b"))
     fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if address == HOME + "a" else None
     work()
-    assert owner.get(url(site)).json()["now"]["state"] == "done"
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"], now["total"]) == ("done", 1, 2)
     assert PageIndex.objects.get(page__address=HOME + "a").error
 
 

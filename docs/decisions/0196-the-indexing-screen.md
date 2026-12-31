@@ -16,7 +16,7 @@
   the 200 kept back are for this. More pages than are left is refused before it starts, not half done.
 - **It has the person's authority, not the workspace's:** it stops if they lose their role. How far it got is read from when each page was last asked about, so it goes on from
   there after a restart. One at a time for each site.
-- **"Ask to index" is a link to Search Console.** Google's Indexing API takes only
+- **"Ask to index" is a link to Search Console,** offered where nothing on the page itself stands in the way. Google's Indexing API takes only
   [job postings and livestreams](https://developers.google.com/search/apis/indexing-api/v3/quickstart). The link is the one Google sends with each answer, used
   only when it leads to search.google.com.
 - **Owners and admins only,** as other Search Console screens are.

@@ -21,7 +21,7 @@ from briefs import jobs
 from briefs.models import Job
 from googledata import console, google, importing, properties
 from googledata.models import Property
-from googledata.properties import of_site
+from googledata.properties import google_today, of_site
 from sites.models import Site
 
 from . import allowance, checking, inspection
@@ -29,8 +29,8 @@ from .models import PageIndex, SiteShare
 
 JOB = "check_google_index_now"
 ACTIVE = (Job.Status.QUEUED, Job.Status.RUNNING)
-# How long the screen still says that one failed.
-TOLD_FOR = timedelta(days=1)
+# How long the screen still says how one ended.
+TOLD_FOR = {Job.Status.FAILED: timedelta(days=1), Job.Status.DONE: timedelta(hours=1)}
 
 NO_ACCESS = "The person who asked for this no longer has access."
 USED_UP = "Google's checks for today are used up. Choose the rest tomorrow."
@@ -81,16 +81,17 @@ def start(workspace: Workspace, user_id, site_id: UUID, page_ids: list[UUID]) ->
 
 
 def standing(workspace: Workspace, site_id: UUID) -> dict | None:
-    """How the last one is going, or that it failed lately."""
+    """How the last one is going, or how it ended lately."""
     job = _of_site(workspace, site_id).order_by("-created").first()
     if job is None or (
-        job.status not in ACTIVE and (job.finished or job.created) < timezone.now() - TOLD_FOR
+        job.status not in ACTIVE and (job.finished or job.created) < timezone.now() - TOLD_FOR[job.status]
     ):
         return None
     return {
         "state": job.status,
         "total": len(job.payload["pages"]),
-        "done": len(_done(job)),
+        # Those Google answered for.
+        "done": _asked(job).filter(error="").count(),
         # Any other failure's own words are for the log.
         "error": ((job.result or {}).get("error") or "Something went wrong. Try again.")
         if job.status == Job.Status.FAILED
@@ -102,11 +103,10 @@ def _of_site(workspace, site_id: UUID):
     return Job.objects.in_workspace(workspace).filter(kind=JOB, payload__subject=str(site_id))
 
 
-def _done(job: Job) -> set[UUID]:
-    rows = PageIndex.objects.in_workspace(job.workspace_id).filter(
+def _asked(job: Job):
+    return PageIndex.objects.in_workspace(job.workspace_id).filter(
         page_id__in=job.payload["pages"], tried__gte=job.created
     )
-    return set(rows.values_list("page_id", flat=True))
 
 
 def _through(workspace, site_id: UUID, wanted: set[UUID]) -> dict[Property, list[checking.Candidate]]:
@@ -133,23 +133,23 @@ def run(job: Job) -> None:
             raise jobs.JobFailed(NO_ACCESS)
 
     alive()
-    done = _done(job)
+    done = set(_asked(job).values_list("page_id", flat=True))
+    day = google_today()
     kept = False
     found = _through(workspace, site_id, {UUID(p) for p in job.payload["pages"]} - done)
     try:
         for prop, pages in found.items():
             for page, asked, answer in _answers(workspace, prop, pages, alive):
                 _keep(job, site_id, page, asked, answer)
-                kept = True
+                kept = kept or isinstance(answer, dict)
     finally:
         if kept or done:
-            checking.keep_day(job, site_id)
+            checking.keep_day(job, site_id, day)
 
 
 def _answers(workspace: Workspace, prop: Property, pages: list[checking.Candidate], alive):
-    """Google's answer for each page, and when it was asked. None for one it won't answer about."""
-    denied: list[tuple[checking.Candidate, datetime]] = []
-    answered = False
+    """Google's answer for each page, and when it was asked. For one it won't answer about, why."""
+    answered, failed, last = False, 0, None
     try:
         source = importing._Google(workspace, prop.id)
         for page in pages:
@@ -166,34 +166,39 @@ def _answers(workspace: Workspace, prop: Property, pages: list[checking.Candidat
             try:
                 answer = source.ask(ask)
             except console.BadRequest:
-                yield page, asked, None
+                yield page, asked, checking.BAD_ADDRESS
                 continue
-            except console.NoAccess:
-                # Of this page, or of the whole property: only the others tell.
-                denied.append((page, asked))
-                if not answered and len(denied) >= checking.DENIED:
+            except (console.NoAccess, google.Unreachable) as e:
+                yield page, asked, checking.NO_ANSWER
+                failed, last = failed + 1, e
+                # Google refuses a page outside the property as it does a property that can't be
+                # read, so once it has answered for one, the others were refused for themselves.
+                own = answered and isinstance(e, console.NoAccess)
+                if failed >= checking.IN_A_ROW and not own:
                     raise
                 continue
-            answered = True
+            answered, failed = True, 0
             yield page, asked, answer
-        if denied and not answered:
-            raise console.NoAccess
-        for page, asked in denied:
-            yield page, asked, None
+        if last is not None and not answered:
+            raise last
+    except allowance.Paused:
+        raise jobs.JobFailed(WHY[Problem.QUOTA]) from None
     except allowance.UsedUp:
         raise jobs.JobFailed(USED_UP) from None
     except (importing._Reconnected, importing._Stopped):
         raise jobs.JobFailed("The site's Search Console connection changed. Try again.") from None
     except google.GoogleError as e:
+        if isinstance(e, console.QuotaUsed):
+            allowance.pause(prop.site_url, timezone.now() + checking.PAUSE)
         raise jobs.JobFailed(WHY[checking.problem_of(e)]) from None
 
 
-def _keep(job: Job, site_id: UUID, page: checking.Candidate, asked: datetime, answer: dict | None) -> None:
+def _keep(job: Job, site_id: UUID, page: checking.Candidate, asked: datetime, answer: dict | str) -> None:
     with jobs.leased(job):
         sites = Site.objects.in_workspace(job.workspace_id).select_for_update(no_key=True)
         if sites.filter(id=site_id).first() is None:
             raise jobs.Gone
-        if answer is None:
-            checking.refused(job.workspace_id, page.id, page.address, asked)
+        if isinstance(answer, str):
+            checking.refused(job.workspace_id, page.id, page.address, asked, answer)
         else:
             checking.keep_answer(job.workspace_id, page.id, page.address, asked, answer)

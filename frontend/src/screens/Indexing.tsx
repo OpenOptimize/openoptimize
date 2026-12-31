@@ -298,6 +298,7 @@ function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick
 
 function Now({ now }: { now: IndexNow }) {
   if (now.state === 'failed') return <Notice tone="over">{now.error}{now.done > 0 && ` ${count(now.done)} of ${plural(now.total, 'page')} were checked.`}</Notice>
+  if (now.state === 'done' && now.done < now.total) return <Notice>{count(now.done)} of {plural(now.total, 'page')} were checked. Google gave no answer for the rest.</Notice>
   if (!going(now)) return null
   return (
     <div role="status">

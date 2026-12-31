@@ -92,7 +92,8 @@ def everything(workspace: Workspace, site_id: UUID) -> list[Row]:
         for id_, address, title, h1, seen in own.values_list("id", "address", "title", "h1", "first_seen")
     }
     for known in PageIndex.objects.in_workspace(workspace).filter(page_id__in=own).defer("answer"):
-        if known.page_id in rows:
+        # What Google said of an address the page no longer has says nothing of this one.
+        if known.page_id in rows and known.address == rows[known.page_id].address:
             rows[known.page_id].known = known
     if search_pages._last_day(workspace, site_id) is not None:
         clicks = checking.clicks_of(workspace, site_id)
@@ -180,7 +181,7 @@ def one(workspace: Workspace, site_id: UUID, page_id: UUID) -> dict | None:
     page = checking.listed(workspace, site_id).filter(id=page_id).first()
     if page is None:
         return None
-    known = PageIndex.objects.in_workspace(workspace).filter(page_id=page_id).first()
+    known = PageIndex.objects.in_workspace(workspace).filter(page_id=page_id, address=page.address).first()
     answer = known.answer if known else {}
     status = answer.get("indexStatusResult")
     status = status if isinstance(status, dict) else {}

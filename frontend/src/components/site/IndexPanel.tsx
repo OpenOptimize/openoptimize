@@ -19,6 +19,8 @@ export function IndexPanel({ site, row, over, busy, onCheck, close }: { site: Si
   const { data, error, fresh, reload } = useLoad(() => api.get<IndexDetail>(`/sites/${site.id}/google-index/pages/${row.id}`), [row.id, row.checked])
   const address = shortAddress(row.address, site.home)
   const title = row.title || address
+  // Asking changes nothing for a page that says no, leads elsewhere or can't be read.
+  const askable = row.status === 'not-indexed' && !row.google_address && !row.own_address && !!data && ['', 'ALLOWED'].includes(data.robots) && ['', 'INDEXING_ALLOWED'].includes(data.indexing) && ['', 'SUCCESSFUL'].includes(data.fetch)
   const short = (a: string) => shortAddress(a, site.home)
   return (
     <>
@@ -41,11 +43,11 @@ export function IndexPanel({ site, row, over, busy, onCheck, close }: { site: Si
             {data?.meaning && <p className="mt-1">{data.meaning}</p>}
             {row.checked && <p className="mt-1 text-[12.5px] text-muted-foreground">Checked {shortDate(row.checked)}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {data?.link && row.status === 'not-indexed' && <a href={data.link} target="_blank" rel="noreferrer" className={primary}>Ask to index<ExternalLink aria-hidden className="size-3.5" /></a>}
-              {data?.link && row.status !== 'not-indexed' && <a href={data.link} target="_blank" rel="noreferrer" className="btn max-sm:h-10">Open in Search Console<ExternalLink aria-hidden className="size-3.5" /></a>}
-              {onCheck && <button className="btn max-sm:h-10" disabled={busy} onClick={onCheck}>Check now</button>}
+              {data?.link && askable && <a href={data.link} target="_blank" rel="noreferrer" className={primary}>Ask to index<ExternalLink aria-hidden className="size-3.5" /></a>}
+              {data?.link && !askable && <a href={data.link} target="_blank" rel="noreferrer" className="btn max-sm:h-10!">Open in Search Console<ExternalLink aria-hidden className="size-3.5" /></a>}
+              {onCheck && <button className="btn max-sm:h-10!" disabled={busy} onClick={onCheck}>Check now</button>}
             </div>
-            {data?.link && row.status === 'not-indexed' && <p className="mt-2 text-[12.5px] text-muted-foreground">Opens Search Console. Press Request Indexing there, as Google doesn’t let other apps ask.</p>}
+            {data?.link && askable && <p className="mt-2 text-[12.5px] text-muted-foreground">Opens Search Console. Press Request Indexing there, as Google doesn’t let other apps ask.</p>}
           </section>
           {error && <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
           {!error && !data && <p className="text-muted-foreground">Loading…</p>}
