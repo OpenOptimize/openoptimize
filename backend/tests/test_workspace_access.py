@@ -34,6 +34,7 @@ from accounts.models import (
     hold_workspace,
     new_link_token,
 )
+from alerts.models import Alert, OwnAlert, SiteCheck
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
@@ -229,7 +230,20 @@ def _ids(place) -> dict:
         featured_mode="first",
         social_mode="featured",
     )
+    alert = Alert.objects.create(
+        workspace=a,
+        site=site,
+        check_name="search.clicks-fell",
+        severity="look",
+        title="Clicks fell",
+        updated=now,
+        changed=now,
+    )
+    own = OwnAlert.objects.create(workspace=a, site=site, name="Our own", rule={"metric": "clicks"})
     return {
+        "alert_id": alert.id,
+        "own_id": own.id,
+        "name": alert.check_name,
         "version_id": version.id,
         "attempt_id": attempt.id,
         "connection_id": connected.id,
@@ -268,6 +282,8 @@ def _unchanged(place, ids) -> None:
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
+    assert Alert.objects.get(id=ids["alert_id"]).status == "open" and not SiteCheck.objects.exists()
+    assert [(own.id, own.name) for own in OwnAlert.objects.all()] == [(ids["own_id"], "Our own")]
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
@@ -317,6 +333,8 @@ FILE = ("PUT", "/api/publishing/briefs/{brief_id}/settings")
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) == ("POST", "/api/alerts/mark"):
+        return {"alerts": [str(Alert.objects.get(workspace=place["a"]).id)], "status": "resolved"}
     if (method, path) in (SEND, FILE):
         chosen = {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})
@@ -374,6 +392,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("POST", "/api/sites/{site_id}/alerts/own/try"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
