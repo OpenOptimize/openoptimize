@@ -185,25 +185,29 @@ test('kept filters that don’t load are not used, and can be tried again', asyn
 
 test('leaving while a long filter is kept changes nothing on the next screen', async ({ page, api }) => {
   fillOpportunities(api)
-  let answer = () => {}
-  await page.route('**/kept-filters', async (route) => {
-    await new Promise<void>((done) => { answer = done })
-    await route.fallback()
+  // Answered the moment the address changes, while the screen left behind is still up.
+  await page.addInitScript(() => {
+    const [ask, push] = [window.fetch, window.history.pushState]
+    let answer: (() => void) | undefined
+    window.fetch = (to, how) => String(to).endsWith('/kept-filters')
+      ? new Promise((done) => { answer = () => done(Response.json({ id: 'kept-1' })) })
+      : ask(to, how)
+    window.history.pushState = function (...given) {
+      push.apply(this, given)
+      if (window.location.pathname.endsWith('/overview')) answer?.()
+    }
+    Object.assign(window, { asked: () => !!answer })
   })
   await page.goto('/sites/s1/search-console')
   await open(page)
   await page.getByRole('button', { name: 'Add filter' }).click()
   await page.getByRole('combobox').nth(-1).selectOption('in')
   await page.getByRole('textbox', { name: /^List/ }).fill(Array.from({ length: 900 }, (_, n) => `query number ${n}`).join('\n'))
-  const sent = page.waitForRequest('**/kept-filters')
-  await sent
+  await page.waitForFunction(() => (window as unknown as { asked: () => boolean }).asked())
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page).toHaveURL(/overview/)
-  const back = page.waitForResponse('**/kept-filters')
-  answer()
-  await back
-  await page.waitForTimeout(200)
+  await page.waitForTimeout(300)
   await expect(page).not.toHaveURL(/filters=/)
 })
 
