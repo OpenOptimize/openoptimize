@@ -382,9 +382,15 @@ class _Turn:
         except _Share:
             return timezone.now()
         finally:
-            if self.told:
+            if self.told or self.others_told():
                 keep_day(self.job, self.site_id, self.day)
         return min(waits, default=None)
+
+    def others_told(self) -> bool:
+        """Whether another site that has some of these pages, or a person, got the day's answers."""
+        pages = listed(self.workspace, self.site_id)
+        rows = PageIndex.objects.in_workspace(self.workspace).filter(page_id__in=pages)
+        return rows.filter(checked__gte=start_of(self.day)).exists()
 
     def through(self, prop: Property, share: SiteShare, pages: list[Candidate]) -> datetime | None:
         """Check pages through one property. A time to go on at when Google wants a pause."""

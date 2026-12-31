@@ -187,6 +187,8 @@ def run(job: Job) -> None:
     found = _through(workspace, site_id, left)
     # By property, with those found before it last stood aside.
     trouble: dict[str, str] = dict(job.payload.get("trouble", {}))
+    # A page Google answered for through each, before that too.
+    heard: dict[str, str] = dict(job.payload.get("heard", {}))
     if (
         sum(len(pages) for pages in found.values())
         < checking.listed(workspace, site_id).filter(id__in=left).count()
@@ -198,14 +200,16 @@ def run(job: Job) -> None:
             if key in trouble:
                 continue
             unasked = {page.id for page in pages}
+            before = _through(workspace, site_id, {UUID(heard[key])}).get(prop) if key in heard else None
             try:
-                for page, asked, answer in _answers(workspace, site_id, prop, pages, alive):
+                for page, asked, answer in _answers(workspace, site_id, prop, pages, alive, before):
                     if google_today() != day:
                         if kept:
                             checking.keep_day(job, site_id, day)
                         day, kept = google_today(), False
                     _keep(job, site_id, page, asked, answer, key)
-                    kept = kept or isinstance(answer, dict)
+                    if isinstance(answer, dict):
+                        kept, heard[key] = True, str(page.id)
                     unasked.discard(page.id)
                     # Not after its last page: what they add up to is yet to be said.
                     if unasked and time.monotonic() - started > checking.SLICE_SECONDS and waiting():
@@ -213,7 +217,7 @@ def run(job: Job) -> None:
                             # Before it is let go of, as the day can end while it waits.
                             checking.keep_day(job, site_id, day)
                             kept = False
-                        stand_aside(job, trouble)
+                        stand_aside(job, trouble, heard)
             except _Trouble as e:
                 # Another property's pages have nothing to do with it.
                 trouble[key] = str(e)
@@ -224,9 +228,12 @@ def run(job: Job) -> None:
         raise jobs.JobFailed(next(iter(trouble.values())))
 
 
-def stand_aside(job: Job, trouble: dict[str, str] | None = None) -> NoReturn:
+def stand_aside(
+    job: Job, trouble: dict[str, str] | None = None, heard: dict[str, str] | None = None
+) -> NoReturn:
     """Let every check that waits go first. This one then goes on from where it is, and knows of the
-    `trouble` it had. It ends this attempt: another worker may have the job already."""
+    `trouble` it had and the pages it `heard` about. It ends this attempt: another worker may have the
+    job already."""
     with jobs.leased(job):
         now = timezone.now()
         rows = Job.objects.in_workspace(job.workspace_id).filter(id=job.id)
@@ -234,6 +241,8 @@ def stand_aside(job: Job, trouble: dict[str, str] | None = None) -> NoReturn:
         payload["since"] = _since(job).isoformat()
         if trouble:
             payload["trouble"] = trouble
+        if heard:
+            payload["heard"] = heard
         # The queue goes by when each was made.
         rows.update(
             status=Job.Status.QUEUED, payload=payload, created=now, run_after=now, locked=None, attempts=0
@@ -241,10 +250,18 @@ def stand_aside(job: Job, trouble: dict[str, str] | None = None) -> NoReturn:
     raise jobs.LeaseLost
 
 
-def _answers(workspace: Workspace, site_id: UUID, prop: Property, pages: list[checking.Candidate], alive):
-    """Google's answer for each page, and when it was asked. For one it won't answer about, why."""
+def _answers(
+    workspace: Workspace,
+    site_id: UUID,
+    prop: Property,
+    pages: list[checking.Candidate],
+    alive,
+    before: list[checking.Candidate] | None = None,
+):
+    """Google's answer for each page, and when it was asked. For one it won't answer about, why. It
+    may have answered for the page in `before` already."""
     # The last page Google answered for, and those in a row it didn't, for the same reason.
-    answered: checking.Candidate | None = None
+    answered: checking.Candidate | None = before[0] if before else None
     failed, last = 0, None
 
     links = SiteProperty.objects.in_workspace(workspace)

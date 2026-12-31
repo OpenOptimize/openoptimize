@@ -377,6 +377,8 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties
+    ("PUT", "/api/sites/{site_id}/google-index/automatic"): 400,  # nor for this
+    ("POST", "/api/sites/{site_id}/google-index/check"): 400,  # nor for this
     ("POST", "/api/search-console/kept/{property_id}/delete"): 409,  # nothing is kept
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
