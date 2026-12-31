@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
+  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
@@ -28,6 +31,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   them has on its first page and the other doesn't.
 - The public API and MCP server read a site's Bing figures, and the guide says how to get a
   key.
+- Alerts for Bing: clicks fell, and figures stopped coming in.
 - **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
   impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
   against a real Bing account (decision 0180).

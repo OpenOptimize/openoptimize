@@ -51,4 +51,9 @@ The site's **Bing** screen has:
 The screen says so and imports stop. Generate a new key at Bing, add it, and
 remove the old one. Figures already imported stay.
 
+## Alerts
+
+A site's alerts also say when clicks from Bing fall, and when its Bing figures
+stop coming in.
+
 The [API](api.md) and MCP server can read these figures too.

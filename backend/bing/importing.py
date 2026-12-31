@@ -26,11 +26,12 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs, schedules
 from briefs.models import Job
 from sites import addresses
 
-from . import client, keys
+from . import checks, client, keys
 from .models import (
     Address,
     Answer,
@@ -197,8 +198,12 @@ def run(job: Job) -> None:
                 .filter(id=subject)
                 .first()
             )
-            if row is not None and row.status not in BUSY and _wanted(job.workspace_id, row.id):
-                queue(job.workspace, row.id, None)
+            if row is not None and row.status not in BUSY:
+                if _wanted(job.workspace_id, row.id):
+                    queue(job.workspace, row.id, None)
+                else:
+                    # Switched off or no key left: nothing comes, which a check can say.
+                    _look(job.workspace, row.id, brought=False)
             jobs.finish(job)
         return
     try:
@@ -209,6 +214,13 @@ def run(job: Job) -> None:
         _pause(job)
     except client.Unreachable:
         _pause(job, missed=True)
+
+
+def _look(workspace, bing_site_id, **how: bool) -> None:
+    """Have the alert checks look at every site that uses this Bing site. The caller holds the
+    workspace."""
+    sites = BingLink.objects.in_workspace(workspace).filter(bing_site_id=bing_site_id)
+    alerts.queue(workspace, sites.values_list("site_id", flat=True), checks.SOURCE, **how)
 
 
 def _again(job: Job, when: datetime, **fields: Any) -> None:
@@ -238,8 +250,10 @@ def _pause(job: Job, *, missed: bool = False) -> None:
 
 def failed(job: Job) -> None:
     """Run inside the transaction that fails the job."""
-    if "run" in job.payload:
-        _mine(job).update(status=Status.FAILED, run=None, waiting_until=None, error=job.error or FAILED)
+    if "run" in job.payload and _mine(job).update(
+        status=Status.FAILED, run=None, waiting_until=None, error=job.error or FAILED
+    ):
+        _look(job.workspace, job.payload.get("subject"), brought=False)
 
 
 class _Run:
@@ -362,6 +376,8 @@ class _Run:
                 status=Status.DONE, run=None, error="", imported_at=timezone.now(), pauses=0, misses=0
             ):
                 raise _Stopped
+            # A first import answers for days the checks have had no figures of.
+            _look(self.workspace, self.site.id, anew=self.site.imported_at is None)
             jobs.finish(self.job)
 
     def give_up(self) -> bool:

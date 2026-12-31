@@ -15,10 +15,11 @@ from urllib.parse import urlsplit
 from django.db import transaction
 
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import schedules
 from sites.models import Site, SiteScope
 
-from . import client, keys
+from . import checks, client, keys
 from .importing import BUSY, IMPORT_JOB, Status, queue
 from .models import FIGURES, Answer, BingKey, BingLink, BingSite, Skipped
 
@@ -185,6 +186,8 @@ def choose(workspace: Workspace, user_id, site_id, url: str) -> None:
             BingLink.objects.create(workspace=workspace, site=site, bing_site=row)
         if before is not None:
             _let_go(workspace, before)
+        # Last: the site takes other figures now, or none, so the checks answer anew.
+        alerts.again(workspace, site.id, [checks.SOURCE])
 
 
 def start(workspace: Workspace, user_id, site_id) -> None:

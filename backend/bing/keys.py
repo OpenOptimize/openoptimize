@@ -14,10 +14,11 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import linktokens
 
 from . import client
-from .models import BingKey
+from .models import BingKey, BingLink
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +83,9 @@ def remove(workspace: Workspace, user_id, key_id) -> None:
     with transaction.atomic():
         require_manager(workspace, user_id)
         BingKey.objects.in_workspace(workspace).filter(id=key_id).delete()
+        # A site may have nothing left to read its figures with, which a check can say.
+        sites = BingLink.objects.in_workspace(workspace).values_list("site_id", flat=True)
+        alerts.queue(workspace, sites, "bing", brought=False)
 
 
 def mark_refused(workspace_id, key_id) -> None:

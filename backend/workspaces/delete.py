@@ -19,6 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
+from alerts.models import Alert, SiteCheck
 from bing.models import FIGURES as BING_FIGURES
 from bing.models import BingKey, BingLink, BingSite
 from briefs.models import (
@@ -110,6 +111,8 @@ LOCK_ORDER = (
     Publication,
     PublishAttempt,
     PublishedMedia,
+    SiteCheck,
+    Alert,
     Webhook,
     WebhookDelivery,
 )
@@ -155,6 +158,8 @@ ORDER = (
     BingLink,
     BingSite,
     BingKey,
+    Alert,
+    SiteCheck,
     SitePage,
     PageKeyword,
     DismissedPage,
