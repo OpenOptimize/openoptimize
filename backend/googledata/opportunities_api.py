@@ -120,8 +120,6 @@ class Listed:
     estimates: dict
     run: dict | None
     site: Site
-    # As `sitepages.known` gives it.
-    known: list[bool]
 
 
 def _listed(request: HttpRequest, site_id: UUID, given: ListIn) -> Listed:
@@ -143,14 +141,13 @@ def _listed(request: HttpRequest, site_id: UUID, given: ListIn) -> Listed:
             match = [row for row in listed if given.why is None or given.why in row.why]
             match = narrowed(asked, site_id, match, given.q, given.filters)
             site = exports.site_of(workspace, site_id)
-            known = sitepages.known(workspace, site_id, asked.periods)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("potential" if rate is not None else "impressions")
     down = (given.direction or ("asc" if sort in (*FIRST_UP, "why") else "desc")) == "desc"
     match = sitepages.ordered(match, sitepages.shown_as(sort, given.titles), down)
     dismissed = sum(row.id in gone for row in worth)
-    return Listed(asked, search, match, len(listed), dismissed, rows, rate, estimates, run, site, known)
+    return Listed(asked, search, match, len(listed), dismissed, rows, rate, estimates, run, site)
 
 
 @router.get("/sites/{site_id}/opportunities", response=OpportunitiesOut)
@@ -159,7 +156,7 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
     page = min(max(given.page, 1), max(1, -(-len(said.match) // PAGE_SIZE)))
     shown = said.match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     return {
-        "rows": out(said.asked.workspace, site_id, shown, said.estimates, said.known),
+        "rows": out(said.asked.workspace, site_id, shown, said.estimates),
         "total": len(said.match),
         "all": said.listed,
         "dismissed": said.dismissed,
@@ -191,11 +188,9 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
     said = _listed(request, site_id, given)
     periods = said.asked.periods
     compared = periods is not None and len(periods) > 1
-    known = [*said.known, False]
 
     def cells(row: sitepages.Row) -> list:
-        was = row.found["previous"] if row.found and known[1] else None
-        before = exports.cells(was, True) if compared else []
+        before = exports.cells(row.before, True) if compared else []
         return [
             row.title,
             row.address,
@@ -204,7 +199,7 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
             " and ".join(REASONS[why] for why in row.why).capitalize(),
             row.potential,
             row.score,
-            *exports.cells(row.found if known[0] else None, True),
+            *exports.cells(row.found, True),
             *before,
         ]
 
@@ -243,10 +238,10 @@ def found(workspace, site_id, periods, last) -> tuple[list[sitepages.Row], float
     return rows, rate, estimates
 
 
-def out(workspace, site_id, rows: list[sitepages.Row], estimates: dict, known: list[bool]) -> list[dict]:
+def out(workspace, site_id, rows: list[sitepages.Row], estimates: dict) -> list[dict]:
     wanted = {keywords.spelled(row.target.keyword) for row in rows}
     paid = scoring.paid_for(workspace, wanted, *market(workspace, site_id))
-    return [{**_row(row, paid, known), "why": row.why, "estimate": estimates.get(row.id)} for row in rows]
+    return [{**_row(row, paid), "why": row.why, "estimate": estimates.get(row.id)} for row in rows]
 
 
 # --- taking pages off the list ------------------------------------------------------------

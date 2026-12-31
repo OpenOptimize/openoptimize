@@ -85,6 +85,7 @@ def published(site_id, link: str, title="Clean &amp; clear", status="publish", w
         publication=row,
         connection=connection,
         action=action,
+        post_id=1,
         status=status,
         post_status=status,
         post_link=link,
@@ -349,6 +350,7 @@ def test_a_draft_made_public_later_is_new_and_one_taken_down_is_not_named(owner,
         publication=draft.publication,
         connection=draft.connection,
         action="update",
+        post_id=1,
         status="publish",
         post_status="publish",
         post_link=f"{WWW}new",
@@ -384,6 +386,50 @@ def test_a_page_taken_down_stays_out_once_its_brief_is_deleted(owner, site):  # 
     assert send(owner, "delete", f"/api/briefs/{row.brief_id}").status_code == 204
     assert not Publication.objects.exists()
     assert part(seen(link, "/report"), "published")["rows"] == []
+
+
+def again(row: Publication, link: str, title: str, post_id=1):
+    """Sent once more, two months on, as it is called now."""
+    first = PublishAttempt.objects.filter(publication=row).first()
+    PublishAttempt.objects.create(
+        workspace=row.workspace,
+        publication=row,
+        connection=row.connection,
+        action="update" if post_id == 1 else "create",
+        post_id=post_id,
+        status="publish",
+        post_status="publish",
+        post_link=link,
+        sent={"title": title},
+        finished=first.finished + timedelta(days=60),
+    )
+    Publication.objects.filter(id=row.id).update(post_id=post_id, post_link=link)
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_a_page_is_called_what_it_is_called_now(owner, site, fixed):  # noqa: F811
+    row = published(site, f"{WWW}merger", title="Our merger with Acme")
+    only = [{"on": "page", "operator": "not_contains", "value": "secret plan"}]
+    link = share(
+        owner, site, write(owner, site, fixed=fixed, sections=[{"kind": "published"}], about={"only": only})
+    )
+    assert part(seen(link, "/report"), "published")["rows"][0]["title"] == "Our merger with Acme"
+    again(row, f"{WWW}news", "Company news")
+    (said,) = part(seen(link, "/report"), "published")["rows"]
+    assert (said["title"], said["address"]) == ("Company news", f"{WWW}news")
+    # Nor does a new address get past the report's own filter.
+    Publication.objects.filter(id=row.id).update(post_link=f"{WWW}secret%20plan")
+    assert part(seen(link, "/report"), "published")["rows"] == []
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_a_post_replaced_by_another_is_not_named(owner, site, fixed):  # noqa: F811
+    row = published(site, f"{WWW}launch", title="Secret client launch")
+    link = share(owner, site, write(owner, site, fixed=fixed, sections=[{"kind": "published"}]))
+    assert part(seen(link, "/report"), "published")["total"] == 1
+    again(row, f"{WWW}hello", "Hello", post_id=2)
+    said = part(seen(link, "/report"), "published")
+    assert (said["rows"], said["total"]) == ([], 0)
 
 
 def test_a_post_found_there_and_linked_is_updated_and_not_new(owner, site):  # noqa: F811

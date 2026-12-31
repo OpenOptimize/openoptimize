@@ -321,7 +321,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             found = performance.table(workspace, site_id, asked, listed, PAGE_SIZE, (page - 1) * PAGE_SIZE)
         bands = None
         if given.by == "queries" and not found["absent"]:
-            bands = performance.bands(workspace, site_id, asked, listed)
+            bands = performance.bands(workspace, site_id, asked, listed, found["fair"])
         rows = found["rows"]
         if given.by == "queries":
             best = performance.page_for(workspace, site_id, asked, [row["name"] for row in rows])
@@ -354,8 +354,7 @@ def _with_pages(
     wanted = {keywords.spelled(row.target.keyword) for row in known.values()}
     paid = scoring.paid_for(workspace, wanted, *market(workspace, site_id))
     # Not looked up here, and nothing here shows it.
-    held = sitepages.known(workspace, site_id, asked.periods)
-    pages = {id_: {**_row(row, paid, held), "queries": None} for id_, row in known.items()}
+    pages = {id_: {**_row(row, paid), "queries": None} for id_, row in known.items()}
     return [{**row, "page": pages.get(at.get(row.get("address", "")))} for row in rows]
 
 

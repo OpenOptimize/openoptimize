@@ -252,9 +252,7 @@ def chosen(asked: Asked, filters: str) -> tree.Group:
     return group if sitepages.even(asked.periods or []) else tree.without_changes(group)
 
 
-def _row(row: sitepages.Row, paid: set[str], known: list[bool]) -> dict:
-    """`known` is as `sitepages.known` gives it."""
-    now = row.found if known and known[0] else None
+def _row(row: sitepages.Row, paid: set[str]) -> dict:
     return {
         "id": row.id,
         "address": row.address,
@@ -271,9 +269,9 @@ def _row(row: sitepages.Row, paid: set[str], known: list[bool]) -> dict:
         "score_error": row.score_error,
         "score_refused": row.score_error == scoring.TURNED_AWAY,
         "paid": keywords.spelled(row.target.keyword) in paid,
-        "now": now,
-        "before": row.found["previous"] if row.found and known[1:] == [True] else None,
-        "queries": row.queries if now else None,
+        "now": row.found,
+        "before": row.before,
+        "queries": row.queries if row.found else None,
     }
 
 
@@ -332,7 +330,6 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
             asked = _asked(request, site_id, given.range, given.compare)
             rows, everything = _rows(asked, site_id, given)
             search = _search(asked, site_id)
-            known = sitepages.known(asked.workspace, site_id, asked.periods)
             # With the rows, so a run that has ended never comes beside a score from before it did.
             run = last_run(asked.workspace, site_id)
     except query.Refused as e:
@@ -344,7 +341,7 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
     wanted = {keywords.spelled(row.target.keyword) for row in listed}
     paid = scoring.paid_for(asked.workspace, wanted, *market(asked.workspace, site_id))
     return {
-        "rows": [_row(row, paid, known) for row in listed],
+        "rows": [_row(row, paid) for row in listed],
         "total": len(rows),
         "all": len(everything),
         "unread": sum(not row.title for row in everything),
@@ -375,7 +372,6 @@ def _export_pages(request: HttpRequest, site_id: UUID, given: AskedIn, as_: tabl
             asked = _asked(request, site_id, given.range, given.compare)
             rows, _everything = _rows(asked, site_id, given)
             search = _search(asked, site_id)
-            known = [*sitepages.known(asked.workspace, site_id, asked.periods), False]
             site = exports.site_of(asked.workspace, site_id)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
@@ -389,10 +385,10 @@ def _export_pages(request: HttpRequest, site_id: UUID, given: AskedIn, as_: tabl
         own: list = [row.title, row.address, row.target.keyword, row.score, row.scored_for]
         own.append(row.measured.date() if row.measured else None)
         if asked.periods:
-            now = row.found if known[0] else None
-            own += [row.keyword_position, *exports.cells(now, True), row.queries if now else None]
+            queries = row.queries if row.found else None
+            own += [row.keyword_position, *exports.cells(row.found, True), queries]
             if compared:
-                own += exports.cells(row.found["previous"] if row.found and known[1] else None, True)
+                own += exports.cells(row.before, True)
         return own
 
     sheet = tables.Sheet(

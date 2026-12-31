@@ -6,7 +6,6 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
-from string import printable as ASCII
 from typing import Any, Literal
 from urllib.parse import quote, unquote
 from uuid import UUID
@@ -21,6 +20,7 @@ from googledata.sitepages_api import Compare, Range
 
 Measure = Literal["clicks", "impressions", "ctr", "position"]
 ONLY_MOST = 10
+IN_ADDRESS = "%!#$&'()*+,-./:;=?@[]_~"
 
 
 class Only(Schema):
@@ -119,8 +119,8 @@ def spellings(part: Only) -> list[str]:
     text = part.value.strip()
     said = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
     if part.on == "page":
-        # What is ASCII is left as it was typed, an encoded letter with it.
-        said += [quote(one, safe=ASCII) for one in said] + [unquote(text)]
+        # What an address can hold is left as it was typed, an encoded letter with it. A space can't be.
+        said += [quote(one, safe=IN_ADDRESS) for one in said] + [unquote(text)]
     return list(dict.fromkeys(said))
 
 

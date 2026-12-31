@@ -8,14 +8,14 @@ is never sent. Send figures only through `view.numbers`, which keeps to the ones
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
 from ninja import Field, Schema
 
-from googledata import exports, performance, sitepages
+from googledata import exports, performance
 from googledata.countries import two_letters
 from googledata.figures import Counted
 from googledata.models import Source
@@ -24,7 +24,6 @@ from sites.models import Page
 from .shows import Measure, View
 
 PAGE_SIZE = 50
-NOT_IN = "The figures for these dates aren’t in, so nothing can be said of them."
 QUERIES_GONE = "Google leaves rare searches out, and nobody can tell which ones, so these are too low."
 
 
@@ -102,12 +101,9 @@ def chart(view: View, asked: AskedIn) -> dict:
     empty: dict = {"now": None, "before": None, "points": [], "changing": []}
     if said["absent"]:
         return {**empty, "absent": True, "notes": [exports.ABSENT]}
-    if never_in(view, 0, said["missing"]):
-        return {**empty, "absent": True, "notes": [NOT_IN]}
     return {
         "now": view.numbers(said),
-        # Nothing is known of dates that never came in, which is not 0.
-        "before": None if never_in(view, 1, said["missing"]) else view.numbers(said["previous"]),
+        "before": view.numbers(said["previous"]),
         "points": [
             {
                 "start": p.start,
@@ -125,13 +121,6 @@ def chart(view: View, asked: AskedIn) -> dict:
         "absent": False,
         "notes": _notes(view, said["counted"], said["missing"], said["partial"]),
     }
-
-
-def never_in(view: View, which: int, missing: Iterable[date]) -> bool:
-    """Whether not one day of these dates came in: the first are the link's own, then those they are
-    compared with."""
-    periods = view.asked.periods[which : which + 1] if view.asked else []
-    return bool(periods) and sitepages.days_in(periods) <= set(missing)
 
 
 def _notes(view: View, counted: str, missing: list[date], partial: bool) -> list[str]:
@@ -182,9 +171,9 @@ def _table(by: str) -> Callable[[View, AskedIn], dict]:
 
 def rows_of(view: View, by: str, found: dict, page: int, size: int) -> dict:
     """A list of Google's figures as `TableOut` has it."""
-    if found["absent"] or never_in(view, 0, found["missing"]):
+    if found["absent"]:
         nothing = {"rows": [], "total": 0, "page": 1, "page_size": size}
-        return {**nothing, "absent": True, "notes": [exports.ABSENT if found["absent"] else NOT_IN]}
+        return {**nothing, "absent": True, "notes": [exports.ABSENT]}
     titles = _titles(view, [row["name"] for row in found["rows"]]) if by == "pages" else {}
     return {
         "rows": [

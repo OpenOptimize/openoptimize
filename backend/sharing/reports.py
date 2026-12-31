@@ -232,7 +232,7 @@ def said(report: SiteReport) -> dict | None:
             except ValidationError:
                 return None
             if report.fixed and kind.still:
-                answer = kind.still(report.workspace, answer)
+                answer = kind.still(report, about.only, answer)
         parts.append(
             {
                 "kind": section.kind,

@@ -5,7 +5,7 @@ import io
 
 import pytest
 from django.test import Client
-from PIL import Image, PngImagePlugin
+from PIL import Image, ImageCms, PngImagePlugin
 
 from accounts.models import Workspace
 from sharing.models import Brand
@@ -103,6 +103,24 @@ def test_a_logo_looks_as_it_did_where_it_was_made(client, site):  # noqa: F811
     out = io.BytesIO()
     Image.new("RGBA", (60, 40), (0, 0, 0, 0)).save(out, "PNG")
     assert put(client, logo=data(out.getvalue())).status_code == 400
+
+
+def test_a_logo_leaves_its_color_profile_and_what_was_rubbed_out_behind(client, site):  # noqa: F811
+    real = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    for profile in (b"someone@example.com" * 9000, real, real + b"someone@example.com" * 9000):
+        image, out = Image.new("RGBA", (300, 100), (200, 100, 50, 0)), io.BytesIO()
+        image.paste((10, 60, 200, 255), (0, 0, 150, 100))
+        image.paste((10, 60, 200, 255), (290, 0, 300, 100))
+        image.save(out, "PNG", icc_profile=profile)
+        said = put(client, logo=data(out.getvalue()))
+        assert said.status_code == 200, said.content
+        raw = base64.b64decode(said.json()["logo"].partition(",")[2])
+        assert len(raw) < 5000 and b"someone" not in raw
+        with Image.open(io.BytesIO(raw)) as kept:
+            assert "icc_profile" not in kept.info
+            shown = kept.convert("RGBA")
+        assert shown.getpixel((200, 50)) == (0, 0, 0, 0)
+        assert all(abs(a - b) < 3 for a, b in zip(shown.getpixel((20, 50)), (10, 60, 200, 255), strict=True))
 
 
 def data(raw: bytes, said="image/png") -> str:

@@ -148,15 +148,18 @@ def standing(workspace, site_id) -> Standing:
     )
 
 
-def left_out(workspace, site_id, periods: list[Period]) -> dict:
+def left_out(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> dict:
     """Which days are missing from figures by page, and whether any can be too low."""
     compare = periods[1] if len(periods) > 1 else None
-    asked = query.Question(start=periods[0][0], end=periods[0][1], compare=compare, by=["page"], limit=0)
+    start, end = periods[0]
+    asked = query.Question(source=source, start=start, end=end, compare=compare, by=["page"], limit=0)
     said = query.ask(workspace, site_id, asked)
     days = said["days"]
     return {
         "partial": said["partial"] or bool(days["cut_short"]),
         "missing": sorted({*days["missing"], *days["never_imported"]}),
+        # Whether anything came in for the dates, and for those they are compared with.
+        "known": days["known"],
     }
 
 
@@ -169,8 +172,11 @@ class Row:
     address: str
     title: str
     brief: UUID | None = None
-    # As `query.answers` gives them. None without Search Console.
+    # As `query.answers` gives them. None without Search Console, or when none of the dates ever came
+    # in: that is unknown, which is not 0.
     found: dict | None = None
+    # The same of the dates they are compared with.
+    before: dict | None = None
     queries: int = 0
     target: keywords.Target = keywords.Target()
     # How it did for its target keyword, on the dates shown.
@@ -254,9 +260,9 @@ def everything(workspace, site_id, periods: list[Period] | None, last: date | No
         counts = _queries(workspace, site_id, periods[0])
         wanted = {row.id: row.target.keyword for row in rows.values()}
         placed = keywords.placed(workspace, site_id, periods[0], wanted)
-        none = query.answers(defaultdict(lambda: None), periods)
+        _give(workspace, site_id, rows, found, periods, Source.WEB)
         for row in rows.values():
-            row.found, row.queries = found.get(row.id, none), counts.get(row.id, 0)
+            row.queries = counts.get(row.id, 0)
             row.placed = placed.get(row.id)
     return list(rows.values())
 
@@ -300,10 +306,20 @@ def some(
     """Those of the pages the site has, with their figures from one kind of search."""
     rows = {row.id: row for row in everything(workspace, site_id, None, last) if row.id in pages}
     found = figures_by_page(workspace, site_id, periods, source, list(rows))
+    _give(workspace, site_id, rows, found, periods, source)
+    return rows
+
+
+def _give(
+    workspace, site_id, rows: dict[UUID, Row], found: dict[UUID, dict], periods: list[Period], source: Source
+) -> None:
+    """Each its figures, and 0 where the dates came in without it."""
+    now, *then = left_out(workspace, site_id, periods, source)["known"]
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():
-        row.found = found.get(row.id, none)
-    return rows
+        said = found.get(row.id, none)
+        row.before = said["previous"] if then == [True] else None
+        row.found = {**said, "change": said["change"] if row.before else None} if now else None
 
 
 def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> QuerySet:
@@ -432,14 +448,6 @@ def queries_lack(workspace, site_id, page_id, periods: list[Period], source: Sou
     # Another property's gaps say nothing of a page it can't hold.
     gone = {day for a in absent if covers(a.property.site_url, at) for day in a.gone}
     return figures.coverage(workspace, properties, source, Kind.QUERY, periods).missing | unasked | gone
-
-
-def known(workspace, site_id, periods: list[Period] | None) -> list[bool]:
-    """Whether anything came in for each of the dates. What didn't is unknown, which is not 0."""
-    return [
-        not days_in([period]) <= set(left_out(workspace, site_id, [period])["missing"])
-        for period in periods or []
-    ]
 
 
 def one(

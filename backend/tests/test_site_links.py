@@ -417,6 +417,8 @@ def test_what_is_left_out_is_found_however_it_is_written():
     assert "/caf%c3%a9/" in said("page", "/café/") and "/café/" in said("page", "/caf%C3%A9/")
     assert "cafe\u0301" in said("query", "caf\u00e9") and "caf\u00e9" in said("query", "cafe\u0301")
     assert said("page", "/a?b=1&c=%20") >= {"/a?b=1&c=%20"}
+    assert "secret%20project" in said("page", "secret project")
+    assert "/a%7cb%22c" in said("page", '/a|b"c')
     assert said("query", "50% off") == {"50% off"}
 
 

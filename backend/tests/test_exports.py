@@ -5,17 +5,18 @@ import io
 import json
 import zipfile
 from datetime import UTC, date, datetime, time
+from uuid import uuid4
 from xml.etree import ElementTree
 
 import pytest
 
 from accounts.models import Workspace
 from filters import tree
-from googledata import exports, ideas
-from googledata.models import Property, SearchDay, SearchPart
+from googledata import exports, ideas, query
+from googledata.models import Property, SearchDay, SearchPart, SiteProperty
 from sharing import tables
 from sharing.tables import Column, Sheet
-from sites.models import DismissedIdea
+from sites.models import DismissedIdea, SiteScope
 
 from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
 
@@ -286,6 +287,90 @@ def test_dates_nothing_came_in_for_are_unknown_on_the_screens_too(owner, site): 
     get(owner, site, "/query", 400, text="gutter guard", **then)
     [row] = owner.get(f"/api/sites/{site}/pages", then).json()["rows"]
     assert (row["now"], row["queries"]) == (None, None)
+    assert row["before"]["clicks"]
+    # And no limit takes what isn't known for 0.
+    few = json.dumps([{"on": "clicks", "operator": "at_most", "value": "0"}])
+    said = owner.get(f"/api/sites/{site}/pages", {**then, "filters": few})
+    assert said.status_code == 200, said.content
+    assert said.json()["rows"] == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nothing_is_said_to_have_changed_from_what_is_not_known(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    asked = {"range": f"{D2}_{D2}", "compare": f"{BEFORE}_{BEFORE}"}
+    assert get(owner, site, "/table", by="pages", show="growing", **asked)["total"] == 2
+    SearchDay.objects.filter(day=BEFORE).delete()
+    lose("web", BEFORE, "own-query")
+    grew = json.dumps([{"on": "clicks_change", "operator": "at_least", "value": "1"}])
+    for by in ("queries", "pages"):
+        everything = get(owner, site, "/table", by=by, **asked)
+        assert everything["total"] and not any(row["before"] for row in everything["rows"])
+        # In the order of what is known instead.
+        for down in (True, False):
+            changed = query.Question(
+                start=D2,
+                end=D2,
+                compare=(BEFORE, BEFORE),
+                by=["query" if by == "queries" else "page"],
+                sort="clicks_change",
+                descending=down,
+            )
+            said = query.ask(Workspace.objects.get(), site, changed)
+            clicks = [row["clicks"] for row in said["rows"]]
+            assert clicks == sorted(clicks, reverse=True) and said["matched"]["previous"] is None
+        for more in ({"show": "growing"}, {"show": "declining"}, {"filters": grew}):
+            said = get(owner, site, "/table", by=by, **more, **asked)
+            assert (said["total"], said["rows"]) == (0, []), (by, more)
+            assert not any((said["bands"] or {}).values())
+    for filters, total in ((grew, 0), ("", 1)):
+        said = owner.get(f"/api/sites/{site}/pages", {**asked, "filters": filters})
+        assert said.status_code == 200 and said.json()["total"] == total
+
+
+@pytest.mark.django_db(transaction=True)
+def test_one_property_without_figures_does_not_hide_those_of_another(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    asked = {"range": f"{D2}_{D2}", "compare": f"{BEFORE}_{BEFORE}"}
+    alone = get(owner, site, **asked)["chart"]
+    own = {"workspace": Workspace.objects.get(), "site_id": site}
+    SiteScope.objects.create(kind="include", host="shop.example.com", path="/", **own)
+    # Just added, for another address of the site, and nothing imported yet.
+    shop = Property.objects.get()
+    shop.pk, shop.site_url, shop.imported_at = uuid4(), "https://shop.example.com/", None
+    shop._state.adding = True
+    shop.save()
+    SiteProperty.objects.create(property=shop, **own)
+    said = get(owner, site, **asked)
+    assert said["search"]["missing"]["days"] == 2 and not said["chart"]["absent"]
+    assert (said["chart"]["now"], said["chart"]["before"]) == (alone["now"], alone["before"])
+    for by in ("queries", "pages"):
+        said = get(owner, site, "/table", by=by, **asked)
+        assert not said["absent"] and all(row["before"] for row in said["rows"])
+    get(owner, site, "/query", text="gutter guard", **asked)
+    [row] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
+    assert row["now"]["clicks"] and row["before"]["clicks"] and row["queries"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_page_in_a_list_is_known_by_the_kind_of_search_listed(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    asked = {"by": "pages", "type": "image", "range": f"{BEFORE}_{BEFORE}", "compare": "none"}
+    SearchDay.objects.filter(day=BEFORE).delete()
+    lose("web", BEFORE, "own-query")
+    [row] = get(owner, site, "/table", **asked)["rows"]
+    assert row["page"]["now"]["impressions"] == row["now"]["impressions"] == 7
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_overview_of_a_site_says_nothing_of_dates_it_has_nothing_for(owner, site):  # noqa: F811
+    summary = f"/api/sites/{site}/summary"
+    assert owner.get(summary).json()["before"]["clicks"] == 6
+    SearchDay.objects.filter(day__lt=D2).delete()
+    SearchPart.objects.filter(day__lt=D2).delete()
+    Property.objects.update(unbroken_since=D2, looked_since=D2, since=D2)
+    said = owner.get(summary).json()
+    assert said["now"]["clicks"] == 13 and said["before"] is None
 
 
 @pytest.mark.django_db(transaction=True)

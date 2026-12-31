@@ -52,12 +52,14 @@ function Figures({ site }: { site: Site }) {
   // Every list is asked of the screen it leads to, so the two always agree.
   const chart = data?.chart ?? null
   const even = evenly(data?.search)
-  const when = [dates, !!chart, even, data?.search.days_done]
+  // A comparison that never came in is no reason to call anything a gain or a loss.
+  const moved = even && !!chart?.before
+  const when = [dates, !!chart, moved, data?.search.days_done]
   const table = (more: string, on = true) => (chart && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
   const best = useLoad(() => (chart ? api.get<OpportunityList>(`/sites/${site.id}/opportunities`) : Promise.resolve(null)), [!!chart, data?.search.days_done])
   const queries = useLoad(() => table('by=queries'), when)
-  const growing = useLoad(() => table('by=pages&show=growing', even), when)
-  const declining = useLoad(() => table('by=pages&show=declining', even), when)
+  const growing = useLoad(() => table('by=pages&show=growing', moved), when)
+  const declining = useLoad(() => table('by=pages&show=declining', moved), when)
 
   if (!data) {
     return (
@@ -140,8 +142,8 @@ function Figures({ site }: { site: Site }) {
                   </table>
                 )}
               </Panel>
-              {even && movers('Gaining clicks', 'growing', growing)}
-              {even && movers('Losing clicks', 'declining', declining)}
+              {moved && movers('Gaining clicks', 'growing', growing)}
+              {moved && movers('Losing clicks', 'declining', declining)}
             </div>
           </Marked>
         )}

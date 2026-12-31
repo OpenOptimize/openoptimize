@@ -253,7 +253,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
           </span>
           <p className="text-[12.5px] text-muted-foreground">{fixed ? 'They stay as they are when you save. Changing the dates or limits works them out again.' : 'They are worked out each time someone opens it, and follow the dates.'}</p>
         </fieldset>
-        <AboutFields about={about} set={(more: Partial<About>) => setAbout({ ...about, ...more })} offered={offered} kind={kind} queries={usable.some((s) => s.id === 'queries')} />
+        <AboutFields about={about} set={(more: Partial<About>) => setAbout({ ...about, ...more })} offered={offered} kind={kind} queries={usable.some((s) => s.id === 'queries')} left={start.left} />
         <Tick on={about.mark} set={(mark) => setAbout({ ...about, mark })}>Show “Made with OpenOptimize”</Tick>
         {error && <Notice tone="over">{error}</Notice>}
         <button disabled={busy} className={`${primary} justify-self-start max-sm:h-10`}>{busy ? 'Saving…' : was ? 'Save' : 'Build report'}</button>

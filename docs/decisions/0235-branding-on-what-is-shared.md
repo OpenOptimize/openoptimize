@@ -14,7 +14,7 @@ and ones with fixed figures too. The app itself, briefs and chart pictures keep 
 **The color can always be read.** It takes the place of the brand color inside a link or report, and no other token. Each theme gets the color itself if its contrast with the panel is
 at least 4.5 to 1 ([WCAG 2.2, 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum)), or else the nearest darker or lighter shade that has it. Settings says when that happens.
 
-**A logo is drawn again** as a PNG of at most 640 by 160 pixels, with its empty edges cut off. So nothing that was in the file but its pixels is kept. SVG isn't taken, as it can carry script. A logo of the
+**A logo is drawn again** as a PNG of at most 640 by 160 pixels, with its empty edges cut off. So nothing that was in the file but its pixels is kept. Its color profile is applied and dropped, and what was rubbed out leaves no color behind. SVG isn't taken, as it can carry script. A logo of the
 panel's own tone gets a tile of the other tone behind it.
 
 **The logo is sent inside the answer**, not at an address of its own. So it is behind the link's password like everything else, and there is no address that would show it after a link ends.

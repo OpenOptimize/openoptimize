@@ -12,7 +12,7 @@ from django.http import HttpRequest
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 from accounts.access import Action
 from accounts.api import allowed
@@ -98,13 +98,16 @@ def drawn(address: str) -> tuple[str, bool]:
         with Image.open(io.BytesIO(raw), formats=[kind]) as image:
             if max(image.size) > MAX_SIDE:
                 raise ValueError("too large")
-            logo = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
+            logo = _plain(_eight_bit(ImageOps.exif_transpose(image)))
         # Cut to what is drawn, so an empty edge doesn't make it look small.
         edges = logo.getchannel("A").getbbox()
         if edges is None:
             raise ValueError("nothing drawn")
         logo = logo.crop(edges)
         logo.thumbnail((WIDEST, TALLEST))
+        # What was rubbed out can still have its color under it.
+        there = logo.getchannel("A").point(lambda alpha: 255 if alpha else 0)
+        logo = Image.composite(logo, Image.new("RGBA", logo.size), there)
         out = io.BytesIO()
         logo.save(out, "PNG", optimize=True)
         if out.tell() > HEAVY:
@@ -116,6 +119,22 @@ def drawn(address: str) -> tuple[str, bool]:
         log.info("Unreadable logo: %s", type(e).__name__)
         raise HttpError(400, UNREADABLE) from None
     return AS_PNG + base64.b64encode(out.getvalue()).decode(), _light(logo)
+
+
+def _plain(image: Image.Image) -> Image.Image:
+    """In the colors every screen has, without the profile that said how to read them: it can hold
+    anything, and would go with the picture."""
+    profile = image.info.get("icc_profile")
+    # A palette or gray has its colors as they are.
+    if profile and image.mode in ("RGB", "RGBA"):
+        try:
+            source = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+            image = ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB")) or image
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            log.info("Unreadable color profile in a logo")
+    plain = image.convert("RGBA")
+    plain.info.clear()
+    return plain
 
 
 def _eight_bit(image: Image.Image) -> Image.Image:

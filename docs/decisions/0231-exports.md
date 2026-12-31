@@ -15,7 +15,7 @@ later could mislead. Opportunities and Content ideas couldn't be exported at all
 - **Every row that matches**, in the order on screen. There is no limit. Excel holds 1,048,576 rows on a sheet, so more go on another.
 - **In a CSV, the details come after the rows**, below an empty line. Above them, the first line would no longer be the heading, which is what other programs
   read. A program that can't take the extra lines should use the API.
-- **An unknown figure is an empty cell**, never 0. A split Google hasn't given has no rows, and says so. The notes are of the list itself, which can
+- **An unknown figure is an empty cell**, never 0. The screens go by the same: dates none of the site's properties has a day of are unknown, nothing is said to have risen or fallen from them, and no filter takes them for 0. One property lacking a day another has is a gap to note, not an unknown. A split Google hasn't given has no rows, and says so. The notes are of the list itself, which can
   lack days that the site's totals have.
 - **Text can't run.** In a CSV, an apostrophe goes before text that starts with `=`, `+`, `-` or `@`, in full width too, and whatever spaces, tabs or
   unseen letters come first. The same goes after a semicolon, a tab or a line break inside a text: where a

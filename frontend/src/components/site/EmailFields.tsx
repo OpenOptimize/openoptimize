@@ -42,7 +42,7 @@ export function EmailFields({ value, set, why, was }: { value: Emailing; set: (n
           <p id={hint} className="text-[12.5px] text-muted-foreground">Up to 10 people. Each gets the link, not the figures, and can stop the emails.</p>
         </>
       )}
-      {was && value.on && <p className="text-[12.5px] text-muted-foreground">Next on {dayName(was.next_on, true)}.{was.stopped > 0 && ` ${plural(was.stopped, 'person', 'people')} asked not to get them.`}</p>}
+      {was && value.on && was.to.length > 0 && <p className="text-[12.5px] text-muted-foreground">Next on {dayName(was.next_on, true)}.{was.stopped > 0 && ` ${plural(was.stopped, 'person', 'people')} asked not to get them.`}</p>}
       {was?.trouble && <Notice tone="over">{was.trouble}</Notice>}
     </div>
   )

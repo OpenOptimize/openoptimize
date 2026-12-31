@@ -170,7 +170,9 @@ class ChangeOut(Schema):
 
 
 class ComparedOut(FiguresOut):
-    previous: FiguresOut | None
+    previous: FiguresOut | None = Field(
+        description="None with nothing to compare with, or when none of those dates ever came in."
+    )
     change: ChangeOut | None
 
 

@@ -75,6 +75,9 @@ def _addresses(given: list[str]) -> list[str]:
     found: dict[str, str] = {}
     for address in (one.strip() for one in given):
         try:
+            # Django's own check lets a few through inside quotes, and no mail can be sent to them.
+            if not address.isprintable():
+                raise ValidationError("unprintable")
             validate_email(address)
         except ValidationError:
             raise HttpError(400, f"“{address[:80]}” isn’t an email address.") from None

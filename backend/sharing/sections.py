@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from datetime import date
 from html import unescape
 from typing import Any
+from uuid import UUID
 
+from django.db.models import F, QuerySet
 from django.utils.html import strip_tags
 from ninja import Field, Schema
 
@@ -25,8 +27,9 @@ from sites.addresses import page_key
 from sites.finding import Rules
 from sites.models import SiteScope
 
-from .screens import SCREENS, AskedIn, Numbers, TableOut, never_in, rows_of, split
-from .shows import View, spellings
+from .models import SiteReport
+from .screens import SCREENS, AskedIn, Numbers, TableOut, rows_of, split
+from .shows import Only, View, spellings
 
 ROWS_MOST = 50
 SECTIONS_MOST = 20
@@ -85,7 +88,7 @@ class Kind:
     # Whether it says what rose or fell.
     change: bool = False
     # What of an answer kept earlier may still be said.
-    still: Callable[[Workspace, dict], dict] | None = None
+    still: Callable[[SiteReport, list[Only], dict], dict] | None = None
 
 
 def _totals(view: View, section: Section) -> dict:
@@ -116,7 +119,7 @@ def _moved(by: str, show: str) -> Callable[[View, Section], dict]:
             return _nothing(section, UNEVEN)
         listed = performance.Listed(by=by, show=show)
         found = performance.table(view.workspace, view.site_id, asked, listed, section.rows, 0)
-        if never_in(view, 1, found["missing"]):
+        if not found["fair"]:
             return _nothing(section, UNKNOWN)
         if _lopsided(asked.periods, found["missing"]):
             return _nothing(section, TOO_FEW)
@@ -145,48 +148,73 @@ def _published(view: View, section: Section) -> dict:
     made = sent.filter(action=PublishAttempt.Action.CREATE, asked="")
     ours = set(made.values_list("publication_id", flat=True))
     tries = (
-        sent.filter(post_status="publish", publication__post_status="publish")
-        .exclude(post_link="")
+        _public(sent)
         .order_by("finished")
-        .values_list("publication_id", "finished", "post_link", "sent__title")
+        .values_list("publication_id", "finished", "publication__post_link", "post_link", "sent__title")
     )
-    scopes = SiteScope.objects.in_workspace(view.workspace).filter(site_id=view.site_id)
-    rules = Rules(list(scopes), [], [], {})
+    rules = _rules(view.workspace, view.site_id)
     found: dict[Any, dict] = {}
     public: set = set()
-    for publication, finished, link, title in tries.iterator(chunk_size=500):
+    named: dict[Any, dict] = {}
+    for publication, finished, now, link, title in tries.iterator(chunk_size=500):
         # A draft sent first and made public later is new on the day it was made public.
         new = publication in ours and publication not in public
         public.add(publication)
+        # As it is called now, whenever that was: someone may have taken the old name back.
+        named[publication] = _named(now or link, title)
         day = finished.astimezone(GOOGLE_ZONE).date()
-        if not start <= day <= end or not _inside(link, rules) or not _kept(link, view):
+        if not start <= day <= end:
             continue
         was = found.get(publication)
         # Made and then changed within the dates is still new.
         updated = not new and (was is None or was["updated"])
         first = was["day"] if was and not was["updated"] else day
-        found[publication] = {
-            "title": unescape(strip_tags(title or "")),
-            "address": link,
-            "day": first,
-            "updated": updated,
-        }
-    rows = sorted(found.values(), key=lambda row: (row["day"], row["address"]), reverse=True)
+        found[publication] = {"day": first, "updated": updated}
+    listed = [{**row, **named[publication]} for publication, row in found.items()]
+    listed = [row for row in listed if _shown(row["address"], rules, view.shows.only)]
+    rows = sorted(listed, key=lambda row: (row["day"], row["address"]), reverse=True)
     # Someone reading a report should know how far it goes.
     notes = ["Only what OpenOptimize sent to WordPress and was public straight away."]
     return {"rows": rows[:PUBLISHED_MOST], "total": len(rows), "notes": notes}
 
 
-def _still_public(workspace: Workspace, answer: dict) -> dict:
+def _still_public(report: SiteReport, only: list[Only], answer: dict) -> dict:
     """Without the pages not known to be public now: a report that keeps its figures must not go on
     naming one taken down. Nor one whose brief was deleted, as nothing here then says which it is."""
     links = {row["address"] for row in answer["rows"]}
-    sent = PublishAttempt.objects.in_workspace(workspace).filter(
-        post_link__in=links, publication__post_status="publish"
-    )
-    public = set(sent.values_list("post_link", flat=True))
-    rows = [row for row in answer["rows"] if row["address"] in public]
+    sent = _public(PublishAttempt.objects.in_workspace(report.workspace))
+    of = dict(sent.filter(post_link__in=links).values_list("post_link", "publication_id"))
+    last = sent.filter(publication__in=of.values()).order_by("finished")
+    named = {
+        publication: _named(now or link, title)
+        for publication, now, link, title in last.values_list(
+            "publication_id", "publication__post_link", "post_link", "sent__title"
+        )
+    }
+    rules = _rules(report.workspace, report.site_id)
+    rows = [{**row, **named[of[row["address"]]]} for row in answer["rows"] if row["address"] in of]
+    rows = [row for row in rows if _shown(row["address"], rules, only)]
     return {**answer, "rows": rows, "total": answer["total"] - (len(answer["rows"]) - len(rows))}
+
+
+def _public(sent: QuerySet) -> QuerySet:
+    """Sends of a post that is public now. One replaced by another was taken down, or the new one
+    would not have been made."""
+    return sent.filter(
+        post_status="publish", publication__post_status="publish", post_id=F("publication__post_id")
+    ).exclude(post_link="")
+
+
+def _named(address: str, title: str | None) -> dict:
+    return {"title": unescape(strip_tags(title or "")), "address": address}
+
+
+def _rules(workspace: Workspace, site_id: UUID) -> Rules:
+    return Rules(list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)), [], [], {})
+
+
+def _shown(address: str, rules: Rules, only: list[Only]) -> bool:
+    return _inside(address, rules) and _kept(address, only)
 
 
 def _inside(address: str, rules: Rules) -> bool:
@@ -199,9 +227,9 @@ def _inside(address: str, rules: Rules) -> bool:
     return rules.in_scope(host, path)
 
 
-def _kept(address: str, view: View) -> bool:
+def _kept(address: str, only: list[Only]) -> bool:
     """Whether the report's own filters by URL let the page through."""
-    for part in view.shows.only:
+    for part in only:
         if part.on == "page":
             has = any(text.casefold() in address.casefold() for text in spellings(part))
             if has != (part.operator == "contains"):
