@@ -39,9 +39,18 @@ def _short(address: str, home: str) -> str:
 
 
 def _figures(ask: Ask) -> dict | None:
-    if not ask.periods:
+    if not ask.periods or _coming_in(ask):
         return None
     return sitepages.figures_by_page(ask.workspace, ask.site.id, ask.periods[:1])
+
+
+def _coming_in(ask: Ask) -> bool:
+    """An import lists days before it reads them, and a page would show 0 impressions until then."""
+    if not sitepages.standing(ask.workspace, ask.site.id).importing:
+        return False
+    start, end = ask.periods[0]
+    missing = sitepages.left_out(ask.workspace, ask.site.id, ask.periods[:1])["missing"]
+    return len(missing) * 4 > (end - start).days + 1
 
 
 def _rows(ask: Ask, which: str, columns: list, found: list) -> list[Row]:
