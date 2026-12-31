@@ -13,8 +13,8 @@ from briefs import jobs
 from briefs.models import Job
 from googledata.properties import google_today
 from googleindex import allowance, checking, chosen, listing, reasons
-from googleindex.models import Allowance, IndexDay, PageIndex
-from sites.models import Page
+from googleindex.models import Allowance, IndexChange, IndexDay, PageIndex
+from sites.models import Page, SitePage
 
 from .helpers import send
 from .test_google_connection import disconnect
@@ -299,3 +299,100 @@ def test_it_is_for_owners_and_admins_of_the_workspace(owner, fake, site):
 
 def test_every_kind_of_check_shares_the_thread():
     assert set(jobs.INSPECT_KINDS) == {checking.JOB, chosen.JOB}
+
+
+# --- needs attention ------------------------------------------------------------------------
+
+
+def known(page: Page, ago: int = 3, **more) -> PageIndex:
+    """What Google said of a page, without asking."""
+    now = timezone.now()
+    fields = {"indexed": False, "coverage": "Crawled - currently not indexed", "crawled": now, **more}
+    return PageIndex.objects.create(
+        workspace_id=page.workspace_id,
+        page=page,
+        address=page.address,
+        tried=now,
+        checked=now,
+        changed=now - timedelta(days=ago),
+        **fields,
+    )
+
+
+def change(page: Page, ago: int, indexed: bool | None) -> None:
+    IndexChange.objects.create(
+        workspace_id=page.workspace_id,
+        page=page,
+        seen=timezone.now() - timedelta(days=ago),
+        indexed=indexed,
+    )
+
+
+def needs(client, site: str) -> dict:
+    return {n["need"]: n["pages"] for n in listed(client, site)["needs"]}
+
+
+def test_a_page_that_dropped_out_says_when(owner, fake, site):
+    out, never, back = add_pages(site, "out", "never", "back")
+    for page, indexed in ((out, False), (never, False), (back, True)):
+        known(page, indexed=indexed)
+    for ago, indexed in ((40, True), (30, False), (20, True), (9, False), (3, None), (2, False)):
+        change(out, ago, indexed)
+    change(never, 9, False)
+    for ago, indexed in ((20, True), (9, False), (3, True)):
+        change(back, ago, indexed)
+    found = listed(owner, site, "?need=dropped")
+    assert tails(found) == ["out"]
+    # The last time it dropped, not the first, and not when the reason changed after that.
+    assert found["rows"][0]["dropped"][:10] == (timezone.now() - timedelta(days=9)).date().isoformat()
+    assert needs(owner, site)["dropped"] == 1
+
+
+def test_a_new_page_is_given_two_weeks(owner, fake, site):
+    now = timezone.now()
+    add_pages(site, "old", seen=now - timedelta(days=200))
+    pages = {}
+    for tail, days in (("late", 15), ("early", 13), ("long", 91), ("in", 15), ("unasked", 15)):
+        [pages[tail]] = add_pages(site, tail, seen=now - timedelta(days=days))
+    for tail in ("late", "early", "long", "in"):
+        known(pages[tail], indexed=tail == "in")
+    assert tails(listed(owner, site, "?need=new-out")) == ["late"]
+
+
+def test_the_pages_a_site_started_with_are_not_new(owner, fake, site):
+    pages = add_pages(site, "a", "b", seen=timezone.now() - timedelta(days=20))
+    for page in pages:
+        known(page)
+    assert needs(owner, site)["new-out"] == 0
+
+
+def test_a_page_not_crawled_for_ninety_days(owner, fake, site):
+    now = timezone.now()
+    for tail, crawled in (("stale", now - timedelta(days=91)), ("lately", now), ("never", None)):
+        known(add_pages(site, tail)[0], indexed=True, crawled=crawled)
+    assert tails(listed(owner, site, "?need=stale")) == ["stale"]
+
+
+def test_another_address_counts_only_when_the_page_did_not_ask_for_it(owner, fake, site):
+    for tail, own in (("asked", HOME + "main"), ("not-asked", HOME + "not-asked"), ("silent", "")):
+        known(add_pages(site, tail)[0], google_canonical=HOME + "main", user_canonical=own)
+    assert sorted(tails(listed(owner, site, "?need=other-address"))) == ["not-asked", "silent"]
+
+
+def test_sitemaps_and_clicks_are_unknown_until_they_are_read(owner, fake, site, monkeypatch):
+    pages = {tail: add_pages(site, tail)[0] for tail in ("in", "out", "missing")}
+    known(pages["in"], indexed=True)
+    known(pages["out"])
+    known(pages["missing"], indexed=True)
+    found = needs(owner, site)
+    assert (found["sitemap-out"], found["clicks-no-sitemap"]) == (None, None)
+    for tail, mapped in (("in", True), ("out", True), ("missing", False)):
+        SitePage.objects.filter(page=pages[tail]).update(in_sitemap=mapped)
+    found = needs(owner, site)
+    assert (found["sitemap-out"], found["clicks-no-sitemap"]) == (1, None)
+    clicks(monkeypatch, {"in": 4, "missing": 2})
+    monkeypatch.setattr(listing.search_pages, "_last_day", lambda w, s: google_today())
+    assert needs(owner, site)["clicks-no-sitemap"] == 1
+    assert tails(listed(owner, site, "?need=clicks-no-sitemap")) == ["missing"]
+    assert tails(listed(owner, site, "?need=sitemap-out")) == ["out"]
+    assert owner.get(url(site, "/pages?need=luck")).status_code == 422

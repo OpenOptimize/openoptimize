@@ -1,5 +1,5 @@
 import { count, plural } from './sites'
-import type { IndexChecking, IndexProblem, IndexStatus } from './types'
+import type { IndexChecking, IndexNeed, IndexProblem, IndexStatus } from './types'
 
 export const STATUS: Record<IndexStatus, string> = { indexed: 'Indexed', 'not-indexed': 'Not indexed', unknown: 'Not known yet' }
 
@@ -21,6 +21,16 @@ export const PROBLEMS: Record<Exclude<IndexProblem, ''>, string> = {
   'no-access': 'The connected Google account can’t check pages in this property. It needs full access in Search Console.',
   quota: 'Google says its limit is used up for now. Checking goes on by itself.',
   unreachable: 'Google isn’t answering. Checking goes on by itself.',
+}
+
+/** What wants looking at, and what each means. */
+export const NEEDS: Record<IndexNeed, [string, string]> = {
+  dropped: ['Dropped out of the index', 'Google had these pages in its index and no longer does. Open one to see when that was noticed and the reason.'],
+  'new-out': ['New and still not indexed', 'Found more than 14 days ago, and less than 90, and not in the index yet. Pages the site already had when it was added aren’t counted, as we can’t tell when they were made.'],
+  'sitemap-out': ['In the sitemap, not indexed', 'Your sitemap asks for these to be found, but Google doesn’t have them. Fix what keeps them out, or take them out of the sitemap.'],
+  'other-address': ['Google picked another address', 'Google shows a different address from the one the page names as its main one. Pages that name that address themselves aren’t counted.'],
+  'clicks-no-sitemap': ['Clicks, but not in the sitemap', 'People reach these from search, but your sitemap leaves them out. Clicks are the last 28 days with figures.'],
+  stale: ['Not crawled for 90 days', 'Google last read these more than 90 days ago, so it hasn’t seen anything changed since. Links from your other pages help it come back.'],
 }
 
 /** How long going through every page takes, or why it can't be said. */

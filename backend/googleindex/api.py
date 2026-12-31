@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from django.http import HttpRequest
+from django.utils import timezone
 from ninja import Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -100,6 +101,9 @@ class RowOut(Schema):
     own_address: str
     rich: str
     rich_types: list[str]
+    # When it was first seen out of the index after being in it, and what wants looking at.
+    dropped: datetime | None
+    needs: list[listing.Need]
 
 
 class ReasonOut(Schema):
@@ -108,6 +112,12 @@ class ReasonOut(Schema):
     pages: int
     # What it means. Empty for one we don't know.
     meaning: str
+
+
+class NeedOut(Schema):
+    need: listing.Need
+    # None when it can't be said: the site's sitemaps have not been read, say.
+    pages: int | None
 
 
 class DayOut(Schema):
@@ -131,6 +141,7 @@ class ListOut(Schema):
     # Of every page of the site, whatever the list is narrowed to.
     counts: CountsOut
     reasons: list[ReasonOut]
+    needs: list[NeedOut]
     days: list[DayOut]
 
 
@@ -232,7 +243,8 @@ def list_pages(
     site_id: UUID,
     q: Annotated[str, Field(max_length=200)] = "",
     status: Literal["", "indexed", "not-indexed", "unknown"] = "",
-    reason: Annotated[str, Field(max_length=200)] = "",
+    reason: Annotated[str, Field(max_length=300)] = "",
+    need: Literal["", listing.Need] = "",
     sort: listing.Sort | None = None,
     direction: Literal["", "asc", "desc"] = "",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -240,11 +252,12 @@ def list_pages(
     """The site's pages by what Google last said of each, with how the site stood over time."""
     workspace = allowed(request, Action.MANAGE).workspace
     _site(workspace, site_id)
+    now = timezone.now()
     everything = listing.everything(workspace, site_id)
     has_figures = any(row.clicks is not None for row in everything)
     sort = sort or ("clicks" if has_figures else "title")
     descending = direction == "desc" if direction else sort not in listing.FIRST_UP
-    rows = listing.ordered(listing.narrowed(everything, q, status, reason), sort, descending)
+    rows = listing.ordered(listing.narrowed(everything, q, status, reason, need, now), sort, descending)
     # The last page when the one asked for has gone, as rows leave a filtered list.
     page = min(page, max(1, -(-len(rows) // PAGE_SIZE)))
     shown = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
@@ -253,17 +266,18 @@ def list_pages(
     for row in everything:
         counts[row.status.replace("-", "_")] += 1
     return {
-        "rows": [_row(row, answers.get(row.id) or {}) for row in shown],
+        "rows": [_row(row, answers.get(row.id) or {}, now) for row in shown],
         "total": len(rows),
         "page": page,
         "page_size": PAGE_SIZE,
         "counts": counts,
         "reasons": listing.by_reason(everything),
+        "needs": listing.needing(everything, now),
         "days": listing.over_time(workspace, site_id),
     }
 
 
-def _row(row: listing.Row, answer: dict) -> dict:
+def _row(row: listing.Row, answer: dict, now: datetime) -> dict:
     known = row.known
     return {
         "id": row.id,
@@ -279,6 +293,8 @@ def _row(row: listing.Row, answer: dict) -> dict:
         "own_address": row.own_address,
         "rich": known.rich if known else "",
         "rich_types": [r["type"] for r in listing.rich_of(answer)],
+        "dropped": row.dropped,
+        "needs": row.needs(now),
     }
 
 

@@ -10,11 +10,11 @@ import { IndexPanel } from '@/components/site/IndexPanel'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
-import { leftToday, named, PROBLEMS, roundOf, roundWhy, STATUS } from '@/lib/indexing'
+import { leftToday, named, NEEDS, PROBLEMS, roundOf, roundWhy, STATUS } from '@/lib/indexing'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, plural, shortAddress } from '@/lib/sites'
-import type { IndexChecking, IndexList, IndexNow, IndexRow, IndexStatus, Site } from '@/lib/types'
+import type { IndexChecking, IndexList, IndexNeed, IndexNow, IndexRow, IndexStatus, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 type Sort = 'title' | 'reason' | 'clicks' | 'crawled' | 'checked' | 'changed'
@@ -49,7 +49,7 @@ function Screen({ site }: { site: Site }) {
     return () => window.clearTimeout(timer)
   }, [text, q])
   const asked = new URLSearchParams()
-  for (const key of ['q', 'status', 'reason', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
+  for (const key of ['q', 'status', 'reason', 'need', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
   const base = `/sites/${site.id}/google-index`
   const every = moving ? 4000 : null
   const check = useLoad(() => api.get<IndexChecking>(base), [], every)
@@ -105,7 +105,7 @@ function Screen({ site }: { site: Site }) {
   }
   const clear = () => {
     setText('')
-    change({ q: '', status: '', reason: '' })
+    change({ q: '', status: '', reason: '', need: '' })
   }
   const sorter = (key: Sort, label: string, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
@@ -115,6 +115,7 @@ function Screen({ site }: { site: Site }) {
     </th>
   )
   const box = (row: IndexRow, title: string, look: string) => <input type="checkbox" aria-label={`Select ${title}`} className={`${look} size-4 flex-none accent-(--brand)`} checked={ticked.has(row.id)} onChange={(e) => tick([row.id], e.target.checked)} />
+  const need = NEEDS[get('need') as IndexNeed]?.[0]
   const failed = check.error && !state ? check.error : pages.error && !data ? pages.error : null
   const wrong = [...new Set((state?.properties ?? []).map((p) => p.problem))].filter((p) => p !== '')
   const left = state ? leftToday(state) : 0
@@ -151,8 +152,9 @@ function Screen({ site }: { site: Site }) {
                 {state.now && <Now now={state.now} />}
                 <div className="grid gap-4 @[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                   <Totals state={state} data={data} height={phone ? 140 : 170} />
-                  <Reasons data={data} picked={get('reason')} pick={(reason) => change({ reason, status: '' })} />
+                  <Reasons data={data} picked={get('reason')} pick={(reason) => change({ reason, status: '', need: '' })} />
                 </div>
+                <Attention data={data} picked={get('need')} pick={(need) => change({ need, reason: '', status: '' })} />
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {ticked.size > 0 ? (
                     <>
@@ -167,8 +169,9 @@ function Screen({ site }: { site: Site }) {
                         <Search aria-hidden className="size-3.5 flex-none" />
                         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                       </label>
-                      <Pick label="Status" value={get('status')} set={(status) => change({ status, reason: '' })} options={[['', 'Any status'], ...(Object.keys(STATUS) as IndexStatus[]).map((s): [string, string] => [s, `${STATUS[s]} (${count(data.counts[s === 'not-indexed' ? 'not_indexed' : s])})`])]} />
+                      <Pick label="Status" value={get('status')} set={(status) => change({ status, reason: '', need: '' })} options={[['', 'Any status'], ...(Object.keys(STATUS) as IndexStatus[]).map((s): [string, string] => [s, `${STATUS[s]} (${count(data.counts[s === 'not-indexed' ? 'not_indexed' : s])})`])]} />
                       {get('reason') && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ reason: '' })} aria-label={`Show every reason, not only ${get('reason')}`}><span className="truncate">{get('reason')}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
+                      {need && <button className="btn min-w-0 max-sm:h-10" onClick={() => change({ need: '' })} aria-label={`Show every page, not only ${need}`}><span className="truncate">{need}</span><X aria-hidden className="size-3.5 flex-none" /></button>}
                       {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...columns.map(([c, label]): [string, string] => [c, label]), ...MORE, ['title', 'Title']]} />}
                     </>
                   )}
@@ -250,7 +253,7 @@ function Screen({ site }: { site: Site }) {
 /** Google's own words, or that it hasn't been asked. */
 function Said({ row }: { row: IndexRow }) {
   if (row.status === 'unknown') return <span className="text-muted-foreground">{row.checked ? row.reason || STATUS.unknown : 'Not checked yet'}</span>
-  return <span className={row.status === 'indexed' ? '' : 'font-medium text-over'}>{row.reason || STATUS[row.status]}</span>
+  return <><span className={row.status === 'indexed' ? '' : 'font-medium text-over'}>{row.reason || STATUS[row.status]}</span>{row.dropped && <span className="block text-[12.5px] text-muted-foreground">Dropped out {shortDate(row.dropped)}</span>}</>
 }
 
 function Totals({ state, data, height }: { state: IndexChecking; data: IndexList; height: number }) {
@@ -290,6 +293,33 @@ function Reasons({ data, picked, pick }: { data: IndexList; picked: string; pick
               {r.meaning ? <Explain of={r.reason}>{r.meaning}</Explain> : <span className="w-6 max-sm:w-9" />}
             </li>
           ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** What wants looking at. Those with no pages are left out, and one that can't be counted says why. */
+function Attention({ data, picked, pick }: { data: IndexList; picked: string; pick: (need: string) => void }) {
+  if (data.counts.indexed + data.counts.not_indexed === 0) return null
+  const found = data.needs.filter((n) => n.pages !== 0)
+  return (
+    <section aria-label="Needs attention" className="rounded-[12px] border py-4">
+      <h2 className="px-4 pb-1 font-medium text-muted-foreground">Needs attention</h2>
+      {found.length === 0 ? <p className="px-4 pt-1">Nothing right now</p> : (
+        <ul className="grid gap-x-4 px-2 @[700px]:grid-cols-2 @[1050px]:grid-cols-3">
+          {found.map(({ need, pages }) => {
+            const [label, meaning] = NEEDS[need]
+            return (
+              <li key={need} className={`flex items-center rounded-lg ${picked === need ? 'bg-muted' : pages === null ? '' : 'hover:bg-muted'}`}>
+                <button disabled={pages === null} aria-pressed={picked === need} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left" onClick={() => pick(picked === need ? '' : need)}>
+                  <span className={`min-w-0 flex-1 ${pages === null ? 'text-muted-foreground' : ''}`}>{label}</span>
+                  <b className="font-semibold tabular-nums">{pages === null ? '–' : count(pages)}</b>
+                </button>
+                <Explain of={label}>{pages === null ? <p>Not known. {need === 'clicks-no-sitemap' ? 'It needs the site’s sitemap and Search Console figures.' : 'The site’s sitemap hasn’t been read since this was added, or it has none.'} Use Find pages in Pages to read the sitemap.</p> : meaning}</Explain>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>

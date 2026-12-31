@@ -664,6 +664,7 @@ export type IndexChecking = {
   now: IndexNow | null
 }
 export type IndexReason = { reason: string; indexed: boolean; pages: number; meaning: string }
+export type IndexNeed = 'dropped' | 'new-out' | 'sitemap-out' | 'other-address' | 'clicks-no-sitemap' | 'stale'
 export type IndexRow = {
   id: string
   address: string
@@ -678,6 +679,8 @@ export type IndexRow = {
   own_address: string
   rich: '' | 'PASS' | 'PARTIAL' | 'FAIL' | 'NEUTRAL'
   rich_types: string[]
+  dropped: string | null
+  needs: IndexNeed[]
 }
 export type IndexList = {
   rows: IndexRow[]
@@ -686,6 +689,8 @@ export type IndexList = {
   page_size: number
   counts: { indexed: number; not_indexed: number; unknown: number }
   reasons: IndexReason[]
+  /** No number where it can't be said. */
+  needs: { need: IndexNeed; pages: number | null }[]
   days: { day: string; pages: number; checked: number; indexed: number }[]
 }
 export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }

@@ -23,6 +23,19 @@ Console property, shared by every site and tool that uses it. Pages with clicks 
 Select a page to see all of Google's answer and how it changed. Changes are dated the day they were seen, which can be later than the day they
 happened.
 
+## What needs attention
+
+**Needs attention** counts pages worth a look. Select a line to see them.
+
+- **Dropped out of the index:** Google had the page and no longer does.
+- **New and still not indexed:** found between 14 and 90 days ago. Pages the site already had when you added it aren't counted.
+- **In the sitemap, not indexed:** your sitemap lists it, but Google doesn't have it.
+- **Google picked another address:** Google shows a different address from the one the page names as its main one.
+- **Clicks, but not in the sitemap:** people reach it from search, but your sitemap leaves it out.
+- **Not crawled for 90 days:** Google hasn't read it since, so it hasn't seen any changes.
+
+A dash means it can't be counted yet. Use **Find pages** in **Pages** to read the sitemap again. A line with no pages isn't shown.
+
 ## Check a page now
 
 Select one or more pages and press **Check now**. It goes ahead of other checks, and shows how many are left today. Google

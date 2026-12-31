@@ -46,6 +46,22 @@ test('a reason narrows the list, and says what it means', async ({ page, api }) 
   await expect.poll(() => api.indexAsked.at(-1)).toEqual({ status: 'unknown' })
 })
 
+test('what needs attention is counted, explained and narrows the list', async ({ page, api }) => {
+  await open(page)
+  const needs = page.getByRole('region', { name: 'Needs attention' })
+  await expect(needs.getByRole('listitem')).toHaveCount(5)
+  await expect(needs.getByRole('button', { name: /^Not crawled/ })).toHaveCount(0)
+  await expect(needs.getByRole('button', { name: /^Clicks, but/ })).toBeDisabled()
+  await needs.getByRole('button', { name: 'About Clicks, but not in the sitemap' }).click()
+  await expect(page.getByText('It needs the site’s sitemap and Search Console figures.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await needs.getByRole('button', { name: /^Dropped out/ }).click()
+  await expect.poll(() => api.indexAsked.at(-1)).toEqual({ need: 'dropped' })
+  await expect(page.getByText('Dropped out 12 Dec').locator('visible=true')).toBeVisible()
+  await page.getByRole('button', { name: /^Show every page, not only/ }).click()
+  await expect.poll(() => api.indexAsked.at(-1)).toEqual({})
+})
+
 test('a page shows its history and leads to Search Console', async ({ page }) => {
   await open(page)
   await page.getByRole('button', { name: /part 3/ }).click()

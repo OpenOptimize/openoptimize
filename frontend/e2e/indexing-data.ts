@@ -7,19 +7,20 @@ import type { MockApi } from './mock-api.ts'
 const HOME = 'https://www.example.com'
 export const row = (n: number, more: Partial<IndexRow> = {}): IndexRow => ({
   id: `page-${n}`, address: `${HOME}/guides/gutter-guide-${n}/`, title: `How to look after your gutters, part ${n}`, status: 'indexed', reason: 'Submitted and indexed', clicks: 200 - n * 20,
-  crawled: '2026-12-20T04:00:00Z', checked: '2026-12-30T02:00:00Z', changed: '2026-11-02T02:00:00Z', google_address: '', own_address: '', rich: 'PASS', rich_types: ['Breadcrumbs', 'FAQ'], ...more,
+  crawled: '2026-12-20T04:00:00Z', checked: '2026-12-30T02:00:00Z', changed: '2026-11-02T02:00:00Z', google_address: '', own_address: '', rich: 'PASS', rich_types: ['Breadcrumbs', 'FAQ'], dropped: null, needs: [], ...more,
 })
 const OUT: Partial<IndexRow> = { status: 'not-indexed', rich: '', rich_types: [] }
 const days = Array.from({ length: 40 }, (_, n) => ({ day: new Date(Date.UTC(2026, 10, 21 + n)).toISOString().slice(0, 10), pages: 120, checked: Math.min(112, 40 + n * 4), indexed: Math.min(88, 34 + n * 3) - (n > 30 ? 6 : 0) })).filter((_, n) => n !== 12)
 export const LIST: IndexList = {
   rows: [
     row(1), row(2, { rich: 'FAIL', rich_types: ['Product snippets'] }),
-    row(3, { ...OUT, reason: 'Crawled - currently not indexed' }),
-    row(4, { ...OUT, reason: 'Duplicate, Google chose different canonical than user', google_address: `${HOME}/guides/gutter-guide-1/` }),
+    row(3, { ...OUT, reason: 'Crawled - currently not indexed', dropped: '2026-12-12T00:00:00Z', needs: ['dropped', 'sitemap-out'] }),
+    row(4, { ...OUT, reason: 'Duplicate, Google chose different canonical than user', google_address: `${HOME}/guides/gutter-guide-1/`, needs: ['other-address'] }),
     row(5, { ...OUT, reason: 'Page with redirect', title: '', clicks: 0, crawled: null }),
     row(6, { ...OUT, status: 'unknown', reason: '', clicks: 0, crawled: null, checked: null, changed: null }),
   ],
   total: 120, page: 1, page_size: 50, counts: { indexed: 82, not_indexed: 30, unknown: 8 }, days,
+  needs: [{ need: 'dropped', pages: 6 }, { need: 'new-out', pages: 3 }, { need: 'sitemap-out', pages: 21 }, { need: 'other-address', pages: 9 }, { need: 'clicks-no-sitemap', pages: null }, { need: 'stale', pages: 0 }],
   reasons: [
     { reason: 'Crawled - currently not indexed', indexed: false, pages: 14, meaning: 'Google read the page and chose not to index it.' },
     { reason: 'Duplicate, Google chose different canonical than user', indexed: false, pages: 9, meaning: 'Google thinks another page suits better.' },
