@@ -569,22 +569,28 @@ def _search_alerts(look: Look, found: dict[str, dict], say: Callable[[list[dict]
                         row["query"],
                         [
                             Figure("Position", row["position"], row["previous"]["position"], "position"),
-                            Figure("Impressions", row["impressions"], row["previous"]["impressions"]),
-                            Figure("Clicks", row["clicks"], row["previous"]["clicks"]),
+                            *(
+                                Figure(f"{m.capitalize()} a week", *_weekly(row[m], row["previous"][m]))
+                                for m in ("impressions", "clicks")
+                            ),
                         ],
                     )
                     for row in rows
                 ],
                 figures=[Figure("Searches", len(rows))],
                 notes=[
-                    "Impressions and clicks are for the last 14 days and for 28 before, so they don't "
-                    "compare. Positions do.",
+                    "Impressions and clicks are a week's average, over the last 14 days and the 28 before.",
                     "Google leaves rare searches out.",
                 ],
                 **say(rows),
             )
         )
     return alerts
+
+
+def _weekly(now: int, before: int) -> tuple[int, int]:
+    """Of 14 days and of 28, which are no fall or rise as they stand."""
+    return round(now * WEEK / (2 * WEEK)), round(before * WEEK / MONTH)
 
 
 def _aged(look: Look, after: timedelta) -> set[str]:

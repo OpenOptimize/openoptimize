@@ -110,6 +110,8 @@ def test_one_alert_has_its_chart_and_the_pages_behind_it(made, site, owner):
     assert [i["page"] for i in said["items"][1:]] == [None, None]
     assert said["series"]["name"] == "Clicks" and said["series"]["points"][1]["value"] is None
     assert (said["notes"], said["check_title"], said["items_total"]) == (["Note."], "Clicks fell", 3)
+    (row,) = [r for r in listed(owner)["rows"] if r["id"] == said["id"]]
+    assert (row["names"], row["items_total"]) == ([i["name"] for i in said["items"]], 3)
     assert said["cost"] > said["cost_paid"] > 0
     # Without a chart there is nothing to draw.
     finds(made, site, Found("Fell", LOOK))

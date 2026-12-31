@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 import { count, dayName, shortAddress } from '@/lib/sites'
 import type { AlertDetail, AlertItem, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-import { Actions, Level, Moved, when, type Mark } from './bits'
+import { Actions, beganOn, Level, Moved, when, type Mark } from './bits'
 import { AlertChart } from './Chart'
 
 const FIRST = 10
@@ -50,7 +50,7 @@ export function AlertPanel({ id, sites, one, changed, over, busy, mark, close }:
                   {alert.figures.filter((f) => f.before !== null).map((f) => <div key={f.name}><dt className="text-[12.5px] text-muted-foreground">{f.name}</dt><dd className="text-[15px] font-semibold text-muted-foreground"><Moved of={f} /></dd></div>)}
                 </dl>
               )}
-              {alert.series && <section aria-label={alert.series.name}><h3 className="mb-2 text-[12.5px] text-muted-foreground">{alert.series.name} each day</h3><AlertChart series={alert.series} began={alert.began} /></section>}
+              {alert.series && <section aria-label={alert.series.name}><h3 className="mb-2 text-[12.5px] text-muted-foreground">{alert.series.name} each day</h3><AlertChart series={alert.series} began={beganOn(alert)} /></section>}
               {alert.items.length > 0 && <Behind key={alert.id} alert={alert} site={site} />}
               <p className="text-[12.5px] text-muted-foreground">
                 {alert.day && !alert.over && <>Last found in the figures for {dayName(alert.day, true)}. </>}

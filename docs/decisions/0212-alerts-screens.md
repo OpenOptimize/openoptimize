@@ -13,7 +13,8 @@ An alert is worth having when someone can see in a few seconds what happened, wh
 - **The menu counts open alerts that need a look or are worth watching.** Good news waits to be read and isn't counted. When the menu shows icons only, a dot stands for the number.
 - **An alert opens beside the list,** with its own address, so it can be linked to from a message. It shows what changed, the figures now and before, a chart, and the pages or
   searches behind it. Each page has the same **Optimize** or **Continue** as in Pages. Each search opens in Search Console.
-- **The chart covers 91 days, and marks the days since it began.** A day whose figures aren't known is a gap, never 0.
+- **The list names the first three pages or searches,** which say more than how they were found.
+- **The chart covers 91 days, and marks the days since it began** when that is known. Most checks compare weeks, so they can say only when they found it. A day whose figures aren't known is a gap, never 0.
 - **How it was worked out, and what it leaves out, is behind the question mark** beside the explanation.
 - **Three ways to deal with one:**
   - **Resolve:** it was dealt with. It opens again if the check still finds it after 4 weeks.

@@ -41,6 +41,10 @@ test('an alert shows the pages behind it, and each leads somewhere', async ({ pa
 
 test('a lost search leads to Search Console, and one no longer shown has no position', async ({ page }) => {
   await open(page)
+  await expect(row(page, '3 pages losing clicks')).toContainText('/guides/gutter-guide-3/ and 11 more')
+  await expect(row(page, '3 pages losing clicks')).toContainText('Since 21 Nov 2026')
+  // This check can't say when it began.
+  await expect(row(page, '2 searches left the top 10')).toContainText('Found 27 Nov 2026')
   await row(page, '2 searches left the top 10').click()
   const searches = panel(page).getByRole('listitem')
   await expect(searches.first().getByRole('link')).toHaveAttribute('href', /search-console\?q=gutter\+guard\+cost/)

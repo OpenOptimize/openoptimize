@@ -22,11 +22,13 @@ figures are never counted as a fall.
 
 ## Read an alert
 
-Open one to see what changed, a chart, and the pages or searches behind it. The shaded part of the chart is since it began. A gap is a day
+Open one to see what changed, a chart, and the pages or searches behind it. When the day it began is known, the chart is shaded from there. A gap is a day
 without figures. The question mark says how it was worked out.
 
 - **Optimize** builds a brief for a page, and **Continue** opens the one it has, as in [Pages](site-pages.md#start-work-on-a-page).
 - A page's title opens it in **Pages**. A search opens in **Search Console**.
+
+![Alerts: a list of what changed, and beside it one alert with a chart and the pages behind it, each with an Optimize or Continue button.](./images/site-alerts.webp)
 
 Pages or searches that changed in the same week share one alert.
 

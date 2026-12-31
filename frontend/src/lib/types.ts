@@ -646,8 +646,9 @@ export type AlertRow = {
   title: string
   what: string
   figure: AlertFigure | null
-  /** The day it began in the data, and the newest day it was found in. */
+  /** The day it began in the data, the day it was first found in, and the newest. For most checks the first two are the same. */
   began: string | null
+  since: string | null
   day: string | null
   created: string
   changed: string
@@ -657,6 +658,9 @@ export type AlertRow = {
   /** The check no longer finds it. */
   over: boolean
   returned: number
+  /** The first few pages or searches behind it, and how many there are. */
+  names: string[]
+  items_total: number
 }
 export type AlertList = {
   rows: AlertRow[]
@@ -671,7 +675,7 @@ export type AlertList = {
 }
 export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
 export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
-export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; items_total: number; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }
+export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }
 export type AlertCount = { site: string; look: number; watch: number; good: number }
 export type AlertLimit = { name: string; title: string; value: number; usual: number; least: number | null; most: number | null; whole: boolean }
 export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }

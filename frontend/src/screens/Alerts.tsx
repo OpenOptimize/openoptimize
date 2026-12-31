@@ -12,7 +12,7 @@ import { LEVELS, loadCounts } from '@/lib/alerts'
 import { api, ApiError } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
-import { count, dayName, plural, useSites } from '@/lib/sites'
+import { count, dayName, plural, shortAddress, useSites } from '@/lib/sites'
 import type { AlertList, AlertRow, AlertStatus, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -129,7 +129,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
             <ul className="px-3 pb-4 max-sm:px-1">
               {data.rows.map((row) => (
                 <Row
-                  key={row.id} row={row} site={site ? undefined : sites.find((s) => s.id === row.site)} open={row.id === open} ticked={ticked.has(row.id)}
+                  key={row.id} row={row} home={sites.find((s) => s.id === row.site)?.home ?? ''} site={site ? undefined : sites.find((s) => s.id === row.site)} open={row.id === open} ticked={ticked.has(row.id)}
                   tick={(on) => setTicked((old) => { const next = new Set(old); if (on) next.add(row.id); else next.delete(row.id); return next })}
                   show={(from) => { opener.current = from; change({ open: row.id }) }}
                 />
@@ -145,7 +145,13 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
   )
 }
 
-function Row({ row, site, open, ticked, tick, show }: { row: AlertRow; site?: Site; open: boolean; ticked: boolean; tick: (on: boolean) => void; show: (from: HTMLElement) => void }) {
+/** The pages or searches it is about, which say more than how it was found. */
+function behind(row: AlertRow, home: string) {
+  const more = row.items_total - row.names.length
+  return row.names.map((n) => shortAddress(n, home)).join(', ') + (more > 0 ? ` and ${count(more)} more` : '')
+}
+
+function Row({ row, home, site, open, ticked, tick, show }: { row: AlertRow; home: string; site?: Site; open: boolean; ticked: boolean; tick: (on: boolean) => void; show: (from: HTMLElement) => void }) {
   return (
     <li className={`flex items-start gap-3 rounded-[10px] px-3 py-3 ${open ? 'bg-muted' : 'hover:bg-muted'}`}>
       <input type="checkbox" aria-label={`Select ${row.title}`} className="mt-0.5 size-4 flex-none accent-(--brand)" checked={ticked} onChange={(e) => tick(e.target.checked)} />
@@ -157,7 +163,7 @@ function Row({ row, site, open, ticked, tick, show }: { row: AlertRow; site?: Si
           {row.figure && <Moved of={row.figure} named />}
           <span className="whitespace-nowrap">{when(row)}</span>
         </span>
-        <span className="mt-1 line-clamp-2 wrap-anywhere text-muted-foreground">{row.what}</span>
+        <span className="mt-1 line-clamp-2 wrap-anywhere text-muted-foreground">{row.names.length > 0 ? behind(row, home) : row.what}</span>
       </button>
     </li>
   )

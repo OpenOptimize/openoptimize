@@ -23,8 +23,11 @@ export function Moved({ of, named = false }: { of: AlertFigure; named?: boolean 
   )
 }
 
+/** Most checks compare weeks, so they can say when they found it and not when it began. */
+export const beganOn = (row: AlertRow) => (row.began !== null && row.since !== null && row.began < row.since ? row.began : null)
+
 export function when(row: AlertRow): string {
-  if (row.status === 'open') return row.began ? `Since ${dayName(row.began, true)}` : `Found ${ago(row.created).toLowerCase()}`
+  if (row.status === 'open') return beganOn(row) ? `Since ${dayName(row.began!, true)}` : row.since ? `Found ${dayName(row.since, true)}` : `Found ${ago(row.created).toLowerCase()}`
   if (row.status === 'snoozed' && row.snoozed_until) return `Until ${dayName(row.snoozed_until.slice(0, 10), true)}`
   const by = row.changed_by ? ` by ${row.changed_by}` : ''
   const at = dayName(row.changed.slice(0, 10), true)

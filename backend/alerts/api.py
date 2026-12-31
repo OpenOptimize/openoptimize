@@ -11,6 +11,7 @@ from uuid import UUID
 
 from django.db import transaction
 from django.db.models import Case, Count, Q, QuerySet, Value, When
+from django.db.models.fields.json import KT
 from django.http import HttpRequest
 from django.utils import timezone
 from ninja import Field, Query, Router, Schema
@@ -34,6 +35,8 @@ from .models import Alert, SiteCheck
 router = Router(auth=django_auth)
 
 PAGE_SIZE = 50
+# How many of the pages or searches behind an alert the list names.
+NAMED = 3
 ALERT_GONE = "That alert isn’t here any more."
 S = Alert.Status
 
@@ -55,8 +58,10 @@ class AlertRowOut(Schema):
     what: str
     # The one that says most in a line. None when it has none.
     figure: FigureOut | None
-    # The day it began in the data, and the newest day it was found in.
+    # The day it began in the data, the day it was first found in, and the newest. Few checks can tell the
+    # first of these: for the others it is the same as the second.
     began: date | None
+    since: date | None
     day: date | None
     # When it was first said, and last changed.
     created: datetime
@@ -67,6 +72,9 @@ class AlertRowOut(Schema):
     # The check no longer finds it, so it can't be opened again.
     over: bool
     returned: int
+    # The first few pages or searches behind it, and how many there are.
+    names: list[str]
+    items_total: int
 
 
 class ListIn(Schema):
@@ -118,7 +126,6 @@ class SeriesOut(Schema):
 class AlertOut(AlertRowOut):
     figures: list[FigureOut]
     items: list[ItemOut]
-    items_total: int
     series: SeriesOut | None
     notes: list[str]
     # How the check decides, and its title. Empty for one that no longer exists.
@@ -178,6 +185,7 @@ def _line(alert: Alert) -> dict[str, Any]:
         # One that can be compared says more than how many pages there are, which the title says.
         "figure": next((f for f in alert.figures if f["before"] is not None), None),
         "began": alert.began,
+        "since": alert.since,
         "day": alert.day,
         "created": alert.created,
         "changed": alert.changed,
@@ -185,6 +193,7 @@ def _line(alert: Alert) -> dict[str, Any]:
         "snoozed_until": alert.snoozed_until if status == S.SNOOZED else None,
         "over": alert.over is not None,
         "returned": alert.returned,
+        "items_total": alert.items_total,
     }
 
 
@@ -211,10 +220,14 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     page = min(max(given.page, 1), max(1, -(-total // PAGE_SIZE)))
     # The pages and points behind each are for the alert itself, and can be long.
     shown = rows.select_related("changed_by").defer("items", "series", "members", "left", "notes")
+    shown = shown.annotate(**{f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)})
     names = every.order_by().values_list("check_name", flat=True).distinct()
     checked, waiting = _standing(workspace, given.site) if given.site else (None, [])
     return {
-        "rows": [_line(a) for a in shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]],
+        "rows": [
+            {**_line(a), "names": [name for n in range(NAMED) if (name := getattr(a, f"name_{n}"))]}
+            for a in shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -304,7 +317,7 @@ def get_alert(request: HttpRequest, alert_id: UUID):
         **_line(alert),
         "figures": alert.figures,
         "items": [{**i, "page": pages.get(UUID(i["page"])) if i["page"] else None} for i in alert.items],
-        "items_total": alert.items_total,
+        "names": [i["name"] for i in alert.items[:NAMED]],
         "series": alert.series if alert.series.get("points") else None,
         "notes": alert.notes,
         "about": check.about if check else "",

@@ -338,6 +338,9 @@ def test_searches_that_left_the_top(make):
     assert (found.title, found.severity) == ("2 searches left the top 10", LOOK)
     assert {i.name: i.figures[0].now for i in found.items} == {"left": 14.0, "vanished": None}
     assert {i.figures[0].before for i in found.items} == {6.0}
+    # The same number each day is no change, though one period is twice the other.
+    (left,) = [i for i in found.items if i.name == "left"]
+    assert left.figures[1].name == "Impressions a week" and left.figures[1].now == left.figures[1].before
 
 
 def test_a_search_stays_lost_until_it_is_back_or_settled(make):
