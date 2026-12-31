@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from briefs import jobs
 from engine import extract, pagefacts
-from sites import linkgraph
+from sites import linkchecks, linkgraph
 from sites.models import LinkCheck, Page, PageLink, Site
 
 from .test_site_index import (  # noqa: F401 - fixtures
@@ -159,7 +159,6 @@ def test_a_link_check_stopped_part_way_carries_on(fixture_site, monkeypatch):  #
         replies[path] = httpx.Response(404)
     read(client, site)
     seen = []
-    from sites import linkchecks
 
     real = linkchecks.ask
 
@@ -279,3 +278,29 @@ def test_a_refused_or_failed_second_check_keeps_what_was_learned(fixture_site): 
     _, targets = graph(site)
     assert targets["https://example.com/au/gone"].broken
     assert targets["https://example.com/au/old"].page == by_path("/au/flights").id
+
+
+def test_what_is_kept_from_an_earlier_check():
+    def found(status, final="", redirected=False):
+        return {"status": status, "final_address": final, "redirected": redirected}
+
+    keeps = linkchecks.keeps_the_last
+    assert keeps((404, "", False), found(503))
+    assert keeps((404, "https://example.com/gone", True), found(429, "https://example.com/gone", True))
+    assert not keeps((404, "https://example.com/gone", True), found(503, "https://example.com/new", True))
+    assert not keeps((404, "", False), found(200))
+    assert not keeps((503, "", False), found(None))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_old_answer_is_dropped_once_a_page_is_read_there(fixture_site):  # noqa: F811
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=LINKING)
+    read(client, site)
+    held = Site.objects.get(id=site["id"])
+    at = by_path("/au/flights").address
+    LinkCheck.objects.create(
+        workspace_id=held.workspace_id, address=at, status=404, checked_at=timezone.now()
+    )
+    check()
+    assert not LinkCheck.objects.filter(address=at).exists()
