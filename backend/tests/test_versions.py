@@ -1,4 +1,4 @@
-"""Reading an earlier version of a draft, naming it and putting it back. See docs/decisions/0128."""
+"""Reading an earlier version of a draft, naming it and putting it back. See docs/decisions/0129."""
 
 import uuid
 

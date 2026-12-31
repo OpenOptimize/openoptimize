@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('briefs', '0028_draft_versions'),
+        ('briefs', '0029_draft_versions'),
     ]
 
     operations = [

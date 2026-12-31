@@ -122,7 +122,7 @@ const clashText = (how: 'sending' | 'kept' | 'here' | 'nowhere', inHistory: bool
  * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
  */
 export function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[], keep: () => Promise<void> = async () => {}) {
-  // A last save can be refused as stale too: `keep` sends what it held to be kept (decision 0129) before anyone is asked.
+  // A last save can be refused as stale too: `keep` sends what it held to be kept (decision 0130) before anyone is asked.
   const lastly = useRef(keep)
   lastly.current = keep
   const settleAll = async () => {
@@ -687,7 +687,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     }
   }, [])
 
-  // Someone else saved first. What was typed here is sent to be kept beside the draft (decision 0129), and
+  // Someone else saved first. What was typed here is sent to be kept beside the draft (decision 0130), and
   // stays in the browser until the server says it has it.
   const [clash, setClash] = useState<{ how: 'sending' | 'kept' | 'saved' | 'here' | 'nowhere'; id?: string | null } | null>(null)
   const sendingClash = useRef<Promise<void> | null>(null)

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { BRIEF_ID, connection, publication, versionOf, type MockApi } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
-// Earlier versions of a draft: the list, reading one, and putting it back (#76, decision 0128).
+// Earlier versions of a draft: the list, reading one, and putting it back (#76, decision 0129).
 
 const today = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d }
 const yesterday = () => { const d = today(16, 12); d.setDate(d.getDate() - 1); return d }

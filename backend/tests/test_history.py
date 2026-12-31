@@ -1,4 +1,4 @@
-"""No save loses more than about two sentences without a copy. See docs/decisions/0127."""
+"""No save loses more than about two sentences without a copy. See docs/decisions/0128."""
 
 from datetime import timedelta
 
@@ -322,9 +322,9 @@ def test_a_copy_of_a_brief_starts_with_no_history(desk):
 
 def test_the_upgrade_starts_existing_links_at_the_draft_they_have():
     executor = MigrationExecutor(connection)
-    executor.migrate([("briefs", "0027_draft_social_sharing"), ("accounts", "0009_workspace_ai_split")])
+    executor.migrate([("briefs", "0028_brief_imported_from"), ("accounts", "0009_workspace_ai_split")])
     try:
-        old = executor.loader.project_state([("briefs", "0027_draft_social_sharing")]).apps
+        old = executor.loader.project_state([("briefs", "0028_brief_imported_from")]).apps
         org = old.get_model("accounts", "Organisation").objects.create(name="Org")
         workspace = old.get_model("accounts", "Workspace").objects.create(organisation=org, name="A")
         brief = old.get_model("briefs", "Brief").objects.create(

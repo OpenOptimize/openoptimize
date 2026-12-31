@@ -1,8 +1,8 @@
-# 0130: Showing what changed
+# 0131: Showing what changed
 
 ## Context
 
-History lets someone read an earlier version (0128), but not see how it differs from the draft or from the version before it. An unsaved copy (0129) is only useful beside the draft it lost to.
+History lets someone read an earlier version (0129), but not see how it differs from the draft or from the version before it. An unsaved copy (0130) is only useful beside the draft it lost to.
 
 ## Decision
 

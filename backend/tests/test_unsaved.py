@@ -1,4 +1,4 @@
-"""What a refused save would have written is kept beside the draft. See docs/decisions/0129."""
+"""What a refused save would have written is kept beside the draft. See docs/decisions/0130."""
 
 import pytest
 from django.test import Client
