@@ -45,7 +45,10 @@ suite('filters in words', () => {
       .toEqual({ join: 'all', items: [guard, { join: 'any', items: [guard, list] }] })
     expect(ofChart(either).items).toEqual([])
     expect(ofChart({ join: 'any', items: [guard, list] }).items).toHaveLength(2)
+    // A group that says no more than its parent is no group to the server.
     const both: Group = { join: 'all', items: [guard, busy] }
-    for (const join of ['all', 'any'] as const) expect(ofChart({ join, items: [both] })).toEqual({ join: 'all', items: [guard] })
+    expect(ofChart({ join: 'all', items: [both] })).toEqual({ join: 'all', items: [guard] })
+    expect(ofChart({ join: 'all', items: [list, both] })).toEqual({ join: 'all', items: [list, guard] })
+    expect(ofChart({ join: 'any', items: [both] })).toEqual({ join: 'all', items: [guard] })
   })
 })
