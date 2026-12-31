@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import combinations
 from urllib.parse import unquote
 from uuid import UUID
 
@@ -18,7 +19,6 @@ from django.db.models import Exists, OuterRef, QuerySet
 
 from sites.models import PageUrl
 
-from .counting import spellings
 from .figures import _own_pages
 from .models import CrawlerLog, CrawlerPageDay
 
@@ -33,10 +33,9 @@ SMALL = frozenset(
 ENDINGS = re.compile(r"\.(html?|php|aspx?|jsp)$")
 YEAR = re.compile(r"(19|20)\d\d")
 NUMBER = re.compile(r"\d+")
-# A word in more of a site's addresses than this doesn't tell its pages apart. It also keeps one look short
-# on a site where every address has the same word.
+# Something in more of a site's addresses than this doesn't tell its pages apart. It also keeps one look
+# short on a site where every address has the same word.
 COMMON = 100
-SPELLED_AT_ONCE = 5_000
 
 
 def never_there(log: CrawlerLog, rows: QuerySet) -> QuerySet:
@@ -58,15 +57,11 @@ def _spelled_otherwise(rows: QuerySet, known: QuerySet) -> list[int]:
     that for pages known by then, and this for those found since."""
     odd = rows.filter(address__path__contains="%").order_by()
     asked = list(odd.values_list("address_id", "address__host", "address__path").distinct())
-    found: list[int] = []
-    for start in range(0, len(asked), SPELLED_AT_ONCE):
-        ways: dict[str, list[int]] = defaultdict(list)
-        for address_id, host, path in asked[start : start + SPELLED_AT_ONCE]:
-            for way in spellings(host, path):
-                ways[way].append(address_id)
-        for key in known.filter(key__in=list(ways)).values_list("key", flat=True):
-            found += ways[key]
-    return found
+    if not asked:
+        return []
+    # All of them at once, as asking for each spelling takes longer than the rest of the list.
+    pages = {unquote(key) for key in known.values_list("key", flat=True).iterator()}
+    return [address_id for address_id, host, path in asked if unquote(f"{host}{path}") in pages]
 
 
 def _split(said: str) -> list[str]:
@@ -118,17 +113,23 @@ class Closest:
     """Finds the page of a site whose address is nearest to one that isn't there."""
 
     def __init__(self, log: CrawlerLog):
-        # By every word of the last part, and by each one.
-        self._alike: dict[frozenset[str], list[_Placed]] = defaultdict(list)
-        self._with: dict[str, list[_Placed]] = defaultdict(list)
+        self._placed: list[_Placed] = []
+        # Where in that list the pages are with these very words in the last part, those with them in one
+        # folder, and those with each word in the last part.
+        self._alike: dict[frozenset[str], list[int]] = defaultdict(list)
+        self._inside: dict[tuple[frozenset[str], str], list[int]] = defaultdict(list)
+        self._with: dict[str, list[int]] = defaultdict(list)
+        self._both: dict[tuple[str, str], list[int]] = {}
         listed = _own_pages(log).order_by("address", "id").values_list("id", "address", "title", "h1")
-        for id_, address, title, h1 in _told_apart(list(listed)):
+        for n, (id_, address, title, h1) in enumerate(_told_apart(list(listed))):
             host, last, every = _parts(address.split("://", 1)[-1])
-            placed = _Placed(Page(id_, address, " ".join((title or h1).split())), host, last, every)
-            self._alike[last].append(placed)
+            page = Page(id_, address, " ".join((title or h1).split()))
+            self._placed.append(_Placed(page, host, last, every))
+            self._alike[last].append(n)
+            for word in every - last:
+                self._inside[last, word].append(n)
             for word in last:
-                if len(self._with[word]) <= COMMON:
-                    self._with[word].append(placed)
+                self._with[word].append(n)
 
     def to(self, address: str) -> Page | None:
         host, last, every = _parts(address)
@@ -136,23 +137,34 @@ class Closest:
         if not named:
             # A number alone says nothing: /page/2, or a day in an archive.
             return None
-        alike = self._alike.get(last, [])
-        near = {placed.page.id: placed for placed in (alike if len(alike) <= COMMON else [])}
-        for word in named:
-            with_it = self._with.get(word, [])
-            if len(with_it) <= COMMON:
-                near.update((placed.page.id, placed) for placed in with_it)
         best, found = None, None
-        for placed in near.values():
+        for n in self._near(last, every):
+            placed = self._placed[n]
             close = 2 * len(last & placed.last) / (len(last) + len(placed.last))
-            # Part 2 isn't nearly part 3.
-            if close < CLOSE or _numbers(last) != _numbers(placed.last):
+            # Part 2 isn't nearly part 3, and a number they share isn't enough.
+            if close < CLOSE or not named & placed.last or _numbers(last) != _numbers(placed.last):
                 continue
             page = placed.page
             order = (-close, -len(every & placed.every), placed.host != host, len(page.address), page.address)
             if best is None or order < best:
                 best, found = order, page
         return found
+
+    def _near(self, last: frozenset[str], every: frozenset[str]) -> set[int]:
+        """The pages worth comparing: those that something tells from all but a few of the others."""
+        ways = [self._alike.get(last, [])]
+        ways += [self._inside.get((last, word), []) for word in every - last]
+        have = sorted((len(self._with[word]), word) for word in last if word in self._with)
+        ways += [self._with[word] for _n, word in have]
+        # Words that are each in many addresses can be in few together.
+        many = [word for n, word in have if n > COMMON][:3]
+        ways += [self._with_both(*pair) for pair in combinations(many, 2)]
+        return {n for way in ways if len(way) <= COMMON for n in way}
+
+    def _with_both(self, one: str, other: str) -> list[int]:
+        if (one, other) not in self._both:
+            self._both[one, other] = list(set(self._with[one]).intersection(self._with[other]))
+        return self._both[one, other]
 
 
 def _told_apart(listed: list[tuple]) -> list[tuple]:

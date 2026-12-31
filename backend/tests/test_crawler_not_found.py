@@ -123,12 +123,36 @@ def test_a_word_every_address_has_tells_nothing_apart(owner, looked_for, monkeyp
     assert find("example.com/au/red-widgets").address == "https://example.com/au/widget-red"
 
 
+def test_more_than_one_thing_can_tell_a_page_from_those_like_it(owner, looked_for, monkeypatch):
+    monkeypatch.setattr(notfound, "COMMON", 2)
+    towns = [f"/au/{town}/plumbing" for town in ("alba", "bari", "como", "dover")]
+    models = [f"/au/shop/red-widget-model-{n}" for n in (17, 27, 37)]
+    costs = ["/au/gutter-cost", "/au/gutter-paint", "/au/gutter-guard"]
+    costs += ["/au/roof-cost", "/au/wall-cost", "/au/roof-cleaning", "/au/wall-cleaning", "/au/tile-cleaning"]
+    pages(looked_for, *towns, *models, *costs, "/au/gutter-cleaning-prices")
+    find = Closest(CrawlerLog.objects.get(site_id=looked_for["id"])).to
+
+    def found(path: str) -> str | None:
+        page = find(f"example.com{path}")
+        return page and page.address.removeprefix("https://example.com")
+
+    # Its folder, when the last part is the same in too many.
+    assert found("/au/como/plumbing.html") == "/au/como/plumbing"
+    assert found("/au/plumbing.html") is None
+    # A number only one has, with words that all have. A number and nothing else is never enough.
+    assert found("/au/shop/red-widget-27") == "/au/shop/red-widget-model-27"
+    assert found("/au/shop/blue-27") is None
+    # Two words that many have, and few have together.
+    assert found("/au/gutter-cleaning-guide") == "/au/gutter-cleaning-prices"
+    assert found("/au/gutter-sizes") is None
+
+
 def test_a_page_found_after_it_was_asked_for_is_known_however_it_is_spelled(owner, looked_for):
-    odd = asked("/au/caf%C3%A9", at=ago(2), status=404), asked("/au/%e4%bd%a0", at=ago(2), status=404)
+    odd = [asked(f"/au/{at}", at=ago(2), status=404) for at in ("caf%C3%A9", "%e4%bd%a0", "%7Eus")]
     add_file(owner, looked_for, text(*odd), name="b.log")
     count()
-    assert get(owner, looked_for)["total"] == 4
-    pages(looked_for, "/au/café", "/au/%E4%BD%A0")
+    assert get(owner, looked_for)["total"] == 5
+    pages(looked_for, "/au/café", "/au/%E4%BD%A0", "/au/~us")
     assert get(owner, looked_for)["total"] == 2
 
 
