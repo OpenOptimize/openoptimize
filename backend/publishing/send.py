@@ -527,7 +527,7 @@ def _prepare(
         "featured_outside": bool(featured and not featured["id"]),
         "revision": draft.revision,
         "score": draft.score,
-        # The version of the draft in its history that this is (decision 0131).
+        # The version of the draft in its history that this is (decision 0132).
         "kept": kept,
     }
     if last is not None:

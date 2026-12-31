@@ -1,8 +1,8 @@
-# 0128: Reading and restoring an earlier version
+# 0129: Reading and restoring an earlier version
 
 ## Context
 
-0127 keeps earlier versions of a draft. Someone has to be able to find one, read it and put it back without losing what is there now.
+0128 keeps earlier versions of a draft. Someone has to be able to find one, read it and put it back without losing what is there now.
 
 ## Decision
 

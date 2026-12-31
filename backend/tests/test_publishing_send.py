@@ -779,7 +779,7 @@ def test_the_keywords_slug_is_the_one_the_editor_offers():
         assert len(made) <= 200 and properties.check_slug(made) == made
 
 
-# --- what the draft's history says (0131) -----------------------------------------------------
+# --- what the draft's history says (0132) -----------------------------------------------------
 
 
 def _labels(brief) -> list[list[str]]:

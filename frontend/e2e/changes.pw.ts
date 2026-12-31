@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { BRIEF_ID, versionOf } from './mock-api.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
-// What changed between a version and the draft, or the version before it (#76, decision 0130).
+// What changed between a version and the draft, or the version before it (#76, decision 0131).
 
 const text = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] })
 const doc = (...lines: string[]) => ({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, ...lines.map(text)] })

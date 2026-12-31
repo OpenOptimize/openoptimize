@@ -274,7 +274,7 @@ export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'facts_missing' | 'facts_ignored' | 'ai_check' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null; slug_note?: string | null }
 
-/** An earlier version of a draft (decision 0127). */
+/** An earlier version of a draft (decision 0128). */
 export type VersionLabel = { what: 'named' | 'imported' | 'done' | 'before_docs' | 'before_api' | 'before_restore' | 'unsaved' | 'sent'; name?: string; by: string; link: boolean; at: string }
 /** Who last saved the text, and how. `by` is blank for a draft from before history was kept. */
 export type SavedBy = { at: string; by: string; link: boolean; via: 'app' | 'link' | 'docs' | 'api' | ''; words: number; score: number | null }

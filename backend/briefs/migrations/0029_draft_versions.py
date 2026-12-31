@@ -14,7 +14,7 @@ ADD_KEY = (
 DROP_KEY = f'ALTER TABLE "briefs_draftversion" DROP CONSTRAINT "{KEY}";'
 
 # Links and guests from before there was history can one day read it from this upgrade on, and never
-# what was taken out before it (decision 0127).
+# what was taken out before it (decision 0128).
 START_NOW = [
     f'UPDATE "{table}" t SET "history_from" = d."revision" FROM "briefs_draft" d '
     'WHERE d."brief_id" = t."brief_id" AND d."workspace_id" = t."workspace_id";'
@@ -26,7 +26,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0010_history_from'),
-        ('briefs', '0027_draft_social_sharing'),
+        ('briefs', '0028_brief_imported_from'),
     ]
 
     operations = [

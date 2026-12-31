@@ -31,16 +31,16 @@ A brief keeps the builder version it was built with until you rebuild it.
   (decision 0120).
 - Importing a page brings its social title and description when they differ from its SEO title and meta description.
 - The HTML download asks X for a large image when the page has one.
-- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0131).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
-  first, the bar shows what differs between your copy and theirs (decision 0130).
+  first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
-  what you typed and offers it back when you open the brief again (decision 0129).
+  what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
-  kept first, and the restore can be undone. For owners, admins and members (decision 0128).
+  kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
-  which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0127).
+  which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 - Moving to a field low in **Publishing**, or in any other scrolling panel, no longer shifts the whole app up.
 
 ## 1.8.0
