@@ -232,6 +232,13 @@ def test_todays_dns_says_nothing_of_an_old_request(web):
     assert (one("yandexbot", OUT, days=20), one("yandexbot", OUT)) == ("none", "failed")
 
 
+def test_a_list_there_is_no_time_for_isnt_said_to_have_been_tried(web):
+    web.lists[GPT] = [f"{IN}/32"]
+    checking.refresh({"gptbot"}, seconds=1)
+    assert not web.asked and not RangeList.objects.exists()
+    assert one("gptbot", IN) == "verified"
+
+
 def test_one_broken_list_loses_none_of_the_others(web):
     web.lists[ranges.address_of("claude-user").partition("#")[0]] = b'prefix_sets = "x"'
     web.lists[GPT] = [f"{IN}/32"]

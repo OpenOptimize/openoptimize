@@ -47,6 +47,8 @@ LIST_MAX_BYTES = 5_000_000
 DNS_SECONDS = 20
 # For all the lists a batch needs that are due, read side by side.
 LISTS_SECONDS = 45
+# With less than this left, none is tried: it would rest for an hour without having had a chance.
+LISTS_LEAST = 5
 DNS_KEPT_SECONDS = 3600
 # How long an address whose name server didn't answer is left alone.
 DNS_REST_SECONDS = 600
@@ -77,6 +79,8 @@ def _read(name: str) -> list[str] | None:
 
 def refresh(names: Iterable[str], fresh: timedelta = FRESH, seconds: float = LISTS_SECONDS) -> None:
     """Read again any of these lists that is due. One that can't be read keeps what it had."""
+    if seconds < LISTS_LEAST:
+        return
     names = set(names)
     now = timezone.now()
     RangeList.objects.bulk_create([RangeList(name=n) for n in sorted(names)], ignore_conflicts=True)
@@ -86,7 +90,7 @@ def refresh(names: Iterable[str], fresh: timedelta = FRESH, seconds: float = LIS
     # Claimed first, so two workers don't both ask.
     mine = [name for name in wanted if RangeList.objects.filter(due, rested, name=name).update(tried_at=now)]
     reading = {_LISTS.submit(_read, name): name for name in mine}
-    done, late = wait(reading, timeout=max(0, seconds))
+    done, late = wait(reading, timeout=seconds)
     for future in late:
         future.cancel()
         log.warning("The crawler ranges at %s took too long", ranges.address_of(reading[future]))
