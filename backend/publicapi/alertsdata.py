@@ -66,7 +66,7 @@ class AlertRow(Schema):
     title: str
     what: str = Field(description="What changed, in a sentence or two.")
     figures: list[FigureRow]
-    began: date | None = Field(description="The day it began in the data, if the check can tell.")
+    began: date | None = Field(description="The day it began, when that is known to be before the day it was found.")
     since: date | None = Field(description="The day of data it was first found in.")
     day: date | None = Field(description="The newest day of data it was found in.")
     created: datetime

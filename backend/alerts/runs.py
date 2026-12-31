@@ -332,6 +332,9 @@ def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer, told
         alert.save()
     for alert in held:
         if alert.over is None and alert.subject not in answer.found and alert.subject not in answer.unsure:
+            if alert.status == Alert.Status.SNOOZED and alert.snoozed_until and alert.snoozed_until <= now:
+                # Its snooze had ended, so people saw it as open.
+                was[alert.id] = alert.severity
             end(alert, now)
             alert.save()
     if told:

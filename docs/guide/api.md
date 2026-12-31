@@ -392,7 +392,7 @@ one used only for alerts can have none. There is no `brief`:
 ```
 
 `news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
-`good` (Good news). `began` is `null` when the check can only tell when it was `found`. A test from that screen has `"test": true` and no alerts.
+`good` (Good news). `began` is `null` unless it is known to have begun before the day it was `found`. A test from that screen has `"test": true` and no alerts.
 
 With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
 
@@ -410,7 +410,7 @@ With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
         "searches": {"rose": [], "fell": []}
       },
       "note": "", "open_alerts": 1, "alerts": [{"...": "..."}],
-      "posts": [{"what": "Published", "title": "...", "link": "..."}]
+      "posts": [{"what": "Published", "title": "...", "link": "..."}], "posts_total": 1
     }
   ],
   "...": "..."
@@ -418,7 +418,7 @@ With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
 ```
 
 A figure is `null` when a day of its week is missing, and so are `pages` and `searches`: that isn't 0. With
-no week at all, `week` is `null` and `note` says why. Each list has up to five.
+no week at all, `week` is `null` and `note` says why. Each list has up to five, and `posts_total` counts every post.
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request

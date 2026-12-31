@@ -4,12 +4,15 @@
 import json
 import logging
 import smtplib
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
 import pytest
 from django.core import mail
+from django.db import connection
 from django.utils import timezone
 
 from accounts.models import User, Workspace
@@ -191,6 +194,18 @@ def test_a_snoozed_alert_that_comes_back_is_told(made, site, owner):
     Alert.objects.update(snoozed_until=timezone.now() - timedelta(minutes=1))
     next_day(made, site, "a")
     assert waiting() == [("a", "new")]
+
+
+def test_the_end_is_told_of_one_whose_snooze_had_run_out(made, site, owner):
+    add(owner, site)
+    next_day(made, site, "a")
+    tell_now()
+    mark(site, "snoozed", timezone.now() + DAY)
+    Alert.objects.update(snoozed_until=timezone.now() - DAY)
+    next_day(made, site)
+    tell_now()
+    assert [m.subject.split(":")[0] for m in mail.outbox] == ["Clicks fell", "Over"]
+    assert not Told.objects.exists()
 
 
 def test_one_for_all_sites_hears_of_each_in_one_message(made, site, owner):
@@ -619,6 +634,30 @@ def test_queued_figures_are_not_sent_once_the_maker_can_no_longer_see_alerts(mad
     assert Webhook.objects.get().revoked is None
 
 
+def test_a_webhook_swapped_as_its_news_is_queued_does_not_get_it(made, site, owner, monkeypatch):
+    old, new = hook_for(site), hook_for(site)
+    row = add(owner, site, kind="webhook", webhook=str(old.id))
+    next_day(made, site, "a")
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    body = {"kind": "webhook", "webhook": str(new.id), "levels": ["look"]}
+    left = [lambda: send(owner, "put", at, body)]
+    really = tell.send
+
+    def then_swapped(*given, **more):
+        really(*given, **more)
+        if left:
+            left.pop()()
+
+    monkeypatch.setattr(tell, "send", then_swapped)
+    tell_now()
+    assert [d.webhook_id for d in WebhookDelivery.objects.all()] == [new.id]
+    # Turned off just then, it gets nothing.
+    next_day(made, site)
+    left.append(lambda: send(owner, "put", at, body | {"on": False}))
+    tell_now()
+    assert WebhookDelivery.objects.count() == 1 and not Told.objects.exists()
+
+
 # --- changing one ----------------------------------------------------------------------------------
 
 
@@ -686,6 +725,39 @@ def test_one_kept_for_a_single_site_forgets_the_others(made, site, owner):
     assert f"sends alerts for {site.name} here" in mail.outbox[0].body
 
 
+def test_one_can_be_narrowed_while_another_site_is_deleted(made, site, owner, monkeypatch):
+    other = Site.objects.create(workspace=site.workspace, name="Other", home="https://other.example.com/")
+    row = add(owner, site, all_sites=True, when="daily")
+    next_day(made, other, "b")
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}"
+    body = {"kind": "email", "person": str(me().id), "levels": ["look"], "when": "daily"}
+    forgot, answers = threading.Event(), {}
+    forget = tell._forget
+
+    def then_wait(told):
+        forget(told)
+        forgot.set()
+        # Long enough for the deletion to take what it can.
+        time.sleep(1)
+
+    monkeypatch.setattr(tell, "_forget", then_wait)
+
+    def run(name, *asked):
+        try:
+            answers[name] = send(owner, *asked).status_code
+        finally:
+            connection.close()
+
+    saving = threading.Thread(target=run, args=("save", "put", at, body))
+    saving.start()
+    assert forgot.wait(30)
+    deleting = threading.Thread(target=run, args=("delete", "delete", f"/api/sites/{other.id}"))
+    deleting.start()
+    saving.join(60)
+    deleting.join(60)
+    assert answers == {"save": 200, "delete": 204}
+
+
 def test_a_message_queued_for_the_old_time_does_not_go(made, site, owner):
     row = add(owner, site)
     next_day(made, site, "a")
@@ -743,5 +815,6 @@ def test_levels_and_zone_are_checked(site, owner):
     add(owner, site, 400, zone="Mars/Olympus")
     add(owner, site, 400, levels=[])
     add(owner, site, 422, hour=24)
+    add(owner, site, 422, name="a\x00b")
     with pytest.raises(changes.Gone), held(site):
         tell.remove(Workspace.objects.get(), site.id, site.id)

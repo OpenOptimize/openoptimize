@@ -74,7 +74,7 @@ sent, the reason shows here, and the alerts go with the next message. For a webh
 ### Weekly summary
 
 Tick **Weekly summary** for clicks and impressions against the week before, the pages and searches that rose or fell, open alerts, and what you sent to your website. It can come
-beside alerts or alone: tick no alerts for that.
+beside alerts or alone: tick no alerts for that. You're still told when an alert you've already heard of is over.
 
 It covers the last seven days Google has finished with, and the dates are in the message. If a day is missing, it says so and doesn't compare. Pages and searches are listed only when their clicks
 moved by more than chance.
