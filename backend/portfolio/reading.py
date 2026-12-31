@@ -56,6 +56,8 @@ class Point:
 
     now: dict | None
     before: dict | None
+    # How many of its days are known.
+    days: int = 0
 
 
 @dataclass
@@ -179,6 +181,7 @@ def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
             **told,
             of=Count("id", filter=Q(held=True)),
             unfit=Count("id", filter=Q(fits=False)),
+            some=Count("id", filter=_in(periods[0]) & Q(known=True)),
             short=Count("id", filter=_in(periods[0]) & (Q(known=False) | Q(whole=False))),
         )
     ):
@@ -209,7 +212,9 @@ def _judge(row: Row, said: dict, periods: list[Period]) -> None:
     before = all_.pop("previous")
     start, end = periods[0]
     row.partial = bool(said["short"]) or row.first > start or row.reach < end
-    if row.last < start and row.reach < end or row.first > end:
+    # Days after its last are quiet ones, up to the last asked for.
+    quiet = row.last < end and row.reach >= max(start, row.last + timedelta(days=1))
+    if row.first > end or not (said["some"] or quiet):
         row.unfair = "none"
         return
     row.now = {m: all_[m] for m in query.METRICS}
@@ -260,8 +265,12 @@ def _draw(days, rows: dict[UUID, Row], periods: list[Period], step: int) -> None
             continue
         for n in reversed(range(count)):
             sums = [each.get((site_id, n)) for each in kept]
-            if sums[0] is None and row.last and row.reach:
-                # Google lists no day with nothing on it, so one it was asked about since was quiet.
-                day = periods[0][1] - timedelta(days=n * step)
-                sums[0] = {} if row.last < day <= row.reach else None
-            row.points.append(Point(sums[0], sums[1] if len(sums) > 1 else None))
+            known = sums[0]["some"] if sums[0] else 0
+            if row.last and row.reach:
+                # Google lists no day with nothing on it, so those it was asked about since were quiet.
+                end = periods[0][1] - timedelta(days=n * step)
+                start = max(periods[0][0], end - timedelta(days=step - 1), row.last + timedelta(days=1))
+                quiet = max(0, (min(end, row.reach) - start).days + 1)
+                known += quiet
+                sums[0] = sums[0] or ({} if quiet else None)
+            row.points.append(Point(sums[0], sums[1] if len(sums) > 1 else None, known))

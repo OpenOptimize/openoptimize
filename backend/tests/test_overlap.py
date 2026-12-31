@@ -50,6 +50,21 @@ def site(*said: str) -> list[Scope]:
             {"a": site(f"{WWW}/"), "b": site(f"{WWW}/au/"), "c": site(f"{WWW}/au/blog/")},
             {"b": LeftOut(("a",), True), "c": LeftOut(("a",), True)},
         ),
+        # A whole website is wider than a site made of its blog and two others, however many are added.
+        (
+            {"blogs": site(f"{WWW}/blog/", "b.example/", "c.example/"), "a": site(f"{WWW}/")},
+            {"blogs": LeftOut(("a",), False)},
+        ),
+        (
+            {
+                "blogs": site(f"{WWW}/blog/", "b.example/", "c.example/"),
+                "shop": site(f"{WWW}/shop/", f"{WWW}/x/"),
+                "a": site(f"{WWW}/"),
+            },
+            {"blogs": LeftOut(("a",), False), "shop": LeftOut(("a",), True)},
+        ),
+        # The same less a folder is narrower, even when it was there first.
+        ({"a": site(f"{WWW}/", f"-{WWW}/au/"), "b": site(f"{WWW}/")}, {"a": LeftOut(("b",), True)}),
         # Nothing is said to cover nothing.
         ({"a": [], "b": site(f"{WWW}/")}, {}),
     ],

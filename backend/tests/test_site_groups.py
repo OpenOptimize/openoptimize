@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from portfolio.models import GroupedSite, SiteGroup
+from portfolio.models import CountedDay, GroupedSite, SiteCount, SiteGroup
 
 from .helpers import send
 from .test_all_sites import DAY, DOMAIN, OTHER, counted, get, google, row  # noqa: F401 - `google` is a fixture
@@ -76,6 +76,49 @@ def test_a_site_without_every_day_is_left_out_of_a_comparison_and_kept_without_o
     ]
 
 
+def test_weeks_with_days_missing_are_marked(owner, google):  # noqa: F811
+    google.add(WWW, {D3: [row(f"{WWW}a", 1, 10, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    made = group(owner, site)
+    counted(owner)
+    # The days before it are written as they would be counted: importing 120 takes minutes.
+    for same in list(CountedDay.objects.all()):
+        for n in range(1, 120):
+            same.pk, same.day, same._state.adding = None, D3 - DAY * n, True
+            same.save()
+    SiteCount.objects.update(first=D3 - DAY * 119)
+    asked = {"group": made["id"], "range": f"{D3 - DAY * 119}_{D3}", "compare": "none"}
+    lost = [D3 - DAY * n for n in range(8, 13)]
+    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, known=False)
+    points = get(owner, **asked)["total"]["points"]
+    # The first is one day, and one of the others has two of its seven.
+    assert [(p["now"]["clicks"], p["part"]) for p in (points[0], points[-2], points[-1])] == [
+        (1, True),
+        (2, True),
+        (7, False),
+    ]
+    assert [p["part"] for p in points].count(True) == 2
+    # Dates nothing is known of are not zero.
+    total = get(owner, **{**asked, "range": f"{lost[-1]}_{lost[0]}"})["total"]
+    assert (total["now"], total["counted"]) == (None, [])
+    assert total["left"] == [{"site_id": site, "why": "none", "by": []}]
+
+
+def test_a_group_saved_from_a_list_that_is_out_of_date(owner, monkeypatch):
+    kept, gone = site_for(owner), site_for(owner, OTHER, name="Other")
+    made = group(owner, kept, gone)
+    assert send(owner, "delete", f"/api/sites/{gone}").status_code == 204
+    path = f"/api/site-groups/{made['id']}"
+    body = {"name": "Renamed", "shared": False, "sites": [kept, gone]}
+    said = send(owner, "put", path, body)
+    assert (said.status_code, said.json()["name"], said.json()["sites"]) == (200, "Renamed", [kept])
+    # Deleted by someone else right after it was saved.
+    monkeypatch.setattr("portfolio.api._groups", lambda *_: [])
+    assert send(owner, "put", path, body).status_code == 404
+
+
 def test_a_groups_dates_are_its_own_sites(owner, google):  # noqa: F811
     google.add(WWW, {D3: [row(f"{WWW}a", 3, 30, 2.0)]})
     google.add(OTHER, {D3 - timedelta(days=2): [row(f"{OTHER}a", 5, 60, 4.0)]})
@@ -122,7 +165,6 @@ def test_who_sees_and_changes_a_group(place):  # noqa: F811
     # A viewer keeps groups of their own and shares none.
     group(viewer, site, name="Viewer's")
     group(viewer, site, name="For all", shared=True, status=403)
-    group(owner, "8c4b4a52-6f0a-4c59-9d2e-2f6a3b0f8d11", status=404)
     group(owner, name="  ", status=422)
     # Figures stay with owners and admins.
     said = get(member, group=ours["id"])

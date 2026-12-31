@@ -204,7 +204,9 @@ def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner,
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, 0, None], True)
     said = of(get(owner, range=f"{D2}_{D3}", compare=f"{D1 - DAY}_{D1}"), two)
-    assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
+    # The first of these two was quiet, and nothing is known of the second.
+    assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (0, True, [0, None])
+    assert (said["before"], said["unfair"]) == (None, "stopped")
     Property.objects.update(imported_at=timezone.now() + DAY)
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"], said["unfair"]) == ([5, 0, 0], False, "")
@@ -229,6 +231,20 @@ def test_dates_compared_with_that_come_after_its_last_day_are_no_gain(owner, goo
     older = f"{D3 - DAY * 12}_{D3 - DAY * 11}"
     said = of(counted(owner, range=older, compare=f"{D2}_{D3}"), two)
     assert (said["now"]["clicks"], said["before"], said["unfair"]) == (10, None, "stopped")
+
+
+def test_days_that_never_came_in_are_not_zero(owner, google):
+    google.add(WWW, {D3 - DAY * n: [row(f"{WWW}a", 2, 20, 2.0)] for n in range(20)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, 2)
+    counted(owner)
+    lost = [D3 - DAY * n for n in (8, 9, 10)]
+    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, known=False)
+    said = of(get(owner, range=f"{lost[-1]}_{lost[0]}", compare="none"), site)
+    assert (said["now"], said["unfair"], said["clicks"]) == (None, "none", [])
+    said = of(get(owner, range=f"{lost[-1] - DAY}_{lost[0]}", compare="none"), site)
+    assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (2, True, [2, None, None, None])
 
 
 def test_the_screen_keeps_asking_until_the_newest_days_are_counted(owner, google):

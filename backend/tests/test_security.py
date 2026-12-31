@@ -31,6 +31,7 @@ from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
 from googledata.models import Property
+from portfolio.models import SiteGroup
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
 from sites.models import Site
@@ -195,6 +196,9 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
     ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
+    ("POST", "/api/site-groups"): {"name": "A group", "shared": False, "sites": []},
+    ("PUT", "/api/site-groups/{group_id}"): {"name": "Mine now", "shared": True, "sites": []},
+    ("PUT", "/api/all-sites/{site_id}/choice"): {"pinned": True, "hidden": False},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
@@ -322,6 +326,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         password="abcdEFGH1234ijklMNOP5678",
         connected_by=stranger,
     )
+    group = SiteGroup.objects.create(workspace=other, name="Theirs", owner=stranger, shared=True)
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
     version = DraftVersion.objects.create(
         workspace=other,
@@ -349,6 +354,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
+        group_id=group.id,
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
