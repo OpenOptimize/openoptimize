@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: Rising pages, Steady pages, New and lost searches, and New and lost pages.** See which pages are well up on the months before, which
+  have stayed level for six months, and what your site has started or stopped appearing for (decision 0153).
 - **Reports: Pages competing for one search** lists searches where Google keeps changing which of your pages it puts first, with the clicks at
   stake and the page that led each day. It leaves out those that do no harm, and says why (decision 0152).
 - **Reports: Low CTR for its position** lists searches clicked far less than your site's others at the same position. **Pages losing clicks** sets each page

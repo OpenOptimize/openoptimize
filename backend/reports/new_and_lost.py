@@ -90,7 +90,8 @@ def _card(ask: Ask, found: Found, one: str, many: str) -> Card:
     more = f" {counted(found.unjudged, one, many)} can't be judged yet." if found.unjudged else ""
     if show == LOST:
         return Card(lost, f"lost {one if lost == 1 else many}", f"Shown in {days}, and not since.{more}")
-    sentence = f"Not shown in {days}." if show == NEW else f"{lost:,} {'was' if lost == 1 else 'were'} lost."
+    gone = f"{lost:,} {'was' if lost == 1 else 'were'}" if lost else "None was"
+    sentence = f"Not shown in {days}." if show == NEW else f"{gone} lost."
     return Card(new, f"new {one if new == 1 else many}", f"{sentence}{more}")
 
 

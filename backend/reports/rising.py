@@ -79,8 +79,8 @@ def _card(found: Found) -> Card:
         return Card(0, "pages", f"None is well up on the months before.{more}")
     gained = sum(_gained(r) for r in found.listed)
     one = len(found.listed) == 1
-    which = "1 page is well up on its" if one else f"{len(found.listed):,} pages are well up on their"
-    return Card(gained, "more clicks than usual", f"{which} months before.{more}")
+    which = "1 page is" if one else f"{len(found.listed):,} pages are"
+    return Card(gained, "more clicks than usual", f"{which} well up on the months before.{more}")
 
 
 def _gained(risen: Risen) -> int:
@@ -97,14 +97,12 @@ def _row(risen: Risen) -> Row:
         "impressions": page.figures[0]["impressions"],
         "position": page.figures[0]["position"],
     }
-    before = f"{risen.months} months" if risen.months > 1 else f"{DAYS} days"
+    before = f"in the {risen.months} months before" if risen.months > 1 else f"in the {DAYS} days before"
     why = f"It got {counted(now, 'click')} in {monthly.lately(risen.days)}. "
     if risen.usual:
-        each = f", in {DAYS} days" if risen.months > 1 else ""
-        why += f"In the {before} before it averaged {risen.usual:,.0f}{each}." if each else ""
-        why += "" if each else f"It got {risen.usual:,.0f} in the {before} before."
+        why += f"It {'averaged' if risen.months > 1 else 'got'} {risen.usual:,.0f} {before}."
     else:
-        why += f"It had none in the {before} before."
+        why += f"It had none {before}."
     was, is_ = page.figures[1]["position"], values["position"]
     if was is not None and is_ is not None:
         why += f" Its average position was {was:.1f} the month before, and is {is_:.1f} now."
