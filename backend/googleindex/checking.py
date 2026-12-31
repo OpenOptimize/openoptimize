@@ -230,12 +230,22 @@ def run(job: Job) -> None:
     if going.exists():
         # With more than one worker thread. That one covers this turn.
         return
+    if _someone_waits():
+        # Goes to the back of the queue, so theirs is next.
+        _again(job, timezone.now())
+        return
     try:
         again = _Turn(job, site_id).take()
     except _Over:
         return
     if again is not None:
         _again(job, again)
+
+
+def _someone_waits() -> bool:
+    from . import chosen
+
+    return chosen.waiting()
 
 
 def _again(job: Job, when: datetime) -> None:
@@ -302,7 +312,7 @@ class _Turn:
             source = importing._Google(self.workspace, prop.id)
             self.denied, self.answered = [], False
             for page in in_turn(due, room, timezone.now()):
-                if self.kept and time.monotonic() - self.started > SLICE_SECONDS:
+                if self.kept and (time.monotonic() - self.started > SLICE_SECONDS or _someone_waits()):
                     raise _Share
                 self.one(prop, share, source, page)
             if self.denied and not self.answered:

@@ -1,0 +1,34 @@
+---
+title: See which pages Google has indexed
+description: How many of your pages are in Google's index, why the rest aren't, and what changed for each page.
+---
+
+A page has to be in Google's index before anyone can find it there. **Indexing**, under your site's name in the menu, asks Google
+about each of your pages and keeps every change. It's for owners and admins, once Search Console is
+[connected](search-console.md) and the site's [pages are found](read-your-site.md).
+
+## Start checking
+
+Press **Start checking**. The screen says how long going through your pages takes. Google allows 2,000 checks a day for each Search
+Console property, shared by every site and tool that uses it. Pages with clicks and new pages go first. **Stop checking** keeps what is known.
+
+## Read the screen
+
+- **Indexed pages** counts pages in Google's index when it was last asked. A page it hasn't been asked about isn't counted either way. A gap
+  in the chart is a day with no checks.
+- **What Google says** lists Google's reasons in its own words. Select one to see its pages, or the **i** beside it for what it means.
+- **Google's address** is there when Google shows another page instead of this one.
+- **Last crawled** is when Google last read the page. **Rich results** are the extras it found, such as FAQs.
+
+Select a page to see all of Google's answer and how it changed. Changes are dated the day they were seen, which can be later than the day they
+happened.
+
+## Check a page now
+
+Select one or more pages and press **Check now**. It goes ahead of other checks, and shows how many are left today. Google
+answers from its index, so a page you just fixed looks the same until Google reads it again.
+
+## Ask Google to index a page
+
+Open the page and press **Ask to index**. That opens it in Search Console, where you press **Request Indexing**. Google doesn't let other
+apps ask for ordinary pages.

@@ -565,7 +565,7 @@ def test_deleting_the_site_takes_its_days_and_switch_and_leaves_the_pages(owner,
 
 
 def test_it_has_a_thread_of_its_own():
-    assert set(jobs.INSPECT_KINDS) == {checking.JOB}
+    assert checking.JOB in jobs.INSPECT_KINDS
     assert not set(jobs.INSPECT_KINDS) & set(jobs.LONG_KINDS + jobs.SCORE_KINDS)
 
 

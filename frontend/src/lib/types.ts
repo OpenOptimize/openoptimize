@@ -629,3 +629,77 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+/** Whether Google has a site's pages in its index (decisions 0195 and 0196). */
+export type IndexStatus = 'indexed' | 'not-indexed' | 'unknown'
+export type IndexProblem = '' | 'connect' | 'reconnect' | 'keys' | 'api-off' | 'no-access' | 'quota' | 'unreachable'
+export type IndexThrough = {
+  site_url: string
+  pages: number
+  /** How many of the site's pages can be checked by themselves in a day. */
+  share: number
+  checked_today: number
+  /** What Google allows the property in a day, and what this install has used of it. */
+  limit: number
+  used: number
+  problem: IndexProblem
+  paused_until: string | null
+}
+export type IndexNow = { state: 'queued' | 'running' | 'done' | 'failed'; total: number; done: number; error: string }
+export type IndexChecking = {
+  state: 'connect' | 'off' | 'on'
+  checking: boolean
+  next_due: string | null
+  pages: number
+  checked: number
+  indexed: number
+  /** Pages in none of the site's properties. */
+  outside: number
+  round_days: number | null
+  has_figures: boolean
+  properties: IndexThrough[]
+  /** The last check someone asked for, while there is something to say of it. */
+  now: IndexNow | null
+}
+export type IndexReason = { reason: string; indexed: boolean; pages: number; meaning: string }
+export type IndexRow = {
+  id: string
+  address: string
+  title: string
+  status: IndexStatus
+  reason: string
+  clicks: number | null
+  crawled: string | null
+  checked: string | null
+  changed: string | null
+  google_address: string
+  own_address: string
+  rich: '' | 'PASS' | 'PARTIAL' | 'FAIL' | 'NEUTRAL'
+  rich_types: string[]
+}
+export type IndexList = {
+  rows: IndexRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: { indexed: number; not_indexed: number; unknown: number }
+  reasons: IndexReason[]
+  days: { day: string; pages: number; checked: number; indexed: number }[]
+}
+export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexDetail = {
+  meaning: string
+  robots: string
+  indexing: string
+  fetch: string
+  crawled_as: string
+  google_canonical: string
+  user_canonical: string
+  first_checked: string | null
+  error: string
+  sitemaps: string[]
+  linked_from: string[]
+  link: string
+  rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
+  history: IndexChange[]
+}
