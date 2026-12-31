@@ -5,6 +5,8 @@ import { ListFilter, Plus, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { choices, describe, every, FIELDS, isGroup, isList, isNumber, lines, make, NONE, operators, QUICK, read, ready, same, tooLong, used, write, type Choice, type Field, type Filter, type Group, type Item, type Operator } from '@/lib/filters'
 
+const inBar = () => new URLSearchParams(window.location.search).get('filters') ?? ''
+
 /** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. `asked`
  * is what to ask the server for: only what is shown here. `called` is the
  * field older addresses called a name, when the screen opened. */
@@ -12,30 +14,27 @@ export function useFilters(params: URLSearchParams, change: (next: Record<string
   const inAddress = params.get('filters') ?? ''
   const [name] = useState(called)
   const [group, setGroup] = useState<Group>(() => read(inAddress, name))
-  // Written here and not yet in the address as drawn. Anything else that turns up there is from a link.
-  const mine = useRef<string[]>([])
-  const last = useRef(inAddress)
+  // What was last written here. Anything else that turns up in the address is from a link.
+  const mine = useRef(inAddress)
   useEffect(() => {
-    if (inAddress === last.current) return
-    last.current = inAddress
-    const at = mine.current.indexOf(inAddress)
-    mine.current = at < 0 ? [] : mine.current.slice(at + 1)
-    if (at < 0) setGroup(read(inAddress, name))
+    // Behind the address itself, there is a newer one on its way.
+    if (inAddress === mine.current || inAddress !== inBar()) return
+    mine.current = inAddress
+    setGroup(read(inAddress, name))
   }, [inAddress, name])
   const long = tooLong(write(group))
   const set = (next: Group) => {
     setGroup(next)
     const text = tooLong(write(next)) ? '' : write(next)
-    if (text === (new URLSearchParams(window.location.search).get('filters') ?? '')) return
-    mine.current.push(text)
-    change({ filters: text })
+    mine.current = text
+    if (text !== inBar()) change({ filters: text })
   }
   const reset = () => {
-    if (inAddress) mine.current.push('')
+    mine.current = ''
     setGroup(NONE)
   }
   const problem = long ? 'These filters are too long, so none are used. Shorten a list or a pattern.' : ''
-  return { group, set, reset, problem, asked: write(read(inAddress, name)) }
+  return { group, set, reset, problem, asked: long ? '' : write(read(inAddress, name)) }
 }
 export type Used = ReturnType<typeof useFilters>
 
@@ -48,7 +47,7 @@ const HINTS: Partial<Record<Operator, string>> = { matches: 'As in Search Consol
 export function Filters({ filters: { group, set, problem }, figures, compared, offer = PAGES, countries = [] }: Offer & { filters: Used }) {
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
-  const count = every(used(group, compared)).length
+  const count = problem ? 0 : every(used(group, compared)).length
   const quick = QUICK.filter((q) => can(q.filter.on, q.needs))
   return (
     <Popover>

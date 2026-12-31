@@ -113,6 +113,16 @@ test('only what is shown is asked for, and a link followed later is too', async 
   await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
 })
 
+test('filters changed at once don’t outlast a link', async ({ page }) => {
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  await page.getByRole('button', { name: 'Questions' }).evaluate((button: HTMLElement) => { button.click(); button.click(); button.click() })
+  await page.keyboard.press('Escape')
+  await page.getByRole('link', { name: 'Search Console' }).first().click()
+  await expect(page).not.toHaveURL(/filters=/)
+  await expect(used(page)).toHaveCount(0)
+})
+
 test('what a list leaves out of the filtered chart is said', async ({ page, api }) => {
   const chart = api.performance!.chart!
   api.performanceTables.countries = { ...api.performanceTables.countries!, counted: chart.counted, clicks: chart.now.clicks - 4 }
