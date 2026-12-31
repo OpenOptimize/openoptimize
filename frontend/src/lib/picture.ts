@@ -94,14 +94,18 @@ export const titleFor = (picture: Picture, hide: boolean) => (hide && picture.hi
 
 /** A file name that says what it is, and names the site only when the picture does. */
 export function fileName(title: string, picture: Picture, look: Look): string {
-  const parts = [...(look.hide ? [] : [picture.site.name]), title, picture.period.start, 'to', picture.period.end]
-  return `${parts.join(' ').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 120).toLowerCase() || 'chart'}.png`
+  const name = [...(look.hide ? [] : [picture.site.name]), title].join(' ').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-')
+  // Shortened before the dates, which tell two pictures of one chart apart.
+  return `${[name.slice(0, 95).replace(/^-+|-+$/g, '').toLowerCase() || 'chart', picture.period.start, 'to', picture.period.end].join('-')}.png`
 }
 
 /** The picture in words, for someone who can't see it. */
 export function spoken(title: string, picture: Picture, look: Look): string {
   const figures = picture.figures.map((f) => `${f.name} ${f.value}${f.change ? `, was ${f.change.was}` : ''}`)
-  return `${[...(look.hide ? [] : [picture.site.name]), title, ...picture.about, daysName(picture.period.start, picture.period.end), ...figures].join('. ')}.`
+  const { period, compared } = picture
+  const days = `${daysName(period.start, period.end)}${compared ? `, compared with ${daysName(compared.start, compared.end)}` : ''}`
+  const last = [...(picture.changing ? ['The newest days may still change'] : []), picture.source, ...picture.notes].map((said) => said.replace(/\.$/, ''))
+  return `${[...(look.hide ? [] : [picture.site.name]), title, ...picture.about, days, ...figures, ...last].join('. ')}.`
 }
 
 /** Shortened to fit, with an ellipsis. */

@@ -466,6 +466,14 @@ def days_in(periods: list[Period]) -> set[date]:
     return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
 
 
+def queries_lack(workspace, site_id, periods: list[Period], source: Source) -> set[date]:
+    """The days whose searches by page never came in. A day Google doesn't list had nothing on it."""
+    properties = of_site(workspace, site_id)
+    days = figures.days_of(workspace, properties, source)
+    unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
+    return figures.coverage(workspace, properties, source, Kind.QUERY, periods).missing | unasked
+
+
 def one(
     workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB, *, every: bool = False
 ) -> dict:

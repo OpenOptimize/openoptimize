@@ -448,11 +448,19 @@ def _export_searches(
             page = _page(asked.workspace, site_id, page_id)
             search = _search(asked, site_id)
             site = exports.site_of(asked.workspace, site_id)
-            found = []
+            found, notes = [], exports.left_out(search)
+            if source in sitepages.UNNAMED:
+                raise query.Refused("Google gives no queries for this kind of search.")
             if asked.periods:
                 periods = asked.periods[:1]
                 said = sitepages.one(asked.workspace, site_id, page_id, periods, source, every=True)
-                found = said["searches"]
+                lacks = sitepages.queries_lack(asked.workspace, site_id, periods, source)
+                if lacks == sitepages.days_in(periods):
+                    notes = [exports.ABSENT]
+                else:
+                    found = said["searches"]
+                    listed = {"missing": sorted(lacks), "partial": False}
+                    notes = [*exports.left_out(search, listed), exports.RARE]
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     if search is None:
@@ -463,7 +471,7 @@ def _export_searches(
         [Column("Query"), *exports.figures(placed, False)],
         ([row["query"], *exports.cells(row, placed)] for row in found),
         exports.facts(site, asked.periods, ("Page", page.address), ("Search type", str(source.label))),
-        [*exports.left_out(search), *([exports.RARE] if found else [])],
+        notes,
     )
     return tables.answer(sheet, as_, site.name, "page queries", exports.dated(asked.periods))
 

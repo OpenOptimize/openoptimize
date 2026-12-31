@@ -1,5 +1,6 @@
 """The Sites tables as CSV and Excel: docs/decisions/0231."""
 
+import csv
 import io
 import json
 import zipfile
@@ -9,13 +10,13 @@ from xml.etree import ElementTree
 import pytest
 
 from accounts.models import Workspace
-from googledata import ideas
-from googledata.models import SearchPart
+from googledata import exports, ideas
+from googledata.models import SearchDay, SearchPart
 from sharing import tables
 from sharing.tables import Column, Sheet
 from sites.models import DismissedIdea
 
-from .test_performance_screen import GUIDE, fake, own_page, site  # noqa: F401 - fixtures
+from .test_performance_screen import BEFORE, D2, GUIDE, fake, own_page, site  # noqa: F401 - fixtures
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
@@ -48,9 +49,6 @@ def cells(file: bytes, sheet: int = 1) -> list[list[str]]:
         "-1",
         "@SUM(A1)",
         " =1+1",
-        "\t=1",
-        "\r=1",
-        "\n=1",
         "\u200b=1",
         "\u00a0=1",
         "＝1+1",
@@ -66,10 +64,35 @@ def test_other_text_is_left_alone(text):
     assert tables.safe(text) == text
 
 
-def test_text_is_quoted_where_it_could_start_another_cell():
-    """Where a spreadsheet parts cells with `;`, the text after one would be a cell of its own."""
-    sheet = Sheet("A", [Column("Query"), Column("Clicks", "count")], [["a;=1+1", -3], ['say "hi"', None]])
-    assert tables.csv_of(sheet) == 'Query,Clicks\r\n"a;=1+1",-3\r\n"say ""hi""",\r\n'
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a;=1+1",
+        "a; =1;b",
+        'a;"=1+1',
+        'a;"" =1+1',
+        "a\t=1",
+        "a\r\n=1",
+        "\t=1",
+        "\r=1",
+        "\n=1",
+        'a";=1',
+        ";;-1",
+        "x,=1;+2",
+    ],
+)
+def test_no_part_of_a_text_runs_wherever_the_cells_are_parted(text):
+    """In much of the world that is at `;`, and a quote holds only where a cell begins with it."""
+    columns = [Column("Title"), Column("Address"), Column("Clicks", "count")]
+    file = tables.csv_of(Sheet("A", columns, [["Guide", text, 3], [text, "x", 3]], [("Search", text)]))
+    for parted in (",", ";", "\t"):
+        for row in csv.reader(io.StringIO(file, newline=""), delimiter=parted):
+            assert not [cell for cell in row if cell.strip().startswith(("=", "+", "-", "@"))], (parted, row)
+
+
+def test_a_text_in_a_csv_is_quoted_where_it_has_to_be():
+    sheet = Sheet("A", [Column("Query"), Column("Clicks", "count")], [["a;b", -3], ['say "hi"', None]])
+    assert tables.csv_of(sheet) == 'Query,Clicks\r\n"a;b",-3\r\n"say ""hi""",\r\n'
 
 
 def test_what_is_said_of_the_rows_comes_after_them():
@@ -165,3 +188,33 @@ def test_every_idea_is_in_the_file_not_only_a_page_of_them(owner, site, monkeypa
     text = lines(owner, site, "ideas.csv")
     assert [row.split(",")[0] for row in text[1 : text.index("")]] == ["idea 2", "idea 1"]
     assert lines(owner, site, "ideas.csv", dismissed="true")[1].startswith("idea 0,")
+
+
+def lose(source: str, when, *kinds: str) -> None:
+    """A day whose figures split this way never came in."""
+    SearchPart.objects.filter(source=source, day=when, kind__in=kinds).delete()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_list_says_what_it_lacks_itself(owner, site):  # noqa: F811
+    """Not what the site's totals lack, which can have days the list doesn't."""
+    pages = ",".join(lines(owner, site, "performance.csv", by="pages", country="aus"))
+    assert exports.SOME in pages
+    lose("web", D2, "own-query-split", "query-split")
+    asked = {"by": "queries", "country": "aus", "device": "mobile"}
+    assert f"{tables.day(D2)} is missing" in ",".join(lines(owner, site, "performance.csv", **asked))
+    assert "is missing" not in ",".join(lines(owner, site, "performance.csv", by="countries"))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_pages_queries_say_what_their_own_kind_of_search_lacks(owner, site):  # noqa: F811
+    page = own_page(site, GUIDE)
+    path = f"pages/{page.id}/searches"
+    SearchDay.objects.filter(day=D2).delete()
+    assert f"{tables.day(D2)} is missing" in ",".join(lines(owner, site, f"{path}.csv"))
+    assert "is missing" not in ",".join(lines(owner, site, f"{path}.csv", type="image"))
+    # The other way about, and only in how searches are split.
+    lose("image", BEFORE, "query")
+    asked = {"type": "image", "range": f"{BEFORE}_{D2}"}
+    assert f"{tables.day(BEFORE)} is missing" in ",".join(lines(owner, site, f"{path}.csv", **asked))
+    assert owner.get(f"/api/sites/{site}/{path}.csv", {"type": "discover"}).status_code == 400
