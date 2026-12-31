@@ -141,6 +141,11 @@ def settled(day: date, asked: datetime, zone: tzinfo) -> bool:
     return asked.astimezone(zone).date() >= day + timedelta(days=SETTLES)
 
 
+def counted(day: date, asked: date) -> bool:
+    """Whether Google had finished counting the day when it was asked, though it can still change."""
+    return asked >= day + timedelta(days=UNCOUNTED + 1)
+
+
 def wanted(
     day: date, held: Held | None, today: date, began: datetime, zone: tzinfo, *, daily: bool, sees: bool
 ) -> bool:
@@ -149,6 +154,9 @@ def wanted(
     if held is None:
         return True
     if held.asked >= began:
+        # An import can take days, and may have read this one before it was over.
+        if counted(day, today) and not counted(day, held.asked.astimezone(zone).date()):
+            return True
         # By this import, but maybe through an account that turned out not to be shown revenue.
         return held.revenue_hidden and sees and held.fewer < FEWER_MAX
     if settled(day, held.asked, zone):

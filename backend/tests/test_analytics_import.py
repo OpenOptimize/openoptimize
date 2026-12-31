@@ -388,6 +388,11 @@ def test_what_an_import_asks_for():
     assert ask(day, None)
     # Asked for by this very import.
     assert not ask(day, now)
+    # Unless Google was still counting the day then, and isn't now.
+    long, over = now - timedelta(days=4), (now - timedelta(days=3)).date()
+    half = importing.Held(now - timedelta(days=2))
+    assert importing.wanted(over, half, now.date(), long, UTC, daily=True, sees=True)
+    assert not importing.wanted(over, importing.Held(now), now.date(), long, UTC, daily=True, sees=True)
     # An automatic one reads the newest days each time, and the rest once a day.
     assert ask((now - timedelta(days=2)).date(), now - timedelta(hours=6))
     assert not ask(day, now - timedelta(hours=6))

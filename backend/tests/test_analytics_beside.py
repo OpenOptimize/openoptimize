@@ -69,7 +69,7 @@ def test_visits_are_in_the_list_only_when_asked_for(fixture_site, held):  # noqa
     said = pages(client, site, visits=True)
     assert said["visits"] == {
         "measures": ["sessions", "key_events", "revenue"], "currency": "AUD", "revenue_unknown": "",
-        "missing": 0, "compared": True,
+        "missing": 0, "short": 0, "compared": True,
     }  # fmt: skip
     flights = row_of(said, "/au/flights")
     assert [flights["visits"][m] for m in ("sessions", "key_events", "revenue")] == [7, 2, 12.5]

@@ -398,8 +398,9 @@ class BesideOut(Schema):
     measures: list[Measure] = []
     currency: str = ""
     revenue_unknown: Literal["", "hidden", "currencies"] = ""
-    # Days of the period with no figures.
+    # Days of the period with no figures, and with only some of the site's properties.
     missing: int = 0
+    short: int = 0
     absent: bool = False
     # One page only.
     channels: list[VisitsRowOut] = []

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from math import sqrt
 from statistics import median
 from uuid import UUID
@@ -18,6 +19,7 @@ from ninja import Field, Schema
 
 from accounts.models import Workspace
 from alerts import registry
+from alerts.models import SiteCheck
 from alerts.registry import LOOK, CannotSay, Figure, Found, Item, Look, Point, What
 from googledata import query
 from googledata.query import YEAR
@@ -25,9 +27,9 @@ from googledata.sitepages import Period, days_in
 from sites.models import Page, SitePage
 
 from . import figures, upkeep, visits
-from .importing import UNCOUNTED
-from .models import Kind
-from .properties import SOURCE, name_of, of_site
+from .importing import counted, zone_of
+from .models import AnalyticsProperty, Kind
+from .properties import BUSY, SOURCE, name_of, of_site
 
 DAY = timedelta(days=1)
 WEEK = 7
@@ -47,21 +49,29 @@ TOO_MUCH = "There are too many figures to work this out in time."
 
 
 def newest_day(workspace: Workspace, site_id: UUID) -> date | None:
-    """The newest day every one of the site's properties has, once Google has finished counting it."""
+    """The newest day every one of the site's properties has, as read once Google had counted it."""
     found = of_site(workspace, site_id)
     if not found:
         return None
-    held: dict[date, set[UUID]] = defaultdict(set)
-    for id_, day in figures.days_held(workspace, found).values_list("property_id", "day"):
-        held[day].add(id_)
-    now = timezone.now()
-    settled = min(visits._today(p, now) for p in found) - (UNCOUNTED + 1) * DAY
-    for day in sorted((d for d in held if d <= settled), reverse=True):
+    held = _counted(workspace, found)
+    for day in sorted(held, reverse=True):
         if all(p.id in held[day] or (p.since and p.since > day) or _has_none(p) for p in found):
             return day
     if any(p.imported_at is None for p in found):
         raise CannotSay("The first import hasn't finished.")
     return None
+
+
+def _counted(workspace: Workspace, found: list[AnalyticsProperty]) -> dict[date, set[UUID]]:
+    """The properties that have each day. One last read while Google was counting it doesn't: with half
+    a day's visits it would look like a fall."""
+    zones = {p.id: zone_of(p) for p in found}
+    held: dict[date, set[UUID]] = defaultdict(set)
+    rows = figures.days_held(workspace, found).values_list("property_id", "day", "asked")
+    for id_, day, asked in rows:
+        if counted(day, asked.astimezone(zones[id_]).date()):
+            held[day].add(id_)
+    return held
 
 
 def _has_none(p) -> bool:
@@ -132,73 +142,100 @@ class CountingStopped(Schema):
     least: int = Field(default=20, ge=5, title="Fewest visits usual on those days")
 
 
-# How many days in a row with next to nothing.
+# How many days with next to nothing.
 QUIET_DAYS = 2
+# A weekday that usually has fewer visits than this says nothing, whatever comes in on it.
+TELLING = 4
 
 
-def _usual_day(days: _Days, day: date, began: date) -> float | None:
-    """The quietest of the same weekday in the four weeks before it began. A site that is closed on
-    weekends has none then."""
-    back = (day - began).days // WEEK * WEEK
-    same = [days.at(day - (back + n * WEEK) * DAY) for n in range(1, 5)]
-    known = [d for d in same if d is not None]
+@dataclass(frozen=True)
+class _Outage:
+    """A time when next to nothing was counted. Days that say nothing are in between, not among these."""
+
+    # Each with what came in and what is usual.
+    days: list[tuple[date, float, float]]
+    # Whether it still goes on.
+    lasts: bool
+
+    @property
+    def began(self) -> date:
+        return self.days[0][0]
+
+
+def _usual_day(days: _Days, day: date, began: date, out: set[date]) -> float | None:
+    """The quietest of the last four of the same weekday before it began, without those counting had
+    stopped on. A site that is closed on weekends has none then."""
+    same = day - (day - began).days // WEEK * WEEK * DAY
+    before = [same - n * WEEK * DAY for n in range(1, 2 * 4 + 1)]
+    known = [v for d in before if d not in out and (v := days.at(d)) is not None][:4]
     return min(known) if len(known) >= 3 else None
 
 
-def _stopped_since(look: Look, days: _Days, least: float, began: date | None) -> date | None:
-    """The day counting stopped, or None while it works. `began` when it was already said."""
-    if began:
-        usual, now = _usual_day(days, look.day, began), days.at(look.day)
-        if usual is None or now is None:
-            raise CannotSay("Some of the days it compares are missing.")
-        # On a weekday that is always quiet, nothing coming in says nothing.
-        return None if now > usual * BACK else began
-    first = look.day
-    while look.day - first < SETTLED:
-        usual, now = _usual_day(days, first, first), days.at(first)
-        if usual is None or now is None or now > usual * STOPPED or (not usual and now):
-            break
-        first -= DAY
-    first += DAY
-    quiet = sorted(days_in([(first, look.day)])) if first <= look.day else []
-    expected = sum(_usual_day(days, day, first) or 0 for day in quiet)
-    return first if len(quiet) >= QUIET_DAYS and expected >= least else None
+def _outages(days: _Days, last: date, least: float) -> list[_Outage]:
+    """Every time counting stopped, oldest first, worked out from the figures alone. One older than
+    `SETTLED` can have the wrong first day, and is of no more interest."""
+    found: list[_Outage] = []
+    out: set[date] = set()
+    quiet: list[tuple[date, float, float]] = []
+
+    def is_one() -> bool:
+        return len(quiet) >= QUIET_DAYS and sum(usual for _day, _now, usual in quiet) >= least
+
+    for day in sorted(days_in([(last - SETTLED - WEEK * DAY, last)])):
+        now, usual = days.at(day), _usual_day(days, day, quiet[0][0] if quiet else day, out)
+        if now is None or usual is None or usual < TELLING:
+            continue
+        # Harder to be over than to begin, or it would come and go.
+        if now <= usual * (BACK if is_one() else STOPPED):
+            quiet.append((day, now, usual))
+            continue
+        if is_one():
+            found.append(_Outage(quiet, lasts=False))
+            out |= days_in([(quiet[0][0], quiet[-1][0])])
+        quiet = []
+    return [*found, _Outage(quiet, lasts=True)] if is_one() else found
 
 
-def _window(look: Look, began: date) -> Period:
-    return min(began, look.day) - (5 * WEEK) * DAY - SETTLED, look.day
+def _all_days(look: Look) -> _Days:
+    # The oldest day looked at, and the eight weeks before it.
+    return _Days(look, (look.day - 2 * SETTLED - WEEK * DAY, look.day), "sessions")
 
 
 @_check
 def counting_stopped(look: Look) -> list[Found]:
-    going = next(iter(look.going.values()), None)
-    said = going.began if going else None
-    if said and look.day - said >= SETTLED:
+    days = _all_days(look)
+    if days.at(look.day) is None:
+        raise CannotSay("The newest day is missing.")
+    now = next((one for one in _outages(days, look.day, look.settings.least) if one.lasts), None)
+    if now is None:
+        had = look.was("")
+        young = had and had.began and look.day - had.began < SETTLED
+        if young and _usual_day(days, look.day, had.began, set()) is None:
+            raise CannotSay("Some of the days it compares are missing.")
         return []
-    days = _Days(look, _window(look, said or look.day), "sessions")
-    if not said and any(days.at(look.day - n * DAY) is None for n in range(QUIET_DAYS)):
-        raise CannotSay("Some of the newest days are missing.")
-    began = _stopped_since(look, days, look.settings.least, said)
-    if began is None:
+    if look.day - now.began >= SETTLED:
         return []
-    quiet = sorted(days_in([(began, look.day)]))
-    now = sum(days.at(day) or 0 for day in quiet)
-    before = sum(_usual_day(days, day, began) or 0 for day in quiet)
     return [
         Found(
-            subject=next(iter(look.going), str(began)),
             title="Google Analytics stopped counting visits",
             severity=LOOK,
-            what=f"Almost no visits since {_said(began)}. The website may have lost its Google tag, or a "
-            "cookie banner may be blocking it. If the site itself is down, that would do it too.",
-            figures=[Figure("Visits since then", round(now), round(before))],
+            what=f"Almost no visits since {_said(now.began)}. The website may have lost its Google tag, or "
+            "a cookie banner may be blocking it. If the site itself is down, that would do it too.",
+            figures=[
+                Figure(
+                    "Visits since then",
+                    round(sum(came for _day, came, _usual in now.days)),
+                    round(sum(usual for _day, _came, usual in now.days)),
+                )
+            ],
             series=days.series(look.day),
             series_name="Visits",
             notes=[
-                "Compared with the quietest of the same weekdays in the four weeks before.",
+                "Compared with the quietest of the same weekdays in the four weeks before. Days with no "
+                "figures, and weekdays that are always quiet, are left out.",
                 "Visits that weren't counted can't be added later.",
             ],
-            began=began,
+            began=now.began,
         )
     ]
 
@@ -245,7 +282,7 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
             wrong = wrong and now < lowest and lost >= CHANCE * sqrt(expected)
         if not wrong:
             return []
-        if not going and _is_stopped(look):
+        if not going and _was_stopped(look):
             # That is said on its own, and is why.
             return []
         week_now, week_before = _span(day, WEEK), _span(began - DAY, WEEK)
@@ -269,9 +306,15 @@ def _fell(metric: str, name: str) -> Callable[[Look], list[Found]]:
     return _check(run)
 
 
-def _is_stopped(look: Look) -> bool:
-    days = _Days(look, _window(look, look.day), "sessions")
-    return _stopped_since(look, days, CountingStopped().least, None) is not None
+def _was_stopped(look: Look) -> bool:
+    """Whether counting had stopped on any of the last 7 days, and the check that says so is on."""
+    name = f"{SOURCE}.counting-stopped"
+    row = SiteCheck.objects.in_workspace(look.workspace).filter(site=look.site, check_name=name).first()
+    if row and row.on is False:
+        return False
+    least = CountingStopped(**(row.limits if row else {})).least
+    week = look.day - (WEEK - 1) * DAY
+    return any(one.days[-1][0] >= week for one in _outages(_all_days(look), look.day, least))
 
 
 def _fall(look: Look, began: date) -> str:
@@ -336,6 +379,8 @@ class Imports(Schema):
     hours: int = Field(default=48, ge=0, le=720, title="Hours without a finished import")
 
 
+# How far one property can be behind the site's others before that is said.
+FAR_BEHIND = timedelta(days=10)
 # Nothing puts these right but someone doing something, so they are said at once.
 AT_ONCE = {upkeep.NOT_CONNECTED, upkeep.NO_KEYS, upkeep.KEYS, upkeep.RECONNECT}
 
@@ -346,6 +391,39 @@ def imports(look: Look) -> list[Found]:
     found = of_site(look.workspace, look.site.id)
     said = {id_: text for id_, (text, stops) in upkeep.warnings(look.workspace, found).items() if stops}
     quiet = timezone.now() - timedelta(hours=look.settings.hours)
+    return [
+        *(_behind(look, p) for p in _held_up(look.workspace, found) if p.id not in said),
+        *_failing(found, said, look, quiet),
+    ]
+
+
+def _held_up(workspace: Workspace, found: list[AnalyticsProperty]) -> list[AnalyticsProperty]:
+    """The properties far behind the site's others. The site's visits can't be compared without them."""
+    newest: dict[UUID, date] = {}
+    for day, ids in _counted(workspace, found).items():
+        for id_ in ids:
+            newest[id_] = max(day, newest.get(id_, day))
+    return [
+        p
+        for p in found
+        if p.id in newest and p.status not in BUSY and max(newest.values()) - newest[p.id] > FAR_BEHIND
+    ]
+
+
+def _behind(look: Look, p: AnalyticsProperty) -> Found:
+    return Found(
+        subject=str(p.id),
+        title="One Google Analytics property is behind the others",
+        severity=LOOK,
+        what="This site adds up several properties, and new days don't come in for this one. Until they do, "
+        "alerts can't compare the site's visits. Turn on its automatic imports, or take it off the site.",
+        items=[Item(What.OTHER, name_of(p))],
+    )
+
+
+def _failing(
+    found: list[AnalyticsProperty], said: dict[UUID, str], look: Look, quiet: datetime
+) -> list[Found]:
     return [
         Found(
             subject=str(p.id),
@@ -386,6 +464,7 @@ def register() -> None:
         "Figures stopped coming in",
         Imports,
         imports,
-        "Says when the Google sign-in ended, or no import has finished for a while.",
+        "Says when the Google sign-in ended, no import has finished for a while, or one property is far "
+        "behind the site's others.",
         every_look=True,
     )

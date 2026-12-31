@@ -103,6 +103,16 @@ def test_a_fall_is_said_with_its_channel_and_is_over_at_half(owner, site):  # no
     assert found(site, VISITS, going=said) is None
 
 
+def test_a_fall_that_could_be_chance_is_left_alone(owner, site):  # noqa: F811
+    # From 105 a week to 84: past these limits, and less than three times the square root of 105.
+    Made(site, days=range(1, 80)).fill(lambda n: 12 if week(n) else 15)
+    asked = look(site, VISITS)
+    asked.settings.percent, asked.settings.least = 10, 15
+    assert CHECKS[VISITS].run(asked) == []
+    LandingDay.objects.filter(day__gte=ago(LAST + 6)).update(sessions=10)
+    assert CHECKS[VISITS].run(asked)
+
+
 def test_chance_and_small_sites_are_left_alone(owner, site):  # noqa: F811
     Made(site, days=range(1, 80)).fill(lambda n: 3 if week(n) else 6, lambda n: 0 if week(n) else 1)
     assert found(site, VISITS) is None
@@ -152,6 +162,73 @@ def test_counting_that_stops_is_said_once_and_ends_when_it_is_back(owner, site):
         new_people=0, key_events=0, revenue=0,
     )  # fmt: skip
     assert found(site, STOPPED, going=said) is None
+
+
+def test_a_short_stop_leaves_no_fall_behind(owner, site):  # noqa: F811
+    # Three days without, and two back to normal.
+    Made(site, days=range(1, 80)).fill(lambda n: 0 if LAST + 2 <= n <= LAST + 4 else 40)
+    assert found(site, STOPPED) is None
+    assert found(site, VISITS) is None
+    # With the check that says it turned off, the fall is all that would.
+    row = Site.objects.get(id=site)
+    off = SiteCheck.objects.create(workspace=row.workspace, site=row, check_name=STOPPED, on=False)
+    assert found(site, VISITS)
+    # So it is with a limit the site is too small for.
+    off.on, off.limits = None, {"least": 500}
+    off.save()
+    assert found(site, VISITS)
+
+
+def test_a_tag_lost_for_good_is_one_alert_that_ends(owner, site):  # noqa: F811
+    gone = 100
+    Made(site, days=range(1, 200)).fill(lambda n: 0 if n <= gone else 40)
+    said = {age: found(site, STOPPED, back=gone - age + 1) for age in range(1, 90)}
+    assert said[1] is None and all(said[age] and said[age].began == ago(gone) for age in range(2, 56))
+    assert not any(said[age] for age in range(58, 90))
+
+
+def test_a_holiday_beside_a_weekend_is_not_a_stop(owner, site):  # noqa: F811
+    # Nobody comes on two days of each week, and on the working day after them, the newest.
+    Made(site, days=range(1, 80)).fill(lambda n: 0 if (n - LAST) % 7 in (1, 2) or n == LAST else 40)
+    assert found(site, STOPPED) is None
+
+
+def test_a_stray_visit_on_a_quiet_day_does_not_end_it(owner, site):  # noqa: F811
+    # Closed on two days of each week. Gone for a week, but for one visit on a closed day, the newest.
+    Made(site, days=range(1, 80)).fill(
+        lambda n: 1 if n == LAST else 0 if n < LAST + 7 or (n - LAST) % 7 in (0, 1) else 40
+    )
+    said = found(site, STOPPED)
+    assert said and said.began == ago(LAST + 6) and said.figures[0].before == 200
+    assert found(site, STOPPED, going=said) and found(site, VISITS) is None
+
+
+def test_a_stop_that_comes_back_is_the_same_one(owner, site):  # noqa: F811
+    # Three days without, one day back, and two without.
+    Made(site, days=range(1, 80)).fill(lambda n: 0 if n in (3, 4, 6, 7, 8) else 40)
+    first, between, then = (found(site, STOPPED, back=n) for n in (6, 5, 3))
+    assert first and between is None and then and first.subject == then.subject
+    assert then.began == ago(4)
+
+
+def test_a_day_read_too_early_is_not_judged(owner, site):  # noqa: F811
+    held = Made(site, days=range(1, 80))
+    held.fill(lambda n: 40)
+    assert newest(site) == ago(LAST)
+    early = AnalyticsPart.objects.filter(day=ago(LAST))
+    early.update(asked=timezone.now() - timedelta(days=LAST - 1))
+    assert newest(site) == ago(LAST + 1)
+
+
+def test_a_property_far_behind_is_said_and_one_import_isnt_enough_to(owner, site):  # noqa: F811
+    imports = "analytics.imports"
+    Held(site)
+    other = Held(site, number="2")
+    AnalyticsPart.objects.filter(property=other.p, day__gte=ago(12)).delete()
+    assert found(site, imports) is None
+    AnalyticsPart.objects.filter(property=other.p, day__gte=ago(14)).delete()
+    said = found(site, imports)
+    assert said and said.items[0].name == "Property 2" and "behind" in said.title
 
 
 def test_a_site_quiet_on_the_same_days_each_week_has_not_stopped(owner, site):  # noqa: F811

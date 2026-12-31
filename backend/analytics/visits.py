@@ -524,8 +524,9 @@ class ByPage:
     apart: frozenset[UUID]
     # Whether every day of both periods is held, so that they can be compared.
     compared: bool
-    # Days with no figures, or with only some of the site's properties.
+    # Days with no figures, and with only some of the site's properties.
     missing: int
+    short: int
     pay: Money
 
     def at(self, page_id: UUID) -> dict:
@@ -574,7 +575,8 @@ def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
         said([{} for _ in periods]),
         frozenset({page_id for _key, page_id in urls} - set(page_of.values())),
         compared,
-        len(cover[0]["gaps"]) + cover[0]["short"],
+        len(cover[0]["gaps"]),
+        cover[0]["short"],
         pay,
     )
 
@@ -614,6 +616,7 @@ def beside(
         "measures": measures("", pay),
         "currency": pay.currency,
         "revenue_unknown": pay.why,
-        "missing": len(cover[0]["gaps"]) + cover[0]["short"],
+        "missing": len(cover[0]["gaps"]),
+        "short": cover[0]["short"],
         "absent": absent,
     }

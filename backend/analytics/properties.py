@@ -364,6 +364,8 @@ def set_automatic(workspace: Workspace, user_id, site_id, property_id: UUID, on:
         schedules.switch(workspace, CHECK_JOB, row.id, on)
         if not on and row.by_itself and row.status in BUSY:
             _halt(workspace, [row.id])
+        # Nothing else would look at them again, now that no import comes round by itself.
+        alerts.queue(workspace, users_of(workspace.id, [row.id]), SOURCE, brought=False)
 
 
 def erase(workspace: Workspace, user_id, property_id: UUID, name: str, seen: dict) -> None:

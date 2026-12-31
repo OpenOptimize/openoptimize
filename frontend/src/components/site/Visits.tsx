@@ -120,10 +120,11 @@ function PageVisitsBody({ data, period, compared }: { data: Pick<PageVisits, 'no
 }
 
 /** What the figures beside search leave out, or nothing. */
-export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
+export function VisitsLack({ about, period, compared, revenue }: { about: Pick<VisitsAbout, 'missing' | 'short' | 'revenue_unknown'> & { compared: boolean }; period: DayRange; compared: boolean; revenue: boolean }) {
   const all = about.missing >= lengthOf(period)
   const said = [
-    all ? 'Google Analytics lacks figures for every one of these days.' : about.missing > 0 && `Google Analytics lacks figures for ${plural(about.missing, 'day')} of these dates, so its figures can be too low.`,
+    all ? 'Google Analytics has no figures for these dates.' : about.missing > 0 && `Google Analytics has no figures for ${plural(about.missing, 'day')} of these dates, so its figures can be too low.`,
+    !all && about.short > 0 && `On ${plural(about.short, 'day')} only some of the site’s properties are in, so figures can be too low.`,
     !all && compared && !about.compared && 'It hasn’t every day of both dates, so its figures aren’t compared.',
     !all && revenue && about.revenue_unknown && (about.revenue_unknown === 'hidden' ? 'The Google account can’t see revenue.' : 'Revenue came in more than one currency, so it isn’t added up.'),
   ].filter(Boolean)

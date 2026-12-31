@@ -603,8 +603,8 @@ export type SitePageList = {
   analytics?: boolean
   visits?: VisitsAbout | null
 }
-/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
-export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is the days with none, and `short` those with only some of the site's properties. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; short: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -814,8 +814,9 @@ export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> 
   now: Visits | null
   changing: VisitDay[]
   revenue_unknown: '' | 'hidden' | 'currencies'
-  /** Days of the period with no figures. */
+  /** Days of the period with no figures, and with only some of the site's properties. */
   missing: number
+  short: number
 }
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
