@@ -37,7 +37,7 @@ export function CrawlerSenders({ site, log }: { site: Site; log: CrawlerLog }) {
       {!log.public && <Notice>{log.address} can’t be reached from outside your network, or isn’t https. {way === 'worker' ? 'Cloudflare can’t send to it until it has a public address.' : 'Check your server can reach it.'}</Notice>}
       {way === 'worker' && (
         <>
-          <p className="text-muted-foreground">For a site behind Cloudflare. It sees every request, including pages given from a cache, and sends only crawlers’ requests after the page has gone out.</p>
+          <p className="text-muted-foreground">For a site behind Cloudflare. It sees pages given from a cache too, but not requests Cloudflare’s own security rules turn away. Only crawlers’ requests are sent, after the page has gone out.</p>
           {get('worker', 'Download the Worker')}
           <Steps>
             <li>In Cloudflare, make a new Worker and paste the file in as its code.</li>
@@ -53,6 +53,7 @@ export function CrawlerSenders({ site, log }: { site: Site; log: CrawlerLog }) {
           <Steps>
             <li>In WordPress, open Plugins, press Add New Plugin, then Upload Plugin.</li>
             <li>Choose the file, install it and activate it.</li>
+            <li>Behind Cloudflare or another proxy, <a className="font-medium text-foreground underline underline-offset-2" href={`${GUIDE}crawlers/#wordpress`} target="_blank" rel="noreferrer">say where the visitor’s address is</a>, or real crawlers are taken for fakes.</li>
           </Steps>
         </>
       )}
@@ -61,7 +62,7 @@ export function CrawlerSenders({ site, log }: { site: Site; log: CrawlerLog }) {
           <p className="text-muted-foreground">For a server you can sign in to. It follows the access log and sends only the lines crawlers made. It needs Python 3.8 or later.</p>
           {get('script', 'Download the script')}
           <Steps>
-            <li>Copy the file to your server.</li>
+            <li>Copy the file to your server, where only its owner can read it.</li>
             <li>Run it with the path of your access log: <code className="wrap-anywhere">python3 send-crawlers.py /var/log/nginx/access.log</code></li>
             <li>Keep it running as a service. <a className="font-medium text-foreground underline underline-offset-2" href={`${GUIDE}crawlers/#keep-the-script-running`} target="_blank" rel="noreferrer">How to</a></li>
           </Steps>

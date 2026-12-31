@@ -62,7 +62,8 @@ function Screen({ site }: { site: Site }) {
   for (const key of ['range', 'compare', 'kind', 'crawler', 'check', 'files']) if (get(key)) top.set(key, get(key))
   const asked = top.toString()
   const [waiting, setWaiting] = useState(false)
-  const { data, error, fresh, reload } = useLoad(() => api.get<Crawled>(`/sites/${site.id}/crawlers?${asked}`), [asked], waiting || adding ? 10_000 : null)
+  const loaded = useLoad(async () => ({ crawled: await api.get<Crawled>(`/sites/${site.id}/crawlers?${asked}`), kind: get('kind'), crawler: get('crawler') }), [asked], waiting || adding ? 10_000 : null)
+  const { error, fresh, reload } = loaded, data = loaded.data?.crawled
   const more = !!data && (data.state !== 'ready' || data.counting)
   if (more !== waiting) setWaiting(more)
 
@@ -90,6 +91,15 @@ function Screen({ site }: { site: Site }) {
   const over = useNarrow(1280)
   const phone = useNarrow(640)
   const opener = useRef<HTMLElement | null>(null)
+  // On a phone the row of lists is wider than the screen, so the chosen one is brought into it.
+  const lists = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = lists.current, chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!row || !chosen) return
+    const at = chosen.getBoundingClientRect(), all = row.getBoundingClientRect()
+    if (at.left < all.left) row.scrollLeft += at.left - all.left
+    else if (at.right > all.right) row.scrollLeft += at.right - all.right
+  }, [list, ready])
   const open = get('open')
   const [openTitle, setOpenTitle] = useState('')
   const show = (key: string, title: string, from: HTMLElement) => {
@@ -259,15 +269,15 @@ function Screen({ site }: { site: Site }) {
                   <Pick label="Files" value={get('files')} set={(v) => change({ files: v, open: '' })} options={[['', 'Pages only'], ['true', 'Pages and files']]} />
                   {filtered && <button className="btn max-sm:h-10" onClick={() => change({ kind: list === 'ai' ? 'ai' : '', crawler: '', check: '', files: '', open: '' })}>Clear</button>}
                 </div>
-                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={get('crawler') ? data.known.find((c) => c.id === get('crawler'))?.kind : get('kind')} /></div>
+                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={loaded.data?.crawler ? data.known.find((c) => c.id === loaded.data?.crawler)?.kind : loaded.data?.kind} /></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
+                  <div ref={lists} className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
                   {!searched && save}
                 </div>
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
                     <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                       <Search aria-hidden className="size-3.5 flex-none" />
-                      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+                      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" maxLength={1000} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}
@@ -276,7 +286,7 @@ function Screen({ site }: { site: Site }) {
                 </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
-                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. An AI tool can only use a page it was given.</p>}
+                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
                 {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t in the site’s sitemaps. Send one on to its closest page if that is what was meant.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}

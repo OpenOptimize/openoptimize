@@ -213,9 +213,10 @@ test('a crawler or an answer leads only to pages that are there', async ({ page,
   await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ crawler: 'gptbot', check: 'failed' })
 })
 
-test('dates with no log are not shown as noughts, and a log that stopped says when', async ({ page, api }) => {
+test('dates with no log are not shown as zeros, and a log that stopped says when', async ({ page, api }) => {
   const dates = api.crawled!.dates!
   dates.empty = ['2026-11-12', day(28), day(29), day(30)]
+  dates.newest = day(27)
   await page.goto('/sites/s1/crawlers')
   await expect(page.getByText('The last to come in was for 27 Nov 2026.')).toBeVisible()
   await expect(page.getByText(/^Nothing came in on 4 days of these dates\./)).toBeVisible()
@@ -263,4 +264,10 @@ test('an address that was never there is shown with the closest page, which open
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('row', { name: /gutter-care/ }).getByRole('button', { name: own(1).title })).toBeFocused()
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/unknown.csv?')
+})
+
+test('on a phone the chosen list is in sight, whether it is picked or linked to', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sites/s1/crawlers?list=ai&kind=ai')
+  await expect(page.getByRole('button', { name: 'Read by AI' })).toBeInViewport({ ratio: 1 })
 })
