@@ -172,7 +172,7 @@ def connect(request: HttpRequest, payload: ConnectIn, response: HttpResponse):
             started=now,
         )
     response["Cache-Control"] = "no-store"
-    return {"url": google.authorise_url(state, verifier, origin + CALLBACK)}
+    return {"url": google.authorise_url(google.SEARCH_CONSOLE, state, verifier, origin + CALLBACK)}
 
 
 @router.get("/google/callback", auth=None, include_in_schema=False)
@@ -239,12 +239,12 @@ def _finish(request: HttpRequest) -> str:
         return "failed"
     try:
         given = timezone.now()
-        token = google.trade_code(code, attempt.verifier, attempt.redirect_uri)
+        grant = google.trade_code(google.SEARCH_CONSOLE, code, attempt.verifier, attempt.redirect_uri)
         connections.save(
             attempt.level,
             workspace,
             request.user.pk,
-            token,
+            grant.token,
             attempt.replaces,
             given,
             lambda: _still_here(request, workspace.id),

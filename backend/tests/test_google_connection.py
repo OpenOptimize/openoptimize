@@ -33,6 +33,16 @@ CLIENT_SECRET = "client-secret-sentinel-0123456789"
 PASSWORD = "a long enough passphrase"
 
 
+CLIENT_ID = "client-id.apps.googleusercontent.com"
+
+
+def id_token(**claims) -> str:
+    """What Google says about the account. Only the middle part is read."""
+    said = {"iss": google.ISSUER, "aud": CLIENT_ID, "sub": "1001", "email": "sam@agency.example", **claims}
+    body = base64.urlsafe_b64encode(json.dumps(said).encode()).rstrip(b"=").decode()
+    return f"header.{body}.signature"
+
+
 class FakeGoogle:
     """Google's token and revoke endpoints, with PKCE checked as Google does."""
 
@@ -40,7 +50,8 @@ class FakeGoogle:
         self.calls: list[tuple[str, dict]] = []
         self.codes: dict[str, str] = {}  # code -> challenge
         self.live: set[str] = set()
-        self.scope = google.SCOPE
+        self.scope: object = f"openid {google.EMAIL_SCOPE} {google.SCOPES[google.SEARCH_CONSOLE]}"
+        self.id_token: object = id_token()
         self.down = False
         self.error: str | None = None
         self.refresh = True
@@ -71,20 +82,25 @@ class FakeGoogle:
         if data["grant_type"] == "refresh_token":
             if data["refresh_token"] not in self.live:
                 return httpx.Response(400, json={"error": "invalid_grant"})
-            return httpx.Response(200, json={"access_token": "ya29.sentinel", "scope": google.SCOPE})
+            return httpx.Response(200, json={"access_token": "ya29.sentinel", "scope": self.scope})
         challenge = self.codes.pop(data["code"], None)
         verifier = hashlib.sha256(data["code_verifier"].encode()).digest()
         if challenge != base64.urlsafe_b64encode(verifier).rstrip(b"=").decode():
             return httpx.Response(400, json={"error": "invalid_grant"})
         token = f"1//refresh-sentinel-{len(self.calls)}"
         self.live.add(token)
-        body = {"access_token": "ya29.sentinel", "expires_in": 3599, "scope": self.scope}
+        body = {
+            "access_token": "ya29.sentinel",
+            "expires_in": 3599,
+            "scope": self.scope,
+            "id_token": self.id_token,
+        }
         return httpx.Response(200, json={**body, **({"refresh_token": token} if self.refresh else {})})
 
 
 @pytest.fixture
 def fake(monkeypatch, settings) -> FakeGoogle:
-    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    settings.GOOGLE_CLIENT_ID = CLIENT_ID
     settings.GOOGLE_CLIENT_SECRET = CLIENT_SECRET
     settings.CSRF_TRUSTED_ORIGINS = []
     found = FakeGoogle()
@@ -126,17 +142,77 @@ def test_without_keys_nothing_can_be_connected(owner, settings):
     assert send(owner, "post", "/api/google/connect", {"level": "workspace"}).status_code == 409
 
 
-def test_it_asks_for_read_only_search_console_with_pkce_and_nothing_else(owner, fake):
+def test_it_asks_for_read_only_search_console_and_an_email_address_with_pkce(owner, fake):
     url = start(owner)
     query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert query["scope"] == "https://www.googleapis.com/auth/webmasters.readonly"
+    assert query["scope"] == "openid email https://www.googleapis.com/auth/webmasters.readonly"
     assert (query["access_type"], query["prompt"]) == ("offline", "consent")
     assert query["code_challenge_method"] == "S256" and len(query["code_challenge"]) == 43
     assert "include_granted_scopes" not in query
     attempt = ConnectAttempt.objects.get()
     assert attempt.verifier not in url and CLIENT_SECRET not in url
     assert query["state"] not in str(vars(attempt))
+
+
+def test_each_product_asks_for_its_own_access_only(fake):
+    asked = {}
+    for product in (google.SEARCH_CONSOLE, google.ANALYTICS):
+        url = google.authorise_url(product, "state", "verifier", "https://x.example/back")
+        asked[product] = parse_qs(urlsplit(url).query)["scope"][0]
+    assert asked == {
+        "search_console": "openid email https://www.googleapis.com/auth/webmasters.readonly",
+        "analytics": "openid email https://www.googleapis.com/auth/analytics.readonly",
+    }
+
+
+def _trade(fake, product: str) -> google.Grant:
+    url = google.authorise_url(product, "state", "verifier", "https://x.example/back")
+    fake.allow(url, "code-c")
+    return google.trade_code(product, "code-c", "verifier", "https://x.example/back")
+
+
+def test_a_grant_names_the_account_and_never_shows_its_token(fake):
+    grant = _trade(fake, google.SEARCH_CONSOLE)
+    assert (grant.subject, grant.email) == ("1001", "sam@agency.example")
+    assert grant.token.startswith("1//refresh-sentinel") and "sentinel" not in repr(grant)
+    # Search Console was allowed, which says nothing about Analytics.
+    with pytest.raises(google.ScopeMissing):
+        _trade(fake, google.ANALYTICS)
+    with pytest.raises(google.Withdrawn):
+        google.fresh_access(google.ANALYTICS, grant.token)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        None,
+        7,
+        "",
+        "not-a-token",
+        "a.!!!.c",
+        "a.bm90IGpzb24.c",
+        "a.W10.c",
+        id_token(aud="someone-else"),
+        id_token(iss="https://evil.example"),
+        id_token(sub=""),
+        id_token(sub=7),
+        id_token(sub="1" * 256),
+        id_token(sub="1\x00"),
+    ],
+)
+def test_an_account_google_does_not_name_is_not_kept(owner, fake, said):
+    back = fake.allow(start(owner))
+    fake.id_token = said
+    assert outcome(owner.get(back)) == "failed"
+    assert not WorkspaceConnection.objects.exists()
+
+
+@pytest.mark.parametrize("email", [None, 7, "", "x" * 400, "a\x00@b.example"])
+def test_an_account_without_a_usable_address_still_counts(fake, email):
+    fake.id_token = id_token(email=email)
+    grant = _trade(fake, google.SEARCH_CONSOLE)
+    assert (grant.subject, grant.email) == ("1001", "")
 
 
 @pytest.mark.parametrize(
@@ -599,7 +675,7 @@ def test_a_late_answer_never_clears_a_newer_reconnect(owner, fake):
 def test_a_check_google_never_answers_shows_nothing_to_someone_demoted(owner, fake, monkeypatch):
     connect(owner, fake)
 
-    def slow(token: str) -> str:
+    def slow(product: str, token: str) -> str:
         _role(owner, "member")
         raise google.Unreachable
 
@@ -665,7 +741,7 @@ def test_a_grant_given_before_another_ending_finished_is_not_kept(owner, fake, m
     connect(owner, fake)
     trade = google.trade_code
 
-    def slow(*args) -> str:
+    def slow(*args) -> google.Grant:
         token = trade(*args)
         # Elsewhere on the install, the same account is disconnected from start to finish.
         disconnect(owner)

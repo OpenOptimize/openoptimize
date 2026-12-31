@@ -155,7 +155,7 @@ def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
     if not google.configured():
         raise google.KeysRefused
     try:
-        found = google.fresh_access(token)
+        found = google.fresh_access(google.SEARCH_CONSOLE, token)
     except google.Withdrawn:
         _note(row, workspace, Problem.RECONNECT, user_id)
         raise
