@@ -143,6 +143,22 @@ def holds(item: Part | Group, test: Callable[[Part], bool]) -> bool:
     return (all if item.join == "all" else any)(holds(each, test) for each in item.items)
 
 
+def simple(group: Group) -> Group:
+    """The same said with no more groups than it needs, so that what can be told apart is: an "and"
+    inside an "and" is one, and a group of one thing is that thing."""
+    items: list[Part | Group] = []
+    for item in group.items:
+        if isinstance(item, Group):
+            item = simple(item)
+            if len(item.items) < 2 or item.join == group.join:
+                items.extend(item.items)
+                continue
+        items.append(item)
+    if len(items) == 1:
+        return items[0] if isinstance(items[0], Group) else Group("all", tuple(items))
+    return Group(group.join, tuple(items))
+
+
 def without_changes(group: Group) -> Group:
     """Without those by a change, which are kept for when there are fair dates to compare again."""
     items: list[Part | Group] = []
@@ -153,7 +169,7 @@ def without_changes(group: Group) -> Group:
                 items.append(item)
         elif not item.on.endswith("_change"):
             items.append(item)
-    return Group(group.join, tuple(items))
+    return simple(Group(group.join, tuple(items)))
 
 
 def read(text: str, fields: frozenset[str], name: str = "") -> Group:
@@ -169,7 +185,7 @@ def read(text: str, fields: frozenset[str], name: str = "") -> Group:
 
 
 def from_json(found: Any, fields: frozenset[str]) -> Group:
-    group = _group(found, 0)
+    group = simple(_group(found, 0))
     listed = list(parts(group))
     if len(listed) > PARTS_MOST:
         raise Refused(f"Use {PARTS_MOST} filters or fewer. A pasted list counts as one.")
@@ -237,12 +253,12 @@ def _limits(on: str, operator: str, name: str, found: dict) -> Part:
     def number(key: str) -> float:
         try:
             value = float(found.get(key))  # type: ignore[arg-type]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise Refused(f"Filter {_small(name)} by a number.") from None
         if not abs(value) < 1e15:
             raise Refused(f"Filter {_small(name)} by a number.")
         # A CTR is written in percent, and kept as a part of one.
-        return value / 100 if on == "ctr" else value
+        return round(value / 100, 10) if on == "ctr" else value
 
     low = number("value") if operator != "at_most" else None
     high = number("value") if operator == "at_most" else number("to") if operator == "between" else None

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { fill as fillOpportunities } from './opportunities-data.ts'
 import { fill } from './search-console-data.ts'
 
 // The filters every screen of a site shares (decision 0160).
@@ -54,7 +55,11 @@ test('a pasted list is one filter, and one too long says so', async ({ page, api
   await expect(page.getByText('2 in the list')).toBeVisible()
   await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual([{ on: 'query', operator: 'in', values: ['gutter guard', 'gutter cleaning'] }])
   await list.fill(Array.from({ length: 900 }, (_, n) => `query ${n}`).join('\n'))
-  await expect(page.getByRole('alert')).toHaveText('That list is too long. Shorten it to use these filters.')
+  await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alert')).toHaveText('These filters are too long, so none are used. Shorten a list or a pattern.')
+  await expect(used(page)).toHaveCount(0)
+  await open(page)
   await page.getByRole('button', { name: 'Clear all' }).click()
   await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
 })
@@ -82,4 +87,35 @@ test('filters stay on every list, and a kind of search without queries has none 
   await open(page)
   await expect(page.getByRole('button', { name: 'Questions' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Losing clicks' })).toBeVisible()
+})
+
+for (const [name, path] of [['Search Console', 'search-console'], ['Pages', 'pages'], ['Opportunities', 'opportunities']] as const) {
+  test(`filters the server turns away can be cleared on ${name}`, async ({ page, api }) => {
+    if (name === 'Opportunities') fillOpportunities(api)
+    const filters = JSON.stringify([{ on: 'address', operator: 'matches', value: '(gutter' }])
+    await page.route(/\/api\/sites\/s1\/(performance|pages|opportunities)\?.*filters=/, (route) => route.fulfill({ status: 400, json: { detail: 'That pattern can’t be read.' } }))
+    await page.goto(`/sites/s1/${path}?filters=${encodeURIComponent(filters)}`)
+    await expect(page.getByText('That pattern can’t be read.')).toBeVisible()
+    await page.getByRole('button', { name: 'Clear filters' }).click()
+    await expect(page.getByText('That pattern can’t be read.')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/filters=/)
+  })
+}
+
+test('only what is shown is asked for, and a link followed later is too', async ({ page, api }) => {
+  const country = { on: 'country', operator: 'in', values: ['aus', 'nzl'] }
+  const old = { on: 'name', operator: 'contains', value: 'guard' }
+  await page.goto(`/sites/s1/search-console?filters=${encodeURIComponent(JSON.stringify([country, old]))}`)
+  await expect(used(page)).toHaveText('Query contains guard')
+  expect(filtersOf(api.tablesAsked.at(-1))).toMatchObject([{ on: 'query', value: 'guard' }])
+  await page.getByRole('link', { name: 'Search Console' }).first().click()
+  await expect(used(page)).toHaveCount(0)
+  await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
+})
+
+test('what a list leaves out of the filtered chart is said', async ({ page, api }) => {
+  const chart = api.performance!.chart!
+  api.performanceTables.countries = { ...api.performanceTables.countries!, counted: chart.counted, clicks: chart.now.clicks - 4 }
+  await page.goto(`/sites/s1/search-console?by=countries&filters=${encodeURIComponent('[{"on":"address","operator":"contains","value":"shop"}]')}`)
+  await expect(page.getByText(/^Google leaves out of this list 4 of/)).toBeVisible()
 })

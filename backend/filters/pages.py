@@ -41,10 +41,12 @@ def _of_queries(item: Part | Group) -> bool:
 
 def _together(group: Group) -> Group:
     """What all has to hold of queries as one group, so that it is about one query."""
+    items = tuple(_together(item) if isinstance(item, Group) else item for item in group.items)
+    group = Group(group.join, items)
     if group.join == "any":
         return group
-    asked = tuple(item for item in group.items if _of_queries(item))
-    rest = tuple(item for item in group.items if not _of_queries(item))
+    asked = tuple(item for item in items if _of_queries(item))
+    rest = tuple(item for item in items if not _of_queries(item))
     return Group("all", (*rest, Group("all", asked))) if asked else group
 
 
@@ -115,7 +117,7 @@ def _said(part: Part) -> Callable[[str], bool]:
 
 
 def _address(part: Part) -> Callable[[str], bool]:
-    typed = [spelled(value) for value in part.values]
+    typed = [spelled(value, whole=part.test != "starts_with") for value in part.values]
     if part.test in ("is", "in"):
         keys, paths = {s.key for s in typed if s.key}, {s.path for s in typed if s.path}
 

@@ -7,6 +7,7 @@ import csv
 import io
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date
 from typing import Literal
 from uuid import UUID
@@ -20,7 +21,7 @@ from accounts.access import Action
 from accounts.api import allowed
 from accounts.models import Workspace
 from filters import tree
-from filters.sql import Compiler, split
+from filters.sql import Compiler, Split, split
 from sites import scoring
 from usage import budget
 
@@ -174,10 +175,13 @@ def _dates(
     return stand, sitepages.dates(min(first, stand.last), stand.last, given.range, given.compare)
 
 
-def _filters(given: PerformanceIn, by: str = "") -> tree.Group:
+def _filters(given: PerformanceIn, asked: performance.Asked, by: str = "") -> Split:
     # What a row is called, as filters on the table were once written.
     name = {"queries": "query", "pages": "address"}.get(by, "")
-    return tree.read(given.filters, tree.CONSOLE, name=name)
+    group = tree.read(given.filters, tree.CONSOLE, name=name)
+    # One by a change is kept for when there is a fair one again. Before they are split, or what it is
+    # joined to would still be held for one on a figure.
+    return split(group if asked.even else tree.without_changes(group))
 
 
 def _asked(
@@ -185,14 +189,14 @@ def _asked(
 ) -> performance.Asked:
     # A device chosen for one kind of search is no use for one without.
     device = given.device if "devices" in performance.lists(source) else ""
-    return performance.Asked(
+    asked = performance.Asked(
         source,
         dates.periods,
         given.country.lower(),
         device,
-        Compiler(workspace, site_id).counted(split(_filters(given, by)).rows),
         to_the_last=dates.periods[0][1] == dates.last,
     )
+    return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
 
 
 def _needed(
@@ -207,10 +211,7 @@ def _needed(
 def _listed(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, given: TableIn
 ) -> performance.Listed:
-    figures = split(_filters(given, given.by)).listed
-    if not asked.even:
-        # One by a change is kept for when there is a fair one again.
-        figures = tree.without_changes(figures)
+    figures = _filters(given, asked, given.by).listed
     narrow = Compiler(workspace, site_id).listed(figures, performance.LISTS.get(given.by))
     return performance.Listed(
         by=given.by,

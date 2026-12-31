@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 
-from django.db.models import Q, QuerySet
+from django.db.models import DecimalField, F, Q, QuerySet
+from django.db.models.functions import Cast
+from django.db.models.lookups import GreaterThanOrEqual, LessThanOrEqual
 
 from googledata.models import SearchAddress, SearchQuery
 from googledata.properties import of_site
@@ -113,11 +116,13 @@ class Compiler:
 
     def _shown(self, part: Part) -> Q:
         if part.dimension is None:
+            # As it is shown, and as the list of pages has it: 3.004 is a position of 3.
+            figure = Cast(F(f"at_{part.on}"), DecimalField(max_digits=30, decimal_places=_places(part.on)))
             found = Q()
             if part.low is not None:
-                found &= Q((f"at_{part.on}__gte", part.low))
+                found &= Q(GreaterThanOrEqual(figure, Decimal(str(part.low))))
             if part.high is not None:
-                found &= Q((f"at_{part.on}__lte", part.high))
+                found &= Q(LessThanOrEqual(figure, Decimal(str(part.high))))
             return found
         if part.dimension == "page":
             # A list of pages is grouped by the address alone.
@@ -133,6 +138,10 @@ class Compiler:
             q = self._q(each, of)
             found = found & q if item.join == "all" else found | q
         return found
+
+
+def _places(on: str) -> int:
+    return 4 if on == "ctr" else 2 if on.startswith("position") else 0
 
 
 def _signed(part: Part, found: Q) -> Q:
@@ -194,7 +203,7 @@ def address_q(part: Part, at: str = "") -> Q:
         return _signed(part, found)
     for value in part.values:
         if part.test == "starts_with":
-            typed_ = spelled(value)
+            typed_ = spelled(value, whole=False)
             found |= (
                 Q((f"{at}path__istartswith", typed_.path))
                 if typed_.path

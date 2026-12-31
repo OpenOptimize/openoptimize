@@ -214,7 +214,7 @@ or **Position 4 to 20**. Questions, buying words, comparisons and "near me" are 
   list you paste, one on each line.
 - **Match** says whether all of the filters have to hold, or any of them. **Add group** puts some together: a country,
   and either of two words.
-- **Matches regex** takes a pattern as Search Console does. `^how|^what` finds queries that start with either word.
+- **Matches regex** takes a pattern written much as in Search Console. It says so when it can’t read one. `^how|^what` finds queries that start with either word.
   Capitals don't matter unless it starts with `(?-i)`. Patterns can't look ahead or behind.
 - A URL can be typed whole or as a path, such as `/shop/`.
 

@@ -93,12 +93,13 @@ export function write(group: Group): string {
 }
 
 /** A server takes an address of about 4,000 characters, and the rest of it needs room too. */
-export const tooLong = (group: Group) => encodeURIComponent(write(group)).length > 3000
+export const tooLong = (text: string) => new URLSearchParams({ filters: text }).toString().length > 3000
 
-/** From the address bar, where anyone can write anything. What can't be read is left out. */
-export function read(text: string | null): Group {
+/** From the address bar, where anyone can write anything. What can't be read is left out. `name` is the
+ * field older addresses called that. */
+export function read(text: string | null, name?: Field): Group {
   try {
-    return group(JSON.parse(text ?? '[]'), 0) ?? NONE
+    return group(JSON.parse(text || '[]', (key, value: unknown) => (key === 'on' && value === 'name' && name ? name : value)), 0) ?? NONE
   } catch {
     return NONE
   }

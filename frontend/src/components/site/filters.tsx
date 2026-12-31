@@ -1,21 +1,43 @@
 // Filters for any list of a site: conditions joined by and or or, kept in the page's address. A screen
 // says which it can use, with `offer`.
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ListFilter, Plus, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { choices, describe, every, FIELDS, isGroup, isList, isNumber, lines, make, NONE, operators, QUICK, read, ready, same, tooLong, used, write, type Choice, type Field, type Filter, type Group, type Item, type Operator } from '@/lib/filters'
 
-/** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. */
-export function useFilters(params: URLSearchParams, change: (next: Record<string, string>) => void) {
-  const [group, setGroup] = useState<Group>(() => read(params.get('filters')))
+/** The filters in the address. Those half filled in are kept here, and only the ready ones reach it. `asked`
+ * is what to ask the server for: only what is shown here. `called` is the
+ * field older addresses called a name, when the screen opened. */
+export function useFilters(params: URLSearchParams, change: (next: Record<string, string>) => void, called?: Field) {
+  const inAddress = params.get('filters') ?? ''
+  const [name] = useState(called)
+  const [group, setGroup] = useState<Group>(() => read(inAddress, name))
+  // Written here and not yet in the address as drawn. Anything else that turns up there is from a link.
+  const mine = useRef<string[]>([])
+  const last = useRef(inAddress)
+  useEffect(() => {
+    if (inAddress === last.current) return
+    last.current = inAddress
+    const at = mine.current.indexOf(inAddress)
+    mine.current = at < 0 ? [] : mine.current.slice(at + 1)
+    if (at < 0) setGroup(read(inAddress, name))
+  }, [inAddress, name])
+  const long = tooLong(write(group))
   const set = (next: Group) => {
     setGroup(next)
-    if (tooLong(next)) return
-    const text = write(next)
-    if (text !== (new URLSearchParams(window.location.search).get('filters') ?? '')) change({ filters: text })
+    const text = tooLong(write(next)) ? '' : write(next)
+    if (text === (new URLSearchParams(window.location.search).get('filters') ?? '')) return
+    mine.current.push(text)
+    change({ filters: text })
   }
-  return { group, set, reset: () => setGroup(NONE) }
+  const reset = () => {
+    if (inAddress) mine.current.push('')
+    setGroup(NONE)
+  }
+  const problem = long ? 'These filters are too long, so none are used. Shorten a list or a pattern.' : ''
+  return { group, set, reset, problem, asked: write(read(inAddress, name)) }
 }
+export type Used = ReturnType<typeof useFilters>
 
 type Offer = { figures: boolean; compared: boolean; offer?: Field[]; countries?: Choice[] }
 /** The first is what a new one starts on. */
@@ -23,7 +45,7 @@ const PAGES: Field[] = ['address', ...FIELDS.map(([f]) => f).filter((f) => f !==
 const box = 'h-9 min-w-0 rounded-lg border bg-background px-2.5 text-foreground outline-none focus:ring-2 focus:ring-ring max-sm:h-10'
 const HINTS: Partial<Record<Operator, string>> = { matches: 'As in Search Console, e.g. ^how|^what', not_matches: 'As in Search Console, e.g. ^how|^what' }
 
-export function Filters({ group, set, figures, compared, offer = PAGES, countries = [] }: Offer & { group: Group; set: (group: Group) => void }) {
+export function Filters({ filters: { group, set, problem }, figures, compared, offer = PAGES, countries = [] }: Offer & { filters: Used }) {
   const can = (on: Field, needs: boolean) => offer.includes(on) && (figures || !needs) && (compared || !on.endsWith('_change'))
   const fields = FIELDS.filter(([on, , needs]) => can(on, needs))
   const count = every(used(group, compared)).length
@@ -42,7 +64,7 @@ export function Filters({ group, set, figures, compared, offer = PAGES, countrie
           })}
         </div>
         <Conditions group={group} set={set} fields={fields} countries={countries} first={offer.find((on) => fields.some(([f]) => f === on)) ?? 'address'} />
-        {tooLong(group) && <p role="alert" className="text-over">That list is too long. Shorten it to use these filters.</p>}
+        {problem && <p className="text-over">{problem}</p>}
         {group.items.length > 0 && <button className="btn self-end" onClick={() => set(NONE)}>Clear all</button>}
       </PopoverContent>
     </Popover>
@@ -112,11 +134,12 @@ function Row({ label, filter: f, put, drop, fields, countries }: { label: string
   )
 }
 
-export function Chips({ group, set, compared = true, countries = [] }: { group: Group; set: (group: Group) => void; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
+export function Chips({ filters: { group, set, problem }, compared = true, countries = [] }: { filters: Used; /** Without fair dates to compare, one by a change does nothing and isn't shown. */ compared?: boolean; countries?: Choice[] }) {
   const shown = group.items.flatMap((item) => {
     const [use] = used({ join: 'all', items: [item] }, compared).items
     return use ? [[item, describe(use, countries)] as const] : []
   })
+  if (problem) return <p role="alert" className="text-[12.5px] text-over">{problem}</p>
   if (shown.length === 0) return null
   return (
     <ul className="flex flex-wrap items-center gap-1.5" aria-label="Filters in use">
@@ -131,4 +154,9 @@ export function Chips({ group, set, compared = true, countries = [] }: { group: 
       ))}
     </ul>
   )
+}
+
+/** For a screen with nothing to show because the server turned its filters away. */
+export function ClearFilters({ filters: { asked, reset }, change }: { filters: Used; change: (next: Record<string, string>) => void }) {
+  return asked ? <button className="btn" onClick={() => { reset(); change({ filters: '' }) }}>Clear filters</button> : null
 }

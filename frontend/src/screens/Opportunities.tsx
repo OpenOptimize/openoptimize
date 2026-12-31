@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
-import { Chips, Filters, useFilters } from '@/components/site/filters'
+import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -69,7 +69,8 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   }, [text, q])
 
   const asked = new URLSearchParams()
-  for (const key of ['q', 'filters', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
+  for (const key of ['q', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
+  if (filters.asked) asked.set('filters', filters.asked)
   const list = useNarrow(1000)
   if (!titles && !list) asked.set('titles', 'false')
   const [moving, setMoving] = useState(false)
@@ -147,7 +148,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Opportunities" count={figures ? count(data.total) : undefined}>{figures && <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>}</SiteHead>
       {!data ? (
-        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
+        error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : blank ? <><div className="px-6 max-sm:px-4"><ReadTitles site={site} none={false} changed={() => void reload()} /></div>{blank}</> : (!figures ? <div className="space-y-3 px-6 max-sm:px-4"><SearchStatus search={data.search} /><ReadTitles site={site} none={false} changed={() => void reload()} /></div> : (
         <>
@@ -174,14 +175,14 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
                   <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
-                  <Filters group={filters.group} set={filters.set} figures compared={!!search?.before} />
+                  <Filters filters={filters} figures compared={!!search?.before} />
                   {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
               )}
             </div>
-            <Chips group={filters.group} set={filters.set} />
+            <Chips filters={filters} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
