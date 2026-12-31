@@ -88,15 +88,11 @@ def card(ask: Ask) -> Card:
 def work(ask: Ask) -> Answer:
     found, curve = _found(ask)
     listing = ask.listing
-    # A search can be looked for by its page too, so those are needed first.
-    if listing.search:
-        add_addresses(ask, found)
     match = matching(found, listing.search)
     sort = listing.sort or "missed"
     down = listing.descending if listing.descending is not None else sort not in ("name", "position")
     shown = paged(ordered(match, sort, down, ties="impressions"), listing)
-    if not listing.search:
-        add_addresses(ask, shown)
+    add_addresses(ask, shown)
     for row in shown:
         row.why = _why(row.values)
     least = ask.settings["impressions"]

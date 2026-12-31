@@ -149,7 +149,7 @@ def test_a_page_is_set_beside_its_own_best_month(fixture_site):  # noqa: F811
     assert said["rows"][0]["page"]["id"] == str(by_path("/au/flights").id)
     assert said["card"] == get(client, site, f"{FALLS}/card")
     # Its dates are its own, whatever is asked.
-    assert said["report"]["dates"] is False
+    assert said["report"]["dates"] is False and said["on"] == "page"
     assert get(client, site, FALLS, range="91")["rows"] == said["rows"]
 
 

@@ -170,6 +170,7 @@ def work(ask: Ask) -> Answer:
         total=len(match),
         sort=sort,
         descending=down,
+        on="page",
         how=_how(ask, found),
         left_out=_left_out(ask, found),
         empty="No page is well down on its best"
