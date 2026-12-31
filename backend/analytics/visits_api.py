@@ -174,7 +174,8 @@ def _dates(stand: visits.Standing, given: VisitsIn) -> sitepages.Dates | None:
 
 
 def _asked(dates: sitepages.Dates, given: VisitsIn, page: str = "") -> visits.Asked:
-    return visits.Asked(dates.periods, given.cut, given.value if given.cut else "", (page,) if page else ())
+    value = query._clean(given.value) if given.cut else ""
+    return visits.Asked(dates.periods, given.cut, value, (query._clean(page),) if page else ())
 
 
 def _needed(
@@ -226,8 +227,11 @@ def get_visits(request: HttpRequest, site_id: UUID, given: Query[VisitsIn]):
             return out
         asked = _asked(dates, given)
         pay = visits.money(workspace, site_id, asked.periods)
-        # Drawn only on from the newest dates, or they would hang in the air.
-        changing = stand.changing if dates.periods[0][1] == dates.last else []
+        # Drawn only on from the newest dates, or they would hang in the air, and never after points that
+        # are whole weeks.
+        first, last = dates.periods[0]
+        by_day = (last - first).days < sitepages.POINTS_MAX
+        changing = stand.changing if by_day and last == dates.last else []
         chart = visits.chart(workspace, site_id, asked, changing, pay)
         cover = chart.pop("cover")
         gone = cover["missing"]
@@ -301,7 +305,7 @@ def get_page(request: HttpRequest, site_id: UUID, given: Query[VisitsIn], name: 
     """One landing page's visits, by the name the list of them gives it."""
     with _answering():
         workspace, _ = _site(request, site_id)
-        if not name:
+        if not query._clean(name):
             raise HttpError(400, "Say which page.")
         asked, dates = _needed(workspace, site_id, VisitsIn(range=given.range, compare=given.compare), name)
         pay = visits.money(workspace, site_id, asked.periods)
@@ -324,8 +328,8 @@ def export_table(request: HttpRequest, site_id: UUID, given: Query[TableIn]):
         asked, _ = _needed(workspace, site_id, given)
         if given.by not in visits.lists(given.cut):
             raise HttpError(400, NOT_SPLIT)
-        found = visits.table(workspace, site_id, asked, _listed(given), None, 0)
         pay = visits.money(workspace, site_id, asked.periods)
+        found = visits.table(workspace, site_id, asked, _listed(given), None, 0, pay)
     only = given.cut == "event" or given.by == "events"
     names = {"key_events": COLUMNS["key_events"]} if only else dict(COLUMNS)
     if "revenue" in names:

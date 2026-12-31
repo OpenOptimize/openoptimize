@@ -120,7 +120,8 @@ def standing(workspace, site_id) -> Standing:
     last = next((d for d in reversed(held) if d <= settled), held[-1] if held else None)
     known = set(held)
     return Standing(
-        "ready" if held else "importing" if busy else "waiting",
+        # Once an import has found nothing, a look for new days is no reason to wait.
+        "ready" if held else "importing" if any(p.imported_at is None for p in busy) else "waiting",
         # A look at the newest days takes a moment, and nothing on the screen waits for it.
         importing=any(p.status in BUSY and p.imported_at is None for p in found),
         days_done=sum(p.days_done for p in busy),
@@ -151,8 +152,12 @@ def coverage(workspace, site_id, kind: Kind, periods: list[Period]) -> dict:
         for flag, days in flags.items():
             if row[flag]:
                 days.add(row["day"])
-    # A property has nothing to give for the days before it was set up.
-    since = {p.id: p.since for p in found}
+    # A property has nothing to give for the days before it was set up, or at all if an import found
+    # nothing in it.
+    since = {p.id: p.since for p in found if p.since or p.imported_at is None}
+    starts = [start for start in since.values() if start]
+    begins = min(starts) if len(starts) == len(since) and starts else date.min
+    gaps = sorted(sitepages.days_in(periods) - set(by_day))
     short = {
         day
         for day, have in by_day.items()
@@ -160,7 +165,9 @@ def coverage(workspace, site_id, kind: Kind, periods: list[Period]) -> dict:
     }
     return {
         "held": set(by_day),
-        "missing": sorted(sitepages.days_in(periods) - set(by_day)),
+        # All the days without figures, and those an import could still bring.
+        "gaps": gaps,
+        "missing": [day for day in gaps if day >= begins],
         # One property is in and another isn't.
         "short": len(short),
         **{flag: len(days) for flag, days in flags.items()},
@@ -278,20 +285,36 @@ def chart(workspace, site_id, asked: Asked, changing: Iterable[date] = (), pay: 
             for row in by_day.values():
                 row["unknown"] = 1
     cover = coverage(workspace, site_id, kind, asked.periods)
-    totals = [_total(by_day, kind, revenue=adds) for by_day, adds in zip(days, pay.adds, strict=True)]
+    totals = [
+        _total(by_day, kind, revenue=adds)
+        if cover["held"] & sitepages.days_in([period])
+        else dict.fromkeys(answer({}, kind))
+        for period, by_day, adds in zip(asked.periods, days, pay.adds, strict=True)
+    ]
     every = {day: row for by_day in reversed(days) for day, row in by_day.items()}
-    newest = sorted(changing)
-    after = _by_day(workspace, site_id, kind, (newest[0], newest[-1]), asked) if newest else {}
+    newest = _held_of(workspace, site_id, kind, changing)
+    after, adds = {}, False
+    if newest:
+        span = (newest[0], newest[-1])
+        after = _by_day(workspace, site_id, kind, span, asked)
+        # A property's currency can have changed since.
+        adds = money(workspace, site_id, [asked.periods[0], span]).adds[1]
     return {
         "now": totals[0],
         "before": totals[1] if len(totals) > 1 else None,
         "points": sitepages.over_time(
             every, lambda sums, _p: answer(sums, kind), asked.periods, cover["held"]
         ),
-        "changing": [{"day": d, **answer(after.get(d, {}), kind, revenue=pay.adds[0])} for d in newest],
-        "absent": bool(cover["missing"]) and not cover["held"],
+        "changing": [{"day": d, **answer(after.get(d, {}), kind, revenue=adds)} for d in newest],
+        "absent": not cover["held"],
         "cover": cover,
     }
+
+
+def _held_of(workspace, site_id, kind: Kind, days: Iterable[date]) -> list[date]:
+    """Those of the days held of this kind. A split can come in after the totals do."""
+    held = figures.days_held(workspace, of_site(workspace, site_id), kind)
+    return sorted(set(held.filter(day__in=list(days)).values_list("day", flat=True)))
 
 
 @dataclass(frozen=True)
@@ -304,11 +327,19 @@ class Listed:
     descending: bool | None = None
 
 
-def table(workspace, site_id, asked: Asked, listed: Listed, limit: int | None, offset: int) -> dict:
+def table(
+    workspace,
+    site_id,
+    asked: Asked,
+    listed: Listed,
+    limit: int | None,
+    offset: int,
+    pay: Money | None = None,
+) -> dict:
     """What the chart is made up of, split one way. Everything is added up before it is put in order, as
     a row can have visits in only one of the two periods."""
     split = asked.split(listed.by)
-    pay = money(workspace, site_id, asked.periods)
+    pay = pay or money(workspace, site_id, asked.periods)
     found: dict[Any, list[dict]] = {}
     for n, period in enumerate(asked.periods):
         rows = _rows(workspace, site_id, split.kind, period, asked).order_by()
@@ -324,11 +355,19 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int | None, o
         for day in cover["held"]:
             found.setdefault(day, [{} for _ in asked.periods])
         found = {day: sums for day, sums in found.items() if day in cover["held"] and first <= day <= last}
+    # With no day of it held, what a row had before isn't known.
+    older = asked.periods[1:]
+    had = coverage(workspace, site_id, split.kind, older)["held"] if older else set()
+    back = asked.periods[0][0] - older[0][0] if older else timedelta()
+
+    def known(name) -> bool:
+        return name - back in had if listed.by == "dates" else bool(had)
+
     rows = [
         {
             "name": str(name),
             "now": answer(sums[0], split.kind, revenue=pay.adds[0]),
-            "before": answer(sums[1], split.kind, revenue=pay.adds[1]) if len(sums) > 1 else None,
+            "before": answer(sums[1], split.kind, revenue=pay.adds[1]) if known(name) else None,
         }
         for name, sums in found.items()
     ]
@@ -343,7 +382,7 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int | None, o
         "whole": round(whole, 2),
         "absent": not cover["held"],
         "refused": _refused(workspace, site_id, split.kind) if not cover["held"] else False,
-        "missing": _lacking(workspace, site_id, split.kind, asked.periods[0]),
+        "missing": sum(_lacking(workspace, site_id, split.kind, period) for period in asked.periods),
         "held_back": cover["held_back"],
         "rolled_up": cover["rolled_up"],
     }
@@ -354,7 +393,9 @@ def _narrowed(rows: list[dict], listed: Listed, counts: str, *, even: bool) -> l
     rows = [row for row in rows if all(w in row["name"].casefold() for w in words)]
     if listed.show and even:
         way = 1 if listed.show == "growing" else -1
-        rows = [row for row in rows if (row["now"][counts] - row["before"][counts]) * way > 0]
+        rows = [
+            row for row in rows if row["before"] and (row["now"][counts] - row["before"][counts]) * way > 0
+        ]
     return rows
 
 
@@ -417,11 +458,12 @@ def pages_at(workspace, site_id, keys: Iterable[str]) -> dict[str, sitepages.Row
     return {key: rows[id_] for key, id_ in page_of.items() if id_ in rows}
 
 
-def one(workspace, site_id, asked: Asked, pay: Money) -> dict:
+def one(workspace, site_id, asked: Asked, pay: Money, changing: Iterable[date] = ()) -> dict:
     """One page's visits over time, and what they are made up of."""
-    said = chart(workspace, site_id, asked, (), pay)
+    said = chart(workspace, site_id, asked, changing, pay)
     found = {
-        by: table(workspace, site_id, asked, Listed(by), None, 0) for by in ("channels", "sources", "events")
+        by: table(workspace, site_id, asked, Listed(by), None, 0, pay)
+        for by in ("channels", "sources", "events")
     }
     return {**said, **{by: rows["rows"] for by, rows in found.items()}}
 
@@ -447,7 +489,7 @@ class ByPage:
 
 def _whole(cover: list[dict]) -> bool:
     """Whether periods can be compared. With days missing from either, one would look like a gain."""
-    return len(cover) > 1 and not any(each["missing"] or each["short"] for each in cover)
+    return len(cover) > 1 and not any(each["gaps"] or each["short"] for each in cover)
 
 
 def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
@@ -483,7 +525,7 @@ def by_page(workspace, site_id, periods: list[Period]) -> ByPage | None:
         {page_id: said(each) for page_id, each in sums.items()},
         said([{} for _ in periods]),
         compared,
-        len(cover[0]["missing"]),
+        len(cover[0]["gaps"]),
         pay,
     )
 
@@ -509,18 +551,13 @@ def beside(
         periods, pay = periods[:1], money(workspace, site_id, periods[:1])
     asked = Asked(periods, pages=keys or ())
     newest = sorted(sitepages.days_in([after]) - {after[0]}) if after else []
-    said = one(workspace, site_id, asked, pay) if keys else chart(workspace, site_id, asked, (), pay)
-    if newest:
-        held = coverage(workspace, site_id, Kind.LANDING, [(newest[0], newest[-1])])["held"]
-        have = _by_day(workspace, site_id, Kind.LANDING, (newest[0], newest[-1]), asked)
-        unknown = dict.fromkeys(answer({}, Kind.LANDING))
-        said["changing"] = [
-            {
-                "day": day,
-                **(answer(have.get(day, {}), Kind.LANDING, revenue=pay.adds[0]) if day in held else unknown),
-            }
-            for day in newest
-        ]
+    said = (
+        one(workspace, site_id, asked, pay, newest) if keys else chart(workspace, site_id, asked, newest, pay)
+    )
+    # A day that isn't in yet keeps its place, so that both charts have the same points.
+    came = {day["day"]: day for day in said["changing"]}
+    unknown = dict.fromkeys(answer({}, Kind.LANDING))
+    said["changing"] = [came.get(day, {"day": day, **unknown}) for day in newest]
     absent = not cover[0]["held"]
     return {
         **said,
@@ -528,6 +565,6 @@ def beside(
         "measures": measures("", pay),
         "currency": pay.currency,
         "revenue_unknown": pay.why,
-        "missing": len(cover[0]["missing"]),
+        "missing": len(cover[0]["gaps"]),
         "absent": absent,
     }

@@ -174,7 +174,7 @@ function Screen({ site }: { site: Site }) {
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/visits.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
                 </div>
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
-                {found && !found.absent && found.missing > 0 && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(found.missing, 'day')} of this list {found.missing === 1 ? 'is' : 'are'} missing, so its figures can be too low.</p>}
+                {found && !found.absent && found.missing > 0 && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(found.missing, 'day')} of this list {found.missing === 1 ? 'is' : 'are'} missing{data.search.before ? ', counting the dates it is compared with' : ''}, so its figures can be too low.</p>}
               </div>
               <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
                 {!found ? (
