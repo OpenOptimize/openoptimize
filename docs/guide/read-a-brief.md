@@ -35,8 +35,8 @@ which is the day its search results are from.
 ![The brief panel with a content score of 58 and an AI search score of 60, buttons for Instructions, Outline, Pages, Links, Compare and Readability, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do switch.](./images/brief-score-panel.webp)
 
 Under the scores are buttons for the rest: [Instructions](share.md#instructions-for-the-writer),
-[Outline](#outline), [Pages](#pages), [Compare](#compare) and
-[Readability](score.md#readability).
+[Outline](#outline), [Pages](#pages), [Links](write.md#link-to-your-other-pages),
+[Compare](#compare) and [Readability](score.md#readability).
 
 ## Target keywords
 
