@@ -91,12 +91,20 @@ class ColumnOut(Schema):
     help: str
 
 
+class TurnsOut(Schema):
+    start: str
+    addresses: list[str]
+    led: list[int | None]
+
+
 class ReportRowOut(Schema):
     name: str
     on: str
     values: dict[str, float | str | None]
     address: str
     why: str
+    # Which page was first on each day, for a search several of them are shown for.
+    turns: TurnsOut | None = None
     # None when its address isn't one of the site's own pages.
     page: RowOut | None = None
 
@@ -326,7 +334,7 @@ def _answer(
 def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
     """Each with the site's own page, so that it can be optimized from here."""
     rows = [
-        {"name": r.name, "on": r.on, "values": r.values, "address": r.address, "why": r.why}
+        {"name": r.name, "on": r.on, "values": r.values, "address": r.address, "why": r.why, "turns": r.turns}
         for r in answer.rows
     ]
     if not asked.periods or asked.stand is None or asked.stand.last is None:

@@ -653,6 +653,8 @@ export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: 
 /** Its headline figure and one sentence. No value is unknown, which is never 0. */
 export type ReportCard = { value: number | null; kind: ReportKind; label: string; sentence: string }
 export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
+/** Which of a few pages was first on each day. `led` is by day from `start`, a number into `addresses`. */
+export type ReportTurns = { start: string; addresses: string[]; led: (number | null)[] }
 export type ReportRow = {
   name: string
   on: 'query' | 'page'
@@ -660,6 +662,7 @@ export type ReportRow = {
   /** Of the page, or of the page that got the most from the search. */
   address: string
   why: string
+  turns?: ReportTurns | null
   /** Null when that isn't one of the site's own pages. */
   page: SitePageRow | null
 }

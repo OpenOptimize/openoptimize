@@ -129,6 +129,17 @@ class Column:
     help: str = ""
 
 
+@dataclass(frozen=True)
+class Turns:
+    """Which of a few pages was first on each day."""
+
+    # The first day, as `2026-12-31`.
+    start: str
+    addresses: list[str]
+    # By day, a number into `addresses`. None on a day none of them was.
+    led: list[int | None]
+
+
 @dataclass
 class Row:
     """A search or a page, and why it is here. Each one leads somewhere."""
@@ -141,6 +152,7 @@ class Row:
     address: str = ""
     # In full, for beside the table.
     why: str = ""
+    turns: Turns | None = None
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,7 @@ import { Dates } from '@/components/site/Dates'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
+import { PagesLed } from '@/components/site/PagesLed'
 import { QueryPanel } from '@/components/site/QueryPanel'
 import { HowWorked, ReportSettings, SaveReport } from '@/components/site/ReportTools'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -98,7 +99,12 @@ function One({ site, report }: { site: Site; report: string }) {
     </th>
   )
   const named = data?.on === 'page' ? 'Page' : 'Search'
-  const why = open?.why ? <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section> : undefined
+  const why = open?.why ? (
+    <>
+      <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section>
+      {open.turns && <PagesLed site={site} turns={open.turns} />}
+    </>
+  ) : undefined
   const title = saved?.name ?? data?.report.title ?? 'Report'
   const connect = data?.search?.state === 'connect' && data.report.needs_search
 

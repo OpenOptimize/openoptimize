@@ -39,6 +39,18 @@ export function savedTo(site: string, saved: SavedReport): string {
   return `/sites/${site}/reports/${saved.report}?${asked}`
 }
 
+/** The unbroken stretches of one value, as the first and last place of each. */
+export function stretchesOf(all: (number | null)[], value: number): [number, number][] {
+  const found: [number, number][] = []
+  all.forEach((v, n) => {
+    if (v !== value) return
+    const last = found.at(-1)
+    if (last?.[1] === n - 1) last[1] = n
+    else found.push([n, n])
+  })
+  return found
+}
+
 /** Runs what it is given so many at a time, in order, as each card's figures are work for the database. */
 export function queue(most: number) {
   let running = 0
