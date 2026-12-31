@@ -103,7 +103,7 @@ ORDER = [
     "alerts_sitecheck",
     "alerts_alert",
     "alerts_destination",
-    "alerts_untold",
+    "alerts_told",
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 ]

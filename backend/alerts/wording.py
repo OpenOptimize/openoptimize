@@ -9,7 +9,7 @@ from uuid import UUID
 
 from sites.models import Site
 
-from .models import Alert, Destination, Untold
+from .models import Alert, Destination, Told
 
 # More than this and the rest are counted. All of them are in the app.
 LISTED = 20
@@ -64,9 +64,9 @@ def stop_url(base: str, site: Site) -> str:
     return alerts_url(base, site.id, "?tab=settings#where")
 
 
-def news(to: Destination, rows: list[Untold], base: str) -> Message:
+def news(to: Destination, rows: list[Told], base: str) -> Message:
     """One message for them all, by site, with the most serious first and those over last."""
-    S = Untold.News
+    S = Told.News
     order = sorted(
         rows,
         key=lambda r: (r.news == S.OVER, _ORDER.get(r.alert.severity, 9), r.alert.created, str(r.alert_id)),
@@ -88,11 +88,13 @@ def news(to: Destination, rows: list[Untold], base: str) -> Message:
         if lines:
             parts.append(Part(one_line(site.name), lines))
     only = next(iter(sites.values()))
+    # The place it is for, as the way to stop it is there.
+    home = to.site or only
     return Message(
         subject=one_line(f"{said}: {where}"),
         parts=parts,
-        footer=footer(to, only),
-        stop_url=stop_url(base, only),
+        footer=footer(to, home),
+        stop_url=stop_url(base, home),
         more=len(order) - len(kept),
         more_url=alerts_url(base, only.id) if len(sites) == 1 else f"{base}/alerts",
         body={"alerts": [_body(r, base) for r in order]},
@@ -111,9 +113,9 @@ def test(to: Destination, site: Site, base: str) -> Message:
     )
 
 
-def _line(row: Untold, base: str) -> Line:
+def _line(row: Told, base: str) -> Line:
     alert = row.alert
-    over = row.news == Untold.News.OVER
+    over = row.news == Told.News.OVER
     return Line(
         label=OVER if over else LEVELS.get(alert.severity, ""),
         title=one_line(alert.title),
@@ -122,7 +124,7 @@ def _line(row: Untold, base: str) -> Line:
     )
 
 
-def _body(row: Untold, base: str) -> dict:
+def _body(row: Told, base: str) -> dict:
     alert = row.alert
     return {
         "id": str(alert.id),

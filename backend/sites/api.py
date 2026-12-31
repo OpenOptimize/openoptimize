@@ -32,7 +32,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from alerts import runs as alerts
-from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Untold
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
@@ -586,7 +586,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             Alert: Q(site=site),
             Destination: Q(site=site),
             # One of these can be for every site, and still have this one's news to tell.
-            Untold: Q(alert__in=alerts) | Q(destination__in=places),
+            Told: Q(alert__in=alerts) | Q(destination__in=places),
         }
         for model, theirs in going.items():
             rows = model.objects.in_workspace(workspace).filter(theirs)

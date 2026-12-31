@@ -183,8 +183,9 @@ class Destination(WorkspaceOwned):
         return address if row == str(self.id) else None
 
 
-class Untold(WorkspaceOwned):
-    """News of an alert a destination hasn't had yet. Deleted once told."""
+class Told(WorkspaceOwned):
+    """What a destination has heard of an alert, and any news of it still to be sent. Deleted once it has
+    heard that the alert is over."""
 
     class News(models.TextChoices):
         NEW = "new"
@@ -192,8 +193,13 @@ class Untold(WorkspaceOwned):
 
     destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name="+")
     alert = models.ForeignKey(Alert, on_delete=models.CASCADE, related_name="+")
-    news = models.CharField(max_length=4, choices=News.choices)
+    # Empty when it has heard all there is.
+    news = models.CharField(max_length=4, choices=News.choices, blank=True, default="")
+    # It was told of the alert, and not that it is over.
+    heard = models.BooleanField(default=False)
+    # A message with it has set off, and nobody knows whether it arrived. Stays until one is known to have.
+    sending = models.BooleanField(default=False)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["destination", "alert"], name="alerts_untold_once")]
+        constraints = [models.UniqueConstraint(fields=["destination", "alert"], name="alerts_told_once")]

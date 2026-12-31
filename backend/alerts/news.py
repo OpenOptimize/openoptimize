@@ -12,7 +12,7 @@ from accounts.models import Workspace
 from briefs import jobs
 from briefs.models import Job
 
-from .models import Alert, Destination, Untold
+from .models import Alert, Destination, Told
 
 JOB_KIND = "tell_alerts"
 # How long "right away" waits, so what several checks and sites find together is one message.
@@ -36,31 +36,45 @@ def note(workspace: Workspace, site_id: UUID, moved: list[tuple[Alert, str | Non
         return
     here = Destination.objects.in_workspace(workspace).filter(Q(site=site_id) | Q(site=None), on=True)
     for to in here.select_for_update(no_key=True).order_by("id"):
-        news = {}
+        # Locked before it is read: a message to it may be settling what it has heard.
+        known = Told.objects.in_workspace(workspace).filter(destination=to, alert__in=[a for a, _ in moved])
+        held = {row.alert_id: row for row in known.select_for_update().order_by("id")}
+        wrote = False
         for alert, before in moved:
-            now = shown(alert)
+            now, row = shown(alert), held.get(alert.id)
             if now in to.levels and before not in to.levels:
-                news[alert.id] = Untold.News.NEW
-            elif before in to.levels and alert.over is not None:
-                news[alert.id] = Untold.News.OVER
-        if news and _keep(workspace, to, news) and to.when == Destination.When.NOW:
+                wrote |= _keep(to, alert, row, Told.News.NEW)
+            elif alert.over is not None and (
+                before in to.levels or (before and row and (row.heard or row.sending))
+            ):
+                wrote |= _keep(to, alert, row, Told.News.OVER)
+            elif alert.over is not None and row and not row.sending:
+                # It was dealt with by hand before it ended, so its end is no news.
+                Told.objects.in_workspace(workspace).filter(id=row.id).delete()
+        if wrote and to.when == Destination.When.NOW:
             queue(workspace, to.id, timezone.now() + TOGETHER)
 
 
-def _keep(workspace: Workspace, to: Destination, news: dict[UUID, str]) -> bool:
-    waiting = Untold.objects.in_workspace(workspace).filter(destination=to)
-    held = waiting.filter(alert_id__in=news).select_for_update().order_by("id")
-    # New and over before anyone heard, or over and back again: there is nothing to say.
-    undone = {row.alert_id: row.id for row in held if row.news != news[row.alert_id]}
-    same = {row.alert_id for row in held if row.news == news[row.alert_id]}
-    Untold.objects.in_workspace(workspace).filter(id__in=list(undone.values())).delete()
-    rows = [
-        Untold(workspace=workspace, destination=to, alert_id=alert_id, news=what)
-        for alert_id, what in news.items()
-        if alert_id not in undone and alert_id not in same
-    ]
-    Untold.objects.bulk_create(rows)
-    return bool(rows)
+def _keep(to: Destination, alert: Alert, row: Told | None, what: str) -> bool:
+    """Whether there is now something to say that there wasn't."""
+    if row is None:
+        Told.objects.create(workspace_id=to.workspace_id, destination=to, alert=alert, news=what)
+        return True
+    if row.news == what:
+        return False
+    if row.sending or not row.news or (what == Told.News.OVER and row.heard):
+        # While a message is on its way, or may have arrived, this is what comes after it. `tell` sees
+        # that it changed.
+        row.news = what
+    elif row.heard:
+        # Over and back again before it was told.
+        row.news = ""
+    else:
+        # New and over before anyone heard: there is nothing to say.
+        Told.objects.in_workspace(to.workspace_id).filter(id=row.id).delete()
+        return False
+    row.save(update_fields=["news"])
+    return bool(row.news)
 
 
 def queue(workspace: Workspace, destination_id: UUID, at: datetime) -> None:

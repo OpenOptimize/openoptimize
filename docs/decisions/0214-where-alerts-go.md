@@ -9,13 +9,17 @@
   and went before a message was due isn't told.
 - **One message holds everything new.** Right away waits 2 minutes, so what several checks find comes together. Daily and weekly go at an hour on the person's own clock, and send nothing when there
   is nothing. An alert someone has dealt with by then is left out.
-- **News is deleted only once it was sent.** A failure is tried again with the same waits as webhooks. After the last try, or a refusal, it is kept and goes with the next news. A worker
-  that stops between sending and noting it can send one message twice. That is better than losing it.
+- **Each place's row for an alert says what it has heard and what is still to be told.** It is marked before a message sets off and settled after. So an alert that ends while it is being sent is told as over
+  next, and the end reaches a place that heard of it, whatever levels it gets by then.
+- **News is kept until it was sent.** A failure is tried again with the same waits as webhooks. After the last try, or a refusal, it is kept and goes with the next news. A worker
+  that stops between sending and noting it can send one message twice. That is better than losing it. Two workers never send to one place at once.
 - **Slack takes an incoming webhook address.** Only Slack's own hosts are taken. The address is sealed with a label of its own, never shown again and never logged. It is sent through the guarded sender for
   webhooks. See Slack's docs on [incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), [escaping text](https://docs.slack.dev/messaging/formatting-message-text/)
   and [rate limits](https://docs.slack.dev/apis/web-api/rate-limits/).
 - **Webhooks are those already set up,** sent as `alerts.changed`, signed and tried again as usual. A webhook may now have no events, to be used for alerts alone.
-- **Nothing is sent once the person who saved a place, or gets its email, can no longer see alerts.** The place says so, and someone else can save it again.
+- **Nothing is sent once the person who saved a place, or gets its email, can no longer see alerts.** The place says so, and someone else can save it again or turn it off.
+  A webhook's delivery that is already queued isn't sent either once its maker can't see alerts. Deleting the place doesn't stop one that is queued: turn the webhook off for that.
+- **Sending has the alerts thread,** so it doesn't wait for a brief to be built. What is due at an hour is looked for every few minutes between other jobs, so it can come some minutes late.
 - **Every message links to where it is turned off.**
 
 ## Consequences

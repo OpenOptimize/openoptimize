@@ -53,7 +53,7 @@ SEND_KINDS = ("publish",)
 ICON_KINDS = ("site_icons",)
 # Looking for alerts once a site's data has come in (decision 0210). They only read figures, but a big
 # site has a lot of those: with a thread of their own neither a brief nor the next import waits.
-ALERT_KINDS = ("check_alerts",)
+ALERT_KINDS = ("check_alerts", "tell_alerts")
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
