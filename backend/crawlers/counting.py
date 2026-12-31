@@ -49,6 +49,8 @@ CLEAR = 20_000
 # How long before a batch that couldn't be counted is tried again, and how many times it is: about an hour.
 RETRY = timedelta(minutes=5)
 TRIES = 12
+# How long one job counts before the next site has its turn. What is left goes behind those waiting.
+TURN_SECONDS = 60
 # A job counts what comes in within seconds. What still waits after this long has none.
 FORGOTTEN = timedelta(minutes=3)
 # How long one pass of clearing out may take, as other things wait for it.
@@ -65,12 +67,14 @@ def turn(log_id: UUID) -> None:
 
 
 def run(job: Job) -> None:
-    while _count_next(job):
+    until, over = time.monotonic() + TURN_SECONDS, False
+    while _count_next(job, over):
         jobs.heartbeat(job)
+        over = time.monotonic() > until
 
 
-def _count_next(job: Job) -> bool:
-    """Count one batch, or finish the job when none is due."""
+def _count_next(job: Job, over: bool) -> bool:
+    """Count one batch, or finish the job when none is due or its turn is over."""
     workspace_id, log_id = job.workspace_id, job.payload.get("subject")
     with jobs.leased(job):
         turn(log_id)
@@ -79,6 +83,7 @@ def _count_next(job: Job) -> bool:
         batch = batches.filter(due__lte=timezone.now()).order_by("id").first() if log else None
         if log is None or batch is None:
             _settle(workspace_id, log_id)
+        if log is None or batch is None or over:
             # One that comes in from here on waits for this job's row (`logs.wake`), finds it done and
             # queues its own.
             jobs.finish(job)

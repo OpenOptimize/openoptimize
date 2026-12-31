@@ -38,7 +38,7 @@ Postgres is the only datastore.
 - **A repeat is ignored.** A request is known by the sender's own id for it, or else by its second, address, status and user agent, as a digest. Two alike in one batch or file are two requests. The IP address is left out, because
   anyone with the rest could work it out from the digest. So is the size, which a server and the network in front of it count differently.
 - **A day whose single requests were cleared out takes nothing more,** because a repeat could no longer be told. It is cleared out 90 days after something was last added to it, so an old log added today can be added again next week.
-- **One job at a time counts a log,** a batch in each transaction, on a worker thread of its own. Its requests go in, the totals go up and the batch goes, or none of it.
+- **One job at a time counts a log,** a batch in each transaction, on a worker thread of its own. Its requests go in, the totals go up and the batch goes, or none of it. After a minute the next site has its turn.
 - **A batch that can't be counted never holds up the rest.** The job carries on with the others, and it is tried again every five minutes for about an hour. Then it is let go, and its file and the site's log say how many requests were lost.
   The worker's housekeeping also finds anything left waiting with no job.
 - **An address past the two millionth is counted with the others past it.** Something passing itself off as a crawler can make them up without end.
