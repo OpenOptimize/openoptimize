@@ -5,7 +5,7 @@ A job then sends all a destination hasn't had as one message: soon after, or whe
 turn comes (`tick`). News is marked before a message sets off and settled once it went, so neither a
 failure nor what happens meanwhile is lost.
 
-Locks: the workspace, the job, then after any alerts the destination, what it was told and a webhook.
+Locks: the workspace, the job, a site, then after any alerts the destination, what it was told and a webhook.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from django.core.mail import EmailMessage
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
+from ninja.errors import HttpError
 
 from accounts import access, mail
 from accounts.access import Action
@@ -35,6 +36,7 @@ from briefs import jobs
 from briefs.models import Job
 from publicapi import webhooks
 from publicapi.models import Webhook
+from sites import api as sites_api
 from sites.models import Site
 
 from . import changes, news, wording
@@ -63,6 +65,7 @@ NOT_SENT = (
     smtplib.SMTPSenderRefused,
     smtplib.SMTPAuthenticationError,
     smtplib.SMTPConnectError,
+    smtplib.SMTPDataError,
     ConnectionRefusedError,
     socket.gaierror,
     ValueError,
@@ -86,15 +89,16 @@ def save(
 ) -> Destination:
     """Add one, or change it. Call it in a transaction that holds the workspace. Raises `changes.Gone` or
     `changes.Refused`."""
-    site = Site.objects.in_workspace(workspace).filter(id=site_id).first()
-    if site is None:
-        raise changes.Gone
-    if place_id is None:
-        to, queued = Destination(workspace=workspace), False
-    else:
-        # What was queued is for how it was. Jobs come before the destination in the lock order.
-        queued = _unqueue(workspace, place_id)
-        to = _held(workspace, site_id, place_id)
+    # What was queued is for how it was. Jobs come first in the lock order.
+    queued = _unqueue(workspace, place_id) if place_id else False
+    try:
+        # Pointing a place at the site locks it at the end anyway, which is too late: whoever deletes a site
+        # takes that first and the places after.
+        sites_api.hold(workspace.id, site_id)
+    except HttpError:
+        raise changes.Gone from None
+    site = Site.objects.in_workspace(workspace).get(id=site_id)
+    to = _held(workspace, site_id, place_id) if place_id else Destination(workspace=workspace)
     was_kind = to.kind if place_id else ""
     was_on, before = to.on, (to.when, to.hour, to.weekday, to.zone)
     to.site = None if given["all_sites"] else site
@@ -317,6 +321,10 @@ def _where(to: Destination) -> tuple:
     return to.kind, to.person_id, to.webhook_id, to.address_sealed
 
 
+def _clock(to: Destination) -> tuple:
+    return to.when, to.hour, to.weekday, to.zone
+
+
 def _record(claimed: _Claimed, failed: Failed | None) -> None:
     to = claimed.to
     rows = Destination.objects.in_workspace(to.workspace).filter(id=to.id)
@@ -325,14 +333,13 @@ def _record(claimed: _Claimed, failed: Failed | None) -> None:
         return
     told = Told.objects.in_workspace(to.workspace).filter(destination=to, id__in=claimed.said)
     held = list(told.select_for_update(of=("self",)).select_related("alert").order_by("id"))
-    if (
-        failed is None
-        and claimed.message is not None
-        and to.kind == Destination.Kind.WEBHOOK
+    moved = _where(now_is) != _where(to) or _clock(now_is) != _clock(to)
+    if failed is None and claimed.message is not None and to.kind == Destination.Kind.WEBHOOK:
+        if not now_is.on or _where(now_is) != _where(to):
+            failed = Failed(CHANGED, again=False)
         # In this transaction, so it is queued just when its news is told. It has tries of its own.
-        and not webhooks.queue_event(to.workspace, EVENT, None, only=to.webhook, more=claimed.message.body)
-    ):
-        failed = Failed(HOOK_OFF, again=False)
+        elif not webhooks.queue_event(to.workspace, EVENT, None, only=to.webhook, more=claimed.message.body):
+            failed = Failed(HOOK_OFF, again=False)
     left = _heard(claimed, held, failed)
     if failed is None:
         if claimed.message is not None:
@@ -342,9 +349,9 @@ def _record(claimed: _Claimed, failed: Failed | None) -> None:
             rows.update(problem="", tries=0)
         if left and now_is.on and now_is.when == Destination.When.NOW:
             news.queue(to.workspace, to.id, timezone.now() + news.TOGETHER)
-    elif _where(now_is) != _where(to):
-        # It has been pointed elsewhere, which this says nothing about.
-        if left and now_is.on:
+    elif moved:
+        # It goes elsewhere now, or at another time, and this says nothing about that.
+        if left and now_is.on and (now_is.when == Destination.When.NOW or _clock(now_is) == _clock(to)):
             news.queue(to.workspace, to.id, timezone.now())
     elif now_is.on:
         _again(now_is, str(failed), failed.again, failed.wait)
@@ -438,6 +445,8 @@ def _for_good(cause: BaseException | None) -> bool:
     mailbox, or a server that makes strangers wait."""
     if isinstance(cause, smtplib.SMTPRecipientsRefused):
         return all(code >= 500 for code, _ in cause.recipients.values())
+    if isinstance(cause, smtplib.SMTPDataError | smtplib.SMTPSenderRefused):
+        return cause.smtp_code >= 500
     return isinstance(cause, ValueError)
 
 
@@ -480,7 +489,7 @@ def _slack(to: Destination, message: wording.Message, test: bool) -> None:
         raise Failed(
             f"Slack couldn't be reached ({type(e).__name__}).",
             again=True,
-            unsure=not isinstance(e, httpx.ConnectError),
+            unsure=not isinstance(e, httpx.ConnectError | httpx.ConnectTimeout),
         ) from None
     if said.status_code == 200:
         return

@@ -5,6 +5,7 @@ Nothing here reads or writes anything."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from uuid import UUID
 
 from sites.models import Site
@@ -124,6 +125,11 @@ def _line(row: Told, base: str) -> Line:
     )
 
 
+def began(alert: Alert) -> date | None:
+    """The day it began, when that is known. A check that can't tell leaves the day it was first found."""
+    return alert.began if alert.began and alert.since and alert.began < alert.since else None
+
+
 def _body(row: Told, base: str) -> dict:
     alert = row.alert
     return {
@@ -135,7 +141,8 @@ def _body(row: Told, base: str) -> dict:
         "title": alert.title,
         "what": alert.what,
         "figures": alert.figures,
-        "began": str(alert.began) if alert.began else None,
+        "began": str(day) if (day := began(alert)) else None,
+        "found": str(alert.since) if alert.since else None,
         "day": str(alert.day) if alert.day else None,
         "url": _line(row, base).url,
     }

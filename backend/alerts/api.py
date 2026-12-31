@@ -627,13 +627,13 @@ class DestinationIn(Schema):
     webhook: UUID | None = None
     # A Slack address. Left out when changing one, it keeps the one it has.
     address: str = Field("", max_length=600)
-    name: str = Field("", max_length=OWN_NAME_MAX)
+    name: str = Field("", max_length=OWN_NAME_MAX, pattern=r"^[^\x00]*$")
     levels: list[Literal["look", "watch", "good"]] = Field(min_length=1)
     on: bool = True
     when: Literal["now", "daily", "weekly"] = "now"
     hour: int = Field(8, ge=0, le=23)
     weekday: int = Field(0, ge=0, le=6)
-    zone: str = Field("UTC", max_length=64)
+    zone: str = Field("UTC", max_length=64, pattern=r"^[^\x00]*$")
 
 
 class TestedOut(Schema):

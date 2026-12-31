@@ -49,7 +49,7 @@ def note(workspace: Workspace, site_id: UUID, moved: list[tuple[Alert, str | Non
             ):
                 wrote |= _keep(to, alert, row, Told.News.OVER)
             elif alert.over is not None and row and not row.sending:
-                # It was dealt with by hand before it ended, so its end is no news.
+                # It left the levels wanted here before anyone heard of it.
                 Told.objects.in_workspace(workspace).filter(id=row.id).delete()
         if wrote and to.when == Destination.When.NOW:
             queue(workspace, to.id, timezone.now() + TOGETHER)
