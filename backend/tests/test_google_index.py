@@ -153,6 +153,12 @@ def work() -> None:
         pass
 
 
+def until_one_is_asked(fake) -> None:
+    """The day's sitemaps are read before the first page."""
+    while not fake.order:
+        assert jobs.run_next(jobs.INSPECT_KINDS)
+
+
 def again(client, site: str) -> dict:
     """The site's next turn, on another day as Google counts them."""
     ago = timezone.now() - timedelta(days=1)
@@ -316,7 +322,7 @@ def test_a_long_turn_lets_other_sites_in(owner, fake, site, monkeypatch):
     add_pages(site, "a", "b", "c")
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
     switch(owner, site)
-    jobs.run_next(jobs.INSPECT_KINDS)
+    until_one_is_asked(fake)
     assert fake.order == ["a"]
     assert Job.objects.filter(kind=checking.JOB, status="queued").count() == 1
     work()
@@ -788,7 +794,7 @@ def test_a_turn_stops_when_googles_day_ends(owner, fake, site, monkeypatch):
         monkeypatch.setattr(module, "google_today", lambda: now[0])
     fake.on_inspect = lambda address: now.__setitem__(0, today + timedelta(days=1))
     switch(owner, site)
-    jobs.run_next(jobs.INSPECT_KINDS)
+    until_one_is_asked(fake)
     assert fake.order == ["a"]
     assert IndexDay.objects.get().day == today
 
