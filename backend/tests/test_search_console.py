@@ -769,7 +769,7 @@ def test_a_withdrawn_or_disconnected_account_stops_the_import_and_keeps_the_figu
     fake.live.clear()
     row = fetch(owner, site)["properties"][0]
     assert (row["status"], row["error"]) == ("failed", importing.WITHDRAWN)
-    assert owner.get("/api/google").json()["workspace"]["problem"] == "reconnect"
+    assert owner.get("/api/google").json()["accounts"][0]["problem"] == "reconnect"
     WorkspaceConnection.objects.all().delete()
     now = fetch(owner, site)
     assert now["connected"] is False and now["properties"][0]["error"] == importing.NOT_CONNECTED

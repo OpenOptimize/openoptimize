@@ -382,7 +382,7 @@ def test_google_connected_again_part_way_through_a_day_reads_it_from_the_start(
                 row = WorkspaceConnection.objects.get()
                 row.token_sealed = connections._seal(row.id, "another account's")
                 row.save()
-                fake.live.add("another account's")
+                fake.live["another account's"] = fake.scope
 
     fake.on_query = answer
     assert fetch(owner, site)["properties"][0]["status"] == "done"
@@ -395,7 +395,7 @@ def test_a_refusal_meant_for_an_account_since_replaced_is_not_believed(owner, fa
         row = WorkspaceConnection.objects.get()
         row.token_sealed = connections._seal(row.id, "another account's")
         row.save()
-        fake.live.add("another account's")
+        fake.live["another account's"] = fake.scope
         return error("forbidden")
 
     fake.on_query = answer
@@ -415,7 +415,7 @@ def test_a_kind_is_not_left_alone_for_what_the_last_account_could_not_read(owner
             row = WorkspaceConnection.objects.get()
             row.token_sealed = connections._seal(row.id, "another account's")
             row.save()
-            fake.live.add("another account's")
+            fake.live["another account's"] = fake.scope
         return None
 
     fake.on_query = answer
@@ -450,7 +450,7 @@ def test_what_a_paused_import_was_refused_is_forgotten_when_google_is_connected_
     row = WorkspaceConnection.objects.get()
     row.token_sealed, row.connected = connections._seal(row.id, "another account's"), timezone.now()
     row.save()
-    fake.live.add("another account's")
+    fake.live["another account's"] = fake.scope
     fake.on_query = lambda b: None
     Job.objects.filter(status="queued").update(run_after=timezone.now())
     work()
@@ -468,7 +468,7 @@ def test_google_connected_anew_at_the_very_end_is_asked_for_what_was_refused(own
         row = WorkspaceConnection.objects.get()
         row.token_sealed, row.connected = connections._seal(row.id, "another account's"), timezone.now()
         row.save()
-        fake.live.add("another account's")
+        fake.live["another account's"] = fake.scope
         fake.on_query = lambda b: None
 
     monkeypatch.setattr(importing, "_rest", then_connect)

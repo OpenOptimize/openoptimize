@@ -9,6 +9,7 @@ import logging
 import re
 import sys
 import types
+import uuid
 from pathlib import Path
 
 import httpx
@@ -182,8 +183,8 @@ BODIES = {
     ("POST", "/api/v1/sites/{site_id}/search-console/query"): {},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
-    ("POST", "/api/google/connect"): {"level": "workspace"},
-    ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("POST", "/api/google/connect"): {"product": "search_console", "level": "workspace"},
+    ("POST", "/api/google/disconnect"): {"account": str(uuid.uuid4()), "revision": "x"},
     ("PUT", "/api/sites/{site_id}/pages/{page_id}/keyword"): {"keyword": "a keyword"},
     ("POST", "/api/sites/{site_id}/scores/cost"): {},
     ("POST", "/api/sites/{site_id}/opportunities/dismiss"): {"pages": ["0" * 32]},
