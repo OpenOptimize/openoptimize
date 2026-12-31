@@ -75,6 +75,13 @@ class FakeWordPress:
         self.contributor = False
         # Whether its user may edit what others wrote. If not, they are given only what is public.
         self.edits_others = True
+        # An Author has nothing to do with pages: WordPress leaves the type out of what it tells them,
+        # and won't list any by status.
+        self.author = False
+        # Its types beside posts and pages: the name of each, and what WordPress says of it.
+        self.types: dict[str, dict] = {}
+        # Where the site's pages are, when WordPress is in a folder of its own.
+        self.home = SITE
         self.keeps_versions = True
         # How it makes addresses, for the pattern it gives with a post.
         self.address = f"{SITE}/{{y}}/{{m}}/%postname%/"
@@ -137,6 +144,8 @@ class FakeWordPress:
             return json.loads(request.content)
 
         routes: list[tuple[str, str, Callable]] = [
+            ("GET", r"", lambda: {"url": SITE, "home": self.home}),
+            ("GET", r"wp/v2/types", lambda: self._types(query)),
             ("GET", r"wp/v2/users/me", lambda: {"id": 2}),
             ("GET", r"wp/v2/(categories|tags)", lambda kind: self._terms(kind, query)),
             (
@@ -163,7 +172,26 @@ class FakeWordPress:
                     return data
                 made = method == "POST" and path in ("wp/v2/media", "wp/v2/posts", "wp/v2/pages")
                 return httpx.Response(201 if made else 200, json=data)
+        other = next((name for name, kind in self.types.items() if path == self._listed_at(kind)), None)
+        if other and request.method == "GET":
+            data = self._list(other, query)
+            return data if isinstance(data, httpx.Response) else httpx.Response(200, json=data)
         return refused(404, "rest_no_route", "No route was found matching the URL and request method.")
+
+    @staticmethod
+    def _listed_at(kind: dict) -> str:
+        return f"{kind.get('rest_namespace', 'wp/v2')}/{kind['rest_base']}"
+
+    def _types(self, query) -> dict:
+        mine = {
+            "post": {"rest_base": "posts", "rest_namespace": "wp/v2"},
+            "page": {"rest_base": "pages", "rest_namespace": "wp/v2"},
+            "attachment": {"rest_base": "media", "rest_namespace": "wp/v2"},
+            "wp_block": {"rest_base": "blocks", "rest_namespace": "wp/v2"},
+        }
+        if query.get("context") == "edit" and self.author:
+            del mine["page"]
+        return mine | self.types
 
     def _terms(self, kind: str, query) -> list[dict]:
         if "include" not in query:
@@ -276,9 +304,12 @@ class FakeWordPress:
             status = "future" if date > now else "publish"
         return {"status": status} | ({"date_gmt": date} if date else {})
 
-    def _list(self, kind: str, query) -> list[dict]:
-        rows = [p for p in self.posts if p["type"] == kind.removesuffix("s") and p["status"] != "trash"]
+    def _list(self, kind: str, query) -> Any:
+        named = kind if kind in self.types else kind.removesuffix("s")
+        rows = [p for p in self.posts if p["type"] == named and p["status"] != "trash"]
         editing = query.get("context") == "edit"
+        if self.author and named == "page" and "status" in query:
+            return no_status()
         if editing:
             assert query["status"] == "any"
             rows = [p for p in rows if self._theirs(p)]
@@ -286,7 +317,7 @@ class FakeWordPress:
             assert "status" not in query  # which is what is published
             rows = [p for p in rows if p["status"] == "publish"]
         if "slug" in query:
-            rows = [p for p in rows if p["slug"] == query["slug"]]
+            rows = [p for p in rows if p["slug"] in query["slug"].split(",")]
         if "include" in query:
             rows = [p for p in rows if str(p["id"]) == query["include"]]
         if "search" in query:
@@ -296,7 +327,7 @@ class FakeWordPress:
         rows = [p for p in rows if str(p["parent"]) == query.get("parent", str(p["parent"]))]
         rows = sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
         if not editing:
-            named = ("id", "link", "status", "type", "slug", "date_gmt", "modified_gmt")
+            named = ("id", "link", "status", "type", "slug", "date_gmt", "modified_gmt", "parent")
             return [{k: row[k] for k in named} | {"title": {"rendered": row["title"]["raw"]}} for row in rows]
         return [row | self._pattern(row) for row in rows]
 
@@ -384,6 +415,15 @@ class FakeWordPress:
 
 def refused(status: int, code: str, message: str) -> httpx.Response:
     return httpx.Response(status, json={"code": code, "message": message, "data": {"status": status}})
+
+
+def no_status() -> httpx.Response:
+    """What WordPress 7.2 says to `status=any` from someone who can't edit that type: a bad
+    parameter, with the missing permission inside."""
+    inside = {"code": "rest_forbidden_status", "message": "Status is forbidden.", "data": {"status": 403}}
+    data = {"status": 400, "params": {"status": "Status is forbidden."}, "details": {"status": inside}}
+    message = "Invalid parameter(s): status"
+    return httpx.Response(400, json={"code": "rest_invalid_param", "message": message, "data": data})
 
 
 def web_page(status: int) -> httpx.Response:

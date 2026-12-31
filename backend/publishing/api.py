@@ -371,6 +371,8 @@ class FoundOut(Schema):
     version: str
     status: str
     slug: str
+    # Whether it is under another page, where the same slug is no clash.
+    nested: bool = False
     # Which rule found it: the page the draft came from, or the slug it would ask for.
     by: Literal["source", "slug"]
     can_update: bool
@@ -383,7 +385,7 @@ class FoundOut(Schema):
 class AsksOut(Schema):
     """Why the last send stopped to ask. Nothing was written."""
 
-    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists"]
+    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists", "unchecked"]
     # Names the post as it was found. Sent back as `overwrite` to write over that version only.
     version: str = ""
     link: str = ""
@@ -396,6 +398,8 @@ class AsksOut(Schema):
 class PublicationOut(Schema):
     connection: UUID
     settings: FilingOut
+    # Whether someone picked the status. If not, a post there already keeps its own.
+    status_chosen: bool
     sending: bool
     # What a send under way is doing now.
     progress: str
@@ -470,6 +474,8 @@ class AddressOut(Schema):
     found: FoundOut | None = None
     # The page the draft came from, if it is on this site and WordPress has no post for it.
     missing: str = ""
+    # Nothing was found, but the site couldn't be looked through.
+    unchecked: bool = False
 
 
 class ListedPostOut(Schema):
@@ -564,6 +570,7 @@ def _publication(row: Publication) -> dict:
     return {
         "connection": row.connection_id,
         "settings": default_settings() | row.settings,
+        "status_chosen": sending.status_chosen(row.settings),
         "sending": row.sending,
         "progress": row.progress,
         "error": last.error if last else "",
@@ -664,6 +671,7 @@ def live_address(
     return {
         "address": ahead.address,
         "missing": ahead.found.missing,
+        "unchecked": ahead.found.unchecked,
         "found": match
         and _found(sending.as_found(match) | {"other": ahead.other}, sending.as_asked(match.post)),
     }

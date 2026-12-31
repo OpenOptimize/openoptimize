@@ -1142,7 +1142,7 @@
       "ConflictOut": {
         "properties": {
           "choices": {
-            "description": "What can be done: send again with one of these as the body. Empty if a token may do none.",
+            "description": "What can be done: send again with one of these as the body. Empty if a token may do none. `{}` tries the same again.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -1174,14 +1174,47 @@
             "title": "Link",
             "type": "string"
           },
+          "moves": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WasNowOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From where to where the live page's address would change if you update it. If the draft's slug has changed again by then, you are asked again."
+          },
+          "replaces": {
+            "default": [],
+            "description": "What updating it writes over: the fields this draft has filled in.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Replaces",
+            "type": "array"
+          },
+          "status_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WasNowOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post's status, and the one updating it would give it."
+          },
           "why": {
+            "description": "`exists`: a first send found a post there this draft may be meant for. `unchecked`: the site couldn't be looked through for one.",
             "enum": [
               "changed",
               "unsure",
               "trashed",
               "deleted",
               "live",
-              "exists"
+              "exists",
+              "unchecked"
             ],
             "title": "Why",
             "type": "string"
@@ -4332,6 +4365,25 @@
         "title": "TokenRef",
         "type": "object"
       },
+      "WasNowOut": {
+        "properties": {
+          "now": {
+            "description": "What it would be.",
+            "title": "Now",
+            "type": "string"
+          },
+          "was": {
+            "title": "Was",
+            "type": "string"
+          }
+        },
+        "required": [
+          "was",
+          "now"
+        ],
+        "title": "WasNowOut",
+        "type": "object"
+      },
       "WeightsOut": {
         "properties": {
           "coverage": {
@@ -5183,7 +5235,7 @@
     },
     "/api/v1/briefs/{brief_id}/publications/{connection_id}/send": {
       "post": {
-        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, or that a first send found one there\nthis draft may be meant for (`exists`). Nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
+        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, or that a first send found one there\nthis draft may be meant for (`exists`), or couldn't tell (`unchecked`). Nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
         "operationId": "publicapi_api_send_publication",
         "parameters": [
           {

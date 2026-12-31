@@ -1064,8 +1064,16 @@ class FoundPostOut(Schema):
     )
 
 
+class WasNowOut(Schema):
+    was: str
+    now: str = Field(description="What it would be.")
+
+
 class ConflictOut(Schema):
-    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists"]
+    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists", "unchecked"] = Field(
+        description="`exists`: a first send found a post there this draft may be meant for. `unchecked`: "
+        "the site couldn't be looked through for one."
+    )
     detail: str
     link: str
     keeps_versions: bool = Field(
@@ -1076,7 +1084,18 @@ class ConflictOut(Schema):
     )
     choices: list[dict] = Field(
         description="What can be done: send again with one of these as the body. Empty if a token "
-        "may do none."
+        "may do none. `{}` tries the same again."
+    )
+    moves: WasNowOut | None = Field(
+        default=None,
+        description="From where to where the live page's address would change if you update it. If the "
+        "draft's slug has changed again by then, you are asked again.",
+    )
+    status_change: WasNowOut | None = Field(
+        default=None, description="The post's status, and the one updating it would give it."
+    )
+    replaces: list[str] = Field(
+        default=[], description="What updating it writes over: the fields this draft has filled in."
     )
 
 
@@ -1234,7 +1253,7 @@ def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, 
     attempt's `status` is `sent`, `failed` or `conflict`.
 
     A `conflict` means the post isn't as the last send left it, or that a first send found one there
-    this draft may be meant for (`exists`). Nothing was written. The
+    this draft may be meant for (`exists`), or couldn't tell (`unchecked`). Nothing was written. The
     publication's `conflict` says why, and lists what you can do: send again with one of its
     `choices` as the body.
 

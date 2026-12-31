@@ -20,7 +20,7 @@ from briefs.models import Brief
 
 from . import connect, existing, send, times
 from .models import Publication, PublishConnection, SeoPlugin, default_settings
-from .posts import Client, Pattern, Post, Refusal, SignedOut
+from .posts import Client, Pattern, Post, Refusal, SignedOut, TryAgain
 from .requests import SignIn
 
 TAXONOMIES = {"categories": "category", "tags": "post_tag"}
@@ -108,7 +108,9 @@ def keep(
             times.moment(wanted["date"], saved.time_zone)
         except times.NoSuchTime as e:
             raise Refused(str(e)) from e
-    found.settings, found.chosen = now | wanted, timezone.now()
+    # Whether someone picked it, which a post that is there already is not given otherwise.
+    picked = {"status_chosen": True} if "status" in wanted else {}
+    found.settings, found.chosen = now | wanted | picked, timezone.now()
     found.save(update_fields=["settings", "chosen"])
     return found
 
@@ -131,11 +133,23 @@ def ahead(workspace: Workspace, brief_id: UUID, connection_id: UUID, slug: str) 
     row = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id, connection=saved).first()
     brief = Brief.objects.in_workspace(workspace).select_related("page").get(id=brief_id)
     found, other = existing.Found(), ""
+    first = row is None or not row.sent
     with _asking(workspace, saved):
-        address = _address(client, saved, row, brief, slug)
-        if (row is None or not row.sent) and not existing.may_be_lost(row):
+        # One limit for all of it: Send waits for this.
+        client = client.within(LIST_SECONDS)
+        if first and not existing.may_be_lost(row):
             wanted = slug or properties.slug_of(brief.keyword)
-            found = existing.look(client, saved, existing.source_of(brief, saved), wanted)
+            kind = (default_settings() | (row.settings if row else {}))["post_type"]
+            found = existing.look(
+                client, saved, existing.came_from(brief), wanted, first=kind, seconds=LIST_SECONDS
+            )
+        try:
+            address = _address(client, saved, row, brief, slug)
+        except (Refusal, TryAgain) as e:
+            # It can be sent without this. What was found can't be left unsaid.
+            if isinstance(e, SignedOut) or not first:
+                raise
+            address = ""
     if found.match is not None:
         other = existing.last_sent_by(row, saved, found.match.post.id)
     return Ahead(address, found, other)
@@ -168,7 +182,7 @@ def _address(
         day = found.date
     else:
         day = times.wall(began, saved.time_zone)
-    home = saved.address.rstrip("/")
+    home = (saved.home or saved.address).rstrip("/")
     inside = found.template.startswith(f"{home}/")
     path = _undated(found.template.removeprefix(home) if inside else found.template, found.date)
     # What is left is fixed text, or something of the post it was read from.
@@ -281,13 +295,13 @@ def find_posts(workspace: Workspace, connection_id: UUID, text: str) -> list[Pos
     if not text.strip():
         return []
     typed = text if "://" in text else f"https://{text}"
-    is_address = "://" in text or existing.on_site(typed, saved)
-    if is_address and not existing.on_site(typed, saved):
-        raise Refused("That address isn't on this site.")
     with _asking(workspace, saved):
-        if not is_address:
+        if "://" not in text and not existing.on_site(typed, saved):
             return existing.titled(client, saved, text)
-        post = existing.by_address(client, saved, typed)
+        try:
+            post = existing.by_address(client, saved, typed, LIST_SECONDS)
+        except existing.NotHere as e:
+            raise Refused("That address isn't on this site.") from e
         return [post] if post is not None else []
 
 
@@ -304,7 +318,7 @@ def read_post(workspace: Workspace, connection_id: UUID, kind: str, post_id: int
     if post is None:
         raise Refused(send.NOT_THEIRS)
     if post.status == "trash":
-        raise Refused("That post is in the trash in WordPress.")
+        raise Refused("That post is in the Trash in WordPress.")
     return post
 
 

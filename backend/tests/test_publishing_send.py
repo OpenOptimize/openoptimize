@@ -60,6 +60,8 @@ def connected(workspace) -> PublishConnection:
         name="Live",
         rest_root=ROOT,
         address=f"{SITE}/",
+        home=SITE,
+        searched=[{"type": "post", "path": "wp/v2/posts"}, {"type": "page", "path": "wp/v2/pages"}],
         login="editor",
         remote_user_id=2,
         capabilities=["edit_posts", "edit_others_posts", "publish_posts", "publish_pages"],

@@ -201,6 +201,8 @@ def finish(request: HttpRequest, row: dict, sign_in: SignIn, *, just_made: bool)
         saved.time_zone = account.time_zone
         saved.seo_plugin = account.seo_plugin
         saved.post_types = account.post_types
+        saved.home = account.home
+        saved.searched = account.searched
         saved.connected_by = request.user
         saved.connected_at = timezone.now()
         saved.suspended = False

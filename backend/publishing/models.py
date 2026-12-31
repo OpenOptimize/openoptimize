@@ -89,6 +89,9 @@ class PublishConnection(WorkspaceOwned):
     rest_root = models.CharField(max_length=ADDRESS_MAX)
     # Where WordPress is installed, which is where its admin area is, and what the site is called.
     address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    # The site's home page, which its posts' addresses start with. Not always the same. Both this and
+    # `searched` are empty for one connected before 1.9, until they are first needed.
+    home = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
     site_title = models.CharField(max_length=200, blank=True, default="")
     remote_user_id = models.BigIntegerField(null=True, blank=True)
     login = models.CharField(max_length=200, blank=True, default="")
@@ -97,6 +100,8 @@ class PublishConnection(WorkspaceOwned):
     capabilities = models.JSONField(default=list, blank=True)
     # The types a draft can become: `type`, `rest_base`, `name` and `taxonomies` of each.
     post_types = models.JSONField(default=list, blank=True)
+    # Every type a post there can have, to look for one that is there already: `type` and `path`.
+    searched = models.JSONField(default=list, blank=True)
     # A named zone ("Australia/Sydney") or, where the site has none, its offset ("+10:00").
     time_zone = models.CharField(max_length=60, blank=True, default="")
     seo_plugin = models.CharField(max_length=16, choices=SeoPlugin.choices, default=SeoPlugin.NONE)

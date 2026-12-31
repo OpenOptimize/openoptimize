@@ -109,6 +109,8 @@ class Account:
     time_zone: str
     seo_plugin: str
     post_types: list[dict] = field(default_factory=list)
+    home: str = ""
+    searched: list[dict] = field(default_factory=list)
 
     @property
     def is_admin(self) -> bool:
@@ -126,8 +128,8 @@ class Clock:
     """What is left of the time several requests share. A site that answers each one slowly would
     otherwise hold a web worker for minutes."""
 
-    def __init__(self) -> None:
-        self._until = time.monotonic() + WHOLE_SECONDS
+    def __init__(self, seconds: float = WHOLE_SECONDS) -> None:
+        self._until = time.monotonic() + seconds
 
     @property
     def left(self) -> float:
@@ -292,6 +294,7 @@ def sign_in(site: Site, credentials: SignIn, *, just_made: bool) -> Account:
 
     root = _ask(site.root, "", credentials, clock, _fields=ROOT_FIELDS).json()
     root = root if isinstance(root, dict) else {}
+    editable = _ask(site.root, "wp/v2/types", credentials, clock, context="edit").json()
     roles = _strings(me.get("roles"))
     return Account(
         user_id=me["id"],
@@ -302,7 +305,10 @@ def sign_in(site: Site, credentials: SignIn, *, just_made: bool) -> Account:
         title=_text(root.get("name")) or site.title,
         time_zone=_time_zone(root),
         seo_plugin=_seo_plugin(_strings(root.get("namespaces")), site.seo_hint),
-        post_types=_post_types(_ask(site.root, "wp/v2/types", credentials, clock, context="edit").json()),
+        post_types=_post_types(editable),
+        home=home_of(root),
+        # Asked again as anyone may: the list above leaves out what this user can't edit.
+        searched=searched(_ask(site.root, "wp/v2/types", credentials, clock).json(), editable),
     )
 
 
@@ -342,6 +348,38 @@ def _time_zone(root: dict) -> str:
 
 def _seo_plugin(namespaces: list[str], hint: str) -> str:
     return next((plugin for name, plugin in SEO_NAMESPACES if name in namespaces), hint)
+
+
+def home_of(root: dict) -> str:
+    """The site's home page, or nothing if it doesn't say. Only ever compared with, never asked for
+    anything, so it can be on another host than WordPress."""
+    home = root.get("home")
+    ok = isinstance(home, str) and len(home) <= 1000 and re.match(r"https?://[^\s\"'<>]+$", home)
+    return home if ok else ""
+
+
+# WordPress's own that are never a page of the site. Its newer ones all start with `wp_`.
+_NOT_PAGES = ("attachment", "nav_menu_item")
+
+
+def searched(everyone: Any, editable: Any = None) -> list[dict]:
+    """Every type a post on the site can have, as `type` and the `path` its posts are listed at.
+    Wider than the types a draft can become: an Author's own list has no pages in it."""
+    editable = editable if isinstance(editable, dict) else {}
+    found = []
+    for name, kind in ((everyone if isinstance(everyone, dict) else {}) | editable).items():
+        if not isinstance(kind, dict) or name.startswith("wp_") or name in _NOT_PAGES:
+            continue
+        # Only said of those the user may edit.
+        if kind.get("viewable") is False:
+            continue
+        base, space = kind.get("rest_base"), kind.get("rest_namespace", "wp/v2")
+        if not (isinstance(base, str) and re.fullmatch(r"[\w-]{1,60}", base)):
+            continue
+        if not (isinstance(space, str) and re.fullmatch(r"[\w-]{1,60}(?:/[\w-]{1,60}){0,3}", space)):
+            continue
+        found.append({"type": name[:60], "path": f"{space}/{base}"})
+    return found
 
 
 def _post_types(data: Any) -> list[dict]:

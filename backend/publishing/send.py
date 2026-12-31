@@ -21,6 +21,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from urllib.parse import unquote, urlsplit
 from uuid import UUID, uuid4
 
 from django.utils import timezone
@@ -85,6 +86,8 @@ class Why:
     LIVE = "live"
     # A post is there already that this draft may be meant for.
     EXISTS = "exists"
+    # Whether one is there already couldn't be told.
+    UNCHECKED = "unchecked"
 
 
 class Ask(Exception):
@@ -264,22 +267,28 @@ def start(
     if found.sending:
         raise Busy("This draft is already being sent.")
     why = found.asks.get("why")
-    if as_new and found.sent and why not in (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED):
+    # The last two only for a send queued by an earlier version, which asked them of these as well.
+    replaced = (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED, Why.EXISTS, Why.UNCHECKED)
+    if as_new and found.sent and why not in replaced:
         raise Busy("This draft already has a post there. Update that one.")
     filing = {name: (default_settings() | found.settings)[name] for name in FILING}
     if shown is not None and _plainly(shown) != _plainly(filing):
         raise Busy("Someone has changed how this is filed. Check the choices, then send.")
+    answered = not as_new and (overwrite == found.asks.get("version") or (live and why == Why.LIVE))
+    # On screen the revision says it. A script is held to the address it was told of.
+    shown_slug = found.asks.get("slug") if answered and token_id is not None else None
     if why == Why.EXISTS and overwrite == found.asks["version"] and not as_new:
         if not found.asks["found"]["can_update"]:
             raise Busy(NOT_THEIRS)
         link(found, _as_asked(found.asks))
-        # It stays the type it is.
-        filing["post_type"] = found.post_type
+        # It stays the type it is, and waiting for review if it was.
+        filing |= {"post_type": found.post_type, "status": found.settings["status"]}
     # What was agreed to is what goes, whatever is chosen while it waits its turn.
     # Beside a post someone else has been working on, the new one starts as a draft. So does one
     # that would go live at an address nobody has been shown, or beside one found there.
     status, current = filing["status"], stands(found) if found.sent and not as_new else ""
-    if as_new and (not found.sent or why in (Why.CHANGED, Why.UNSURE) or status in GOES_LIVE):
+    beside = why in (Why.CHANGED, Why.UNSURE, Why.EXISTS, Why.UNCHECKED)
+    if as_new and (not found.sent or beside or status in GOES_LIVE):
         status = "draft"
     ends = becomes(status, current) if current else status
     if needs_leave(ends):
@@ -297,6 +306,8 @@ def start(
         "when": when.isoformat() if when else "",
         "revision": draft.revision,
     }
+    if shown_slug is not None:
+        job.payload["slug"] = shown_slug
     job.save(update_fields=["payload"])
     PublishAttempt.objects.create(
         id=attempt_id,
@@ -318,7 +329,14 @@ def link(row: Publication, post: dict) -> None:
     for name, value in post.items():
         setattr(row, name, value)
     row.linked, row.left, row.filled, row.asks = True, {}, [], {}
-    row.settings = default_settings() | row.settings | {"post_type": row.post_type}
+    chosen = status_chosen(row.settings)
+    kept = row.post_status if row.post_status in UNPUBLISHED else "draft"
+    row.settings = default_settings() | row.settings
+    row.settings |= {
+        "post_type": row.post_type,
+        "status": row.settings["status"] if chosen else kept,
+        "status_chosen": chosen,
+    }
     row.save(update_fields=[*post, "linked", "left", "filled", "asks", "settings"])
     # A post an earlier try may have made isn't the one that was picked.
     attempts = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row)
@@ -331,7 +349,22 @@ def unlink(row: Publication) -> None:
     for name in names:
         setattr(row, name, None)
     row.linked, row.left, row.filled, row.asks = False, {}, [], {}
-    row.save(update_fields=[*names, "linked", "left", "filled", "asks"])
+    if not status_chosen(row.settings):
+        row.settings = row.settings | {"status": "draft"}
+    row.save(update_fields=[*names, "linked", "left", "filled", "asks", "settings"])
+
+
+def status_chosen(settings: dict) -> bool:
+    """Whether someone picked the status, for this draft. One from before 1.9 doesn't say, and may
+    only have been left at Draft."""
+    return settings.get("status_chosen", settings.get("status", "draft") != "draft")
+
+
+def status_for(settings: dict, current: str) -> str:
+    """The status to ask for in the first update of a post that was there before the draft: its own,
+    if nobody picked one. A page waiting for review shouldn't quietly stop waiting."""
+    status = (default_settings() | settings)["status"]
+    return current if current in UNPUBLISHED and not status_chosen(settings) else status
 
 
 def only_linked(row: Publication) -> bool:
@@ -521,9 +554,14 @@ def _send(sending: Sending) -> None:
 def _look(sending: Sending, client: Client, saved: PublishConnection) -> None:
     """Stop to ask if the post this would make seems to be there already. A person is asked before
     they send, but a script isn't, and someone else can make it meanwhile."""
-    if sending.job.payload.get("as_new"):
+    # It has a post when this makes one in its place, whatever the job says of that.
+    if sending.job.payload.get("as_new") or sending.publication.sent:
         return
-    _say(sending, "Looking for the post on the site")
+
+    def alive() -> None:
+        _say(sending, "Looking for the post on the site")
+
+    alive()
     brief = (
         Brief.objects.in_workspace(sending.workspace)
         .select_related("draft", "page")
@@ -533,9 +571,14 @@ def _look(sending: Sending, client: Client, saved: PublishConnection) -> None:
     if brief is None:
         raise jobs.Gone
     slug = brief.draft.slug or properties.slug_of(brief.keyword)
-    match = existing.look(client, saved, existing.source_of(brief, saved), slug).match
-    if match is not None:
-        raise Ask(Why.EXISTS, match.post, match)
+    kind = sending.job.payload["filing"].get("post_type", "post")
+    found = existing.look(client, saved, existing.came_from(brief), slug, first=kind, alive=alive)
+    if found.match is not None:
+        raise Ask(Why.EXISTS, found.match.post, found.match)
+    if found.unchecked:
+        if found.again and sending.attempt.tries < TRIES:
+            raise TryAgain("OpenOptimize couldn't look through the site.")
+        raise Ask(Why.UNCHECKED)
 
 
 # --- what is sent -----------------------------------------------------------------------------
@@ -622,6 +665,41 @@ def slug_for(publication: Publication | None, slug: str, keyword: str) -> str:
     one: the keyword's would move a live page."""
     there = (publication.post_slug or "") if publication is not None and publication.linked else ""
     return slug or there or properties.slug_of(keyword)
+
+
+def moves(post: Post, slug: str) -> dict | None:
+    """From where to where a live post would move if it were given this slug. None if it wouldn't, as
+    on a site whose addresses don't have the slug in them."""
+    if post.status != LIVE or not slug or slug == post.slug or not post.link:
+        return None
+    parts = urlsplit(post.link)
+    path = [unquote(part) for part in parts.path.split("/")]
+    # The last, as a page can be under one with the same slug. Some end in `.html`.
+    at = next((n for n in reversed(range(len(path))) if path[n].partition(".")[0] == post.slug), None)
+    if at is None:
+        return None
+    was = "/".join(path)
+    path[at] = slug + path[at].removeprefix(post.slug)
+    site = f"{parts.scheme}://{parts.netloc}"
+    return {"was": site + was, "now": site + "/".join(path)}
+
+
+def _slug_to_give(sending: Sending, post: Post, match: existing.Match | None = None) -> str:
+    """The slug the post would have once this updated it."""
+    brief = (
+        Brief.objects.in_workspace(sending.workspace)
+        .select_related("draft")
+        .filter(id=sending.publication.brief_id)
+        .first()
+    )
+    if brief is None:
+        raise jobs.Gone
+    if match is not None:
+        return brief.draft.slug or post.slug
+    publication = sending.publication
+    slug = slug_for(publication, brief.draft.slug, brief.keyword)
+    last = [last_sent(publication), *(one.sent for one in _unheard(sending))]
+    return post.slug if all(asked == slug for asked in _slugs_asked(publication, last)) else slug
 
 
 def _slugs_asked(publication: Publication, last: list[dict]) -> list[str | None]:
@@ -832,7 +910,7 @@ def _body(sent: dict, post: Post | None = None, clock: datetime | None = None) -
         if sent["slug_kept"]:
             del body["slug"]
         # Said again, it could take a post someone is publishing at this moment back to a draft, or
-        # out of the bin.
+        # out of the Trash.
         if post.status == sent["status"] and "date_gmt" not in body:
             del body["status"]
         elif sent["status"] == LIVE and post.date and post.date > (now := clock or timezone.now()):
@@ -1049,6 +1127,13 @@ def _as_left(sending: Sending, client: Client, saved: PublishConnection, rest_ba
             raise Ask(Why.CHANGED, post)
         # A yes was to what could be seen.
         sending.unasked = posts.out_of_sight(post, found) if agreed else found
+    # Agreed to for another address than the one it would have now.
+    if post.status == LIVE and "slug" in answers:
+        slug = _slug_to_give(sending, post)
+        if slug != answers["slug"] and moves(post, slug):
+            raise Ask(
+                Why.LIVE if untouched or ours else Why.CHANGED if publication.left else Why.UNSURE, post
+            )
     # Not when it is this send that published it, before its answer was lost.
     if post.status == LIVE and not answers.get("live") and not (ours and sending.attempt.status == LIVE):
         raise Ask(Why.LIVE, post)
@@ -1120,10 +1205,16 @@ def _stop(sending: Sending, ask: Ask) -> None:
     asks = {"why": ask.why}
     if post is not None:
         asks |= as_asked(post)
+        # What an update would do to its address, and which slug the answer will be about.
+        asks["slug"] = _slug_to_give(sending, post, ask.match)
+        if moved := moves(post, asks["slug"]):
+            asks["moves"] = moved
         found = {name: value for name, value in as_reported(post).items() if name in FOUND}
         if ask.match is not None:
             # It isn't this draft's post, or not yet.
             asks["found"], found = as_found(ask.match), {}
+    elif ask.why == Why.UNCHECKED:
+        found = {}
     else:
         found = {"post_status": ask.why}
     with jobs.leased(sending.job):
@@ -1153,6 +1244,8 @@ def as_found(match: existing.Match) -> dict:
         "title": posts.title(post),
         "status": post.status,
         "slug": post.slug,
+        # Under another page, a slug is taken only there.
+        "nested": bool(post.data.get("parent")),
         "date": post.date.isoformat() if post.date and post.status == SCHEDULED else "",
         "by": match.by,
         "can_update": match.can_update,
@@ -1222,7 +1315,7 @@ def _by_rank_math(sent: dict) -> bool:
 
 
 def as_reported(post: Post) -> dict:
-    # A binned post's slug is renamed `…__trashed` by WordPress. It isn't one to keep.
+    # In the Trash a post's slug is renamed `…__trashed` by WordPress. It isn't one to keep.
     slug = {} if post.status == "trash" else {"post_slug": post.slug}
     return slug | {
         "post_id": post.id,
