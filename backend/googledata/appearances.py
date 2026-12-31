@@ -9,12 +9,9 @@ from datetime import date
 
 from django.db.models import Max, Q
 
-from sites.models import SiteScope
-
 from . import history, keywords, query
-from .history import Gaps
 from .models import SearchQuery, Source
-from .properties import domain_of, of_site
+from .properties import of_site
 from .sitepages import Period, _of_pages
 
 Said = dict[str, dict]
@@ -77,13 +74,3 @@ def _latest(rows, by: str, before: date, name) -> dict[str, tuple[date | None, d
 
 def _later(one: date | None, other: date | None) -> date | None:
     return max((day for day in (one, other) if day), default=None)
-
-
-def missing(workspace, site_id, gaps: Gaps, period: Period) -> int:
-    """How many of the period's days are missing for the part of the site that lacks the most. Whose
-    pages a search was for isn't always known, so any part can hide one."""
-    scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
-    places = [f"https://{scope.host}{scope.path}" for scope in scopes]
-    own = [p.site_url for p in of_site(workspace, site_id) if domain_of(p.site_url) is None]
-    places += [url for url in own if any(url.startswith(place) for place in places)]
-    return max((sum(period[0] <= day <= period[1] for day in gaps.of([at])) for at in places), default=0)

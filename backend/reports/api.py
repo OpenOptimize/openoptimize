@@ -19,7 +19,7 @@ from accounts import access
 from accounts.access import Action, Place
 from accounts.api import allowed, refusal
 from accounts.models import hold_workspace
-from googledata import performance, query, sitepages
+from googledata import history, performance, query
 from googledata.models import Source
 from googledata.performance_api import with_pages
 from googledata.sitepages_api import PAGE_SIZE, Asked, Range, RowOut, SearchOut, _asked, _search
@@ -282,8 +282,8 @@ def _coming_in(asked: Asked, site_id: UUID) -> bool:
     if not asked.periods or asked.stand is None or not asked.stand.importing:
         return False
     start, end = asked.periods[0]
-    missing = sitepages.left_out(asked.workspace, site_id, asked.periods[:1])["missing"]
-    return len(missing) * 4 > (end - start).days + 1
+    # What another property has of the same pages is no loss.
+    return history.most_missing(asked.workspace, site_id, [(start, end)]) * 4 > (end - start).days + 1
 
 
 def _card(card: Card) -> dict:

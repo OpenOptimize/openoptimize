@@ -52,9 +52,8 @@ def _searches(ask: Ask) -> Found:
     if why := _unknown(ask):
         return Found(why)
     now, before = ask.periods
-    # They are next to each other, so this is both.
-    gaps = history.gaps(ask.workspace, ask.site.id, [now, before])
-    if any(_too_many(appearances.missing(ask.workspace, ask.site.id, gaps, p), ask) for p in (now, before)):
+    # Whose pages a search was for isn't always known, so any part of the site can hide one.
+    if _too_many(history.most_missing(ask.workspace, ask.site.id, ask.periods), ask):
         return Found(NOT_IN)
     new, lost = appearances.changed(ask.workspace, ask.site.id, now, before, ask.settings["impressions"])
     return Found(

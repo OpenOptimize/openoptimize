@@ -57,12 +57,13 @@ def read(ask: Ask, needs: Callable[[list[bool]], bool], most: int | None = None)
     if len(months) < 2:
         return Pages(months)
     gaps = history.gaps(ask.workspace, ask.site.id, months)
-    known: dict[frozenset[str], Read] = {}
+    known: dict[frozenset[date], Read] = {}
 
     def of(addresses: frozenset[str]) -> Read:
-        if addresses not in known:
-            known[addresses] = in_(gaps.of(addresses), months)
-        return known[addresses]
+        gone = gaps.of(addresses)
+        if gone not in known:
+            known[gone] = in_(gone, months)
+        return known[gone]
 
     pages = history.by_page(ask.workspace, ask.site.id, months, lambda addresses: of(addresses).left_out)
     found = Pages(months)
