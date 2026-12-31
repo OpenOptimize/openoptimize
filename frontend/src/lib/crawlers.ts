@@ -26,15 +26,20 @@ const CLASSES: Record<number, string> = { 1: 'Continuing', 2: 'OK', 3: 'Sent els
 export const answerName = (status: number) => ANSWERS[status] ?? CLASSES[Math.floor(status / 100)] ?? ''
 
 const DAY = 86_400_000
-/** How far to trust the totals: the days nothing came in on, and when it all stopped. */
-export function gaps({ empty, period, before, last }: CrawlerDates): string {
-  const missing = (dates: DayRange) => empty.filter((day) => day >= dates.start && day <= dates.end).length
-  const now = missing(period), then = before ? missing(before) : 0
-  const said = now ? [`Nothing came in on ${plural(now, 'day')} of these dates${then ? `, or on ${plural(then, 'day')} of the ones before` : ''}.`] : then ? [`Nothing came in on ${plural(then, 'day')} of the dates before.`] : []
-  let end = Date.parse(last)
-  while (empty.includes(new Date(end).toISOString().slice(0, 10))) end -= DAY
+/** How far to trust the totals: when the log starts, the days nothing came in on, and when it all stopped. */
+export function gaps({ empty, period, before, compare, first, last, newest }: CrawlerDates): string {
+  const said: string[] = []
+  const begins = first > period.start && first <= period.end
+  if (begins) said.push(`The log starts on ${dayName(first, true)}.`)
+  const holes = (dates: DayRange) => empty.filter((day) => day >= dates.start && day <= dates.end).length
+  // The days before a log starts are missing from the dates compared with, too.
+  const early = before && first > before.start ? Math.round((Date.parse(first) - Date.parse(before.start)) / DAY) : 0
+  const now = holes(period), then = before ? holes(before) + early : 0
+  if (now) said.push(`Nothing came in on ${plural(now, 'day')} of these dates${then ? `, or on ${plural(then, 'day')} of the ones before` : ''}.`)
+  else if (then) said.push(`Nothing came in on ${plural(then, 'day')} of the dates before.`)
+  if (!before && compare !== 'none') said.push('Nothing came in on the dates before, so there is nothing to compare with.')
   // One day can be a log that is sent in the morning.
-  if (Date.parse(last) - end > DAY) said.push(`The last to come in was for ${dayName(new Date(end).toISOString().slice(0, 10), true)}.`)
+  if (Date.parse(last) - Date.parse(newest) > DAY) said.push(`The last to come in was for ${dayName(newest, true)}.`)
   return said.join(' ')
 }
 

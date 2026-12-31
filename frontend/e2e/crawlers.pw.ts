@@ -213,9 +213,10 @@ test('a crawler or an answer leads only to pages that are there', async ({ page,
   await expect.poll(() => api.crawledAsked.pages.at(-1)).toEqual({ crawler: 'gptbot', check: 'failed' })
 })
 
-test('dates with no log are not shown as noughts, and a log that stopped says when', async ({ page, api }) => {
+test('dates with no log are not shown as zeros, and a log that stopped says when', async ({ page, api }) => {
   const dates = api.crawled!.dates!
   dates.empty = ['2026-11-12', day(28), day(29), day(30)]
+  dates.newest = day(27)
   await page.goto('/sites/s1/crawlers')
   await expect(page.getByText('The last to come in was for 27 Nov 2026.')).toBeVisible()
   await expect(page.getByText(/^Nothing came in on 4 days of these dates\./)).toBeVisible()

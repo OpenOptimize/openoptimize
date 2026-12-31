@@ -640,7 +640,7 @@ export type ByKind = Record<CrawlerKind, number>
 /** `now` is null when nothing came in on any of its days, which is not the same as no requests. */
 export type CrawlerPoint = DayRange & { now: ByKind | null; part: boolean }
 /** As a SiteSearch has them, so one date picker serves both. */
-export type CrawlerDates = { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; empty: string[]; period: DayRange; before: DayRange | null }
+export type CrawlerDates = { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; newest: string; empty: string[]; period: DayRange; before: DayRange | null }
 export type CrawlerNamed = { id: string; name: string; kind: CrawlerKind }
 export type CrawlerRow = CrawlerNamed & { maker: string; about: string; now: number; before: number | null; errors: number; pages: number; last: string | null; checks: Record<CrawlerCheck, number> }
 export type CrawlerStatus = { status: number; now: number; before: number | null; pages: number }

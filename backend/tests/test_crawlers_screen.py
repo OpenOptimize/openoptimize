@@ -5,12 +5,14 @@ from __future__ import annotations
 import csv
 import io
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from django.utils import timezone
 
+from accounts.models import Organisation, Workspace
 from crawlers import counting
-from crawlers.models import CrawlerRequest
+from crawlers.models import CrawledAddress, CrawlerLog, CrawlerRequest
 from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
@@ -265,11 +267,28 @@ def test_each_list_can_be_taken_away(owner, crawled, by, rows, first):
 
 
 def test_another_workspaces_figures_are_never_there(owner, crawled):
-    other = Site.objects.get(id=crawled["id"])
-    assert get(owner, {"id": other.workspace_id}, answer=404)
+    organisation = Organisation.objects.create(name="Other")
+    other = Workspace.objects.create(organisation=organisation, name="Other")
+    theirs = Site.objects.create(workspace=other, name="Theirs", home="https://example.com/", is_default=True)
+    log_ = CrawlerLog.objects.create(workspace=other, site=theirs)
+    at = CrawledAddress.objects.create(
+        workspace=other, log=log_, digest=uuid4(), host="example.com", path="/theirs", page=True
+    )
+    page = Page.objects.create(
+        workspace=other,
+        address="https://example.com/theirs",
+        first_seen=timezone.now(),
+        last_seen=timezone.now(),
+    )
+    for asks in ("", "/pages", "/missed", "/address"):
+        said = {"at": f"{at.host}{at.path}"} if asks == "/address" else {}
+        assert get(owner, {"id": theirs.id}, asks, answer=404, **said)
+    # Nor through this one's own site.
+    get(owner, crawled, "/address", answer=404, at=f"{at.host}{at.path}")
+    get(owner, crawled, "/address", answer=404, page=page.id)
 
 
-def test_dates_with_no_log_have_no_figures_rather_than_noughts(owner, site):  # noqa: F811
+def test_dates_with_no_log_have_no_figures_rather_than_zeros(owner, site):  # noqa: F811
     lines = [asked("/au/a", at=ago(day)) for day in (*range(2, 12), 120)]
     add_file(owner, site, text(*lines))
     count()
@@ -330,3 +349,42 @@ def test_it_says_while_a_file_is_still_being_counted(owner, crawled):
     assert owner.get(at).json()["counting"] is False
     add_file(owner, crawled, text(asked("/au/n", at=ago(4))), name="more.log")
     assert owner.get(at).json()["counting"] is True
+
+
+def test_a_log_that_stopped_has_no_figures_in_any_export(owner, site):  # noqa: F811
+    add_file(owner, site, text(*(asked("/au/a", at=ago(day)) for day in range(9, 40))))
+    count()
+    at = f"/api/sites/{site['id']}/crawlers"
+    said = owner.get(at + "?range=7").json()
+    assert (said["crawlers"], said["statuses"], said["dates"]["before"]) == ([], [], None)
+    assert said["dates"]["newest"] == (TODAY - timedelta(days=9)).isoformat()
+    for by in ("crawlers", "statuses", "pages", "missed"):
+        table = owner.get(f"{at}.csv?by={by}&range=7").content.decode("utf-8-sig").splitlines()
+        assert len(table) == 1
+
+
+def test_a_log_is_doubted_by_all_of_it_and_not_by_what_is_chosen(owner, site):  # noqa: F811
+    fakes = [asked("/au/a", at=ago(2, n), ip=FAKE) for n in range(30)]
+    real = [asked("/au/a", at=ago(3, n)) for n in range(10)]
+    add_file(owner, site, text(*fakes, *real))
+    count()
+    at = f"/api/sites/{site['id']}/crawlers"
+    for asks in ("", "?check=failed", "?crawler=googlebot", "?kind=ai"):
+        assert owner.get(at + asks).json()["suspect"] is False
+    assert owner.get(at + f"?range={TODAY - timedelta(days=2)}_{TODAY - timedelta(days=1)}").json()["suspect"]
+
+
+def test_addresses_past_the_most_are_still_in_the_totals(owner, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(counting, "ADDRESSES_MAX", 1)
+    add_file(owner, site, text(*(asked(p, at=ago(2)) for p in ("/au/a", "/au/b", "/au/c", "/au/d.png"))))
+    count()
+    at = f"/api/sites/{site['id']}/crawlers"
+    for files, total in (("false", 3), ("true", 4)):
+        said = owner.get(f"{at}?files={files}").json()
+        assert (said["chart"]["now"]["search"], said["elsewhere"]) == (total, total)
+
+
+def test_a_search_of_very_many_words_is_refused(owner, crawled):
+    for list_ in ("/pages", "/missed"):
+        assert get(owner, crawled, list_, answer=400, q="a " * 21)
+        get(owner, crawled, list_, q="a " * 20)
