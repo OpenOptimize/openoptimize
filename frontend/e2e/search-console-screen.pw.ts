@@ -86,7 +86,7 @@ test('a country leads to its queries', async ({ page, api }) => {
   await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ by: 'queries', country: 'aus' })
 })
 
-test('the table is narrowed, and starts again on another list', async ({ page, api }) => {
+test('the table is narrowed, and only the filters go along to another list', async ({ page, api }) => {
   await page.goto('/sites/s1/search-console')
   await page.getByLabel('Position', { exact: true }).selectOption('4 to 10 (11)')
   await page.getByLabel('Show', { exact: true }).selectOption('Declining')
@@ -94,13 +94,13 @@ test('the table is narrowed, and starts again on another list', async ({ page, a
   await page.getByRole('button', { name: 'Filters' }).click()
   await page.getByRole('button', { name: 'Add filter' }).click()
   await page.getByRole('textbox', { name: 'Value' }).fill('ladder')
-  await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ band: '10', show: 'declining', q: 'gutter', filters: JSON.stringify([{ on: 'name', operator: 'contains', value: 'ladder', to: '' }]) })
+  await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ band: '10', show: 'declining', q: 'gutter', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('list', { name: 'Filters in use' })).toHaveText('Query contains ladder')
   // Part of the list, so nothing can be said of what Google hides.
   await expect(page.getByText('Google hides')).toHaveCount(0)
   await page.getByRole('group', { name: 'List' }).getByRole('button', { name: 'Pages' }).click()
-  await expect.poll(() => api.tablesAsked.at(-1)).toEqual({ type: 'web', by: 'pages' })
+  await expect.poll(() => api.tablesAsked.at(-1)).toEqual({ type: 'web', by: 'pages', filters: JSON.stringify([{ on: 'query', operator: 'contains', value: 'ladder', to: '' }]) })
   await expect(page.getByLabel('Search URLs')).toHaveValue('')
 })
 
@@ -143,9 +143,9 @@ test('what isn’t in yet is said', async ({ page, api }) => {
 test('it is only in the menu for owners and admins', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/sites/s1/search-console')
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Alerts', 'Search Console'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Opportunities', 'Pages', 'Changes', 'Alerts', 'Search Console'])
   api.role = 'member'
   await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages'])
+  await expect(page.getByRole('navigation', { name: 'Example' }).getByRole('link')).toHaveText(['Overview', 'Pages', 'Changes'])
   await expect(page.getByRole('heading', { name: 'Only owners and admins can see Search Console' })).toBeVisible()
 })

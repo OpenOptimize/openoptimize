@@ -59,6 +59,7 @@ ALERT_KINDS = ("check_alerts", "tell_alerts", "tell_digest")
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (
     "index_site",
+    "check_links",
     "import_search_console",
     "check_search_console",
     "refresh_provisional_search_days",

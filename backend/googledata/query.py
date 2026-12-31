@@ -18,6 +18,7 @@ from uuid import UUID
 from django.db import DataError, OperationalError, connection, transaction
 from django.db.models import Count, F, FloatField, Q, QuerySet, Sum
 from django.db.models.functions import Cast, Coalesce, NullIf, TruncMonth, TruncWeek
+from psycopg.pq import TransactionStatus
 
 from . import figures, kinds
 from .figures import Counted, SiteFigures
@@ -110,6 +111,19 @@ class Limit:
 
 
 @dataclass(frozen=True)
+class Narrow:
+    """Conditions joined by and or or, worked out elsewhere (docs/decisions/0160), beside the plain
+    `filters` and `limits`."""
+
+    # What the rows have to be split by to be judged, and which of them are counted.
+    needs: frozenset[str] = frozenset()
+    rows: Q = field(default_factory=Q)
+    # Which rows of the answer are given, by `at_` figures and what they are grouped by.
+    shown: Q = field(default_factory=Q)
+    metrics: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class Question:
     source: Source = Source.WEB
     start: date | None = None
@@ -119,6 +133,7 @@ class Question:
     by: list[str] = field(default_factory=list)
     filters: list[Filter] = field(default_factory=list)
     limits: list[Limit] = field(default_factory=list)
+    narrow: Narrow = field(default_factory=Narrow)
     sort: str = ""
     # Left out, most first, or oldest first by day.
     descending: bool | None = None
@@ -194,6 +209,9 @@ def _limited(too_long: str, seconds: float) -> Iterator[None]:
         until = time.monotonic() + seconds
 
         def within(execute, sql, params, many, context):
+            # After one fails, Postgres takes nothing but the way back out, and that must get through.
+            if context["connection"].connection.info.transaction_status == TransactionStatus.INERROR:
+                return execute(sql, params, many, context)
             # Postgres counts each statement anew, and an answer takes many.
             left = int((until - time.monotonic()) * 1000)
             if left <= 0:
@@ -219,6 +237,7 @@ def _checked(q: Question) -> set[str]:
     if len([d for d in q.by if d in TIMES]) > 1:
         raise Refused("Group by one of day, week, month and hour.")
     needed = {d for d in q.by if d not in ("day", "week", "month")} | {f.dimension for f in q.filters}
+    needed |= q.narrow.needs
     for f in q.filters:
         if not f.values or not all(_clean(v) for v in f.values):
             raise Refused(f"The filter on {f.dimension} has no value.")
@@ -229,17 +248,21 @@ def _checked(q: Question) -> set[str]:
                 "One result can have several appearances, so they can't be added up. Group by appearance, "
                 "or filter to exactly one."
             )
-    if not q.by and q.limits:
+    if not q.by and (q.limits or q.narrow.shown):
         raise Refused("Limits are for rows, so name a dimension to group by.")
     if q.sort in CHANGES and not q.compare:
         raise Refused(f"Compare with another period to sort by {q.sort}.")
-    if any(limit.metric in CHANGES for limit in q.limits) and not q.compare:
+    if any(m in CHANGES for m in _limited_by(q)) and not q.compare:
         raise Refused("Compare with another period to limit rows by a change.")
     if q.sort and q.sort not in (*METRICS, *CHANGES, *q.by):
         raise Refused(f"Sort by a figure, or by something grouped by. {q.sort} is neither.")
     if q.compare and any(d in TIMES for d in q.by):
         raise Refused("Leave out day, week, month and hour to compare two periods, or ask for each apart.")
     return needed
+
+
+def _limited_by(q: Question) -> set[str]:
+    return {limit.metric for limit in q.limits} | q.narrow.metrics
 
 
 def _periods(q: Question, days: set[date]) -> list[tuple[date, date]]:
@@ -266,7 +289,7 @@ def _clean(value: str) -> str:
 
 def _where(q: Question) -> Q:
     """The filters, all of which a row has to pass."""
-    all_ = Q()
+    all_ = q.narrow.rows
     for f in q.filters:
         at, negative = FILTERED[f.dimension], f.operator.startswith("not_")
         lookup = _LOOKUPS[f.operator.removeprefix("not_")]
@@ -584,7 +607,7 @@ def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
     names = {f"by_{d}": _FIELDS[d] for d in q.by}
     groups = rows.order_by().values(**names).annotate(**_measures(periods))
     sorts = _sortable(periods)
-    limited = {limit.metric for limit in q.limits}
+    limited = _limited_by(q)
     # As they are, or half a click would be rounded to none.
     groups = groups.annotate(**{f"at_{m}": Cast(sorts[m], FloatField()) for m in limited})
     for limit in q.limits:
@@ -594,7 +617,7 @@ def _groups(rows: QuerySet, q: Question, periods) -> QuerySet:
             groups = groups.filter(**{f"at_{limit.metric}__lte": limit.at_most})
         if limit.below is not None:
             groups = groups.filter(**{f"at_{limit.metric}__lt": limit.below})
-    return groups
+    return groups.filter(q.narrow.shown)
 
 
 def _grouped(rows: QuerySet, q: Question, periods) -> dict:
