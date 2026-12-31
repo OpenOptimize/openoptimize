@@ -1,54 +1,85 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Head, Notice } from '@/components/Head'
-import { CopyLink } from '@/components/ShareDialog'
-import { api } from '@/lib/api'
-import { ago } from '@/lib/format'
-import type { ShareLink } from '@/lib/types'
+import { CopyLink, linkUrl, viewUrl } from '@/components/ShareDialog'
+import { LinkDialog } from '@/components/site/ShareSite'
+import { Dialog } from '@/components/ui/dialog'
+import { api, ApiError } from '@/lib/api'
+import { ago, shortDate } from '@/lib/format'
+import { useCan } from '@/lib/session'
+import type { ShareLink, SiteLink } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const tabs = ['All', 'Active', 'Ended'] as const
+/** Either kind of link, as a row of one list. */
+type Row = { id: string; what: string; to: string; kind: string; label: string; access: string; hint?: string; by: string; used: string | null; created: string; ended: boolean; ends: string | null; token: string | null; site?: SiteLink }
+
+const ofBrief = (l: ShareLink): Row => ({
+  id: l.id, what: l.keyword, to: `/briefs/${l.brief_id}`, kind: 'Brief', label: l.label, by: l.made_by, used: l.last_used, created: l.created, ended: Boolean(l.revoked), ends: null, token: l.token,
+  access: l.can_edit ? (l.can_edit_brief ? 'Write + instructions' : 'Can write') : 'View only', hint: l.can_edit_brief ? 'Can write the draft and change the instructions' : undefined,
+})
+const ofSite = (l: SiteLink): Row => ({
+  id: l.id, what: l.site, to: `/sites/${l.site_id}/overview`, kind: 'Site', label: l.name, by: l.made_by, used: l.last_used, created: l.created, token: l.token, site: l,
+  ended: Boolean(l.revoked) || (l.ends !== null && new Date(l.ends) <= new Date()), ends: l.ends, access: l.has_password ? 'View, password' : 'View only',
+})
 
 export function SharedLinks() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('All')
-  const { data, error, loading, reload } = useLoad(() => api.get<ShareLink[]>('/links'), [])
+  const manages = useCan()('manage')
+  const [changing, setChanging] = useState<SiteLink | null>(null)
+  const [failed, setFailed] = useState('')
+  const { data, error, loading, reload } = useLoad(async () => {
+    const [briefs, sites] = await Promise.all([api.get<ShareLink[]>('/links'), manages ? api.get<SiteLink[]>('/site-links') : []])
+    return [...briefs.map(ofBrief), ...sites.map(ofSite)].sort((a, b) => b.created.localeCompare(a.created))
+  }, [manages])
   const links = data ?? []
-  const rows = links.filter((l) => tab === 'All' || (tab === 'Ended') === Boolean(l.revoked))
-  const end = async (id: string) => { await api.delete(`/links/${id}`); await reload() }
+  const rows = links.filter((l) => tab === 'All' || (tab === 'Ended') === l.ended)
+  const end = async (l: Row) => {
+    setFailed('')
+    try {
+      await api.delete(l.site ? `/site-links/${l.id}` : `/links/${l.id}`)
+    } catch (e) {
+      setFailed(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+    }
+    await reload()
+  }
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Shared links" sub="Each link opens one brief and its draft. No account needed.">
+      <Head title="Shared links" sub="Each link opens one brief, or the figures you chose of one site. No account needed.">
         <div className="seg">{tabs.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
       </Head>
-      {error && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error.message}</Notice></div>}
+      {(error || failed) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? failed}</Notice></div>}
       {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
       <div tabIndex={0} role="region" aria-label="Shared links" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[1052px]">
-          <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-            <span className="min-w-[200px] flex-1">Brief</span><span className="w-[150px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[120px] flex-none">Last opened</span><span className="w-[110px] flex-none">Created</span><span className="w-[92px] flex-none">State</span><span className="w-[170px] flex-none" />
+        <div className="min-w-[1140px]">
+          <div className="flex h-9 items-center gap-3 px-3 text-[12.5px] text-muted-foreground">
+            <span className="min-w-[170px] flex-1">Shared</span><span className="w-[40px] flex-none">Kind</span><span className="w-[140px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[90px] flex-none">Made by</span><span className="w-[84px] flex-none">Last opened</span><span className="w-[70px] flex-none">Created</span><span className="w-[72px] flex-none">State</span><span className="w-[232px] flex-none" />
           </div>
-          {rows.map((l) => {
-            const ended = Boolean(l.revoked)
-            return (
-              <div key={l.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                <Link to={`/briefs/${l.brief_id}`} className={`min-w-[200px] flex-1 truncate font-medium hover:underline ${ended ? 'text-muted-foreground' : ''}`}>{l.keyword}</Link>
-                <span className="flex w-[150px] flex-none items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
-                <span className="w-[130px] flex-none text-muted-foreground" title={l.can_edit_brief ? 'Can write the draft and change the instructions' : undefined}>{l.can_edit ? (l.can_edit_brief ? 'Write + instructions' : 'Can write') : 'View only'}</span>
-                <span className="w-[120px] flex-none text-muted-foreground">{l.last_used ? ago(l.last_used) : 'Not yet'}</span>
-                <span className="w-[110px] flex-none text-muted-foreground">{ago(l.created)}</span>
-                <span className="w-[92px] flex-none"><span className="tag" data-status={ended ? 'missing' : 'ok'}>{ended ? 'Ended' : 'Active'}</span></span>
-                <span className="flex w-[170px] flex-none items-center justify-end gap-1.5">
-                  {!ended && <><CopyLink token={l.token} /><button className="btn" onClick={() => void end(l.id)}>End</button></>}
-                </span>
-              </div>
-            )
-          })}
+          {rows.map((l) => (
+            <div key={l.id} className="flex h-12 items-center gap-3 rounded-[10px] px-3 hover:bg-muted">
+              <Link to={l.to} className={`min-w-[170px] flex-1 truncate font-medium hover:underline ${l.ended ? 'text-muted-foreground' : ''}`}>{l.what}</Link>
+              <span className="w-[40px] flex-none text-muted-foreground">{l.kind}</span>
+              <span className="flex w-[140px] flex-none items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
+              <span className="w-[130px] flex-none truncate text-muted-foreground" title={l.hint}>{l.access}</span>
+              <span className="w-[90px] flex-none truncate text-muted-foreground" title={l.by}>{l.by || 'Someone who left'}</span>
+              <span className="w-[84px] flex-none text-muted-foreground">{l.used ? ago(l.used) : 'Not yet'}</span>
+              <span className="w-[70px] flex-none text-muted-foreground">{ago(l.created)}</span>
+              <span className="w-[72px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
+              <span className="flex w-[232px] flex-none items-center justify-end gap-1.5">
+                {l.site && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
+                {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}
+              </span>
+            </div>
+          ))}
         </div>
         {!loading && !error && rows.length === 0 && (
-          <p className="px-6 py-16 text-center text-muted-foreground">{links.length === 0 ? 'No links yet. Open a brief and choose Share to send it to a writer.' : 'No links here.'}</p>
+          <p className="px-6 py-16 text-center text-muted-foreground">{links.length === 0 ? 'No links yet. Choose Share in a brief, or on a site’s Overview.' : 'No links here.'}</p>
         )}
       </div>
+      <Dialog open={changing !== null} onOpenChange={(open) => { if (!open) setChanging(null) }}>
+        {changing && <LinkDialog key={changing.id} site={{ id: changing.site_id, name: changing.site }} link={changing} saved={() => { setChanging(null); void reload() }} />}
+      </Dialog>
     </div>
   )
 }

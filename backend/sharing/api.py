@@ -23,7 +23,6 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from googledata import performance, query
 from googledata.countries import two_letters
-from googledata.models import Source
 from sites import api as sites_api
 from sites import icons
 from sites.models import Site
@@ -73,10 +72,20 @@ class ChoiceOut(Schema):
     name: str
 
 
+class KindOut(Schema):
+    """A kind of search the site has figures for, and what a link can show of it."""
+
+    id: str
+    screens: list[ChoiceOut]
+    position: bool
+    devices: bool
+
+
 class SiteLinksOut(Schema):
     links: list[SiteLinkOut]
-    # What a new one can show, by kind of search.
-    screens: dict[str, list[ChoiceOut]]
+    types: list[KindOut]
+    # As Google writes one, and in two letters.
+    countries: list[tuple[str, str]]
 
 
 def _out(link: SiteLink) -> dict:
@@ -113,13 +122,23 @@ def list_links(request: HttpRequest, site_id: UUID):
     workspace = allowed(request, Action.MANAGE).workspace
     if not Site.objects.in_workspace(workspace).filter(id=site_id).exists():
         raise HttpError(404, NO_SITE)
-    offered = {
-        source: [{"id": id_, "name": s.name} for id_, s in SCREENS.items() if s.has(source)]
-        for source in Source
-    }
+    with _answering():
+        whole = Shows(screens=["chart"], measures=["clicks"], range="all")
+        everything = view(workspace, site_id, whole).asked
+        countries = performance.countries(workspace, site_id, everything) if everything else []
+        kinds = [
+            {
+                "id": source,
+                "screens": [{"id": id_, "name": s.name} for id_, s in SCREENS.items() if s.has(source)],
+                "position": performance.places(source),
+                "devices": "devices" in performance.lists(source),
+            }
+            for source in performance.types(workspace, site_id)
+        ]
     return {
         "links": [_out(link) for link in _links(workspace).filter(site_id=site_id)],
-        "screens": offered,
+        "types": kinds,
+        "countries": [(code, two_letters(code)) for code in countries],
     }
 
 
@@ -163,14 +182,14 @@ def create_link(request: HttpRequest, site_id: UUID, payload: SiteLinkIn):
         return Status(201, _out(link))
 
 
-@router.put("/site-links/{link_id}", response=SiteLinkOut)
-def change_link(request: HttpRequest, link_id: UUID, payload: SiteLinkIn):
+@router.put("/site-links/{site_link_id}", response=SiteLinkOut)
+def change_link(request: HttpRequest, site_link_id: UUID, payload: SiteLinkIn):
     """Its address stays, so whoever has it sees the change."""
     workspace = allowed(request, Action.MANAGE).workspace
     given = _checked(payload)
     with transaction.atomic():
         _held(request, workspace)
-        link = _links(workspace).select_for_update(of=("self",)).filter(id=link_id).first()
+        link = _links(workspace).select_for_update(of=("self",)).filter(id=site_link_id).first()
         if link is None or link.revoked:
             raise HttpError(404, NO_LINK)
         for name, value in given.items():
@@ -181,12 +200,12 @@ def change_link(request: HttpRequest, link_id: UUID, payload: SiteLinkIn):
         return _out(link)
 
 
-@router.delete("/site-links/{link_id}", response={204: None})
-def end_link(request: HttpRequest, link_id: UUID):
+@router.delete("/site-links/{site_link_id}", response={204: None})
+def end_link(request: HttpRequest, site_link_id: UUID):
     workspace = allowed(request, Action.MANAGE).workspace
     with transaction.atomic():
         _held(request, workspace)
-        own = SiteLink.objects.in_workspace(workspace).filter(id=link_id, revoked__isnull=True)
+        own = SiteLink.objects.in_workspace(workspace).filter(id=site_link_id, revoked__isnull=True)
         if not own.update(revoked=timezone.now()):
             raise HttpError(404, NO_LINK)
     return Status(204, None)
@@ -208,6 +227,8 @@ class DatesOut(Schema):
     spans: dict[str, PeriodOut]
     first: date
     last: date
+    # Days between without any figures.
+    empty: list[date]
 
 
 class ScreenOut(Schema):
@@ -271,7 +292,7 @@ def open_link(request: HttpRequest, token: str, asked: Query[AskedIn]):
         ],
         "measures": seen.measures,
         "type": shows.type,
-        "country": two_letters(shows.country),
+        "country": two_letters(shows.country) or shows.country,
         "device": seen.asked.device if seen.asked else shows.device,
         "only": shows.only,
         "period": spans[0] if spans else None,
@@ -282,6 +303,7 @@ def open_link(request: HttpRequest, token: str, asked: Query[AskedIn]):
             "spans": {name: {"start": s, "end": e} for name, (s, e) in dates.spans.items()},
             "first": dates.first,
             "last": dates.last,
+            "empty": seen.empty,
         }
         if dates and shows.choose_dates
         else None,

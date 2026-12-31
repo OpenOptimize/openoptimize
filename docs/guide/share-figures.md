@@ -1,7 +1,32 @@
 ---
 title: Share a site's figures
-description: Turn any chart into a picture, and any list into a spreadsheet.
+description: Send a link to a site's figures, turn any chart into a picture, and any list into a spreadsheet.
 ---
+
+## Send a link
+
+A link shows some of one site's figures to anyone who has it, with no account. Only owners and admins can make one.
+
+![What someone with a link sees: the site's name and dates, four totals, a chart, and a list of queries that can be searched and sorted.](./images/shared-figures.webp)
+
+1. On **Overview** or **Search Console**, select **Share**. The link starts with the dates, country, device and filters you have on screen.
+2. Say who it is for. Only your team sees that.
+3. Choose what to show, which figures, and the dates.
+4. Under **Limit to**, keep the link to one country or device, or to queries or URLs that contain something. For example, leave out your brand name, or show only `/blog/`.
+5. Add a password or an end date if you want one, then select **Create link**.
+
+| Choice | What it does |
+| --- | --- |
+| They can choose other dates | Lets them look at any dates you have figures for |
+| Needs a password | Nothing shows until they give it, not even the site's name. Send it separately. |
+| Ends after | The link stops working at the end of that day |
+| Show "Made with OpenOptimize" | A small mark at the foot of the page |
+
+People with the link can sort and search the lists, open the public pages in them, and make a picture of the chart. They can't see anything
+you didn't choose, or any other site, people, settings, costs or briefs.
+
+**Shared links** in the menu lists every link, with who made it and when it was last opened. Select **Change** to change what a link shows without
+sending a new address. Select **End** to stop it at once. A link that has ended can't be brought back.
 
 ## Copy a chart as a picture
 

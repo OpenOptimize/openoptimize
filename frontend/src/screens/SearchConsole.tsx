@@ -14,24 +14,18 @@ import { PerformanceChart } from '@/components/site/PerformanceChart'
 import { QueryPanel } from '@/components/site/QueryPanel'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
+import { onlyOf, ShareSite } from '@/components/site/ShareSite'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
-import { countryName } from '@/lib/keywords'
+import { country, DEVICES, LISTS, WIDTHS } from '@/lib/performance'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, MEASURES, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
-import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
+import type { LinkShows, Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const LISTS: Record<PerformanceList, { many: string; one: string }> = {
-  queries: { many: 'Queries', one: 'Query' }, pages: { many: 'Pages', one: 'Page' }, countries: { many: 'Countries', one: 'Country' },
-  devices: { many: 'Devices', one: 'Device' }, dates: { many: 'Dates', one: 'Date' },
-}
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
-const WIDTHS: Record<Measure, number> = { clicks: 88, impressions: 116, ctr: 84, position: 96 }
-const DEVICES: [string, string][] = [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']]
 const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'ctr', 'position']
-const country = (short: string) => (short ? countryName(short) : 'Unknown')
 type Sort = 'name' | Measure
 
 export function SearchConsole() {
@@ -164,7 +158,7 @@ function Console({ site }: { site: Site }) {
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], only: onlyOf(filters.filter(ready)) }} />}</>}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>

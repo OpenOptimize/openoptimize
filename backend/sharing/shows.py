@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
@@ -52,8 +53,8 @@ class View:
     measures: list[str]
     dates: sitepages.Dates | None = None
     asked: performance.Asked | None = None
-    # The dates between which someone who may choose others can.
-    notes: list[str] = field(default_factory=list)
+    # Days without any figures, among those a visitor may choose from.
+    empty: list[date] = field(default_factory=list)
 
     def numbers(self, found: dict | None) -> dict[str, Any] | None:
         """Only the figures chosen. The rest never leave the server."""
@@ -93,7 +94,8 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
         periods[0][1] == dates.last,
         tuple(filters(shows.only)),
     )
-    return View(workspace, site_id, shows, measures, dates, asked)
+    empty = [day for day in stand.empty if day > first]
+    return View(workspace, site_id, shows, measures, dates, asked, empty)
 
 
 def filters(only: Iterable[Only]) -> Iterable[query.Filter]:

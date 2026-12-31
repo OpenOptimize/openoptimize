@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Send a client a link to a site's figures.** You choose the lists, figures, dates and filters, and can add a password and an end date. No account is needed, and nothing you
+  didn't choose is sent. **Shared links** now lists every link with who made it and when it was last opened. For owners and admins. See
+  [the guide](docs/guide/share-figures.md#send-a-link) and decision 0232.
 - **Export every Sites list to Excel or CSV**: Search Console's five tables, Pages, Opportunities, Content ideas and one page's queries. Every row that matches is there, with the
   dates, the comparison, your filters and what is missing. CSV files now say this under the rows, after an empty line. Text that a spreadsheet would run as a formula
   can't (decision 0231).

@@ -41,6 +41,7 @@ from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
+from sharing.models import SiteLink
 from sites.models import Page, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
@@ -202,6 +203,8 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    shows = {"screens": ["chart"], "measures": ["clicks"]}
+    shared = SiteLink.objects.create(workspace=a, site=site, shows=shows)
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=a, site=site, page=page)
@@ -235,6 +238,7 @@ def _ids(place) -> dict:
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
+        "site_link_id": shared.id,
         "user_id": place["people"]["member"].id,
         "invite_id": invite.id,
         "token_id": token.id,
@@ -256,6 +260,7 @@ def _unchanged(place, ids) -> None:
     brief = Brief.objects.get(id=ids["brief_id"])
     assert (brief.title, brief.status) == ("", "queued")
     assert ShareLink.objects.get(id=ids["link_id"]).revoked is None
+    assert SiteLink.objects.get().revoked is None
     assert Invite.objects.get(id=ids["invite_id"]).revoked is None
     assert ApiToken.objects.get(id=ids["token_id"]).revoked is None
     assert Webhook.objects.get(id=ids["hook_id"]).revoked is None

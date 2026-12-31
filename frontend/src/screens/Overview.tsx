@@ -5,6 +5,7 @@ import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits
 import { evenly } from '@/lib/days'
 import { SearchPicture } from '@/components/site/ChartPicture'
 import { Dates } from '@/components/site/Dates'
+import { ShareSite } from '@/components/site/ShareSite'
 import { Legend, LineChart } from '@/components/site/LineChart'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { reasonsLine } from '@/components/site/Reasons'
@@ -83,7 +84,7 @@ function Figures({ site }: { site: Site }) {
     </Panel>
   )
   return (
-    <Uneven value={!!data?.search.before && !even}><Frame site={site} side={chart && <Dates search={data.search} asked={params} change={change} />}>
+    <Uneven value={!!data?.search.before && !even}><Frame site={site} side={chart && <><Dates search={data.search} asked={params} change={change} /><ShareSite site={site} start={{ range: data.search.range || '28', compare: data.search.compare || 'previous' }} /></>}>
       <div className={`space-y-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         {error && <Notice tone="over">{error.message}</Notice>}
         <SearchStatus search={data.search} />

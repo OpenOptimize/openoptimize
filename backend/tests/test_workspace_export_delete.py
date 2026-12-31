@@ -83,6 +83,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from sharing.models import SiteLink
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -170,6 +171,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     PageKeyword.objects.create(workspace=workspace, site=site, page=page, keyword=f"{tag} keyword")
     DismissedPage.objects.create(workspace=workspace, site=site, page=page)
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
+    shared = SiteLink(workspace=workspace, site=site, name=f"{tag} client", shows={"screens": ["chart"]})
+    shared.lock_with(f"{tag} password")
+    shared.save()
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )

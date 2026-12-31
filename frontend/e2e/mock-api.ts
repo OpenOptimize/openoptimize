@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -179,6 +179,7 @@ export function shareLinks(count: number): ShareLink[] {
     created: WHEN,
     revoked: null,
     last_used: i % 4 === 0 ? WHEN : null,
+    made_by: 'Sam',
     brief_id: BRIEF_ID,
     keyword: `how to clean gutters ${i + 1}`,
   }))
@@ -411,6 +412,14 @@ export class MockApi {
   optimizeCost: OptimizeCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
   guestPeople = 0
   performance: Performance | null = null
+  /** Links to a site's figures, what one can show, and each thing sent about them (decision 0232). */
+  siteLinks: SiteLinks = { links: [], types: [], countries: [] }
+  siteLinksSent: [string, string, unknown][] = []
+  /** What a visitor with a link sees, and the password it takes. */
+  view: SharedView | null = null
+  viewPassword = ''
+  viewScreens: Record<string, SharedChart | SharedTable> = {}
+  viewAsked: [string, Record<string, string>][] = []
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
   queryDetail: QueryDetail | null = null
   performanceAsked: Record<string, string>[] = []
@@ -762,6 +771,36 @@ export class MockApi {
       return json(made, 201)
     }
     if (method === 'GET' && path === '/links') return json(this.links)
+    if (method === 'GET' && path === '/site-links') return json(this.siteLinks.links)
+    if (method === 'GET' && /^\/sites\/[^/]+\/links$/.test(path)) return json(this.siteLinks)
+    if (/^\/(sites\/[^/]+\/links|site-links\/[^/]+)$/.test(path)) {
+      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as Pick<SiteLink, 'name' | 'shows' | 'ends'> & { password?: string })
+      this.siteLinksSent.push([method, path, sent])
+      const id = path.split('/')[2]!
+      const was = this.siteLinks.links.find((l) => l.id === id)
+      if (method === 'DELETE') {
+        this.siteLinks.links = this.siteLinks.links.map((l) => (l.id === id ? { ...l, revoked: WHEN, token: null } : l))
+        return route.fulfill({ status: 204 })
+      }
+      const { password, ...given } = sent!
+      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, ...(was as Partial<SiteLink>), ...given, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
+      this.siteLinks.links = [made, ...this.siteLinks.links.filter((l) => l !== was)]
+      return json(made, was ? 200 : 201)
+    }
+    if (path.startsWith('/view/')) {
+      const [, , , what, id] = path.split('/')
+      if (!this.view) return json({ detail: 'This link is no longer active' }, 404)
+      if (what === 'unlock') {
+        if ((route.request().postDataJSON() as { password: string }).password !== this.viewPassword) return json({ detail: 'That isn’t the password.' }, 403)
+        this.viewPassword = ''
+        return route.fulfill({ status: 204 })
+      }
+      this.viewAsked.push([id ?? what ?? '', Object.fromEntries(url.searchParams)])
+      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
+      if (what === 'site-icons') return json({ icons: {}, waiting: false })
+      if (what === 'screens') return this.viewScreens[id!] ? json(this.viewScreens[id!]) : json({ detail: 'This link doesn’t show that.' }, 404)
+      return json(this.view)
+    }
     const end = /^\/links\/([^/]+)$/.exec(path)
     if (method === 'DELETE' && end) {
       this.ended.push(end[1]!)

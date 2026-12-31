@@ -24,7 +24,6 @@ from sites.models import Page
 from .shows import Measure, View
 
 PAGE_SIZE = 50
-SOME_LEFT_OUT = "Google leaves some figures out of this list, so it can add up to less than the total."
 QUERIES_GONE = "Google leaves rare searches out, and nobody can tell which ones, so these are too low."
 
 
@@ -125,11 +124,7 @@ def chart(view: View, asked: AskedIn) -> dict:
 
 def _notes(view: View, counted: str, missing: list[date], partial: bool) -> list[str]:
     """What someone has to know of the figures. Nothing about the setup here."""
-    said = []
-    if missing:
-        first, last = missing[0], missing[-1]
-        days = exports.day(first) if first == last else f"{exports.day(first)} to {exports.day(last)}"
-        said.append(f"Days without figures: {len(missing)}, in {days}. Totals can be too low.")
+    said = _gaps(missing)
     if any(part.on == "query" for part in view.shows.only):
         said.append(QUERIES_GONE)
     elif partial and not missing:
@@ -186,16 +181,27 @@ def _table(by: str) -> Callable[[View, AskedIn], dict]:
             "page": page,
             "page_size": PAGE_SIZE,
             "absent": False,
-            "notes": _table_notes(by, found["partial"]),
+            "notes": _table_notes(by, found["missing"], found["partial"]),
         }
 
     return answer
 
 
-def _table_notes(by: str, partial: bool) -> list[str]:
+def _table_notes(by: str, missing: list[date], partial: bool) -> list[str]:
+    said = _gaps(missing)
     if by == "queries":
-        return [exports.RARE]
-    return [SOME_LEFT_OUT] if partial else []
+        return [*said, exports.RARE]
+    return said or ([exports.SOME] if partial else [])
+
+
+def _gaps(missing: list[date]) -> list[str]:
+    if not missing:
+        return []
+    first, last = missing[0], missing[-1]
+    if first == last:
+        return [f"{exports.day(first)} is missing, so figures can be too low."]
+    between = f"between {exports.day(first)} and {exports.day(last)}"
+    return [f"{len(missing)} days {between} are missing, so figures can be too low."]
 
 
 def _titles(view: View, addresses: list[str]) -> dict[str, str]:

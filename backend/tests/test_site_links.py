@@ -12,7 +12,6 @@ from django.utils import timezone
 
 from accounts.models import User, Workspace
 from config.redact import redact
-from googledata.models import Source
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
 from sites.models import Site
@@ -331,7 +330,9 @@ def test_links_go_with_the_site_and_end_with_the_rest(owner, site):  # noqa: F81
     assert not SiteLink.objects.exists()
 
 
-def test_every_kind_of_search_says_what_can_be_shown(owner, site):  # noqa: F811
+def test_what_can_be_shared_is_said_for_each_kind_of_search(owner, site):  # noqa: F811
     said = owner.get(f"/api/sites/{site}/links").json()
-    assert set(said["screens"]) == set(Source.values)
-    assert "queries" not in {s["id"] for s in said["screens"]["discover"]}
+    offered = {t["id"]: [s["id"] for s in t["screens"]] for t in said["types"]}
+    assert offered["web"] == list(SCREENS)
+    assert "image" in offered and "discover" not in offered
+    assert said["countries"][0] == ["aus", "AU"]

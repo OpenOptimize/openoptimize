@@ -287,6 +287,64 @@ export type UnsavedKept = { id: string | null; saved: boolean }
 /** The draft once a version is back in it. `kept` is the version holding what it replaced, for Undo. */
 export type Restored = DraftState & { kept: string }
 
+/** What a link to a site's figures shows (decision 0232). */
+export type LinkShows = {
+  screens: string[]
+  measures: (keyof Numbers)[]
+  type: SearchType
+  range: string
+  compare: string
+  country: string
+  device: '' | 'desktop' | 'mobile' | 'tablet'
+  only: { on: 'query' | 'page'; operator: 'contains' | 'not_contains'; value: string }[]
+  choose_dates: boolean
+  mark: boolean
+}
+export type SiteLink = {
+  id: string
+  token: string | null
+  name: string
+  site_id: string
+  site: string
+  shows: LinkShows
+  has_password: boolean
+  ends: string | null
+  made_by: string
+  created: string
+  revoked: string | null
+  last_used: string | null
+}
+export type SiteLinks = {
+  links: SiteLink[]
+  types: { id: SearchType; screens: { id: string; name: string }[]; position: boolean; devices: boolean }[]
+  countries: [string, string][]
+}
+/** Only the figures the link shows are there. */
+export type SomeNumbers = Partial<Numbers>
+export type SharedView = {
+  locked: boolean
+  site: string
+  home: string
+  screens: { id: string; name: string; kind: string }[]
+  measures: (keyof Numbers)[]
+  type: SearchType
+  country: string
+  device: string
+  only: LinkShows['only']
+  period: DayRange | null
+  before: DayRange | null
+  dates: { range: string; compare: string; spans: Record<string, DayRange>; first: string; last: string; empty: string[] } | null
+  mark: boolean
+}
+export type SharedChart = {
+  now: SomeNumbers | null
+  before: SomeNumbers | null
+  points: (Omit<ChartPoint, 'now' | 'before'> & { now: SomeNumbers | null; before: SomeNumbers | null })[]
+  changing: { day: string; now: SomeNumbers }[]
+  absent: boolean
+  notes: string[]
+}
+export type SharedTable = { rows: { name: string; title: string; now: SomeNumbers; before: SomeNumbers | null }[]; total: number; page: number; page_size: number; absent: boolean; notes: string[] }
 export type ShareLink = {
   id: string
   /** Null for an ended link, and when the server's link key changed since the link was made: it still opens, but cannot be copied. */
@@ -298,6 +356,8 @@ export type ShareLink = {
   created: string
   revoked: string | null
   last_used: string | null
+  /** Empty once their account is gone. */
+  made_by: string
   brief_id: string
   keyword: string
 }
