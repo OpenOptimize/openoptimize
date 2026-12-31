@@ -405,7 +405,9 @@ export class MockApi {
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, counting: false }
-  attention: Attention = { problems: [], falls: [], seasonal: [] }
+  /** Null for one that doesn't load. */
+  attention: Attention | null = { problems: [], falls: [], seasonal: [] }
+  attentionAsked = 0
   allSitesAsked: Record<string, string>[] = []
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -877,7 +879,10 @@ export class MockApi {
       const held = this.allSites.groups.find((g) => g.id === group)
       return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
     }
-    if (method === 'GET' && path === '/all-sites/attention') return json(this.attention)
+    if (method === 'GET' && path === '/all-sites/attention') {
+      this.attentionAsked += 1
+      return this.attention ? json(this.attention) : json({ detail: 'Server error' }, 500)
+    }
     const grouped = /^\/site-groups(?:\/([^/]+))?$/.exec(path)
     if (grouped && method !== 'GET') {
       const others = this.allSites.groups.filter((g) => g.id !== grouped[1])

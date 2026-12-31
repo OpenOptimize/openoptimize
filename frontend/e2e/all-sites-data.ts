@@ -49,9 +49,9 @@ export function fillAttention(api: MockApi) {
   api.attention = {
     problems: [{ said: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect in Settings → Integrations.', sites: ['s5', 's6'] }],
     falls: [
-      { site_id: 's2', ...dates, now: n(1830, 62220, 11.2), before: n(2960, 106560, 9.1), lost: 1130, beyond: 1130, last_year: null, cause: 'shown', page: { address: 'https://summit-roofing-and-resto.example/roof-repair-after-storms', clicks: 420 } },
-      { site_id: 's1', ...dates, now: n(4210, 210500, 8.4), before: n(5400, 200000, 8.3), lost: 1190, beyond: 800, last_year: 7, cause: 'clicked', page: null },
-      { site_id: 's8', ...dates, now: n(60, 2900, 14), before: n(118, 4100, 12.4), lost: 58, beyond: 58, last_year: null, cause: 'both', page: null },
+      { site_id: 's2', ...dates, now: n(1830, 62220, 11.2), before: n(2960, 106560, 9.1), lost: 1130, beyond: 1130, last_year: null, cause: 'shown', last: day(30), page: { address: 'https://summit-roofing-and-resto.example/roof-repair-after-storms', clicks: 420 } },
+      { site_id: 's1', ...dates, now: n(4210, 210500, 8.4), before: n(5400, 200000, 8.3), lost: 1190, beyond: 800, last_year: 7, cause: 'clicked', last: day(30), page: null },
+      { site_id: 's8', ...dates, now: n(60, 2900, 14), before: n(118, 4100, 12.4), lost: 58, beyond: 58, last_year: null, cause: 'both', last: day(30), page: null },
     ],
     seasonal: ['s3'],
   }

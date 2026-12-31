@@ -73,8 +73,8 @@ function List({ sites }: { sites: Site[] }) {
   const next = data?.sites.some((s) => s.state === 'counting') ? 3000 : data?.counting || data?.sites.some((s) => s.importing) ? 10_000 : null
   if (next !== every) setEvery(next)
 
-  // Judged again once more figures are added up, and when a site is hidden or shown.
-  const marks = [params.get('group') ?? '', data?.counting, data?.choices.filter((c) => c.hidden).map((c) => c.site_id).join()].join(' ')
+  // Judged again once more figures are added up, when a group's sites change, and when a site is hidden or shown.
+  const marks = [params.get('group') ?? '', data?.groups.find((g) => g.id === params.get('group'))?.sites.join(), data?.counting, data?.choices.filter((c) => c.hidden).map((c) => c.site_id).join()].join(' ')
   const first = useLoad(() => (manage ? api.get<Attention>(`/all-sites/attention${params.get('group') ? `?group=${params.get('group')}` : ''}`) : Promise.resolve(null)), [marks, manage, sites.length])
 
   const choose = async (site: Site, choice: Omit<SiteChoice, 'site_id'>) => {
@@ -133,6 +133,7 @@ function List({ sites }: { sites: Site[] }) {
         <Uneven value={!!dates?.before && !even}>
           <div className="space-y-3 px-6 empty:hidden max-sm:px-4">
             {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button>}</Notice>}
+            {first.error && !text.trim() && <Notice tone="over">What needs attention didn’t load. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void first.reload()}>Try again</button></Notice>}
             {first.data && first.fresh && !text.trim() && <NeedsAttention found={first.data} sites={sites} />}
             {group && data?.total && fresh && <GroupTotal total={data.total} dates={dates} sites={sites} figures={data.sites} />}
             {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}

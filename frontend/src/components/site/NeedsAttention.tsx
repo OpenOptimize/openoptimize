@@ -62,7 +62,7 @@ function How({ seasonal }: { seasonal: string[] }) {
       <PopoverContent align="end" className="w-[min(340px,calc(100vw-2rem))] gap-2 p-3.5 text-[13px]">
         <p>First, sites whose figures stopped coming in. Then those that lost at least 30 clicks and 20% against the 28 days before, most clicks first.</p>
         <p>If a site also fell at this time last year, only what it lost beyond that counts. Without last year’s figures, a fall could be the season.</p>
-        {seasonal.length > 0 && <p>Left out, as they fell no more than last year: {some(seasonal, 5)}.</p>}
+        {seasonal.length > 0 && <p>Left out, as they fell at this time last year too, and by little more now: {some(seasonal, 5)}.</p>}
       </PopoverContent>
     </Popover>
   )

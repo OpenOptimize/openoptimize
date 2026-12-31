@@ -179,6 +179,7 @@ def _sum(workspace, rows: dict[UUID, Row], periods: list[Period]) -> None:
     told = {
         f"unknown_{n}": Count("id", filter=_in(period) & Q(known=False)) for n, period in enumerate(periods)
     }
+    told |= {f"cut_{n}": Count("id", filter=_in(period) & Q(whole=False)) for n, period in enumerate(periods)}
     found: dict[UUID, dict[UUID | None, dict]] = defaultdict(dict)
     for row in (
         days.filter(within)

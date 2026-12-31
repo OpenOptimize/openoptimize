@@ -1,5 +1,5 @@
 // What is said of a site that needs attention (docs/decisions/0222). The server decides which do.
-import { spelled } from './days'
+import { lengthOf, plusDays, spelled } from './days'
 import { shown, valueOf } from './sites'
 import type { SiteFall } from './types'
 
@@ -18,9 +18,16 @@ export function reasonOf({ cause, now, before }: SiteFall): string {
   return cause === 'clicked' ? `Clicked less when shown: ${clicked}${lower}` : `${less}, and ${clicked}${lower}`
 }
 
-const over = ({ period, against }: SiteFall) => `range=${spelled(period)}&compare=${spelled(against)}`
+/** The dates a site's own screens can show it on. They end on its last day with figures: up to then beside
+ * as many days before, or everything when nothing has come in since the fall began. */
+function over({ period, against, last }: SiteFall): string {
+  if (last < period.start) return 'range=all&compare=none'
+  const end = last < period.end ? last : period.end
+  const days = lengthOf({ start: period.start, end })
+  return `range=${spelled({ start: period.start, end })}&compare=${spelled({ start: against.start, end: plusDays(against.start, days - 1) })}`
+}
 export const toSite = (fall: SiteFall) => `/sites/${fall.site_id}/overview?${over(fall)}`
-export const toPage = (fall: SiteFall) => `/sites/${fall.site_id}/search-console?${over(fall)}&by=pages&show=declining&open=${encodeURIComponent(fall.page!.address)}`
+export const toPage = (fall: SiteFall) => `/sites/${fall.site_id}/search-console?${over(fall)}&by=pages${fall.last < fall.period.start ? '' : '&show=declining'}&open=${encodeURIComponent(fall.page!.address)}`
 
 /** “A, B and 3 more”. */
 export function some(names: string[], most = 2): string {
