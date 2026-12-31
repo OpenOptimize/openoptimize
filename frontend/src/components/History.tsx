@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Tag, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Send, Tag, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { changesOf, showChanges, summaryOf, textRuns } from '@/lib/changes'
-import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
+import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held, type InWordPress } from '@/lib/history'
 import type { ImageAddresses } from '@/lib/image-address'
 import { propertiesOf } from '@/lib/properties'
 import type { Restored, RestorePart, SavedBy, VersionFull, VersionLabel, VersionList, VersionRow } from '@/lib/types'
@@ -133,7 +133,7 @@ export function useHistory(source: HistorySource | undefined, settle: () => Prom
 
 export type HistoryState = ReturnType<typeof useHistory>
 
-const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw, unsaved: Copy }
+const ICONS: Record<VersionLabel['what'], LucideIcon> = { named: Tag, imported: Globe, done: Flag, before_docs: FileText, before_api: Cloud, before_restore: RotateCcw, unsaved: Copy, sent: Send }
 
 /** Names the version that is open, or else the draft as it is now. */
 export function NameVersion({ state }: { state: HistoryState }) {
@@ -455,17 +455,16 @@ export const heldOf = (version: VersionFull, doc: JSONContent): Held => ({
 })
 
 /** Asks what to put back. `now` is the draft as it was once saved, when this opened. */
-export function RestoreDialog({ version, then, now, sent, onRestore, onClose }: {
+export function RestoreDialog({ version, then, now, inWordPress, onRestore, onClose }: {
   version: VersionFull
   then: Held
   now: Held
-  /** The draft has been sent to WordPress. */
-  sent: boolean
+  inWordPress: InWordPress
   /** Gives back what went wrong, or null once it is done. */
   onRestore: (parts: RestorePart[]) => Promise<string | null>
   onClose: () => void
 }) {
-  const [{ differ, same }] = useState(() => differences(then, now, sent))
+  const [{ differ, same }] = useState(() => differences(then, now, inWordPress))
   const [on, setOn] = useState<ReadonlySet<RestorePart>>(() => new Set(differ.filter((d) => d.on).map((d) => d.part)))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
