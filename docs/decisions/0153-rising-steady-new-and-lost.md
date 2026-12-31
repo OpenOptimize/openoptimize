@@ -34,9 +34,9 @@ A month is 28 days, as in 0151, and gaps are handled the same way by the same co
 - **Each row says when it was last seen**, from everything stored. A search can be new on these dates and not new to the site.
 - **Nothing is called lost because figures are missing.** With more than a quarter of the days not in for a page, it isn't judged. A search
   can be for any page, so the report says it can't tell when any part of the site lacks that many.
-- **Nor is what a smaller gap could hide.** When missing days run across the line between the two sets of dates, what was already shown on the
-  first day after them may have begun in them, and what was still shown on the last day before them may have gone on. Those aren't judged, and
-  the report says how many there are. A row whose other dates have days missing says that too.
+- **Nor is what a smaller gap could hide.** What is first shown soon after missing days may have begun in them, and what was last shown soon
+  before them may have gone on. Soon is sooner than it is usually shown again: one shown every third day isn't new until it has gone longer than
+  that without being shown. Those aren't judged, and the report says how many there are. A row whose other dates have days missing says that too.
 - **A page is last seen under any address it has had**, as its other figures are.
 
 None of this chooses a brief's terms or changes a score.

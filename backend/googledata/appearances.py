@@ -3,11 +3,14 @@ docs/decisions/0153."""
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
-from django.db.models import Max, Q
+from django.db.models import Count, Max, Min, Q, QuerySet
 
 from sites.models import PageUrl
 
@@ -43,10 +46,22 @@ def searches(workspace, site_id, now: Period, before: Period, changed: int = 0) 
     rows = query.rows_of(workspace, site_id, asked)
     # A search is stored once for each property, so it is only told which it is once they are added up.
     sums_of = query.summed(rows, [now, before], "query_id")
-    if changed and len(of_site(workspace, site_id)) == 1:
-        none_now, none_before = Q(impressions_0=0), Q(impressions_1=0)
-        enough = Q(impressions_0__gte=changed) | Q(impressions_1__gte=changed)
-        sums_of = sums_of.filter(none_now | none_before).filter(enough)
+    if changed:
+        properties = of_site(workspace, site_id)
+        # Of what several properties have of one, one of them has at least its share.
+        enough = max(1, math.ceil(changed / len(properties)))
+        only_one = Q(impressions_0=0) | Q(impressions_1=0)
+        often = Q(impressions_0__gte=enough) | Q(impressions_1__gte=enough)
+        sums_of = sums_of.filter(only_one).filter(often)
+        if len(properties) > 1:
+            likely = sums_of.values_list("query_id", flat=True)
+            texts = SearchQuery.objects.in_workspace(workspace).filter(id__in=list(likely))
+            same = SearchQuery.objects.in_workspace(workspace).filter(
+                property__in=properties, query__in=list(texts.values_list("query", flat=True))
+            )
+            # All that any of them has of those, as another can have shown it in both.
+            rows = rows.filter(query_id__in=list(same.values_list("id", flat=True)))
+            sums_of = query.summed(rows, [now, before], "query_id")
     grouped = {row.pop("query_id"): row for row in sums_of}
     texts = SearchQuery.objects.in_workspace(workspace).filter(id__in=list(grouped))
     sums: dict[str, dict] = defaultdict(dict)
@@ -59,15 +74,47 @@ def searches(workspace, site_id, now: Period, before: Period, changed: int = 0) 
     }
 
 
-def shown_on(workspace, site_id, day: date, searches: Collection[str]) -> set[str]:
-    """Which of some searches were shown on a day."""
-    return set(seen(workspace, site_id, (day, day), day, searches))
+@dataclass(frozen=True)
+class Shown:
+    """The days something was shown on in one period."""
+
+    first: date
+    last: date
+    days: int
+
+    def and_(self, other: Shown) -> Shown:
+        """Counted together, as one. The days they share aren't known, so there are at least this many."""
+        return Shown(min(self.first, other.first), max(self.last, other.last), max(self.days, other.days))
+
+    @property
+    def apart(self) -> float:
+        """The usual number of days from one to the next."""
+        return max(1.0, (self.last - self.first).days / (self.days - 1)) if self.days > 1 else 1.0
 
 
-def pages_shown_on(workspace, site_id, day: date) -> set[str]:
-    """The addresses shown on a day."""
-    rows = _of_pages(workspace, site_id, [(day, day)]).filter(impressions__gt=0).order_by()
-    return set(rows.values_list("address__address", flat=True))
+def shown_in(workspace, site_id, period: Period, searches: Collection[str]) -> dict[str, Shown]:
+    """When each search was shown in a period."""
+    asked = query.Question(source=Source.WEB, start=period[0], end=period[1], by=["query"])
+    ids = SearchQuery.objects.in_workspace(workspace).filter(
+        property__in=of_site(workspace, site_id), query__in=list(searches)
+    )
+    texts = dict(ids.values_list("id", "query"))
+    rows = query.rows_of(workspace, site_id, asked).filter(query_id__in=list(texts))
+    return _shown(rows, "query_id", lambda query_id: texts[query_id])
+
+
+def pages_shown_in(workspace, site_id, period: Period) -> dict[str, Shown]:
+    """The same for each address."""
+    return _shown(_of_pages(workspace, site_id, [period]), "address__address", lambda address: address)
+
+
+def _shown(rows: QuerySet, by: str, name: Callable[[Any], str]) -> dict[str, Shown]:
+    found: dict[str, Shown] = {}
+    days = rows.filter(impressions__gt=0).order_by().values_list(by)
+    for own, *said in days.annotate(Min("day"), Max("day"), Count("day", distinct=True)):
+        one = Shown(*said)
+        found[name(own)] = found[name(own)].and_(one) if name(own) in found else one
+    return found
 
 
 def seen(workspace, site_id, held: Period, before: date, searches: Collection[str]) -> dict[str, tuple]:
