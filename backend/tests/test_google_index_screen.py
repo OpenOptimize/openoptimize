@@ -572,3 +572,11 @@ def test_sitemaps_and_clicks_are_unknown_until_they_are_read(owner, fake, site, 
     assert needs(owner, site)["clicks-no-sitemap"] is None
     assert tails(listed(owner, site, "?need=sitemap-out")) == ["out"]
     assert owner.get(url(site, "/pages?need=luck")).status_code == 422
+
+
+def test_a_page_that_comes_back_to_the_list_is_not_new(owner, fake, site):
+    now = timezone.now()
+    page, _ = add_pages(site, "a", "b", seen=now - timedelta(days=40))
+    known(page)
+    SitePage.objects.filter(page=page).update(listed=now - timedelta(days=20))
+    assert needs(owner, site)["new-out"] == 0

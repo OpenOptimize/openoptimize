@@ -10,7 +10,8 @@
 - **Dropped out means Google said indexed and later said not.** The date is when that was first seen, the last time it happened. It stops counting once the page is back.
   A page that moved starts again, as Google had only the old address.
 - **A page is new for 90 days from when it was first found, and has 14 to be indexed.** The pages a site listed on its first day aren't new, as nothing says when they were made: when each site
-  came to list a page is kept (`SitePage.listed`), as sites can share pages. They
+  came to list a page is kept (`SitePage.listed`), as sites can share pages. One that leaves the list and comes back is as old as it was.
+  The pages of a sitemap that only turned up later do count as new, and the guide says so. All of them
   still count as in the sitemap and not indexed.
 - **Another address counts only when the page didn't ask for it.** A page that names the address Google shows as its main one is working as meant, and so is one that redirects.
 - **Which pages a sitemap has is a mark on the site's own list** (`SitePage.in_sitemap`), written when pages are found. That list also holds pasted pages and pages with clicks, so being on it

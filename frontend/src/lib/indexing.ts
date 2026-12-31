@@ -26,7 +26,7 @@ export const PROBLEMS: Record<Exclude<IndexProblem, ''>, string> = {
 /** What wants looking at, and what each means. */
 export const NEEDS: Record<IndexNeed, [string, string]> = {
   dropped: ['Dropped out of the index', 'Google had these pages in its index and no longer does. Open one to see when that was noticed and the reason.'],
-  'new-out': ['New and still not indexed', 'Found more than 14 days ago, and less than 90, and not in the index yet. Pages the site already had when it was added aren’t counted, as we can’t tell when they were made.'],
+  'new-out': ['New and still not indexed', 'Found more than 14 days ago, and less than 90, and not in the index yet. Pages found on the day the site was added aren’t counted, as we can’t tell when they were made. Those from a sitemap added later are.'],
   'sitemap-out': ['In the sitemap, not indexed', 'Your sitemap asks for these to be found, but Google doesn’t have them. Fix what keeps them out, or take them out of the sitemap.'],
   'other-address': ['Google picked another address', 'Google shows a different address from the one the page names as its main one. Pages that name that address themselves aren’t counted.'],
   'clicks-no-sitemap': ['Clicks, but not in the sitemap', 'People reach these from search, but your sitemap leaves them out. Clicks are the last 28 days with figures.'],
