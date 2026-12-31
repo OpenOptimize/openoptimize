@@ -13,8 +13,10 @@ another, and two can cover some of the same pages.
 - **A group is private until it is shared.** A private one is seen by nobody else, owners and admins included. Anyone who can make briefs may share
   one, which everyone who sees the workspace's sites then sees. Its owner, workspace owners and admins can change or delete it. Only its owner can
   make it private again, as it would vanish for anyone else who did.
-- **A site is counted whole or not at all.** Starting with the site that covers most, each is counted unless it covers a place that one already counted
-  covers (`portfolio/overlap.py`). A place is an address and everything under it, less what the site leaves out. The screen names each site left out and
+- **A site is counted whole or not at all.** Starting with the wider site, each is counted unless it covers a place that one already counted
+  covers (`portfolio/overlap.py`). A place is an address and everything under it, less what the site leaves out. One site is wider than
+  another when it has all of it and more, or has what is above a part they share: a whole website is wider than a site made of its blog and two other
+  blogs. The screen names each site left out and
   the one it is part of. The part of a site that isn't shared is lost from the total. That is better than counting pages twice, and it is said.
 - **Every figure of a total is of the same sites.** With dates to compare, only sites with every day of both take part, so one whose
   figures stopped is not a fall. Compared with nothing, a site with some of the days counts, and the total says it could be more.

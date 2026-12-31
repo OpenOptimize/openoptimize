@@ -57,17 +57,44 @@ def covered(sites: Mapping[object, Iterable[Scope]]) -> dict[object, frozenset[P
 
 
 def left_out(sites: Mapping[object, Iterable[Scope]]) -> dict[object, LeftOut]:
-    """The sites to leave out of a total, and why. Broadest first, each site counts unless it shares
-    a place with one that already does. Of two that cover the same, the one given first counts."""
-    places = covered(sites)
-    order = {key: n for n, key in enumerate(places)}
-    counted: list = []
+    """The sites to leave out of a total, and why. Wider first, each site counts unless it shares a
+    place with one that already does. Of two that cover the same, the one given first counts.
+
+    One site is wider than another it shares pages with when it has all the other has and more, or has
+    what is above a part they share. How many separate parts a site has says nothing of that: a whole
+    website is one, and a blog with two others elsewhere is three."""
+    own = {key: list(scopes) for key, scopes in sites.items()}
+    places = covered(own)
+    # Where each site starts, less any start already under another of its own.
+    starts = {key: {(s.host, s.path) for s in scopes} & places[key] for key, scopes in own.items()}
+    starts = {
+        key: {p for p in some if not any(q != p and _holds(q, p) for q in some)}
+        for key, some in starts.items()
+    }
+
+    def wider(a, b) -> bool:
+        if not places[a] & places[b]:
+            return False
+        if places[b] < places[a]:
+            return True
+        return any(
+            top != low and _holds(top, low) and low in places[a] and top not in places[b]
+            for top in starts[a]
+            for low in starts[b]
+        )
+
+    order = {key: n for n, key in enumerate(own)}
+    under = {b: {a for a in own if a != b and wider(a, b)} for b in own}
+    waiting, counted = set(own), []
+    while waiting:
+        # When each has a part above the other's, the one with more separate parts.
+        best = min(waiting, key=lambda k: (len(under[k] & waiting), -len(starts[k]), order[k]))
+        counted.append(best)
+        waiting -= {key for key in waiting if key == best or places[key] & places[best]}
     out: dict[object, LeftOut] = {}
-    for key in sorted(places, key=lambda k: (-len(places[k]), order[k])):
+    for key in own:
+        if key in counted:
+            continue
         by = tuple(other for other in counted if places[other] & places[key])
-        if by:
-            held = frozenset().union(*(places[other] for other in by))
-            out[key] = LeftOut(by, places[key] <= held)
-        else:
-            counted.append(key)
+        out[key] = LeftOut(by, places[key] <= frozenset().union(*(places[other] for other in by)))
     return out

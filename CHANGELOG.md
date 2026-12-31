@@ -16,6 +16,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 - **Groups of sites.** Put sites together by client, brand or anything else, for yourself or shared with the workspace. Each group has one total and one
   chart, which counts no page twice and says which sites are left out and why. See [the guide](docs/guide/overview.md#groups) and decision 0221.
+- **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
+  first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is

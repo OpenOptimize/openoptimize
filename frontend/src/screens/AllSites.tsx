@@ -98,7 +98,7 @@ function List({ sites }: { sites: Site[] }) {
     keep(to)
     setView(to)
   }
-  const row = (line: Line): RowProps => ({ line, to: overviewOf(line.site.id, line.figures, dates), loaded: !!data, choose: (choice) => void choose(line.site, choice) })
+  const row = (line: Line): RowProps => ({ line, to: overviewOf(line.site.id, line.figures, dates), loaded: fresh, choose: (choice) => void choose(line.site, choice) })
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <Head title="All sites">

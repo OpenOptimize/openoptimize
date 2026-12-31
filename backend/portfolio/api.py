@@ -242,11 +242,13 @@ def _save(request: HttpRequest, group_id: UUID | None, payload: GroupIn) -> dict
         )
     except groups.Gone:
         raise HttpError(404, NO_GROUP) from None
-    except groups.NoSuchSite:
-        raise HttpError(404, GONE) from None
     except groups.NotAllowed:
         raise HttpError(403, NOT_YOURS) from None
-    return next(g for g in _groups(place, request.user.pk) if g["id"] == group.id)
+    # Someone else can have deleted it, or made it private, since.
+    said = next((g for g in _groups(place, request.user.pk) if g["id"] == group.id), None)
+    if said is None:
+        raise HttpError(404, NO_GROUP)
+    return said
 
 
 @router.post("/site-groups", response={201: GroupOut})

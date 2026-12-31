@@ -121,6 +121,19 @@ test('a group has its own total and says what is left out of it', async ({ page,
   }
 })
 
+test('leaving a group says nothing of the other sites until their figures are in', async ({ page, api }) => {
+  fillGroup(api)
+  api.allSites.sites = api.allSites.sites.filter((s) => s.id !== 's3')
+  await page.goto('/sites?group=g1')
+  await expect(names(page)).toHaveCount(4)
+  await page.route(/\/api\/all-sites(\?|$)/, (route) => route.fulfill({ status: 500, json: { detail: 'Try later' } }))
+  await page.getByRole('button', { name: 'Group: Home services' }).click()
+  await page.getByRole('button', { name: 'All sites', exact: true }).last().click()
+  await expect(names(page)).toHaveCount(8)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Connect Search Console' })).toHaveCount(0)
+})
+
 test('a group is made, changed and deleted', async ({ page, api }) => {
   await page.goto('/sites')
   await page.getByRole('button', { name: 'Group: All sites' }).click()

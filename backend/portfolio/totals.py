@@ -106,7 +106,8 @@ def _points(rows: list[reading.Row], periods: list[Period], step: int) -> list[P
         end = last - timedelta(days=(count - 1 - n) * step)
         start = max(first, end - timedelta(days=step - 1))
         now = [row.points[n].now for row in rows]
-        point = Point(start, end, of(now), part=None in now)
+        point = Point(start, end, of(now))
+        point.part = point.now is not None and any(row.points[n].days < step for row in rows)
         if len(periods) > 1:
             back = first - periods[1][0]
             if end - back <= periods[1][1]:
