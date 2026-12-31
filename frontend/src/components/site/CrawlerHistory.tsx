@@ -45,12 +45,12 @@ export function History({ history }: { history: CrawlerHistory }) {
             {latest.map((r, n) => (
               <li key={n} className="flex items-baseline gap-3 py-1.5">
                 <span className="flex-none text-muted-foreground">{momentName(r.at)}</span>
-                <span className="min-w-0 flex-1 wrap-anywhere">{r.crawler}{r.check === 'failed' && <span className="text-over"> Not verified</span>}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{r.crawler}{r.check === 'failed' && <span className="text-over"> Not from it</span>}</span>
                 <Answer status={r.status} />
               </li>
             ))}
           </ul>
-          {!all && history.latest.length > FIRST && <button className="mt-1 text-[12.5px] font-medium underline underline-offset-2" onClick={() => setAll(true)}>Show {history.latest.length - FIRST} more</button>}
+          {history.latest.length > FIRST && <button aria-expanded={all} className="mt-1 text-[12.5px] font-medium underline underline-offset-2" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${history.latest.length - FIRST} more`}</button>}
         </>
       )}
     </section>

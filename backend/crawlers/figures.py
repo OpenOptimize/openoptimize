@@ -267,7 +267,9 @@ SORTS = {"requests": "n0", "last": "last", "crawlers": "of", "address": "spelled
 
 
 def _status(status: str) -> Q:
-    """`404`, or `4` for every one from 400 to 499."""
+    """`404`, or `4` for every one from 400 to 499. `errors` is all from 400 up, as they are counted."""
+    if status == "errors":
+        return Q(status__gte=400)
     if len(status) == 1:
         return Q(status__range=(int(status) * 100, int(status) * 100 + 99))
     return Q(status=int(status)) if status else Q()

@@ -16,6 +16,8 @@ server, and your briefs and drafts stay there.
 
 - **Your sites.** Add a website and see its pages, their Search Console figures
   and which ones to work on next. See [Sites](sites.md).
+- **Crawlers.** See which search engines and AI tools read each site, and what
+  they get. See [Crawlers](crawlers.md).
 - **A brief.** The terms the ranking pages use, with a target range for each,
   plus the structure those pages share and an outline of their headings. See
   [Read a brief](read-a-brief.md).

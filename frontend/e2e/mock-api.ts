@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AboutProperty, AiCheck, AiPage, Automation, BriefFull, BriefPage, BriefRow, Cost, Crawled, CrawledAddresses, CrawlerLog, DoneInfo, FoundPage, FoundPost, FoundWordPress, GoogleConnection, GoogleLevel, GoogleStatus, Group, Guest, IdeaList, KeptHistory, ListedPost, LogFile, Meta, MissedPages, MyBrief, OneCrawled, OpportunityList, OptimizeCost, People, Performance, PerformanceList, PerformanceTable, PropertiesBody, Publication, PublishConnection, PublishConnections, QueryDetail, Restored, Role, SearchFigures, SearchProperties, SearchProperty, SearchWarning, SeenPost, SendAhead, SendAttempt, SendChoice, SendingInfo, SentPost, Session, SharedBrief, ShareLink, Site, SitePageDetail, SitePageList, Sites, SiteSearchConsole, SiteSummary, SiteTerm, UnmatchedAddresses, UnsavedKept, Usage, VersionFull, VersionRow, WorkspaceExport, WorkspaceExports, WorkspaceProperties, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -394,6 +394,15 @@ export class MockApi {
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  // Until a test gives figures, nothing sends a site's crawlers.
+  crawled: Crawled | null = null
+  crawledPages: CrawledAddresses = { rows: [], total: 0, page: 1, page_size: 50 }
+  missedPages: MissedPages = { rows: [], total: 0, all: 0, page: 1, page_size: 50 }
+  oneCrawled: OneCrawled = { address: '', row: null, search: null, cost: 0, cost_paid: 0, history: null }
+  crawledAsked: Record<'top' | 'pages' | 'missed' | 'one', Record<string, string>[]> = { top: [], pages: [], missed: [], one: [] }
+  crawlerLog: CrawlerLog = { on: false, path: '', secret: '', received_at: null, received: null, first_kept_at: null, kept_at: null, lost: 0, uploads: [] }
+  nextLogFile: LogFile | null = null
+  logFilesSent: { name: string; body: string }[] = []
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
   sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
@@ -836,6 +845,27 @@ export class MockApi {
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
       return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+    }
+    const crawling = /^\/sites\/[^/]+\/crawlers(\/\w+)?$/.exec(path)
+    if (method === 'GET' && crawling) {
+      const list = (crawling[1]?.slice(1).replace('address', 'one') ?? 'top') as keyof MockApi['crawledAsked']
+      this.crawledAsked[list].push(Object.fromEntries(url.searchParams))
+      if (list === 'pages') return json(this.crawledPages)
+      if (list === 'missed') return json(this.missedPages)
+      if (list === 'one') return json(this.oneCrawled)
+      return json(this.crawled ?? ({ state: 'none', dates: null, chart: null, crawlers: [], statuses: [], known: [], suspect: false, elsewhere: 0, lost: 0, kept_at: null } satisfies Crawled))
+    }
+    const logged = /^\/sites\/[^/]+\/crawler-log(\/\w+)?$/.exec(path)
+    if (logged) {
+      const log = this.crawlerLog
+      if (method === 'PUT' && this.nextLogFile) {
+        this.logFilesSent.push({ name: url.searchParams.get('name') ?? '', body: request.postData() ?? '' })
+        log.uploads.unshift(this.nextLogFile)
+        return json(this.nextLogFile, 201)
+      }
+      if (method === 'DELETE') Object.assign(log, { on: false, path: '', secret: '' })
+      if (method === 'POST') Object.assign(log, { on: true, path: '/api/crawler-logs/log1', secret: `made-up-secret-${logged[1] ? 2 : 1}` })
+      return json(log)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))

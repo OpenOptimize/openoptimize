@@ -14,10 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Groundwork for seeing which crawlers read a site.** Each site can have an address and secret that a server sends its
-  crawler requests to, and a log file can be added by hand. People's visits are dropped as they arrive. Crawlers are
-  checked the way their makers publish, and their IP addresses are then dropped. The screens come next, so there is nothing to see yet (decisions 0185
-  and 0186).
+- **Crawlers**: see which search engines and AI tools read a site, which pages they asked for and which they haven't, and what your server gave them. Each request is
+  checked against the crawler's maker, so fakes are left out. Add a log file, or send requests from your server (decision 0187).
+- **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
+  as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

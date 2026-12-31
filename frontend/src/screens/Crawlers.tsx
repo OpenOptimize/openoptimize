@@ -95,6 +95,7 @@ function Screen({ site }: { site: Site }) {
     change({ open: '' })
     requestAnimationFrame(() => opener.current?.focus())
   }
+  const searched = list === 'pages' || list === 'missed'
   const beside = !!open && !over
   const go = (next: List, more: Record<string, string> = {}) => {
     setText('')
@@ -121,13 +122,13 @@ function Screen({ site }: { site: Site }) {
   const heading = (key: Sort, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
       <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : '' })}>
-        {SORTS[key]}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
+        {key === 'last' ? 'Last visit, in UTC' : SORTS[key]}{sort === key && (direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
     </th>
   )
   const plain = (label: string, right = true) => <th key={label} scope="col" className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>{label}</th>
   /** The same table for each list: the first column takes what the others leave. */
-  const Table = ({ widths, head, children }: { widths: number[]; head: ReactNode; children: ReactNode }) => (
+  const drawn = (widths: number[], head: ReactNode, children: ReactNode) => (
     <div className="px-3 pb-4">
       <table className="w-full table-fixed text-left" style={{ minWidth: 240 + widths.reduce((a, b) => a + b, 0) }}>
         <colgroup><col />{widths.map((w, n) => <col key={n} style={{ width: w }} />)}</colgroup>
@@ -155,25 +156,19 @@ function Screen({ site }: { site: Site }) {
     if (!data) return null
     if (list === 'crawlers') {
       if (!data.crawlers.length) return noted(narrowed ? 'No crawlers match' : 'No crawler came on these dates')
-      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, <Checked key="c" checks={c.checks} />, plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : (
-        <Table widths={[110, 150, 90, 90, 170]} head={<>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>}>
-          {data.crawlers.map((c) => (
+      return narrow ? <ul className="divide-y">{data.crawlers.map((c) => line(c.id, crawler(c), [plural(c.now, 'request'), c.before !== null && `was ${count(c.before)}`, <Checked key="c" checks={c.checks} />, plural(c.pages, 'page'), c.errors > 0 && <span className="text-over">{plural(c.errors, 'error')}</span>, c.last && `last ${momentName(c.last)} UTC`]))}</ul> : drawn([110, 150, 90, 90, 170], <>{plain('Crawler', false)}{plain('Requests')}{plain('Checked', false)}{plain('Pages')}{plain('Errors')}{plain('Last visit, in UTC')}</>,
+          data.crawlers.map((c) => (
             <tr key={c.id} className="hover:bg-muted">
               <td>{crawler(c)}</td><td className="text-right">{count(c.now)}<Was n={c.before} /></td><td><Checked checks={c.checks} /></td><td className="text-right">{count(c.pages)}</td>
-              <td className="text-right">{c.errors ? <button className="text-over hover:underline" title="Pages answered with an error" onClick={() => go('pages', { crawler: c.id, status: '4' })}>{count(c.errors)}</button> : 0}</td>
+              <td className="text-right">{c.errors ? <button className="text-over hover:underline" title="Pages answered with an error" onClick={() => go('pages', { crawler: c.id, status: 'errors' })}>{count(c.errors)}</button> : 0}</td>
               <td className="text-right">{c.last ? momentName(c.last) : '–'}</td>
             </tr>
-          ))}
-        </Table>
-      )
+          )))
     }
     if (list === 'statuses') {
       if (!data.statuses.length) return noted(narrowed ? 'Nothing matches' : 'No crawler came on these dates')
-      return narrow ? <ul className="divide-y">{data.statuses.map((s) => line(String(s.status), answer(s), [plural(s.now, 'request'), s.before !== null && `was ${count(s.before)}`, plural(s.pages, 'page')]))}</ul> : (
-        <Table widths={[130, 110]} head={<>{plain('Status code', false)}{plain('Requests')}{plain('Pages')}</>}>
-          {data.statuses.map((s) => <tr key={s.status} className="hover:bg-muted"><td>{answer(s)}</td><td className="text-right">{count(s.now)}<Was n={s.before} /></td><td className="text-right">{count(s.pages)}</td></tr>)}
-        </Table>
-      )
+      return narrow ? <ul className="divide-y">{data.statuses.map((s) => line(String(s.status), answer(s), [plural(s.now, 'request'), s.before !== null && `was ${count(s.before)}`, plural(s.pages, 'page')]))}</ul> : drawn([130, 110], <>{plain('Status code', false)}{plain('Requests')}{plain('Pages')}</>,
+          data.statuses.map((s) => <tr key={s.status} className="hover:bg-muted"><td>{answer(s)}</td><td className="text-right">{count(s.now)}<Was n={s.before} /></td><td className="text-right">{count(s.pages)}</td></tr>))
     }
     if (!found) {
       return rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
@@ -182,26 +177,21 @@ function Screen({ site }: { site: Site }) {
     if (pages) {
       if (!pages.rows.length) return noted(narrowed ? 'No pages match' : 'No crawler came on these dates')
       const mark = (r: { page: string | null; at: string }) => r.page ?? `at:${r.at}`
-      return narrow ? <ul className="divide-y">{pages.rows.map((r) => line(r.at, name(mark(r), r.address, r.title), [plural(r.now, 'request'), r.before !== null && `was ${count(r.before)}`, who(r), <Answer key="s" status={r.status} />, `last ${momentName(r.last)} UTC`]))}</ul> : (
-        <Table widths={beside ? [100, 80] : [100, 220, 170, 80]} head={<>{heading('address')}{heading('requests', true)}{!beside && heading('crawlers')}{!beside && heading('last', true)}{plain('Answer')}</>}>
-          {pages.rows.map((r) => (
+      return narrow ? <ul className="divide-y">{pages.rows.map((r) => line(r.at, name(mark(r), r.address, r.title), [plural(r.now, 'request'), r.before !== null && `was ${count(r.before)}`, who(r), <Answer key="s" status={r.status} />, `last ${momentName(r.last)} UTC`]))}</ul> : drawn(beside ? [100, 80] : [100, 220, 170, 80], <>{heading('address')}{heading('requests', true)}{!beside && heading('crawlers')}{!beside && heading('last', true)}{plain('Answer')}</>,
+          pages.rows.map((r) => (
             <tr key={r.at} className={open === mark(r) ? 'bg-muted' : 'hover:bg-muted'}>
               <td>{name(mark(r), r.address, r.title)}</td><td className="text-right">{count(r.now)}<Was n={r.before} /></td>
-              {!beside && <td className="line-clamp-2" title={who(r)}>{who(r)}</td>}{!beside && <td className="text-right">{momentName(r.last)}</td>}<td className="text-right"><Answer status={r.status} /></td>
+              {!beside && <td title={who(r)}><span className="line-clamp-2">{who(r)}</span></td>}{!beside && <td className="text-right">{momentName(r.last)}</td>}<td className="text-right"><Answer status={r.status} /></td>
             </tr>
-          ))}
-        </Table>
-      )
+          )))
     }
     if (!missed?.rows.length) return !missed?.all ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted(q ? 'No pages match' : 'Every page was asked for')
     const last = (iso: string | null) => (iso ? dayName(iso, true) : 'Never seen')
-    return narrow ? <ul className="divide-y">{missed.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.last ? `Last ${last(r.last)}` : last(null)]))}</ul> : (
-      <Table widths={[170]} head={<>{plain('Page', false)}{plain('Last visit')}</>}>
-        {missed.rows.map((r) => <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}><td>{name(r.page, r.address, r.title)}</td><td className="text-right text-muted-foreground">{last(r.last)}</td></tr>)}
-      </Table>
-    )
+    return narrow ? <ul className="divide-y">{missed.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.last ? `Last ${last(r.last)}` : last(null)]))}</ul> : drawn([170], <>{plain('Page', false)}{plain('Last visit')}</>,
+        missed.rows.map((r) => <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}><td>{name(r.page, r.address, r.title)}</td><td className="text-right text-muted-foreground">{last(r.last)}</td></tr>))
   }
 
+  const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/crawlers.csv?by=${list}&${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
   const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add data</button>
   const shown = list === 'pages' ? pages : missed
   return (
@@ -230,20 +220,19 @@ function Screen({ site }: { site: Site }) {
                   {['kind', 'crawler', 'check', 'files'].some((k) => get(k)) && <button className="btn max-sm:h-10" onClick={() => change({ kind: '', crawler: '', check: '', files: '', open: '' })}>Clear</button>}
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} /></div>
-                <div className="max-w-full overflow-x-auto">
+                <div className="flex flex-wrap items-center gap-2">
                   <span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span>
+                  {!searched && save}
                 </div>
-                <div className="flex min-h-8 flex-wrap items-center gap-2">
-                  {(list === 'pages' || list === 'missed') && (
+                {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
                     <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                       <Search aria-hidden className="size-3.5 flex-none" />
                       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
-                  )}
-                  {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
+                  {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
                   {list === 'pages' && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={Object.entries(SORTS)} />}
-                  <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/crawlers.csv?by=${list}&${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
-                </div>
+                  {save}
+                </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}

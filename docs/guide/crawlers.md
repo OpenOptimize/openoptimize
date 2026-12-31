@@ -119,4 +119,4 @@ instead.
   `?color=…`, because the values can hold personal details.
 
 Single requests are kept for 90 days, and daily totals for good. You can
-[change that](install.md) on your own install.
+[change that](install.md#room-for-crawlers-requests) on your own install.

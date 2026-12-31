@@ -35,7 +35,7 @@ NONE_YET = "Nothing from a crawler has come in for this site yet."
 # The single requests shown for one address.
 REQUESTS = 20
 
-Status = Annotated[str, Field(pattern=r"^([1-5]|[1-9]\d\d)?$")]
+Status = Annotated[str, Field(pattern=r"^([1-5]|[1-9]\d\d|errors)?$")]
 
 
 class AskedIn(Schema):
@@ -415,7 +415,8 @@ def get_address(
 
 
 def _costs() -> dict[str, float]:
-    return {"cost": budget.estimate_build("build_brief", None) + budget.estimate_import(), "cost_paid": budget.estimate_import()}
+    paid = budget.estimate_import()
+    return {"cost": budget.estimate_build("build_brief", None) + paid, "cost_paid": paid}
 
 
 def _latest(log: CrawlerLog, ids: list[int]) -> list[dict[str, Any]]:

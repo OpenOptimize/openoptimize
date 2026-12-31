@@ -164,7 +164,7 @@ def test_status_codes_and_the_pages_behind_them(owner, crawled):
         (200, 14, 15, 3),
         (404, 1, 0, 1),
     ]
-    for status in ("404", "4"):
+    for status in ("404", "4", "errors"):
         rows = get(owner, crawled, "/pages", range="7", status=status)["rows"]
         assert [(r["at"], r["now"], r["status"]) for r in rows] == [("example.com/au/gone", 1, 404)]
     assert owner.get(f"/api/sites/{crawled['id']}/crawlers/pages?status=nope").status_code == 422
