@@ -19,13 +19,14 @@ from googledata.sitepages_api import PAGE_SIZE, Compare, Range, SearchOut, _safe
 from sites.models import Page, Site
 
 from . import notfound, properties, visits
+from . import titles as wording
 from .models import Kind, NotFoundTitles
 from .visits_api import NONE_YET, VisitsIn, _address, _answering, _dates, _search, _site
 
 router = Router(auth=django_auth)
 
-TOO_MANY = f"Use at most {notfound.TITLES_MAX} phrases."
-ODD_LENGTH = f"Each phrase has to be {notfound.TITLE_LEAST} to {notfound.TITLE_MOST} characters long."
+TOO_MANY = f"Use at most {wording.TITLES_MAX} phrases."
+ODD_LENGTH = f"Each phrase has to be {wording.TITLE_LEAST} to {wording.TITLE_MOST} characters long."
 NO_LONGER = "You can no longer change this workspace's sites."
 
 
@@ -91,8 +92,8 @@ class TitlesOut(Schema):
 
 
 def _titles(workspace: Workspace, site_id: UUID) -> dict:
-    titles = notfound.titles_of(workspace, site_id)
-    return {"titles": titles, "usual": titles == list(notfound.TITLES)}
+    titles = wording.titles_of(workspace, site_id)
+    return {"titles": titles, "usual": titles == list(wording.TITLES)}
 
 
 @router.get("/sites/{site_id}/not-found", response=NotFoundOut)
@@ -148,21 +149,26 @@ def set_titles(request: HttpRequest, site_id: UUID, payload: TitlesIn):
     titles = None
     if payload.titles is not None:
         said = (" ".join(query._clean(t).split()) for t in payload.titles)
-        titles = list({t.casefold(): t for t in said if t}.values()) or None
-        if titles and len(titles) > notfound.TITLES_MAX:
+        # Two that differ only in their capitals are one, as first written.
+        first: dict[str, str] = {}
+        for title in said:
+            if title:
+                first.setdefault(title.casefold(), title)
+        titles = list(first.values()) or None
+        if titles and len(titles) > wording.TITLES_MAX:
             raise HttpError(400, TOO_MANY)
-        if any(not notfound.TITLE_LEAST <= len(t) <= notfound.TITLE_MOST for t in titles or ()):
+        if any(not wording.TITLE_LEAST <= len(t) <= wording.TITLE_MOST for t in titles or ()):
             raise HttpError(400, ODD_LENGTH)
     try:
         with transaction.atomic():
             held = properties._begin(workspace, request.user.pk, site_id)
             own = NotFoundTitles.objects.in_workspace(workspace)
-            if titles is None or titles == list(notfound.TITLES):
+            if titles is None or titles == list(wording.TITLES):
                 own.filter(site=held).delete()
             else:
                 own.update_or_create(site=held, defaults={"workspace_id": workspace.id, "titles": titles})
             for row in properties._lock_properties(workspace, held):
-                new = set(notfound.titles_for(row)) - set(row.not_found_titles)
+                new = set(wording.titles_for(row)) - set(row.not_found_titles)
                 # One under way reads the words when it next goes on.
                 if new and row.first_asked_at and not row.deleting and row.status not in properties.BUSY:
                     properties.begin(workspace, row, request.user.pk)

@@ -132,8 +132,7 @@ def test_other_words_ask_google_for_every_day_again(owner, fake, site):
     asked = [b for b in fake.asked if "dimensionFilter" in b]
     # Only this kind is read again for the settled day.
     assert len(fake.kinds_asked(ago(60))) == 1 and asked
-    # Google was asked for these before, so nothing is read again.
-    fake.asked.clear()
+    # What came in for other words is gone, so going back to the usual ones asks again too.
     assert titles(owner, site, None)["usual"]
     assert AnalyticsProperty.objects.get().status == "queued"
 
@@ -142,7 +141,7 @@ def test_a_site_only_sees_its_own_words(owner, fake, site):
     fake.add(days={ago(3): [lost("/a"), lost("/b", title="Oh dear")]})
     use(owner, site, NUMBER)
     work()
-    other = make_site(owner, home="https://www.example.com/other")["id"]
+    other = make_site(owner, name="Other", home="https://www.example.com/other")["id"]
     use(owner, other, NUMBER)
     work()
     titles(owner, other, ["oh dear"])

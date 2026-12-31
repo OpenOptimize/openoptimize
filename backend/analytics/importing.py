@@ -42,7 +42,7 @@ from googledata.importing import (
 )
 from sites import addresses
 
-from . import kinds, notfound, reports
+from . import kinds, reports, titles
 from .models import (
     AnalyticsGap,
     AnalyticsPart,
@@ -411,7 +411,7 @@ def _import(job: Job) -> None:
 
 def _retitle(share: _Run) -> None:
     """Ask again for the pages not found once a site looks for words Google wasn't asked for."""
-    wanted = notfound.titles_for(share.found)
+    wanted = titles.titles_for(share.found)
     if set(wanted) <= set(share.found.not_found_titles):
         return
     with _holding(share.job) as found:

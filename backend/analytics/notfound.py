@@ -14,33 +14,16 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet, Sum
 
-from googledata import sitepages
 from googledata.sitepages import Period
 from sites.models import Page, PageUrl, SitePage
 
-from . import ai_tools, figures
-from .models import AnalyticsProperty, Kind, NotFoundDay, NotFoundTitles, SiteAnalytics
-from .properties import of_site
+from . import ai_tools, figures, visits
+from .models import Kind, NotFoundDay
+from .titles import titles_of
 
-# What a title says on most sites. "404" alone is also a car, a road and an area code.
-TITLES = ("page not found", "404 not found", "error 404", "404 error", "404 page", "page can't be found")
-TITLES_MAX = 20
-TITLE_LEAST, TITLE_MOST = 3, 100
 # How alike two addresses have to be, from 0 to 1, for one to be suggested for the other.
 ALIKE = 0.5
 FROM_SHOWN = 5
-
-
-def titles_of(workspace, site_id) -> list[str]:
-    own = NotFoundTitles.objects.in_workspace(workspace).filter(site_id=site_id).first()
-    return own.titles if own else list(TITLES)
-
-
-def titles_for(found: AnalyticsProperty) -> list[str]:
-    """What to ask Google for: the words of every site that uses the property."""
-    links = SiteAnalytics.objects.in_workspace(found.workspace_id).filter(property=found)
-    said = {t.casefold() for link in links for t in titles_of(found.workspace_id, link.site_id)}
-    return sorted(said)
 
 
 def _titled(titles: Iterable[str]) -> Q:
@@ -55,14 +38,10 @@ def _days(workspace, site_id, period: Period) -> QuerySet:
     return rows.filter(_titled(titles_of(workspace, site_id)))
 
 
-def held(workspace, site_id, period: Period) -> set:
-    days = figures.days_held(workspace, of_site(workspace, site_id), Kind.NOT_FOUND)
-    return set(days.filter(day__range=period).values_list("day", flat=True))
-
-
 def table(workspace, site_id, periods: list[Period], search: str = "", show: str = "") -> dict:
     """Every such address with a view on these dates, the most viewed first."""
-    cover = [held(workspace, site_id, period) for period in periods]
+    covers = [visits.coverage(workspace, site_id, Kind.NOT_FOUND, [period]) for period in periods]
+    cover = [one["held"] for one in covers]
     views: dict[str, list[int]] = defaultdict(lambda: [0 for _ in periods])
     titles: dict[str, Counter] = defaultdict(Counter)
     came: dict[str, Counter] = defaultdict(Counter)
@@ -107,7 +86,7 @@ def table(workspace, site_id, periods: list[Period], search: str = "", show: str
         "rows": rows,
         "views": sum(r["views"] for r in rows),
         "absent": not cover[0],
-        "missing": len(sitepages.days_in(periods[:1]) - cover[0]),
+        "missing": len(covers[0]["missing"]),
     }
 
 
