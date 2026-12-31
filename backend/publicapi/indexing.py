@@ -298,8 +298,8 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
         on = f"on {'phones' if device == 'phone' else 'desktops'}"
         if counts["none"]:
             notes.append(
-                f"Google has no figures {on} for {counts['none']:,} of {standing['pages']:,} pages, usually as "
-                "too few people visit them. They may be fast or slow."
+                f"Google has no figures {on} for {counts['none']:,} of {standing['pages']:,} pages, usually "
+                "as too few people visit them. They may be fast or slow."
             )
         if counts["unknown"]:
             notes.append(
