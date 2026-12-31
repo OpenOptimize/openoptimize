@@ -123,6 +123,8 @@ ORDER_0038 = (
     "briefs_job",
     "briefs_folder",
     "briefs_tag",
+    "sharing_sitelink",
+    "sharing_sitereport",
     "publishing_publishconnection",
     "briefs_brief",
     "briefs_sharelink",
