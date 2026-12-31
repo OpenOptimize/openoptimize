@@ -55,6 +55,9 @@ ICON_KINDS = ("site_icons",)
 # They only read figures, but a big site has a lot of those: with a thread of their own neither a brief nor
 # the next import waits.
 ALERT_KINDS = ("check_alerts", "tell_alerts", "tell_digest")
+# Sending to webhooks. Someone else's server answers these, as slowly as it likes, and one workspace can
+# have many: with a thread of their own a brief build never waits for them.
+HOOK_KINDS = ("deliver_webhook",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = (

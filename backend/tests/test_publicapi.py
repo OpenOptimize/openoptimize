@@ -573,3 +573,15 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
     delivery = WebhookDelivery.objects.get()
     assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
     assert delivery.history[-1]["error"] == "The webhook was turned off"
+
+
+@pytest.mark.parametrize(
+    "address", ["64:ff9b::a9fe:a9fe", "fec0::1", "168.63.129.16", "::7f00:1", "10.0.0.1"]
+)
+def test_a_webhook_cant_reach_a_private_address_in_another_form(settings, monkeypatch, address):
+    settings.WEBHOOKS_ALLOW_PRIVATE = False
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["1.1.1.1", address])
+    with pytest.raises(webhooks.Refused):
+        webhooks.check_destination("https://hooks.example.com/x")
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["1.1.1.1", "2606:4700:4700::1111"])
+    assert len(webhooks.check_destination("https://hooks.example.com/x")) == 2

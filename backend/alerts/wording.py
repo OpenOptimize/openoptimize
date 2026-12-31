@@ -55,8 +55,13 @@ class Message:
     body: dict = field(default_factory=dict)
 
 
+# Characters that aren't seen but change how the rest is read: controls, and those that turn the direction
+# of text. A search or a title can hold them.
+_UNSEEN = dict.fromkeys([*range(0x20), *range(0x7F, 0xA0), *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+
+
 def one_line(text: str) -> str:
-    return " ".join(text.split())
+    return " ".join(text.split()).translate(_UNSEEN)
 
 
 def alerts_url(base: str, site_id: UUID, more: str = "") -> str:
@@ -193,13 +198,20 @@ def as_email(message: Message) -> str:
 
 
 def plain(text: str) -> str:
-    """Text Slack shows as it is: these three are all it asks to have escaped, and without them no one's
-    search can call a channel or make a link."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    """Text Slack shows as it is. Without the three it asks to have escaped, no one's search can call a
+    channel. It also makes a link of any whole web address, so one in a search or a title is parted by a
+    character that isn't seen."""
+    said = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return said.replace("://", ":\u2060//")
+
+
+def _address(url: str) -> str:
+    """One of ours, for a link."""
+    return url.replace("&", "&amp;").replace("<", "%3C").replace(">", "%3E").replace("|", "%7C")
 
 
 def _head(line: Line) -> str:
-    title = f"<{plain(line.url)}|{plain(line.title)}>" if line.url else plain(line.title)
+    title = f"<{_address(line.url)}|{plain(line.title)}>" if line.url else plain(line.title)
     return f"{plain(line.label)}: {title}" if line.label else title
 
 
@@ -222,7 +234,8 @@ def as_slack(message: Message) -> dict:
     elif message.more:
         blocks.append(f"<{message.more_url}|And {_more(message)}>")
     blocks.append(f"{plain(message.footer)} <{message.stop_url}|settings>")
-    return {"text": "\n\n".join(blocks)}
+    # No previews: a page linked to is no part of the message.
+    return {"text": "\n\n".join(blocks), "unfurl_links": False, "unfurl_media": False}
 
 
 def _slack_part(part: Part, named: bool) -> str:

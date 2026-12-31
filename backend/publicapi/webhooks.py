@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import socket
@@ -27,7 +26,7 @@ from accounts.access import Action
 from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
-from engine.fetch import pinned_request
+from engine.fetch import is_public, pinned_request
 from publishing.models import PublishAttempt
 
 from .models import Webhook, WebhookDelivery
@@ -113,8 +112,7 @@ def check_destination(url: str) -> list[str]:
         raise
     if not _private_allowed():
         for address in addresses:
-            ip = ipaddress.ip_address(address.split("%")[0])
-            if not ip.is_global or ip.is_multicast:
+            if not is_public(address.split("%")[0]):
                 raise Refused("That address is inside a private network")
     return addresses
 

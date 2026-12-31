@@ -205,6 +205,7 @@ SECRET_FIELDS = {
     "secret_sealed",
     "password",
     "password_sealed",
+    "address_sealed",
 }
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")

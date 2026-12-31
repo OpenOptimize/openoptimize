@@ -509,6 +509,22 @@ def test_no_ones_words_can_call_a_channel_or_make_a_link(made, site, owner, slac
     assert "&lt;!channel&gt; &amp; " in text
 
 
+def test_a_strangers_web_address_is_no_link_in_slack():
+    line = wording.Line(
+        "", "https://evil.example/login", "see http://evil.example", "https://a.example/?a=1&b=<x|y>"
+    )
+    message = wording.Message("Weekly", [wording.Part("", [line])], "To stop:", "https://a.example/stop")
+    said = wording.as_slack(message)
+    # Slack makes a link of any whole address, and shows a preview of where it goes.
+    assert "://evil" not in said["text"] and "evil.example/login" in said["text"]
+    assert "<https://a.example/?a=1&amp;b=%3Cx%7Cy%3E|" in said["text"]
+    assert (said["unfurl_links"], said["unfurl_media"]) == (False, False)
+
+
+def test_unseen_characters_are_left_out():
+    assert wording.one_line("a\x1b[31m\u202eb\n\x07c \u2066d") == "a[31mb c d"
+
+
 def test_a_subject_is_one_line(site):
     site.name = "Two\r\nBcc: x@example.com"
     message = wording.test(Destination(site_id=site.id), site, "https://a.example")
@@ -818,3 +834,19 @@ def test_levels_and_zone_are_checked(site, owner):
     add(owner, site, 422, name="a\x00b")
     with pytest.raises(changes.Gone), held(site):
         tell.remove(Workspace.objects.get(), site.id, site.id)
+
+
+def test_tests_cant_be_sent_one_after_another(site, owner, slack):
+    row = add(owner, site, kind="slack", address=SLACK)
+    at = f"/api/sites/{site.id}/alerts/places/{row['id']}/test"
+    wait = {"problem": "A test was sent a moment ago. Wait a little before the next."}
+    assert send(owner, "post", at).json() == {"problem": ""}
+    assert send(owner, "post", at).json() == wait and len(slack.posts) == 1
+    Destination.objects.update(tested=timezone.now() - tell.TEST_EVERY)
+    assert send(owner, "post", at).json() == {"problem": ""}
+    # Nor by having many places.
+    now = timezone.now()
+    given = {"workspace": site.workspace, "site": site, "kind": "slack", "tested": now}
+    Destination.objects.bulk_create(Destination(**given) for _ in range(tell.TESTS))
+    Destination.objects.filter(id=row["id"]).update(tested=None)
+    assert send(owner, "post", at).json() == wait and len(slack.posts) == 2

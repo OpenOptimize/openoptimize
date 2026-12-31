@@ -16,10 +16,13 @@
 - **Slack takes an incoming webhook address.** Only Slack's own hosts are taken. The address is sealed with a label of its own, never shown again and never logged. It is sent through the guarded sender for
   webhooks. See Slack's docs on [incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), [escaping text](https://docs.slack.dev/messaging/formatting-message-text/)
   and [rate limits](https://docs.slack.dev/apis/web-api/rate-limits/).
+  Slack makes a link of any whole web address in a message, so one in someone's search or title is parted by a character that isn't seen. Only our own links work, and no page is previewed.
+- **Tests wait 10 seconds between them,** and a workspace sends 10 a minute at most. A test goes to a person, and could otherwise be used to flood them. The number of places has no limit.
 - **Webhooks are those already set up,** sent as `alerts.changed`, signed and tried again as usual. A webhook may now have no events, to be used for alerts alone.
 - **Nothing is sent once the person who saved a place, or gets its email, can no longer see alerts.** The place says so, and someone else can save it again or turn it off.
   A webhook's delivery that is already queued isn't sent either once its maker can't see alerts. Deleting the place doesn't stop one that is queued: turn the webhook off for that.
 - **Sending has the alerts thread,** so it doesn't wait for a brief to be built. What is due at an hour is looked for every few minutes between other jobs, so it can come some minutes late.
+- **Webhooks are sent by a worker thread of their own** (`WORKER_WEBHOOK_THREADS`), so a slow receiver never holds up a brief. Several slow ones can still hold up other webhooks.
 - **Every message links to where it is turned off.**
 
 ## Consequences

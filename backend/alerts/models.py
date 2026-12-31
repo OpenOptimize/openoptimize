@@ -169,6 +169,8 @@ class Destination(WorkspaceOwned):
     base = models.CharField(max_length=300, blank=True, default="")
     created = models.DateTimeField(auto_now_add=True)
     sent = models.DateTimeField(null=True, blank=True)
+    # When a test was last asked for, so they can't be sent one after another without end.
+    tested = models.DateTimeField(null=True, blank=True)
     # Why the last message didn't go, and how many times in a row it has been tried.
     problem = models.CharField(max_length=300, blank=True, default="")
     tries = models.PositiveSmallIntegerField(default=0)
