@@ -407,6 +407,17 @@ def test_an_outage_is_said_though_another_site_waits(owner, fake, site, monkeypa
     assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 1)
 
 
+def test_an_outage_after_an_answer_is_said_though_another_site_waits(owner, fake, site, monkeypatch):
+    pages = add_pages(site, *"abcdefgh")
+    fake.held = dict.fromkeys([p.address for p in pages], refusal(503))
+    monkeypatch.setattr(reading, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(reading, "_another_waits", lambda: True)
+    switch(owner, site)
+    work()
+    # The site itself on both kinds of device, then as many as it takes to be sure.
+    assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 2 + reading.IN_A_ROW)
+
+
 def test_a_pause_goes_on_by_itself(owner, fake, site):
     add_pages(site, "a")
     fake.held = {HOME + "a": refusal(429)}

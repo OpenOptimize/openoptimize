@@ -196,7 +196,7 @@ def run(job: Job) -> None:
         trouble.setdefault("", CHANGED)
     try:
         for prop, pages in found.items():
-            key = allowance.key_of(prop.site_url)
+            key, silent = allowance.key_of(prop.site_url), 0
             if key in trouble:
                 continue
             unasked = {page.id for page in pages}
@@ -211,8 +211,12 @@ def run(job: Job) -> None:
                     if isinstance(answer, dict):
                         kept, told, heard[key] = True, True, str(page.id)
                     unasked.discard(page.id)
-                    # Not after its last page: what they add up to is yet to be said.
-                    if unasked and time.monotonic() - started > checking.SLICE_SECONDS and waiting():
+                    if answer != checking.BAD_ADDRESS:
+                        silent = silent + 1 if answer == checking.NO_ANSWER else 0
+                    # Not after its last page: what they add up to is yet to be said. Nor while it may
+                    # have stopped answering: the count of those in a row would start again.
+                    unsure = not unasked or silent
+                    if not unsure and time.monotonic() - started > checking.SLICE_SECONDS and waiting():
                         if kept:
                             # Before it is let go of, as the day can end while it waits.
                             checking.keep_day(job, site_id, day)

@@ -155,8 +155,10 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
 
     problem, later = Problem.NONE, None
     for n, target in enumerate(targets(workspace, site, timezone.now())):
-        # Never before the first, or two waiting sites would only make way for each other.
-        if n and time.monotonic() - started > SLICE_SECONDS and _another_waits():
+        # Never before the first, or two waiting sites would only make way for each other. Nor while
+        # Google may have stopped answering: the count of those in a row would start again.
+        unsure = failed and (heard or answered)
+        if n and not unsure and time.monotonic() - started > SLICE_SECONDS and _another_waits():
             if silent():
                 # Its turn would only be spent on asking in vain.
                 problem = Problem.UNREACHABLE

@@ -341,6 +341,10 @@ def _queue(
             left["told"] = True
         made = jobs.enqueue(workspace, JOB, {"subject": subject, **left})
         waiting = waiting.filter(id=made.id)
+    elif told:
+        # The schedule can have queued one meanwhile, which knows nothing of this one's answers.
+        for row in list(waiting):
+            waiting.filter(id=row.id).update(payload=row.payload | {"told": True})
     # Set apart: the field fills itself in when a row is made.
     waiting.update(run_after=when)
 
@@ -419,8 +423,11 @@ class _Turn:
                 # with none it might never have the answer that shows the problem is over.
                 self.clear(share)
             for page in in_turn(due, room, timezone.now()):
+                # Not while Google may have stopped answering: the count of those in a row would
+                # start again with the next job.
+                may_end = self.kept and not self.failed
                 if google_today() != self.day or (
-                    self.kept and (time.monotonic() - self.started > SLICE_SECONDS or _someone_waits())
+                    may_end and (time.monotonic() - self.started > SLICE_SECONDS or _someone_waits())
                 ):
                     raise _Share
                 if not self.asked_since(share, page):

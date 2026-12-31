@@ -135,6 +135,27 @@ def test_a_pause_right_after_a_part_of_a_turn_keeps_no_alert_waiting(owner, fake
     assert open_("indexing.dropped")
 
 
+def test_the_next_turn_queued_meanwhile_keeps_no_alert_waiting(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b")
+    switch(owner, site)
+    work()
+    look()
+    fake.answers[HOME + "a"] = OUT
+
+    def ask_of(address):
+        if address.endswith("b"):
+            return refusal(503)
+        # As the schedule does while this turn is still going.
+        workspace = Page.objects.get(address=address).workspace
+        jobs.enqueue(workspace, checking.JOB, {"subject": str(site)})
+
+    fake.on_inspect = ask_of
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(checking, "IN_A_ROW", 1)
+    next_turn(owner, site)
+    assert open_("indexing.dropped")
+
+
 def test_turning_checking_off_ends_its_alerts(owner, fake, site):
     add_pages(site, "a")
     switch(owner, site)

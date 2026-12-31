@@ -342,6 +342,16 @@ def test_a_long_turn_lets_other_sites_in(owner, fake, site, monkeypatch):
     assert fake.order == ["a", "b", "c"]
 
 
+def test_an_outage_is_noticed_though_each_job_is_short(owner, fake, site, monkeypatch):
+    add_pages(site, *"abcdefg")
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    fake.on_inspect = lambda address: refusal(503)
+    switch(owner, site)
+    work()
+    assert SiteShare.objects.get().problem == "unreachable"
+    assert set(fake.order) == set(list("abcdefg")[: checking.IN_A_ROW])
+
+
 def test_each_page_goes_through_the_narrowest_property_that_has_it(owner, fake, site):
     fake.add(DOMAIN, {})
     use(owner, site, WWW, DOMAIN)

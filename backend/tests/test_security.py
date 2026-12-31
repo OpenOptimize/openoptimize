@@ -33,7 +33,7 @@ from engine import fetch
 from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
-from sites.models import Site
+from sites.models import Page, Site, SitePage
 
 from .helpers import DOC, member_of, send
 
@@ -326,6 +326,10 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     site = Site.objects.create(
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
+    # The one in `QUERIES`, so that only the site keeps it from being found.
+    now = timezone.now()
+    page = Page.objects.create(workspace=other, address=site.home, first_seen=now, last_seen=now)
+    SitePage.objects.create(workspace=other, site=site, page=page, listed=now)
     connected = PublishConnection.objects.create(
         workspace=other,
         site=site,
