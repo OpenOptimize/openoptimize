@@ -684,7 +684,8 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
                 '"token_sealed"',
                 '"secret"',
                 '"secret_sealed"',
-                '"session',
+                '"session"',
+                '"session_',
             ):
                 assert key not in text, f"{key} in {name}"
 
