@@ -6,7 +6,7 @@ import { day, detail } from './alerts-data.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { AlertPlace, AlertPlaces, PlaceIn, OwnAlert, OwnIn, OwnRule, OwnTried, AlertCheck, AlertRow, AlertStatus, UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -406,6 +406,10 @@ export class MockApi {
   /** So many on a page of the list, and what marking is refused with. */
   alertsPage = 50
   alertsRefused = ''
+  /** Where alerts go, what was sent to change it, and what a test says. */
+  alertPlaces: AlertPlaces = { places: [], people: [], webhooks: [], mail: true }
+  placesSent: (PlaceIn & { address: string })[] = []
+  placeTested = ''
   /** Those people set up, the rules tried, and what trying one says. */
   ownAlerts: OwnAlert[] = []
   ownTried: OwnRule[] = []
@@ -904,6 +908,23 @@ export class MockApi {
     if (method === 'GET' && path.startsWith('/alerts/')) {
       const found = this.alerts.find((a) => path === `/alerts/${a.id}`)
       return found ? json(detail(found)) : json({ detail: 'That alert is gone.' }, 404)
+    }
+    const place = /^\/sites\/[^/]+\/alerts\/places(?:\/([^/]+))?(\/test)?$/.exec(path)
+    if (place) {
+      const all = this.alertPlaces
+      if (method === 'GET') return json(all)
+      if (place[2]) return json({ problem: this.placeTested })
+      if (method === 'DELETE') {
+        all.places = all.places.filter((p) => p.id !== place[1])
+        return route.fulfill({ status: 204 })
+      }
+      const { address, ...said } = route.request().postDataJSON() as PlaceIn & { address: string }
+      this.placesSent.push({ ...said, address })
+      if (said.kind === 'slack' && address && !address.startsWith('https://hooks.slack.com/')) return json({ detail: 'That isn\'t a Slack address. It starts with https://hooks.slack.com/' }, 400)
+      const title = said.kind === 'email' ? all.people.find((p) => p.id === said.person)!.email : said.kind === 'webhook' ? all.webhooks.find((w) => w.id === said.webhook)!.url : said.name || 'Slack'
+      const next: AlertPlace = { ...said, id: place[1] ?? `place-${all.places.length + 1}`, title, sent: null, problem: '' }
+      all.places = place[1] ? all.places.map((p) => (p.id === place[1] ? next : p)) : [...all.places, next]
+      return json(next, place[1] ? 200 : 201)
     }
     const own = /^\/sites\/[^/]+\/alerts\/own(?:\/(.+))?$/.exec(path)
     if (own) {

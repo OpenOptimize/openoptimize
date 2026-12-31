@@ -59,3 +59,16 @@ Choose **New alert** in **Settings** to watch something in particular, such as c
 
 If small numbers set it off, raise **Fewest impressions**. Turn an alert off with its switch, or choose **Edit** to change or delete it. Changing what it watches ends
 its open alert and starts again.
+
+## Get alerts by email, Slack or webhook
+
+Under **Where alerts go** in **Settings**, choose **Add**.
+
+- **Email** goes to someone who can see alerts. Your server needs [email set up](install.md).
+- **Slack** needs an [incoming webhook address](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the channel. It's kept encrypted and never shown again.
+- **Webhook** uses one from [API and webhooks](api.md). It gets an `alerts.changed` event.
+
+Choose right away, daily or weekly, and which levels to send. Everything new comes in one message, which also says when an alert is over. **Test** sends a message now. If one can't be
+sent, the reason shows here, and the alerts go with the next message.
+
+To stop, follow the link at the end of any message and turn it off.

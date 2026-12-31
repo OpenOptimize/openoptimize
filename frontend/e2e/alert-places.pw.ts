@@ -1,0 +1,81 @@
+import type { Page } from '@playwright/test'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { fill } from './alerts-data.ts'
+
+// Where a site's alerts go (decision 0214). Every address is made up, and nothing is sent.
+
+test.beforeEach(({ api }) => fill(api))
+const open = (page: Page) => page.goto('/sites/s1/alerts?tab=settings#where')
+const form = (page: Page) => page.getByRole('dialog')
+
+for (const width of [390, 768, 1440]) {
+  test(`the list and the form fit at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page)
+    await expect(page.getByRole('heading', { name: 'sam@example.com' })).toBeVisible()
+    await expect(page.getByText('Daily at 8:00 am, New York time')).toBeVisible()
+    await expect(page.getByText('Slack refused it (404)')).toBeVisible()
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await form(page).getByLabel('How often').selectOption('weekly')
+    await expectNoPageOverflow(page)
+    expect(await form(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+}
+
+test('a Slack address is sent once, and what is refused is said', async ({ page, api }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await form(page).getByRole('button', { name: 'Slack' }).click()
+  await form(page).getByLabel('Channel name').fill('#growth')
+  const address = form(page).getByLabel('Incoming webhook address')
+  await expect(address).toHaveAttribute('type', 'password')
+  await address.fill('https://example.com/x')
+  await form(page).getByRole('button', { name: 'Save' }).click()
+  await expect(form(page).getByText('That isn\'t a Slack address')).toBeVisible()
+  await address.fill('https://hooks.slack.com/services/T0/B0/made-up')
+  await form(page).getByLabel('How often').selectOption('now')
+  await form(page).getByRole('checkbox', { name: 'Good news' }).uncheck()
+  await form(page).getByRole('button', { name: 'Save' }).click()
+  await expect(form(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '#growth' })).toBeVisible()
+  expect(api.placesSent.at(-1)).toMatchObject({ kind: 'slack', address: 'https://hooks.slack.com/services/T0/B0/made-up', levels: ['look', 'watch'], when: 'now', person: null, webhook: null, all_sites: false })
+})
+
+test('one is changed without its address, turned off, and deleted once sure', async ({ page, api }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Edit #seo' }).click()
+  await form(page).getByLabel('How often').selectOption('daily')
+  await form(page).getByRole('button', { name: 'Save' }).click()
+  await expect(form(page)).toHaveCount(0)
+  expect(api.placesSent.at(-1)).toMatchObject({ address: '', when: 'daily', name: '#seo', all_sites: true })
+  await page.getByRole('switch', { name: 'Send alerts to #seo' }).click()
+  await expect(page.getByRole('switch', { name: 'Send alerts to #seo' })).not.toBeChecked()
+  await page.getByRole('button', { name: 'Edit #seo' }).click()
+  await form(page).getByRole('button', { name: 'Delete' }).click()
+  await form(page).getByRole('button', { name: 'Yes, delete it' }).click()
+  await expect(page.getByRole('heading', { name: '#seo' })).toHaveCount(0)
+})
+
+test('a test says whether it went', async ({ page, api }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Send a test to sam@example.com' }).click()
+  await expect(page.getByText('Test sent.')).toBeVisible()
+  api.placeTested = 'The mail server didn’t take the message.'
+  await page.getByRole('button', { name: 'Send a test to sam@example.com' }).click()
+  await expect(page.getByText('The mail server didn’t take the message.')).toBeVisible()
+  await expect(page.getByText('Test sent.')).toHaveCount(0)
+})
+
+test('without email or webhooks it says what to do', async ({ page, api }) => {
+  api.alertPlaces = { places: [], people: api.alertPlaces.people, webhooks: [], mail: false }
+  await open(page)
+  await expect(page.getByText('Only here, until you add')).toBeVisible()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await form(page).getByRole('button', { name: 'Email' }).click()
+  await expect(form(page).getByText('Email isn’t set up on this server')).toBeVisible()
+  await expect(form(page).getByRole('button', { name: 'Save' })).toBeDisabled()
+  await form(page).getByRole('button', { name: 'Webhook' }).click()
+  await expect(form(page).getByRole('link', { name: 'API and webhooks' })).toBeVisible()
+  await expect(form(page).getByRole('button', { name: 'Save' })).toBeDisabled()
+})

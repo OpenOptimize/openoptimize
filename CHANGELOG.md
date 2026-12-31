@@ -20,6 +20,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
 - **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
   often it would have told you in the last 90 days (decision 0213).
+- **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
+  are kept encrypted (decision 0214).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

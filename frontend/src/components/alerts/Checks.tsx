@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api'
 import type { AlertCheck, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { OwnAlerts } from './Own'
+import { Places } from './Places'
 
 export function Checks({ site }: { site: Site }) {
   const { data, error, reload, change } = useLoad(() => api.get<AlertCheck[]>(`/sites/${site.id}/alerts/checks`), [site.id])
@@ -23,6 +24,7 @@ export function Checks({ site }: { site: Site }) {
   return (
     <div className="min-h-0 flex-1 overflow-auto px-6 pb-8 max-sm:px-4">
       <div className="max-w-[760px] space-y-7">
+        <Places site={site} />
         <OwnAlerts site={site} />
         {sources.map((source) => (
           <section key={source}>

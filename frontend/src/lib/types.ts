@@ -702,6 +702,30 @@ export type OwnTried = {
   empty: boolean
   notes: string[]
 }
+/** Somewhere alerts go (decision 0214): one person's email, a Slack channel or a webhook. */
+export type PlaceIn = {
+  all_sites: boolean
+  kind: 'email' | 'slack' | 'webhook'
+  person: string | null
+  webhook: string | null
+  name: string
+  levels: AlertSeverity[]
+  on: boolean
+  when: 'now' | 'daily' | 'weekly'
+  hour: number
+  /** From Monday as 0. */
+  weekday: number
+  zone: string
+}
+export type AlertPlace = PlaceIn & {
+  id: string
+  /** The person's email, what the Slack address is called, or the webhook's address. */
+  title: string
+  sent: string | null
+  /** Why nothing goes there now, or why the last message didn't. */
+  problem: string
+}
+export type AlertPlaces = { places: AlertPlace[]; people: { id: string; email: string }[]; webhooks: { id: string; url: string }[]; mail: boolean }
 export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
 export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
 export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }

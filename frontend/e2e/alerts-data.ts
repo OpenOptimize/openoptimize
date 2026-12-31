@@ -1,4 +1,4 @@
-import type { OwnAlert, OwnTried, AlertCheck, AlertDetail, AlertItem, AlertRow, SitePageRow } from '../src/lib/types.ts'
+import type { AlertPlace, OwnAlert, OwnTried, AlertCheck, AlertDetail, AlertItem, AlertRow, SitePageRow } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
 import { SITE } from './opportunities-data.ts'
 
@@ -60,11 +60,21 @@ export const TRIED: OwnTried = {
   days: Array.from({ length: 90 }, (_, i) => 89 - i).map((n) => ({ day: day(n), now: n > 19 && n < 23 ? null : (n >= 54 && n <= 60) || n <= 4 ? 640 - n : 1000 + (n * 37) % 90, before: 1000, holds: n > 19 && n < 23 ? null : (n >= 54 && n <= 60) || n <= 4 })),
 }
 
+const place = (more: Partial<AlertPlace>): AlertPlace => ({
+  id: 'place-1', all_sites: false, kind: 'email', person: 'p1', webhook: null, name: '', title: 'sam@example.com', levels: ['look', 'watch', 'good'], on: true,
+  when: 'daily', hour: 8, weekday: 0, zone: 'America/New_York', sent: '2026-12-01T13:00:00Z', problem: '', ...more,
+})
+export const PLACES: AlertPlace[] = [
+  place({}),
+  place({ id: 'place-2', kind: 'slack', person: null, all_sites: true, name: '#seo', title: '#seo', levels: ['look'], when: 'now', sent: null, problem: 'Slack refused it (404). The address may have been removed there. Paste a new one.' }),
+]
+
 export function fill(api: MockApi, ...more: string[]) {
   api.sites = [structuredClone(SITE), ...more.map((id) => ({ ...structuredClone(SITE), id, name: `Site ${id}`, home: `https://${id}.example/`, is_default: false }))]
   api.alerts = structuredClone(ROWS)
   if (more[0]) api.alerts.push(alert(6, { site: more[0], title: '7 pages losing clicks' }))
   api.alertChecks = structuredClone(CHECKS)
+  api.alertPlaces = { places: structuredClone(PLACES), people: [{ id: 'p1', email: 'sam@example.com' }, { id: 'p2', email: 'ada@example.com' }], webhooks: [{ id: 'w1', url: 'https://example.com/hooks/openoptimize' }], mail: true }
   api.ownAlerts = [structuredClone(OWN)]
   api.ownAnswer = structuredClone(TRIED)
 }
