@@ -696,3 +696,63 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+// --- the Analytics screen (decision 0143) ---
+export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
+/** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
+export type Visits = Record<VisitMeasure | 'time', number | null>
+export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
+export type VisitList = 'channels' | 'sources' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
+export type VisitCut = 'channel' | 'source' | 'country' | 'device' | 'event'
+export type VisitScreen = {
+  search: SiteSearch
+  lists: VisitList[]
+  measures: VisitMeasure[]
+  /** What revenue is in, in three letters. */
+  currency: string
+  /** Why some of it is unknown. */
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** What the totals leave out: in days, and in visits for `nowhere`. */
+  left_out: { short: number; sampled: number; held_back: number; rolled_up: number; nowhere: number } | null
+  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: (Visits & { day: string })[]; absent: boolean } | null
+}
+export type VisitRow = {
+  /** As Google writes it, and in two letters for a country. */
+  name: string
+  now: Visits
+  before: Visits | null
+  address: string
+  /** Null when it isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type VisitTable = {
+  by: VisitList
+  rows: VisitRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Sessions, or key events for a list of those, over every row. */
+  whole: number
+  absent: boolean
+  /** Google won't split these figures that way. */
+  refused: boolean
+  /** Days the totals have and this list doesn't. */
+  missing: number
+  held_back: number
+  rolled_up: number
+  cost: number
+  cost_paid: number
+}
+export type PageVisits = {
+  period: DayRange
+  before_period: DayRange | null
+  now: Visits
+  before: Visits | null
+  points: VisitPoint[]
+  measures: VisitMeasure[]
+  currency: string
+  absent: boolean
+  channels: VisitRow[]
+  sources: VisitRow[]
+  events: VisitRow[]
+}

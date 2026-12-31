@@ -342,7 +342,7 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int | None, o
         "whole": round(whole, 2),
         "absent": not cover["held"],
         "refused": _refused(workspace, site_id, split.kind) if not cover["held"] else False,
-        "missing": len(cover["missing"]),
+        "missing": _lacking(workspace, site_id, split.kind, asked.periods[0]),
         "held_back": cover["held_back"],
         "rolled_up": cover["rolled_up"],
     }
@@ -372,6 +372,19 @@ def _ordered(rows: list[dict], listed: Listed, counts: str) -> list[dict]:
     known = [row for row in rows if row["now"][sort] is not None]
     known.sort(key=lambda row: row["now"][sort], reverse=down)
     return known + [row for row in rows if row["now"][sort] is None]
+
+
+def _lacking(workspace, site_id, kind: Kind, period: Period) -> int:
+    """Days the totals have and this split doesn't, for any of the site's properties. Days neither has
+    are said once, of the whole screen."""
+    found = of_site(workspace, site_id)
+    total, own = (
+        set(
+            figures.days_held(workspace, found, k).filter(day__range=period).values_list("property_id", "day")
+        )
+        for k in (Kind.LANDING, kind)
+    )
+    return len({day for _id, day in total - own})
 
 
 def _refused(workspace, site_id, kind: Kind) -> bool:

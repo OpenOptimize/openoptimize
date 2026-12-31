@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
+  landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
+  (decision 0143).
 - **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
   property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
   name in Settings → Sites (decision 0142).
