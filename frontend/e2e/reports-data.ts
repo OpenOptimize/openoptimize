@@ -19,7 +19,7 @@ export const ANSWER: ReportAnswer = {
   report: INFO, settings: { first: 4, last: 20, impressions: 100, goal: 3 }, search: { ...LIST.search!, compare: '', before: null },
   card: { value: 1240, kind: 'count', label: 'more clicks in 28 days', sentence: 'If all 3 searches reached position 3. An estimate.' },
   columns: [column('extra', 'Extra clicks'), column('clicks', 'Clicks'), column('impressions', 'Impressions'), column('ctr', 'CTR', 'percent'), column('position', 'Position', 'position')],
-  rows: [row(1), row(2), row(3, { page: null })], total: 3, page: 1, page_size: 50, sort: 'extra', direction: 'desc',
+  rows: [row(1), row(2), row(3, { page: null })], total: 3, page: 1, page_size: 50, sort: 'extra', direction: 'desc', on: 'query',
   how: ['Searches with an average position from 4 to 20, shown at least 100 times.'], left_out: ['Google doesn’t say what was searched for 62 of 120 clicks on these dates.'],
   empty: 'No searches at these positions with at least 100 impressions', offer: null, cost: 0.03, cost_paid: 0.005,
 }

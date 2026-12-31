@@ -26,8 +26,8 @@ function All({ site }: { site: Site }) {
   const { data, error, reload } = useLoad(() => api.get<ReportList>(`/sites/${site.id}/reports`), [site.id], moving ? 10_000 : null)
   const importing = data?.search?.importing ?? false
   if (importing !== moving) setMoving(importing)
-  // Changes when more has come in, which is when the cards have something new to say.
-  const held = `${data?.search?.first} ${data?.search?.last} ${data?.search?.days_done}`
+  // Not with every day that comes in: the cards would be asked for faster than they can answer.
+  const held = `${data?.search?.first} ${data?.search?.last} ${importing}`
   const turn = useRef(queue(AT_ONCE)).current
   // One that needs no figures from Google can be made without them.
   const ready = !!data?.search?.period

@@ -17,7 +17,8 @@ def matching(rows: Iterable[Row], search: str) -> list[Row]:
 
 
 def add_addresses(ask: Ask, rows: list[Row]) -> None:
-    """Give each search the page that got the most from it."""
+    """Give each search the page that got the most from it. Slow for more than a page of them, so it is
+    done last."""
     asked = performance.Asked(Source.WEB, ask.periods[:1])
     best = performance.page_for(ask.workspace, ask.site.id, asked, [row.name for row in rows])
     for row in rows:
