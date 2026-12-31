@@ -476,10 +476,12 @@ def one(workspace, site_id, asked: Asked, pay: Money, changing: Iterable[date] =
         by: table(workspace, site_id, asked, Listed(by), None, 0, pay)
         for by in ("channels", "sources", "events")
     }
+    # Only of the newer dates, as these lists aren't compared with the older.
+    missing = {by: _lacking(workspace, site_id, asked.split(by).kind, asked.periods[0]) for by in found}
     lacks = [
-        {"by": by, "absent": rows["absent"], "missing": rows["missing"]}
+        {"by": by, "absent": rows["absent"], "missing": missing[by]}
         for by, rows in found.items()
-        if rows["absent"] or rows["missing"]
+        if rows["absent"] or missing[by]
     ]
     return {**said, "lacks": lacks, **{by: rows["rows"] for by, rows in found.items()}}
 
