@@ -36,6 +36,8 @@ The download is a zip file. It holds:
 - the Search Console figures imported for its sites (the files that start with
   `search-`). Each figure gives its page's address and its search by number, and
   `search-addresses.json` and `search-queries.json` say what each number is;
+- the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
+  (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 
