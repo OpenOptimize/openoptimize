@@ -1,0 +1,48 @@
+// What every report has in common: how its figures are drawn, and how its settings go in an address.
+import { count, dayName } from './sites'
+import type { ReportKind, ReportSetting, SavedReport, SettingValue } from './types'
+
+type Settings = Record<string, SettingValue>
+
+/** A figure as it is drawn. Nothing known is a dash, never 0. */
+export function figure(value: number | string | null | undefined, kind: ReportKind): string {
+  if (value === null || value === undefined) return '–'
+  if (typeof value === 'string') return kind === 'date' ? dayName(value, true) : value
+  if (kind === 'percent') return `${(value * 100).toFixed(1)}%`
+  if (kind === 'position') return value.toFixed(1)
+  if (kind === 'change') return value > 0 ? `+${count(value)}` : value < 0 ? `−${count(-value)}` : '0'
+  return count(value)
+}
+
+/** Which way a column is first sorted: figures from the most, and names, dates and positions from the first. */
+export const firstWay = (kind: ReportKind | undefined) => (kind === undefined || kind === 'position' || kind === 'text' ? 'asc' : 'desc')
+
+/** Only what differs from the usual, so an address stays short and follows the site's own limits. */
+export function changed(settings: Settings, offered: ReportSetting[]): string {
+  const own = offered.filter((s) => settings[s.name] !== undefined && settings[s.name] !== s.default)
+  return own.length ? JSON.stringify(Object.fromEntries(own.map((s) => [s.name, settings[s.name]]))) : ''
+}
+
+/** A saved report, opened with all it was saved with. */
+export function savedTo(site: string, saved: SavedReport): string {
+  const asked = new URLSearchParams({ saved: saved.id, settings: JSON.stringify(saved.settings), ...(saved.range !== '28' && { range: saved.range }) })
+  return `/sites/${site}/reports/${saved.report}?${asked}`
+}
+
+/** Runs what it is given so many at a time, in order, as each card's figures are work for the database. */
+export function queue(most: number) {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (running >= most) await new Promise<void>((go) => waiting.push(go))
+    else running++
+    try {
+      return await work()
+    } finally {
+      // The next one takes this one's place, so the count stays as it is.
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}

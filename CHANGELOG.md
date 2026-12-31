@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
