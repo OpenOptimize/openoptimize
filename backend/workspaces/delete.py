@@ -20,6 +20,15 @@ from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from alerts.models import Alert, SiteCheck
+from analytics.models import FIGURES as ANALYTICS_FIGURES
+from analytics.models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    SiteAnalytics,
+)
 from briefs.models import (
     Brief,
     BriefTag,
@@ -112,6 +121,8 @@ LOCK_ORDER = (
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    SiteAnalytics,
+    AnalyticsProperty,
     Schedule,
     Brief,
     ShareLink,
@@ -174,6 +185,13 @@ ORDER = (
     LogUpload,
     LogDay,
     CrawlerLog,
+    *ANALYTICS_FIGURES,
+    AnalyticsPart,
+    AnalyticsGap,
+    AnalyticsPlace,
+    AnalyticsSource,
+    SiteAnalytics,
+    AnalyticsProperty,
     NotePage,
     Note,
     Alert,

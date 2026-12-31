@@ -15,6 +15,7 @@ import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { Crawlers } from '@/screens/Crawlers'
 import { SearchConsole } from './screens/SearchConsole'
+import { Analytics } from './screens/Analytics'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
@@ -58,6 +59,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'sites/:id/crawlers', element: <Crawlers /> },
+      { path: 'sites/:id/analytics', element: <Analytics /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },

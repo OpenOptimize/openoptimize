@@ -1,7 +1,7 @@
 // Which Search Console properties a site takes its figures from, and importing them (decision
 // 0071). For owners and admins, from the site's row in Settings → Sites. An install without
 // Google keys never shows it.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
@@ -9,8 +9,9 @@ import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleLevel, SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
+import type { SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useWatched } from '@/lib/useWatched'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const link = 'underline underline-offset-2'
@@ -29,7 +30,7 @@ const at = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'sh
 const named = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `${siteUrl.slice(10)} (whole domain)` : siteUrl)
 
 const PROBLEMS: Record<string, string> = {
-  reconnect: 'Google no longer accepts the connection. Reconnect it in Settings → Integrations, then come back.',
+  reconnect: 'Google no longer accepts one of the connected accounts. Reconnect it in Settings → Integrations to see all its properties.',
   keys: 'Google refused this install’s keys. Check them against the guide.',
   'api-off': 'The Search Console API isn’t turned on in this install’s Google project. The guide says how.',
   unreachable: 'Google didn’t answer. Try again in a minute.',
@@ -191,22 +192,22 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   onSaved: (erase: string[]) => void
 }) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
-  const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
+  const [picked, setPicked] = useState(() => new Set(chosen.map((p) => p.site_url)))
   // As it stood when this opened, which is what the selections started from.
   const [seen] = useState(chosen)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const offered = data?.properties ?? []
   // One chosen earlier stays on the list when Google can't be asked, so saving never drops it unseen.
-  const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ level: p.level, site_url: p.site_url, covers: true }))
+  const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ site_url: p.site_url, covers: true }))
   const rows = [...kept.map((p) => ({ ...p, history: null })), ...offered]
   // What only this site uses, and would be left with no site.
   const left = chosen.flatMap((p) => (!picked.has(p.site_url) && p.shared === 0 && p.history ? [{ id: p.id, name: named(p.site_url), history: p.history }] : []))
   const [erase, setErase] = useState(false)
 
-  const flip = (siteUrl: string, level: GoogleLevel) => setPicked((prev) => {
-    const next = new Map(prev)
-    if (!next.delete(siteUrl)) next.set(siteUrl, level)
+  const flip = (siteUrl: string) => setPicked((prev) => {
+    const next = new Set(prev)
+    if (!next.delete(siteUrl)) next.add(siteUrl)
     return next
   })
   const save = async () => {
@@ -214,9 +215,8 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
     setProblem('')
     try {
       await change(() => api.put<State>(`/sites/${siteId}/search-console`, {
-        // Through the account that can read it now, which may not be the one it was first chosen with.
-        properties: [...picked].map(([site_url, level]) => ({ site_url, level: offered.find((o) => o.site_url === site_url)?.level ?? level })),
-        seen: seen.map((p) => ({ id: p.id, level: p.level })),
+        properties: [...picked].map((site_url) => ({ site_url })),
+        seen: seen.map((p) => p.id),
       }))
       onSaved(erase ? left.map((p) => p.id) : [])
     } catch (e) {
@@ -231,10 +231,10 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
         Select every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
-      {data && Object.values(data.problems).map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
+      {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
       {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}
-      {data && rows.length === 0 && Object.keys(data.problems).length === 0 && (
-        <p className="py-3 text-muted-foreground">The connected Google account has no properties. Add the site in Search Console, or connect an account that can see it.</p>
+      {data && rows.length === 0 && data.problems.length === 0 && (
+        <p className="py-3 text-muted-foreground">No connected Google account has any properties. Add the site in Search Console, or connect an account that can see it.</p>
       )}
       {(data || error) && rows.length > 0 && (
         <fieldset>
@@ -242,7 +242,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
           <div className="box max-h-[40vh] divide-y overflow-y-auto">
             {rows.map((p) => (
               <label key={p.site_url} className="flex items-start gap-2.5 px-3 py-2.5">
-                <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url, picked.get(p.site_url) ?? p.level)} />
+                <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url)} />
                 <span className="min-w-0 wrap-anywhere">
                   {named(p.site_url)}
                   {p.history && <span className="block text-[12.5px] text-muted-foreground">History kept: {span(p.history)}</span>}
@@ -253,7 +253,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
           </div>
         </fieldset>
       )}
-      {left.length > 0 && <KeepOrDelete histories={left} erase={erase} onChange={setErase} disabled={busy} />}
+      {left.length > 0 && <KeepOrDelete product="search_console" histories={left} erase={erase} onChange={setErase} disabled={busy} />}
       {problem && <Notice tone="over">{problem}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -269,39 +269,7 @@ function isWorking(state: State): boolean {
 }
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: (working: boolean) => void }) {
-  const [working, setWorking] = useState(false)
-  // When a change's answer was lost: it looks again until a look sent after that is answered.
-  const [unsure, setUnsure] = useState(0)
-  // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
-  const sent = useRef(0)
-  const latest = useRef<{ at: number; state: State } | null>(null)
-  const { data, error, loading, set, reload } = useLoad(async () => {
-    const at = ++sent.current
-    const state = await api.get<State>(`/sites/${site.id}/search-console`)
-    if (!latest.current || latest.current.at < at) latest.current = { at, state }
-    setUnsure((since) => (at > since ? 0 : since))
-    return latest.current.state
-  }, [site.id], working || unsure > 0 ? 3000 : null)
-  const change = async (ask: () => Promise<State>) => {
-    const at = ++sent.current
-    try {
-      const state = await ask()
-      // It was cut off on the way back.
-      if (!state) throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
-      if (!latest.current || latest.current.at < at) {
-        latest.current = { at: ++sent.current, state }
-        set(state)
-      }
-    } catch (e) {
-      // A refusal is an answer: nothing changed.
-      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUnsure(sent.current)
-      throw e
-    } finally {
-      // Looks sent before this answer say what was so before, or may already know more, and an answer
-      // that was lost may still have changed something. So one is always sent after it.
-      void reload()
-    }
-  }
+  const { data, error, loading, reload, change, working, unsure } = useWatched<State>(`/sites/${site.id}/search-console`, isWorking)
   const [choosing, setChoosing] = useState(false)
   const [erasing, setErasing] = useState<string[]>([])
   const [months, setMonths] = useState(16)
@@ -309,8 +277,6 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   const [problem, setProblem] = useState('')
   const properties = data?.properties ?? []
   const running = properties.some((p) => BUSY.has(p.status))
-  const checking = data ? isWorking(data) : false
-  if (checking !== working) setWorking(checking)
 
   const send = async (path: string, body: object) => {
     setBusy(true)
@@ -324,7 +290,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   }
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(working || unsure > 0) }}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(working || unsure) }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Search Console for {site.name}</DialogTitle>
@@ -332,7 +298,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s figures run two or three days behind.
           </DialogDescription>
         </DialogHeader>
-        {erasing.length > 0 && <EraseHistory key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
+        {erasing.length > 0 && <EraseHistory product="search_console" key={erasing[0]} id={erasing[0]} onClose={() => { setErasing(erasing.slice(1)); void reload() }} />}
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
         {data && choosing && (

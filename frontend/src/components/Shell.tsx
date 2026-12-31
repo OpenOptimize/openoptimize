@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { BookOpen, Bot, ChartLine, Check, ChevronsUpDown, CircleHelp, FileText, Globe, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon, History } from 'lucide-react'
+import { BookOpen, ChartLine, ChartNoAxesColumn, Check, ChevronsUpDown, CircleHelp, FileText, Globe, History, Inbox, LayoutDashboard, LayoutGrid, Lightbulb, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound, type LucideIcon, Bot } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { SiteIcons, SiteMark } from './SiteIcon'
@@ -130,6 +130,7 @@ const siteScreens: { path: string; label: string; icon: LucideIcon; needs?: Acti
   { path: 'pages', label: 'Pages', icon: Globe },
   { path: 'changes', label: 'Changes', icon: History },
   { path: 'search-console', label: 'Search Console', icon: ChartLine, needs: 'manage' },
+  { path: 'analytics', label: 'Analytics', icon: ChartNoAxesColumn, needs: 'manage' },
   { path: 'crawlers', label: 'Crawlers', icon: Bot, needs: 'manage' },
 ]
 

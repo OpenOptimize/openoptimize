@@ -32,6 +32,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from alerts import runs as alerts
 from alerts.models import Alert, SiteCheck
+from analytics import properties as analytics
 from briefs.models import Brief
 from changes import notes as change_notes
 from crawlers import logs as crawler_logs
@@ -574,6 +575,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         publish_holds.remove_for_site(workspace, site.id)
         search_console.leave(workspace, site)
         crawler_logs.leave(workspace, site)
+        analytics.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.

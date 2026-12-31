@@ -24,6 +24,26 @@ A brief keeps the builder version it was built with until you rebuild it.
   stopped arriving (decision 0192).
 - **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
   as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
+- **See visits from AI tools.** **Analytics** has a list of the visits that came from links in ChatGPT, Perplexity, Gemini, Claude, Copilot and other AI
+  tools. Press one to see its landing pages and its days, or see them all together. Many such visits arrive with no source, and the screen says so
+  (decision 0145).
+- **See visits beside search.** With Google Analytics connected, **Pages** has columns for sessions, key events and revenue, and a page's panel shows its
+  visits under its searches. On **Search Console**, press **Google Analytics** to put a second chart under the first, on the same days (decision 0144).
+- **See Google Analytics for a site.** Its menu has **Analytics**: sessions, new people, engagement, key events and revenue over time, by channel, source,
+  landing page, country, device, key event or date. Press a row to see only that. A landing page shows where its visits came from, and leads to its brief
+  (decision 0143).
+- **Google Analytics keeps itself up to date.** New days come in every six hours, and days Google can still change are read again. Turn it off for a
+  property under **Analytics** on a site's row. The row says when figures stop coming in, and what to do. What was imported is kept until you delete it by
+  name in Settings → Sites (decision 0142).
+- **Import Google Analytics.** Connect it in Settings → Integrations, then press **Analytics** on a site's row in Settings → Sites and choose its
+  properties. Visits, engagement, key events and revenue come in for every day Google has, by landing page, channel, source, country and device. If you
+  made your own Google keys, turn on the Google Analytics Data API and Admin API and add the `analytics.readonly` scope first. A busy site with 5,000
+  pages can need about 8.5 GB for three years (decision 0141).
+- **Connect several Google accounts for Search Console.** If one stops working, or can't see a property any more, another that can
+  takes over by itself, so imports carry on when someone leaves. Settings → Integrations shows each account's address, and
+  says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
+  reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
+  the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each

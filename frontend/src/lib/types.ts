@@ -59,8 +59,14 @@ export type SiteLimits = {
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type GoogleLevel = 'organisation' | 'workspace'
-/** A connected Google account, without anything secret (decision 0070). */
-export type GoogleConnection = {
+export type GoogleProduct = 'search_console' | 'analytics'
+/** A connected Google account, without anything secret (decisions 0070 and 0140). */
+export type GoogleAccount = {
+  id: string
+  product: GoogleProduct
+  level: GoogleLevel
+  /** Empty for one connected before OpenOptimize asked for it. */
+  email: string
   connected: string
   connected_by: string
   problem: '' | 'reconnect' | 'keys'
@@ -72,9 +78,16 @@ export type GoogleStatus = {
   configured: boolean
   redirect_uri: string
   organisation_name: string
-  organisation: GoogleConnection | null
-  workspace: GoogleConnection | null
+  accounts: GoogleAccount[]
 }
+/** What disconnecting an account would do. `stays`: something else here may use it, so Google isn't told. */
+export type GoogleAfter = {
+  stays: boolean
+  /** `taken_by`: null when no account is left, empty when its address isn't known. `sure`: Google said just now that it can. */
+  properties: { name: string; taken_by: string | null; sure: boolean }[]
+}
+/** An account Google couldn't be asked through. */
+export type GoogleProblem = { email: string; problem: 'reconnect' | 'keys' | 'api-off' | 'unreachable' }
 /** A Search Console property a site takes figures from, and how its import stands (decision 0071). */
 /** One kind of the figures besides web pages and searches (decision 0081). */
 export type SearchPart = {
@@ -95,7 +108,6 @@ export type SearchPart = {
 }
 export type SearchProperty = {
   id: string
-  level: GoogleLevel
   site_url: string
   status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
   error: string
@@ -144,14 +156,67 @@ export type UnmatchedAddresses = {
   rows: { address: string; clicks: number; impressions: number; position: number; why: 'not-a-page' | 'left-out' | 'leads-elsewhere' | 'not-yet' | 'no-clicks' }[]
 }
 export type SearchProperties = {
-  properties: { level: GoogleLevel; site_url: string; covers: boolean; history: SearchHistory | null }[]
-  problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>
+  properties: { site_url: string; covers: boolean; history: SearchHistory | null }[]
+  problems: GoogleProblem[]
 }
 /** Every property the workspace can read or uses, and the sites that use each. */
 export type WorkspaceProperties = {
-  properties: { level: GoogleLevel; site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
-  problems: SearchProperties['problems']
+  properties: { site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: GoogleProblem[]
 }
+/** One way Google Analytics figures are split, and on how many of its days Google gave less than all of
+ * it (decision 0141). `revenue_hidden`: days whose revenue the account wasn't allowed to see. */
+export type AnalyticsPart = {
+  kind: 'total' | 'host' | 'landing' | 'landing-channel' | 'landing-source' | 'landing-country' | 'landing-device' | 'page' | 'event'
+  days: number
+  first: string | null
+  last: string | null
+  sampled: number
+  held_back: number
+  rolled_up: number
+  revenue_hidden: number
+  why: '' | 'refused' | 'no-answer'
+}
+/** A Google Analytics property a site takes figures from, and how its import stands. */
+export type AnalyticsProperty = {
+  id: string
+  number: string
+  name: string
+  /** Its days are days in this time zone. Empty until it is first read. */
+  zone: string
+  currency: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'failed' | 'stopped'
+  error: string
+  days_total: number
+  days_done: number
+  waiting_until: string | null
+  imported_at: string | null
+  by_itself: boolean
+  /** Whether it is read again by itself, and when that is next. */
+  automatic: boolean
+  next_due: string | null
+  shared: number
+  /** The first day Google has anything for. */
+  since: string | null
+  history: SearchHistory | null
+  parts: AnalyticsPart[]
+}
+/** `kept`: there is history no site uses, which can be chosen without asking Google. */
+export type SiteAnalytics = { connected: boolean; kept: boolean; properties: AnalyticsProperty[] }
+/** What is held for a Google Analytics property no site uses. `name` is what to type to delete it. */
+export type KeptAnalytics = SearchHistory & { id: string; number: string; name: string; deleting: boolean }
+/** What is wrong with the figures of one of a site's properties. `stops`: no new ones come in. */
+export type AnalyticsWarning = { site_id: string; number: string; name: string; message: string; stops: boolean; imported_at: string | null; under_way: boolean; next_due: string | null }
+export type AnalyticsAvailable = {
+  properties: { number: string; name: string; in_account: string; history: SearchHistory | null }[]
+  problems: GoogleProblem[]
+}
+export type WorkspaceAnalytics = {
+  properties: { number: string; name: string; in_account: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: GoogleProblem[]
+}
+/** Visits over the newest 28 days held. `nowhere`: visits Google names no page for, in no other figure. */
+export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number }
 /** What a property says about a site made from it, and a site for each country folder it has. */
 export type AboutProperty = {
   home: string
@@ -514,6 +579,9 @@ export type SitePageRow = {
   now: Numbers | null
   before: Numbers | null
   queries: number | null
+  /** Google Analytics' figures, when they are asked for. Null when it has none for these dates. */
+  visits?: Visits | null
+  visits_before?: Visits | null
 }
 export type ScoringRun = { state: 'queued' | 'running' | 'done' | 'stopped' | 'failed'; total: number; done: number; failed: number; error: string }
 /** What scoring pages could cost at most, before anything is spent. */
@@ -531,7 +599,12 @@ export type SitePageList = {
   scoring: ScoringRun | null
   /** Null for someone who may not see the figures. */
   search: SiteSearch | null
+  /** Whether the site has a Google Analytics property. */
+  analytics?: boolean
+  visits?: VisitsAbout | null
 }
+/** What Google Analytics' figures beside search are, and lack (decision 0144). `missing` is in days. */
+export type VisitsAbout = { measures: VisitMeasure[]; currency: string; revenue_unknown: '' | 'hidden' | 'currencies'; missing: number; compared: boolean }
 export type Reason = 'losing' | 'close'
 /** How a page's potential clicks were worked out: the larger of what it lost, and what its keyword would bring at position 3. */
 export type ClickEstimate = { clicks: number; lost: number; impressions: number | null; now: number | null; position: number | null; then: number | null }
@@ -691,6 +764,75 @@ export type LogCounts = { lines: number; kept: number; people: number; inner: nu
 export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
 /** `address` is the whole of it, and `public` whether something outside this network could get there. */
 export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+// --- the Analytics screen (decision 0143) ---
+export type VisitMeasure = 'sessions' | 'new_people' | 'engagement' | 'key_events' | 'revenue'
+/** Null for what Google can't say, which is never 0. `engagement` is from 0 to 1, `time` in seconds for each visit. */
+export type Visits = Record<VisitMeasure | 'time', number | null>
+export type VisitPoint = DayRange & { now: Visits | null; before: Visits | null; before_start: string | null; before_end: string | null; part: boolean }
+export type VisitList = 'channels' | 'sources' | 'ai' | 'pages' | 'countries' | 'devices' | 'events' | 'dates'
+/** `ai` with no value is every AI tool at once. */
+export type VisitCut = 'channel' | 'source' | 'ai' | 'country' | 'device' | 'event'
+export type VisitScreen = {
+  search: SiteSearch
+  lists: VisitList[]
+  measures: VisitMeasure[]
+  /** What revenue is in, in three letters. */
+  currency: string
+  /** Why some of it is unknown. */
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** What the totals leave out: in days, and in visits for `nowhere`. */
+  left_out: { short: number; sampled: number; held_back: number; rolled_up: number; nowhere: number } | null
+  chart: { now: Visits; before: Visits | null; points: VisitPoint[]; changing: (Visits & { day: string })[]; absent: boolean } | null
+}
+export type VisitRow = {
+  /** As Google writes it, and in two letters for a country. */
+  name: string
+  now: Visits
+  before: Visits | null
+  address: string
+  /** Null when it isn't one of the site's own pages. */
+  page: SitePageRow | null
+}
+export type VisitTable = {
+  by: VisitList
+  rows: VisitRow[]
+  total: number
+  page: number
+  page_size: number
+  /** Sessions, or key events for a list of those, over every row. */
+  whole: number
+  absent: boolean
+  /** Google won't split these figures that way. */
+  refused: boolean
+  /** Days the totals have and this list doesn't. */
+  missing: number
+  held_back: number
+  rolled_up: number
+  cost: number
+  cost_paid: number
+}
+export type PageVisits = {
+  period: DayRange
+  before_period: DayRange | null
+  now: Visits
+  before: Visits | null
+  points: VisitPoint[]
+  measures: VisitMeasure[]
+  currency: string
+  absent: boolean
+  channels: VisitRow[]
+  sources: VisitRow[]
+  events: VisitRow[]
+}
+/** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
+export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
+  connected: boolean
+  now: Visits | null
+  changing: (Visits & { day: string })[]
+  revenue_unknown: '' | 'hidden' | 'currencies'
+  /** Days of the period with no figures. */
+  missing: number
+}
 /** What kind of change is marked on a chart (decision 0170). */
 export type MarkKind = 'note' | 'send'
 export type NamedPage = { id: string | null; title: string; address: string }

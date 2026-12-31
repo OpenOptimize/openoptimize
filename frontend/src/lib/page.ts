@@ -51,3 +51,22 @@ export function useAddress() {
   }
   return [params, change] as const
 }
+
+/** A switch this browser remembers. */
+export function useKept(key: string, start = false): [boolean, () => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return (localStorage.getItem(key) ?? (start ? 'on' : 'off')) !== 'off'
+    } catch {
+      return start
+    }
+  })
+  return [on, () => {
+    setOn(!on)
+    try {
+      localStorage.setItem(key, on ? 'off' : 'on')
+    } catch {
+      // Not kept for next time. It still holds until the page is left.
+    }
+  }]
+}

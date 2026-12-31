@@ -59,7 +59,7 @@ KEYS = (
     "Whoever runs it has to check them against the Search Console guide."
 )
 RECONNECT = (
-    "Google no longer accepts the connection, so no new figures come in. "
+    "Google no longer accepts the account this is read with, so no new figures come in. "
     "Press Reconnect in Settings → Integrations."
 )
 STUCK = "No import has finished for {days} days. Open Search Console and press Import."
@@ -120,7 +120,7 @@ def switches(workspace, property_ids) -> dict[UUID, Schedule]:
 def warnings(workspace: Workspace, found: list[Property]) -> dict[UUID, str]:
     """What is keeping figures from coming in for each property, with what to do about it."""
     rows = switches(workspace, [p.id for p in found])
-    connected = {level: connections.reader(level, workspace) for level in connections.LEVELS}
+    accounts = connections.accounts(google.SEARCH_CONSOLE, workspace)
     now = timezone.now()
     said: dict[UUID, str] = {}
     for p in found:
@@ -129,7 +129,7 @@ def warnings(workspace: Workspace, found: list[Property]) -> dict[UUID, str]:
             continue
         row = rows.get(p.id)
         on = row is not None and row.on
-        connection = connected[p.level]
+        connection = connections.pick(accounts, p.level, p.account)
         if on and not google.configured():
             said[p.id] = NO_KEYS
         elif on and connection is None:
