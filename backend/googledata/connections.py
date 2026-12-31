@@ -11,7 +11,7 @@ import contextlib
 import hashlib
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -98,11 +98,25 @@ def find(level: str, workspace: Workspace) -> Connection | None:
     return next((row for row in accounts(google.SEARCH_CONSOLE, workspace) if row.level == level), None)
 
 
-def reader(level: str, workspace: Workspace) -> Connection | None:
-    """What a property is read through: the connection it was chosen with or, once that is gone,
-    the other level's. So another account continues with the same history."""
-    other = ORGANISATION if level == WORKSPACE else WORKSPACE
-    return find(level, workspace) or find(other, workspace)
+def pick(
+    rows: list[Connection], level: str, account: uuid.UUID | None, tried: Collection[str] = ()
+) -> Connection | None:
+    """The one of these accounts to read a property with: the one it was last read with (`level`
+    and `account`) while that works, then the others in order. Never one already `tried`, and one
+    Google withdrew only when there is nothing better."""
+    left = [row for row in rows if str(row.id) not in tried]
+    # With no account remembered, those at its level go first. One that is gone says nothing.
+    return min(
+        left,
+        key=lambda r: (r.problem == Problem.RECONNECT, r.id != account, account is None and r.level != level),
+        default=None,
+    )
+
+
+def remember(workspace: Workspace, property_id: uuid.UUID, row: Connection) -> None:
+    """Go on reading the property with this account, which has just been able to."""
+    rows = Property.objects.in_workspace(workspace).filter(id=property_id)
+    rows.exclude(level=row.level, account=row.id).update(level=row.level, account=row.id)
 
 
 def _seal(row_id: uuid.UUID, token: str) -> str:

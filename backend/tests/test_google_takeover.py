@@ -1,0 +1,236 @@
+"""One Google account taking over from another: docs/decisions/0129. Each account here sees only
+its own properties, and its grant ends by itself."""
+
+import httpx
+import pytest
+
+from accounts.models import Workspace
+from googledata import connections, console, google, importing, properties, upkeep
+from googledata.models import PageDay, Property, WorkspaceConnection
+
+from .test_google_accounts import ADA, SAM, as_
+from .test_google_connection import accounts, connect, disconnect
+from .test_search_console import AU, D1, D2, D3, WWW, FakeConsole, error, fetch, site_for, use
+from .test_search_console_automatic import next_look
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+BO = {"sub": "3003", "email": "bo@agency.example"}
+ROW = (WWW, "a", "aus", 1, 2, 1.0)
+
+
+class Accounts(FakeConsole):
+    def __init__(self) -> None:
+        super().__init__()
+        self.owner_of: dict[str, str] = {}  # refresh token -> account
+        self.can: dict[str, set[str]] = {}  # account -> the properties it can read
+        self.read_by: list[str] = []
+
+    def answer(self, transport, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == google.TOKEN_URL:
+            response = super().answer(transport, request)
+            body = response.json() if response.status_code == 200 else {}
+            sent = self.calls[-1][1]
+            if "refresh_token" in body:
+                self.owner_of[body["refresh_token"]] = connections.google._account(self.id_token)[0]
+            elif body:
+                who = self.owner_of[sent["refresh_token"]]
+                return httpx.Response(200, json={**body, "access_token": f"ya29.{who}"})
+            return response
+        if not url.startswith(console.BASE):
+            return super().answer(transport, request)
+        who = request.headers["authorization"].removeprefix("Bearer ya29.")
+        if who not in {self.owner_of[t] for t in self.live}:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        mine = self.can.get(who, set())
+        if url != console.BASE:
+            self.read_by.append(who)
+            site_url = httpx.URL(url).path.removeprefix("/webmasters/v3/sites/")
+            if not any(site_url.startswith(m) for m in mine):
+                return error("forbidden")
+        request.headers["authorization"] = "Bearer ya29.sentinel"
+        every, self.sites = self.sites, [s for s in self.sites if s["siteUrl"] in mine]
+        try:
+            return super().answer(transport, request)
+        finally:
+            self.sites = every
+
+    def end(self, who: dict) -> None:
+        self.live = {t: s for t, s in self.live.items() if self.owner_of[t] != who["sub"]}
+
+
+@pytest.fixture
+def fake(monkeypatch, settings) -> Accounts:
+    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    settings.GOOGLE_CLIENT_SECRET = "client-secret-sentinel-0123456789"
+    settings.CSRF_TRUSTED_ORIGINS = []
+    found = Accounts()
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda t, r: found.answer(t, r))
+    monkeypatch.setattr(console.time, "sleep", lambda s: None)
+    return found
+
+
+def join(owner, fake, who: dict, *site_urls: str, level: str = "workspace") -> None:
+    as_(fake, who)
+    fake.can[who["sub"]] = set(site_urls)
+    connect(owner, fake, level)
+
+
+def of(who: dict) -> WorkspaceConnection:
+    return WorkspaceConnection.objects.get(subject=who["sub"])
+
+
+def named(owner, who: dict) -> dict:
+    return next(a for a in accounts(owner) if a["email"] == who["email"])
+
+
+@pytest.fixture
+def site(owner, fake) -> str:
+    """Read through Sam's account, with Ada's able to read it too."""
+    join(owner, fake, SAM, WWW)
+    fake.add(WWW, {D1: [ROW], D2: [ROW]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    join(owner, fake, ADA, WWW)
+    fake.rows[WWW][D3] = [ROW]
+    fake.read_by.clear()
+    assert Property.objects.get().account == of(SAM).id
+    return site
+
+
+def withdrawn(owner, fake) -> None:
+    fake.end(SAM)
+
+
+def disconnected(owner, fake) -> None:
+    assert disconnect(owner, account=named(owner, SAM)).json()["ended"] == "ended"
+    # Sam's grant ended at Google, and nobody else's.
+    fake.live = {t: fake.scope for t, who in fake.owner_of.items() if who != SAM["sub"]}
+
+
+def shut_out(owner, fake) -> None:
+    fake.can[SAM["sub"]] = set()
+
+
+@pytest.mark.parametrize("lose", [withdrawn, disconnected, shut_out])
+def test_another_account_takes_over(owner, fake, site, lose):
+    held = Property.objects.get().id
+    before = set(PageDay.objects.values_list("id", flat=True))
+    lose(owner, fake)
+    next_look()
+    row = Property.objects.get()
+    assert (row.id, row.status, row.error, row.account) == (held, "done", "", of(ADA).id)
+    assert before < set(PageDay.objects.values_list("id", flat=True))
+    assert PageDay.objects.filter(day=D3).count() == 1
+    assert owner.get("/api/search-console/warnings").json() == []
+
+
+def test_an_account_that_works_again_takes_nothing_back(owner, fake, site):
+    shut_out(owner, fake)
+    next_look()
+    fake.can[SAM["sub"]] = {WWW}
+    fake.read_by.clear()
+    next_look()
+    assert set(fake.read_by) == {ADA["sub"]} and Property.objects.get().account == of(ADA).id
+
+
+def test_the_workspaces_own_are_tried_first_then_the_longest_connected(owner, fake, site):
+    join(owner, fake, BO, WWW, level="organisation")
+    ws = Workspace.objects.get()
+    assert [r.subject for r in connections.accounts("search_console", ws)] == ["1001", "2002", "3003"]
+    for who in (SAM, ADA):
+        fake.can[who["sub"]] = set()
+    next_look()
+    row = Property.objects.get()
+    assert (row.status, row.level) == ("done", "organisation")
+    assert list(dict.fromkeys(fake.read_by)) == ["1001", "2002", "3003"]
+
+
+def test_only_the_property_an_account_lost_moves(owner, fake, site):
+    fake.can[SAM["sub"]] = {WWW, AU}
+    fake.add(AU, {D1: [ROW]})
+    other = site_for(owner, AU, name="AU")
+    use(owner, other, AU)
+    fetch(owner, other)
+    assert Property.objects.get(site_url=AU).account == of(SAM).id
+    fake.can[SAM["sub"]] = {AU}
+    next_look()
+    assert Property.objects.get(site_url=WWW).account == of(ADA).id
+    assert Property.objects.get(site_url=AU).account == of(SAM).id
+
+
+def test_google_away_or_out_of_quota_moves_nothing(owner, fake, site):
+    fake.on_query = lambda b: error("quotaExceeded")
+    next_look()
+    row = Property.objects.get()
+    assert (row.status, row.account) == ("waiting", of(SAM).id) and set(fake.read_by) == {"1001"}
+
+
+def test_refused_install_keys_move_nothing(owner, fake, site):
+    fake.error = "invalid_client"
+    next_look()
+    row = Property.objects.get()
+    assert (row.error, row.account) == (importing.KEYS, of(SAM).id) and not fake.read_by
+
+
+def test_one_kind_an_account_is_refused_moves_nothing(owner, fake, site):
+    fake.on_query = lambda b: error("forbidden") if b["type"] == "image" else None
+    next_look()
+    row = Property.objects.get()
+    assert (row.status, row.account) == ("done", of(SAM).id) and set(fake.read_by) == {"1001"}
+
+
+def test_with_nobody_left_it_waits_and_picks_up_with_the_next_account(owner, fake, site):
+    before = PageDay.objects.count()
+    fake.can[SAM["sub"]] = fake.can[ADA["sub"]] = set()
+    next_look()
+    row = Property.objects.get()
+    assert (row.status, row.error, row.account) == ("failed", importing.NO_ACCESS, of(SAM).id)
+    assert PageDay.objects.count() == before
+    [said] = owner.get("/api/search-console/warnings").json()
+    assert said["message"] == importing.NO_ACCESS and said["next_due"]
+    join(owner, fake, BO, WWW)
+    next_look()
+    row.refresh_from_db()
+    assert (row.status, row.account) == ("done", of(BO).id) and PageDay.objects.filter(day=D3).exists()
+    assert owner.get("/api/search-console/warnings").json() == []
+
+
+def test_every_account_withdrawn_asks_to_reconnect(owner, fake, site):
+    fake.end(SAM)
+    fake.end(ADA)
+    next_look()
+    assert Property.objects.get().error == importing.WITHDRAWN
+    assert [w["message"] for w in owner.get("/api/search-console/warnings").json()] == [upkeep.RECONNECT]
+
+
+def test_a_day_is_never_read_by_two_accounts(owner, fake, monkeypatch):
+    monkeypatch.setattr(console, "PAGE_ROWS", 2)
+    monkeypatch.setattr(console, "DAY_ROWS", 4)
+    join(owner, fake, SAM, WWW)
+    join(owner, fake, ADA, WWW)
+    fake.add(WWW, {D1: [(f"{WWW}{n}", "a", "aus", 1, 2, 1.0) for n in range(3)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    pages = []
+
+    def answer(body):
+        if body["dimensions"] == ["page"] and body["dataState"] == "final" and body["type"] == "web":
+            pages.append((fake.read_by[-1], body["startRow"]))
+            if len(pages) == 1:
+                fake.can["1001"] = set()
+
+    fake.on_query = answer
+    assert fetch(owner, site)["properties"][0]["status"] == "done"
+    assert pages == [("1001", 0), ("2002", 0), ("2002", 2)] and PageDay.objects.count() == 3
+
+
+def test_one_from_before_accounts_were_remembered_goes_by_its_level(owner, fake, site):
+    join(owner, fake, BO, WWW, level="organisation")
+    Property.objects.update(level="organisation", account=None)
+    next_look()
+    assert set(fake.read_by) == {"3003"}
+    assert Property.objects.get().level == "organisation" and Property.objects.get().account is not None
+    assert Property.objects.get().status == properties.Status.DONE
