@@ -105,4 +105,7 @@ path.write_text(json.dumps({"email": email, "password": password}), "utf-8")
 path.chmod(0o600)
 PY
 
+# A brief with a draft in it, for the History test.
+uv run --quiet python manage.py sample >/dev/null
+
 exec uv run --quiet python manage.py runserver "127.0.0.1:$E2E_API_PORT" --noreload

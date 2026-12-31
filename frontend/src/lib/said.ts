@@ -42,6 +42,8 @@ export function useSaid<S, C>(initial: S, send: ((facts: string[], change: C) =>
   // top of a newer one made once the brief is open again.
   const [saver] = useState(() => ({
     settle: async () => { await queue.current },
+    /** One is on its way. One that failed has been put back on the screen, so nothing waits for it. */
+    sending: () => waiting.current > 0,
     pending: () => !dropped.current && (waiting.current > 0 || failed.current),
     discard: () => { dropped.current = true },
   }))
@@ -54,6 +56,8 @@ export function useSaid<S, C>(initial: S, send: ((facts: string[], change: C) =>
   const reset = useCallback((next: S) => {
     if (waiting.current) return
     confirmed.current = next
+    failed.current = false
+    setError('')
     setSaid(next)
   }, [])
   return { said, say: send ? say : undefined, error, saver, reset }
