@@ -42,6 +42,7 @@ from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
+from reports.models import SavedReport
 from sites.models import Page, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
@@ -250,6 +251,10 @@ def _ids(place) -> dict:
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
+        "saved_id": SavedReport.objects.create(
+            workspace=a, site=site, report="close-to-the-top", name="A report"
+        ).id,
+        "key": "close-to-the-top",
         "page_id": page.id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
@@ -273,6 +278,8 @@ def _unchanged(place, ids) -> None:
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
+    assert SavedReport.objects.filter(id=ids["saved_id"], name="A report").exists()
+    assert SavedReport.objects.count() == 1
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
@@ -314,6 +321,8 @@ OWN_BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
     ("POST", "/api/tags"): {"name": "A tag"},
+    ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "Another"},
+    ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "changed"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }
 
@@ -382,6 +391,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("GET", "/api/sites/{site_id}/reports/{key}/card"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties

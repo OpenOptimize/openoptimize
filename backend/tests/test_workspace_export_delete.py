@@ -85,6 +85,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from reports.models import SavedReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -182,6 +183,9 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
+    SavedReport.objects.create(
+        workspace=workspace, site=site, report="close-to-the-top", name=f"{tag} report", settings={"goal": 3}
+    )
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )

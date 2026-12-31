@@ -5,9 +5,28 @@ class SitesConfig(AppConfig):
     name = "sites"
 
     def ready(self) -> None:
+        from alerts import registry
         from briefs import jobs
 
-        from . import finding, icons, indexing, linkchecks, scoring
+        from . import finding, icons, indexing, link_alerts, linkchecks, scoring
+
+        registry.source(link_alerts.SOURCE, "Internal links", link_alerts.newest)
+        registry.register(
+            "links.broken",
+            "Broken internal links",
+            link_alerts.Broken,
+            link_alerts.broken,
+            source=link_alerts.SOURCE,
+            about="Links between the site's pages that answer with an error.",
+        )
+        registry.register(
+            "links.lost",
+            "Pages that lost their links",
+            link_alerts.Lost,
+            link_alerts.lost,
+            source=link_alerts.SOURCE,
+            about="Pages that other pages linked to in their text before, and none does now.",
+        )
 
         jobs.HANDLERS[finding.JOB_KIND] = finding.run
         jobs.FAILURE_HANDLERS[finding.JOB_KIND] = finding.failed

@@ -33,6 +33,7 @@ from engine import fetch
 from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
+from reports.models import SavedReport
 from sites.models import Site
 
 from .helpers import DOC, member_of, send
@@ -170,6 +171,8 @@ BODIES = {
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
     ("PATCH", "/api/folders/{folder_id}"): {"name": "mine now"},
     ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
+    ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "mine now"},
+    ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "mine now"},
     ("POST", "/api/publishing/start"): {"address": "example.com"},
     ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
     ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
@@ -325,6 +328,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         connected_by=stranger,
     )
     kept = Property.objects.create(workspace=other, site_url="https://theirs.example/", level="workspace")
+    saved = SavedReport.objects.create(workspace=other, site=site, report="close-to-the-top", name="Theirs")
     version = DraftVersion.objects.create(
         workspace=other,
         brief=theirs,
@@ -351,6 +355,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
+        saved_id=saved.id,
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -375,6 +380,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
+    assert SavedReport.objects.get().name == "Theirs"
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()
@@ -734,6 +740,9 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
+        ("GET", "/api/v1/sites/{site_id}/internal-links"),
+        ("GET", "/api/v1/sites/{site_id}/page-links"),
+        ("GET", "/api/v1/sites/{site_id}/page-linkers"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

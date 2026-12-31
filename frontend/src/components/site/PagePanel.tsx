@@ -4,12 +4,14 @@ import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
 import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
-import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
+import type { DayRange, SearchType, Site, SitePageDetail, SitePageRow, SiteSearch, Linkers as PageLinkers } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
+import { Linkers } from './Linkers'
+import { PageLinks } from './PageLinks'
 import { Marked, MarksBar } from './Marks'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
@@ -89,6 +91,8 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          <PageLinks site={site} page={row.id} />
+          <Linkers key={row.id} load={() => api.get<PageLinkers>(`/sites/${site.id}/pages/${row.id}/linkers`)} home={site.home} />
         </div>
       </aside>
     </>

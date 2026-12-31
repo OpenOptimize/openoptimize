@@ -6,6 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { Linkers, PageLinks, ReportAnswer, ReportList, SavedReport } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -398,6 +399,10 @@ export class MockApi {
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
   sitePages: SitePageList = { rows: [], total: 0, all: 0, unread: 0, page: 1, page_size: 50, cost: 0.03, cost_paid: 0.005, scoring: null, search: null }
   sitePage: SitePageDetail = { points: [], searches: [] }
+  /** A page's links in and out, whichever page is asked about. */
+  pageLinks: PageLinks = { into: [], out: [], read: 0, listed: 0 }
+  /** Pages that should link to whichever page or draft is asked about. */
+  linkers: Linkers = { state: 'ready', matches: [], read: 0, listed: 0 }
   /** What was agreed to be scored: null pages is every one not scored yet. */
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
@@ -409,6 +414,10 @@ export class MockApi {
   /** What the pages found by title or address are. */
   pageNames: (NamedPage & { id: string })[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
+  /** The Reports screen, one report's answer whatever is asked, and what was asked. */
+  reports: ReportList | null = null
+  report: ReportAnswer | null = null
+  reportsAsked: Record<string, string>[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -853,6 +862,8 @@ export class MockApi {
       this.pageAsked.push(Object.fromEntries(url.searchParams))
       return json(this.sitePage)
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+\/links$/.test(path)) return json(this.pageLinks)
+    if (method === 'GET' && /\/linkers$/.test(path)) return json(this.linkers)
     // Until a test gives figures, no property is connected.
     if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
       return json({
@@ -903,6 +914,26 @@ export class MockApi {
     if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
       this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.opportunities)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/reports$/.test(path) && this.reports) return json(this.reports)
+    if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+\/card$/.test(path) && this.report) return json(this.report.card)
+    if (method === 'GET' && /^\/sites\/[^/]+\/reports\/[^/]+$/.test(path) && this.report) {
+      const asked = Object.fromEntries(url.searchParams)
+      this.reportsAsked.push(asked)
+      return json({ ...this.report, settings: { ...this.report.settings, ...JSON.parse(asked.settings ?? '{}') } } satisfies ReportAnswer)
+    }
+    const savedReports = /^\/sites\/[^/]+\/saved-reports(?:\/([^/]+))?$/.exec(path)
+    if (savedReports && this.reports) {
+      const { saved } = this.reports
+      const at = saved.findIndex((s) => s.id === savedReports[1])
+      if (method === 'DELETE') {
+        saved.splice(at, 1)
+        return route.fulfill({ status: 204 })
+      }
+      const one: SavedReport = { ...saved[at], id: savedReports[1] ?? `saved-${saved.length + 1}`, ...request.postDataJSON() }
+      if (at < 0) saved.push(one)
+      else saved[at] = one
+      return json(one, at < 0 ? 201 : 200)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
     if (method === 'GET' && /^\/sites\/[^/]+\/ideas$/.test(path) && this.ideas) {
