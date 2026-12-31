@@ -292,6 +292,19 @@ def test_a_page_at_a_new_address_is_asked_about_again(owner, fake, site):
     assert fake.order == ["a", "moved"]
 
 
+def test_a_site_whose_pages_another_site_checks_has_its_days_too(owner, fake, site):
+    [page] = add_pages(site, "x/a")
+    other = site_for(owner, home=HOME + "x/", name="Other")
+    use(owner, other, WWW)
+    SitePage.objects.create(workspace_id=page.workspace_id, site_id=other, page=page)
+    switch(owner, site)
+    work()
+    switch(owner, other)
+    work()
+    assert len(fake.inspected) == 1
+    assert {str(d.site_id): d.checked for d in IndexDay.objects.all()} == {site: 1, other: 1}
+
+
 def test_a_long_turn_lets_other_sites_in(owner, fake, site, monkeypatch):
     add_pages(site, "a", "b", "c")
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
