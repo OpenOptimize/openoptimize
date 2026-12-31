@@ -78,17 +78,29 @@ def plan(changed: date, weeks: int, first: date) -> Plan:
 
 
 def similar(
-    tested: Mapping[Hashable, float], others: Mapping[Hashable, float], known: frozenset | set = frozenset()
+    tested: Mapping[Hashable, float],
+    others: Mapping[Hashable, float],
+    known: frozenset | set = frozenset(),
+    lately: Mapping[Hashable, float] | None = None,
 ) -> list:
     """Which of the other pages to compare with, by clicks before the change and never after it. Each
-    tested page in turn takes the one nearest its own, those in `known` first, until there are enough."""
+    tested page in turn takes the one nearest its own, those in `known` first, until there are enough.
+    `lately` has the part of those clicks from the weeks compared, for all of them. A page that stopped
+    getting clicks before then, or began in them, says nothing of how a page like these moved."""
+
+    def alike(page: Hashable, other: Hashable) -> bool:
+        if lately is None:
+            return True
+        size, clicks = max(lately.get(page, 0), 1), lately.get(other, 0)
+        return clicks < others[other] and size / SIMILAR_WITHIN <= clicks <= size * SIMILAR_WITHIN
+
     queues = []
     for page in sorted(tested, key=str):
         size = max(tested[page], 1)
         near = [
             (other not in known, abs(log(clicks / size)), str(other), other)
             for other, clicks in others.items()
-            if clicks > 0 and size / SIMILAR_WITHIN <= clicks <= size * SIMILAR_WITHIN
+            if clicks > 0 and size / SIMILAR_WITHIN <= clicks <= size * SIMILAR_WITHIN and alike(page, other)
         ]
         queues.append([other for *_, other in sorted(near, key=lambda n: n[:3])])
     chosen: dict = {}
@@ -100,16 +112,16 @@ def similar(
 
 
 def judge(
-    tested: Mapping[date, int],
+    tested: Sequence[Mapping[date, int]],
     others: Sequence[Mapping[date, int]],
     known: set[date],
     changed: date,
     weeks: int,
     last: date,
 ) -> Effect:
-    """What the change did. `tested` has the tested pages' clicks together and `others` each similar page's,
-    by day, a day with none left out. `known` is the days there are figures for, and `last` the last one
-    Google has finished with."""
+    """What the change did. `tested` and `others` have each page's clicks by day. A page wasn't there, or
+    was in no result, before its first day, and a later one left out had no clicks. `known` is the days
+    there are figures for, and `last` the last one Google has finished with."""
     if not known:
         return Effect("missing")
     when = plan(changed, weeks, min(known))
@@ -121,29 +133,51 @@ def judge(
     past = len(when.history)
     if past < weeks or not all(whole[past - weeks :]):
         return Effect("missing")
-    own = _by_week(tested, spans)
-    pages = [_by_week(page, spans) for page in others]
+    # From the first whole week the page was in results, as the weeks before it aren't weeks of no clicks.
+    begin = [_begins(page, spans, past) for page in tested]
+    start = max(begin, default=past)
+    own = [sum(week) for week in zip(*(_by_week(page, spans) for page in tested), strict=True)]
+    pages = [(_begins(page, spans, past), _by_week(page, spans)) for page in others]
+
+    def beside(at: int) -> float | None:
+        """How the middle one of the similar pages there were then moved."""
+        found = [_change(page, at, weeks) for began, page in pages if began <= at - weeks]
+        return median(found) if len(found) >= SIMILAR_LEAST else None
+
     before_clicks, after_clicks = sum(own[past - weeks : past]), sum(own[past:])
-    found = {"before": before_clicks, "after": after_clicks, "weeks": sum(whole[:past])}
+    found = {"before": before_clicks, "after": after_clicks, "weeks": sum(whole[start:past])}
     if before_clicks + after_clicks < CLICKS_LEAST:
         return Effect("few", **found)
-    if len(pages) < SIMILAR_LEAST:
+    moved = beside(past)
+    if moved is not None:
+        found["similar"] = exp(moved) - 1
+    if found["weeks"] < weeks * HISTORY_LEAST:
+        return Effect("short", **found)
+    if moved is None:
         return Effect("alone", **found)
-    moved = median(_change(page, past, weeks) for page in pages)
-    found["similar"] = exp(moved) - 1
-    stretches = found["weeks"] // weeks - 1
     # The same comparison at each week before, none of it touching the change.
-    drift = [
-        _change(own, at, weeks) - median(_change(page, at, weeks) for page in pages)
-        for at in range(weeks, past - weeks + 1)
-        if all(whole[at - weeks : at + weeks])
-    ]
-    if found["weeks"] < weeks * HISTORY_LEAST or stretches < min(_T95) or not drift:
+    drift = {
+        at: _change(own, at, weeks) - usual
+        for at in range(start + weeks, past - weeks + 1)
+        if all(whole[at - weeks : at + weeks]) and (usual := beside(at)) is not None
+    }
+    # How many of those are a whole test apart. Ones closer together share weeks, so say the same twice.
+    stretches, after_last = 0, 0
+    for at in drift:
+        if at >= after_last:
+            stretches, after_last = stretches + 1, at + weeks
+    if stretches < min(_T95):
         return Effect("short", **found)
     effect = _change(own, past, weeks) - moved
-    wide = _t95(stretches) * sqrt(sum(d * d for d in drift) / len(drift))
+    wide = _t95(stretches) * sqrt(sum(d * d for d in drift.values()) / len(drift))
     low, high = exp(effect - wide) - 1, exp(effect + wide) - 1
     return Effect("up" if low > 0 else "down" if high < 0 else "none", low=low, high=high, **found)
+
+
+def _begins(page: Mapping[date, int], spans: list[Period], past: int) -> int:
+    """Which of the weeks before the change is the first the page was there for all of."""
+    first = min(page, default=None)
+    return next((n for n in range(past) if first is not None and spans[n][0] >= first), past)
 
 
 def _by_week(clicks: Mapping[date, int], spans: list[Period]) -> list[int]:
