@@ -9,6 +9,7 @@ import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnect
 import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
 import { fail, guarded, ok } from './results.ts'
+import { registerIndexing } from './indexing.ts'
 import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -53,7 +54,8 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Once a draft is saved, get_links lists the pages of the same site it could link to, add_link links one and skip_link sets one aside. ' +
         'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits. ' +
-        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start.',
+        'It also stores Google Search Console figures for each site: list_sites, then query_search_console for any question about clicks, impressions, CTR or position, or find_declining_pages and find_search_opportunities for where to start. ' +
+        'get_indexing says which of a site’s pages Google has in its index and get_core_web_vitals how fast people find them.',
     },
   )
 
@@ -444,6 +446,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
 
   registerLinks(server, api)
   registerSearchConsole(server, api)
+  registerIndexing(server, api)
 
   return server
 }

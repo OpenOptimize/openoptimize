@@ -303,6 +303,86 @@ export type SearchAnswer = {
   notes: string[]
 }
 
+/** What Google last said of a site's pages. `unknown` ones are in neither of the other counts. */
+export type IndexStanding = {
+  checking: boolean
+  pages: number
+  indexed: number
+  not_indexed: number
+  unknown: number
+  round_days: number | null
+  reasons: { reason: string; indexed: boolean; pages: number; meaning: string }[]
+  needs: { need: string; pages: number | null; least: boolean }[]
+  days: { day: string; pages: number; checked: number; indexed: number }[]
+  notes: string[]
+}
+export type IndexingQuestion = { q?: string; status?: string; reason?: string; need?: string; sitemap?: string; sort?: string; direction?: string; limit?: number; offset?: number }
+export type IndexedPage = {
+  id: string
+  address: string
+  title: string
+  status: 'indexed' | 'not-indexed' | 'unknown'
+  reason: string
+  clicks: number | null
+  crawled: string | null
+  checked: string | null
+  changed: string | null
+  google_address: string
+  own_address: string
+  dropped: string | null
+  needs: string[]
+}
+export type IndexedPages = { total_rows: number; rows: IndexedPage[]; notes: string[] }
+export type IndexedPageDetail = IndexedPage & {
+  meaning: string
+  robots: string
+  indexing: string
+  fetch: string
+  crawled_as: string
+  sitemaps: string[]
+  linked_from: string[]
+  rich: { type: string; items: number; issues: { message: string; error: boolean }[] }[]
+  link: string
+  history: { seen: string; address: string; status: string; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }[]
+  notes: string[]
+}
+export type Sitemaps = {
+  checked: string | null
+  sitemaps: {
+    id: string
+    address: string
+    within: string | null
+    index: boolean
+    submitted: string | null
+    downloaded: string | null
+    warnings: number
+    errors: number
+    google_pages: number | null
+    read: string | null
+    holds: number | null
+    away: number | null
+    indexed: number | null
+    not_indexed: number | null
+    unknown: number | null
+  }[]
+  notes: string[]
+}
+
+type VitalsState = 'passes' | 'fails' | 'unsure' | 'none' | 'unknown'
+export type VitalsFigures = { state: VitalsState; lcp: number | null; inp: number | null; cls: number | null; ratings: { lcp: string; inp: string; cls: string } }
+type VitalsWhole = VitalsFigures & {
+  first_day: string | null
+  last_day: string | null
+  checked: string | null
+  measured: string
+  history: { day: string; lcp: number | null; inp: number | null; cls: number | null }[]
+}
+type VitalsDevice = VitalsWhole & { pages: Record<VitalsState, number>; clicks: Record<VitalsState, number> | null }
+export type VitalsStanding = { checking: boolean; origin: string; pages: number; phone: VitalsDevice; desktop: VitalsDevice; notes: string[] }
+export type VitalsQuestion = { device?: string; q?: string; state?: string; sort?: string; direction?: string; limit?: number; offset?: number }
+export type VitalsPages = { device: string; total_rows: number; rows: (VitalsFigures & { id: string; address: string; title: string; clicks: number | null })[]; notes: string[] }
+export type VitalsPage = { id: string; address: string; title: string; clicks: number | null; phone: VitalsWhole; desktop: VitalsWhole; notes: string[] }
+
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
   readonly status: number
@@ -313,6 +393,11 @@ export class ApiError extends Error {
     this.status = status
     this.detail = detail
   }
+}
+
+function asQuery(asked: Record<string, string | number | undefined>): string {
+  const given = Object.entries(asked).flatMap(([name, value]) => (value === undefined ? [] : [[name, String(value)]]))
+  return given.length ? `?${new URLSearchParams(given)}` : ''
 }
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
@@ -461,6 +546,34 @@ export class OpenOptimizeApi {
 
   querySearchConsole(siteId: string, question: SearchQuestion): Promise<SearchAnswer> {
     return this.#request('POST', `/sites/${encodeURIComponent(siteId)}/search-console/query`, question)
+  }
+
+  indexing(siteId: string): Promise<IndexStanding> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing`)
+  }
+
+  indexingPages(siteId: string, asked: IndexingQuestion): Promise<IndexedPages> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/pages${asQuery(asked)}`)
+  }
+
+  pageIndexing(siteId: string, address: string): Promise<IndexedPageDetail> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/page${asQuery({ address })}`)
+  }
+
+  sitemaps(siteId: string): Promise<Sitemaps> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/indexing/sitemaps`)
+  }
+
+  webVitals(siteId: string): Promise<VitalsStanding> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals`)
+  }
+
+  webVitalsPages(siteId: string, asked: VitalsQuestion): Promise<VitalsPages> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals/pages${asQuery(asked)}`)
+  }
+
+  pageWebVitals(siteId: string, address: string): Promise<VitalsPage> {
+    return this.#request('GET', `/sites/${encodeURIComponent(siteId)}/web-vitals/page${asQuery({ address })}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
