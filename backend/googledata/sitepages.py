@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
