@@ -13,13 +13,48 @@ from accounts.access import Action
 from accounts.api import allowed
 from googledata import sitepages
 
-from . import inbound, linkgraph
+from . import inbound, linkgraph, pagelinks
 from .models import Site, SitePage
 
 router = Router(auth=django_auth)
 
 NO_SITE = "That site is no longer there. Reload and try again."
 NO_PAGE = "That page is no longer one of the site's."
+
+
+class LinkInOut(Schema):
+    page: UUID
+    address: str
+    title: str
+    words: list[str]
+    # False when only a menu, footer or sidebar has it.
+    in_text: bool
+
+
+class LinkOutOut(Schema):
+    # None when no page is known at the address.
+    page: UUID | None
+    address: str
+    title: str
+    words: list[str]
+    in_text: bool
+    # None when the address wasn't asked for.
+    status: int | None
+    broken: bool
+    redirected: bool
+    # Where a redirect ends, when known.
+    final: str
+
+
+class PageLinksOut(Schema):
+    into: list[LinkInOut]
+    # None when the page's own links aren't known.
+    out: list[LinkOutOut] | None
+    # How many of the site's pages were read for their links, and how many it lists.
+    read: int
+    listed: int
+
+
 # The dates impressions are given for.
 RANGE = "3m"
 
@@ -47,24 +82,25 @@ class LinkersOut(Schema):
     listed: int
 
 
-def figures_of(workspace, site_id: UUID, only: list[UUID]) -> dict[UUID, dict]:
+def figures_of(workspace, site_id: UUID, only: list[UUID]) -> dict[UUID, dict] | None:
     """Each page's Search Console figures over the last months, for those allowed to see them."""
     stand = sitepages.standing(workspace, site_id)
     if stand.first is None or stand.last is None:
-        return {}
+        return None
     periods = sitepages.dates(stand.first, stand.last, RANGE, "none").periods
     return sitepages.figures_by_page(workspace, site_id, periods, only=only)
 
 
 def linkers(workspace, found: inbound.Found, site_id: UUID, *, figures: bool) -> dict:
     """What `inbound` found, for whoever is asking: the most seen pages first."""
-    seen = figures_of(workspace, site_id, [m["page"] for m in found.matches]) if figures else {}
+    seen = figures_of(workspace, site_id, [m["page"] for m in found.matches]) if figures else None
     matches = [
         {
             **m,
             # A search is only said to be one to those who may see them (decision 0122).
             "source": "other" if m["source"] == "search" and not figures else m["source"],
-            "impressions": (seen.get(m["page"]) or {}).get("impressions"),
+            # A page Google has nothing on was shown no times, as on the Pages screen.
+            "impressions": None if seen is None else (seen.get(m["page"]) or {}).get("impressions", 0),
         }
         for m in found.matches
     ]
@@ -86,6 +122,13 @@ def site_page(workspace, site_id: UUID, page_id: UUID) -> Site:
     if not listed.filter(page_id__in=linkgraph.listed(workspace.id, site)).exists():
         raise HttpError(404, NO_PAGE)
     return site
+
+
+@router.get("/sites/{site_id}/pages/{page_id}/links", response=PageLinksOut)
+def page_links(request: HttpRequest, site_id: UUID, page_id: UUID):
+    workspace = allowed(request, Action.SEE_ALL).workspace
+    site = site_page(workspace, site_id, page_id)
+    return pagelinks.of(workspace.id, site, page_id)
 
 
 @router.get("/sites/{site_id}/pages/{page_id}/linkers", response=LinkersOut)
