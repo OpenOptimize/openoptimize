@@ -1,0 +1,114 @@
+---
+title: Google Analytics
+description: Connect Google Analytics, choose which properties each site uses, and import visits, engagement, key events and revenue.
+---
+
+Search Console shows how people find your pages. Google Analytics shows what they
+do once they arrive: visits, engagement, key events and revenue. OpenOptimize can
+import both.
+
+It asks for read-only access to Google Analytics and the account's email address.
+It can't change anything there.
+
+You need Google Analytics 4, and to be an owner or admin here.
+
+## Connect Google Analytics
+
+If you already use the Search Console connection on your own install, first
+[turn on two more APIs](#add-google-analytics-to-your-google-keys).
+
+1. Open **Settings → Integrations** and find **Google Analytics**.
+2. Press **Connect Analytics** and choose who can use it: every workspace in the
+   organization, or this workspace only.
+3. Choose a Google account that can open the property in Google Analytics, and
+   allow the access. If Google shows a box for Google Analytics, check it.
+
+It's a connection of its own. The account can be the one you use for Search
+Console or a different one, and disconnecting one leaves the other.
+
+You can add several accounts. A property two of them can read is listed and
+imported once, and if one stops working the other takes over, as for
+[Search Console](search-console.md#connect-more-than-one-account).
+
+## Import figures for a site
+
+1. In **Settings → Sites**, press **Analytics** on the site's row, then **Choose
+   properties**.
+2. Select every property that counts visits to the site, and press **Save
+   properties**.
+
+The import starts at once and runs in the background. It brings in everything
+Google has, newest day first. You can close the window, or press **Stop** and
+continue later: finished days are kept.
+
+A long history can take days. Google limits how much can be read from a property
+in an hour and in a day, and OpenOptimize leaves half of that for your other
+tools. When it has used its half, it waits and continues by itself.
+
+Press **Import** to fetch new days. Google can change a day for up to 12 days, so
+those are fetched again each time.
+
+## What is counted
+
+- **Sessions** are visits. A visit belongs to the page it began on, its landing
+  page. A site counts the visits that began on its own pages, so one property can
+  feed several sites.
+- **Key events** are the actions you marked as important in Google Analytics,
+  such as a form sent. Google can share one between visits, so a page can have
+  half of one.
+- **Revenue** is in the property's own currency.
+- **People** are counted for each day. The same person on two days is counted on
+  both, so days are never added up into a number of people.
+- Days are in the property's own time zone. Search Console uses California's, so
+  the same date covers slightly different hours in each.
+- If two of a site's properties count the same website, each day comes from the
+  one with more visits. Nothing is counted twice.
+
+Clicks in Search Console and sessions here won't match. One click can lead to no
+visit, when someone leaves before the page loads or turns down tracking, and one
+visit can include several clicks.
+
+## What Google leaves out
+
+Open **What is imported** in the window to see how many days there are of each
+kind, and on how many Google:
+
+- **estimated from a sample**, which it does on very busy properties;
+- **held back small numbers**, so nobody can be recognized;
+- **combined the smallest rows** into one, on days with a great many pages.
+
+It says so too if **revenue is unknown**, because the connected account isn't
+allowed to see it. Connect an account that is, press **Import**, and those days are
+filled in.
+
+People who turn down cookies or block tracking may not be in Google Analytics at all.
+
+Google sometimes can't name the page a visit began on. Those visits are in no
+page's figures, and the window says how many there were.
+
+## If something is wrong
+
+| What it says | What to do |
+| --- | --- |
+| Google Analytics is not connected any more | [Connect it](#connect-google-analytics) again |
+| An API is off | [Turn on both APIs](#add-google-analytics-to-your-google-keys) |
+| The account can't read this property | Give the account access in Google Analytics, under **Admin → Property access management**, or connect one that has it |
+| Google refused this install's keys | Whoever runs the install [checks the keys](search-console.md#add-google-keys-to-your-install) |
+| Google didn't answer | Press **Import** later. It continues from where it stopped |
+
+Taking a property off a site keeps what was imported. Choose it again on any site
+to use it.
+
+## Add Google Analytics to your Google keys
+
+This is done once, by whoever runs the install. If it has no Google keys yet,
+[make them first](search-console.md#add-google-keys-to-your-install). Then, in the
+same project in the [Google Cloud console](https://console.cloud.google.com/):
+
+1. Under **APIs & Services → Library**, find **Google Analytics Data API** and press
+   **Enable**.
+2. Do the same for **Google Analytics Admin API**. It lists your properties.
+3. Open **Google Auth Platform → Data access** and add the scope
+   `https://www.googleapis.com/auth/analytics.readonly`.
+
+You don't need new keys or to restart anything. It's free.

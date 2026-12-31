@@ -9,6 +9,7 @@ import { AddSite } from '@/components/AddSite'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
+import { SiteAnalytics } from '@/components/SiteAnalytics'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { readPages as askToRead } from '@/components/site/Titles'
@@ -353,10 +354,11 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, warnings }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, analytics, warnings }: {
   site: Site
   manage: boolean
   searchConsole: boolean
+  analytics: boolean
   warnings: SearchWarning[]
   countryName: (code: string) => string
   onEdit: () => void
@@ -450,6 +452,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
             <BookOpen className="size-3.5" /> Read pages
           </button>
           {searchConsole && <SiteSearchConsole site={site} onChanged={onChanged} />}
+          {analytics && <SiteAnalytics site={site} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -478,6 +481,7 @@ export function Sites() {
   // What a site has can be read, and let go of, with this install's keys gone.
   const searched = useLoad(() => (manage ? api.get<string[]>('/search-console/sites') : Promise.resolve([])), [manage])
   const { reload: lookWhich } = searched
+  const counted = useLoad(() => (manage ? api.get<string[]>('/analytics/sites') : Promise.resolve([])), [manage])
   const kept = history.data ?? []
   // Looked at again until what is on its way out is gone.
   if (kept.some((k) => k.deleting) !== removing) setRemoving(!removing)
@@ -555,7 +559,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} analytics={configured || (counted.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )

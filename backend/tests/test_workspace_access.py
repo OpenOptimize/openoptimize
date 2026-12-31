@@ -37,7 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from googledata.models import Property
+from googledata.models import Property, WorkspaceConnection
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -246,6 +246,9 @@ def _ids(place) -> dict:
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
         "page_id": page.id,
+        "account_id": WorkspaceConnection.objects.create(
+            workspace=a, token_sealed="nothing", connected=timezone.now()
+        ).id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
         ).id,

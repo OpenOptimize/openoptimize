@@ -318,6 +318,7 @@ def test_words_longer_than_their_column_never_keep_a_day_out(owner, fake, site):
     fake.add(days={ago(1): [odd, visit("/\x00a b", host=long)]})
     use(owner, site, NUMBER)
     work()
+    assert owner.get("/api/analytics/sites").json() == [site]
     assert the_property().status == "done"
     assert LandingChannelDay.objects.filter(channel="x" * 100).count() == 1
     assert HostDay.objects.count() == 2

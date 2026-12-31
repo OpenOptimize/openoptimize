@@ -19,6 +19,7 @@ from accounts.models import Workspace
 from googledata import connections, google
 
 from . import figures, properties
+from .models import SiteAnalytics
 
 router = Router(auth=django_auth)
 
@@ -232,6 +233,13 @@ def summary(request: HttpRequest, site_id: UUID):
     except properties.Gone:
         raise HttpError(404, GONE) from None
     return figures.summary(workspace, site_id) or {}
+
+
+@router.get("/analytics/sites", response=list[UUID])
+def sites_with_properties(request: HttpRequest):
+    """The sites that take figures from any property, whatever the install's keys are now."""
+    links = SiteAnalytics.objects.in_workspace(_manage(request))
+    return list(links.values_list("site_id", flat=True).distinct().order_by("site_id"))
 
 
 @router.get("/analytics/properties", response=WorkspacePropertiesOut)

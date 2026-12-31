@@ -1,0 +1,98 @@
+import type { AnalyticsPart, AnalyticsProperty, GoogleAccount, Site } from '../src/lib/types.ts'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+
+// Google Analytics: its accounts in Settings → Integrations, and a site's properties (decision 0141).
+
+const site: Site = {
+  id: 's1', name: 'Example', home: 'https://www.example.com/', is_default: true, scopes: [{ host: 'www.example.com', path: '/', kind: 'include' }], markets: [{ country: 'AU', language: 'en', is_primary: true }],
+  sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 0, created: '2026-12-01T00:00:00Z',
+  page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+  index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null,
+  title_suffix: '', title_suffix_set: false, limits: { losing_percent: 20, losing_share: 5, losing_least: 5, losing_most: 10, close_from: 4, close_to: 20, close_impressions: 100 },
+}
+const account = (over: Partial<GoogleAccount> = {}): GoogleAccount => ({
+  id: 'g1', product: 'analytics', level: 'workspace', email: 'sam@agency.example', connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '', checked: null, revision: 'r1', ...over,
+})
+const part = (kind: AnalyticsPart['kind'], over: Partial<AnalyticsPart> = {}): AnalyticsPart => ({
+  kind, days: 400, first: '2025-11-16', last: '2026-12-20', sampled: 0, held_back: 0, rolled_up: 0, revenue_hidden: 0, why: '', ...over,
+})
+const property = (over: Partial<AnalyticsProperty> = {}): AnalyticsProperty => ({
+  id: 'a1', number: '123456789', name: 'Example shop', zone: 'Australia/Sydney', currency: 'AUD', status: 'done', error: '', days_total: 400, days_done: 400, waiting_until: null, imported_at: '2026-12-21T02:00:00Z', by_itself: false, shared: 0, since: '2025-11-16',
+  history: { days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 },
+  parts: [part('total'), part('host'), part('landing'), part('landing-channel'), part('landing-source'), part('landing-country'), part('landing-device'), part('page'), part('event')],
+  ...over,
+})
+
+test.beforeEach(({ api }) => { api.sites = [structuredClone(site)] })
+
+test('Analytics accounts connect on their own, apart from Search Console', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account({ id: 'g2', product: 'search_console', email: 'jo@client.example', revision: 'r2' })]
+  await page.route('https://accounts.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: 'Google' }))
+  await page.goto('/settings/integrations')
+  const analytics = page.getByRole('region', { name: 'Google Analytics' })
+  await expect(analytics.getByText('No Google account is connected yet.')).toBeVisible()
+  await expect(analytics.getByText('jo@client.example')).toHaveCount(0)
+  await analytics.getByRole('button', { name: 'Connect Analytics' }).click()
+  const sent = page.waitForRequest('**/api/google/connect')
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue to Google' }).click()
+  expect((await sent).postDataJSON()).toEqual({ product: 'analytics', level: 'organisation' })
+  await page.waitForURL('https://accounts.google.com/**')
+
+  api.google.accounts.push(account())
+  api.workspaceAnalytics.properties = [
+    { number: '123456789', name: 'Example shop', in_account: 'Agency', readable: true, sites: [{ id: 's1', name: 'Example' }] },
+    { number: '222', name: 'Old blog', in_account: 'Agency', readable: true, sites: [] },
+  ]
+  await page.goto('/settings/integrations?google=connected&product=analytics')
+  await expect(analytics.getByText('The Google account is connected.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Google Search Console' }).getByText('The Google account is connected.')).toHaveCount(0)
+  await expect(analytics.getByRole('row', { name: /Example shop Agency · 123456789 Example/ })).toBeVisible()
+  await expect(analytics.getByRole('row', { name: /Old blog Agency · 222 No site/ })).toBeVisible()
+  await expectNoPageOverflow(page)
+})
+
+test('choosing a property starts its import, and what is missing is said', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account()]
+  api.analyticsAvailable.properties = [
+    { number: '123456789', name: 'Example shop', in_account: 'Agency', history: null },
+    { number: '222', name: 'Example shop', in_account: 'Client', history: null },
+  ]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: /^Google Analytics for/ }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No properties chosen yet.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await dialog.getByRole('checkbox', { name: /Agency · 123456789/ }).check()
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/analytics'))
+  await dialog.getByRole('button', { name: 'Save properties' }).click()
+  expect((await sent).postDataJSON()).toEqual({ properties: ['123456789'], seen: [] })
+  await expect(dialog.getByText('Waiting to import…')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+
+  api.analyticsSummary = { first: '2026-11-23', last: '2026-12-20', sessions: 1234, nowhere: 5 }
+  api.analytics.s1 = [property({
+    parts: [part('total', { revenue_hidden: 30 }), part('landing', { sampled: 2, held_back: 1 }), part('landing-source', { days: 0, why: 'refused' })],
+  })]
+  await expect(dialog.getByText('1,234 sessions')).toBeVisible()
+  await expect(dialog.getByText('Another 5 sessions came to its host with no page named by Google')).toBeVisible()
+  await expect(dialog.getByText('Revenue is unknown on 30 days')).toBeVisible()
+  await expect(dialog.getByText('Property 123456789 · days in Australia/Sydney time · AUD')).toBeVisible()
+  await dialog.getByText('What is imported').click()
+  await expect(dialog.getByText('estimated by Google from a sample on 2 days, small numbers held back by Google on 1 day')).toBeVisible()
+  await expect(dialog.getByText('refused by Google')).toBeVisible()
+  await expectNoPageOverflow(page)
+})
+
+test('with the account gone, what was imported still shows', async ({ page, api }) => {
+  await page.goto('/settings/sites')
+  await expect(page.getByRole('button', { name: /^Google Analytics for/ })).toHaveCount(0)
+  api.analytics.s1 = [property({ status: 'failed', error: 'No Google account is connected.' })]
+  await page.reload()
+  await page.getByRole('button', { name: /^Google Analytics for/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No Google account is connected for Google Analytics, so nothing new can be imported.')).toBeVisible()
+  await expect(dialog.getByText('400 days of figures, 16 Nov 2025 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+})

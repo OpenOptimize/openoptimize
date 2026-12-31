@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Import Google Analytics.** Connect it in Settings → Integrations, then press **Analytics** on a site's row in Settings → Sites and choose its
+  properties. Visits, engagement, key events and revenue come in for every day Google has, by landing page, channel, source, country and device. If you
+  made your own Google keys, turn on the Google Analytics Data API and Admin API and add the `analytics.readonly` scope first. A busy site with 5,000
+  pages can need about 7.5 GB for three years (decision 0141).
 - **Connect several Google accounts for Search Console.** If one stops working, or can't see a property any more, another that can
   takes over by itself, so imports carry on when someone leaves. Settings → Integrations shows each account's address, and
   says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you

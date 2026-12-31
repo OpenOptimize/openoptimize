@@ -196,6 +196,7 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
     ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
+    ("PUT", "/api/sites/{site_id}/analytics"): {"properties": [], "seen": []},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},

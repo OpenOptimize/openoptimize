@@ -54,5 +54,4 @@ Search Console.
   to Google until it is reconnected.
 - With several accounts, an import that loses one asks Google a few more
   questions before it goes on.
-- Google Analytics can be connected through the API already, but no screen offers
-  it until its import exists (#514).
+- Google Analytics is connected in the same way (see [0141](0141-google-analytics-figures.md)).

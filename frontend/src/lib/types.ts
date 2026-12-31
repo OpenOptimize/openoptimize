@@ -164,6 +164,51 @@ export type WorkspaceProperties = {
   properties: { site_url: string; readable: boolean; sites: { id: string; name: string }[] }[]
   problems: GoogleProblem[]
 }
+/** One way Google Analytics figures are split, and on how many of its days Google gave less than all of
+ * it (decision 0141). `revenue_hidden`: days whose revenue the account wasn't allowed to see. */
+export type AnalyticsPart = {
+  kind: 'total' | 'host' | 'landing' | 'landing-channel' | 'landing-source' | 'landing-country' | 'landing-device' | 'page' | 'event'
+  days: number
+  first: string | null
+  last: string | null
+  sampled: number
+  held_back: number
+  rolled_up: number
+  revenue_hidden: number
+  why: '' | 'refused' | 'no-answer'
+}
+/** A Google Analytics property a site takes figures from, and how its import stands. */
+export type AnalyticsProperty = {
+  id: string
+  number: string
+  name: string
+  /** Its days are days in this time zone. Empty until it is first read. */
+  zone: string
+  currency: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'failed' | 'stopped'
+  error: string
+  days_total: number
+  days_done: number
+  waiting_until: string | null
+  imported_at: string | null
+  by_itself: boolean
+  shared: number
+  /** The first day Google has anything for. */
+  since: string | null
+  history: SearchHistory | null
+  parts: AnalyticsPart[]
+}
+export type SiteAnalytics = { connected: boolean; properties: AnalyticsProperty[] }
+export type AnalyticsAvailable = {
+  properties: { number: string; name: string; in_account: string; history: SearchHistory | null }[]
+  problems: GoogleProblem[]
+}
+export type WorkspaceAnalytics = {
+  properties: { number: string; name: string; in_account: string; readable: boolean; sites: { id: string; name: string }[] }[]
+  problems: GoogleProblem[]
+}
+/** Visits over the newest 28 days held. `nowhere`: visits Google names no page for, in no other figure. */
+export type AnalyticsSummary = { first: string | null; last: string | null; sessions: number; nowhere: number }
 /** What a property says about a site made from it, and a site for each country folder it has. */
 export type AboutProperty = {
   home: string

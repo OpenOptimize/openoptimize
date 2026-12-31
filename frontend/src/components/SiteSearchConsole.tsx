@@ -1,7 +1,7 @@
 // Which Search Console properties a site takes its figures from, and importing them (decision
 // 0071). For owners and admins, from the site's row in Settings → Sites. An install without
 // Google keys never shows it.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { api, ApiError } from '@/lib/api'
 import type { SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useWatched } from '@/lib/useWatched'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const link = 'underline underline-offset-2'
@@ -268,39 +269,7 @@ function isWorking(state: State): boolean {
 }
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: (working: boolean) => void }) {
-  const [working, setWorking] = useState(false)
-  // When a change's answer was lost: it looks again until a look sent after that is answered.
-  const [unsure, setUnsure] = useState(0)
-  // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
-  const sent = useRef(0)
-  const latest = useRef<{ at: number; state: State } | null>(null)
-  const { data, error, loading, set, reload } = useLoad(async () => {
-    const at = ++sent.current
-    const state = await api.get<State>(`/sites/${site.id}/search-console`)
-    if (!latest.current || latest.current.at < at) latest.current = { at, state }
-    setUnsure((since) => (at > since ? 0 : since))
-    return latest.current.state
-  }, [site.id], working || unsure > 0 ? 3000 : null)
-  const change = async (ask: () => Promise<State>) => {
-    const at = ++sent.current
-    try {
-      const state = await ask()
-      // It was cut off on the way back.
-      if (!state) throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
-      if (!latest.current || latest.current.at < at) {
-        latest.current = { at: ++sent.current, state }
-        set(state)
-      }
-    } catch (e) {
-      // A refusal is an answer: nothing changed.
-      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUnsure(sent.current)
-      throw e
-    } finally {
-      // Looks sent before this answer say what was so before, or may already know more, and an answer
-      // that was lost may still have changed something. So one is always sent after it.
-      void reload()
-    }
-  }
+  const { data, error, loading, reload, change, working, unsure } = useWatched<State>(`/sites/${site.id}/search-console`, isWorking)
   const [choosing, setChoosing] = useState(false)
   const [erasing, setErasing] = useState<string[]>([])
   const [months, setMonths] = useState(16)
@@ -308,8 +277,6 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   const [problem, setProblem] = useState('')
   const properties = data?.properties ?? []
   const running = properties.some((p) => BUSY.has(p.status))
-  const checking = data ? isWorking(data) : false
-  if (checking !== working) setWorking(checking)
 
   const send = async (path: string, body: object) => {
     setBusy(true)
@@ -323,7 +290,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   }
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(working || unsure > 0) }}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(working || unsure) }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Search Console for {site.name}</DialogTitle>
