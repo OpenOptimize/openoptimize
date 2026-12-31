@@ -71,7 +71,7 @@ async function collect() {
   waiting = []
   size = 0
   collecting = 0
-  await send(lines)
+  if (lines.length) await send(lines)
 }
 
 function note(request, response, at, ctx) {
@@ -80,8 +80,8 @@ function note(request, response, at, ctx) {
     waiting.push(line)
     size += line.length
   }
-  if (waiting.length && at - collecting > 3 * WAIT) {
-    collecting = at.getTime()
+  if (waiting.length && Date.now() - collecting > 3 * WAIT) {
+    collecting = Date.now()
     ctx.waitUntil(collect())
   }
 }
