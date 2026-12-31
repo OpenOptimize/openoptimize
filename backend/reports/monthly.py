@@ -52,7 +52,7 @@ class Pages:
 
 def read(ask: Ask, needs: Callable[[list[bool]], bool], most: int | None = None) -> Pages:
     """Every page in each of the last `most` months held. `needs` says whether the months that are whole
-    are enough to judge a page by. The last one has always enough days."""
+    are enough to judge a page by. The last one always has enough days."""
     months = history.months(ask.first, ask.last)[:most] if ask.first and ask.last else []
     if len(months) < 2:
         return Pages(months)
