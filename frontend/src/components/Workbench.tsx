@@ -922,7 +922,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         )}
         {!conflict && (autosave.state === 'refused' && autosave.shut() ? (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
-            <span className="min-w-0 flex-1">What you typed since the last save can’t be saved here any more.</span>
+            <span className="min-w-0 flex-1">What you typed since the last save can’t be saved here anymore.</span>
             {copyMineButton}
           </div>
         ) : noRoom && trouble(autosave.state) && (

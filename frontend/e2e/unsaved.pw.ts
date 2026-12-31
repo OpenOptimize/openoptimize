@@ -112,7 +112,7 @@ test('someone who may no longer write is told once, and can copy what they typed
   await page.goto(`/briefs/${BRIEF_ID}`)
   api.refuseSaves = { status: 403, detail: 'You can view this brief but not change it' }
   await type(page, ' My words.')
-  const shut = page.getByRole('alert').filter({ hasText: 'can’t be saved here any more' })
+  const shut = page.getByRole('alert').filter({ hasText: 'can’t be saved here anymore' })
   await expect(shut.getByRole('button', { name: 'Copy it' })).toBeVisible({ timeout: 5000 })
   const sent = api.writes.length
   await page.waitForTimeout(5500)
@@ -130,7 +130,7 @@ test('a shared link keeps its writing for the team, or in the browser once the l
   api.refuseSaves = { status: 404, detail: 'This link is no longer active' }
   await page.reload()
   await type(page, ' More words.')
-  await expect(page.getByRole('alert').filter({ hasText: 'can’t be saved here any more' })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole('alert').filter({ hasText: 'can’t be saved here anymore' })).toBeVisible({ timeout: 5000 })
   await page.waitForTimeout(700)
   api.missing = true
   page.on('dialog', (d) => void d.accept())
