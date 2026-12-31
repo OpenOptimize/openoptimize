@@ -82,6 +82,19 @@ test('it draws the lines that are on, narrowed as the screen is', async ({ page 
   await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026, compared with 6 Oct to 2 Nov 2026. Clicks 100, was 80. The newest days may still change. Google Search Console. Gaps have no figures.')
 })
 
+test('it names no device where there are none to choose, and says which days are missing', async ({ page, api }) => {
+  api.performance!.lists = ['pages', 'countries', 'dates']
+  api.performance!.search.missing = { days: 2, first: '2026-11-12', last: '2026-11-14' }
+  const dialog = await open(page, 'Google Search performance', '/sites/s1/search-console?device=mobile&type=discover')
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. Google Search performance\. Discover\. 3 Nov.*2 days between 12 Nov and 14 Nov 2026 are missing, so figures can be too low\./)
+})
+
+test('a page is asked for over the very dates its picture says', async ({ page, api }) => {
+  await page.goto('/sites/s1/search-console?by=pages')
+  await page.locator('tbody button[aria-expanded]').first().click()
+  await expect.poll(() => api.pageAsked.at(-1)).toEqual({ range: '2026-11-03_2026-11-30', compare: '2026-10-06_2026-11-02' })
+})
+
 test('no picture is made while its figures are those of an earlier choice', async ({ page }) => {
   await page.goto('/sites/s1/search-console')
   const make = page.getByRole('button', { name: 'Make a picture of Google Search performance' })

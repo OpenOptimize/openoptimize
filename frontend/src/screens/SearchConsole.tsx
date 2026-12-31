@@ -153,8 +153,8 @@ function Console({ site }: { site: Site }) {
 
   const narrowed = !!q || !!get('band') || (even && !!get('show')) || filters.some((f) => ready(f) && (even || f.on !== 'clicks_change'))
   /** What a picture says the figures are narrowed to. */
-  const about = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
-  const cut = !!get('country') || !!get('device')
+  const about = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), lists.includes('devices') && DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
+  const cut = !!get('country') || (lists.includes('devices') && !!get('device'))
   const hidden = chart && found && fresh && rows.fresh && !narrowed && by === 'queries' && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
   const note = found?.absent || !chart ? '' : hidden > 0 ? `Google hides the queries behind ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
@@ -184,7 +184,7 @@ function Console({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
                   {chart.absent ? <Notice>{waiting('Totals for this country and device are')}.</Notice>
-                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
+                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about, missing: data.search.missing, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
                   <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}</span>
