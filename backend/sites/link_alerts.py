@@ -129,6 +129,13 @@ def lost(look: Look) -> list[Found]:
     # One that has a link again is known not to be lost, whatever else could not be read.
     unsure = {str(n) for n in out_of_sight if n in built.nodes and not built.nodes[n].in_text}
     held = {s for s, alert in look.going.items() if unsure.intersection(alert.members)}
+    # A lost page that can't be read itself is not known to be fixed either.
+    unreadable = {
+        str(n)
+        for n in listed.filter(mark__in=UNREADABLE).values_list("id", flat=True)
+        if n in built.nodes and not built.nodes[n].in_text
+    }
+    held |= {s for s, alert in look.going.items() if unreadable.intersection(alert.members)}
     look.unsure.update(held)
     pages = {
         str(n.id): n
