@@ -13,7 +13,8 @@ import { Uneven } from './bits'
 import { scaleOf } from './LineChart'
 
 /** What a chart of Search Console figures says of itself. The measures drawn come from the chart. */
-export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[] }
+/** `old` while the figures are still those of an earlier choice, which `about` no longer describes. */
+export type Subject = { title: string; hidden?: string; site: Picture['site']; about?: string[]; old?: boolean }
 type Figures = {
   measures: Measure[]
   now: Numbers
@@ -67,15 +68,15 @@ function notesOn(points: ChartPoint[], changing: number, measures: Measure[]): s
 
 export function SearchPicture({ subject, ...figures }: { subject: Subject } & Figures) {
   const uneven = useContext(Uneven)
-  return <ChartPicture name={subject.title} picture={() => searchPicture(subject, figures, uneven)} />
+  return <ChartPicture name={subject.title} disabled={subject.old} picture={() => searchPicture(subject, figures, uneven)} />
 }
 
 /** `picture` is only asked for once the dialog opens, and what it showed then stays while it is open. */
-export function ChartPicture({ name, picture }: { name: string; picture: () => Picture }) {
+export function ChartPicture({ name, disabled = false, picture }: { name: string; disabled?: boolean; picture: () => Picture }) {
   const [open, setOpen] = useState<Picture | null>(null)
   return (
     <>
-      <button type="button" className="tool tool-touch flex-none" aria-label={`Make a picture of ${name}`} title="Make a picture" onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
+      <button type="button" className="tool tool-touch flex-none" aria-label={`Make a picture of ${name}`} title="Make a picture" disabled={disabled} onClick={() => setOpen(picture())}><ImageDown aria-hidden className="size-4" /></button>
       <Dialog open={open !== null} onOpenChange={(o) => { if (!o) setOpen(null) }}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[940px]">
           <DialogHeader className="gap-1 pr-8">

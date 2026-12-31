@@ -44,6 +44,14 @@ describe('a picture of a chart', () => {
     }
     expect(fileName(titleFor(picture, false), picture, LOOK)).toBe('cafe-example-gutter-cleaning-by-example-2026-11-03-to-2026-11-04.png')
   })
+  it('keeps the dates in the name of a file however long its title is', () => {
+    expect(fileName('gutters '.repeat(20), picture, LOOK)).toMatch(/^cafe-example-gutters-.*[a-z]-2026-11-03-to-2026-11-04\.png$/)
+  })
+  it('says in words what the picture says of its figures', () => {
+    const said = spoken('Clicks', searchPicture(subject, { ...figures, measures: ['clicks'], compared: { start: '2026-10-06', end: '2026-10-07' }, changing: 1 }, false), LOOK)
+    for (const part of ['compared with 6 Oct to 7 Oct 2026', 'The newest days may still change', 'Google Search Console']) expect(said).toContain(part)
+    expect(said).not.toContain('..')
+  })
   it('says when a point is a week, and when one is too low', () => {
     const week = (day: string, end: string, part: boolean): ChartPoint => ({ ...point(day, n(4, 90, 4)), end, part })
     const said = (points: ChartPoint[]) => searchPicture(subject, { ...figures, points, measures: ['clicks'] }, false).notes

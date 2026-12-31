@@ -184,7 +184,7 @@ function Console({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
                   {chart.absent ? <Notice>{waiting('Totals for this country and device are')}.</Notice>
-                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
+                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about, old: !fresh }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
                   <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}</span>
@@ -254,7 +254,7 @@ function Console({ site }: { site: Site }) {
             </div>
             {found && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
-          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} about={about} over={over} onOptimize={setOptimizing} close={close} />}
+          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} about={about} old={!fresh} over={over} onOptimize={setOptimizing} close={close} />}
           {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
         </div>
       )}
