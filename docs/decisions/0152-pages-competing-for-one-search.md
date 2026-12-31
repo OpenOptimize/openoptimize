@@ -37,5 +37,5 @@ listed as taking turns, and the report says so.
 
 Search Console leaves out rare searches, so a search split between pages can be missing.
 
-Sixteen months of a large site take about 13 seconds to add up, as each day of each search has to be looked at. The card uses the dates
+Sixteen months of a large site take about 15 seconds to add up, as each day of each search has to be looked at. The card uses the dates
 chosen, which are 28 days to begin with.
