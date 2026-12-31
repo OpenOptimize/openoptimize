@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('sites', '0009_site_icons'),
+        ('sites', '0010_links'),
     ]
 
     operations = [

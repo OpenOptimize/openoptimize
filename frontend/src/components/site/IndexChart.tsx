@@ -4,6 +4,7 @@ import { count, dayName } from '@/lib/sites'
 import { plusDays } from '@/lib/days'
 import type { IndexList } from '@/lib/types'
 import { dateLabels, roundUp, stretches, Tip, useWidth } from './LineChart'
+import { MarkLayer, MarkLines, MarksBar, useMarks } from './Marks'
 
 const HEAD = 6
 type Day = IndexList['days'][number]
@@ -28,6 +29,9 @@ export function IndexChart({ days, height }: { days: Day[]; height: number }) {
   const end = points.length - 1
   const step = end > 0 ? (width - left - 8) / end : 0
   const x = (n: number) => left + step * n
+  const under = (across: number) => Math.min(end, Math.max(0, Math.round((across - left) / (step || 1))))
+  const spans = points.map((p) => ({ start: p.day, end: p.day }))
+  const marks = useMarks(spans, step)
   const y = (value: number) => HEAD + (height - HEAD) * (1 - value / high)
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const tip = at === null ? undefined : points[at]
@@ -40,14 +44,20 @@ export function IndexChart({ days, height }: { days: Day[]; height: number }) {
         {width > 0 && (
           <svg
             width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-            aria-label={`Pages indexed and checked, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}. Use the arrow keys to read each day.`}
+            aria-label={`Pages indexed and checked, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}. Use the arrow keys to read each day.${marks.hint}`}
             onBlur={() => setAt(null)}
             onKeyDown={(e) => {
+              if (e.key === 'Enter' && marks.press) {
+                // Or the same press puts a new line in the note that opens.
+                e.preventDefault()
+                marks.press(at)
+              }
               if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
               e.preventDefault()
               move(e.key === 'ArrowRight' ? 1 : -1)
             }}
-            onPointerMove={(e) => setAt(Math.min(end, Math.max(0, Math.round((e.nativeEvent.offsetX - left) / (step || 1)))))}
+            onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse') marks.press?.(under(e.nativeEvent.offsetX)) }}
+            onPointerMove={(e) => setAt(under(e.nativeEvent.offsetX))}
           >
             {ticks.map((t) => (
               <g key={t}>
@@ -65,17 +75,19 @@ export function IndexChart({ days, height }: { days: Day[]; height: number }) {
               </g>
             ))}
             {points.map((p, n) => labeled(n) && <text key={p.day} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'} fontSize="11" fill="var(--muted-foreground)">{dayName(p.day)}</text>)}
+            <MarkLayer placed={marks.placed} x={x} step={step} foot={height} />
           </svg>
         )}
         {tip && at !== null && (
           <Tip x={x(at)} width={width}>
             <span className="block text-muted-foreground">{dayName(tip.day, true)}</span>
             {tip.found ? LINES.map(([key, label, color]) => <Key key={key} color={color} label={label} value={count(tip.found![key])} />) : <span className="block">Nothing checked</span>}
+            <MarkLines marks={marks.at(at)} point={spans[at]!} />
           </Tip>
         )}
-        <span className="sr-only" aria-live="polite">{tip ? say(tip) : ''}</span>
+        <span className="sr-only" aria-live="polite">{tip && at !== null ? say(tip) + marks.say(at) : ''}</span>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-5 text-[12.5px] text-muted-foreground">{LINES.map(([key, label, color]) => <Key key={key} color={color} label={label} />)}</div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-5 text-[12.5px] text-muted-foreground">{LINES.map(([key, label, color]) => <Key key={key} color={color} label={label} />)}<MarksBar className="ml-auto max-sm:-ml-2" /></div>
     </div>
   )
 }

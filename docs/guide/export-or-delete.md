@@ -26,7 +26,8 @@ The download is a zip file. It holds:
 - the people in the workspace: name, email and role;
 - the workspace's name and score split;
 - its sites, their pages and what was read from each (`sites.json`,
-  `pages.json`), the links on each page (`page-links.json`), the target
+  `pages.json`), the links on each page (`page-links.json`) and
+  what the addresses they name answered (`link-checks.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
   Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), and pages' content scores
   (`page-scores.json`) with what they were scored against (`keyword-briefs.json`);
@@ -38,6 +39,8 @@ The download is a zip file. It holds:
 - what Google said of each page's indexing, with every change, each day's count
   and the sitemaps (the files that start with `index-`), and Core Web Vitals
   (`web-vitals-sites.json`, `web-vitals-pages.json`);
+- the notes people put on its sites' charts and the pages each is about (`notes.json`,
+  `note-pages.json`);
 - the alerts of its sites (`alerts.json`), and which checks are on for each and with what limits
   (`alert-checks.json`);
 - what every paid call cost (`usage.json`) and the monthly budget

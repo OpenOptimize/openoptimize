@@ -33,6 +33,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
+from changes.models import Note, NotePage
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -65,6 +66,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -101,6 +103,9 @@ LOCK_ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    LinkCheck,
+    Note,
+    NotePage,
     PublishConnection,
     # Only a job that holds the workspace writes the rest of what Google said of its pages.
     SiteShare,
@@ -171,6 +176,8 @@ ORDER = (
     PageVitals,
     SiteVitals,
     VitalsCheck,
+    NotePage,
+    Note,
     Alert,
     SiteCheck,
     SitePage,
@@ -180,6 +187,7 @@ ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    LinkCheck,
     PageUrl,
     Page,
     SiteSource,

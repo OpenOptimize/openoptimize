@@ -7,6 +7,7 @@ import { Blank, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/
 import { Explain } from '@/components/site/Explain'
 import { IndexChart } from '@/components/site/IndexChart'
 import { IndexPanel } from '@/components/site/IndexPanel'
+import { Marked } from '@/components/site/Marks'
 import { Sitemaps } from '@/components/site/Sitemaps'
 import { WithSite } from '@/components/site/WithSite'
 import { api, ApiError } from '@/lib/api'
@@ -190,7 +191,7 @@ function Screen({ site }: { site: Site }) {
                 {state.state === 'connect' && <Notice>This site has no Search Console property, so pages can’t be checked.<Link to="/settings/sites" className={act}>Connect</Link></Notice>}
                 {state.now && <Now now={state.now} />}
                 <div className="grid gap-4 @[900px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                  <Totals state={state} data={data} height={phone ? 140 : 170} />
+                  <Totals site={site} state={state} data={data} height={phone ? 140 : 170} />
                   <Reasons data={data} picked={get('reason')} pick={(reason, status) => change({ reason, status, need: '' })} />
                 </div>
                 <Attention data={data} picked={get('need')} pick={(need) => change({ need, reason: '', status: '' })} />
@@ -296,7 +297,7 @@ function Said({ row }: { row: IndexRow }) {
   return <><span className={row.status === 'indexed' ? '' : 'font-medium text-over'}>{row.reason || STATUS[row.status]}</span>{row.dropped && <span className="block text-[12.5px] text-muted-foreground">Dropped out {shortDate(row.dropped)}</span>}</>
 }
 
-function Totals({ state, data, height }: { state: IndexChecking; data: IndexList; height: number }) {
+function Totals({ site, state, data, height }: { site: Site; state: IndexChecking; data: IndexList; height: number }) {
   const { waiting } = state
   return (
     <section aria-label="Indexed pages" className="min-w-0 rounded-[12px] border p-4">
@@ -312,7 +313,7 @@ function Totals({ state, data, height }: { state: IndexChecking; data: IndexList
         <b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{state.checked ? count(state.indexed) : '–'}</b>
         <span className="tabular-nums text-muted-foreground">of {count(state.checked)} checked{waiting > 0 ? `, ${count(waiting)} to go` : ''}</span>
       </div>
-      {data.days.length > 0 ? <IndexChart days={data.days} height={height} /> : <p className="py-6 text-muted-foreground">{state.checking ? 'Checking the first pages…' : 'The first check starts soon.'}</p>}
+      {data.days.length > 0 ? <Marked site={site} days={{ start: data.days[0]!.day, end: data.days.at(-1)!.day }}><IndexChart days={data.days} height={height} /></Marked> : <p className="py-6 text-muted-foreground">{state.checking ? 'Checking the first pages…' : 'The first check starts soon.'}</p>}
     </section>
   )
 }

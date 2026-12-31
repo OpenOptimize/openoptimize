@@ -31,6 +31,18 @@ test('the chart is read with the arrow keys, and a day with no checks is a gap',
   await expect(totals.locator('[aria-live]')).toHaveText('3 Dec 2026: nothing checked')
 })
 
+test('what changed on the site is marked on the chart', async ({ page, api }) => {
+  api.marks = [{ kind: 'note', id: 'n1', start: '2026-11-21', end: '2026-11-21', title: 'Moved the guides', whole_site: true, pages: [], at: null, by: 'Sam', brief: null, revision: null, score: null }]
+  await open(page)
+  const totals = page.getByRole('region', { name: 'Indexed pages' })
+  await expect(totals.locator('[data-mark="note"]')).toHaveCount(1)
+  await totals.getByRole('img').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(totals.locator('[aria-live]')).toHaveText('21 Nov 2026: Indexed 34, Checked 40. Note 21 Nov 2026: Moved the guides')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
 test('a reason narrows the list, and says what it means', async ({ page, api }) => {
   await open(page)
   const reasons = page.getByRole('region', { name: 'What Google says' })

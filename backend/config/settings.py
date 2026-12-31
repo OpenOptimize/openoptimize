@@ -142,6 +142,8 @@ INSTALLED_APPS = [
     "googledata",
     "googleindex",
     "webvitals",
+    "changes",
+    "filters",
     "alerts",
 ]
 

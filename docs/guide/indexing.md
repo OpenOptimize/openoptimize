@@ -15,7 +15,7 @@ Console property, shared by every site and tool that uses it. Pages with clicks 
 ## Read the screen
 
 - **Indexed pages** counts pages in Google's index when it was last asked. A page it hasn't been asked about isn't counted either way. A gap
-  in the chart is a day with no checks.
+  in the chart is a day with no checks. The marks along its foot show [what changed on your site](changes.md).
 - **What Google says** lists Google's reasons in its own words. Select one to see its pages, or the **i** beside it for what it means.
 - **Google's address** is there when Google shows another page instead of this one.
 - **Last crawled** is when Google last read the page. **Rich results** are the extras it found, such as FAQs.

@@ -200,6 +200,9 @@ class Page(WorkspaceOwned):
     # Built in `engine/profile.py`: anchor phrases and distinctive terms, with its version.
     profile = models.JSONField(default=dict, blank=True)
     profile_version = models.IntegerField(null=True, blank=True)
+    # The rules its `PageLink` rows were read under (`pagefacts.LINKS_VERSION`). Empty: not
+    # known what it links to, or where on the page.
+    links_version = models.PositiveSmallIntegerField(null=True, blank=True)
 
 
 class PageUrl(WorkspaceOwned):
@@ -346,8 +349,9 @@ class PageScore(WorkspaceOwned):
 
 
 class PageLink(WorkspaceOwned):
-    """A link on a page, as last read: where it goes, its anchor text, and whether it stays
-    inside the site. Replaced whole each time the page is read."""
+    """A link on a page, as last read: where it goes, its anchor text, where on the page it is,
+    and whether it stayed inside the site that read it. Replaced whole each time the page is
+    read. Where it really leads is worked out when asked for (`sites.linkgraph`)."""
 
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
     position = models.IntegerField()
@@ -356,9 +360,28 @@ class PageLink(WorkspaceOwned):
     anchor = models.CharField(max_length=500, blank=True, default="")
     internal = models.BooleanField(default=False)
     nofollow = models.BooleanField(default=False)
+    # "text", "nav", "header", "footer", "aside" or "other" (`pagefacts._place`).
+    place = models.CharField(max_length=8, blank=True, default="")
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "key"], name="sites_pagelink_key")]
+
+
+class LinkCheck(WorkspaceOwned):
+    """What an address some page links to answered when it was last asked for, where no page
+    read by the site says so (docs/decisions/0205)."""
+
+    address = models.CharField(max_length=ADDRESS_MAX)
+    # The last answer's code. None when no answer came, or the redirect was not followed.
+    status = models.PositiveSmallIntegerField(null=True, blank=True)
+    final_address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    redirected = models.BooleanField(default=False)
+    checked_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "address"], name="sites_linkcheck_unique"),
+        ]
 
 
 class SiteIcon(models.Model):

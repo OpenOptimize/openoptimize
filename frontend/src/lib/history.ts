@@ -28,6 +28,7 @@ const LABELS: Record<Exclude<VersionLabel['what'], 'named' | 'unsaved'>, string>
   before_docs: 'Before a Google Docs sync',
   before_api: 'Before an API save',
   before_restore: 'Before a restore',
+  sent: 'Sent to WordPress',
 }
 
 export function labelText(label: VersionLabel): string {
@@ -79,7 +80,7 @@ const PARTS: { part: RestorePart; label: string }[] = [
   { part: 'excerpt', label: 'Excerpt' },
   { part: 'featured', label: 'Featured image' },
   { part: 'social', label: 'Social sharing' },
-  { part: 'facts', label: 'Ticked facts' },
+  { part: 'facts', label: 'Marked facts' },
   { part: 'slug', label: 'Slug' },
 ]
 
@@ -102,7 +103,14 @@ const FEATURED: Record<Properties['mode'], string> = { first: 'The first image i
 const count = (n: number) => n.toLocaleString('en-AU')
 const facts = (held: Held) => held.ticked.length + held.missing.length
 
-function detailOf(then: Held, now: Held, part: RestorePart, sent: boolean): string {
+/** Whether the draft has a post in WordPress, sent or linked by hand. `unknown` when that could not be read. */
+export type InWordPress = 'yes' | 'no' | 'unknown'
+const LEFT_OUT: Record<Exclude<InWordPress, 'no'>, string> = {
+  yes: 'Left out, because this draft is in WordPress, where a new slug can change the page’s address.',
+  unknown: 'Left out, because OpenOptimize couldn’t check whether this draft is in WordPress, where a new slug can change the page’s address.',
+}
+
+function detailOf(then: Held, now: Held, part: RestorePart, inWordPress: InWordPress): string {
   const words = (text: string) => text.trim() || 'Empty'
   switch (part) {
     case 'text': return `${count(then.words)} words, now ${count(now.words)}`
@@ -111,20 +119,21 @@ function detailOf(then: Held, now: Held, part: RestorePart, sent: boolean): stri
     case 'excerpt': return words(then.props.excerpt)
     case 'featured': return FEATURED[then.props.mode]
     case 'social': return then.props.socialTitle.trim() || then.props.socialDescription.trim() || (then.props.socialImage ? 'A chosen image' : 'Nothing set')
-    case 'facts': return `${count(facts(then))} ticked, now ${count(facts(now))}`
-    case 'slug': return sent
-      ? `${then.slug ? `/${then.slug}` : 'Empty'}. Left out, because this draft was sent to WordPress and a new slug can change the page’s address.`
-      : then.slug ? `/${then.slug}` : 'Empty'
+    case 'facts': return `${count(facts(then))} marked, now ${count(facts(now))}`
+    case 'slug': {
+      const slug = then.slug ? `/${then.slug}` : 'Empty'
+      return inWordPress === 'no' ? slug : `${slug}. ${LEFT_OUT[inWordPress]}`
+    }
   }
 }
 
-/** What differs between a version and the draft, and the parts that don't. `sent` is whether the draft has gone to WordPress. */
-export function differences(then: Held, now: Held, sent: boolean): { differ: Difference[]; same: string[] } {
+/** What differs between a version and the draft, and the parts that don't. */
+export function differences(then: Held, now: Held, inWordPress: InWordPress): { differ: Difference[]; same: string[] } {
   const differ: Difference[] = []
   const same: string[] = []
   for (const { part, label } of PARTS) {
     if (partOf(then, part) === partOf(now, part)) same.push(label)
-    else differ.push({ part, label, detail: detailOf(then, now, part, sent), on: !(part === 'slug' && sent) })
+    else differ.push({ part, label, detail: detailOf(then, now, part, inWordPress), on: part !== 'slug' || inWordPress === 'no' })
   }
   return { differ, same }
 }
@@ -161,6 +170,6 @@ export function changedParts(before: Held, after: Held): { label: string; was: s
     both('Social title', (h) => h.props.socialTitle),
     both('Social description', (h) => h.props.socialDescription),
     both('Social image', social),
-    both('Ticked facts', list),
+    both('Marked facts', list),
   ].filter(({ was, is }) => was !== is)
 }

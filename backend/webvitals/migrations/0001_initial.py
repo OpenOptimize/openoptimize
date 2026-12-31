@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0010_history_from'),
-        ('sites', '0010_in_sitemap'),
+        ('sites', '0011_in_sitemap'),
     ]
 
     operations = [
