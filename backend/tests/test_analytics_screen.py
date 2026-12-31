@@ -164,6 +164,81 @@ def test_a_property_with_only_new_days_still_shows_them(owner, site):
     Held(site, days=[1]).visit(1, sessions=5)
     said = get(owner, site)
     assert said["chart"]["now"]["sessions"] == 5 and said["chart"]["changing"] == []
+    # The days before it was set up aren't missing, as no import could bring them.
+    assert said["search"]["missing"] is None
+
+
+def test_weeks_are_never_followed_by_single_days(owner, site):
+    held = Held(site, days=range(1, 201))
+    held.visit(1, sessions=9)
+    for span, drawn in ((100, 2), (101, 0)):
+        said = get(owner, site, range=f"{ago(2 + span)}_{ago(3)}", compare="none")
+        assert len(said["chart"]["changing"]) == drawn
+
+
+def test_a_newest_day_a_split_lacks_is_not_drawn_as_nought(owner, site):
+    held = Held(site)
+    held.visit(2, sessions=9)
+    AnalyticsPart.objects.filter(kind=Kind.CHANNEL, day=ago(1)).delete()
+    whole = get(owner, site)["chart"]["changing"]
+    cut = get(owner, site, cut="channel", value="Organic Search")["chart"]["changing"]
+    assert [d["day"] for d in whole] == [str(ago(2)), str(ago(1))]
+    assert [(d["day"], d["sessions"]) for d in cut] == [(str(ago(2)), 9)]
+
+
+def test_a_day_that_was_not_held_is_nothing_to_compare_with(owner, site):
+    held = Held(site)
+    held.visit(5, sessions=3)
+    held.visit(6, sessions=3)
+    AnalyticsPart.objects.filter(day=ago(5 + 28)).delete()
+    rows = {row["name"]: row["before"] for row in table(owner, site, "dates")["rows"]}
+    assert rows[str(ago(5))] is None and rows[str(ago(6))]["sessions"] == 0
+    # Nor is one past the end of shorter dates.
+    dates = {"range": f"{ago(12)}_{ago(3)}", "compare": f"{ago(30)}_{ago(28)}"}
+    rows = {row["name"]: row["before"] for row in table(owner, site, "dates", **dates)["rows"]}
+    assert sum(before is not None for before in rows.values()) == 3
+    table(owner, site, "dates", show="growing")
+
+
+def test_a_split_not_held_before_is_never_growth(owner, site):
+    held = Held(site)
+    held.visit(5, sessions=3)
+    held.visit(40, sessions=2)
+    older = AnalyticsPart.objects.filter(kind=Kind.COUNTRY, day__lt=ago(30))
+    older.filter(day=ago(40)).delete()
+    assert table(owner, site, "countries")["missing"] == 1
+    older.delete()
+    said = table(owner, site, "countries")
+    assert said["rows"][0]["before"] is None and said["missing"] == 28
+    assert table(owner, site, "countries", show="growing")["rows"] == []
+    assert table(owner, site, "channels")["rows"][0]["before"]["sessions"] == 2
+
+
+def test_a_property_google_has_nothing_for_makes_nothing_short(owner, site):
+    Held(site).visit(5, sessions=3)
+    empty = Held(site, "2")
+    AnalyticsPart.objects.filter(property=empty.p).delete()
+    AnalyticsProperty.objects.filter(id=empty.p.id).update(since=None)
+    assert get(owner, site)["left_out"]["short"] == 0
+
+
+def test_a_currency_that_changed_in_the_newest_days_is_unknown(owner, site):
+    held = Held(site)
+    held.visit(5, revenue=10)
+    held.visit(1, revenue=20)
+    held.visit(2, revenue=30)
+    days = {d["day"]: d["revenue"] for d in get(owner, site)["chart"]["changing"]}
+    assert days == {str(ago(2)): 30, str(ago(1)): 20}
+    AnalyticsPart.objects.filter(day=ago(1)).update(currency="USD")
+    said = get(owner, site)["chart"]
+    assert {d["revenue"] for d in said["changing"]} == {None} and said["now"]["revenue"] == 10
+
+
+def test_what_postgres_cannot_hold_does_no_harm(owner, site):
+    Held(site).visit(5)
+    assert table(owner, site, "pages", cut="channel", value="\0")["total"] == 0
+    get(owner, site, cut="channel", value="a\0")
+    get(owner, site, "/page", 400, name="\0")
 
 
 def test_a_day_that_never_came_in_is_missing_and_not_nought(owner, site):
@@ -321,7 +396,10 @@ def test_two_properties_with_one_page_give_one_row(owner, site):
     one, two = Held(site), Held(site, "2")
     one.visit(5, sessions=3)
     two.visit(6, sessions=4)
-    for held, day, count in ((one, 5, 3), (two, 6, 4)):
+    # Both counted this one.
+    one.visit(7, sessions=5)
+    two.visit(7, sessions=6)
+    for held, day, count in ((one, 5, 3), (two, 6, 4), (one, 7, 5), (two, 7, 6)):
         row = {
             **dict.fromkeys((*FIGURES, "people", "active", "views", "scrolled"), 0),
             "sessions": count,
@@ -331,7 +409,7 @@ def test_two_properties_with_one_page_give_one_row(owner, site):
             "day": ago(day),
         }
         HostDay.objects.create(**row)
-    assert sessions(table(owner, site, "pages")) == {f"{HOST}/guide": 7}
+    assert sessions(table(owner, site, "pages")) == {f"{HOST}/guide": 13}
 
 
 # --- pages --------------------------------------------------------------------------------
