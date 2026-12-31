@@ -1,6 +1,6 @@
 # 0208: Pages that should link to a page or a draft
 
-**Status:** accepted (2026-12-31, issue #73). Builds on [0122](0122-link-targets-and-places.md) and
+**Status:** accepted (2026-12-31, issue #73). Builds on [0122](0122-link-targets-are-made-when-asked-for.md) and
 [0205](0205-links-between-a-sites-pages.md). Scorer 0.12.0.
 
 ## Decision
