@@ -11,9 +11,9 @@ const n = (clicks: number, position = 6.2) => ({ clicks, impressions: clicks * 3
 const similar = Array.from({ length: 8 }, (_, i) => ({ page: { id: `q${i}`, title: `Similar guide ${i + 1}`, address: `https://example.com/au/guide-${i}` }, now: n(300 - i), before: n(310 - i) }))
 const result = (more: Partial<SeoTestResult> = {}): SeoTestResult => ({
   state: 'up', before: { start: '2026-09-22', end: '2026-10-19' }, after: { start: '2026-10-21', end: '2026-11-17' }, low: 0.08, high: 0.31, similar_change: -0.03, weeks: 52, now: n(410, 5.1), was: n(355),
-  pages: [{ page: flights, now: n(410), before: n(355) }], similar, unread: 3, updates: ['October core update'], changes: [{ day: '2026-11-02', page: flights }], ...more,
+  pages: [{ page: flights, now: n(410), before: n(355) }], similar, unread: 3, young: [], cut_short: 0, updates: ['October core update'], changes: [{ day: '2026-11-02', page: flights }], ...more,
 })
-const unsaid = { low: null, high: null, similar_change: null, now: null, was: null, pages: [], similar: [], unread: 0, updates: [], changes: [] }
+const unsaid = { low: null, high: null, similar_change: null, now: null, was: null, pages: [], similar: [], unread: 0, young: [], cut_short: 0, updates: [], changes: [] }
 
 test.beforeEach(({ api }) => {
   fill(api)

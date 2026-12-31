@@ -78,6 +78,8 @@ def test_changes_are_listed_by_kind_day_and_page(fixture_site):  # noqa: F811
     only = get(site, "changes", kind=["note"], page_size=1, page=2)
     assert [row["title"] for row in only["items"]] == ["New menu"]
     assert only["total"] == 2 and only["notes"] == []
+    get(site, "changes", 400, start="2026-11-05", end="2026-11-01")
+    get(site, "page-changes", 422, page=10**20)
     assert only["items"][0]["whole_site"] is True and only["items"][0]["pages"] == []
     late = get(site, "changes", kind=["note"], start="2026-11-02", end="2026-11-30")
     assert [row["title"] for row in late["items"]] == ["New prices"]
@@ -159,3 +161,14 @@ def test_a_token_sees_no_more_than_its_maker_does_now(figured):  # noqa: F811
     [seen] = get(site, "seo-tests")["items"]
     assert (seen["id"], seen["score"], seen["score_before"]) == (test["id"], None, None)
     assert "revision" not in seen or seen["revision"] is None
+
+
+def test_many_moves_in_a_day_are_not_the_whole_site(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    pairs = [{"old": f"/au/old-{n}", "new": "/au/hotels"} for n in range(4)]
+    said = send(client, "post", f"/api/sites/{made['id']}/moves", {"moves": pairs, "day": "2026-11-02"})
+    assert said.json()["joined"] == 4
+    found = agent(client)(made["id"], "changes", kind=["move"])
+    [row] = found["items"]
+    assert (row["title"], row["whole_site"], row["pages"]) == ("4 pages moved", False, [])
+    assert "first seen" in found["notes"][0]

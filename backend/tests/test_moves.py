@@ -153,6 +153,10 @@ def test_a_page_that_moves_twice_is_undone_one_step_at_a_time(fixture_site):  # 
     # It redirects straight there now, which is still the page it was taken apart from.
     read(client, made)
     assert urls()["flights"][0] == "flights"
+    # Nor when the page between them has been taken out too.
+    undo(client, site, second)
+    read(client, made)
+    assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
 
 
 def test_a_redirect_turned_around_leaves_both_pages_whole(fixture_site):  # noqa: F811
@@ -167,8 +171,92 @@ def test_a_redirect_turned_around_leaves_both_pages_whole(fixture_site):  # noqa
     read(client, made)
     assert {to for key, (to, _) in urls().items() if key != "cars"} == {"flights"}
     [move] = moves(client, site)
+    assert (move["old"], move["page"]["address"]) == (f"{AT}hotels", f"{AT}flights")
     undo(client, site, move)
     assert urls()["flights"][0] == "flights" and urls()["hotels"] == ("hotels", "current")
+    read(client, made)
+    assert urls()["hotels"] == ("hotels", "current") and len(moves(client, site)) == 1
+
+
+def test_a_slash_added_later_does_not_undo_an_undoing(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    hotels = replies["/au/hotels"]
+    redirects(replies, "flights", "hotels")
+    read(client, made)
+    undo(client, site, moves(client, site)[0])
+    redirects(replies, "flights", "hotels/")
+    redirects(replies, "hotels", "hotels/")
+    replies["/au/hotels/"] = hotels
+    read(client, made)
+    read(client, made)
+    assert leads()["flights"] == "flights" and leads()["hotels"] == "hotels/"
+
+
+def test_a_page_joined_to_another_is_only_ever_where_it_is(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site = made["id"]
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    ids = {name: str(by_path(f"/au/{name}").id) for name in ("flights", "hotels", "cars")}
+    join(client, site, ("/au/flights", "/au/hotels"), ("/au/flights", "/au/cars"))
+    assert leads() == {"flights": "cars", "hotels": "hotels", "cars": "cars"}
+    [move] = moves(client, site)
+    assert move["page"]["id"] == ids["cars"] and moves(client, site, page_id=ids["hotels"]) == []
+    # What it said went along.
+    assert changes(client, made, page_id=ids["hotels"]) == []
+    assert len(changes(client, made, page_id=ids["cars"])) == 1
+    undo(client, site, move)
+    assert urls()["flights"] == ("flights", "current") and str(by_path("/au/flights").id) == ids["flights"]
+    assert leads()["hotels"] == "hotels" and leads()["cars"] == "cars"
+
+
+def test_the_last_step_joined_first_is_undone_whole(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site = made["id"]
+    read(client, made)
+    join(client, site, ("/au/hotels", "/au/cars"))
+    join(client, site, ("/au/flights", "/au/hotels"))
+    first = next(m for m in moves(client, site) if m["old"].endswith("hotels"))
+    undo(client, site, first)
+    assert leads() == {"flights": "hotels", "hotels": "hotels", "cars": "cars"}
+    second = next(m for m in moves(client, site) if m["old"].endswith("flights"))
+    undo(client, site, second)
+    assert leads() == {"flights": "flights", "hotels": "hotels", "cars": "cars"}
+
+
+def test_another_site_keeps_the_old_pages_history(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    also = make_site(client, name="Also", sitemaps=["https://example.com/sitemap.xml"])
+    find(client, also)
+    bare = make_site(client, name="Bare")
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    assert len(changes(client, also)) == 1
+    join(client, made["id"], ("/au/flights", "/au/hotels"))
+    assert [c["page"]["address"] for c in changes(client, also)] == [f"{AT}hotels"]
+    # One that listed neither page gets neither back.
+    undo(client, made["id"], moves(client, made["id"])[0])
+    assert "flights" in listed(also["id"]) and listed(bare["id"]) == set()
+
+
+def test_a_bad_pair_holds_up_none_of_the_rest(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    long = "/" + "a" * 3000
+    said = join(
+        client,
+        made["id"],
+        (long, "/au/hotels"),
+        ("old-page.html", "/au/hotels"),
+        ("", "/au/hotels"),
+        ("https://old.example/a", "/au/hotels"),
+        ("/au/flights", "/au/hotels"),
+    )
+    assert (said["joined"], said["outside"], len(said["problems"])) == (2, 1, 3)
+    assert all(p["why"].startswith("Not an address") for p in said["problems"])
 
 
 def test_a_slash_or_a_capital_is_no_move(fixture_site):  # noqa: F811
@@ -345,3 +433,27 @@ def test_redirects_from_before_this_can_be_undone(fixture_site):  # noqa: F811
     assert (move["old"], move["day"]) == (f"{AT}flights", None)
     undo(client, made["id"], move)
     assert urls()["flights"] == ("flights", "current") and Page.objects.count() == 3
+
+
+def test_a_canonical_from_before_this_goes_back_with_its_page(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    read(client, made)
+    replies["/au/flights"] = ok(CARS.replace("<head>", f'<head><link rel="canonical" href="{AT}hotels">', 1))
+    read(client, made)
+    assert leads()["flights"] == "hotels"
+    redirects(replies, "hotels", "cars")
+    read(client, made)
+    Move.objects.all().delete()
+    importlib.import_module("changes.migrations.0005_moves").earlier(apps, connection.schema_editor())
+    [move] = moves(client, made["id"])
+    assert move["old"] == f"{AT}hotels"
+    undo(client, made["id"], move)
+    assert leads() == {"flights": "hotels", "hotels": "hotels", "cars": "cars"}
+
+
+def test_every_move_of_a_tested_page_is_told(figured):  # noqa: F811
+    client, site, pages = figured
+    test = start(client, site, pages=[str(pages[0].id)])
+    join(client, site, (pages[1].address, pages[0].address), day=(CHANGED - DAY * 3).isoformat())
+    join(client, site, (pages[2].address, pages[0].address), day=CHANGED.isoformat())
+    assert [c["day"] for c in result(client, site, test)["changes"]] == [(CHANGED - DAY * 3).isoformat()]

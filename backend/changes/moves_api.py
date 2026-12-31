@@ -21,7 +21,8 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
-from sites.models import ADDRESS_MAX
+from sites import finding
+from sites.models import SiteScope
 
 from . import marks, moves
 from .api import Day, PageOut, _site
@@ -30,7 +31,9 @@ from .models import Move
 router = Router(auth=django_auth)
 
 PAGE_SIZE = 50
-MOVES_MOST = 1000
+# Each takes several queries, and nothing else can change the pages meanwhile. The app sends a longer list
+# in parts.
+MOVES_MOST = 100
 MOVE_GONE = "That is no longer there."
 
 
@@ -55,8 +58,9 @@ class MovesOut(Schema):
 
 
 class PairIn(Schema):
-    old: Annotated[str, Field(min_length=1, max_length=ADDRESS_MAX)]
-    new: Annotated[str, Field(min_length=1, max_length=ADDRESS_MAX)]
+    # One that is no address, or too long for one, is said with the pair it is in.
+    old: str
+    new: str
 
 
 class MovesIn(Schema):
@@ -74,6 +78,8 @@ class JoinedOut(Schema):
     joined: int
     # Those that weren't. The rest still are.
     problems: list[ProblemOut]
+    # Of those joined, how many have an old address the site doesn't cover, so it has no figures to add.
+    outside: int
 
 
 def shown(workspace: Workspace, rows: list[Move]) -> list[dict]:
@@ -81,7 +87,8 @@ def shown(workspace: Workspace, rows: list[Move]) -> list[dict]:
     pages = marks.shown(workspace, found)
     return [
         {
-            **{name: getattr(m, name) for name in ("id", "old", "how", "day", "apart")},
+            **{name: getattr(m, name) for name in ("id", "how", "day", "apart")},
+            "old": moves.old_of(m, said["pages"][0]["address"]),
             "page": said["pages"][0],
             "by": (m.author.name or m.author.email) if m.author else "",
         }
@@ -134,12 +141,16 @@ def join_pages(request: HttpRequest, site_id: UUID, payload: MovesIn):
         moves.hold(workspace, keys)
         # Deleted while this waited.
         site = _site(workspace, site_id)
+        scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
+        counted = finding.Rules(scopes, [], [], {})
+        outside = 0
         for pair in pairs:
             try:
                 moves.join(workspace, site, pair.old, pair.new, day=payload.day, author=request.user)
+                outside += not counted.in_scope(*moves.address_of(site, pair.old)[2:])
             except moves.Refused as e:
                 problems.append({"old": pair.old, "new": pair.new, "why": str(e)})
-    return {"joined": len(payload.moves) - len(problems), "problems": problems}
+    return {"joined": len(payload.moves) - len(problems), "problems": problems, "outside": outside}
 
 
 def _held(workspace: Workspace, site_id: UUID, move_id: UUID) -> Move:

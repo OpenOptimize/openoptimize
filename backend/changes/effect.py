@@ -77,6 +77,11 @@ def plan(changed: date, weeks: int, first: date) -> Plan:
     )
 
 
+def near_in_size(clicks: float, other: float) -> bool:
+    clicks = max(clicks, 1)
+    return other > 0 and clicks / SIMILAR_WITHIN <= other <= clicks * SIMILAR_WITHIN
+
+
 def similar(
     tested: Mapping[Hashable, float],
     others: Mapping[Hashable, float],
@@ -91,8 +96,8 @@ def similar(
     def alike(page: Hashable, other: Hashable) -> bool:
         if lately is None:
             return True
-        size, clicks = max(lately.get(page, 0), 1), lately.get(other, 0)
-        return clicks < others[other] and size / SIMILAR_WITHIN <= clicks <= size * SIMILAR_WITHIN
+        now = lately.get(other, 0)
+        return now < others[other] and near_in_size(lately.get(page, 0), now)
 
     queues = []
     for page in sorted(tested, key=str):
@@ -100,7 +105,7 @@ def similar(
         near = [
             (other not in known, abs(log(clicks / size)), str(other), other)
             for other, clicks in others.items()
-            if clicks > 0 and size / SIMILAR_WITHIN <= clicks <= size * SIMILAR_WITHIN and alike(page, other)
+            if near_in_size(size, clicks) and alike(page, other)
         ]
         queues.append([other for *_, other in sorted(near, key=lambda n: n[:3])])
     chosen: dict = {}

@@ -11,7 +11,7 @@ test.beforeEach(({ api }) => {
   fill(api)
   api.pageNames = [flights]
   api.moves = [move('m1', 'plane-tickets'), move('m2', 'fly', { how: 'person', by: 'Sam', day: null }), move('m3', 'a-very-long-old-address-about-cheap-plane-tickets-to-bali-in-the-dry-season', { apart: true })]
-  api.marks = [{ kind: 'move', id: '2026-11-02', start: '2026-11-02', end: '2026-11-02', title: '12 pages moved', whole_site: true, pages: [], at: null, by: '', brief: null, revision: null, score: null }]
+  api.marks = [{ kind: 'move', id: '2026-11-02', start: '2026-11-02', end: '2026-11-02', title: '12 pages moved', whole_site: false, pages: [], at: null, by: '', brief: null, revision: null, score: null }]
 })
 
 for (const width of [1440, 390]) {
@@ -70,4 +70,20 @@ test('someone who can’t manage sites only reads them', async ({ page, api }) =
   await page.goto('/sites/s1/changes?kind=move')
   await expect(page.getByText('3 old addresses')).toBeVisible()
   await expect(page.getByRole('button', { name: /Separate|Join/ })).toHaveCount(0)
+})
+
+test('a long list goes in parts, and says which add no figures', async ({ page, api }) => {
+  const sizes: number[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/moves')) sizes.push((r.postDataJSON() as { moves: unknown[] }).moves.length) })
+  await page.goto('/sites/s1/changes?kind=move')
+  await page.getByRole('button', { name: 'Join pages' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'A list' }).click()
+  await dialog.getByRole('textbox').first().fill(Array.from({ length: 230 }, (_, i) => `${i < 2 ? 'https://old.example' : ''}/old-${i},301,/new-${i}`).join('\n'))
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click()
+  await expect(dialog.getByText('2 old addresses are outside what this site covers')).toBeVisible()
+  expect(sizes).toEqual([100, 100, 30])
+  expect(api.moves.some((m) => m.old.endsWith('/old-229'))).toBe(true)
+  await dialog.getByRole('button', { name: 'Close' }).first().click()
+  await expect(dialog).toBeHidden()
 })

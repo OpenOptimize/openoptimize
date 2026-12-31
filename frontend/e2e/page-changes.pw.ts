@@ -66,7 +66,7 @@ test('a change leads to its page’s figures', async ({ page, api }) => {
 })
 
 test('page changes are off on charts until they are turned on', async ({ page, api }) => {
-  api.marks = [{ kind: 'page', id: '2026-11-20', start: '2026-11-20', end: '2026-11-20', title: '12 pages changed', whole_site: true, pages: [], at: null, by: '', brief: null, revision: null, score: null }]
+  api.marks = [{ kind: 'page', id: '2026-11-20', start: '2026-11-20', end: '2026-11-20', title: '12 pages changed', whole_site: false, pages: [], at: null, by: '', brief: null, revision: null, score: null }]
   await page.goto('/sites/s1/search-console')
   const chart = page.getByRole('region', { name: 'Performance' })
   await expect(chart.locator('path').first()).toBeVisible()

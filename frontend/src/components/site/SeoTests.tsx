@@ -134,6 +134,8 @@ function Result({ site, test, sent }: { site: Site; test: SeoTest; sent: ReactNo
         {sent}
         {r.similar_change !== null && <><dt>Similar pages</dt><dd className="tabular-nums">{percent(r.similar_change)} <span className="text-muted-foreground">is the middle one of {count(r.similar.length)}</span></dd></>}
         {judged && <><dt>Likely effect</dt><dd className="tabular-nums">{range(r)} <span className="text-muted-foreground">from how far these pages drifted from similar ones over {plural(r.weeks, 'week')} before</span></dd></>}
+        {r.young.length > 0 && <><dt>Left out</dt><dd>{r.young.slice(0, ROWS).map((page) => <span key={page.address} className="block">{pageName(page, site)}</span>)}{r.young.length > ROWS && <span className="block text-muted-foreground">and {count(r.young.length - ROWS)} more</span>}<span className="text-muted-foreground">Too few weeks of figures before the change.</span></dd></>}
+        {r.cut_short > 0 && <><dt>Missing rows</dt><dd>Google sent only part of its list on {plural(r.cut_short, 'day')}. Pages with the fewest clicks may be missing.</dd></>}
         {r.updates.length > 0 && <><dt>Google updates</dt><dd>{r.updates.join(', ')}. Similar pages went through {r.updates.length === 1 ? 'it' : 'them'} too, but may have been affected differently.</dd></>}
         {r.changes.length > 0 && <><dt>Also changed</dt><dd>{r.changes.slice(0, ROWS).map((c, i) => <span key={i} className="block">{daysName(c.day, c.day)} · {pageName(c.page, site)}</span>)}{r.changes.length > ROWS && <span className="block text-muted-foreground">and {count(r.changes.length - ROWS)} more</span>}<span className="text-muted-foreground">Its effect can’t be told apart.</span></dd></>}
       </dl>

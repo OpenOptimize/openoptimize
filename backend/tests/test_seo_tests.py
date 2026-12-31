@@ -259,7 +259,8 @@ def test_pages_that_changed_too_are_not_compared_with(figured):
     # What the tested page did besides: the change itself is no other change.
     version(pages[0], site, found=CHANGED + DAY, seen=CHANGED + DAY, since=before, changed=["text"])
     version(pages[0], site, found=CHANGED + DAY * 8, seen=after, since=CHANGED + DAY, changed=["title"])
-    found = result(owner, site, start(owner, site, pages=[str(pages[0].id)]))
+    test = start(owner, site, pages=[str(pages[0].id)])
+    found = result(owner, site, test)
     used = {s["page"]["id"] for s in found["similar"]}
     assert used == {str(pages[n].id) for n in (1, 3, 5, 6, 7, 8)}
     assert found["unread"] == 4
@@ -269,7 +270,7 @@ def test_pages_that_changed_too_are_not_compared_with(figured):
     ]
     # Another test of the same page says it was changed then too.
     start(owner, site, name="Again", pages=[str(pages[0].id)], changed=(CHANGED + DAY * 5).isoformat())
-    found = result(owner, site, start(owner, site, pages=[str(pages[0].id)]))
+    found = result(owner, site, test)
     assert [c["day"] for c in found["changes"]] == [
         (CHANGED + DAY * 5).isoformat(),
         (CHANGED + DAY * 8).isoformat(),
@@ -286,6 +287,29 @@ def test_pages_that_had_stopped_are_not_compared_with(figured):
     assert late.delete()[0]
     found = result(owner, site, start(owner, site, pages=[str(pages[0].id)]))
     assert {s["page"]["id"] for s in found["similar"]} == {str(p.id) for p in pages[3:]}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_page_with_no_past_is_left_out_and_named(figured):
+    owner, site, pages = figured
+    PageDay.objects.filter(address__address=pages[1].address, day__lt=CHANGED - DAY * 20).delete()
+    PageDay.objects.filter(address__address=pages[2].address).delete()
+    chosen = [str(p.id) for p in pages[:3]]
+    found = result(owner, site, start(owner, site, pages=chosen))
+    assert found["state"] in ("up", "down", "none")
+    assert {p["id"] for p in found["young"]} == set(chosen[1:])
+    assert [p["page"]["id"] for p in found["pages"]] == chosen[:1]
+    assert not {p["page"]["id"] for p in found["similar"]} & set(chosen)
+    # With nothing older beside it, a new page is told as one.
+    alone = result(owner, site, start(owner, site, pages=chosen[1:2], changed=(CHANGED - DAY).isoformat()))
+    assert (alone["state"], alone["young"]) == ("short", [])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_day_before_any_figures_is_missing_and_not_an_error(figured):
+    owner, site, pages = figured
+    found = result(owner, site, start(owner, site, pages=[str(pages[0].id)], changed="2001-01-01"))
+    assert (found["state"], found["low"]) == ("missing", None)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -342,7 +366,9 @@ def test_who_sees_and_starts(fixture_site, place):  # noqa: F811
     test = start(client, site["id"], pages=[page])
     mel = _login("mel@example.com")
     # A member may start one and see that there is one, and what it found is for owners and admins.
-    start(mel, site["id"], pages=[page], name="Mine")
+    start(mel, site["id"], pages=[str(by_path("/au/cars").id)], name="Mine")
+    # One test for each day a page changed, whatever its length.
+    start(mel, site["id"], 409, pages=[page], name="Longer", weeks=8)
     assert mel.get(f"/api/sites/{site['id']}/seo-tests").json()["total"] == 2
     assert mel.get(f"/api/sites/{site['id']}/seo-tests/{test['id']}").status_code == 403
     assert send(mel, "delete", f"/api/sites/{site['id']}/seo-tests/{test['id']}").status_code == 204
@@ -429,11 +455,20 @@ def test_the_score_before_is_of_the_last_send_readers_saw(post):  # noqa: F811
     )
     offer = client.get(f"/api/briefs/{brief.id}/seo-test-offer").json()
     assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] == 40.0
+    # Two on one day are one change: what was there in the weeks before is the score before.
+    twice = make(
+        ("create", "publish", at(2), {"post_id": 9, "sent": {"score": 40.0}}),
+        ("update", "publish", at(12, 17), {"post_id": 9, "sent": {"score": 71.0}}),
+        ("update", "publish", at(12, 20), {"post_id": 9, "sent": {"score": 72.0}}),
+    )
+    offer = client.get(f"/api/briefs/{twice.id}/seo-test-offer").json()
+    test = start(client, site["id"], send=offer["send"], changed=None)
+    assert (test["score_before"], test["score"]) == (40.0, 72.0)
     # One sent without a score replaced it, so it isn't known.
     blank = make(
         ("create", "publish", at(1), {"post_id": 8, "sent": {"score": 40.0}}),
         ("update", "publish", at(3), {"post_id": 8, "sent": {}}),
-        ("update", "publish", at(9), {"post_id": 8, "sent": {"score": 71.5}}),
+        ("update", "publish", at(15), {"post_id": 8, "sent": {"score": 71.5}}),
     )
     offer = client.get(f"/api/briefs/{blank.id}/seo-test-offer").json()
     assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] is None
@@ -447,6 +482,13 @@ def test_only_the_latest_send_of_a_known_page_is_offered(post):  # noqa: F811
     PublishAttempt.objects.filter(publication__brief=brief, action="update").update(action="create")
     assert client.get(f"/api/briefs/{brief.id}/seo-test-offer").json() is None
     known = make(("create", "publish", at(2)), ("update", "publish", at(9)))
+    assert client.get(f"/api/briefs/{known.id}/seo-test-offer").json()["day"] == "2026-11-09"
+    # A copy elsewhere was updated since, so that is what was just sent, and it can't be tested here.
+    last = PublishAttempt.objects.get(publication__brief=known, action="update")
+    last.pk, last.finished, last.post_link = None, at(12), "https://staging.example.org/au/flights"
+    last.save(force_insert=True)
+    assert client.get(f"/api/briefs/{known.id}/seo-test-offer").json() is None
+    last.delete()
     offer = client.get(f"/api/briefs/{known.id}/seo-test-offer").json()
     PageUrl.objects.filter(page=by_path("/au/flights")).delete()
     assert client.get(f"/api/briefs/{known.id}/seo-test-offer").json() is None

@@ -46,6 +46,8 @@ class Mark:
     title: str
     # What it is about: these addresses, by key, or with None the whole site.
     pages: dict[str, str] | None = None
+    # About more pages than it names. The title says how many.
+    many: bool = False
     # The moment, for what has one.
     at: datetime | None = None
     by: str = ""
@@ -121,7 +123,7 @@ def shown(workspace: Workspace, found: list[Mark], *, sends_whole: bool = True) 
                 "start": mark.start,
                 "end": mark.end,
                 "title": mark.title,
-                "whole_site": mark.pages is None,
+                "whole_site": mark.pages is None and not mark.many,
                 "pages": sorted(pages.values(), key=lambda p: (p["title"] or p["address"], p["address"])),
                 "at": mark.at,
                 "by": mark.by if whole else "",

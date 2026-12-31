@@ -20,7 +20,7 @@ from accounts.api import allowed
 from briefs.models import Brief
 from googledata import query, sitepages
 from googledata.sitepages_api import NumbersOut
-from publishing.models import Publication
+from publishing.models import Publication, PublishAttempt
 from sites import addresses
 from sites.models import Page, Site
 
@@ -36,6 +36,9 @@ PAGES_MOST = 200
 TEST_GONE = "That test is no longer there. Someone may have deleted it."
 SEND_GONE = "That page wasn't updated from here, or the send is no longer kept."
 PAGE_UNREAD = "That page isn’t in the site’s list of pages yet. Read the site’s pages, then start the test."
+AGAIN = (
+    "A page has one test for each day it changed, so that trying other lengths can’t find an effect by luck."
+)
 ONE_ALREADY = "There is already a test of that update."
 
 
@@ -98,6 +101,10 @@ class ResultOut(Schema):
     was: NumbersOut | None
     pages: list[BesideOut]
     similar: list[BesideOut]
+    # Tested pages left out, as they had too few weeks of figures before the change.
+    young: list[PageOut]
+    # Days on which Google gave no more rows, so its smallest pages may be missing.
+    cut_short: int
     # Of the similar pages, how many weren't read on both sides, so a change may have been missed.
     unread: int
     # What else happened in these weeks.
@@ -204,6 +211,8 @@ def start_test(request: HttpRequest, site_id: UUID, payload: TestIn):
                 )
         except notes.NoPage:
             raise HttpError(400, PAGE_GONE) from None
+        except seotests.Again:
+            raise HttpError(409, AGAIN) from None
         except IntegrityError:
             raise HttpError(409, ONE_ALREADY) from None
         return Status(201, shown(workspace, [test])[0])
@@ -242,6 +251,8 @@ def result(workspace, site_id: UUID, test_id: UUID) -> dict:
         "was": found.whole and found.whole["previous"],
         "pages": beside[0],
         "similar": beside[1],
+        "young": [_page(page) for page in found.young],
+        "cut_short": found.cut_short,
         "unread": found.unread,
         "updates": found.updates,
         "changes": [{"day": day, "page": _page(page)} for day, page in found.changes],
@@ -264,6 +275,11 @@ def offer_test(request: HttpRequest, brief_id: UUID):
     workspace = allowed(request, Action.CHANGE).workspace
     if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
         raise HttpError(404, "Brief not found")
+    # One sent somewhere else since, such as a test copy, is not the one just sent.
+    ended = PublishAttempt.objects.in_workspace(workspace).filter(
+        publication__brief_id=brief_id, finished__isnull=False, error="", asked="", post_id__isnull=False
+    )
+    latest = ended.order_by("-finished", "-id").values_list("id", flat=True).first()
     # The site it was sent to, which the brief needn't name.
     to = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id).values("connection__site_id")
     sites = Site.objects.in_workspace(workspace).filter(id__in=to)
@@ -271,9 +287,9 @@ def offer_test(request: HttpRequest, brief_id: UUID):
         (sent, site)
         for site in sites
         for sent in marks.find(marks.Asked(workspace, site), ["send"])
-        if sent.brief == brief_id
+        if UUID(sent.id) == latest
     ]
-    sent, site = max(found, key=lambda f: f[0].at, default=(None, None))
+    sent, site = next(iter(found), (None, None))
     if sent is None or sent.title != UPDATED:
         return None
     page = _page_of(workspace, sent)

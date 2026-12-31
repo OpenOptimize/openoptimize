@@ -922,7 +922,7 @@ export class MockApi {
       const problems = body.moves.filter((m) => this.movesRefused[m.old]).map((m) => ({ ...m, why: this.movesRefused[m.old]! }))
       const joined = body.moves.filter((m) => !this.movesRefused[m.old])
       this.moves = [...joined.map((m, i): Move => ({ id: `n${this.moves.length + i}`, old: new URL(m.old, 'https://example.com').href, page: this.pageNames[0]!, how: 'person', day: body.day ?? null, by: 'Sam', apart: false })), ...this.moves]
-      return json({ joined: joined.length, problems } satisfies Joined)
+      return json({ joined: joined.length, problems, outside: joined.filter((m) => m.old.startsWith('https://old.')).length } satisfies Joined)
     }
     const moved = /^\/sites\/[^/]+\/moves\/([^/]+)\/(apart|together)$/.exec(path)
     if (moved) {

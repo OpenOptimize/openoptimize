@@ -669,7 +669,7 @@ export type SeoTest = {
 /** An old address that is one page with a new one, or that someone took apart from it. */
 export type Move = { id: string; old: string; page: NamedPage; how: 'redirect' | 'person'; day: string | null; by: string; apart: boolean }
 export type MoveList = { rows: Move[]; total: number; page: number; page_size: number }
-export type Joined = { joined: number; problems: { old: string; new: string; why: string }[] }
+export type Joined = { joined: number; problems: { old: string; new: string; why: string }[]; /** Joined, but the site doesn't cover the old address, so it adds no figures. */ outside: number }
 export type SeoTestList = { rows: SeoTest[]; total: number; page: number; page_size: number }
 export type SeoTestPages = { page: NamedPage; now: Numbers; before: Numbers }[]
 export type SeoTestResult = {
@@ -685,6 +685,10 @@ export type SeoTestResult = {
   was: Numbers | null
   pages: SeoTestPages
   similar: SeoTestPages
+  /** Tested pages left out, with too few weeks of figures before the change. */
+  young: { id: string; title: string; address: string }[]
+  /** Days Google gave no more rows, so its smallest pages may be missing. */
+  cut_short: number
   unread: number
   updates: string[]
   changes: { day: string; page: NamedPage }[]

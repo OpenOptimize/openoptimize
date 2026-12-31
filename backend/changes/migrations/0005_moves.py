@@ -18,16 +18,22 @@ def earlier(apps, schema_editor):
     Move = apps.get_model("changes", "Move")
     joined = PageUrl.objects.filter(kind="redirect").order_by("workspace_id").select_related("page")
     workspace_id, had, rows = None, {}, []
+    of_page, along = {}, []
     for url in joined.only("workspace_id", "key", "page__address").iterator(chunk_size=500):
         if url.workspace_id != workspace_id:
             workspace_id = url.workspace_id
             # A page that was joined to another has no address any more.
             alone = Page.objects.filter(workspace_id=workspace_id, urls=None).order_by("last_seen")
-            had = {a.split("://", 1)[-1]: (a, id_) for a, id_ in alone.values_list("address", "id")}
+            alone = alone.values_list("address", "id", "mark")
+            had = {address.split("://", 1)[-1]: (address, id_, mark) for address, id_, mark in alone}
         new_key = url.page.address.split("://", 1)[-1]
         if plain(url.key) == plain(new_key):
             continue
-        old, was_id = had.get(url.key, (f"https://{url.key}"[:2000], None))
+        old, was_id, mark = had.get(url.key, (f"https://{url.key}"[:2000], None, ""))
+        if mark == "canonical":
+            # It never moved itself, but was part of a page that did.
+            along.append((url.page_id, url.key))
+            continue
         rows.append(
             Move(
                 workspace_id=workspace_id,
@@ -40,6 +46,12 @@ def earlier(apps, schema_editor):
                 how="redirect",
             )
         )
+        of_page.setdefault(url.page_id, []).append(rows[-1])
+    for page_id, key in along:
+        moves = of_page.get(page_id, [])
+        # With more than one, which it came with isn't known.
+        if len(moves) == 1:
+            moves[0].keys.append([key, "variant"])
     Move.objects.bulk_create(rows, batch_size=500)
 
 

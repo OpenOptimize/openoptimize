@@ -139,13 +139,16 @@ A test says nothing until all its weeks have figures. Then it gives a range:
   weeks before, when you had done nothing. Pages that jump about give a wide one.
 - You need three weeks of figures before the change for each week you compare,
   and at least six. A full year is better. For a new page, that is counted from the first day it
-  was in Google's results.
+  was in Google's results. When you test several pages, any too new are left out and named.
 
 About 1 test in 20 of a change that did nothing says it did something. It
 is more often wrong for pages with few clicks, and when you test a page *because*
-it just had a bad month, as such pages tend to recover by themselves. In made-up tests
-with a year of figures, 300 clicks a week and four weeks a side, a change of 40% was always found, one of 20% about three
-times in four, and one of 10% about one time in four. With only 16 weeks of figures, or pages that jump about more, it finds fewer. To find small changes, change several
+it just had a bad month, as such pages tend to recover by themselves. A page with a season of
+its own, such as a gift guide in December, can look like it worked when it only came round again. In made-up tests
+of ordinary pages with a year of figures, 300 clicks a week and four weeks a side, a change of 40%
+was found about three times in four, and one of 20% about one time in three. With only 16 weeks of
+figures, or pages that jump about more, it finds fewer. Five pages with the same 20% change,
+tested together, showed it four times in five. To find small changes, change several
 similar pages together.
 
 Anyone who can edit can start a test. What it found is Search Console data, so owners and
@@ -169,11 +172,12 @@ If a page moved without a redirect, say so:
 3. Give the day it moved, if you know it, to have it marked on charts.
 
 The new address has to be one of the site's pages. The old one can be any address, such as
-one on a domain you used before. It adds figures only if that domain is one of the site's
-Search Console properties.
+one on a domain you used before. It adds figures only if the site covers that domain and
+has its Search Console property. A status such as 301 between or after the two is fine.
 
 To undo one, press **Separate**. Each address is its own page again, with its own figures.
-They stay apart even if one still redirects to the other. **Join again** puts them back.
+They stay apart even if one still redirects to the other. **Join again** puts them back. A page that was joined isn't read again, so if you
+bring an old address back to life, separate it.
 
 - In **Search Console**, the list of pages is by address, as Google counts them. Both
   addresses are there, and both open the same page.

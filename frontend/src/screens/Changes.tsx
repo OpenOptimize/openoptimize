@@ -93,7 +93,7 @@ function Row({ site, mark, edit }: { site: Site; mark: Mark; edit?: () => void }
               : mark.kind === 'page' ? <Link to={`/sites/${site.id}/changes?kind=page`} title="See what changed" className="block font-medium hover:underline">{mark.title}</Link>
                 : <span className="block font-medium wrap-anywhere">{mark.title}</span>}
         <span className="mt-0.5 flex flex-wrap gap-x-3 text-muted-foreground">
-          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && mark.whole_site ? <span>Found when the pages were read</span> : mark.kind === 'move' && mark.whole_site ? <span>Now at new addresses</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
+          {mark.kind === 'update' ? <span>Google update</span> : mark.kind === 'page' && !about.length ? <span>Found when the pages were read</span> : mark.kind === 'move' && !about.length ? <span>Now at new addresses</span> : mark.whole_site ? <span>Whole site</span> : about.map((page) => <PageLink key={page.address} site={site} page={page} />)}
           {mark.pages.length > NAMED && <span title={mark.pages.slice(NAMED).map((p) => pageName(p, site)).join('\n')}>and {count(mark.pages.length - NAMED)} more</span>}
         </span>
       </div>

@@ -66,6 +66,11 @@ MIGHT = (
     "About one test in twenty of a change that did nothing says it did something. Pages picked because "
     "they had just done badly tend to recover by themselves."
 )
+YOUNG = "Left out, with too few weeks of figures before the change: {}."
+CUT_SHORT = (
+    "On {} of the days read, Google gave no more rows, so pages with the fewest clicks may be missing "
+    "and count as having none."
+)
 UNREAD = "{} of the similar pages weren't read on both sides, so they may have changed too."
 FIRST_SEEN = "The day of a redirect is when it was first seen, which can be after it was made."
 
@@ -250,7 +255,7 @@ class MovesOut(Listed):
 
 
 Of = Annotated[str, Query("", description=OF_A_PAGE)]
-Page = Annotated[int, Query(1, ge=1)]
+Page = Annotated[int, Query(1, ge=1, le=1_000_000)]
 Size = Annotated[int, Query(50, ge=1, le=PAGE_SIZE_MOST)]
 
 
@@ -283,6 +288,14 @@ def _reading_notes(site: Site, workspace: Workspace) -> list[str]:
     return [READ_AS_FOUND] if turn is not None and turn.on else [READ_AS_FOUND, NOT_REREAD]
 
 
+def _feed_notes(feed: UpdateFeed | None) -> list[str]:
+    if not settings.SEARCH_UPDATES:
+        return [OFF]
+    if feed is None or feed.read is None:
+        return [NEVER]
+    return [FAILED] if feed.failed else []
+
+
 @router.get("/sites/{site_id}/changes", response=ChangesOut, summary="List what changed on a site")
 def list_changes(
     request: HttpRequest,
@@ -297,12 +310,18 @@ def list_changes(
     """Notes, pages sent to WordPress from here, Google's search updates, changes found on pages, SEO
     tests and pages that moved: the newest first. With `address`, what is about the whole site too."""
     workspace, site = _site(request, site_id)
+    if start and end and start > end:
+        raise HttpError(400, "The first day is after the last")
     kinds: Iterable[str] | None = kind or None
     asked = marks.Asked(workspace, site, start, end, _page(workspace, site, address))
     found = marks.find(asked, kinds)
     whole = access.can(request.auth.created_by_id, Action.CHANGE, workspace)
     first = (page - 1) * page_size
     notes = _reading_notes(site, workspace) if not kind or "page" in kind else []
+    if not kind or "update" in kind:
+        notes += _feed_notes(UpdateFeed.objects.filter(id=1).first())
+    if any(mark.kind == "move" for mark in found):
+        notes.append(FIRST_SEEN)
     return {
         "items": marks.shown(workspace, found[first : first + page_size], sends_whole=whole),
         "total": len(found),
@@ -361,13 +380,7 @@ def list_search_updates(request: HttpRequest, site_id: UUID):
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
     feed = UpdateFeed.objects.filter(id=1).first()
-    notes = [UNKNOWN_WEEKS]
-    if not settings.SEARCH_UPDATES:
-        notes.append(OFF)
-    elif feed is None or feed.read is None:
-        notes.append(NEVER)
-    elif feed.failed:
-        notes.append(FAILED)
+    notes = [UNKNOWN_WEEKS, *_feed_notes(feed)]
     return {"items": items, "read": feed and feed.read, "notes": notes}
 
 
@@ -395,6 +408,10 @@ def get_seo_test(request: HttpRequest, site_id: UUID, test_id: UUID):
     workspace, _site_ = _site(request, site_id, Action.MANAGE)
     found = tests_api.result(workspace, site_id, test_id)
     notes = [MIGHT] if found["state"] in ("up", "down", "none") else []
+    if found["young"]:
+        notes.append(YOUNG.format(", ".join(page["address"] for page in found["young"])))
+    if found["cut_short"]:
+        notes.append(CUT_SHORT.format(found["cut_short"]))
     if found["unread"]:
         notes.append(UNREAD.format(found["unread"]))
     return found | {"notes": notes}

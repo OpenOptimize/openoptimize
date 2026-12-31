@@ -165,12 +165,15 @@ def keep(site: Site, page: Page, out, now: datetime) -> None:
 
 
 def of_site(workspace: Workspace, site: Site) -> QuerySet[PageVersion]:
-    """The changes of the pages the site lists, and those its own reading found, as a page that moved
-    is listed no more."""
+    """The changes of the pages the site lists and of those joined to one, which are listed no more, and
+    those its own reading found."""
     listed = SitePage.objects.in_workspace(workspace).filter(site=site).values("page_id")
     return (
         PageVersion.objects.in_workspace(workspace)
-        .filter(Q(page_id__in=listed) | Q(site=site), page__excluded=False)
+        .filter(
+            Q(page_id__in=listed) | Q(page_id__in=moves.came_to(workspace, listed)) | Q(site=site),
+            page__excluded=False,
+        )
         .exclude(changed=[])
     )
 
@@ -233,6 +236,7 @@ def marks(asked: Asked) -> list[Mark]:
             end=day,
             title=f"{count:,} page{'' if count == 1 else 's'} changed",
             pages=_named(sorted(named[day])) if day in named else None,
+            many=day not in named,
         )
         for day, count in pages.items()
     ]

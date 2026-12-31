@@ -7,7 +7,7 @@ import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { googleToday } from '@/lib/marks'
-import { pairsOf } from '@/lib/moves'
+import { AT_ONCE, pairsOf } from '@/lib/moves'
 import { useCan } from '@/lib/session'
 import { daysName, plural, shortAddress } from '@/lib/sites'
 import type { Joined, Move, MoveList, Site } from '@/lib/types'
@@ -104,16 +104,26 @@ function JoinDialog({ site, to, close, saved }: { site: Site; to: string; close:
     if (wrong.length) return setError(`Put an old address and a new one on ${wrong.length === 1 ? `line ${wrong[0]}` : `lines ${wrong.slice(0, 5).join(', ')}${wrong.length > 5 ? ' and others' : ''}`}`)
     setBusy(true)
     setError('')
+    const all: Joined = { joined: 0, problems: [], outside: 0 }
+    let sent = 0
+    let failed = ''
     try {
-      const said = await api.post<Joined>(`/sites/${site.id}/moves`, { moves: pairs, ...(day && { day }) })
-      if (said.joined) saved()
-      if (!said.problems.length) return close()
-      // What is left to put right.
-      setLeft(said)
-      if (many) setList(said.problems.map((p) => `${p.old}\t${p.new}`).join('\n'))
+      for (; sent < pairs.length; sent += AT_ONCE) {
+        const said = await api.post<Joined>(`/sites/${site.id}/moves`, { moves: pairs.slice(sent, sent + AT_ONCE), ...(day && { day }) })
+        all.joined += said.joined
+        all.outside += said.outside
+        all.problems.push(...said.problems)
+      }
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'That didn’t save. Try again.')
+      failed = e instanceof ApiError ? e.message : 'That didn’t save. Try again.'
     }
+    if (all.joined) saved()
+    if (!failed && !all.problems.length && !all.outside) return close()
+    setError(failed)
+    if (all.joined || all.problems.length) setLeft(all)
+    // What is left to put right.
+    if (many) setList([...all.problems, ...pairs.slice(sent)].map((p) => `${p.old}\t${p.new}`).join('\n'))
+    else if (all.joined) setOld('')
     setBusy(false)
   }
   return (
@@ -142,14 +152,15 @@ function JoinDialog({ site, to, close, saved }: { site: Site; to: string; close:
           <label className="block space-y-1"><span className="block text-[12.5px] text-muted-foreground">Day {many ? 'they' : 'it'} moved, if you know it</span>
             <input type="date" value={day} max={googleToday()} disabled={busy} className={field} onChange={(e) => setDay(e.target.value)} /></label>
           {error && <Notice tone="over">{error}</Notice>}
-          {left && (
+          {left && left.outside > 0 && <Notice>{plural(left.outside, 'old address is', 'old addresses are')} outside what this site covers, so no figures are added. The pages are joined.</Notice>}
+          {left && left.problems.length > 0 && (
             <Notice tone="over">
               {left.joined > 0 && <p>{plural(left.joined, 'page')} joined. {plural(left.problems.length, 'was', 'were')} not:</p>}
               <ul className="max-h-32 overflow-y-auto">{left.problems.map((p, i) => <li key={i} className="wrap-anywhere">{many && `${p.old}: `}{p.why}</li>)}</ul>
             </Notice>
           )}
           <DialogFooter>
-            <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>
+            <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>{left?.joined ? 'Close' : 'Cancel'}</button>
             <button className={primary} disabled={!ready || busy}>Join</button>
           </DialogFooter>
         </form>

@@ -4,7 +4,7 @@ import type { SeoTest, SeoTestResult } from '../src/lib/types'
 
 const test: SeoTest = { id: 't', name: 'x', changed: '2026-10-20', weeks: 2, ready: '2026-11-03', over: true, pages: [], by: '', brief: null, revision: null, score: null, score_before: null }
 const n = (clicks: number) => ({ clicks, impressions: 100, ctr: null, position: null })
-const result = (more: Partial<SeoTestResult>): SeoTestResult => ({ state: 'none', before: { start: '', end: '' }, after: { start: '', end: '' }, low: null, high: null, similar_change: null, weeks: 4, now: null, was: null, pages: [], similar: [], unread: 0, updates: [], changes: [], ...more })
+const result = (more: Partial<SeoTestResult>): SeoTestResult => ({ state: 'none', before: { start: '', end: '' }, after: { start: '', end: '' }, low: null, high: null, similar_change: null, weeks: 4, now: null, was: null, pages: [], similar: [], unread: 0, young: [], cut_short: 0, updates: [], changes: [], ...more })
 
 describe('what an SEO test says', () => {
   it('gives a range and never one figure', () => {
