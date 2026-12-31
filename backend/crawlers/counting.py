@@ -7,6 +7,7 @@ without counting anything twice.
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from collections import defaultdict
@@ -17,7 +18,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import F
+from django.db.models import F, Min
 from django.utils import timezone
 
 from accounts.models import Workspace, hold_workspace
@@ -29,6 +30,7 @@ from .checking import check
 from .logs import COUNT_JOB, CUT_OFF, REMOVE_JOB, wake
 from .models import (
     MANY,
+    Check,
     CrawledAddress,
     CrawlerDay,
     CrawlerLog,
@@ -39,6 +41,8 @@ from .models import (
     LogUpload,
 )
 from .taking import Request, address_digest, bare_query, is_page
+
+log_error = logging.getLogger(__name__)
 
 # How many addresses one log can have. A real site never gets near it. Something passing itself off
 # as a crawler and asking for made-up ones could, and the rest are counted together.
@@ -66,72 +70,60 @@ def turn(log_id: UUID) -> None:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"crawler log {log_id}"])
 
 
-class _Failed(Exception):
-    def __init__(self, batch_id: int, why: Exception) -> None:
-        self.batch_id, self.why = batch_id, why
-
-
 def run(job: Job) -> None:
-    while True:
-        try:
-            if not _count_next(job):
-                return
-        except _Failed as e:
-            # It goes behind the rest from now on, so one that never can be counted stops nothing else.
-            batches = LogBatch.objects.in_workspace(job.workspace_id).filter(id=e.batch_id)
-            batches.update(tries=F("tries") + 1)
-            raise e.why from None
+    while _count_next(job):
         jobs.heartbeat(job)
 
 
 def _count_next(job: Job) -> bool:
-    """Count one batch, or finish the job when there is none."""
+    """Count one batch, or finish the job when none is due."""
     workspace_id, log_id = job.workspace_id, job.payload.get("subject")
-    next_one = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id).order_by("tries", "id")
-    ahead = next_one.filter(tries__lt=TRIES).first()
-    states: list[str] = []
-    if ahead is not None:
-        try:
-            # Other servers are asked, so before anything is held.
-            states = check([Request(*row) for row in ahead.rows])
-        except Exception as e:
-            raise _Failed(ahead.id, e) from e
-        jobs.heartbeat(job)
+    due = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id).order_by("id")
+    ahead = due.filter(due__lte=timezone.now()).first()
+    # Other servers are asked, so before anything is held.
+    states = _checked(ahead) if ahead is not None else []
+    jobs.heartbeat(job)
     with jobs.leased(job):
         turn(log_id)
-        log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).first()
+        log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id, site__isnull=False).first()
         batches = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id)
-        batch = next_one.first() if log is not None and log.site_id else None
-        if batch is None:
+        batch = batches.filter(due__lte=timezone.now()).order_by("id").first() if log else None
+        if log is None or batch is None:
             _settle(workspace_id, log_id)
             # One that comes in from here on waits for this job's row (`logs.wake`), finds it done and
             # queues its own.
             jobs.finish(job)
+            later = batches.aggregate(at=Min("due"))["at"] if log else None
+            if later is not None:
+                wake(job.workspace, log_id, later - timezone.now())
             return False
-        if ahead is not None and batch.id != ahead.id:
-            return True  # another worker has counted that one
-        if batch.tries >= TRIES:
-            _give_up(log, batch)
-        else:
-            try:
-                with transaction.atomic():
-                    said = _count(log, [Request(*row) for row in batch.rows], states, batch.received)
-            except Exception as e:
-                raise _Failed(batch.id, e) from e
-            if batch.upload_id is not None and any(said.values()):
-                _said(batch, said)
-        batches.filter(id=batch.id).delete()
+        if ahead is None or batch.id != ahead.id:
+            return True  # it came in, or another worker counted that one, since
+        mine = batches.filter(id=batch.id)
+        try:
+            with transaction.atomic():
+                said = _count(log, [Request(*row) for row in batch.rows], states, batch.received)
+        except Exception:
+            log_error.exception("Could not count a batch of crawler requests")
+            if batch.tries + 1 < TRIES:
+                mine.update(tries=F("tries") + 1, due=timezone.now() + RETRY)
+                return True
+            said = {"lost": len(batch.rows)}
+            lost = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log.id)
+            lost.update(lost=F("lost") + len(batch.rows))
+        if batch.upload_id is not None and any(said.values()):
+            _said(batch, said)
+        mine.delete()
     return True
 
 
-def _give_up(log: CrawlerLog, batch: LogBatch) -> None:
-    """Let go of a batch that can't be counted, and say so wherever its figures are shown."""
-    CrawlerLog.objects.in_workspace(log.workspace_id).filter(id=log.id).update(
-        lost=F("lost") + len(batch.rows)
-    )
-    if batch.upload_id is not None:
-        rows = LogUpload.objects.in_workspace(log.workspace_id).filter(id=batch.upload_id)
-        rows.update(error=f"{len(batch.rows):,} of its requests couldn't be counted.")
+def _checked(batch: LogBatch) -> list[str]:
+    """Whether each came from the crawler it names. A fault of ours here loses no request."""
+    try:
+        return check([Request(*row) for row in batch.rows])
+    except Exception:
+        log_error.exception("Could not check a batch of crawler requests")
+        return [Check.NONE] * len(batch.rows)
 
 
 def run_failed(job: Job) -> None:
@@ -145,9 +137,11 @@ def _settle(workspace_id, log_id) -> None:
         log_id=log_id, status=LogUpload.Status.COUNTING
     )
     waiting = LogBatch.objects.in_workspace(workspace_id).filter(upload__isnull=False, log_id=log_id)
-    rows = rows.exclude(id__in=waiting.values("upload_id"))
-    rows.exclude(error="").update(status=LogUpload.Status.FAILED)
-    rows.filter(error="").update(status=LogUpload.Status.DONE)
+    for upload in rows.exclude(id__in=waiting.values("upload_id")).select_for_update(of=("self",)):
+        if lost := upload.found.get("lost"):
+            upload.error = f"{upload.error} {lost:,} of its requests couldn't be counted.".strip()
+        upload.status = LogUpload.Status.FAILED if upload.error else LogUpload.Status.DONE
+        upload.save(update_fields=["status", "error"])
 
 
 def _said(batch: LogBatch, said: dict[str, int]) -> None:
@@ -156,7 +150,7 @@ def _said(batch: LogBatch, said: dict[str, int]) -> None:
     rows = LogUpload.objects.in_workspace(batch.workspace_id).select_for_update().filter(id=batch.upload_id)
     upload = rows.first()
     if upload is not None:
-        found = {key: upload.found.get(key, 0) + n for key, n in said.items()}
+        found = upload.found | {key: upload.found.get(key, 0) + n for key, n in said.items()}
         rows.update(found=found)
 
 
