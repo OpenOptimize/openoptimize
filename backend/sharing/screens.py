@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from ninja import Schema
+from ninja import Field, Schema
 
 from googledata import exports, performance
 from googledata.countries import two_letters
@@ -30,12 +30,13 @@ QUERIES_GONE = "Google leaves rare searches out, and nobody can tell which ones,
 class AskedIn(Schema):
     """All a visitor can ask for. It only narrows, orders or pages what the link shows."""
 
-    range: str = ""
-    compare: str = ""
-    q: str = ""
+    range: str = Field("", max_length=40)
+    compare: str = Field("", max_length=40)
+    # Each word is looked for in every row, so not without end.
+    q: str = Field("", max_length=200)
     sort: Literal["", "name", "clicks", "impressions", "ctr", "position"] = ""
     direction: Literal["", "asc", "desc"] = ""
-    page: int = 1
+    page: int = Field(1, le=1_000_000)
 
 
 Numbers = dict[Measure, float | None]

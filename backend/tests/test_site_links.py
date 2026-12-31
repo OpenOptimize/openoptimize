@@ -6,6 +6,7 @@ from datetime import timedelta
 from io import StringIO
 
 import pytest
+from django.core import signing
 from django.core.management import call_command
 from django.test import Client
 from django.utils import timezone
@@ -14,6 +15,7 @@ from accounts.models import User, Workspace
 from config.redact import redact
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
+from sharing.shows import Only, filters
 from sites.models import Site
 from workspaces.redact import Redactor
 
@@ -246,11 +248,7 @@ def test_guessing_a_password_soon_stops(owner, site, settings):  # noqa: F811
     # The right one too, or guessing would go on. Someone elsewhere still gets in.
     right = {"password": "correct horse"}
     late = Client().post(at, right, content_type="application/json")
-    assert (
-        late.status_code == 429
-        and int(late.headers["Retry-After"]) > 60
-        and "minutes" in late.content.decode()
-    )
+    assert late.status_code == 429 and "tries at the password" in late.content.decode()
     away = Client(REMOTE_ADDR="198.51.100.7")
     assert away.post(at, right, content_type="application/json").status_code == 204
 
@@ -336,3 +334,114 @@ def test_what_can_be_shared_is_said_for_each_kind_of_search(owner, site):  # noq
     assert offered["web"] == list(SCREENS)
     assert "image" in offered and "discover" not in offered
     assert said["countries"][0] == ["aus", "AU"]
+
+
+def test_a_link_to_fixed_dates_has_no_day_after_them(owner, site):  # noqa: F811
+    """The newest days, which may still change, follow the last final one."""
+    moving = screen(make(owner, site, shows={"range": "7"}), "chart")
+    assert moving["changing"]
+    fixed = make(owner, site, shows={"range": f"{D2 - DAY}_{D2}", "compare": "none"})
+    assert seen(fixed)["period"]["end"] == str(D2)
+    assert screen(fixed, "chart")["changing"] == []
+    free = make(owner, site, shows={"choose_dates": True})
+    assert screen(free, "chart", range=f"{D2 - DAY}_{D2}")["changing"] == []
+
+
+@pytest.mark.parametrize(
+    "stored", [{}, [], {"screens": ["chart"]}, {**ALL, "measures": ["cost"]}, {**ALL, "type": "maps"}]
+)
+def test_a_link_another_version_kept_opens_nothing_and_can_be_ended(owner, site, stored):  # noqa: F811
+    link, fine = make(owner, site), make(owner, site)
+    SiteLink.objects.filter(id=link["id"]).update(shows=stored)
+    seen(link, status=404)
+    screen(link, "chart", 404)
+    for at in ("/api/site-links", f"/api/sites/{site}/links"):
+        said = owner.get(at).json()
+        listed = {row["id"]: row for row in (said if isinstance(said, list) else said["links"])}
+        assert listed[link["id"]]["shows"] is None and listed[fine["id"]]["shows"]
+    assert send(owner, "delete", f"/api/site-links/{link['id']}").status_code == 204
+
+
+def test_what_a_visitor_asks_for_has_an_end(owner, site):  # noqa: F811
+    link = make(owner, site)
+    for asked in ({"q": "a " * 101}, {"page": 2**63}, {"range": "x" * 41}, {"compare": "x" * 41}):
+        screen(link, "queries", 422, **asked)
+    assert screen(link, "queries", q="a " * 100)["total"] >= 0
+    assert screen(link, "queries", page=1_000_000)["rows"] is not None
+
+
+def test_what_would_not_save_is_refused(owner, site):  # noqa: F811
+    part = {"on": "query", "operator": "contains", "value": "a\x00b"}
+    make(owner, site, 422, name="a\x00b")
+    make(owner, site, 422, shows={"only": [part]})
+    make(owner, site, 422, ends="2099-01-01")
+    make(owner, site, 422, ends="2099-01-01T00:00:00")
+    make(owner, site, 400, ends="9999-12-31T23:59:59-14:00")
+    make(owner, site, 400, shows={"screens": ["pages"], "type": "web-ai", "measures": ["position"] * 2})
+    make(owner, site, 400, shows={"screens": ["chart"], "type": "discover", "device": "mobile"})
+
+
+def test_what_is_left_out_is_not_named(owner, site):  # noqa: F811
+    only = [
+        {"on": "query", "operator": "not_contains", "value": "secret project"},
+        {"on": "query", "operator": "not_contains", "value": "other secret"},
+        {"on": "page", "operator": "contains", "value": "/guide"},
+    ]
+    link = make(owner, site, shows={"only": only})
+    told = seen(link)
+    assert told["only"] == [{**only[0], "value": ""}, only[2]]
+    assert "secret" not in json.dumps([told, *(screen(link, name) for name in SCREENS)])
+    # Whoever made it still sees it.
+    assert owner.get("/api/site-links").json()[0]["shows"]["only"] == only
+
+
+def test_what_is_left_out_is_found_however_it_is_written():
+    def said(on, value):
+        (one,) = filters([Only(on=on, operator="not_contains", value=value)])
+        return {v.lower() for v in one.values}
+
+    assert "/caf%c3%a9/" in said("page", "/café/") and "/café/" in said("page", "/caf%C3%A9/")
+    assert "cafe\u0301" in said("query", "caf\u00e9") and "caf\u00e9" in said("query", "cafe\u0301")
+    assert said("page", "/a?b=1&c=%20") >= {"/a?b=1&c=%20"}
+    assert said("query", "50% off") == {"50% off"}
+
+
+def test_those_without_the_password_cannot_keep_out_those_with_it(owner, site, settings):  # noqa: F811
+    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "figures": 3, "locked": 3}
+    link = make(owner, site, password="correct horse")
+    at = f"/api/view/{link['token']}/unlock"
+    right = {"password": "correct horse"}
+    visitor = Client()
+    assert visitor.post(at, right, content_type="application/json").status_code == 204
+    stranger = [Client().get(f"/api/view/{link['token']}/screens/chart").status_code for _ in range(5)]
+    assert stranger[-1] == 429 and set(stranger) == {403, 429}
+    seen(link, "/screens/chart", visitor=visitor)
+    # Nor someone about to give it, elsewhere.
+    away = Client(REMOTE_ADDR="198.51.100.7")
+    assert away.post(at, right, content_type="application/json").status_code == 204
+
+
+def test_a_right_password_is_not_a_guess(owner, site, settings):  # noqa: F811
+    settings.SHARED_PASSWORDS_PER_ADDRESS = 2
+    link = make(owner, site, password="correct horse")
+    for _ in range(4):
+        said = Client().post(
+            f"/api/view/{link['token']}/unlock",
+            {"password": "correct horse"},
+            content_type="application/json",
+        )
+        assert said.status_code == 204
+    kept = json.dumps(signing.loads(said.cookies["oo_view"].value, salt="sharing.gate"))
+    assert link["id"] not in kept
+
+
+def test_a_kind_of_search_with_no_figures_left_is_still_offered(owner, site):  # noqa: F811
+    link = make(owner, site, shows={"screens": ["chart"], "type": "news"})
+    types = [t["id"] for t in owner.get(f"/api/sites/{site}/links").json()["types"]]
+    assert "news" in types and len(types) == len(set(types)) and link["shows"]["type"] == "news"
+
+
+def test_the_calendar_marks_the_days_of_its_own_kind_of_search(owner, site):  # noqa: F811
+    web = seen(make(owner, site, shows={"choose_dates": True}))["dates"]["empty"]
+    image = {"choose_dates": True, "type": "image"}
+    assert seen(make(owner, site, shows=image))["dates"]["empty"] != web

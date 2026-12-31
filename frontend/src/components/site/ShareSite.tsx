@@ -80,7 +80,6 @@ function Form({ site, offered, start, link, done }: { site: { id: string }; offe
   const was = link?.shows
   const [name, setName] = useState(link?.name ?? '')
   const [type, setType] = useState(was?.type ?? offered.types.find((t) => t.id === start.type)?.id ?? 'web')
-  // A kind of search the site has no figures for now can still be on a link made when it had.
   const kind = offered.types.find((t) => t.id === type) ?? offered.types[0]!
   const [screens, setScreens] = useState<string[]>(was?.screens ?? ['chart', 'queries', 'pages'])
   const [measures, setMeasures] = useState<Measure[]>(was?.measures ?? ALL)
@@ -112,7 +111,7 @@ function Form({ site, offered, start, link, done }: { site: { id: string }; offe
     setError('')
     const shows: LinkShows = { screens: can.map((s) => s.id), measures: figures, type: kind.id, range, compare, country: place, device: kind.devices ? device : '', only: keeps, choose_dates: free, mark }
     // Left out, a password stays as it is.
-    const body = { name, shows, ends: ends === dayOf(link?.ends ?? null) ? link?.ends ?? null : endOf(ends), ...(!locked ? { password: '' } : password ? { password } : {}) }
+    const body = { name, shows, ends: ends === dayOf(link?.ends ?? null) ? link?.ends ?? null : endOf(ends), ...(!locked ? (link?.has_password ? { password: '' } : {}) : password ? { password } : {}) }
     try {
       done(link ? await api.put<SiteLink>(`/site-links/${link.id}`, body) : await api.post<SiteLink>(`/sites/${site.id}/links`, body))
     } catch (e) {

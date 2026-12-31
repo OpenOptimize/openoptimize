@@ -9,10 +9,10 @@ A link shows some of one site's figures to anyone who has it, with no account. O
 
 ![What someone with a link sees: the site's name and dates, four totals, a chart, and a list of queries that can be searched and sorted.](./images/shared-figures.webp)
 
-1. On **Overview** or **Search Console**, select **Share**. The link starts with the dates, country, device and filters you have on screen.
+1. On **Overview** or **Search Console**, select **Share**. The link starts with the dates, country and device on screen, and with your "contains" and "doesn't contain" filters on queries and URLs. Your search text and other filters don't carry over.
 2. Say who it is for. Only your team sees that.
 3. Choose what to show, which figures, and the dates.
-4. Under **Limit to**, keep the link to one country or device, or to queries or URLs that contain something. For example, leave out your brand name, or show only `/blog/`.
+4. Under **Limit to**, keep the link to one country or device, or to queries or URLs that contain something. For example, leave out your brand name, or show only `/blog/`. People see the text you limit it to. For what you leave out, they see only that something is.
 5. Add a password or an end date if you want one, then select **Create link**.
 
 | Choice | What it does |
@@ -27,6 +27,7 @@ you didn't choose, or any other site, people, settings, costs or briefs.
 
 **Shared links** in the menu lists every link, with who made it and when it was last opened. Select **Change** to change what a link shows without
 sending a new address. Select **End** to stop it at once. A link that has ended can't be brought back.
+A link keeps working when the person who made it leaves, until you end it.
 
 ## Copy a chart as a picture
 

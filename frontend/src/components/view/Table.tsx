@@ -69,9 +69,9 @@ export function Table({ view, id, from, dates }: Part) {
         )}
         {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort), page: '' })} options={[...view.measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
       </div>
-      {error && data && <Notice tone="over">{error.message}</Notice>}
       <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
-        {!data ? (error ? <Failed error={error} reload={reload} /> : <p className="py-10 text-muted-foreground">Loading…</p>)
+        {error ? <Failed error={error} reload={reload} />
+          : !data ? <p className="py-10 text-muted-foreground">Loading…</p>
           : data.absent ? <Notice>{data.notes.join(' ')}</Notice>
           : data.rows.length === 0 ? <Blank title={q ? `No ${by} match` : 'No figures for these dates'}>{q && <button className="btn" onClick={() => setText('')}>Clear</button>}</Blank>
           : list ? (
@@ -103,8 +103,8 @@ export function Table({ view, id, from, dates }: Part) {
             </table>
           )}
       </div>
-      {data && !data.absent && data.rows.length > 0 && <Notes notes={data.notes} />}
-      {data && <div className="-mx-6 max-sm:-mx-4 [&>div]:border-t-0"><Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} /></div>}
+      {data && !error && !data.absent && data.rows.length > 0 && <Notes notes={data.notes} />}
+      {data && !error && <div className="-mx-6 max-sm:-mx-4 [&>div]:border-t-0"><Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} /></div>}
     </div>
   )
 }

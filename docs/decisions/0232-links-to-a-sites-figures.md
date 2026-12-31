@@ -22,20 +22,26 @@ if the link lets them, and then any dates. They can't widen anything else.
   title is shown, as it is public.
 - Why Google's figures can't be read is for the people here. A visitor is told to try later.
 - The link's own name, such as "For Kim", is never sent.
-- A link to dates with no figures says so. It never shows other dates in their place.
-- The newest days, which Google may still change, are left out of a link with a filter. Google gives them only for the whole site.
+- A link to dates with no figures says so. It never shows other dates in their place, unless visitors can choose dates: then it opens on the dates there are, and says which.
+- The text of a "without" filter isn't sent. What was left out is often a name to keep quiet, so the page says only that some queries or URLs are left out.
+- A "without" filter also looks for the text with its accents written each other way, as addresses come encoded.
+- The newest days, which Google may still change, are left out of a link with a filter, as Google gives them only for the whole site, and of a link to fixed dates.
 
 **Only owners and admins make one.** They are the ones who see Search Console's figures, and a link hands those on.
 
 **A password is optional.** It is hashed as an account's is. Before it is given, the answer says only that there is one. After it, the browser keeps a signed cookie
-for that link alone, for 7 days, which stops counting when the password changes. Ten tries in 15 minutes from one address, and 100 from everyone, are counted before
-the password is checked. Someone could use up the 100 to keep others out for 15 minutes. That is better than letting them guess.
+for that link alone, for 7 days, which stops counting when the password changes. Ten wrong tries in 15 minutes from one address, and 100 from everyone, are counted before
+the password is checked. A right one is given back, so an office can open one link together. Requests without the password have their own limit, so they
+can't use up that of those who have it. Someone could use up the 100 to keep others out for 15 minutes. That is better than letting them guess.
 
 **It can end on a date, and be ended at once.** A link that has ended, has run out or never existed answers the same. One that ran out can be given a new date. One that was ended can't be
 brought back.
 
 **The same limits as links to briefs**, and 90 requests a minute for the figures, which cost more to work out. Tokens are sealed in the database and
 hidden in the logs in the same way. `end_links` ends these too. Answers are never cached, and pages behind a link ask search engines to stay out.
+
+**A link belongs to the workspace, not to who made it.** It works on when they leave or lose their role, as links to briefs do. The list says who made each, so
+it can be ended.
 
 **Both kinds are in one list**, with who made each and when it was last opened. Links to sites are listed for owners and admins only.
 
@@ -44,6 +50,7 @@ hidden in the logs in the same way. `end_links` ends these too. Answers are neve
 
 ## Consequences
 
+- A link stored in a way this version can't read opens nothing. It is still listed, and can be ended.
 - Deleting a site deletes its links. A workspace's export lists them without their addresses or passwords.
 - Someone with a link that lets them choose dates can read back as far as the figures go.
 - A filter by query leaves rare searches out, as Google does, so its totals are too low. The page says so.

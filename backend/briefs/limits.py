@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import connection
+from django.db.models import F
 from django.http import HttpRequest
 from django.utils import timezone
 
@@ -25,6 +26,7 @@ MESSAGES = {
     "image": "Too many images loaded through this link.",
     "icons": "Too many requests for icons through this link.",
     "figures": "Too many requests for this link.",
+    "locked": "Too many requests for this link.",
     "password": "Too many tries at the password.",
     "miss": "Too many tries with links that do not work.",
 }
@@ -63,12 +65,16 @@ def _window() -> int:
     return settings.SHARED_LIMIT_WINDOW_SECONDS
 
 
+def _began(now: datetime, window: int) -> datetime:
+    return datetime.fromtimestamp(now.timestamp() // window * window, tz=now.tzinfo)
+
+
 def _take(kind: str, key: str, limit: int, window: int = 0) -> None:
     if limit <= 0:
         return
     now = timezone.now()
     window = window or _window()
-    started = datetime.fromtimestamp(now.timestamp() // window * window, tz=now.tzinfo)
+    started = _began(now, window)
     if _count(f"{kind}:{key}", started) > limit:
         raise TooManyRequests(kind, (started + timedelta(seconds=window) - now).total_seconds())
 
@@ -92,7 +98,23 @@ def password(request: HttpRequest, link_id: object) -> None:
     """Count a try at a link's password before it is checked, so a burst sent at once gets no more
     tries. One address runs out long before the link does, so guessing doesn't soon keep out those
     the link is for. See docs/decisions/0232."""
-    window = settings.SHARED_PASSWORD_WINDOW_SECONDS
-    address = f"link:{link_id}:{client_address(request)}"
+    window, address = settings.SHARED_PASSWORD_WINDOW_SECONDS, _at(request, link_id)
     _take("password", address, settings.SHARED_PASSWORDS_PER_ADDRESS, window)
     _take("password", f"link:{link_id}", settings.SHARED_PASSWORDS_PER_LINK, window)
+
+
+def unlocking(request: HttpRequest, link_id: object) -> None:
+    """Count opening a link with its password, right or not: checking one takes work."""
+    _take("locked", _at(request, link_id), settings.SHARED_LIMITS["locked"])
+
+
+def password_was_right(request: HttpRequest, link_id: object) -> None:
+    """Give the try back: only guesses count, or an office opening one link would run out."""
+    started = _began(timezone.now(), settings.SHARED_PASSWORD_WINDOW_SECONDS)
+    keys = [f"password:{_at(request, link_id)}", f"password:link:{link_id}"]
+    for key in keys:
+        SharedRequestCount.objects.filter(key=key, started=started, count__gt=0).update(count=F("count") - 1)
+
+
+def _at(request: HttpRequest, link_id: object) -> str:
+    return f"link:{link_id}:{client_address(request)}"

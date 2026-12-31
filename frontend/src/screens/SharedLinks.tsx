@@ -52,13 +52,13 @@ export function SharedLinks() {
       {(error || failed) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? failed}</Notice></div>}
       {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
       <div tabIndex={0} role="region" aria-label="Shared links" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[1140px]">
+        <div className="min-w-[1182px]">
           <div className="flex h-9 items-center gap-3 px-3 text-[12.5px] text-muted-foreground">
-            <span className="min-w-[170px] flex-1">Shared</span><span className="w-[40px] flex-none">Kind</span><span className="w-[140px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[90px] flex-none">Made by</span><span className="w-[84px] flex-none">Last opened</span><span className="w-[70px] flex-none">Created</span><span className="w-[72px] flex-none">State</span><span className="w-[232px] flex-none" />
+            <span className="min-w-[200px] flex-1">Shared</span><span className="w-[40px] flex-none">Kind</span><span className="w-[140px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[90px] flex-none">Made by</span><span className="w-[84px] flex-none">Last opened</span><span className="w-[70px] flex-none">Created</span><span className="w-[72px] flex-none">State</span><span className="w-[232px] flex-none" />
           </div>
           {rows.map((l) => (
             <div key={l.id} className="flex h-12 items-center gap-3 rounded-[10px] px-3 hover:bg-muted">
-              <Link to={l.to} className={`min-w-[170px] flex-1 truncate font-medium hover:underline ${l.ended ? 'text-muted-foreground' : ''}`}>{l.what}</Link>
+              <Link to={l.to} className={`min-w-[200px] flex-1 truncate font-medium hover:underline ${l.ended ? 'text-muted-foreground' : ''}`}>{l.what}</Link>
               <span className="w-[40px] flex-none text-muted-foreground">{l.kind}</span>
               <span className="flex w-[140px] flex-none items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
               <span className="w-[130px] flex-none truncate text-muted-foreground" title={l.hint}>{l.access}</span>
@@ -67,7 +67,7 @@ export function SharedLinks() {
               <span className="w-[70px] flex-none text-muted-foreground">{ago(l.created)}</span>
               <span className="w-[72px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
               <span className="flex w-[232px] flex-none items-center justify-end gap-1.5">
-                {l.site && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
+                {l.site?.shows && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
                 {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}
               </span>
             </div>

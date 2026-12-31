@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from string import printable as ASCII
 from typing import Any, Literal
+from urllib.parse import quote, unquote
 from uuid import UUID
 
 from ninja import Field, Schema
+from pydantic import ValidationError
 
 from accounts.models import Workspace
 from googledata import performance, query, sitepages
@@ -24,7 +28,7 @@ class Only(Schema):
 
     on: Literal["query", "page"]
     operator: Literal["contains", "not_contains"]
-    value: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    value: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")
 
 
 class Shows(Schema):
@@ -76,11 +80,11 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
     first = min(performance.first_day(workspace, site_id, source, stand.first), stand.last)
     dates = sitepages.dates(first, stand.last, range_, compare)
     periods = dates.periods
+    given = sitepages.given_days(range_, first, stand.last)
     if not shows.choose_dates:
-        own = sitepages.given_days(range_, first, stand.last)
         if range_ == "all":
             periods = [(first, stand.last), *periods[1:]] if dates.range == "all" else [(first, stand.last)]
-        elif own is None and dates.range != range_:
+        elif given is None and dates.range != range_:
             return nothing
         beside = sitepages.given_days(compare, first, stand.last)
         if beside is None and dates.compare != compare:
@@ -91,12 +95,33 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
         periods,
         shows.country,
         device,
-        periods[0][1] == dates.last,
+        # The days after the last final one follow a range that moves on, never two days someone chose.
+        given is None and periods[0][1] == dates.last,
         tuple(filters(shows.only)),
     )
-    empty = [day for day in stand.empty if day > first]
+    empty = performance.empty_days(workspace, site_id, source, first, stand.last)
     return View(workspace, site_id, shows, measures, dates, asked, empty)
 
 
 def filters(only: Iterable[Only]) -> Iterable[query.Filter]:
-    return (query.Filter(part.on, part.operator, [part.value.strip()]) for part in only)
+    return (query.Filter(part.on, part.operator, _spellings(part)) for part in only)
+
+
+def _spellings(part: Only) -> list[str]:
+    """Each way the text can be written in what Google gives. One left out must not get through
+    because it was typed as the app shows it: addresses come with their accents encoded, and an
+    accent can be part of its letter or follow it."""
+    text = part.value.strip()
+    said = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
+    if part.on == "page":
+        # What is ASCII is left as it was typed, an encoded letter with it.
+        said += [quote(one, safe=ASCII) for one in said] + [unquote(text)]
+    return list(dict.fromkeys(said))
+
+
+def kept(stored: Any) -> Shows | None:
+    """What a link shows, as it was stored. None when this version can't read it: it shows nothing."""
+    try:
+        return Shows.model_validate(stored)
+    except ValidationError:
+        return None

@@ -306,7 +306,8 @@ export type SiteLink = {
   name: string
   site_id: string
   site: string
-  shows: LinkShows
+  /** Null when another version kept it in a way this one can't read. It opens nothing. */
+  shows: LinkShows | null
   has_password: boolean
   ends: string | null
   made_by: string

@@ -29,6 +29,14 @@ REMEMBERED = timedelta(days=7)
 
 
 def link_for(request: HttpRequest, token: str, kind: str) -> SiteLink:
+    """The link, with this request counted against it. One without the password is counted apart, so
+    nobody who hasn't it can use up the requests of those who have."""
+    link = _find(request, token)
+    limits.by_link(link.id, kind if is_open(request, link) else "locked")
+    return link
+
+
+def _find(request: HttpRequest, token: str) -> SiteLink:
     now = timezone.now()
     link = (
         SiteLink.objects.select_related("workspace", "site")
@@ -40,7 +48,6 @@ def link_for(request: HttpRequest, token: str, kind: str) -> SiteLink:
     if link is None:
         limits.miss(request)
         raise HttpError(404, GONE)
-    limits.by_link(link.id, kind)
     return link
 
 
@@ -68,12 +75,15 @@ def opened(request: HttpRequest, token: str, kind: str = "figures") -> SiteLink:
 def unlock(request: HttpRequest, response: HttpResponse, token: str, password: str) -> None:
     """Remember in this browser that the password was given. It is for this link alone, and stops
     counting when the password changes."""
-    link = link_for(request, token, "figures")
+    link = _find(request, token)
+    # By address alone: counted by link, anyone could keep out those who have the password.
+    limits.unlocking(request, link.id)
     if not link.password:
         return
     limits.password(request, link.id)
     if not link.opens_with(password):
         raise HttpError(403, WRONG)
+    limits.password_was_right(request, link.id)
     response.set_cookie(
         COOKIE,
         signing.dumps(_proof(link), salt=SALT),
@@ -85,5 +95,6 @@ def unlock(request: HttpRequest, response: HttpResponse, token: str, password: s
     )
 
 
-def _proof(link: SiteLink) -> list[str]:
-    return [str(link.id), hashlib.sha256(link.password.encode()).hexdigest()]
+def _proof(link: SiteLink) -> str:
+    # Whoever has the cookie can read it, so it holds nothing of the link's.
+    return hashlib.sha256(f"{link.id}:{link.password}".encode()).hexdigest()

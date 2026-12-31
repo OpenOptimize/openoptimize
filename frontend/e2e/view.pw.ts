@@ -39,7 +39,7 @@ test('one list has both kinds of link, and a site’s can be changed and ended',
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   const { shows } = siteLink()
-  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Kim at Example', ends: null, password: '', shows: { ...shows, screens: ['chart'] } }]])
+  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Kim at Example', ends: null, shows: { ...shows, screens: ['chart'] } }]])
   await list.locator('div', { hasText: 'Kim at Example' }).last().getByRole('button', { name: 'End' }).click()
   await expect(list.getByText('Kim at Example')).toBeHidden()
   expect(api.siteLinksSent.at(-1)).toEqual(['DELETE', '/site-links/v1', null])
@@ -76,6 +76,37 @@ test('only the figures chosen are drawn, and the dates only move where they may'
   await page.getByRole('dialog').getByRole('button', { name: 'Last 7 days' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => api.viewAsked.at(-1)![1].range).toBe('7')
+})
+
+test('the app’s usual dates can be chosen on a link that starts from others', async ({ page, api }) => {
+  const { spans, first, last } = api.performance!.search
+  api.view = { ...api.view!, before: null, dates: { range: '7', compare: '', spans, first: first!, last: last!, empty: [] } }
+  await page.goto('/view/view-token')
+  await page.getByRole('button', { name: /^Dates/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Last 7 days' })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: 'Last 28 days' }).click()
+  await dialog.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(() => api.viewAsked.at(-1)![1]).toMatchObject({ range: '28', compare: 'none' })
+})
+
+test('rows for other dates never stay under new ones, and what is left out isn’t named', async ({ page, api }) => {
+  api.view = { ...api.view!, only: [{ on: 'query', operator: 'not_contains', value: '' }] }
+  await page.goto('/view/view-token')
+  await expect(page.getByText('Some queries left out')).toBeVisible()
+  await expect(page.getByText('gutter guard')).toBeVisible()
+  delete api.viewScreens.queries
+  await page.getByRole('button', { name: 'Impressions', exact: true }).click()
+  await expect(page.getByText('This link doesn’t show that.')).toBeVisible()
+  await expect(page.getByText('gutter guard')).toHaveCount(0)
+})
+
+test('a link this version can’t read is listed, and can only be ended', async ({ page, api }) => {
+  api.siteLinks.links = [siteLink({ shows: null })]
+  await page.goto('/links')
+  const list = page.getByRole('region', { name: 'Shared links' })
+  await expect(list.getByText('Kim at Example')).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Change' })).toHaveCount(0)
 })
 
 test('a password comes first, and a dead link says so', async ({ page, api }) => {

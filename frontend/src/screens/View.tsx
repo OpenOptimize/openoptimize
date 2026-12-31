@@ -41,6 +41,7 @@ function Opened({ from }: { from: string }) {
 
   if (!data) return <Page mark={false}><Centered>{error ? (error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message) : 'Loading…'}</Centered></Page>
   if (data.locked) return <Page mark={false}><Unlock from={from} opened={reload} /></Page>
+  // The picker leaves the app's usual dates out. The link has its own, so they are named here.
   const search = data.dates && searchOf(data)
   const tables = data.screens.filter((s) => s.kind === 'table')
   const list = tables.find((s) => s.id === params.get('list')) ?? tables[0]
@@ -59,7 +60,7 @@ function Opened({ from }: { from: string }) {
               <h1 className="truncate text-[20px] font-bold leading-tight tracking-[-0.02em]">{data.site}</h1>
               <p className="truncate text-muted-foreground">Google Search{about.length > 0 && `: ${about.join(', ')}`}</p>
             </div>
-            {search ? <Dates search={search} asked={params} change={(next) => change({ ...next, page: '' })} />
+            {search ? <Dates search={search} asked={new URLSearchParams({ range: params.get('range') || search.range, compare: params.get('compare') || search.compare || 'none' })} change={({ range, compare }) => change({ range: range || '28', compare: compare || 'previous', page: '' })} />
               : data.period && <p className="text-right tabular-nums max-sm:w-full max-sm:text-left"><span className="block font-medium">{daysName(data.period.start, data.period.end)}</span>{data.before && <span className="block text-[12.5px] text-muted-foreground">compared with {daysName(data.before.start, data.before.end)}</span>}</p>}
           </header>
           {error && <Notice tone="over">{error.message}</Notice>}

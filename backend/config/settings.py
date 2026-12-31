@@ -256,6 +256,8 @@ SHARED_LIMITS = {
     "icons": _limit("OPENOPTIMIZE_SHARED_ICONS_PER_LINK", 600),
     # A link to a site's figures works them out each time. Opening one takes about three.
     "figures": _limit("OPENOPTIMIZE_SHARED_FIGURES_PER_LINK", 90),
+    # The same, asked for without the link's password. Refused, but it still costs a little.
+    "locked": _limit("OPENOPTIMIZE_SHARED_FIGURES_PER_LINK", 90),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a

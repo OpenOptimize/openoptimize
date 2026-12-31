@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from django.db import transaction
@@ -16,6 +16,7 @@ from django.utils import timezone
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import AwareDatetime
 
 from accounts import access
 from accounts.access import Action
@@ -30,13 +31,14 @@ from sites.models import Site
 from . import gate
 from .models import SiteLink
 from .screens import SCREENS, AskedIn, shown
-from .shows import Only, Shows, view
+from .shows import Only, Shows, kept, view
 
 router = Router(auth=django_auth)
 visitors = Router()
 
 NO_SITE = "That site is no longer here."
 NO_LINK = "That link has ended, or is no longer here."
+LONGEST = timedelta(days=3653)
 NOT_NOW = "These figures can’t be shown right now. Try again later."
 
 
@@ -44,11 +46,11 @@ NOT_NOW = "These figures can’t be shown right now. Try again later."
 
 
 class SiteLinkIn(Schema):
-    name: str = Field("", max_length=120)
+    name: str = Field("", max_length=120, pattern=r"^[^\x00]*$")
     shows: Shows
     # Left out, it stays as it is. Empty takes it away.
     password: str | None = Field(None, max_length=128)
-    ends: datetime | None = None
+    ends: AwareDatetime | None = None
 
 
 class SiteLinkOut(Schema):
@@ -58,7 +60,8 @@ class SiteLinkOut(Schema):
     name: str
     site_id: UUID
     site: str
-    shows: Shows
+    # None when it was made by a version that kept it another way. It opens nothing, and can be ended.
+    shows: Shows | None
     has_password: bool
     ends: datetime | None
     made_by: str
@@ -95,7 +98,7 @@ def _out(link: SiteLink) -> dict:
         "name": link.name,
         "site_id": link.site_id,
         "site": link.site.name,
-        "shows": link.shows,
+        "shows": kept(link.shows),
         "has_password": bool(link.password),
         "ends": link.ends,
         "made_by": link.created_by.name if link.created_by else "",
@@ -122,10 +125,14 @@ def list_links(request: HttpRequest, site_id: UUID):
     workspace = allowed(request, Action.MANAGE).workspace
     if not Site.objects.in_workspace(workspace).filter(id=site_id).exists():
         raise HttpError(404, NO_SITE)
-    with _answering():
+    links = list(_links(workspace).filter(site_id=site_id))
+    # One made when the site had figures for a kind of search can still be changed.
+    used = {shows.type for link in links if (shows := kept(link.shows))}
+    with _telling():
         whole = Shows(screens=["chart"], measures=["clicks"], range="all")
         everything = view(workspace, site_id, whole).asked
         countries = performance.countries(workspace, site_id, everything) if everything else []
+        offered = performance.types(workspace, site_id)
         kinds = [
             {
                 "id": source,
@@ -133,10 +140,10 @@ def list_links(request: HttpRequest, site_id: UUID):
                 "position": performance.places(source),
                 "devices": "devices" in performance.lists(source),
             }
-            for source in performance.types(workspace, site_id)
+            for source in [*offered, *sorted(used - set(offered))]
         ]
     return {
-        "links": [_out(link) for link in _links(workspace).filter(site_id=site_id)],
+        "links": [_out(link) for link in links],
         "types": kinds,
         "countries": [(code, two_letters(code)) for code in countries],
     }
@@ -155,12 +162,16 @@ def _checked(payload: SiteLinkIn) -> dict:
     screens = shown(shows)
     if not screens or set(shows.screens) != set(screens):
         raise HttpError(400, "Choose what the link shows.")
-    if shows.measures == ["position"] and not performance.places(shows.type):
+    if set(shows.measures) == {"position"} and not performance.places(shows.type):
         raise HttpError(400, "Google gives no position for this kind of search. Choose another figure.")
     if any(part.on == "query" for part in shows.only) and "queries" not in performance.lists(shows.type):
         raise HttpError(400, "Google gives no queries for this kind of search, so they can’t be filtered.")
     if payload.ends and payload.ends <= timezone.now():
         raise HttpError(400, "Choose an end date that is still to come.")
+    if payload.ends and payload.ends > timezone.now() + LONGEST:
+        raise HttpError(400, "Choose an end date in the next 10 years, or none.")
+    if shows.device and "devices" not in performance.lists(shows.type):
+        raise HttpError(400, "Google doesn’t split this kind of search by device.")
     if payload.password and len(payload.password) < 8:
         raise HttpError(400, "Use a password of at least 8 characters.")
     return {"name": payload.name.strip(), "shows": shows.dict() | {"screens": screens}, "ends": payload.ends}
@@ -237,6 +248,12 @@ class ScreenOut(Schema):
     kind: str
 
 
+class OnlyOut(Schema):
+    on: str
+    operator: str
+    value: str
+
+
 class ViewOut(Schema):
     # All there is to say before the password is given.
     locked: bool
@@ -247,7 +264,8 @@ class ViewOut(Schema):
     type: str = ""
     country: str = ""
     device: str = ""
-    only: list[Only] = []
+    # Without the text of what is left out.
+    only: list[OnlyOut] = []
     period: PeriodOut | None = None
     before: PeriodOut | None = None
     dates: DatesOut | None = None
@@ -256,6 +274,16 @@ class ViewOut(Schema):
 
 class PasswordIn(Schema):
     password: str = Field(max_length=128)
+
+
+@contextmanager
+def _telling() -> Iterator[None]:
+    """For the people here, with the reason when Google's figures can't be had."""
+    try:
+        with query.answering():
+            yield
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
 
 
 @contextmanager
@@ -268,8 +296,20 @@ def _answering() -> Iterator[None]:
         raise HttpError(400, NOT_NOW) from None
 
 
+def _shows(link: SiteLink) -> Shows:
+    if (shows := kept(link.shows)) is None:
+        raise HttpError(404, gate.GONE)
+    return shows
+
+
+def _said(only: list[Only]) -> list[dict]:
+    """What is left out is said to be, without naming it: that is often why it was left out."""
+    said = [part.dict() | ({"value": ""} if part.operator == "not_contains" else {}) for part in only]
+    return [part for n, part in enumerate(said) if part not in said[:n]]
+
+
 def _view(link: SiteLink, asked: AskedIn):
-    return view(link.workspace, link.site_id, Shows(**link.shows), asked.range, asked.compare)
+    return view(link.workspace, link.site_id, _shows(link), asked.range, asked.compare)
 
 
 @visitors.get("/{token}", response=ViewOut)
@@ -294,7 +334,7 @@ def open_link(request: HttpRequest, token: str, asked: Query[AskedIn]):
         "type": shows.type,
         "country": two_letters(shows.country) or shows.country,
         "device": seen.asked.device if seen.asked else shows.device,
-        "only": shows.only,
+        "only": _said(shows.only),
         "period": spans[0] if spans else None,
         "before": spans[1] if len(spans) > 1 else None,
         "dates": {
@@ -326,7 +366,7 @@ def link_icons(request: HttpRequest, token: str):
 @visitors.get("/{token}/screens/{screen}", response=dict)
 def open_screen(request: HttpRequest, token: str, screen: str, asked: Query[AskedIn]):
     link = gate.opened(request, token)
-    shows = Shows(**link.shows)
+    shows = _shows(link)
     if screen not in shown(shows):
         raise HttpError(404, "This link doesn’t show that.")
     with _answering():
