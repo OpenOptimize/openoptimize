@@ -1,6 +1,6 @@
 # 0205: What is kept about the links between a site's pages
 
-**Status:** accepted (2027-01-01, issue #73). Adds to [0059](0059-site-index.md).
+**Status:** accepted (2026-12-31, issue #73). Adds to [0059](0059-site-index.md).
 
 ## Context
 
