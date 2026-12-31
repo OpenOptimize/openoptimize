@@ -358,8 +358,11 @@ def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], lis
 def loses_nothing(workspace: Workspace, old: Connection, grant: google.Grant) -> bool:
     """Whether the account just picked can stand in for one connected before accounts had names: it
     reads all that one does, or that one no longer works. False when that can't be told. Asks Google."""
-    if old.subject or old.product != google.SEARCH_CONSOLE:
+    if old.subject:
         return True
+    if old.product != google.SEARCH_CONSOLE:
+        # What it reads isn't known here.
+        return False
     try:
         before = console.properties(connections.access_token(old, workspace))
     except (google.Withdrawn, console.TokenRefused):
@@ -387,21 +390,22 @@ def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
     def able(p: Property) -> list[Connection]:
         """Those that can read it, or couldn't be asked, in the order the import tries them."""
         found = [r for r in works if r.id not in lists or p.site_url in lists[r.id]]
-        return sorted(found, key=lambda r: p.account is None and r.level != p.level)
+        return sorted(found, key=lambda r: (r.id != p.account, p.account is None and r.level != p.level))
 
-    def reads(p: Property) -> UUID | None:
-        """The account it is read with: the last one that did, or the next when that one can't any
-        more. With nobody left it stays with the last."""
-        able_to = [r.id for r in able(p)]
-        if p.account in able_to:
-            return p.account
-        if able_to:
-            return able_to[0]
-        first = connections.pick(rows, p.level, p.account)
-        return first.id if first and p.account not in {r.id for r in rows} else p.account
+    def needs(p: Property) -> bool:
+        """Whether this account is, or could be, the one it is read with. The last one that did is told
+        of too, as it may be the one to put right."""
+        if row.id == p.account:
+            return True
+        order = able(p)
+        if not order:
+            first = connections.pick(rows, p.level, p.account)
+            return first == row and p.account not in {r.id for r in rows}
+        # Those before the first that is known to read it may turn out not to.
+        until = next((n for n, r in enumerate(order) if r.id in lists), len(order))
+        return row in order[: until + 1]
 
-    # The last one that did is told of too, as it may be the one to put right.
-    mine = [p for p in used if row.id in (p.account, reads(p))]
+    mine = [p for p in used if needs(p)]
     still_allowed(workspace, user_id)
     said = []
     for p in sorted(mine, key=lambda p: name_of(p.site_url)):
