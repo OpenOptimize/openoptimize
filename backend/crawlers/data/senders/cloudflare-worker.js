@@ -15,8 +15,14 @@ const WAIT = 10_000
 const TRY_AGAIN = 5_000
 const GIVE_UP = 5_000
 const MOST = 1_000
+// OpenOptimize takes no batch over 10 MB, and what waits here is in memory the site's Workers share.
+const MOST_TEXT = 1_000_000
+const LINE_MOST = 8_000
+const AGENT_MOST = 1_000
 let waiting = []
-let collecting = false
+let size = 0
+// When the batch being collected was begun, or 0. A time, as Cloudflare can stop a wait part way.
+let collecting = 0
 
 export function isCrawler(agent) {
   return NAMED.test(agent) || SAYS_SO.test(agent.replace(PHONES, ''))
@@ -28,10 +34,10 @@ function noted(request, response, at) {
     // Cloudflare's own name for the request, so one sent twice is counted once.
     id: request.headers.get('cf-ray') || crypto.randomUUID(),
     time: at.toISOString(), host: url.host, path: url.pathname + url.search, status: response.status,
-    user_agent: request.headers.get('user-agent'), ip: request.headers.get('cf-connecting-ip') || '',
+    user_agent: request.headers.get('user-agent').slice(0, AGENT_MOST), ip: request.headers.get('cf-connecting-ip') || '',
   }
-  // Left out when it isn't known, as that isn't the same as nothing.
-  const bytes = response.headers.get('content-length')
+  // Left out when it isn't known, as that isn't the same as nothing. A HEAD request is sent none of it.
+  const bytes = request.method !== 'HEAD' && response.headers.get('content-length')
   if (bytes) line.bytes = Number(bytes)
   return JSON.stringify(line)
 }
@@ -44,10 +50,13 @@ async function send(lines) {
     try {
       const answer = await fetch(ADDRESS, {
         method: 'POST', body: lines.join('\n') + '\n', signal: AbortSignal.timeout(GIVE_UP),
+        // The secret goes to this address and nowhere it might lead, such as a sign-in page.
+        redirect: 'manual',
         headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/x-ndjson' },
       })
-      if (answer.ok) return
-      console.warn(`OpenOptimize answered ${answer.status}`)
+      const said = answer.status === 200 ? await answer.json().catch(() => null) : null
+      if (typeof said?.kept === 'number') return
+      console.warn(answer.status === 200 ? 'Something other than OpenOptimize answered' : `OpenOptimize answered ${answer.status}`)
       // Asking again changes nothing when the secret or the lines are wrong.
       if (answer.status < 500 && answer.status !== 429) return
     } catch (error) {
@@ -60,24 +69,38 @@ async function collect() {
   await pause(WAIT)
   const lines = waiting
   waiting = []
-  collecting = false
+  size = 0
+  collecting = 0
   await send(lines)
+}
+
+function note(request, response, at, ctx) {
+  const line = noted(request, response, at)
+  if (line.length <= LINE_MOST && waiting.length < MOST && size + line.length <= MOST_TEXT) {
+    waiting.push(line)
+    size += line.length
+  }
+  if (waiting.length && at - collecting > 3 * WAIT) {
+    collecting = at.getTime()
+    ctx.waitUntil(collect())
+  }
 }
 
 export default {
   async fetch(request, env, ctx) {
-    // Should anything here ever fail, the site is asked as if this weren't there.
+    // Should anything here fail, Cloudflare asks the site as if this weren't there.
     ctx.passThroughOnException()
     const at = new Date()
-    const response = await fetch(request)
+    let response
     try {
-      if (isCrawler(request.headers.get('user-agent') || '')) {
-        if (waiting.length < MOST) waiting.push(noted(request, response, at))
-        if (!collecting) {
-          collecting = true
-          ctx.waitUntil(collect())
-        }
-      }
+      response = await fetch(request)
+    } catch (error) {
+      if (request.method === 'GET' || request.method === 'HEAD') throw error
+      // A form can't be sent a second time: what was in it is used up, or the site may have it already.
+      return new Response('The site couldn’t be reached. Try again soon.', { status: 502 })
+    }
+    try {
+      if (isCrawler(request.headers.get('user-agent') || '')) note(request, response, at, ctx)
     } catch (error) {
       console.warn(`OpenOptimize couldn't note a request: ${error}`)
     }

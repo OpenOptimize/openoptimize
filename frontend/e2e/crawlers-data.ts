@@ -6,7 +6,7 @@ import { day, fill as fillSite, own, SCREEN } from './search-console-data.ts'
 
 const kinds = (search: number, answers: number, training: number, seo = 0): ByKind => ({ search, 'ai-answers': answers, 'ai-training': training, seo, preview: 0, other: 0 })
 const { spans, first, last, empty, period, before } = SCREEN.search
-const DATES = { range: '28', compare: 'previous', spans, first, last, empty, period, before } as CrawlerDates
+const DATES = { range: '28', compare: 'previous', spans, first, last, newest: last, empty, period, before } as CrawlerDates
 const POINTS = Array.from({ length: 28 }, (_, n) => ({ start: day(n + 3), end: day(n + 3), now: n === 9 ? null : kinds(20 + n, 8, 5, 2), part: n === 9 }))
 const GOOGLE = { id: 'googlebot', name: 'Googlebot', kind: 'search' as const }
 const GPT = { id: 'gptbot', name: 'GPTBot', kind: 'ai-training' as const }

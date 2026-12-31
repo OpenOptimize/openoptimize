@@ -62,7 +62,8 @@ function Screen({ site }: { site: Site }) {
   for (const key of ['range', 'compare', 'kind', 'crawler', 'check', 'files']) if (get(key)) top.set(key, get(key))
   const asked = top.toString()
   const [waiting, setWaiting] = useState(false)
-  const { data, error, fresh, reload } = useLoad(() => api.get<Crawled>(`/sites/${site.id}/crawlers?${asked}`), [asked], waiting || adding ? 10_000 : null)
+  const loaded = useLoad(async () => ({ crawled: await api.get<Crawled>(`/sites/${site.id}/crawlers?${asked}`), kind: get('kind'), crawler: get('crawler') }), [asked], waiting || adding ? 10_000 : null)
+  const { error, fresh, reload } = loaded, data = loaded.data?.crawled
   const more = !!data && (data.state !== 'ready' || data.counting)
   if (more !== waiting) setWaiting(more)
 
@@ -256,7 +257,7 @@ function Screen({ site }: { site: Site }) {
                   <Pick label="Files" value={get('files')} set={(v) => change({ files: v, open: '' })} options={[['', 'Pages only'], ['true', 'Pages and files']]} />
                   {filtered && <button className="btn max-sm:h-10" onClick={() => change({ kind: list === 'ai' ? 'ai' : '', crawler: '', check: '', files: '', open: '' })}>Clear</button>}
                 </div>
-                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={get('crawler') ? data.known.find((c) => c.id === get('crawler'))?.kind : get('kind')} /></div>
+                <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={loaded.data?.crawler ? data.known.find((c) => c.id === loaded.data?.crawler)?.kind : loaded.data?.kind} /></div>
                 <div className="flex flex-wrap items-center gap-2">
                   <div ref={lists} className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
                   {!searched && save}
@@ -264,7 +265,7 @@ function Screen({ site }: { site: Site }) {
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
                     <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                       <Search aria-hidden className="size-3.5 flex-none" />
-                      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+                      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search URLs" aria-label="Search URLs" maxLength={1000} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}

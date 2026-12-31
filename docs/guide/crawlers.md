@@ -49,9 +49,12 @@ The dot under **Send it from your server** turns green when the first data comes
 
 ### Cloudflare
 
-Best for a site behind Cloudflare, as it sees every request, including pages given
-from a cache. The Worker passes each request on untouched. It notes the ones from
+Best for a site behind Cloudflare, as it sees pages given from a cache too. A crawler
+that Cloudflare's own security rules turn away never reaches it, so it isn't counted. The Worker passes each request on untouched. It notes the ones from
 crawlers and sends them after the page has gone out, so it adds no wait.
+
+If the site has a Worker already, don't add this one on the same route: only one of
+them would run.
 
 1. Press **Download the Worker**.
 2. In Cloudflare, make a new Worker and paste the file in as its code.
@@ -79,18 +82,26 @@ Crawlers' requests are sent in the background about once a minute. If OpenOptimi
 can't be reached they are kept and sent later, and WordPress tells you so.
 
 When something in front of WordPress has the visitor's address in a header, name
-that header in `wp-config.php`, or crawlers can't be checked. For Cloudflare:
+that header in `wp-config.php`. Without it, real crawlers are taken for fakes and left
+out. For Cloudflare:
 
 ```php
 define( 'OPENOPTIMIZE_CRAWLERS_IP_HEADER', 'HTTP_CF_CONNECTING_IP' );
 ```
+
+Only name a header that is always written over on the way in. Otherwise a visitor can
+put any address in it and pass for a real crawler.
+
+On a network of WordPress sites, activate it for the network. It sends every site's
+requests to the one address, and those for other sites are left out there.
 
 ### Nginx or Apache
 
 Best for a server you can sign in to. A small script follows the access log and
 sends only the lines crawlers made. It needs Python 3.8 or later and nothing else.
 
-1. Press **Download the script** and copy it to your server.
+1. Press **Download the script** and copy it to your server. It has the secret in it,
+   so let only its owner read it: `chmod 600 send-crawlers.py`.
 2. Run it with the path of your access log:
 
 ```bash
@@ -99,9 +110,8 @@ python3 send-crawlers.py /var/log/nginx/access.log
 
 It starts from the end of the log. Add `--from-start` the first time to send what
 is there already. It keeps its place, so it can be stopped and started, and it
-carries on after the log is rotated. When the log is packed as soon as it is
-rotated, the last few lines can be missed: Nginx's and Apache's usual settings wait
-a day.
+carries on after the log is rotated. A log that is packed before the script has read
+it all is missed, and it says so. Nginx's and Apache's usual settings wait a day.
 
 If one log holds several sites, send each site's own log instead. The usual format
 doesn't say which site a request was for.
@@ -176,8 +186,8 @@ off:
 
 A gap in a line means nothing came in that day. It doesn't mean no crawler came.
 Days are in UTC and the dates end yesterday, as today isn't over. Under the lists'
-buttons it says how many days are missing, and when the last data was for if it has
-stopped.
+buttons it says when the log starts, how many days are missing, and when the last
+data was for if it has stopped.
 
 Under the chart are these lists:
 

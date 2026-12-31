@@ -4,14 +4,17 @@
     python3 send-crawlers.py /var/log/nginx/access.log
 
 It needs Python 3.8 or later and nothing else. Lines made by people never leave this server. It
-keeps its place in a small file, so it can be stopped and started, and goes on where it was after the log
-is rotated. Lines are sent as they are in the log: adding the same log by hand counts nothing twice.
-MIT license.
+keeps its place in a small file, so it can be stopped and started, and goes on where it was after the
+log is rotated. Lines are sent as they are in the log: adding the same log by hand counts nothing twice.
+
+The secret below is this site's, so let nobody else on the server read this file. MIT license.
 """
 
 import argparse
 import contextlib
 import glob
+import hashlib
+import http.client
 import json
 import os
 import re
@@ -19,6 +22,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 ADDRESS = "__ADDRESS__"
 SECRET = "__SECRET__"
@@ -30,15 +38,38 @@ PHONES = re.compile(r"(?<![a-z0-9])cubot(?![a-z0-9])", re.I)
 SECOND = re.compile(rb"\[([^\]]{20,40})\]|\"(?:time|time_iso8601|msec|time_local)\"\s*:\s*\"?([^\",}]+)")
 QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 MOST_LINES = 5_000
-MOST_BYTES = 4_000_000
+# Under what a server in front of OpenOptimize usually takes at once.
+MOST_BYTES = 900_000
 LINE_MAX = 32 * 1024
 # A log with nothing added for this long has all of its last second in it.
 SETTLED = 3
+# A server can go on writing to a log for a while after it was moved away.
+QUIET = 60
+# What a log is called once it is moved away, after its own name.
+MOVED = re.compile(r"[.\-_]?\d[\d.\-_T]*|[.\-_]old")
 AGAIN = (5, 15, 60, 300)
 
 
 class TurnedAway(Exception):
-    """The address or the secret is wrong, and will be next time as well."""
+    """The secret is wrong, and will be next time as well."""
+
+
+class TooBig(Exception):
+    """Something on the way takes no batch of this size."""
+
+
+class Missing(Exception):
+    """There is no log there."""
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    """The secret goes to its address and nowhere that might lead, such as a sign-in page."""
+
+    def redirect_request(self, *_given):
+        return None
+
+
+OPENER = urllib.request.build_opener(Stay)
 
 
 def is_crawler(agent):
@@ -66,23 +97,35 @@ def second_of(line):
     return (found[1] or found[2])[:26].split(b".")[0] if found else b""
 
 
+def mark(file):
+    """What tells this log from any other, wherever it is moved or copied to: its first line. Empty
+    until there is a whole one."""
+    file.seek(0)
+    line = file.readline(LINE_MAX)
+    return hashlib.sha256(line).hexdigest() if line.endswith(b"\n") or len(line) == LINE_MAX else ""
+
+
 def load(state):
+    """The log it was in, by its mark, and how far. None before the first time."""
     try:
         with open(state, encoding="utf-8") as file:
             said = json.load(file)
-        return int(said["file"]), int(said["at"])
-    except (OSError, ValueError, KeyError, TypeError):
+        return str(said["mark"]), int(said["at"])
+    except FileNotFoundError:
         return None
+    except (ValueError, KeyError, TypeError):
+        print("Its place was lost, so it starts again.", file=sys.stderr, flush=True)
+        return "lost", 0
 
 
-def save(state, file, at):
+def save(state, name, at):
     # Written beside it and moved over it, so a crash never leaves half a file.
     with open(f"{state}.new", "w", encoding="utf-8") as out:
-        json.dump({"file": file, "at": at}, out)
+        json.dump({"mark": name, "at": at}, out)
     os.replace(f"{state}.new", state)
 
 
-def batch(file, settled):
+def batch(file, settled, most=MOST_BYTES):
     """The crawlers' lines from here on, and where the log was read to.
 
     Two alike in one second are told apart by being in one batch, so a batch never ends part way
@@ -91,7 +134,7 @@ def batch(file, settled):
     start = end = cut = file.tell()
     kept_at_cut, last = 0, None
     count, full = 0, True
-    while size < MOST_BYTES and count < 200_000:
+    while size < most and count < 200_000:
         line = file.readline()
         if not line.endswith(b"\n"):
             # All there is so far. A line still being written has no end yet.
@@ -121,55 +164,71 @@ def send(lines, tries=AGAIN):
         request.add_header("Content-Type", "text/plain")
         request.add_header("User-Agent", "openoptimize-crawlers")
         try:
-            with urllib.request.urlopen(request, timeout=60) as answer:
-                return json.load(answer)
-        except urllib.error.HTTPError as error:
-            said = error.read().decode("utf-8", "replace")[:300]
-            if error.code in (401, 403, 404):
-                raise TurnedAway(f"{error.code}: {said}") from None
-            print(f"Answered {error.code}: {said}", file=sys.stderr, flush=True)
-        except (OSError, ValueError) as error:
-            print(f"Couldn't send: {error}", file=sys.stderr, flush=True)
+            try:
+                with OPENER.open(request, timeout=60) as answer:
+                    said = json.load(answer)
+                if isinstance(said, dict) and "kept" in said:
+                    return said
+                print("Something other than OpenOptimize answered.", file=sys.stderr, flush=True)
+            except urllib.error.HTTPError as error:
+                if error.code == 413:
+                    raise TooBig from None
+                said = error.read(2_000).decode("utf-8", "replace")[:300]
+                if error.code == 401:
+                    raise TurnedAway(said) from None
+                print(f"Answered {error.code}: {said}", file=sys.stderr, flush=True)
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            print(f"Couldn't send: {error!r}", file=sys.stderr, flush=True)
         if wait is None:
             return None
         time.sleep(wait)
 
 
-def rotated(path, file):
-    """Where the log with this number went when it was rotated, unless it was packed or deleted."""
+def moved(path):
+    """The logs before this one that can still be read, oldest first. Packed ones can't."""
+    found = []
     for other in glob.glob(f"{glob.escape(path)}*"):
-        try:
-            if (
-                other != path
-                and not other.endswith((".gz", ".bz2", ".xz", ".zst"))
-                and os.stat(other).st_ino == file
-            ):
-                return other
-        except OSError:
-            continue
-    return None
+        with contextlib.suppress(OSError):
+            if MOVED.fullmatch(other[len(path) :]) and os.path.isfile(other):
+                found.append((os.stat(other).st_mtime_ns, other))
+    return [other for _when, other in sorted(found)]
 
 
-def read(path, state, at, is_over, tries):
+def is_at(path, name):
+    with open(path, "rb") as file:
+        return mark(file) == name
+
+
+def read(path, state, at, tries):
     """Send what the file has from `at` on. False when it couldn't all be sent."""
     with open(path, "rb") as file:
-        about = os.fstat(file.fileno())
-        if at > about.st_size:
-            # Emptied and started again in place. Said at once, as it soon grows past where it was.
+        name = mark(file)
+        if at > os.fstat(file.fileno()).st_size:
             at = 0
-            save(state, about.st_ino, at)
+        if not at:
+            save(state, name, 0)
         file.seek(at)
+        most = MOST_BYTES
         while True:
-            settled = is_over or time.time() - os.fstat(file.fileno()).st_mtime > SETTLED
+            settled = time.time() - os.fstat(file.fileno()).st_mtime > SETTLED
             start = file.tell()
-            lines, end = batch(file, settled)
+            lines, end = batch(file, settled, most)
             if lines:
-                answer = send(lines, tries)
+                try:
+                    answer = send(lines, tries)
+                except TooBig:
+                    if len(lines) > 1 and most > 1:
+                        most = min(most, sum(map(len, lines))) // 2
+                        file.seek(start)
+                        continue
+                    print("A line was too big to send, and is left out.", file=sys.stderr, flush=True)
+                    answer = {}
                 if answer is None:
                     return False
                 print(f"Sent {len(lines)} lines: {answer.get('kept', 0)} kept", flush=True)
             if end != start:
-                save(state, about.st_ino, end)
+                name = name or mark(file)
+                save(state, name, end)
             file.seek(end)
             if end == start:
                 return True
@@ -177,28 +236,51 @@ def read(path, state, at, is_over, tries):
 
 def once(path, state, from_start, tries=AGAIN):
     place = load(state)
-    try:
-        now = os.stat(path)
-    except FileNotFoundError:
-        # Between being rotated away and made again.
-        return True
+    if not os.path.exists(path):
+        # With a place, this can be the moment between being moved away and made again.
+        raise Missing(f"There is no log at {path}")
     if place is None:
-        place = (now.st_ino, 0 if from_start else now.st_size)
+        with open(path, "rb") as file:
+            name, size = mark(file), os.fstat(file.fileno()).st_size
+        place = (name, size if name and not from_start else 0)
         save(state, *place)
-    file, at = place
-    if file != now.st_ino:
-        before = rotated(path, file)
-        if before is None:
+    name, at = place
+    before = moved(path)
+    # This one first: it may have been copied without being emptied.
+    here = next((p for p in (path, *before) if is_at(p, name)), None) if name else None
+    if here == path:
+        left = [path]
+    elif here:
+        left = [*before[before.index(here) :], path]
+    else:
+        # It had no lines yet, or can't be read now. All written since then is still to be sent.
+        if name:
             print(
-                "The log was rotated and the one before is gone, so its last lines weren't sent.",
+                "The log it was in was packed, emptied or deleted, so its last lines may not have been sent.",
                 file=sys.stderr,
                 flush=True,
             )
-        elif not read(before, state, at, True, tries):
+        since, at = os.stat(state).st_mtime_ns, 0
+        left = [p for p in before if os.stat(p).st_mtime_ns > since] + [path]
+    for one in left:
+        if not read(one, state, at, tries):
             return False
         at = 0
-        save(state, now.st_ino, at)
-    return read(path, state, at, False, tries)
+        if one != path and time.time() - os.stat(one).st_mtime < QUIET:
+            return True
+    return True
+
+
+@contextlib.contextmanager
+def alone(state):
+    """Two at once would each lose the other's place."""
+    with open(f"{state}.lock", "w") as lock:
+        if fcntl:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                sys.exit("Another copy is following this log already.")
+        yield
 
 
 def main():
@@ -218,15 +300,29 @@ def main():
         "." + re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-") + ".place",
     )
     state = given.state or beside
+    try:
+        with alone(state):
+            follow(path, state, given)
+    except TurnedAway as error:
+        sys.exit(f"Turned away: {error}\nGet the script again from OpenOptimize if the secret was replaced.")
+    except PermissionError as error:
+        sys.exit(f"No permission: {error}")
+
+
+def follow(path, state, given):
+    fine, gone = False, 0
     while True:
         try:
-            fine = once(path, state, given.from_start, () if given.once else AGAIN)
-        except TurnedAway as error:
-            sys.exit(
-                f"Turned away, {error}\nGet the script again from OpenOptimize if the secret was replaced."
-            )
-        except PermissionError as error:
-            sys.exit(f"No permission: {error}")
+            fine, gone = once(path, state, given.from_start, () if given.once else AGAIN), 0
+        except Missing as error:
+            if given.once or not os.path.exists(state):
+                sys.exit(str(error))
+            gone += 1
+            if gone == 6:
+                print(error, file=sys.stderr, flush=True)
+        except FileNotFoundError:
+            # A log was moved while it was being looked at.
+            fine = True
         if given.once:
             sys.exit(0 if fine else 1)
         time.sleep(10)
