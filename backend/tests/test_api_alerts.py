@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from alerts.models import Alert, OwnAlert, SiteCheck
-from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Point, What, register
+from alerts.registry import GOOD, LOOK, WATCH, CannotSay, Figure, Found, Item, Point, What, register, source
 from publicapi.models import ApiToken
 from sites.models import Site
 
@@ -136,6 +136,21 @@ def test_a_check_that_has_not_looked_is_named_though_another_has(made, site, ask
     # Its limits changed, and nothing has run since.
     SiteCheck.objects.filter(check_name="made.fell").update(day=None, unsure="")
     assert ask(**at)["notes"] == ["Hasn't looked yet: Clicks fell."]
+
+
+def test_during_a_first_import_the_check_on_imports_has_looked(made, site, ask):
+    register("made.stopped", "Stopped", Limits, lambda look: [], source="made", every_look=True)
+
+    def no_day(workspace, site_id):
+        raise CannotSay("The first import hasn't finished.")
+
+    source("made", "Made up", no_day)
+    go(site, brought=False)
+    assert ask(site=str(site.id))["notes"] == ["Hasn't looked yet: Clicks fell."]
+    go(site)
+    assert ask(site=str(site.id))["notes"] == [
+        "Can't answer yet: Clicks fell. The first import hasn't finished."
+    ]
 
 
 def test_only_a_token_from_someone_who_sees_alerts_reads_them(client, place):

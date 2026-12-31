@@ -378,6 +378,486 @@
         "title": "AiWeights",
         "type": "object"
       },
+      "AlertFull": {
+        "properties": {
+          "about": {
+            "description": "How the check decides.",
+            "title": "About",
+            "type": "string"
+          },
+          "began": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it began, if known to be before the day it was found.",
+            "title": "Began"
+          },
+          "behind": {
+            "description": "How many pages or searches are behind it.",
+            "title": "Behind",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "When its status last changed.",
+            "format": "date-time",
+            "title": "Changed",
+            "type": "string"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "check_title": {
+            "title": "Check Title",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest day of data it was found in.",
+            "title": "Day"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "What is behind it. Up to 200 are kept.",
+            "items": {
+              "$ref": "#/components/schemas/BehindRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these figures, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "over": {
+            "description": "The check no longer finds it.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its figure by day, where the check keeps one."
+          },
+          "severity": {
+            "enum": [
+              "look",
+              "watch",
+              "good"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of data it was first found in.",
+            "title": "Since"
+          },
+          "site": {
+            "format": "uuid",
+            "title": "Site",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to see it in the app.",
+            "title": "Url",
+            "type": "string"
+          },
+          "what": {
+            "description": "What changed, in a sentence or two.",
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "site_name",
+          "check",
+          "check_title",
+          "severity",
+          "status",
+          "title",
+          "what",
+          "figures",
+          "began",
+          "since",
+          "day",
+          "created",
+          "changed",
+          "snoozed_until",
+          "over",
+          "behind",
+          "url",
+          "items",
+          "series",
+          "about",
+          "notes"
+        ],
+        "title": "AlertFull",
+        "type": "object"
+      },
+      "AlertRow": {
+        "properties": {
+          "began": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it began, if known to be before the day it was found.",
+            "title": "Began"
+          },
+          "behind": {
+            "description": "How many pages or searches are behind it.",
+            "title": "Behind",
+            "type": "integer"
+          },
+          "changed": {
+            "description": "When its status last changed.",
+            "format": "date-time",
+            "title": "Changed",
+            "type": "string"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "check_title": {
+            "title": "Check Title",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest day of data it was found in.",
+            "title": "Day"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "over": {
+            "description": "The check no longer finds it.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "look",
+              "watch",
+              "good"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of data it was first found in.",
+            "title": "Since"
+          },
+          "site": {
+            "format": "uuid",
+            "title": "Site",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to see it in the app.",
+            "title": "Url",
+            "type": "string"
+          },
+          "what": {
+            "description": "What changed, in a sentence or two.",
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "site_name",
+          "check",
+          "check_title",
+          "severity",
+          "status",
+          "title",
+          "what",
+          "figures",
+          "began",
+          "since",
+          "day",
+          "created",
+          "changed",
+          "snoozed_until",
+          "over",
+          "behind",
+          "url"
+        ],
+        "title": "AlertRow",
+        "type": "object"
+      },
+      "AlertsIn": {
+        "properties": {
+          "check": {
+            "default": "",
+            "description": "One check's, by its `check` name.",
+            "maxLength": 60,
+            "pattern": "^[^\\x00]*$",
+            "title": "Check",
+            "type": "string"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 1000000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "look",
+                  "watch",
+                  "good"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+            "title": "Severity"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One site's. Left out, every site's.",
+            "title": "Site"
+          },
+          "status": {
+            "default": "open",
+            "enum": [
+              "open",
+              "resolved",
+              "dismissed",
+              "snoozed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "AlertsIn",
+        "type": "object"
+      },
+      "AlertsOut": {
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRow"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For one site, the newest day of data any check has looked at. Null means none has.",
+            "title": "Checked"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many of each status, whatever other filter than `site` is chosen.",
+            "title": "Counts",
+            "type": "object"
+          },
+          "notes": {
+            "description": "What this list can't tell you, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "counts",
+          "checked",
+          "alerts",
+          "notes"
+        ],
+        "title": "AlertsOut",
+        "type": "object"
+      },
       "AttemptOut": {
         "properties": {
           "action": {
@@ -459,6 +939,37 @@
           "finished"
         ],
         "title": "AttemptOut",
+        "type": "object"
+      },
+      "BehindRow": {
+        "properties": {
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "page",
+              "search",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "figures"
+        ],
+        "title": "BehindRow",
         "type": "object"
       },
       "BlockIn": {
@@ -1887,6 +2398,51 @@
         "title": "FeaturedOut",
         "type": "object"
       },
+      "FigureRow": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is compared with. Null when there is nothing to compare it with, or for a position when it wasn't shown then.",
+            "title": "Before"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it isn't known, or for a position when it wasn't shown. That is not 0.",
+            "title": "Now"
+          },
+          "unit": {
+            "description": "`%`, `position` (lower is better) or empty.",
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "now",
+          "before",
+          "unit"
+        ],
+        "title": "FigureRow",
+        "type": "object"
+      },
       "FiguresOut": {
         "properties": {
           "clicks": {
@@ -2608,6 +3164,32 @@
           "end"
         ],
         "title": "PeriodOut",
+        "type": "object"
+      },
+      "PointRow": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "PointRow",
         "type": "object"
       },
       "PostOut": {
@@ -3845,6 +4427,32 @@
         "title": "SendIn",
         "type": "object"
       },
+      "SeriesRow": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PointRow"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "points"
+        ],
+        "title": "SeriesRow",
+        "type": "object"
+      },
       "SiteRow": {
         "properties": {
           "home": {
@@ -4541,6 +5149,164 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/alerts": {
+      "get": {
+        "description": "What has changed on a site, or on all of them, by rules over its stored figures. Open ones come most\nserious first, then newest. The others come by when their status changed.\n\nAn empty list doesn't mean nothing changed: `notes` says which checks are off or can't answer yet.",
+        "operationId": "publicapi_alertsdata_list_alerts",
+        "parameters": [
+          {
+            "description": "One site's. Left out, every site's.",
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One site's. Left out, every site's.",
+              "title": "Site"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "resolved",
+                "dismissed",
+                "snoozed"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "look",
+                    "watch",
+                    "good"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`look` (Needs a look), `watch` (Watch) or `good` (Good news).",
+              "title": "Severity"
+            }
+          },
+          {
+            "description": "One check's, by its `check` name.",
+            "in": "query",
+            "name": "check",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "One check's, by its `check` name.",
+              "maxLength": 60,
+              "pattern": "^[^\\x00]*$",
+              "title": "Check",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List alerts"
+      }
+    },
+    "/api/v1/alerts/{alert_id}": {
+      "get": {
+        "description": "One alert, with the pages or searches behind it, its figure by day and how the check decides.",
+        "operationId": "publicapi_alertsdata_get_alert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Alert Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertFull"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read an alert"
+      }
+    },
     "/api/v1/briefs": {
       "get": {
         "operationId": "publicapi_api_list_briefs",

@@ -207,7 +207,8 @@ def _missing(workspace: Workspace, site: Site | None) -> list[str]:
         for reason, titles in why.items():
             waiting.setdefault((reason, *titles), []).append(s.name)
         # Such as one just turned on, or all of them where figures were in before there were alerts.
-        not_yet = [c.title for c, row in on if row is None or not (row.day or row.unsure)]
+        # One that looks each time can have done so without a day, while the first import is still running.
+        not_yet = [c.title for c, row in on if row is None or not (row.day or row.unsure or c.every_look)]
         if not_yet and len(not_yet) == len(on):
             unseen.append(s.name)
         elif not_yet:
