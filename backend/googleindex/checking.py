@@ -273,9 +273,10 @@ def run(job: Job) -> None:
 
 
 def _someone_waits() -> bool:
-    from . import chosen
+    from . import chosen, sitemaps
 
-    return chosen.waiting()
+    # A site's sitemaps are read once a day, or because someone asked.
+    return chosen.waiting(sitemaps.JOB)
 
 
 def _still_over(job: Job) -> set[str]:

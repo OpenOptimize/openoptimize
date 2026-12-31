@@ -7,7 +7,7 @@ import { api, ApiError } from '@/lib/api'
 import { shortDate } from '@/lib/format'
 import { PROBLEMS } from '@/lib/indexing'
 import { count, plural, shortAddress } from '@/lib/sites'
-import type { IndexSitemap, IndexSitemaps, IndexStatus, Site } from '@/lib/types'
+import type { IndexProblem, IndexSitemap, IndexSitemaps, IndexStatus, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Blank, primary } from './bits'
 import { Explain } from './Explain'
@@ -23,6 +23,12 @@ const NAMES: Record<string, string> = { rssFeed: 'RSS feed', atomFeed: 'Atom fee
 /** Indexes with what is in them right after, then the rest. */
 function inOrder(rows: IndexSitemap[]): IndexSitemap[] {
   return rows.filter((r) => !r.within).flatMap((r) => [r, ...rows.filter((c) => c.within === r.id)])
+}
+
+/** Unlike the pages, these aren't asked for again until the next day. */
+const LATER: Partial<Record<IndexProblem, string>> = {
+  quota: 'Google says its limit is used up for now. Read them again tomorrow.',
+  unreachable: 'Google isn’t answering. Read them again in a while.',
 }
 
 export function Sitemaps({ site, narrow, show }: { site: Site; narrow: boolean; show: (sitemap: IndexSitemap, status: IndexStatus | '') => void }) {
@@ -50,7 +56,7 @@ export function Sitemaps({ site, narrow, show }: { site: Site; narrow: boolean; 
     <>
       {error && <Notice tone="over">{error.message}</Notice>}
       {problem && <Notice tone="over">{problem}</Notice>}
-      {data.problem && <Notice tone={data.problem === 'quota' || data.problem === 'unreachable' ? 'low' : 'over'}>{PROBLEMS[data.problem]}{rows.length > 0 && ' These are from before.'}</Notice>}
+      {data.problem && <Notice tone={data.problem === 'quota' || data.problem === 'unreachable' ? 'low' : 'over'}>{LATER[data.problem] ?? PROBLEMS[data.problem]}{rows.length > 0 && ' These are from before.'}</Notice>}
     </>
   )
   if (rows.length === 0) {
@@ -124,8 +130,7 @@ export function Sitemaps({ site, narrow, show }: { site: Site; narrow: boolean; 
 }
 
 function Name({ row, site }: { row: IndexSitemap; site: Site }) {
-  // Addresses in the file that aren't in the site's list, which can't be told for an index: its files can share some.
-  const away = row.index || row.holds === null ? 0 : row.holds - (row.indexed ?? 0) - (row.not_indexed ?? 0) - (row.unknown ?? 0)
+  const away = row.away ?? 0
   const about = [row.index ? 'Index of other sitemaps' : NAMES[row.kind], row.submitted && `submitted ${shortDate(row.submitted)}`].filter(Boolean).join(', ')
   return (
     <>

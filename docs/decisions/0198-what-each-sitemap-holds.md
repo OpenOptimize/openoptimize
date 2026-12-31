@@ -13,7 +13,8 @@ warnings and pages it found. Its count of indexed pages is [marked as not to be 
   addresses are matched to the site's pages. Indexed, not indexed and not checked are those pages by Google's last answer for each.
 - **Once a day while checking is on, or when someone asks.** The files read longest ago come first, for up to ten minutes, so a site with thousands gets through them over days.
 - **It follows robots.txt when the site does,** as finding pages does.
-- **A file that can't be read is a dash that says why.** One read before keeps its pages, with the day they are from. A property that doesn't answer keeps its sitemaps.
+- **A file that can't be read is a dash that says why.** One read before keeps its pages, with the day they are from. A property that doesn't answer keeps its sitemaps, and an index Google won't tell of keeps those it had.
+- **Someone's own check goes first.** Reading stops between two files when one waits, and goes on after it.
 - **An index counts each page once,** though two of its sitemaps can hold it. "Pages listed" adds them up, as Google does.
 - **Addresses that aren't among the site's pages are counted, not kept.** Pages is where they are added.
 - **What an error is, and adding or removing a sitemap, is a link to Search Console.** The app asks only to read.

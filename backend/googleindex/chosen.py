@@ -59,13 +59,11 @@ class Refused(Exception):
     """These can't be checked. The message is for the person who asked."""
 
 
-def waiting() -> bool:
-    """Whether what someone may be watching for is waiting for a worker, in any workspace: the queue
-    is shared. That is their own check, and a site's sitemaps, which are read once a day."""
-    from .sitemaps import JOB as SITEMAPS
-
+def waiting(*also: str) -> bool:
+    """Whether someone's own check, or one of the kinds in `also`, is waiting for a worker, in any
+    workspace: the queue is shared."""
     return Job.objects.filter(
-        kind__in=(JOB, SITEMAPS), status=Job.Status.QUEUED, run_after__lte=timezone.now()
+        kind__in=(JOB, *also), status=Job.Status.QUEUED, run_after__lte=timezone.now()
     ).exists()
 
 
@@ -207,7 +205,7 @@ def run(job: Job) -> None:
                             # Before it is let go of, as the day can end while it waits.
                             checking.keep_day(job, site_id, day)
                             kept = False
-                        _stand_aside(job)
+                        stand_aside(job)
                         return
             except _Trouble as e:
                 # Another property's pages have nothing to do with it.
@@ -219,7 +217,7 @@ def run(job: Job) -> None:
         raise jobs.JobFailed(trouble[0])
 
 
-def _stand_aside(job: Job) -> None:
+def stand_aside(job: Job) -> None:
     """Let every check that waits go first. This one then goes on from where it is."""
     with jobs.leased(job):
         now = timezone.now()

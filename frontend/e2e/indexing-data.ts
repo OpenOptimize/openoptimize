@@ -49,15 +49,15 @@ export const DETAIL: IndexDetail = {
 
 const map = (id: string, more: Partial<IndexSitemap>): IndexSitemap => ({
   id, address: `${HOME}/${id}.xml`, within: null, index: false, kind: 'sitemap', pending: false, submitted: '2026-10-01T00:00:00Z', downloaded: '2026-12-29T00:00:00Z', warnings: 0, errors: 0,
-  google_pages: null, read: '2026-12-30T00:00:00Z', error: '', holds: 0, indexed: 0, not_indexed: 0, unknown: 0, link: 'https://search.google.com/search-console/sitemaps?resource_id=sc-domain%3Aexample.com', ...more,
+  google_pages: null, read: '2026-12-30T00:00:00Z', error: '', holds: 0, away: 0, indexed: 0, not_indexed: 0, unknown: 0, link: 'https://search.google.com/search-console/sitemaps?resource_id=sc-domain%3Aexample.com', ...more,
 })
 export const SITEMAPS: IndexSitemaps = {
   connected: true, reading: false, checked: '2026-12-30T00:00:00Z', problem: '',
   sitemaps: [
     map('guides', { within: 'sitemap', submitted: null, google_pages: 98, holds: 98, indexed: 71, not_indexed: 22, unknown: 5 }),
-    map('news', { within: 'sitemap', submitted: null, warnings: 2, google_pages: 14, holds: 12, indexed: 8, not_indexed: 2, unknown: 0 }),
-    map('old', { errors: 1, google_pages: 0, error: 'The address answered with error 404.', read: null, holds: null, indexed: null, not_indexed: null, unknown: null }),
-    map('sitemap', { index: true, holds: 110, indexed: 79, not_indexed: 24, unknown: 5 }),
+    map('news', { within: 'sitemap', submitted: null, warnings: 2, google_pages: 14, holds: 12, away: 2, indexed: 8, not_indexed: 2, unknown: 0 }),
+    map('old', { errors: 1, google_pages: 0, error: 'The address answered with error 404.', read: null, holds: null, away: null, indexed: null, not_indexed: null, unknown: null }),
+    map('sitemap', { index: true, holds: 110, away: null, indexed: 79, not_indexed: 24, unknown: 5 }),
     map('shop', { pending: true, downloaded: null, holds: 3, unknown: 3 }),
   ],
 }

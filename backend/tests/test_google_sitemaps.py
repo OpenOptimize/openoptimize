@@ -275,3 +275,97 @@ def test_deleting_the_site_takes_them_too(owner, fake, site, web):
     assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
     assert not Sitemap.objects.exists() and not SitemapPage.objects.exists()
     assert not SitemapCheck.objects.exists()
+
+
+def test_one_that_turns_out_to_be_an_index_starts_again(owner, fake, site, web):
+    a, b = pages(site, "a", "b")
+    stands(a, True)
+    stands(b, True)
+    fake.sitemaps[WWW] = [google(MAP)]
+    web[MAP] = paths("a", "b")
+    read(owner, site)
+    fake.sitemaps[WWW] = [google(MAP, isSitemapsIndex=True)]
+    [row] = read(owner, site)["sitemaps"]
+    # With nothing in it yet, nothing is known of it.
+    assert (row["error"], row["read"], row["holds"], row["indexed"]) == ("", None, None, None)
+    one = HOME + "one.xml"
+    fake.sitemaps[MAP] = [google(one)]
+    web[one] = paths("a")
+    row = next(r for r in read(owner, site)["sitemaps"] if r["index"])
+    assert (row["error"], row["holds"], row["indexed"]) == ("", 1, 1)
+
+
+def test_a_file_that_breaks_the_reader_holds_up_no_other(owner, fake, site, web):
+    assert sitemaps.entry({"path": "http://[bad/sitemap.xml"}) is None
+    first = HOME + "a.xml"
+    fake.sitemaps[WWW] = [google(first), google(MAP)]
+    web[first] = RuntimeError("odd")
+    web[MAP] = paths("a")
+    rows = {r["address"]: r for r in read(owner, site)["sitemaps"]}
+    assert rows[first]["error"] == sitemaps.ODD and rows[MAP]["holds"] == 1
+
+
+def test_someones_own_check_goes_between_two_files(owner, fake, site, web, monkeypatch):
+    [page] = pages(site, "a")
+    names = [HOME + f"{n}.xml" for n in range(3)]
+    fake.sitemaps[WWW] = [google(name) for name in names]
+    web.update({name: paths("a") for name in names})
+    seen = []
+    real = sitemaps._read
+
+    def reading(row, barred):
+        if not seen:
+            asked = send(owner, "post", url(site, "/check"), {"pages": [str(page.id)]})
+            assert asked.status_code == 202
+        seen.append((row.address, len(fake.order)))
+        return real(row, barred)
+
+    monkeypatch.setattr(sitemaps, "_read", reading)
+    rows = read(owner, site)["sitemaps"]
+    # Each file once, the second after the check, and Google listed them once.
+    assert seen == [(names[0], 0), (names[1], 1), (names[2], 1)]
+    assert [r["holds"] for r in rows] == [1] * 3 and fake.lists == [WWW]
+
+
+def test_an_index_google_wont_tell_of_leaves_the_rest(owner, fake, site, web):
+    one, plain = HOME + "one.xml", HOME + "plain.xml"
+    fake.sitemaps[WWW] = [google(MAP, isSitemapsIndex=True), google(plain)]
+    fake.sitemaps[MAP] = [google(one)]
+    web.update({one: paths("a"), plain: paths("b")})
+    read(owner, site)
+    fake.on_list = lambda asked: refusal(404) if asked == MAP else None
+    found = read(owner, site)
+    rows = {r["address"]: r for r in found["sitemaps"]}
+    assert found["problem"] == "" and rows.keys() == {MAP, one, plain}
+    assert rows[MAP]["error"] == sitemaps.UNTOLD and rows[plain]["error"] == ""
+
+
+def test_a_page_in_it_at_two_addresses_is_not_missing(owner, fake, site, web):
+    [page] = pages(site, "a")
+    key, host, path = sitemaps.addresses.page_key(HOME + "old")
+    PageUrl.objects.create(
+        workspace_id=page.workspace_id, page=page, key=key, host=host, path=path, kind="alias"
+    )
+    stands(page, True)
+    fake.sitemaps[WWW] = [google(MAP)]
+    web[MAP] = paths("a", "old", "elsewhere")
+    [row] = read(owner, site)["sitemaps"]
+    assert (row["holds"], row["indexed"], row["away"]) == (3, 1, 1)
+    # One left out of the list since is in the file and not in Pages.
+    Page.objects.update(excluded=True)
+    assert shown(owner, site)["sitemaps"][0]["away"] == 2
+
+
+def test_robots_txt_that_cannot_be_read_is_not_a_refusal(owner, fake, site, web):
+    fake.sitemaps[WWW] = [google(MAP)]
+    web[HOME + "robots.txt"] = httpx.HTTPError("HTTP 503")
+    assert "could not be read" in read(owner, site)["sitemaps"][0]["error"]
+
+
+def test_the_days_copy_keeps_its_own_time(owner, fake, site, web, monkeypatch):
+    fake.sitemaps[WWW] = [google(MAP)]
+    web[MAP] = paths("a")
+    first = read(owner, site)["sitemaps"][0]["read"]
+    real = files.read_sitemap
+    monkeypatch.setattr(files, "read_sitemap", lambda *a: (*real(*a)[:2], True, False))
+    assert read(owner, site)["sitemaps"][0]["read"] == first

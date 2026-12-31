@@ -180,11 +180,12 @@ class Sitemap(WorkspaceOwned):
     errors = models.BigIntegerField(default=0)
     # How many web pages Google found in it.
     pages = models.BigIntegerField(null=True, blank=True)
-    # When we last tried its file and last read it, how many pages it had then, and what went
-    # wrong the last time, if anything.
+    # When we last tried its file and last read it, how many addresses it had then and how many of
+    # those are no page of ours, and what went wrong the last time, if anything.
     tried = models.DateTimeField(null=True, blank=True)
     read = models.DateTimeField(null=True, blank=True)
     holds = models.IntegerField(null=True, blank=True)
+    away = models.IntegerField(null=True, blank=True)
     error = models.CharField(max_length=300, blank=True, default="")
 
     class Meta:

@@ -16,8 +16,9 @@ or a website is asked.
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import quote, urlencode, urlsplit
@@ -38,8 +39,10 @@ from googledata.properties import google_today, of_site
 from sites import addresses
 from sites.models import ADDRESS_MAX, PageUrl, Site
 
-from . import checking, inspection, listing
+from . import checking, chosen, inspection, listing
 from .models import Problem, Sitemap, SitemapCheck, SitemapPage
+
+log = logging.getLogger(__name__)
 
 JOB = "read_google_sitemaps"
 ACTIVE = (Job.Status.QUEUED, Job.Status.RUNNING)
@@ -48,6 +51,8 @@ BATCH = 1000
 READ_SECONDS = 10 * 60
 NOT_XML = "Only XML sitemaps are read here."
 AN_INDEX = "This lists other sitemaps, and Google was given it as a sitemap."
+UNTOLD = "Google didn't say what is in it."
+ODD = "Something about the file stopped it."
 ROBOTS = "robots.txt asks not to read it."
 NOT_PUBLIC = "It isn't at a public address."
 TOO_LONG = f"It lists more than {files.MAX_ADDRESSES:,} pages."
@@ -107,6 +112,10 @@ def entry(row: dict, within: str = "") -> Entry | None:
     if not isinstance(address, str) or not address.startswith(("http://", "https://")):
         return None
     if len(address) > ADDRESS_MAX:
+        return None
+    try:
+        urlsplit(address)
+    except ValueError:
         return None
     web = [c for c in row.get("contents") or [] if isinstance(c, dict) and c.get("type") == "web"]
     return Entry(
@@ -174,16 +183,21 @@ def run(job: Job) -> None:
     if going.exists():
         # With more than one worker thread. That one covers this.
         return
-    found, problem = _ask(workspace, of_site(workspace, site_id), alive)
-    _keep_list(job, site_id, found, problem)
-    _read_files(job, workspace, site_id, alive)
+    # One that stood aside has asked Google, and goes on with the files.
+    since = job.payload.get("since")
+    if since is None:
+        found, untold, problem = _ask(workspace, of_site(workspace, site_id), alive)
+        _keep_list(job, site_id, found, untold, problem)
+    _read_files(job, workspace, site_id, datetime.fromisoformat(since) if since else job.created, alive)
 
 
 def _ask(
     workspace: Workspace, used: list[Property], alive: Callable[[], None]
-) -> tuple[dict[str, list[Entry]], str]:
-    """What Google lists for each property that answered, and what is wrong with one that didn't."""
+) -> tuple[dict[str, list[Entry]], set[str], str]:
+    """What Google lists for each property that answered, the keys of the indexes it wouldn't tell
+    of, and what is wrong with a property that didn't answer."""
     found: dict[str, list[Entry]] = {}
+    untold: set[str] = set()
     problem = ""
     for prop in used:
         alive()
@@ -194,9 +208,13 @@ def _ask(
             for one in entries:
                 if one.index:
                     alive()
-                    inside += source.ask(
-                        lambda token, p=prop, i=one.address: listed(token, p.site_url, i, alive)
-                    )
+                    try:
+                        inside += source.ask(
+                            lambda token, p=prop, i=one.address: listed(token, p.site_url, i, alive)
+                        )
+                    except (console.NoAccess, console.BadRequest):
+                        # It answered for the property a moment ago, so this is about the index.
+                        untold.add(one.key)
             found[prop.site_url] = entries + inside
         except (importing._Reconnected, importing._Stopped):
             # The next time asks the way things are then.
@@ -205,7 +223,7 @@ def _ask(
             problem = Problem.CONNECT
         except google.GoogleError as e:
             problem = checking.problem_of(e)
-    return found, problem
+    return found, untold, problem
 
 
 def _hold(job: Job, site_id: UUID) -> None:
@@ -215,9 +233,11 @@ def _hold(job: Job, site_id: UUID) -> None:
         raise jobs.Gone
 
 
-def _keep_list(job: Job, site_id: UUID, found: dict[str, list[Entry]], problem: str) -> None:
-    """Make these the site's sitemaps. One Google no longer lists goes, unless its property didn't
-    answer. What was read of a file stays with it."""
+def _keep_list(
+    job: Job, site_id: UUID, found: dict[str, list[Entry]], untold: Collection[str], problem: str
+) -> None:
+    """Make these the site's sitemaps. One Google no longer lists goes, unless its property or its
+    index didn't answer. What was read of a file stays with it."""
     now = timezone.now()
     with jobs.leased(job):
         _hold(job, site_id)
@@ -239,9 +259,20 @@ def _keep_list(job: Job, site_id: UUID, found: dict[str, list[Entry]], problem: 
                 for name in ("address", "kind", "index", "pending", "submitted", "downloaded"):
                     setattr(row, name, getattr(e, name))
                 row.warnings, row.errors, row.pages = e.warnings, e.errors, e.pages
+                if e.index:
+                    # It can have been listed as an ordinary one at first, and read as that.
+                    row.tried = row.read = row.holds = row.away = None
+                    row.error = UNTOLD if e.key in untold else ""
+                    SitemapPage.objects.in_workspace(job.workspace_id).filter(sitemap_id=row.id).delete()
                 row.save()
         silent = [s for s in used if s not in found]
-        gone = [s.id for at, s in known.items() if at not in kept and s.site_url not in silent]
+        gone = [
+            s.id
+            for at, s in known.items()
+            if at not in kept
+            and s.site_url not in silent
+            and not (s.within in untold and (s.within, "") in kept)
+        ]
         own.filter(id__in=gone).delete()
         fields = {"tried": now, "problem": problem, **({"checked": now} if not silent and used else {})}
         SitemapCheck.objects.in_workspace(job.workspace_id).update_or_create(
@@ -251,69 +282,93 @@ def _keep_list(job: Job, site_id: UUID, found: dict[str, list[Entry]], problem: 
         )
 
 
-def _read_files(job: Job, workspace: Workspace, site_id: UUID, alive: Callable[[], None]) -> None:
-    """Read each sitemap's own file, those read longest ago first."""
+def _read_files(
+    job: Job, workspace: Workspace, site_id: UUID, since: datetime, alive: Callable[[], None]
+) -> None:
+    """Read each sitemap's own file not tried `since`, those read longest ago first."""
     started = time.monotonic()
     own = Sitemap.objects.in_workspace(workspace).filter(site_id=site_id, index=False)
     respect = Site.objects.in_workspace(workspace).filter(id=site_id).values_list("respect_robots", flat=True)
-    rules: dict[str, object] = {}
+    rules: dict[str, tuple] = {}
 
-    def may_read(url: str) -> bool:
+    def barred(url: str) -> str:
+        """Why robots.txt keeps the file from being read. Empty when it doesn't."""
         parts = urlsplit(url)
         host = f"{parts.scheme}://{parts.netloc}/"
         if host not in rules:
-            rules[host] = files.robots(host)[0] if respect.first() else None
-        parser = rules[host]
-        return parser is None or parser.can_fetch(fetch.USER_AGENT, url)  # type: ignore[attr-defined]
+            parser, _, problem = files.robots(host) if respect.first() else (None, [], None)
+            rules[host] = (parser, problem)
+        parser, problem = rules[host]
+        if parser is None or parser.can_fetch(fetch.USER_AGENT, url):
+            return ""
+        return problem or ROBOTS
 
-    for row in list(own.order_by(F("tried").asc(nulls_first=True), "address")):
+    left = own.filter(Q(tried=None) | Q(tried__lt=since))
+    for row in list(left.order_by(F("tried").asc(nulls_first=True), "address")):
         if time.monotonic() - started > READ_SECONDS:
             return
+        if chosen.waiting():
+            chosen.stand_aside(job)
+            return
         alive()
-        keys, error = _read(row, may_read)
+        try:
+            keys, error, cached = _read(row, barred)
+        except Exception:
+            # Or it would be the first again each time, and no other would be read.
+            log.exception("Sitemap %s could not be read", row.id)
+            keys, error, cached = None, ODD, False
         with jobs.leased(job):
             _hold(job, site_id)
             now = timezone.now()
             if keys is None:
                 # What it held before stays, with the day that was.
-                own.filter(id=row.id).update(tried=now, error=error)
-            elif own.filter(id=row.id).update(tried=now, read=now, error="", holds=len(keys)):
-                _keep_pages(job.workspace_id, row.id, keys)
+                own.filter(id=row.id).update(tried=now, error=error[:300])
+            elif own.filter(id=row.id).exists():
+                away = _keep_pages(job.workspace_id, row.id, keys)
+                # The day's copy says nothing of how the file is now.
+                read = row.read if cached and row.read else now
+                own.filter(id=row.id).update(tried=now, read=read, error="", holds=len(keys), away=away)
 
 
-def _read(row: Sitemap, may_read: Callable[[str], bool]) -> tuple[set[str] | None, str]:
-    """The keys of the pages a file lists, or why it couldn't be read."""
+def _read(row: Sitemap, barred: Callable[[str], str]) -> tuple[set[str] | None, str, bool]:
+    """The keys of the pages a file lists, or why it couldn't be read, and whether this is the copy
+    kept for the day."""
     try:
-        if not may_read(row.address):
-            return None, ROBOTS
-        kind, found, _, cut = files.read_sitemap(row.address, files.MAX_ADDRESSES)
+        if why := barred(row.address):
+            return None, why, False
+        kind, found, cached, cut = files.read_sitemap(row.address, files.MAX_ADDRESSES)
     except fetch.Blocked:
-        return None, NOT_PUBLIC
+        return None, NOT_PUBLIC, False
     except files.Unreadable as e:
         if row.kind and row.kind != "sitemap" and e.status is None:
-            return None, NOT_XML
+            return None, NOT_XML, False
         said = str(e)
-        return None, f"{said[:1].upper()}{said[1:280]}."
+        return None, f"{said[:1].upper()}{said[1:280]}.", False
     if kind == "sitemapindex":
-        return None, AN_INDEX
+        return None, AN_INDEX, False
     if cut:
-        return None, TOO_LONG
+        return None, TOO_LONG, False
     keys = set()
     for raw in found:
         try:
             keys.add(addresses.page_key(addresses.page_address(raw))[0])
         except addresses.Refused:
             continue
-    return keys, ""
+    return keys, "", cached
 
 
-def _keep_pages(workspace_id, sitemap_id: UUID, keys: set[str]) -> None:
-    """Those of the workspace's pages the sitemap has. The rest are counted, not kept."""
+def _keep_pages(workspace_id, sitemap_id: UUID, keys: set[str]) -> int:
+    """Those of the workspace's pages the sitemap has. The rest aren't kept, and how many there are
+    is returned."""
     pages: set[UUID] = set()
+    away = len(keys)
     ordered = sorted(keys)
     for n in range(0, len(ordered), BATCH):
         rows = PageUrl.objects.in_workspace(workspace_id).filter(key__in=ordered[n : n + BATCH])
-        pages.update(rows.values_list("page_id", flat=True))
+        # A page can be in it at more than one of its addresses.
+        for page_id in rows.values_list("page_id", flat=True):
+            pages.add(page_id)
+            away -= 1
     own = SitemapPage.objects.in_workspace(workspace_id).filter(sitemap_id=sitemap_id)
     before = dict(own.values_list("page_id", "id"))
     gone = [id_ for page, id_ in before.items() if page not in pages]
@@ -324,6 +379,7 @@ def _keep_pages(workspace_id, sitemap_id: UUID, keys: set[str]) -> None:
         [SitemapPage(workspace_id=workspace_id, sitemap_id=sitemap_id, page_id=p) for p in fresh],
         batch_size=BATCH,
     )
+    return away
 
 
 # --- how they stand -----------------------------------------------------------------------
@@ -360,7 +416,7 @@ def standing(workspace: Workspace, site_id: UUID) -> dict:
     for row in rows:
         inside = [r for r in rows if row.index and r.within == row.key]
         # An index is as well read as what is in it.
-        read = all(r.read for r in inside) if row.index else row.read is not None
+        read = bool(inside) and all(r.read for r in inside) if row.index else row.read is not None
         pages = [status[p] for p in held[row.id] if p in status]
         shown.append(
             {
@@ -378,6 +434,8 @@ def standing(workspace: Workspace, site_id: UUID) -> dict:
                 "read": min((r.read for r in inside if r.read), default=None) if row.index else row.read,
                 "error": row.error,
                 "holds": (sum(r.holds or 0 for r in inside) if row.index else row.holds) if read else None,
+                # Those not in the site's list. An index's files can share some, so its can't be told.
+                "away": None if row.index or not read else (row.away or 0) + len(held[row.id]) - len(pages),
                 "indexed": pages.count("indexed") if read else None,
                 "not_indexed": pages.count("not-indexed") if read else None,
                 "unknown": pages.count("unknown") if read else None,

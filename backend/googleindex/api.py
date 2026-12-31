@@ -219,6 +219,8 @@ class SitemapOut(Schema):
     read: datetime | None
     error: str
     holds: int | None
+    # How many of those aren't in the site's list. None for an index, as its files can share some.
+    away: int | None
     # The site's pages in it, by what Google last said of each.
     indexed: int | None
     not_indexed: int | None

@@ -717,6 +717,7 @@ export type IndexSitemap = {
   read: string | null
   error: string
   holds: number | null
+  away: number | null
   indexed: number | null
   not_indexed: number | null
   unknown: number | null

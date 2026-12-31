@@ -222,10 +222,8 @@ def test_a_check_past_the_end_of_the_day_counts_on_both(owner, fake, site, monke
 def test_long_checks_take_turns(owner, fake, site, monkeypatch):
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
     kept = []
-    real = chosen._stand_aside
-    monkeypatch.setattr(
-        chosen, "_stand_aside", lambda job: (kept.append(IndexDay.objects.count()), real(job))
-    )
+    real = chosen.stand_aside
+    monkeypatch.setattr(chosen, "stand_aside", lambda job: (kept.append(IndexDay.objects.count()), real(job)))
     ask(owner, site, add_pages(site, "a", "b"))
     for name, tails_ in (("Two", "cd"), ("Three", "ef")):
         other = site_for(owner, f"{WWW}{name.lower()}/", name=name)

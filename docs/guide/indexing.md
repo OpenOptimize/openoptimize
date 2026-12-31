@@ -46,7 +46,7 @@ Press **Sitemaps** at the top to see every sitemap Search Console knows of, with
   the pages. Google no longer gives these itself, so we work them out.
 - **Not in Pages** counts addresses in the file that aren't in this site's list of pages.
 
-They are read once a day while checking is on, or when you press **Read again**. A dash means the file couldn't be read yet, and the line says why. Only
+They are read once a day while checking is on, or when you press **Read again**. A file is fetched at most once a day, so a change to it can take a day to show. A dash means the file couldn't be read yet, and the line says why. Only
 XML sitemaps are read. To add or remove a sitemap, use Search Console.
 
 ## Check a page now
