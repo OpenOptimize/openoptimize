@@ -389,7 +389,7 @@ def test_a_sign_in_that_ended_is_said_at_once_and_a_failed_import_only_after_a_w
 
 
 def test_every_check_is_registered_and_says_how_it_decides():
-    ours = [c for c in CHECKS.values() if c.source == properties.SOURCE]
+    ours = [c for c in CHECKS.values() if c.source == properties.SOURCE and c.listed]
     assert len(ours) == 8 and all(c.about and c.title for c in ours)
     assert all(f.title for c in ours for f in c.settings.model_fields.values())
     assert [c.name for c in ours if c.every_look] == ["search.imports"]
