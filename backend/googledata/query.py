@@ -89,6 +89,10 @@ class Refused(Exception):
     """The question can't be answered. The message says why, and what can be asked."""
 
 
+class NotWhole(Refused):
+    """Only a whole property has it, and no property of the site has every one of these days."""
+
+
 class NotGiven(Refused):
     """There is such a split, and Google wouldn't give it when asked."""
 
@@ -437,7 +441,7 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
         raise _cant(q.source, needed, refused, (*_OWN, *_PAGED))
     found = figures.kind_figures(workspace, site_id, q.source, own, paged, periods)
     if found is None:
-        raise Refused(
+        raise NotWhole(
             "Google only gives that for a whole property, and none of the site's covers exactly what the "
             "site does. Name one of its properties to ask for that property's own figures."
         )

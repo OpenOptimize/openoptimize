@@ -12,7 +12,7 @@ export function Key({ color, children }: { color: string; children: string }) {
   return <span className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: color }} />{children}</span>
 }
 
-export function Lines({ lines, days, of, gap, height = 150, label = MEASURES[of], format = (v) => shown(v, of) }: { lines: Line[]; days: DayRange[]; of: Measure; /** What to say of a point without a value, when it isn't missing. */ gap?: (n: number) => string; height?: number; label?: string; format?: (value: number | null) => string }) {
+export function Lines({ lines, days, of, gap, height = 150, label = MEASURES[of], format = (v) => shown(v, of) }: { lines: Line[]; days: (DayRange & { part?: boolean })[]; of: Measure; /** What to say of a point without a value, when it isn't missing. */ gap?: (n: number) => string; height?: number; label?: string; format?: (value: number | null) => string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const { low, high } = scaleOf(lines.flatMap((l) => l.values).filter((v): v is number => v !== null), of)
@@ -28,6 +28,7 @@ export function Lines({ lines, days, of, gap, height = 150, label = MEASURES[of]
   const said = (value: number | null | undefined) => (value == null ? (at !== null && gap?.(at)) || 'Missing' : format(value))
   if (!days.length) return null
   const tip = at === null ? undefined : days[at]
+  const partly = !!tip?.part && tip.start !== tip.end
   return (
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>
       {width > 0 && (
@@ -60,10 +61,11 @@ export function Lines({ lines, days, of, gap, height = 150, label = MEASURES[of]
       {tip && at !== null && (
         <Tip x={x(at)} width={width}>
           <span className="block text-muted-foreground">{named(tip)}</span>
+          {partly && <span className="block text-muted-foreground">Some days are missing</span>}
           {lines.map((l) => <span key={l.name} className="flex items-center gap-4"><Key color={l.color}>{l.name}</Key><b className="ml-auto font-semibold tabular-nums">{said(l.values[at])}</b></span>)}
         </Tip>
       )}
-      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${lines.map((l) => `${l.name} ${said(l.values[at])}`).join('. ')}` : ''}</span>
+      <span className="sr-only" aria-live="polite">{tip && at !== null ? `${named(tip)}: ${partly ? 'Some days are missing. ' : ''}${lines.map((l) => `${l.name} ${said(l.values[at])}`).join('. ')}` : ''}</span>
     </div>
   )
 }

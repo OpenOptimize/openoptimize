@@ -156,6 +156,42 @@ for (const width of [390, 1440]) {
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible()
     await page.getByRole('button', { name: 'Suggestions' }).click()
-    await expect(suggested).toContainText('No other folder has five pages or more.')
+    await expect(suggested).toContainText('No folders to suggest.')
   })
 }
+
+test('a group that opens late never takes over the one being made', async ({ page, api }) => {
+  await page.goto('/sites/s1/groups')
+  await page.getByRole('button', { name: 'Gutter guides' }).click()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/api/sites/s1/groups/g1', async (route) => { await held; await route.fallback() })
+  await page.getByRole('complementary').getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('button', { name: 'New group' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name', { exact: true }).fill('Mine')
+  const late = page.waitForResponse('**/api/sites/s1/groups/g1')
+  release()
+  await late
+  await dialog.getByRole('button', { name: 'Add rule' }).click()
+  await dialog.getByRole('textbox', { name: 'Value' }).fill('/mine/')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  expect(api.siteGroups).toHaveLength(5)
+  expect(api.siteGroups[0]).toMatchObject({ name: 'Gutter guides', rules: filter('address', '/guides/') })
+})
+
+test('folders are never offered as keyword groups while those are looked for', async ({ page, api }) => {
+  api.siteGroups = []
+  api.groupSuggestions = [{ name: 'Tools', rules: '[]', count: 14, examples: [] }]
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/groups/suggestions?kind=query', async (route) => { await held; await route.fulfill({ json: [] }) })
+  await page.goto('/sites/s1/groups')
+  const suggested = page.getByRole('region', { name: 'Suggested groups' })
+  await expect(suggested).toContainText('14 pages')
+  await page.getByRole('button', { name: 'Keyword groups' }).click()
+  await expect(suggested).toHaveText('SuggestedLooking…')
+  release()
+  await expect(suggested).toContainText('No words to suggest.')
+})

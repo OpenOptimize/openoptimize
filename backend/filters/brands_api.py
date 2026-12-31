@@ -20,8 +20,8 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
-from googledata import kinds, performance, query, sitepages
-from googledata.models import SearchQuery
+from googledata import figures, kinds, performance, query, sitepages
+from googledata.models import SearchPart, SearchQuery
 from googledata.performance_api import ChartOut, PerformanceIn, _answering, _drawn, _needed
 from googledata.properties import of_site
 from sites import api as sites_api
@@ -35,6 +35,8 @@ from .tree import Group, Part
 router = Router(auth=django_auth)
 
 NOT_IN = "Google's figures for these searches aren't in for these dates."
+SOME_IN = "Google's figures for these searches aren't in for every one of these dates."
+FILTERED = "Google doesn't tell them apart with these filters."
 
 GONE = "Site not found"
 SHOWN = 50
@@ -215,20 +217,35 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
 
     try:
         found = _sides(workspace, site_id, asked, side)
+    except query.NotWhole:
+        if figures.exact(workspace, site_id, of_site(workspace, site_id)):
+            return {**said, "why": SOME_IN}
+        return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
     except query.Refused as e:
         if str(e) == query.TOO_LONG:
             raise
-        if asked.narrow.needs or asked.country or asked.device:
-            return {**said, "why": "Google doesn't tell them apart with these filters."}
         if asked.source not in kinds.SOURCES or kinds.Kind.BRAND not in kinds.SOURCES[asked.source].kinds:
             return {**said, "why": "Google doesn't tell them apart for this kind of search."}
-        return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
+        return {**said, "why": FILTERED}
     none = not any(found[side]["now"]["impressions"] for side in ("branded", "other"))
     if _absent(found) or (none and found["missing"]):
-        if performance.filling(workspace, site_id):
+        # Absent with no day missing is one Google refused.
+        if not found["missing"] and (asked.narrow.needs or asked.country or asked.device):
+            return {**said, "why": FILTERED}
+        if performance.filling(workspace, site_id) or (
+            found["missing"] and not _asked_for(workspace, site_id, asked)
+        ):
             return {**said, "why": NOT_IN}
         return {**said, "why": "Google hasn't told any apart on these dates. It needs enough searches."}
     return {**said, **found}
+
+
+def _asked_for(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> bool:
+    """Whether Google ever answered for these dates, if only with nothing."""
+    parts = SearchPart.objects.in_workspace(workspace).filter(
+        property__in=of_site(workspace, site_id), source=asked.source, kind__in=kinds.BRAND
+    )
+    return parts.filter(day__range=asked.periods[0]).exists()
 
 
 def _absent(found: dict) -> bool:

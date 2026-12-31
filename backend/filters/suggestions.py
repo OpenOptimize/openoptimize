@@ -5,6 +5,7 @@ Each is only a rule to look at. Nothing is a group until someone saves it."""
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -19,7 +20,8 @@ from sites.models import SitePage
 
 from . import tree
 from .groups import PAGE, QUERY, Places
-from .models import BrandWords, SiteGroup
+from .models import NAME_MAX, BrandWords, SiteGroup
+from .places import ascii_path, spelled
 from .sql import Compiler
 from .words import SMALL, WANTING
 
@@ -37,7 +39,8 @@ TOGETHER = 0.5
 # Of the smaller of two, what they can share before they are the same thing twice.
 OVERLAP = 0.5
 SHORTEST = 4
-_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+# Between letters these are part of the word.
+_INSIDE = "'’\u200c\u200d"
 
 
 @dataclass(frozen=True)
@@ -55,10 +58,14 @@ def of_pages(workspace: Any, site_id: UUID, period: sitepages.Period | None) -> 
     own = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page__excluded=False)
     ids = [id_ for id_ in own.values_list("page_id", flat=True) if id_ in places.pages]
     several = len({places.pages[id_].key.split("/", 1)[0] for id_ in ids}) > 1
+    # As a rule tells them apart, which is not by capitals or by how a letter is written.
     found: dict[str, set[UUID]] = defaultdict(set)
+    written: dict[str, Counter[str]] = defaultdict(Counter)
     for id_ in ids:
         for folder in _folders(places.pages[id_].key, several):
-            found[folder].add(id_)
+            same = ascii_path(folder).casefold()
+            found[same].add(id_)
+            written[same][folder] += 1
     fits = {f: p for f, p in found.items() if PAGES_LEAST <= len(p) <= WHOLE * len(ids)}
     clicks: dict[UUID, int] = {}
     if period:
@@ -71,19 +78,21 @@ def of_pages(workspace: Any, site_id: UUID, period: sitepages.Period | None) -> 
     )
     out = []
     taken = _taken(workspace, site_id, PAGE)
-    for folder in ranked:
+    hosts = {places.pages[id_].key.split("/", 1)[0] for id_ in ids}
+    for same in ranked:
+        folder = min(written[same], key=lambda f: (-written[same][f], f))
         rules = [{"on": "address", "operator": "starts_with", "value": folder}]
         name = _named(folder)
-        if _have(rules, taken):
+        if taken.values & {same, *(f"{host}{same}".casefold() for host in hosts)}:
             continue
         if name.casefold() in taken.names:
-            name = folder
+            name = folder if len(folder) <= NAME_MAX else f"…{folder[1 - NAME_MAX :]}"
         if name.casefold() in taken.names:
             continue
         taken.names.add(name.casefold())
-        best = sorted(fits[folder], key=lambda i: (-clicks.get(i, 0), places.pages[i].address))
+        best = sorted(fits[same], key=lambda i: (-clicks.get(i, 0), places.pages[i].address))
         examples = [places.pages[i].address for i in best[:3]]
-        out.append(Suggestion(name, rules, len(fits[folder]), examples))
+        out.append(Suggestion(name, rules, len(fits[same]), examples))
         if len(out) == MOST:
             break
     return out
@@ -99,7 +108,7 @@ def _folders(key: str, several: bool) -> Iterable[str]:
 
 def _named(folder: str) -> str:
     last = re.sub(r"[-_+\s]+", " ", unquote(folder.rstrip("/").rsplit("/", 1)[-1])).strip()
-    return (last[:1].upper() + last[1:])[:80] or folder[:80]
+    return (last[:1].upper() + last[1:])[:NAME_MAX] or folder[:NAME_MAX]
 
 
 def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: QuerySet) -> list[Suggestion]:
@@ -112,30 +121,33 @@ def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: 
         plain = tree.from_json([{"on": "branded", "operator": "is", "value": "no"}], tree.RULES[QUERY])
         asked = replace(asked, narrow=compiler.counted(plain))
     clicks, page_of = _searched(query.rows_of(workspace, site_id, asked.question(by=["query", "page"])))
-    having: dict[str, set[str]] = defaultdict(set)
-    for text in clicks:
-        for phrase in _phrases(text):
-            having[phrase].add(text)
-    fits = {
-        phrase: texts
-        for phrase, texts in having.items()
-        if SEARCHES_LEAST <= len(texts) <= EVERYWHERE * len(clicks) and _together(texts, page_of)
-    }
+    seen = Counter(phrase for text in clicks for phrase in _phrases(text))
+    small = {text: text.lower() for text in clicks}
+    fits = {}
+    for phrase in (phrase for phrase, n in seen.items() if n >= SEARCHES_LEAST):
+        # As the rule finds them: "gutter" is in "gutters" too.
+        texts = {text for text in clicks if phrase in small[text]}
+        if len(texts) <= EVERYWHERE * len(clicks) and _together(texts, page_of):
+            fits[phrase] = texts
     # Two words say more than one that finds as much.
     ranked = sorted(fits, key=lambda p: (-sum(clicks[t] for t in fits[p]), -len(fits[p]), -len(p), p))
     out: list[Suggestion] = []
     kept: list[set[str]] = []
     taken = _taken(workspace, site_id, QUERY)
+    # What the site's own groups find of these, so that one much like them isn't suggested.
+    had = [{text for text in clicks if value in small[text]} for value in taken.values]
     for phrase in ranked:
         rules = [{"on": "query", "operator": "contains", "value": phrase}]
         if any(len(fits[phrase] & other) > OVERLAP * min(len(fits[phrase]), len(other)) for other in kept):
             continue
-        if _have(rules, taken) or phrase.casefold() in taken.names:
-            # Those much like it are had too.
-            kept.append(fits[phrase])
+        # More than half of both: a wide group doesn't stand for each part of it.
+        if any(len(fits[phrase] & other) > OVERLAP * max(len(fits[phrase]), len(other)) for other in had):
+            continue
+        if phrase.casefold() in taken.names:
+            had.append(fits[phrase])
             continue
         kept.append(fits[phrase])
-        name = (phrase[:1].upper() + phrase[1:])[:80]
+        name = (phrase[:1].upper() + phrase[1:])[:NAME_MAX]
         found = compiler.in_group(SiteGroup(kind=QUERY, rules=rules))
         examples = sorted(fits[phrase], key=lambda t: (-clicks[t], t))[:3]
         count = named.filter(found).values("query").distinct().count()
@@ -163,12 +175,26 @@ def _searched(rows: QuerySet) -> tuple[dict[str, int], dict[str, str]]:
 def _phrases(text: str) -> set[str]:
     """Its words and each two beside each other, as they stand in it, so that "contains" finds them."""
     text = text.lower()
-    found = [(m.group(), m.start(), m.end()) for m in _WORD.finditer(text)]
+    found = _words(text)
     alone = {word for word, *_ in found if len(word) >= SHORTEST and not word.isdigit()}
     out = alone - SMALL - WANTING
     for (one, start, _), (two, _, end) in zip(found, found[1:], strict=False):
         if not SMALL & {one, two} and not {one, two} <= WANTING and len(one) + len(two) >= SHORTEST:
             out.add(text[start:end])
+    return out
+
+
+def _words(text: str) -> list[tuple[str, int, int]]:
+    """Each with where it starts and ends. A mark that joins the letter before it is part of the word, as
+    in Hindi."""
+    out = []
+    start = None
+    for n, letter in enumerate(f"{text} "):
+        if letter.isalnum() or (start is not None and unicodedata.category(letter)[0] == "M"):
+            start = n if start is None else start
+        elif start is not None and not (letter in _INSIDE and text[n + 1 : n + 2].isalnum()):
+            out.append((text[start:n], start, n))
+            start = None
     return out
 
 
@@ -180,7 +206,8 @@ def _together(texts: set[str], page_of: dict[str, str]) -> bool:
 @dataclass
 class _Taken:
     names: set[str]
-    values: set[tuple[str, str]]
+    # What their rules look for, written as it is compared here.
+    values: set[str]
 
 
 def _taken(workspace: Any, site_id: UUID, kind: str) -> _Taken:
@@ -189,9 +216,13 @@ def _taken(workspace: Any, site_id: UUID, kind: str) -> _Taken:
     for name, rules in rows.values_list("name", "rules"):
         names.add(name.casefold())
         for part in tree.parts(tree.from_json(rules, tree.RULES[kind])):
-            values |= {(part.on, value.casefold()) for value in part.values}
+            if part.negative or part.on not in ("address", "query"):
+                continue
+            if kind == QUERY:
+                values |= {value.lower() for value in part.values if part.test != "matches"}
+                continue
+            if part.test not in ("starts_with", "contains"):
+                continue
+            for typed in (spelled(value, whole=False) for value in part.values):
+                values.add((typed.path or typed.key).casefold())
     return _Taken(names, values)
-
-
-def _have(rules: list[dict], taken: _Taken) -> bool:
-    return (rules[0]["on"], rules[0]["value"].casefold()) in taken.values

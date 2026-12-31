@@ -9,7 +9,8 @@ import pytest
 
 from filters import brands
 from filters.models import BrandWords
-from googledata.models import SearchPart
+from googledata.kinds import Kind
+from googledata.models import BrandDay, BrandPageDay, BrandQueryDay, Property, SearchGap, SearchPart
 
 from .helpers import send
 from .test_google_connection import connect
@@ -310,8 +311,12 @@ def test_figures_that_are_not_in_are_not_none(owner, site):
 
 @pytest.mark.django_db(transaction=True)
 def test_google_is_not_blamed_for_an_import_that_goes_on(owner, site, monkeypatch):
-    SearchPart.objects.filter(kind__contains="brand").delete()
+    # Asked for and not told apart, against never asked for.
+    for kind in (BrandDay, BrandPageDay, BrandQueryDay):
+        kind.objects.all().delete()
     assert "enough searches" in get(owner, site, "performance/brand/google")["why"]
+    SearchPart.objects.filter(kind__contains="brand").delete()
+    assert "aren't in" in get(owner, site, "performance/brand/google")["why"]
     monkeypatch.setattr("googledata.performance.filling", lambda *_: True)
     assert "aren't in" in get(owner, site, "performance/brand/google")["why"]
 
@@ -324,3 +329,29 @@ def test_either_side_beside_another_filter_is_everything(owner, site):
     other = {"on": "query", "operator": "contains", "value": "northwind"}
     said = get(owner, site, "performance/table", by="queries", filters=json.dumps([{"any": [both, other]}]))
     assert len(every) > 1 and {row["name"] for row in said["rows"]} == every
+
+
+def refuse(*kinds: Kind) -> None:
+    prop = Property.objects.get()
+    for kind in kinds:
+        SearchGap.objects.create(
+            workspace_id=prop.workspace_id, property=prop, source="web", kind=kind, why="refused"
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_google_is_not_said_to_need_a_whole_property_when_a_day_is_missing(owner, site):
+    refuse(Kind.BRAND_PAGE)
+    assert get(owner, site, "performance/brand/google")["branded"] is not None
+    SearchPart.objects.filter(kind=Kind.BRAND, day=D3).delete()
+    for more in ({}, {"device": "MOBILE"}):
+        assert "every one of these dates" in get(owner, site, "performance/brand/google", **more)["why"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_filter_google_refuses_is_not_put_down_to_few_searches(owner, site):
+    refuse(Kind.BRAND_PAGE, Kind.BRAND_QUERY)
+    assert get(owner, site, "performance/brand/google")["branded"] is not None
+    for on, value in (("address", "guide"), ("query", "gutters")):
+        only = json.dumps([{"on": on, "operator": "contains", "value": value}])
+        assert "these filters" in get(owner, site, "performance/brand/google", filters=only)["why"]

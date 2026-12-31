@@ -86,12 +86,13 @@ export function useFilters(site: string, params: URLSearchParams, change: (next:
     const from = window.location.pathname
     // Someone may still be typing, and each one kept stays.
     timer.current = window.setTimeout(() => {
+      const asked = () => here.current && turn.current === now && window.location.pathname === from
+      if (!asked()) return
       if (new Blob([JSON.stringify({ filters: text })]).size > SENT_MOST) {
         put('')
         setProblem('This list is over 2.5 MB, which is too long. None of these filters are used.')
         return setWaiting(false)
       }
-      const asked = () => here.current && turn.current === now && window.location.pathname === from
       api.post<{ id: string }>(`/sites/${site}/kept-filters`, { filters: text })
         .then((kept) => { if (asked()) put(KEPT + kept.id) })
         .catch((e: unknown) => {

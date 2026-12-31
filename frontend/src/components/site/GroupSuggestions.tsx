@@ -6,15 +6,15 @@ import { useLoad } from '@/lib/useLoad'
 import { blank, type Draft } from './GroupDialog'
 
 /** `made` goes up with each group saved, so that one isn't suggested again. */
-export function GroupSuggestions({ site, kind, made, look }: { site: Site; kind: GroupKind; made: number; look: (draft: Draft) => void }) {
-  const { data, error, reload } = useLoad(() => api.get<GroupSuggestion[]>(`/sites/${site.id}/groups/suggestions?kind=${kind}`), [site.id, kind, made])
+export function GroupSuggestions({ site, kind, made, unknown, look }: { site: Site; kind: GroupKind; made: number; /** Without figures to look in. */ unknown: boolean; look: (draft: Draft) => void }) {
+  const { data, error, fresh, reload } = useLoad(() => api.get<GroupSuggestion[]>(`/sites/${site.id}/groups/suggestions?kind=${kind}`), [site.id, kind, made])
   const page = kind === 'page'
   return (
     <section aria-label="Suggested groups" className="rounded-[10px] border">
       <h2 className="border-b px-4 py-2.5 font-medium" title={page ? 'Folders with five pages or more' : 'Words in five searches or more that lead to the same pages, from the last 28 days'}>Suggested</h2>
       {error ? <p className="flex flex-wrap items-center gap-2 px-4 py-3 text-over">{error.message}<button className="btn" onClick={() => void reload()}>Try again</button></p>
-        : !data ? <p className="px-4 py-3 text-muted-foreground">Looking…</p>
-          : data.length === 0 ? <p className="px-4 py-3 text-muted-foreground">{page ? 'No other folder has five pages or more.' : 'No other searches share enough words and pages.'}</p>
+        : !data || !fresh ? <p className="px-4 py-3 text-muted-foreground">Looking…</p>
+          : data.length === 0 ? <p className="px-4 py-3 text-muted-foreground">{page ? 'No folders to suggest.' : unknown ? 'These come from Search Console figures, and there are none yet.' : 'No words to suggest.'}</p>
             : (
               <ul className="divide-y">
                 {data.map((s) => (

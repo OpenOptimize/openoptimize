@@ -73,11 +73,20 @@ function Lists({ site }: { site: Site }) {
     change({ open: '' })
     requestAnimationFrame(() => opener.current?.focus())
   }
+  // Goes up with each one opened, so that a slow answer never lands in another group's form.
+  const turn = useRef(0)
+  const look = (draft: Draft | null) => {
+    turn.current++
+    setEditing(draft)
+  }
   const edit = async (id: string) => {
     setProblem('')
+    const now = ++turn.current
     try {
-      setEditing(await api.get<SiteGroupDetail>(`/sites/${site.id}/groups/${id}`))
+      const found = await api.get<SiteGroupDetail>(`/sites/${site.id}/groups/${id}`)
+      if (turn.current === now) setEditing(found)
     } catch (e) {
+      if (turn.current !== now) return
       setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
     }
   }
@@ -109,7 +118,7 @@ function Lists({ site }: { site: Site }) {
       <SiteHead site={site} title="Groups">
         {search && <Dates search={search} asked={params} change={(next) => change({ ...next, open: '' })} />}
         {makes && all.length > 0 && <button className="btn max-sm:h-10" aria-pressed={suggesting} onClick={() => setSuggesting(!suggesting)}>Suggestions</button>}
-        {makes && all.length > 0 && <button className={primary} onClick={() => setEditing(blank(kind))}><Plus className="size-3.5" />New group</button>}
+        {makes && all.length > 0 && <button className={primary} onClick={() => look(blank(kind))}><Plus className="size-3.5" />New group</button>}
       </SiteHead>
       <div className="flex min-h-0 flex-1">
         <div className="@container min-w-0 flex-1 overflow-auto">
@@ -127,7 +136,7 @@ function Lists({ site }: { site: Site }) {
             {figures && !page && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">Only searches Google names are counted.</p>}
             {data && figures && rows.length > 0 && data.missing === 0 && data.missing_before > 0 && <p className="text-[12.5px] text-muted-foreground">Not compared, because {plural(data.missing_before, 'day')} of the dates before {data.missing_before === 1 ? 'is' : 'are'} missing.</p>}
             {data && data.missing > 0 && figures && rows.length > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'is' : 'are'} missing.</p>}
-            {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={edits} look={setEditing} />}
+            {suggesting && makes && all.length > 0 && <GroupSuggestions site={site} kind={kind} made={edits} unknown={data?.kind === kind && !search?.period} look={look} />}
           </div>
           {!names.data ? (
             wrong ? <Blank title="This didn’t load"><p className="text-muted-foreground">{wrong.message}</p><button className="btn" onClick={() => { void names.reload(); void reload() }}>Try again</button></Blank>
@@ -136,9 +145,9 @@ function Lists({ site }: { site: Site }) {
             <>
             <Blank title={page ? 'No page groups yet' : 'No keyword groups yet'}>
               <p className="max-w-[420px] text-muted-foreground">{page ? 'Follow a folder, a tag or any set of pages together.' : 'Follow searches about the same thing together.'}</p>
-              {makes && <button className={primary} onClick={() => setEditing(blank(kind))}><Plus className="size-3.5" />New group</button>}
+              {makes && <button className={primary} onClick={() => look(blank(kind))}><Plus className="size-3.5" />New group</button>}
             </Blank>
-            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={edits} look={setEditing} /></div>}
+            {makes && <div className="mx-auto max-w-[720px] px-6 pb-6 max-sm:px-4"><GroupSuggestions site={site} kind={kind} made={edits} unknown={data?.kind === kind && !search?.period} look={look} /></div>}
             </>
           ) : (
             <div className={fresh && data?.kind === kind ? '' : 'opacity-60'} aria-busy={!fresh}>
@@ -185,7 +194,7 @@ function Lists({ site }: { site: Site }) {
         </div>
         {open && <GroupPanel key={open.id} site={site} group={open} search={search} dates={dates} over={over} round={JSON.stringify([edits, open.count, open.now, open.before])} compared={!!open.before} onEdit={() => void edit(open.id)} close={close} />}
       </div>
-      {editing && names.data && <GroupDialog site={site} start={editing} given={givenBy(names.data)} close={() => setEditing(null)} saved={() => { setEdits((n) => n + 1); void names.reload(); void reload() }} />}
+      {editing && names.data && <GroupDialog key={editing.id ?? 'new'} site={site} start={editing} given={givenBy(names.data)} close={() => look(null)} saved={() => { setEdits((n) => n + 1); void names.reload(); void reload() }} />}
     </div></Uneven>
   )
 }

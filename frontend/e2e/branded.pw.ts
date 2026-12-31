@@ -38,3 +38,16 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('button', { name: 'Queries', exact: true })).toHaveAttribute('aria-pressed', 'true')
   })
 }
+
+test('a week with days missing says so', async ({ page, api }) => {
+  fill(api)
+  const weeks = (clicks: number) => ({ ...side(clicks, 30), points: [{ start: day(3), end: day(9), now: numbers(4, 40, 3), before: null, before_start: null, before_end: null, part: true }, { start: day(10), end: day(16), now: numbers(clicks, 400, 3), before: null, before_start: null, before_end: null, part: false }] })
+  api.brandSplits = { google: { by: 'google', branded: weeks(48), other: weeks(52), neither: null, since: '2026-02-21', missing: 5, why: '' } }
+  await page.goto('/sites/s1/search-console?by=branded')
+  const google = page.getByRole('region', { name: 'By Google' })
+  await google.getByRole('img').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(google.getByText('Some days are missing', { exact: true })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(google.getByText('Some days are missing', { exact: true })).toHaveCount(0)
+})

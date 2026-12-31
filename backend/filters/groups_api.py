@@ -441,6 +441,8 @@ def with_figures(
         names = list(row)
         sums[id_] = tuple(value or 0 for value in row.values())
     missing = {*said["days"]["missing"], *said["days"]["never_imported"]}
+    # Not one of the days is in, which isn't none of the clicks.
+    unknown = not said["days"]["held"] and bool(missing)
     members = _Members(workspace, site_id)
     out = []
     for row in rows:
@@ -450,7 +452,7 @@ def with_figures(
             have = defaultdict(int, zip(names, map(sum, columns), strict=False))
             answer = query.answers(have, asked.periods)
             # Fewer days in either would look like a rise or a fall.
-            one |= {"now": answer, "before": None if missing else answer["previous"]}
+            one |= {"now": None if unknown else answer, "before": None if missing else answer["previous"]}
         out.append(one)
     shown = len(missing & sitepages.days_in(asked.periods[:1]))
     return {"rows": out, "missing": shown, "missing_before": len(missing) - shown, "notes": said["notes"]}

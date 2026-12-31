@@ -302,6 +302,78 @@ def test_searches_that_share_words_and_pages_are_suggested(fixture_site):  # noq
     assert ask(client, "get", site, "/suggestions", {"kind": "query"}) == []
 
 
+def _pages(site: dict, *paths: str) -> None:
+    row = Site.objects.get(id=site["id"])
+    for path in paths:
+        page = Page.objects.create(
+            workspace_id=row.workspace_id,
+            address=f"https://example.com{path}",
+            title="",
+            first_seen=timezone.now(),
+            last_seen=timezone.now(),
+        )
+        SitePage.objects.create(workspace_id=row.workspace_id, site=row, page=page)
+
+
+def _suggested(client, site: dict, kind: str) -> dict[str, int]:
+    """Each count is what its preview finds."""
+    said = ask(client, "get", site, "/suggestions", {"kind": kind})
+    for one in said:
+        found = ask(client, "post", site, "/preview", {"kind": kind, "rules": one["rules"]})
+        assert found["total"] == one["count"], one["name"]
+    return {one["name"]: one["count"] for one in said}
+
+
+def test_a_folder_is_suggested_once_however_it_is_written(filled):
+    client, site = filled
+    _pages(site, *(f"/blog/{n}" for n in range(4)), *(f"/Blog/x{n}" for n in range(3)))
+    _pages(site, *(f"/caf%C3%A9/{n}" for n in range(3)), *(f"/caf%c3%a9/x{n}" for n in range(2)))
+    assert _suggested(client, site, "page") == {"Blog": 7, "Café": 5}
+    # One that leaves a folder out doesn't stand for it, and one with the whole address does.
+    make(client, site, "page", "Rest", rules=rule("address", "not_contains", "/blog/"))
+    make(
+        client, site, "page", "Drinks", rules=rule("address", "starts_with", "https://example.com/caf%C3%A9/")
+    )
+    assert _suggested(client, site, "page") == {"Blog": 7}
+
+
+def test_a_suggested_name_is_never_too_long_to_save(filled):
+    client, site = filled
+    _pages(site, *(f"/{'long-' * 18}/deals/{n}" for n in range(5)))
+    make(client, site, "page", "Deals", added=["/x"])
+    [name] = _suggested(client, site, "page")
+    assert len(name) == 80 and name.endswith("/deals/")
+
+
+def test_searches_are_counted_as_the_rule_finds_them(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    towns = ("perth", "cairns", "hobart", "darwin", "sydney")
+    one = [(FLIGHTS, f"gutter {town}", 9, 90, 2.0) for town in towns]
+    many = [(FLIGHTS, f"gutters {town}", 5, 90, 2.0) for town in towns]
+    hindi = [(HOTELS, f"अहमदाबाद {town}", 1, 90, 2.0) for town in towns]
+    other = [(HOTELS, f"{n}{n} zz{n}", 1, 9, 2.0) for n in range(10)]
+    fill(site, 28, {NEWEST: [*one, *many, *hindi, *other]})
+    assert _suggested(client, site, "query") == {"Gutter": 10, "अहमदाबाद": 5}
+    # Nor is one much like a group there already.
+    make(client, site, "query", "Roofs", rules=rule("query", "contains", "gutters"))
+    make(client, site, "query", "City", rules=rule("query", "contains", "अहमदाबाद p"))
+    assert _suggested(client, site, "query") == {"Gutter": 10, "अहमदाबाद": 5}
+    make(client, site, "query", "Gutter work", rules=rule("query", "starts_with", "gutter "))
+    make(client, site, "query", "All", rules=rule("query", "contains", "अहमदाबा"))
+    assert _suggested(client, site, "query") == {}
+
+
+def test_no_day_at_all_is_not_no_clicks(filled):
+    client, site = filled
+    make(client, site, "page", "Flights", rules=rule("address", "contains", "flights"))
+    day = SearchPart.objects.filter(kind="total").first() or SearchDay.objects.first()
+    assert day is not None
+    SearchDay.objects.all().delete()
+    SearchPart.objects.exclude(kind="total").delete()
+    [row] = ask(client, "get", site, "/figures", {"kind": "page"})["rows"]
+    assert row["now"] is None
+
+
 def test_a_pattern_nothing_can_read_spoils_only_its_own_group(place, filled):  # noqa: F811
     client, site = filled
     for kind, on in (("page", "address"), ("query", "query")):
