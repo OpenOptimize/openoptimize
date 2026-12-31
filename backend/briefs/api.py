@@ -46,7 +46,7 @@ from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
 from sites import icons as site_icons
-from sites import scoring
+from sites import links_api, scoring
 from sites.models import SitePage
 from usage import api as usage_api
 from usage import budget
@@ -2560,6 +2560,7 @@ api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
+api.add_router("", links_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)

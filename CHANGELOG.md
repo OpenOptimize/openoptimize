@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **A page's panel shows its internal links:** the pages that link to it, what it links to, the words used, and which of those links are broken
+  or go through a redirect (decision 0207).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
   site reads every page in full once. Reports built on this come next (decision 0205).

@@ -9,6 +9,7 @@ import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
+import { PageLinks } from './PageLinks'
 import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
@@ -78,6 +79,7 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
               </section>}
             </>
           )}
+          <PageLinks site={site} page={row.id} />
         </div>
       </aside>
     </>
