@@ -10,7 +10,10 @@ import { api, ApiError } from '@/lib/api'
 import type { GoogleProduct, SearchHistory } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-type Kept = SearchHistory & { id: string; name: string; deleting: boolean }
+type Kept = SearchHistory & { id: string; name: string; deleting: boolean; number?: string }
+
+/** Two Analytics properties can have one name, so each says its number. A Search Console property's name is its address. */
+const numbered = (h: { number?: string }) => (h.number ? `Property ${h.number} · ` : '')
 
 const PRODUCTS: Record<GoogleProduct, { name: string; path: string; opens: string; lost: string }> = {
   search_console: {
@@ -32,7 +35,7 @@ export const span = (h: SearchHistory) => (h.days === 1 ? `1 day, ${day(h.first)
 /** Whether to keep what was imported, asked before a property or its last site goes. Keeping it is what happens unless someone says otherwise. */
 export function KeepOrDelete({ product, histories, erase, onChange, disabled }: {
   product: GoogleProduct
-  histories: { name: string; history: SearchHistory }[]
+  histories: { id: string; name: string; number?: string; history: SearchHistory }[]
   erase: boolean
   onChange: (erase: boolean) => void
   disabled: boolean
@@ -42,7 +45,7 @@ export function KeepOrDelete({ product, histories, erase, onChange, disabled }: 
       <legend className="sr-only">{PRODUCTS[product].name} history</legend>
       <p>No other site uses {histories.map((h) => h.name).join(' or ')}. What should happen to what was imported?</p>
       <ul className="mt-1 text-[12.5px] text-muted-foreground">
-        {histories.map((h) => <li key={h.name} className="wrap-anywhere">{h.name}: {span(h.history)}</li>)}
+        {histories.map((h) => <li key={h.id} className="wrap-anywhere">{h.name}: {numbered(h)}{span(h.history)}</li>)}
       </ul>
       <label className="mt-2 flex items-start gap-2.5">
         <input type="radio" name={`${product}-history`} className="mt-0.5 size-4 flex-none accent-(--brand)" checked={!erase} onChange={() => onChange(false)} />
@@ -92,7 +95,7 @@ export function EraseHistory({ product, id, onClose }: { product: GoogleProduct;
         {shown && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void erase() }}>
             <Notice tone="over">
-              <p className="wrap-anywhere"><strong className="font-semibold">{shown.name}</strong>: {span(shown)}.</p>
+              <p className="wrap-anywhere"><strong className="font-semibold">{shown.name}</strong>: {numbered(shown)}{span(shown)}.</p>
               <p className="mt-1.5"><strong className="font-semibold">This can’t be undone.</strong> {PRODUCTS[product].lost} It is deleted as soon as you confirm.</p>
             </Notice>
             <label className="flex flex-col gap-1.5">
@@ -127,10 +130,10 @@ export function KeptHistory({ product, rows, onErase }: { product: GoogleProduct
           <div key={k.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
             <div className="min-w-0">
               <div className="font-medium wrap-anywhere">{k.name}</div>
-              <p className="text-[12.5px] text-muted-foreground">{k.deleting ? 'Being deleted…' : span(k)}</p>
+              <p className="text-[12.5px] text-muted-foreground">{numbered(k)}{k.deleting ? 'Being deleted…' : span(k)}</p>
             </div>
             {!k.deleting && (
-              <button type="button" className="btn flex items-center gap-1.5" onClick={() => onErase(k.id)} aria-label={`Delete the history of ${k.name}`}>
+              <button type="button" className="btn flex items-center gap-1.5" onClick={() => onErase(k.id)} aria-label={`Delete the history of ${k.name}${k.number ? `, property ${k.number}` : ''}`}>
                 <Trash2 className="size-3.5" /> Delete
               </button>
             )}

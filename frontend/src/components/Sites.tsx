@@ -293,7 +293,7 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
   const search = useLoad(() => api.get<SearchState>(`/sites/${site.id}/search-console`), [site.id])
   const left = (search.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, name: p.site_url.replace(/^sc-domain:/, ''), history: p.history }] : []))
   const counted = useLoad(() => api.get<AnalyticsState>(`/sites/${site.id}/analytics`), [site.id])
-  const visits = (counted.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, name: p.name, history: p.history }] : []))
+  const visits = (counted.data?.properties ?? []).flatMap((p) => (p.shared === 0 && p.history ? [{ id: p.id, number: p.number, name: p.name, history: p.history }] : []))
   const [erase, setErase] = useState(false)
   const [eraseVisits, setEraseVisits] = useState(false)
   const [busy, setBusy] = useState(false)

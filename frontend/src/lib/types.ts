@@ -206,7 +206,7 @@ export type SiteAnalytics = { connected: boolean; kept: boolean; properties: Ana
 /** What is held for a Google Analytics property no site uses. `name` is what to type to delete it. */
 export type KeptAnalytics = SearchHistory & { id: string; number: string; name: string; deleting: boolean }
 /** What is wrong with the figures of one of a site's properties. `stops`: no new ones come in. */
-export type AnalyticsWarning = { site_id: string; name: string; message: string; stops: boolean; imported_at: string | null; under_way: boolean; next_due: string | null }
+export type AnalyticsWarning = { site_id: string; number: string; name: string; message: string; stops: boolean; imported_at: string | null; under_way: boolean; next_due: string | null }
 export type AnalyticsAvailable = {
   properties: { number: string; name: string; in_account: string; history: SearchHistory | null }[]
   problems: GoogleProblem[]

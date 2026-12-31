@@ -89,14 +89,14 @@ function Parts({ property: p }: { property: AnalyticsProperty }) {
 /** What is wrong with a site's figures, for its row in the list of sites. */
 export function AnalyticsWarnings({ warnings }: { warnings: AnalyticsWarning[] }) {
   return warnings.map((w) => (
-    <div key={w.name + w.message} className="mt-2 text-[12.5px] wrap-anywhere">
+    <div key={w.number} className="mt-2 text-[12.5px] wrap-anywhere">
       {w.stops ? (
         <Notice tone="over">
-          <p><strong className="font-semibold">Google Analytics, {w.name}:</strong> {w.message}</p>
+          <p><strong className="font-semibold">Google Analytics, {w.name} ({w.number}):</strong> {w.message}</p>
           <p className="mt-0.5">{w.imported_at ? `Last imported on ${on(w.imported_at)}` : 'Never finished an import'}{w.next_due ? ` · next try ${at(w.next_due)}` : w.under_way ? ' · under way' : ' · not imported automatically'}</p>
         </Notice>
       ) : (
-        <p className="text-muted-foreground"><strong className="font-semibold">Google Analytics, {w.name}:</strong> {w.message}</p>
+        <p className="text-muted-foreground"><strong className="font-semibold">Google Analytics, {w.name} ({w.number}):</strong> {w.message}</p>
       )}
     </div>
   ))
@@ -171,7 +171,7 @@ function Choose({ siteId, chosen, onClose, onSaved, change }: {
   const shown = rows.filter((p) => picked.has(p.number) || `${p.name} ${p.in_account} ${p.number}`.toLowerCase().includes(words))
 
   // What only this site uses, and would be left with no site.
-  const left = chosen.flatMap((p) => (!picked.has(p.number) && p.shared === 0 && p.history ? [{ id: p.id, name: p.name, history: p.history }] : []))
+  const left = chosen.flatMap((p) => (!picked.has(p.number) && p.shared === 0 && p.history ? [{ id: p.id, number: p.number, name: p.name, history: p.history }] : []))
   const [erase, setErase] = useState(false)
 
   const flip = (one: string) => setPicked((prev) => {

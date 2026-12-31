@@ -139,6 +139,8 @@ def wanted(
     if settled(day, held.asked, zone):
         # The last answer was far less than is held, or there is revenue to fill in.
         return (held.fewer > 0 or (held.revenue_hidden and sees)) and held.fewer < FEWER_MAX
+    if held.revenue_hidden and sees:
+        return True
     age = (today - day).days
     # One that is past changing was missed while no import ran, so it is read a last time.
     if not daily or age <= RECENT or age >= SETTLES:

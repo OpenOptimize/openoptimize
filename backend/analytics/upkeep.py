@@ -30,7 +30,7 @@ from .models import (
     AnalyticsSource,
     SiteAnalytics,
 )
-from .properties import BUSY, CHECK_JOB, REMOVE_JOB, Status, begin, user_counts
+from .properties import BUSY, CHECK_JOB, IMPORT_JOB, REMOVE_JOB, Status, begin, user_counts
 
 EVERY = timedelta(hours=6)
 # How long without a finished import before it is said.
@@ -122,6 +122,8 @@ def _stopped(workspace: Workspace, p: AnalyticsProperty, on: bool) -> str:
         return p.error or NO_ACCESS
     now = timezone.now()
     quiet = now - (p.imported_at or p.first_asked_at)
+    if p.status in BUSY and now - (_began(p) or p.first_asked_at) <= QUIET:
+        return ""
     if not on or quiet <= QUIET:
         return ""
     if p.status not in BUSY:
@@ -132,9 +134,18 @@ def _stopped(workspace: Workspace, p: AnalyticsProperty, on: bool) -> str:
     return STILL_GOING.format(days=quiet.days) if last is None or now - last > QUIET else ""
 
 
+def _began(p: AnalyticsProperty) -> datetime | None:
+    """When the import under way did. It hands over from one job to the next."""
+    rows = Job.objects.in_workspace(p.workspace_id).filter(kind=IMPORT_JOB, payload__run=str(p.run))
+    began = rows.values_list("payload__began", flat=True).first()
+    return datetime.fromisoformat(began) if began else None
+
+
 def _hidden(workspace: Workspace, p: AnalyticsProperty) -> bool:
-    """Whether the best account there is for it isn't shown revenue."""
-    account = reader(p, workspace=workspace)
+    """Whether the account it was last read with isn't shown revenue. Another that might be is tried
+    first each time, so it was either no better or can't read the property."""
+    accounts = {a.id: a for a in connections.accounts(google.ANALYTICS, workspace)}
+    account = accounts.get(p.account)
     return account is not None and connections.revision(account) in p.blind
 
 
@@ -162,11 +173,14 @@ def remove(job: Job) -> None:
             if row.run is not None:
                 rows.filter(id=row.id).update(run=None, status=Status.STOPPED)
             parts = AnalyticsPart.objects.in_workspace(workspace_id).filter(property=row)
-            day = parts.order_by("day").values_list("day", flat=True).first()
-            if day is not None:
-                for model in (*FIGURES, AnalyticsPart):
-                    _delete(model, workspace_id, property_id=row.id, day=day)
+            days = list(parts.order_by("day").values_list("day", flat=True).distinct()[:2])
+            for model in FIGURES if days else ():
+                _delete(model, workspace_id, property_id=row.id, day=days[0])
+            # The last one stays until everything else is gone, so it is listed as being deleted.
+            if len(days) > 1:
+                _delete(AnalyticsPart, workspace_id, property_id=row.id, day=days[0])
             elif not any(_delete_some(m, workspace_id, row.id) for m in (AnalyticsSource, AnalyticsPlace)):
+                _delete(AnalyticsPart, workspace_id, property_id=row.id)
                 _delete(AnalyticsGap, workspace_id, property_id=row.id)
                 schedules.drop(workspace_id, CHECK_JOB, row.id)
                 _delete(AnalyticsProperty, workspace_id, id=row.id)

@@ -183,6 +183,11 @@ def test_days_without_a_finished_import_are_said(owner, imported):
     AnalyticsProperty.objects.update(status="importing")
     assert said(owner) == []
     AnalyticsPart.objects.update(imported=timezone.now() - timedelta(days=4))
+    # One that has only just begun has had no time to bring anything.
+    assert said(owner) == []
+    job = Job.objects.get(kind=properties.IMPORT_JOB)
+    Job.objects.update(payload={**job.payload, "began": (timezone.now() - timedelta(days=4)).isoformat()})
+    AnalyticsProperty.objects.update(run=job.payload["run"])
     assert said(owner) == [(upkeep.STILL_GOING.format(days=4), True)]
     automatic(owner, imported, False)
     assert said(owner) == []
@@ -190,14 +195,19 @@ def test_days_without_a_finished_import_are_said(owner, imported):
 
 def test_revenue_nobody_connected_may_see_is_said_apart(owner, fake, site):  # noqa: F811
     fake.blind = set(fake.live)
-    fake.add(days={ago(1): [visit(totalRevenue=5)], ago(30): [visit(totalRevenue=7)]})
+    fake.add(days={ago(n): [visit(totalRevenue=n)] for n in (1, 6, 30)})
     use(owner, site, NUMBER)
     work()
+    assert said(owner) == [(upkeep.HIDDEN, False)]
+    # Another that can't read this property at all changes nothing.
+    fake.barred = {connect(owner, fake, "3003", "lee@other.example")}
+    assert said(owner) == [(upkeep.HIDDEN, False)]
+    next_look()
     assert said(owner) == [(upkeep.HIDDEN, False)]
     connect(owner, fake, "2002", "kim@client.example")
     next_look()
     assert said(owner) == []
-    assert set(TotalDay.objects.values_list("revenue", flat=True)) >= {5, 7}
+    assert set(TotalDay.objects.values_list("revenue", flat=True)) >= {1, 6, 30}
 
 
 # --- history -----------------------------------------------------------------------------
@@ -246,6 +256,18 @@ def test_one_a_site_uses_again_is_never_deleted(owner, imported):
     erase(owner, row, 409)
     work()
     assert SiteAnalytics.objects.count() == 1 and LandingDay.objects.exists()
+
+
+def test_it_is_listed_until_all_of_it_is_gone(owner, imported, monkeypatch):
+    use(owner, imported)
+    [row] = kept(owner)
+    erase(owner, row)
+    listed = []
+    delete_some = upkeep._delete_some
+    monkeypatch.setattr(upkeep, "_delete_some", lambda *a: listed.append(kept(owner)) or delete_some(*a))
+    work()
+    assert listed and all(one[0]["deleting"] for one in listed)
+    assert kept(owner) == [] and not AnalyticsProperty.objects.exists()
 
 
 def test_a_removal_that_failed_is_tried_again(owner, imported, monkeypatch):

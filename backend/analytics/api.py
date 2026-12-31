@@ -121,6 +121,8 @@ class WarningOut(Schema):
     """What is wrong with the figures of one of a site's properties."""
 
     site_id: UUID
+    # As Google numbers it: two can have one name.
+    number: str
     name: str
     message: str
     # False when new figures come in all the same.
@@ -348,6 +350,7 @@ def warnings(request: HttpRequest):
     return [
         {
             "site_id": link.site_id,
+            "number": p.number,
             "name": properties.name_of(p),
             "message": said[p.id][0],
             "stops": said[p.id][1],
