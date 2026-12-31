@@ -1,6 +1,7 @@
 import type { ReportAnswer, ReportInfo, ReportList, ReportRow, ReportSetting } from '../src/lib/types.ts'
 import type { MockApi } from './mock-api.ts'
 import { LIST, one, SITE } from './opportunities-data.ts'
+import { fill as fillSearchConsole } from './search-console-data.ts'
 
 // The Reports screen (decision 0150). Every figure is made up.
 
@@ -25,8 +26,10 @@ export const ANSWER: ReportAnswer = {
 export const REPORTS: ReportList = { reports: [INFO], saved: [], search: ANSWER.search }
 
 export function fill(api: MockApi) {
+  // Its panels ask for a search's figures as the Search Console screen does.
+  fillSearchConsole(api)
   api.sites = [structuredClone(SITE)]
   api.reports = structuredClone(REPORTS)
   api.report = structuredClone(ANSWER)
-  api.queryDetail = { points: [], pages: [], now: null, before: null, ...(api.queryDetail ?? {}) } as MockApi['queryDetail']
+  api.sitePage = { points: [], searches: [] }
 }
