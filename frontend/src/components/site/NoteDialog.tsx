@@ -23,6 +23,17 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
   const [whole, setWhole] = useState(note ? note.whole_site : !pages)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [sure, setSure] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  // Where the person was, a chart included, to go back to.
+  const [from] = useState(() => document.activeElement)
+  const back = () => {
+    if (from instanceof HTMLElement && from.isConnected) return from
+    if (!(from instanceof SVGElement) || !from.isConnected) return true
+    // The dialog can't go back to a chart by itself.
+    requestAnimationFrame(() => from.focus())
+    return false
+  }
   const right = text.trim() !== '' && start !== '' && end !== '' && end >= start && (whole || chosen.length > 0)
 
   const send = async (work: () => Promise<unknown>) => {
@@ -46,13 +57,13 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close() }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
+      <DialogContent initialFocus={box} finalFocus={back} className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">{note ? 'Edit note' : 'Add note'}</DialogTitle>
             <DialogDescription className="sr-only">What changed, when, and on which pages</DialogDescription>
           </DialogHeader>
-          <textarea aria-label="What changed" placeholder="What changed?" value={text} maxLength={500} rows={3} autoFocus disabled={busy} onChange={(e) => setText(e.target.value)} className={`${field} h-auto! resize-y py-2`} />
+          <textarea aria-label="What changed" placeholder="What changed?" value={text} maxLength={500} rows={3} ref={box} disabled={busy} onChange={(e) => setText(e.target.value)} className={`${field} h-auto! resize-y py-2`} />
           <div className="grid grid-cols-2 gap-3">
             <label className="min-w-0 space-y-1"><span className="block text-[12.5px] text-muted-foreground">First day</span>
               <input type="date" required value={start} disabled={busy} className={field} onChange={(e) => {
@@ -72,7 +83,7 @@ export function NoteDialog({ site, note, days, pages, saved, close }: Props) {
           </div>
           {error && <Notice tone="over">{error}</Notice>}
           <DialogFooter>
-            {note && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={() => void send(() => api.delete(`/sites/${site.id}/notes/${note.id}`))}>Delete</button>}
+            {note && <button type="button" className="btn justify-center max-sm:h-10 sm:mr-auto" disabled={busy} onClick={() => (sure ? void send(() => api.delete(`/sites/${site.id}/notes/${note.id}`)) : setSure(true))}>{sure ? 'Delete for good' : 'Delete'}</button>}
             <button type="button" className="btn justify-center max-sm:h-10" disabled={busy} onClick={close}>Cancel</button>
             <button className={primary} disabled={!right || busy}>Save</button>
           </DialogFooter>
@@ -119,7 +130,7 @@ export function PagePicker({ site, chosen, set }: { site: Site; chosen: Known[];
               {p.title && <span className="block truncate text-[12.5px] text-muted-foreground">{shortAddress(p.address, site.home)}</span>}
             </button></li>
           ))}
-          {offered.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">{error ? error.message : data ? 'No other pages match' : 'Loading…'}</li>}
+          {offered.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">{error ? error.message : !data ? 'Loading…' : data.length ? 'Type more to find others' : 'No pages match'}</li>}
         </ul>
       </div>
     </div>

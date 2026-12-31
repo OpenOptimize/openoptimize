@@ -67,6 +67,11 @@ def find(asked: Asked, kinds: Iterable[str] | None = None, page_id: UUID | None 
     return found
 
 
+def name_of(page: Page) -> str:
+    """As the Pages list has it."""
+    return " ".join((page.title or page.h1).split())
+
+
 def key_of(address: str) -> str | None:
     """The address as `PageUrl` spells it, or None for one no site could hold."""
     try:
@@ -84,14 +89,15 @@ def pages_of(workspace: Workspace, found: list[Mark]) -> dict[str, Page]:
             PageUrl.objects.in_workspace(workspace)
             .filter(key__in=keys[n : n + BATCH], page__workspace=workspace)
             .select_related("page")
-            .only("key", "page__id", "page__address", "page__title")
+            .only("key", "page__id", "page__address", "page__title", "page__h1")
         )
         pages.update({url.key: url.page for url in urls})
     return pages
 
 
-def shown(workspace: Workspace, found: list[Mark]) -> list[dict]:
-    """The marks as the app and the public API give them, each page once under the address it has now."""
+def shown(workspace: Workspace, found: list[Mark], *, sends_whole: bool = True) -> list[dict]:
+    """The marks as the app gives them, each page once under the address it has now. Without
+    `sends_whole`, a send says no more than its brief's history does to people who only read."""
     page_of = pages_of(workspace, found)
     said = []
     for mark in found:
@@ -99,10 +105,11 @@ def shown(workspace: Workspace, found: list[Mark]) -> list[dict]:
         for key, address in (mark.pages or {}).items():
             page = page_of.get(key)
             pages[str(page.id) if page else key] = (
-                {"id": page.id, "title": page.title, "address": page.address}
+                {"id": page.id, "title": name_of(page), "address": page.address}
                 if page
                 else {"id": None, "title": "", "address": address}
             )
+        whole = sends_whole or mark.kind != "send"
         said.append(
             {
                 "kind": mark.kind,
@@ -113,9 +120,9 @@ def shown(workspace: Workspace, found: list[Mark]) -> list[dict]:
                 "whole_site": mark.pages is None,
                 "pages": sorted(pages.values(), key=lambda p: (p["title"] or p["address"], p["address"])),
                 "at": mark.at,
-                "by": mark.by,
+                "by": mark.by if whole else "",
                 "brief": mark.brief,
-                **mark.more,
+                **(mark.more if whole else {}),
             }
         )
     return said

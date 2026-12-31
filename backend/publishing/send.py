@@ -1310,8 +1310,8 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         create_began=None,
         response_code=post.code,
         post_id=post.id,
-        post_link=post.link,
-        post_status=post.status,
+        post_was=before.status if before else "",
+        **_as_left_there(post),
     )
     if not changed:
         raise jobs.Gone
@@ -1328,6 +1328,17 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
 
 def _by_rank_math(sent: dict) -> bool:
     return sent["seo"]["plugin"] == SeoPlugin.RANK_MATH
+
+
+def _as_left_there(post: Post) -> dict:
+    """How the send left the post, for the history."""
+    waits = post.status == SCHEDULED
+    return {
+        "post_link": post.link,
+        "post_status": post.status,
+        "post_due": post.date if waits else None,
+        "post_address": posts.address_when_live(post) if waits else "",
+    }
 
 
 def as_reported(post: Post) -> dict:
@@ -1395,8 +1406,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
         attempts.update(
             finished=timezone.now(),
             left_out=left_out,
-            post_link=made.link,
-            post_status=made.status,
+            **_as_left_there(made),
             error="",
         )
         _settled(attempts)

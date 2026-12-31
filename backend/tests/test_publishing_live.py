@@ -292,6 +292,25 @@ def test_nothing_is_taken_down(owner, wp, connected, brief, there, wanted, ends)
     assert "New words." in wp.posts[0]["content"]["raw"]
 
 
+def test_a_scheduled_send_keeps_when_and_where_it_goes_live(owner, wp, connected, brief):
+    go(owner, brief, connected, "future")
+    _, first = sent(owner, brief, connected)
+    assert "?p=" in first.post_link
+    due = datetime.fromisoformat(f"{WHEN_UTC}+00:00")
+    assert (first.post_was, first.post_due) == ("", due)
+    assert first.post_address.startswith(f"{SITE}/") and "?p=" not in first.post_address
+    # Sent again as a draft it stays scheduled, with no time of its own in what was sent.
+    write(brief, paragraph("New words."))
+    go(owner, brief, connected, "draft")
+    _, second = again(owner, brief, connected, live=True)
+    assert second.sent["date_gmt"] == ""
+    assert (second.post_was, second.post_due, second.post_address) == ("future", due, first.post_address)
+    write(brief, paragraph("Newer words."))
+    keep(owner, brief, connected, status="publish")
+    _, third = again(owner, brief, connected)
+    assert (third.post_was, third.post_due, third.post_address) == ("future", None, "")
+
+
 def test_a_scheduled_post_that_has_gone_live_is_asked_about(owner, wp, connected, brief):
     go(owner, brief, connected, "future")
     sent(owner, brief, connected)
