@@ -80,5 +80,5 @@ def run(job: Job) -> None:
             )
     built = linkreport.build(workspace_id, site)
     with jobs.leased(job):
-        link_alerts.remember(workspace_id, built, timezone.localdate())
-        runs.queue(job.workspace, [site.id], link_alerts.SOURCE)
+        link_alerts.remember(workspace_id, site.id, built, timezone.localdate())
+        runs.queue(job.workspace, [site.id], link_alerts.SOURCE, anew=True)

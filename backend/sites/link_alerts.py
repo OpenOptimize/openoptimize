@@ -11,12 +11,15 @@ from ninja import Field, Schema
 
 from alerts import groups
 from alerts.registry import LOOK, WATCH, CannotSay, Figure, Found, Item, Look, What, subject_of
+from engine import pagefacts
 
 from . import addresses, linkgraph, linkreport
-from .models import LinkCheck, Page, Site
+from .models import LinkCheck, Page, PageLink, Site, SitePage
 
 # Stored in the alerts, so never changed.
 SOURCE = "links"
+# Pages whose last read got nothing. Their links are not in the graph, and may well still be there.
+UNREADABLE = (Page.Mark.FAILED, Page.Mark.REFUSED)
 
 
 class Broken(Schema):
@@ -44,19 +47,37 @@ def _key(address: str) -> str:
     return addresses.page_key(addresses.page_address(address))[0]
 
 
+def _out_of_sight(workspace_id, site: Site) -> tuple[set[str], set[UUID]]:
+    """What the pages that could not be read this time linked to when last read: the addresses, and
+    the pages they lead to. Nothing about these is known to have changed."""
+    pages = Page.objects.in_workspace(workspace_id).filter(
+        id__in=linkgraph.listed(workspace_id, site), mark__in=UNREADABLE
+    )
+    links = PageLink.objects.in_workspace(workspace_id).filter(page__in=pages, place="text")
+    addresses_ = list(links.values_list("address", flat=True).distinct())
+    targets = linkgraph.resolve(workspace_id, site, addresses_)
+    return {_key(a) for a in targets}, {t.page for t in targets.values() if t.page}
+
+
 def broken(look: Look) -> list[Found]:
     built = linkreport.build(look.workspace.id, look.site)
     if not built.coverage.read:
         raise CannotSay("No page's links have been read yet.")
     faults = {_key(f.address): f for f in built.broken if len(f.sources) >= look.settings.least}
-    # An address waiting to be asked for again is not known to be fixed.
-    waiting = {_key(a) for a in built.waiting}
-    for subject, alert in look.going.items():
-        if waiting.intersection(alert.members):
-            look.unsure.add(subject)
+    # An address waiting to be asked for again, or only on a page that could not be read, is not
+    # known to be fixed.
+    unknown = {_key(a) for a in built.waiting} | _out_of_sight(look.workspace.id, look.site)[0]
+    held = {s for s, alert in look.going.items() if (unknown - set(faults)).intersection(alert.members)}
+    look.unsure.update(held)
+    seen = {k for alert in look.going.values() for k in alert.members}
+    groups_ = groups.grouped(look, faults)
+    for subject in list(groups_):
+        # A held alert stays as it is, so what is new must not wait inside it.
+        if subject_of(subject) in held and (new := [k for k in groups_[subject] if k not in seen]):
+            groups_[f"new.{look.day}"] = new
     out = []
-    for subject, keys in groups.grouped(look, faults).items():
-        if subject_of(subject) in look.unsure:
+    for subject, keys in groups_.items():
+        if subject_of(subject) in held:
             continue
         here = [faults[k] for k in keys]
         items = [
@@ -86,23 +107,34 @@ def broken(look: Look) -> list[Found]:
 
 def lost(look: Look) -> list[Found]:
     built = linkreport.build(look.workspace.id, look.site)
-    # With pages unread, one of them may be the one that links.
-    if not built.coverage.read or built.coverage.read < built.coverage.listed:
-        raise CannotSay("Not every page's links have been read.")
-    had = set(
-        Page.objects.in_workspace(look.workspace)
-        .filter(id__in=list(built.nodes), linked_on__isnull=False)
-        .values_list("id", flat=True)
+    # With pages still to read, one of them may be the one that links. A page that can never be read
+    # must not stop the check for good.
+    listed = Page.objects.in_workspace(look.workspace).filter(
+        id__in=linkgraph.listed(look.workspace.id, look.site)
     )
+    unread = listed.exclude(mark__in=UNREADABLE).exclude(links_version=pagefacts.LINKS_VERSION)
+    if not built.coverage.read or unread.exists():
+        raise CannotSay("Not every page's links have been read.")
+    listing = SitePage.objects.in_workspace(look.workspace).filter(site=look.site, linked_on__isnull=False)
+    had = set(listing.values_list("page_id", flat=True))
+    out_of_sight = _out_of_sight(look.workspace.id, look.site)[1]
+    held = {
+        s for s, alert in look.going.items() if {str(p) for p in out_of_sight}.intersection(alert.members)
+    }
+    look.unsure.update(held)
     pages = {
         str(n.id): n
         for n in built.nodes.values()
-        if n.id in had and n.live and not n.in_text and n.id != built.home
+        if n.id in had and n.live and not n.in_text and n.id != built.home and n.id not in out_of_sight
     }
-    if len(pages) < look.settings.least and not look.going:
-        return []
+    # The fewest to speak of counts the new ones: those already in an alert stay in it.
+    seen = {k for alert in (*look.going.values(), *look.ended.values()) for k in alert.members}
+    new = [k for k in pages if k not in seen]
+    keys_ = [k for k in pages if k in seen] + (new if len(new) >= look.settings.least else [])
     out = []
-    for subject, keys in groups.grouped(look, pages).items():
+    for subject, keys in groups.grouped(look, keys_).items():
+        if subject_of(subject) in held:
+            continue
         here = [pages[k] for k in keys]
         out.append(
             Found(
@@ -118,7 +150,8 @@ def lost(look: Look) -> list[Found]:
     return out
 
 
-def remember(workspace_id, built: linkreport.Built, day: date) -> None:
+def remember(workspace_id, site_id: UUID, built: linkreport.Built, day: date) -> None:
     """Note which pages have a link now, so that losing them can be told from never having had any."""
     linked = [n.id for n in built.nodes.values() if n.in_text]
-    Page.objects.in_workspace(workspace_id).filter(id__in=linked).update(linked_on=day)
+    listing = SitePage.objects.in_workspace(workspace_id).filter(site_id=site_id, page_id__in=linked)
+    listing.update(linked_on=day)

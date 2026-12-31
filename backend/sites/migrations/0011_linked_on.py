@@ -5,5 +5,5 @@ class Migration(migrations.Migration):
     dependencies = [("sites", "0010_links")]
 
     operations = [
-        migrations.AddField(model_name="page", name="linked_on", field=models.DateField(null=True)),
+        migrations.AddField(model_name="sitepage", name="linked_on", field=models.DateField(null=True)),
     ]

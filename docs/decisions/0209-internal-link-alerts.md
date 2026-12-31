@@ -16,3 +16,7 @@
 
 - A page that was the only one linking, and now answers with an error, counts as a lost link.
 - The first run notes which pages have links and can report no losses.
+
+After review: the date is kept on the site's listing of a page, as sites can share pages. What an
+unreadable page linked to when last read is not counted as lost or fixed, and one page that can never
+be read does not stop the check. The fewest pages to speak of counts the newly lost ones.

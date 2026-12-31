@@ -202,8 +202,6 @@ class Page(WorkspaceOwned):
     # The rules its `PageLink` rows were read under (`pagefacts.LINKS_VERSION`). Empty: not
     # known what it links to, or where on the page.
     links_version = models.PositiveSmallIntegerField(null=True, blank=True)
-    # The last day another page linked to it in its text, so losing every link can be told (0209).
-    linked_on = models.DateField(null=True)
 
 
 class PageUrl(WorkspaceOwned):
@@ -247,6 +245,9 @@ class SitePage(WorkspaceOwned):
     # When this site's reading run last dealt with the page, read or left out. The site's own
     # mark of progress: another site reading the same page does not move it.
     read_at = models.DateTimeField(null=True, blank=True)
+    # The last day another page of this site linked to it in its text, so losing every link can be
+    # told (decision 0209).
+    linked_on = models.DateField(null=True)
 
     class Meta:
         constraints = [

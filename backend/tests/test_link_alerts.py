@@ -6,7 +6,7 @@ import pytest
 
 from alerts.models import Alert
 from sites import link_alerts
-from sites.models import Page, Site
+from sites.models import Page, Site, SitePage
 
 from .test_link_report import linked_site  # noqa: F401 - a fixture
 from .test_site_index import by_path, fixture_site, site_web  # noqa: F401 - fixtures
@@ -35,7 +35,18 @@ def test_only_a_page_that_had_a_link_can_lose_its_links(linked_site):  # noqa: F
     held = Site.objects.get(id=linked_site["id"])
     assert look(held, link_alerts.lost) == []
     cars = by_path("/au/cars")
-    Page.objects.filter(id=cars.id).update(linked_on="2026-01-01")
+    SitePage.objects.filter(page_id=cars.id).update(linked_on="2026-01-01")
     [found] = look(held, link_alerts.lost)
     assert [i.page for i in found.items] == [cars.id]
     assert Alert.objects.count() == 0
+
+
+def test_a_page_that_could_not_be_read_loses_nobody_their_links(linked_site):  # noqa: F811
+    held = Site.objects.get(id=linked_site["id"])
+    SitePage.objects.filter(site=held).update(linked_on="2026-01-01")
+    assert look(held, link_alerts.lost)
+    # Every linking page fails once: what they linked to is not known to have lost anything.
+    before = {i.page for f in look(held, link_alerts.lost) for i in f.items}
+    Page.objects.update(mark="failed")
+    after = {i.page for f in look(held, link_alerts.lost) for i in f.items}
+    assert after <= before
