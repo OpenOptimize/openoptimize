@@ -57,7 +57,9 @@ RECENT = 3
 DAILY = timedelta(hours=20)
 # There was no Google Analytics 4 before this, for a property that doesn't say when it was made.
 OLDEST = date(2020, 8, 1)
-# How many times in a row Google has to give less than is held before that is taken.
+# Less than this much of what is held is far less, and Google has to say so this many times in a row
+# before it is taken. A smaller drop is a correction: key events move between visits for days.
+FAR_LESS = 0.5
 FEWER_MAX = 3
 # How much of each of the property's allowances an import of its past leaves for everything else.
 LEAVES = 0.5
@@ -132,9 +134,11 @@ def wanted(
     if held is None:
         return True
     if held.asked >= began:
-        return False
-    if settled(day, held.asked, zone):
+        # By this import, but maybe through an account that turned out not to be shown revenue.
         return held.revenue_hidden and sees and held.fewer < FEWER_MAX
+    if settled(day, held.asked, zone):
+        # The last answer was far less than is held, or there is revenue to fill in.
+        return (held.fewer > 0 or (held.revenue_hidden and sees)) and held.fewer < FEWER_MAX
     age = (today - day).days
     # One that is past changing was missed while no import ran, so it is read a last time.
     if not daily or age <= RECENT or age >= SETTLES:
@@ -145,7 +149,8 @@ def wanted(
 def zone_of(found: AnalyticsProperty) -> tzinfo:
     try:
         return ZoneInfo(found.zone) if found.zone else UTC
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
+        # One newer than what this install knows is a KeyError.
         return UTC
 
 
@@ -298,10 +303,8 @@ class _Run:
         job.payload.update(account=str(self.row.id), grant=self.grant)
         self.token = ""
         self.remembered = self.moved = False
-        # Kinds this job goes on without, and those among them Google gave no answer for since it
-        # last gave one for anything.
+        # Kinds this job goes on without.
         self.without: set[Kind] = set()
-        self.silent: set[Kind] = set()
 
     def same(self) -> None:
         now = _mine(self.job).first()
@@ -411,7 +414,11 @@ def _days(share: _Run, today: date) -> set[date]:
         }
     except ValueError:
         raise google.Unreachable from None
-    return {day for day in days if first <= day <= last}
+    days = {day for day in days if first <= day <= last}
+    if answer.held_back and days:
+        # Google left something out, so a day that isn't there may still have had visits.
+        return {min(days) + timedelta(days=n) for n in range((last - min(days)).days + 1)}
+    return days
 
 
 def _held(workspace_id, property_id) -> dict[tuple[date, str], Held]:
@@ -477,41 +484,33 @@ def _read(share: _Run, listed: set[date], today: date, zone: tzinfo) -> None:
             answer = _ask_kind(share, kind, day)
             if answer is None:
                 continue
-            old = held.get((day, kind))
-            _write(share, kind, day, answer, old is not None and settled(day, old.asked, zone))
+            _write(share, kind, day, answer, zone)
             share.moved = True
             # Only its past is held back for: what is new is little, and soon out of date.
-            if old is None and (today - day).days > SETTLES:
+            if (today - day).days > SETTLES:
                 _spare(found, answer)
         _update(job, days_done=total - len(left) + n)
 
 
 def _ask_kind(share: _Run, kind: Kind, day: date) -> reports.Answer | None:
     """One kind of the day, or None to go on without it. One refused, or too much for Google to
-    answer, never keeps the others from coming in."""
+    answer, never keeps the others from coming in. Without the daily totals the rest means little."""
     spec, number = kinds.SPECS[kind], share.found.number
     try:
-        answer = share.ask(
+        return share.ask(
             lambda token: reports.report(
                 token, number, day, day, spec.dimensions, tuple(spec.figures), share.alive, spec.some
             )
         )
     except console.BadRequest:
+        if kind == Kind.TOTAL:
+            raise
         _gap(share, kind, AnalyticsGap.Why.REFUSED)
-        if share.without >= set(kinds.SPECS):
-            raise
-        return None
     except google.Unreachable:
-        # Two in a row, and it is Google that doesn't answer, not this kind that is too much.
-        if share.silent:
-            raise
-        share.silent.add(kind)
-        share.without.add(kind)
-        return None
-    for one in share.silent:
-        _gap(share, one, AnalyticsGap.Why.NO_ANSWER)
-    share.silent.clear()
-    return answer
+        # The least there is to ask. When that isn't answered either, it is Google and not this kind.
+        share.ask(lambda token: reports.report(token, number, day, day, (), ("eventCount",), share.alive))
+        _gap(share, kind, AnalyticsGap.Why.NO_ANSWER)
+    return None
 
 
 def _gap(share: _Run, kind: Kind, why: str) -> None:
@@ -560,9 +559,10 @@ def _holding(job: Job) -> Iterator[AnalyticsProperty]:
         yield found
 
 
-def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, was_settled: bool) -> None:
-    """One kind of a day, whole, in place of what is held of it. Less than is held is only taken
-    once Google has said so a few times, and never for a day that had stopped changing."""
+def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, zone: tzinfo) -> None:
+    """One kind of a day, whole, in place of what is held of it. Far less than is held is only taken
+    once Google has said so a few times, and never in place of what it gave once the day had stopped
+    changing."""
     spec, job = kinds.SPECS[kind], share.job
     hidden = answer.revenue_hidden and kinds.REVENUE in spec.figures
     counted = list(spec.figures.values()).index(spec.counts)
@@ -576,7 +576,8 @@ def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, was_settl
         parts = AnalyticsPart.objects.in_workspace(workspace_id).filter(property=found, kind=kind, day=day)
         held = parts.first()
         if held is not None:
-            less = adds_up < held.adds_up
+            was_settled = settled(day, held.imported, zone)
+            less = adds_up < held.adds_up * FAR_LESS
             if (less and (was_settled or held.fewer + 1 < FEWER_MAX)) or (was_settled and hidden):
                 parts.update(asked=now, fewer=held.fewer + less)
                 _mine(job).update(blind=share.found.blind, pauses=0, misses=0)
@@ -649,7 +650,8 @@ def _host(said: str) -> str:
     try:
         return addresses.public_host(said)
     except addresses.Refused:
-        return said[:253].lower()
+        # Some letters are longer in lower case.
+        return said.lower()[:253]
 
 
 def _country(said: str) -> str:
@@ -658,7 +660,8 @@ def _country(said: str) -> str:
 
 def _numbers(model, own: dict, said: set[tuple[str, str]], make) -> dict[tuple[str, str], int]:
     """The row number of each pair, adding the ones not seen before."""
-    by_digest = {_digest("\n".join(pair)): pair for pair in said}
+    # No name has this character left in it (`_clean`), so no two pairs are ever taken for one.
+    by_digest = {_digest("\x00".join(pair)): pair for pair in said}
     found: dict[tuple[str, str], int] = {}
     digests = sorted(by_digest)
     for n in range(0, len(digests), BATCH):

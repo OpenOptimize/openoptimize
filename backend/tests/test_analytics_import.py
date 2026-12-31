@@ -20,6 +20,7 @@ from analytics.models import (
     AnalyticsProperty,
     HostDay,
     KeyEventDay,
+    Kind,
     LandingChannelDay,
     LandingCountryDay,
     LandingDay,
@@ -355,6 +356,14 @@ def test_a_day_is_asked_for_until_it_has_stopped_changing(owner, fake, site):
     assert LandingDay.objects.get(day=ago(20)).sessions == 1
 
 
+def test_a_time_zone_this_install_does_not_know_is_no_obstacle():
+    assert importing.zone_of(AnalyticsProperty(zone="Mars/Olympus")) is UTC
+
+
+def test_an_odd_host_never_outgrows_its_column():
+    assert len(importing._host("\u0130" * 300)) <= 253
+
+
 def test_what_an_import_asks_for():
     now = timezone.now()
     day = (now - timedelta(days=6)).date()
@@ -392,6 +401,32 @@ def test_less_is_only_believed_the_third_time(owner, fake, site):
     for expected in (9, 9, 4):
         again(owner, site)
         assert LandingDay.objects.get(day=ago(1)).sessions == expected
+
+
+def test_a_little_less_is_taken_at_once(owner, fake, site):
+    # Google moves key events between visits for days, so a small drop is only a correction.
+    fake.add(days={ago(1): [visit(sessions=9)], ago(30): [visit()]})
+    use(owner, site, NUMBER)
+    work()
+    fake.days[NUMBER][ago(1)] = [visit(sessions=8)]
+    again(owner, site)
+    assert LandingDay.objects.get(day=ago(1)).sessions == 8
+
+
+def test_a_last_answer_with_far_less_is_asked_for_again(owner, fake, site):
+    fake.add(days={ago(12): [visit(sessions=9)], ago(30): [visit()]})
+    use(owner, site, NUMBER)
+    work()
+    # It was read while it could still change, and never since.
+    early = timezone.now() - timedelta(days=9)
+    AnalyticsPart.objects.filter(day=ago(12)).update(asked=early, imported=early)
+    fake.days[NUMBER][ago(12)] = [visit(sessions=2)]
+    for expected in (9, 9, 2):
+        again(owner, site)
+        assert LandingDay.objects.get(day=ago(12)).sessions == expected
+    fake.asked.clear()
+    again(owner, site)
+    assert not fake.kinds_asked(ago(12))
 
 
 def test_nothing_at_all_never_wipes_a_settled_day(owner, fake, site):
@@ -447,6 +482,45 @@ def test_a_kind_too_much_for_google_never_holds_up_the_others(owner, fake, site)
     assert PageViewDay.objects.count() == 1
 
 
+def test_several_kinds_too_much_for_google_hold_up_nothing(owner, fake, site):
+    heavy = {"sessionSource", "countryId"}
+    fake.on_report = lambda body: error(503, "UNAVAILABLE") if dims(body) & heavy else None
+    fake.add(days={ago(n): [visit()] for n in (1, 2)})
+    use(owner, site, NUMBER)
+    work()
+    assert the_property().status == "done"
+    assert set(AnalyticsGap.objects.values_list("kind", "why")) == {
+        (Kind.SOURCE, "no-answer"),
+        (Kind.COUNTRY, "no-answer"),
+    }
+    assert LandingDay.objects.count() == 2
+
+
+def test_a_kind_with_no_answer_is_said_when_nothing_follows_it(owner, fake, site):
+    fake.on_report = lambda body: error(503, "UNAVAILABLE") if "eventName" in dims(body) else None
+    fake.add(days={ago(1): [visit(keyEvents=1)]})
+    use(owner, site, NUMBER)
+    work()
+    assert the_property().status == "done"
+    assert AnalyticsGap.objects.get().kind == Kind.EVENT
+
+
+def test_refused_daily_totals_stop_the_import(owner, fake, site):
+    fake.on_report = lambda body: None if dims(body) else error(400, "INVALID_ARGUMENT")
+    fake.add(days={ago(1): [visit()]})
+    use(owner, site, NUMBER)
+    work()
+    assert (the_property().status, the_property().error) == ("failed", importing.REFUSED)
+
+
+def test_days_google_may_have_held_back_are_asked_for(owner, fake, site):
+    fake.add(days={ago(1): [visit()], ago(30): [visit()]})
+    fake.metadata = {"subjectToThresholding": True}
+    use(owner, site, NUMBER)
+    work()
+    assert fake.kinds_asked(ago(20))
+
+
 def test_no_answer_at_all_waits_and_then_gives_up(owner, fake, site):
     fake.on_report = lambda body: error(503, "UNAVAILABLE")
     fake.add(days={ago(1): [visit()]})
@@ -496,6 +570,18 @@ def test_the_past_leaves_half_of_the_allowance(owner, fake, site):
     assert LandingDay.objects.count() == 3
 
 
+def test_filling_in_revenue_of_the_past_leaves_half_too(owner, fake, site):
+    fake.blind = set(fake.live)
+    fake.add(days={ago(n): [visit(totalRevenue=5)] for n in (1, 30, 31)})
+    use(owner, site, NUMBER)
+    work()
+    connect(owner, fake, "2002", "kim@client.example")
+    fake.quota = {"tokensPerHour": {"consumed": 30_000}}
+    again(owner, site)
+    assert the_property().status == "waiting"
+    assert TotalDay.objects.get(day=ago(31)).revenue is None
+
+
 def test_a_used_up_allowance_waits(owner, fake, site):
     fake.on_report = lambda body: error(429, "RESOURCE_EXHAUSTED")
     fake.add(days={ago(1): [visit()]})
@@ -528,6 +614,15 @@ def test_hidden_revenue_is_unknown_and_filled_in_by_an_account_that_sees_it(owne
     assert dict(LandingDay.objects.values_list("day", "revenue")) == {ago(1): 5, ago(30): 7}
     account = next(a for a in accounts(owner) if a["email"] == "kim@client.example")
     assert str(the_property().account) == account["id"]
+
+
+def test_a_figure_read_before_the_account_changed_is_read_again(owner, fake, site):
+    fake.blind = set(fake.live)
+    connect(owner, fake, "2002", "kim@client.example")
+    fake.add(days={ago(1): [visit(totalRevenue=5)], ago(30): [visit(totalRevenue=7)]})
+    use(owner, site, NUMBER)
+    work()
+    assert set(TotalDay.objects.values_list("revenue", flat=True)) == {5, 7}
 
 
 def test_one_that_sees_revenue_but_not_the_property_changes_nothing(owner, fake, site):
@@ -585,6 +680,26 @@ def test_two_properties_that_count_one_website_count_once(owner, fake, site):
     use(owner, site, "1", "2")
     work()
     assert owner.get(path(site, "/summary")).json()["sessions"] == 10 + 9 + 4
+
+
+def test_two_properties_count_once_without_figures_by_host(owner, fake, site):
+    fake.on_report = lambda body: error(400, "INVALID_ARGUMENT") if dims(body) == {"hostName"} else None
+    fake.add("1", {ago(1): [visit(sessions=9)], ago(2): [visit(sessions=9)]})
+    fake.add("2", {ago(1): [visit(sessions=9)], ago(3): [visit(sessions=4)]})
+    use(owner, site, "1", "2")
+    work()
+    assert not HostDay.objects.exists()
+    assert owner.get(path(site, "/summary")).json()["sessions"] == 9 + 9 + 4
+
+
+def test_one_with_more_visits_but_no_pages_yet_hides_nothing(owner, fake, site):
+    fake.add("1", {ago(1): [visit(sessions=9)]})
+    fake.add("2", {ago(1): [visit(sessions=10)]})
+    use(owner, site, "1", "2")
+    work()
+    AnalyticsPart.objects.filter(property__number="2", kind=Kind.LANDING).delete()
+    LandingDay.objects.filter(property__number="2").delete()
+    assert owner.get(path(site, "/summary")).json()["sessions"] == 9
 
 
 def test_leaving_a_property_keeps_what_was_imported(owner, fake, site):
