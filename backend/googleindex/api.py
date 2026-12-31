@@ -32,6 +32,7 @@ class ThroughOut(Schema):
     # How many of these pages can be checked by themselves in a day, as the property's allowance
     # is shared with every other site here that uses it.
     share: int
+    # Asked about by themselves today, whether or not Google answered.
     checked_today: int
     # What Google allows for the property in a day, and what this install has used of it today.
     limit: int

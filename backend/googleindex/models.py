@@ -64,6 +64,8 @@ class PageIndex(IndexState):
     # When it was last asked, and why that gave no answer, if it didn't.
     tried = models.DateTimeField()
     error = models.CharField(max_length=300, blank=True, default="")
+    # The hash of the property that gave no answer: another may.
+    through = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["page"], name="googleindex_pageindex_unique")]
