@@ -69,6 +69,19 @@ export function useWriterBriefEditor(opts: { doc: JSONContent; editable: boolean
   })
 }
 
+/** A draft to read and copy from, never to type in. */
+export function useReader(opts: { doc: JSONContent; addresses?: ImageAddresses; label: string }) {
+  const addresses = useRef(opts.addresses ?? keptAddresses)
+  addresses.current = opts.addresses ?? keptAddresses
+  return useEditor({
+    extensions: draftExtensions({ addresses: () => addresses.current }),
+    content: starting(opts.doc),
+    editable: false,
+    // Reached with Tab, so a long version can be scrolled and copied from the keyboard.
+    editorProps: { attributes: { class: 'prose-draft', role: 'document', 'aria-label': opts.label, tabindex: '0' } },
+  })
+}
+
 export function Draft({ editor, className }: { editor: TEditor | null; className?: string }) {
   return <EditorContent editor={editor} className={cn('draft', className)} />
 }

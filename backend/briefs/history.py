@@ -17,10 +17,21 @@ from uuid import UUID
 from django.conf import settings
 from django.db.models import Sum
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from engine import scorer
 
-from .models import Brief, Draft, DraftVersion, ShareLink
+from . import facts
+from .models import (
+    FEATURED_CHOSEN,
+    FEATURED_FIRST,
+    SOCIAL_FEATURED,
+    Brief,
+    Draft,
+    DraftVersion,
+    ShareLink,
+    Upload,
+)
 from .properties import images_in
 
 log = logging.getLogger(__name__)
@@ -51,6 +62,17 @@ RESTORED = (
     "facts_ticked",
     "facts_missing",
 )
+# What a person ticks to put back, and what each is made of.
+PARTS = {
+    "text": ("doc",),
+    "seo_title": ("seo_title",),
+    "description": ("description",),
+    "slug": ("slug",),
+    "excerpt": ("excerpt",),
+    "featured": ("featured_mode", "featured_upload_id", "featured_alt"),
+    "social": ("social_title", "social_description", "social_mode", "social_upload_id"),
+    "facts": ("facts_ticked", "facts_missing"),
+}
 _WRITTEN = ("seo_title", "description", "excerpt", "featured_alt", "social_title", "social_description")
 _RECORDED = ("facts_ignored", "score", "words", "scorer")
 _SAVED = ("saved_at", "saved_by", "saved_by_name", "saved_link", "saved_via")
@@ -106,19 +128,97 @@ def replacing(brief: Brief, before: Draft, draft: Draft, saver: Saver) -> None:
     draft.saved_link = saver.link_id
 
 
-def mark(brief: Brief, draft: Draft, label: str, saver: Saver) -> None:
+def mark(brief: Brief, draft: Draft, label: str, saver: Saver, name: str = "") -> None:
     """Keep the draft as it is now, with a label. Written by an update: marking is not an edit."""
     now = timezone.now()
     if _blank(draft) or not _room(draft, saver, now):
         return
-    _keep(brief, draft, now, label, saver)
+    _keep(brief, draft, now, label, saver, name)
     draft.history_since, draft.history_lost = now, 0
     Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(history_since=now, history_lost=0)
 
 
+def name_draft(brief: Brief, draft: Draft, name: str, saver: Saver) -> DraftVersion | None:
+    """Keep the draft as it is now under this name. None when there is nothing in it."""
+    if _blank(draft):
+        return None
+    mark(brief, draft, Label.NAMED, saver, name)
+    return drafts_of(brief).first()
+
+
+def rename(version: DraftVersion, name: str, saver: Saver) -> None:
+    """Give a version one name, or take it away when blank."""
+    version.labels = [kept for kept in version.labels if kept["what"] != Label.NAMED]
+    if name:
+        version.labels.append(_label(Label.NAMED, timezone.now(), saver, name))
+    version.save(update_fields=["labels"])
+
+
+def restore(
+    brief: Brief, draft: Draft, version: DraftVersion, parts: list[str], saver: Saver
+) -> DraftVersion:
+    """Put these parts of a version into `draft`, for the caller to save, and keep what was there: an
+    empty draft too, so an undo always has somewhere to go back to."""
+    now = timezone.now()
+    kept = _keep(brief, draft, now, Label.BEFORE_RESTORE, saver)
+    old = held_in(brief, version)
+    for part in parts:
+        for name in PARTS[part]:
+            setattr(draft, name, getattr(old, name))
+    draft.history_since, draft.history_lost = now, 0
+    draft.saved_at, draft.saved_via = now, saver.via
+    draft.saved_by, draft.saved_by_name = saver.user_id, saver.name
+    draft.saved_link = saver.link_id
+    return kept
+
+
+def held_in(brief: Brief, version: DraftVersion) -> Draft:
+    """The version as a draft that is never saved, with only the facts the brief still has and only the
+    images it still holds."""
+    old = Draft(workspace_id=version.workspace_id, **{name: getattr(version, name) for name in RESTORED})
+    old.facts_ticked = facts.ticked_of(brief.data, old.facts_ticked)
+    old.facts_missing = facts.ticked_of(brief.data, old.facts_missing)
+    chosen = {i for i in (old.featured_upload_id, old.social_upload_id) if i}
+    if chosen:
+        rows = Upload.objects.filter(workspace_id=version.workspace_id, brief_id=version.brief_id)
+        chosen = set(rows.filter(id__in=chosen).values_list("id", flat=True))
+    if old.featured_upload_id not in chosen:
+        old.featured_upload_id = None
+        old.featured_mode = FEATURED_FIRST if old.featured_mode == FEATURED_CHOSEN else old.featured_mode
+    if old.social_upload_id not in chosen:
+        old.social_upload_id, old.social_mode = None, SOCIAL_FEATURED
+    return old
+
+
+def brief_changed(brief: Brief, version: DraftVersion) -> bool:
+    """Whether what the version was scored against is not what it would be scored against now."""
+    return bool(version.brief_digest) and version.brief_digest != _digest(brief)
+
+
+def shown_at(version: DraftVersion):
+    """When the draft was like this, for the list: when it was last marked, or else when it was saved.
+    Naming a version later doesn't move it."""
+    marks = [parse_datetime(kept["at"]) for kept in version.labels if kept["what"] != Label.NAMED]
+    return max([version.saved_at or version.created, *marks])
+
+
+def link_filling(brief: Brief, draft: Draft) -> str | None:
+    """Once links have used up their room on the brief, the label of the one that used most."""
+    rows = kept_of(brief).filter(saved_link__isnull=False).order_by()
+    if link_bytes(draft) + _size(draft) <= settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF or not rows:
+        return None
+    most = rows.values("saved_link").annotate(total=Sum("size")).order_by("-total", "saved_link").first()
+    return kept_of(brief).filter(saved_link=most["saved_link"]).values_list("saved_by_name", flat=True)[0]
+
+
+def kept_of(brief: Brief):
+    """Everything kept for the brief's draft, newest first."""
+    return DraftVersion.objects.in_workspace(brief.workspace).filter(brief=brief).order_by("-created", "-id")
+
+
 def drafts_of(brief: Brief):
     """The versions of the draft itself, newest first."""
-    return DraftVersion.objects.in_workspace(brief.workspace).filter(brief=brief).order_by("-created", "-id")
+    return kept_of(brief).filter(unsaved=False)
 
 
 def fingerprint(draft: Draft) -> str:
@@ -134,6 +234,24 @@ def link_bytes(draft: Draft) -> int:
     return rows.aggregate(total=Sum("size"))["total"] or 0
 
 
+def keep_unsaved(brief: Brief, draft: Draft, saver: Saver) -> DraftVersion | None:
+    """Keep what a refused save would have written, which `draft` holds and nobody saves. A repeat is the
+    one already kept. None when links have no room left: the browser still has it."""
+    now = timezone.now()
+    print_ = fingerprint(draft)
+    kept = kept_of(brief).filter(
+        unsaved=True, fingerprint=print_, saved_by=saver.user_id, saved_link=saver.link_id
+    )
+    if (repeat := kept.first()) is not None:
+        return repeat
+    if saver.link_id and link_bytes(draft) + _size(draft) > settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF:
+        return None
+    draft.saved_at, draft.saved_via = now, saver.via
+    draft.saved_by, draft.saved_by_name = saver.user_id, saver.name
+    draft.saved_link = saver.link_id
+    return _new(brief, draft, now, [_label(Label.UNSAVED, now, saver)], print_, unsaved=True)
+
+
 def _json(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
@@ -144,30 +262,50 @@ def _size(draft: Draft) -> int:
     return ROW + len(_json([getattr(draft, name) for name in (*RESTORED, *_RECORDED)]).encode())
 
 
-def _keep(brief: Brief, draft: Draft, now, label: str | None, saver: Saver) -> DraftVersion:
-    labels = [{"what": label, "by": saver.name, "link": bool(saver.link_id), "at": now.isoformat()}]
-    if label is None:
-        labels = []
+def _label(what: str, now, saver: Saver, name: str = "") -> dict:
+    label = {"what": what, "by": saver.name, "link": bool(saver.link_id), "at": now.isoformat()}
+    return label | {"name": name} if name else label
+
+
+def _digest(brief: Brief) -> str:
+    if not brief.data:
+        return ""
+    return hashlib.sha256(_json(scorer.for_scoring(brief.data)).encode()).hexdigest()
+
+
+def _keep(brief: Brief, draft: Draft, now, label: str | None, saver: Saver, name: str = "") -> DraftVersion:
+    labels = [_label(label, now, saver, name)] if label else []
     print_ = fingerprint(draft)
     last = drafts_of(brief).defer("doc").first()
     if last is not None and last.fingerprint == print_:
-        same = [kept for kept in last.labels if (kept["what"], kept["by"]) != (label, saver.name)]
+        # One name at a time, whoever gave it.
+        same = [
+            kept
+            for kept in last.labels
+            if kept["what"] != label or (label != Label.NAMED and kept["by"] != saver.name)
+        ]
         last.labels = same + labels if labels else last.labels
         last.last_revision = draft.revision
         last.save(update_fields=["labels", "last_revision"])
         return last
-    data = brief.data or {}
+    return _new(brief, draft, now, labels, print_)
+
+
+def _new(
+    brief: Brief, draft: Draft, now, labels: list[dict], print_: str, unsaved: bool = False
+) -> DraftVersion:
     return DraftVersion.objects.create(
         workspace_id=draft.workspace_id,
         brief=brief,
         created=now,
+        unsaved=unsaved,
         revision=draft.revision,
         last_revision=draft.revision,
         labels=labels,
         fingerprint=print_,
         size=_size(draft),
         builder=brief.builder,
-        brief_digest=hashlib.sha256(_json(scorer.for_scoring(data)).encode()).hexdigest() if data else "",
+        brief_digest=_digest(brief),
         **{name: getattr(draft, name) for name in (*RESTORED, *_RECORDED, *_SAVED)},
     )
 

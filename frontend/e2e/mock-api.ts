@@ -7,6 +7,7 @@ import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { BingFound, BingKept, BingKey, BingSite, BingWarning } from '../src/lib/types.ts'
 import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -71,6 +72,15 @@ export const TICKS: AiCheck['ticks'] = Object.fromEntries(FACTS.map((f, i) => [
 ]))
 const AI_PAGES: AiPage[] = [1, 2, 3].map((n) => ({ url: `https://site${n}.example/`, coverage: 0.5, opening: 0.5, quotable: 0.5 }))
 const AI_SPLIT = { coverage: 70, opening: 20, quotable: 10 }
+/** An earlier version of the draft. */
+export function versionOf(id: string, at: Date, more: Partial<VersionFull> = {}): VersionFull {
+  return {
+    id, at: at.toISOString(), labels: [], by: 'Sam', link: false, via: 'app', words: 12, score: 18,
+    doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph(`The text of version ${id}.`)] },
+    seo_title: '', description: '', slug: '', properties: { excerpt: '', featured: { mode: 'first', image: null, alt: '', resolved: null }, social: { title: '', description: '', image: { mode: 'featured', image: null, resolved: null } } } as VersionFull['properties'],
+    facts_ticked: [], facts_missing: [], brief_changed: false, ...more,
+  }
+}
 /** The token of a view-only share link of the brief. */
 export const VIEW_TOKEN = 'view-only-token'
 
@@ -231,6 +241,13 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Held back this long before a version's new name is answered. */
+  nameDelay = 0
+  /** Set to have every draft save refused with this. */
+  refuseSaves: { status: number; detail: string } | null = null
+  /** What was sent to be kept beside the draft, and how that is answered: null fails it. */
+  unsaved: { doc: unknown; revision: number }[] = []
+  unsavedAnswer: UnsavedKept | null = { id: 'mine', saved: false }
   /** Each change of terms asked for. */
   termsSent: { off: string[]; added: string[] }[] = []
   /** Held back this long before a change of terms is answered. */
@@ -304,6 +321,13 @@ export class MockApi {
   draftDelay = 0
   /** How many times the draft was sent. */
   draftSaves = 0
+  /** The brief's earlier versions, newest first. */
+  versions: VersionFull[] = []
+  linksFilledBy: string | null = null
+  /** Each restore asked for. */
+  restores: { version: string; parts: string[]; revision: number }[] = []
+  /** Someone else saved first, so a restore is refused. */
+  restoreMoved = false
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
   /** Blocks a test adds to the end of the draft. */
@@ -654,7 +678,41 @@ export class MockApi {
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
-    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
+    const versions = `/briefs/${BRIEF_ID}/versions`
+    if (path === versions || path.startsWith(`${versions}/`)) {
+      const [, , , , id, what] = path.split('/')
+      const sent = method === 'GET' ? {} : request.postDataJSON() as { name?: string; revision?: number; parts?: string[] }
+      const row = ({ id, at, labels, by, link, via, words, score }: VersionFull): VersionRow => ({ id, at, labels, by, link, via, words, score })
+      const named = (name: string) => ({ what: 'named' as const, name, by: 'Test', link: false, at: WHEN })
+      if (method === 'GET' && !id) {
+        const key = url.searchParams.get('key') === 'true'
+        return json({ versions: this.versions.filter((v) => !key || v.labels.length).map(row), more: false, now: { at: WHEN, by: 'Sam', link: false, via: 'app', words: 9, score: 20 }, filled_by: this.linksFilledBy })
+      }
+      if (method === 'POST' && !id) {
+        const made: VersionFull = { ...this.versions[0]!, id: 'named', labels: [named(sent.name!)] }
+        this.versions = [made, ...this.versions]
+        return json(row(made), 201)
+      }
+      const version = this.versions.find((v) => v.id === id)
+      if (!version) return json({ detail: 'That version is no longer here' }, 404)
+      if (method === 'GET') return json(version)
+      if (what === 'name') {
+        if (this.nameDelay) await new Promise((r) => setTimeout(r, this.nameDelay))
+        version.labels = [...version.labels.filter((l) => l.what !== 'named'), ...(sent.name ? [named(sent.name)] : [])]
+        return json(row(version))
+      }
+      this.restores.push({ version: id!, parts: sent.parts!, revision: sent.revision! })
+      if (this.restoreMoved) return json({ detail: 'This draft was changed somewhere else. Reload to get the latest.' }, 409)
+      const back: Restored = { ...fullBrief(this, this.shapeBrief).draft, doc: version.doc, seo_title: version.seo_title, description: version.description, slug: version.slug, properties: version.properties, revision: sent.revision! + 1, kept: this.versions.at(-1)!.id }
+      return json(back)
+    }
+    if (method === 'POST' && (path === `/briefs/${BRIEF_ID}/draft/unsaved` || path === `/shared/${VIEW_TOKEN}/draft/unsaved`)) {
+      if (!this.unsavedAnswer) return json({ detail: 'Offline' }, 503)
+      this.unsaved.push(request.postDataJSON() as { doc: unknown; revision: number })
+      return json(this.unsavedAnswer)
+    }
+    if (method === 'PUT' && (path === `/briefs/${BRIEF_ID}/draft` || path === `/shared/${VIEW_TOKEN}/draft`)) {
+      if (this.refuseSaves) return json({ detail: this.refuseSaves.detail }, this.refuseSaves.status)
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
       this.draftSaves += 1
       if (this.draftDelay) await new Promise((r) => setTimeout(r, this.draftDelay))
