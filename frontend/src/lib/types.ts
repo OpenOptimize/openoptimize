@@ -716,7 +716,7 @@ export type Performance = {
     /** Days Google may still change, which are in none of the figures. */
     changing: (Numbers & { day: string })[]
     counted: string
-    /** Google gives this split apart, and it isn't in. */
+    /** Nothing is known for these dates, or for this split, so `now` is not a real 0. */
     absent: boolean
     /** A filter needs queries by name, and Google names only some. */
     rare_left_out: boolean

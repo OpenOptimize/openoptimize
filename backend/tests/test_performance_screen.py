@@ -259,6 +259,19 @@ def test_days_no_import_reached_are_a_gap(owner, fake):  # noqa: F811
     one = owner.get(f"/api/sites/{site}/pages/{page.id}", {"type": "image", "range": "all"}).json()
     assert {p["start"] for p in one["points"] if p["now"] is None} == gaps
 
+    # Dates with nothing known of any day are never 0, nor something to have risen from.
+    dates, lit = f"{BEFORE + DAY}_{BEFORE + DAY}", f"{D2}_{D2}"
+    said = get(owner, site, range=dates, compare="none")
+    assert (said["chart"]["absent"], said["search"]["missing"]["days"]) == (True, 1)
+    assert get(owner, site, "/table", range=dates, by="pages")["absent"]
+    said = get(owner, site, range=lit, compare=dates)
+    assert (said["chart"]["absent"], said["chart"]["now"]["clicks"]) == (False, 13)
+    assert (said["chart"]["before"], said["search"]["before"]) == (None, None)
+    rows = get(owner, site, "/table", range=lit, compare=dates, by="pages")["rows"]
+    assert rows and all(row["before"] is None for row in rows)
+    # Known the other way round, the dates chosen are still the unknown ones.
+    assert get(owner, site, range=dates, compare=lit)["chart"]["absent"]
+
 
 def test_a_split_google_refuses_is_not_there(owner, fake):  # noqa: F811
     connect(owner, fake)

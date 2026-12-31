@@ -18,7 +18,7 @@ import { api } from '@/lib/api'
 import { arranged, type BoxName } from '@/lib/overview-boxes'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
-import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import { count, MEASURES, noFigures, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
 import type { Opportunity, OpportunityList, OverviewLayout, Performance, PerformanceRow, PerformanceTable, Site, SiteSummary } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -62,9 +62,11 @@ function Figures({ site }: { site: Site }) {
 
   // Every list is asked of the screen it leads to, so the two always agree. A box that is off asks nothing.
   const chart = data?.chart ?? null
+  // Dates nothing is known of have no figures to show, and 0 would be wrong.
+  const known = !!chart && !chart.absent
   const even = evenly(data?.search)
-  const when = [dates, !!chart, even, data?.search.days_done]
-  const table = (more: string, on = true) => (chart && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
+  const when = [dates, known, even, data?.search.days_done]
+  const table = (more: string, on = true) => (known && on ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${dates && `${dates}&`}${more}`) : Promise.resolve(null))
   const best = useLoad(() => (chart && on('work') ? api.get<OpportunityList>(`/sites/${site.id}/opportunities`) : Promise.resolve(null)), [!!chart, on('work'), data?.search.days_done])
   const queries = useLoad(() => table('by=queries', on('queries')), [...when, on('queries')])
   const growing = useLoad(() => table('by=pages&show=growing', even && on('gaining')), [...when, on('gaining')])
@@ -96,8 +98,8 @@ function Figures({ site }: { site: Site }) {
     </Panel>
   )
   const box: Record<BoxName, (() => ReactNode) | null> = {
-    performance: () => <PerformanceChart subject={{ title: 'Google Search performance', site, missing: data.search.missing, old: !fresh }} measures={ALL} now={chart!.now} before={chart!.before} points={chart!.points} period={data.search.period!} compared={data.search.before} height={phone ? 150 : 230} small={phone} more={to('')} />,
-    'each-figure': () => (
+    performance: !known ? null : () => <PerformanceChart subject={{ title: 'Google Search performance', site, missing: data.search.missing, old: !fresh }} measures={ALL} now={chart!.now} before={chart!.before} points={chart!.points} period={data.search.period!} compared={data.search.before} height={phone ? 150 : 230} small={phone} more={to('')} />,
+    'each-figure': !known ? null : () => (
       <>
         <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1"><Legend period={data.search.period!} before={data.search.before} /><MarksBar className="ml-auto max-sm:-ml-2" /></div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -137,7 +139,7 @@ function Figures({ site }: { site: Site }) {
         )}
       </Panel>
     ),
-    queries: () => (
+    queries: !known ? null : () => (
       <Panel title="Top queries" to={to('')} loaded={queries} empty="Google hides the queries for this site.">
         {queries.data && queries.data.rows.length > 0 && (
           <table className="ev-table mt-0!">
@@ -154,8 +156,8 @@ function Figures({ site }: { site: Site }) {
         )}
       </Panel>
     ),
-    gaining: even ? () => movers('Gaining clicks', 'growing', growing) : null,
-    losing: even ? () => movers('Losing clicks', 'declining', declining) : null,
+    gaining: known && even ? () => movers('Gaining clicks', 'growing', growing) : null,
+    losing: known && even ? () => movers('Losing clicks', 'declining', declining) : null,
   }
   const showing = boxes.filter((b) => b.shown && box[b.name])
   return (
@@ -172,12 +174,13 @@ function Figures({ site }: { site: Site }) {
         {error && <Notice tone="over">{error.message}</Notice>}
         <SearchStatus search={data.search} />
         {!chart && <Pages site={site} />}
+        {chart && !known && <Notice>{noFigures(importing)}.</Notice>}
         {chart && data.search.period && (
           <Marked site={site} days={data.search.period}>
             <div className="grid gap-4 md:grid-cols-2">
               {showing.map(({ name }) => (WIDE.includes(name) ? <div key={name} className="@container min-w-0 md:col-span-2">{box[name]!()}</div> : <Fragment key={name}>{box[name]!()}</Fragment>))}
             </div>
-            {!showing.length && <p className="text-muted-foreground">Every box is off. Turn some on with Customize.</p>}
+            {!boxes.some((b) => b.shown) && <p className="text-muted-foreground">Every box is off. Turn some on with Customize.</p>}
           </Marked>
         )}
       </div>

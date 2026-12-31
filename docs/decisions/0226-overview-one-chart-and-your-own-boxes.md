@@ -32,3 +32,7 @@ Only Search Console is there today. A made-up second source is tested in `fronte
 
 - One chart shows less at a glance than four: CTR and position are figures until their lines are turned on.
 - Which lines are on isn't kept from visit to visit.
+
+## Dates with nothing known
+
+When none of the chosen days ever came in, the chart, the lists and each figure are left out and the screen says there are no figures for these dates. A total of 0 would say that nobody came. When the days compared with are the unknown ones, there is no comparison, as a rise from nothing known is not a rise. The server decides both, so Search Console's own screen says the same.

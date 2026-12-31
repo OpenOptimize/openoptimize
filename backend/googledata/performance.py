@@ -166,14 +166,15 @@ def chart(workspace, site_id, asked: Asked) -> dict:
     of = said["whole"] if asked.narrow.needs else said
     return {
         **said["matched"],
+        "previous": said["matched"]["previous"] if _compared(said, asked) else None,
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
         "missing": sorted(_missing(said)),
         "partial": of["partial"] or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
-        # None of it is in yet: Google gives this split apart from the rest.
-        "absent": _absent(said),
+        # Nothing is known: these days never came in, or this split, which Google gives apart, hasn't.
+        "absent": _absent(said, asked),
     }
 
 
@@ -182,8 +183,14 @@ def _missing(said: dict) -> set[date]:
     return {*said["days"]["missing"], *said["days"]["never_imported"]}
 
 
-def _absent(said: dict) -> bool:
-    return not said["days"]["held"] and bool(_missing(said))
+def _absent(said: dict, asked: Asked) -> bool:
+    missing = _missing(said)
+    return bool(missing) and (not said["days"]["held"] or sitepages.days_in(asked.periods[:1]) <= missing)
+
+
+def _compared(said: dict, asked: Asked) -> bool:
+    """Whether anything is known of the dates compared with. If not, nothing rose or fell from nought."""
+    return len(asked.periods) > 1 and not sitepages.days_in(asked.periods[1:]) <= _missing(said)
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
@@ -269,17 +276,17 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
         return NO_ROWS
     by = LISTS[listed.by]
     return {
-        "rows": [{"name": row[by], **_beside(row)} for row in said["rows"]],
+        "rows": [{"name": row[by], **_beside(row, _compared(said, asked))} for row in said["rows"]],
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": _absent(said, asked),
         "partial": said["partial"],
     }
 
 
-def _beside(row: dict) -> dict:
-    return {"now": {m: row[m] for m in query.METRICS}, "before": row["previous"]}
+def _beside(row: dict, compared: bool) -> dict:
+    return {"now": {m: row[m] for m in query.METRICS}, "before": row["previous"] if compared else None}
 
 
 def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:
@@ -306,7 +313,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         "total": len(have),
         "clicks": sum(p.now["clicks"] for p in have),
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": _absent(said, asked),
         "partial": said["partial"],
     }
 
@@ -361,7 +368,7 @@ def one(workspace, site_id, asked: Asked, text: str) -> dict:
     by_page = now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)
     shown = _given(workspace, site_id, by_page)
     return {
-        **_beside(said["matched"]),
+        **_beside(said["matched"], _compared(said, asked)),
         "points": sitepages.points(rows, asked.periods, _held(workspace, site_id, asked, said)),
-        "pages": [{"name": row["page"], **_beside(row)} for row in shown],
+        "pages": [{"name": row["page"], **_beside(row, compared=False)} for row in shown],
     }

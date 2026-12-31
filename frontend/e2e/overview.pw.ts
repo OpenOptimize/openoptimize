@@ -120,3 +120,21 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Save' })).toBeInViewport()
   })
 }
+
+test('dates nothing is known of never read as 0', async ({ page, api }) => {
+  const { chart, search } = api.performance!
+  const nothing = { clicks: 0, impressions: 0, ctr: null, position: null }
+  api.performance = {
+    ...api.performance!,
+    search: { ...search, before: null, missing: { days: 28, first: '2026-11-03', last: '2026-11-30' } },
+    chart: { ...chart!, absent: true, now: nothing, before: null, points: chart!.points.map((p) => ({ ...p, now: null, before: null })) },
+  }
+  await page.goto('/sites/s1/overview')
+  await expect(page.getByText('No figures for these dates.')).toBeVisible()
+  await expect(panel(page, 'Pages to work on')).toBeVisible()
+  for (const name of ['Performance', 'Top queries', 'Gaining clicks', 'Losing clicks']) await expect(panel(page, name)).toHaveCount(0)
+  expect(api.tablesAsked).toEqual([])
+  await page.goto('/sites/s1/search-console')
+  await expect(page.getByText('No figures for these dates.')).toBeVisible()
+  await expect(panel(page, 'Performance')).toHaveCount(0)
+})
