@@ -6,10 +6,14 @@ from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
+from django.db import transaction
 from django.utils import timezone
 
-from alerts.models import Alert
+from accounts.models import hold_workspace
+from alerts import runs
+from alerts.models import Alert, SiteCheck
 from alerts.registry import CHECKS, GOOD, LOOK, WATCH, CannotSay, Found, Going, Look
+from briefs import jobs
 from googledata import checks, importing, properties, upkeep
 from googledata.models import (
     PageDay,
@@ -25,7 +29,7 @@ from sites.models import Page, PageUrl, Site, SitePage
 
 from .test_search_console import WWW, site_for
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 TODAY = date(2026, 6, 28)
 DAY = timedelta(days=1)
@@ -392,7 +396,7 @@ def test_every_check_is_registered_and_says_how_it_decides():
 # --- noise ---------------------------------------------------------------------------------
 
 
-def test_a_small_steady_site_gets_next_to_no_alerts(make):
+def test_a_small_steady_site_gets_no_alerts(make):
     """Three months of a site with about 6 clicks a day, whose figures only ever change by chance and by
     the day of the week."""
     chance = random.Random(4)
@@ -410,4 +414,30 @@ def test_a_small_steady_site_gets_next_to_no_alerts(make):
         made.page(path, by_chance(clicks))
     names = ("clicks-fell", "impressions-fell", "pages-losing", "pages-gone", "pages-rising")
     said = [(name, back) for back in range(0, 90, 3) for name in names if made.look(name, back=back)]
-    assert len(said) <= 1, said
+    assert said == []
+
+
+def test_through_the_engine_a_problem_is_one_alert_until_it_is_over(make):
+    made = make(120)
+    made.page("guide", lambda n: (5, 100) if 20 <= n < 40 else (10, 100))
+    for back in (33, 30, 25, 10):
+        SearchDay.objects.all().delete()
+        SearchDay.objects.bulk_create(
+            SearchDay(
+                workspace=made.site.workspace,
+                property=made.prop,
+                day=TODAY - n * DAY,
+                imported=timezone.now(),
+                by_page=True,
+            )
+            for n in range(back, 120)
+        )
+        with transaction.atomic():
+            hold_workspace(made.site.workspace_id)
+            runs.queue(made.site.workspace, [made.site.id], properties.SOURCE)
+        while jobs.run_next(jobs.ALERT_KINDS):
+            pass
+        fell = Alert.objects.get(check_name="search.clicks-fell")
+        assert fell.status == ("resolved" if back == 10 else "open")
+        assert not SiteCheck.objects.filter(unsure=runs.BROKE).exists()
+    assert (fell.since, fell.day) == (TODAY - 33 * DAY, TODAY - 25 * DAY)

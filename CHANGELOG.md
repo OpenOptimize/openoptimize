@@ -14,9 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
-  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
-  `WORKER_ALERT_THREADS` changes (decision 0210).
+- **Alerts for sites, being built.** Each time a site's Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer
+  shown, pages rising, searches that left or reached the top 10, and figures that stopped coming in. The screens to see them come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decisions 0210 and 0211).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is

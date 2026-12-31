@@ -273,7 +273,7 @@ def _page_alerts(
 
 class PagesLosing(Schema):
     percent: float = Field(default=40, ge=5, le=100, title="Below its best by at least (%)")
-    least: int = Field(default=20, ge=1, title="Fewest clicks lost in 28 days")
+    least: int = Field(default=30, ge=1, title="Fewest clicks lost in 28 days")
 
 
 # How many times 28 days back a page's best can be. Twelve more is the same weeks a year before.
@@ -304,12 +304,14 @@ def pages_losing(look: Look) -> list[Found]:
         clicks = {n: each[at]["clicks"] for at, n in enumerate(order)}
         now = clicks[0]
         best = max((n for n in order if 0 < n <= BEST_OF), key=lambda n: (clicks[n], -n))
+        lowest = min(clicks[n] for n in order if 0 < n <= BEST_OF)
         lost = _expected(clicks, best, now) - now
         easier = EASIER if str(id_) in going else 1
         if (
             lost >= limits.least * easier
             and lost * 100 >= (lost + now) * limits.percent * easier
-            and (easier < 1 or _beyond_chance(lost, lost + now))
+            # The best of six is partly luck, so a page has to be at its lowest as well.
+            and (easier < 1 or (now < lowest and _beyond_chance(lost, lost + now)))
         ):
             found[id_] = _Moved(now, clicks[best])
     whole = LAST_YEAR in have
