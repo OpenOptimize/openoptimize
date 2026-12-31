@@ -238,3 +238,11 @@ def test_a_small_site_has_too_few_to_say(fixture_site):  # noqa: F811
     assert "None shown at least 100 times" in said["card"]["sentence"]
     lower = get(client, site, REPORT + '?settings={"impressions":50}')
     assert [r["name"] for r in lower["rows"]] == ["trips"]
+
+
+@database
+def test_a_site_with_no_addresses_of_its_own_has_nothing_shared(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 20, 5.0)] for n in range(28)})
+    SiteScope._base_manager.filter(site=site["id"]).delete()
+    assert get(client, site, REPORT)["rows"] == []

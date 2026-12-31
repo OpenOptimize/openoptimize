@@ -73,15 +73,16 @@ def is_seasonal(now: int, last_year: int | None, percent: float) -> bool:
 def _found(ask: Ask) -> Found:
     found = Found(monthly.read(ask, lambda whole: any(whole[1:])))
     for page, known in found.pages.judged:
-        if fallen := _fallen(page, known, found.pages.least, ask.settings["percent"]):
-            found.listed.append(fallen)
+        if one := fallen(page, known, found.pages.least, ask.settings["percent"]):
+            found.listed.append(one)
     found.seasonal = sum(f.seasonal for f in found.listed)
     if ask.settings["seasonal"] == OUT:
         found.listed = [f for f in found.listed if not f.seasonal]
     return found
 
 
-def _fallen(page: History, known: Read, least: float, percent: float) -> Fallen | None:
+def fallen(page: History, known: Read, least: float, percent: float) -> Fallen | None:
+    """How far it is down on its best of the months given, if that is well down."""
     now, whole = page.clicks(0), known.whole
 
     def down(before: int) -> bool:

@@ -317,7 +317,7 @@ def _coming_in(asked: Asked, site_id: UUID) -> bool:
         return False
     start, end = asked.periods[0]
     # What another property has of the same pages is no loss.
-    return max(history.missing(asked.workspace, site_id, [(start, end)])) * 4 > (end - start).days + 1
+    return history.missing(asked.workspace, site_id, [(start, end)])[0] * 4 > (end - start).days + 1
 
 
 def _card(card: Card) -> dict:

@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from googledata.history import DAYS, History
+from sites import limits
 
-from . import monthly
+from . import losing_clicks, monthly, rising
 from .monthly import Pages
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
 from .rows import matching, ordered, paged
@@ -51,12 +52,20 @@ def is_steady(clicks: list[int], percent: float) -> bool:
 
 
 def _found(ask: Ask) -> Found:
+    percent = limits.of(ask.site).losing_percent
     pages = monthly.read(ask, lambda whole: sum(whole) >= MONTHS_LEAST and whole[0], MONTHS)
     found = Found(pages)
     for page, known in pages.judged:
         found.all_clicks += page.clicks(0)
         one = Steady(page, [page.clicks(n) for n, whole in enumerate(known.whole) if whole])
-        if one.average >= ask.settings["clicks"] and is_steady(one.clicks, ask.settings["percent"]):
+        if one.average < ask.settings["clicks"] or not is_steady(one.clicks, ask.settings["percent"]):
+            continue
+        # A page can slide a long way with no month far from the average. By the other reports' own rules, so
+        # that none of these months can put a page both here and there.
+        moved = rising.risen(page, known.whole, pages.least, rising.PERCENT) or losing_clicks.fallen(
+            page, known, pages.least, percent
+        )
+        if not moved:
             found.listed.append(one)
             found.clicks += page.clicks(0)
     return found
@@ -71,15 +80,27 @@ def _card(found: Found) -> Card:
         return Card(None, "", f"This needs at least {DAYS * MONTHS_LEAST} days of figures.")
     if found.pages.nothing:
         return Card(None, "", "Too many days haven't come in yet to tell.")
-    more, months = monthly.more_unknown(found.pages), len(found.pages.months)
+    more = monthly.more_unknown(found.pages)
     if not found.listed:
-        return Card(0, "pages", f"None with enough clicks has stayed level for {months} months.{more}")
+        return Card(
+            0,
+            "pages",
+            f"None with enough clicks has stayed level over the last {len(found.pages.months)} months.{more}",
+        )
     one = len(found.listed) == 1
-    sentence = f"Level for {months} months. {'It gets' if one else 'They get'} "
-    sentence += (
-        f"{found.clicks / found.all_clicks:.0%} of the clicks." if found.all_clicks else "no clicks now."
-    )
+    # Fewer for a page with gaps.
+    counts = {len(s.clicks) for s in found.listed}
+    months = f"{min(counts)} to {max(counts)}" if len(counts) > 1 else f"{max(counts)}"
+    sentence = f"Level for {months} months. {'It gets' if one else 'They get'} {_share(found)}."
     return Card(len(found.listed), "steady page" if one else "steady pages", f"{sentence}{more}")
+
+
+def _share(found: Found) -> str:
+    if not found.clicks:
+        return "no clicks now"
+    share = found.clicks / found.all_clicks
+    of = "the clicks of the pages judged" if found.pages.unknown else "the clicks"
+    return f"{'under 1%' if share < 0.01 else f'{share:.0%}'} of {of}"
 
 
 def _row(steady: Steady) -> Row:
@@ -122,7 +143,7 @@ def work(ask: Ask) -> Answer:
         descending=down,
         on="page",
         how=_how(ask, found.pages) if _enough(found.pages) else [],
-        left_out=monthly.gaps_said(found.pages),
+        left_out=monthly.gaps_said(found.pages) if _enough(found.pages) else [],
         empty=_empty(found.pages),
     )
 
@@ -139,6 +160,8 @@ def _how(ask: Ask, pages: Pages) -> list[str]:
         f"The last {len(pages.months)} months of {DAYS} days each are looked at. A page is steady when none "
         f"of them is more than {said['percent']:g}% from its average, or {SPREAD} × the square root of it "
         "when that is more: counts vary by about that when nothing has changed.",
+        "One that is well up on the three months before, or well down on its best of these, isn't steady. "
+        "The rules are those of Rising pages and Pages losing clicks.",
         f"Pages that average fewer than {counted(said['clicks'], 'click')} a month are left out.",
         f"A month with a day missing is passed over, and a page needs {MONTHS_LEAST} that are whole.",
     ]
