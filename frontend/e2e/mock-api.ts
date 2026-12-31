@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, SiteReport, SiteReports, ReportSeen, ReportSetup, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, LinkEmail, SiteReport, SiteReports, ReportSeen, ReportSetup, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -415,6 +415,9 @@ export class MockApi {
   /** Links to a site's figures, what one can show, and each thing sent about them (decision 0232). */
   siteLinks: SiteLinks = { links: [], types: [], countries: [] }
   siteReports: SiteReports = { reports: [], sections: [], types: [], countries: [] }
+  /** Why links can't be emailed from here, or nothing. */
+  cannotEmail = ''
+  stopped: string[] = []
   /** What a report says, here and through a link. */
   reportSeen: ReportSeen | null = null
   siteReportsSent: [string, string, unknown][] = []
@@ -777,10 +780,16 @@ export class MockApi {
       return json(made, 201)
     }
     if (method === 'GET' && path === '/links') return json(this.links)
+    if (path === '/site-links/email') return json({ why_not: this.cannotEmail })
+    if (path === '/stop-emails') {
+      const { token } = route.request().postDataJSON() as { token: string }
+      this.stopped.push(token)
+      return token === 'mail-token' ? route.fulfill({ status: 204 }) : json({ detail: 'That address doesn’t work. Copy all of it from the email.' }, 404)
+    }
     if (method === 'GET' && path === '/site-links') return json(this.siteLinks.links)
     if (method === 'GET' && /^\/sites\/[^/]+\/links$/.test(path)) return json(this.siteLinks)
     if (/^\/(sites\/[^/]+\/links|site-links\/[^/]+)$/.test(path)) {
-      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as Pick<SiteLink, 'name' | 'shows' | 'ends'> & { password?: string })
+      const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as Pick<SiteLink, 'name' | 'shows' | 'ends'> & { password?: string; email?: Pick<LinkEmail, 'to' | 'every' | 'day'> | null })
       this.siteLinksSent.push([method, path, sent])
       const id = path.split('/')[2]!
       const was = this.siteLinks.links.find((l) => l.id === id)
@@ -788,8 +797,8 @@ export class MockApi {
         this.siteLinks.links = this.siteLinks.links.map((l) => (l.id === id ? { ...l, revoked: WHEN, token: null } : l))
         return route.fulfill({ status: 204 })
       }
-      const { password, ...given } = sent!
-      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, report_id: null, report: '', ...(was as Partial<SiteLink>), ...given, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
+      const { password, email, ...given } = sent!
+      const made: SiteLink = { id: 'v-new', token: 'view-token', site_id: 's1', site: 'Example', made_by: 'Sam', created: WHEN, revoked: null, last_used: null, report_id: null, report: '', ...(was as Partial<SiteLink>), ...given, email: email === undefined ? (was?.email ?? null) : email && { ...email, next_on: '2027-01-04', sent_at: null, stopped: 0, trouble: '' }, has_password: password === undefined ? (was?.has_password ?? false) : password !== '' }
       this.siteLinks.links = [made, ...this.siteLinks.links.filter((l) => l !== was)]
       return json(made, was ? 200 : 201)
     }

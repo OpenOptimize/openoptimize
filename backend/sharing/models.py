@@ -61,3 +61,23 @@ class SiteLink(TokenLink):
 
     def opens_with(self, password: str) -> bool:
         return check_password(password, self.password)
+
+
+class LinkEmail(WorkspaceOwned):
+    """Who a link to a report is emailed to, and on which days. See docs/decisions/0234."""
+
+    class Every(models.TextChoices):
+        WEEK = "week"
+        MONTH = "month"
+
+    link = models.OneToOneField(SiteLink, on_delete=models.CASCADE, related_name="email")
+    to = models.JSONField()
+    # Those who asked not to get them, in lower case. They can't be put back.
+    stopped = models.JSONField(default=list, blank=True)
+    every = models.CharField(max_length=8, choices=Every.choices)
+    # Monday is 1, or the day of the month.
+    day = models.PositiveSmallIntegerField()
+    next_on = models.DateField()
+    sent_at = models.DateTimeField(null=True, blank=True)
+    # Why the last one wasn't sent, for the people here.
+    trouble = models.CharField(max_length=200, blank=True)

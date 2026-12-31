@@ -81,7 +81,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from sharing.models import SiteLink, SiteReport
+from sharing.models import LinkEmail, SiteLink, SiteReport
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -162,6 +162,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
     SiteLink: "site-links.json",
+    LinkEmail: "site-link-emails.json",
     SiteReport: "site-reports.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
@@ -687,6 +688,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             shared.add(_row(row), _named(SiteLink))
         shared.close()
+
+        emailed = _JsonList(archive, path("site-link-emails.json"), redactor)
+        for row in LinkEmail.objects.in_workspace(workspace).filter(link__workspace=workspace).order_by("id"):
+            emailed.add(_row(row), _named(LinkEmail))
+        emailed.close()
 
         written = _JsonList(archive, path("site-reports.json"), redactor)
         for row in (

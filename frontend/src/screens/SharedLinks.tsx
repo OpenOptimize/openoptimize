@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Mail } from 'lucide-react'
 import { Link } from 'react-router'
 import { Head, Notice } from '@/components/Head'
 import { CopyLink, linkUrl, viewUrl } from '@/components/ShareDialog'
@@ -7,7 +8,8 @@ import { Dialog } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago, shortDate } from '@/lib/format'
 import { useCan } from '@/lib/session'
-import type { ShareLink, SiteLink } from '@/lib/types'
+import { dayName, plural } from '@/lib/sites'
+import type { ShareLink, LinkEmail, SiteLink } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const tabs = ['All', 'Active', 'Ended'] as const
@@ -22,6 +24,8 @@ const ofSite = (l: SiteLink): Row => ({
   id: l.id, what: l.report_id ? `${l.report}, ${l.site}` : l.site, to: l.report_id ? `/sites/${l.site_id}/site-reports/${l.report_id}` : `/sites/${l.site_id}/overview`, kind: l.report_id ? 'Report' : 'Site', label: l.name, by: l.made_by, used: l.last_used, created: l.created, token: l.token, site: l,
   ended: Boolean(l.revoked) || (l.ends !== null && new Date(l.ends) <= new Date()), ends: l.ends, access: l.has_password ? 'View, password' : 'View only',
 })
+
+const mailed = ({ to, every, next_on, trouble }: LinkEmail) => trouble || `Emailed every ${every} to ${plural(to.length, 'person', 'people')}. Next on ${dayName(next_on, true)}.`
 
 export function SharedLinks() {
   const [tab, setTab] = useState<(typeof tabs)[number]>('All')
@@ -52,9 +56,9 @@ export function SharedLinks() {
       {(error || failed) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? failed}</Notice></div>}
       {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
       <div tabIndex={0} role="region" aria-label="Shared links" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[1190px]">
+        <div className="min-w-[1202px]">
           <div className="flex h-9 items-center gap-3 px-3 text-[12.5px] text-muted-foreground">
-            <span className="min-w-[200px] flex-1">Shared</span><span className="w-[48px] flex-none">Kind</span><span className="w-[140px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[90px] flex-none">Made by</span><span className="w-[84px] flex-none">Last opened</span><span className="w-[70px] flex-none">Created</span><span className="w-[72px] flex-none">State</span><span className="w-[232px] flex-none" />
+            <span className="min-w-[200px] flex-1">Shared</span><span className="w-[48px] flex-none">Kind</span><span className="w-[140px] flex-none">Shared with</span><span className="w-[130px] flex-none">Access</span><span className="w-[90px] flex-none">Made by</span><span className="w-[84px] flex-none">Last opened</span><span className="w-[70px] flex-none">Created</span><span className="w-[84px] flex-none">State</span><span className="w-[232px] flex-none" />
           </div>
           {rows.map((l) => (
             <div key={l.id} className="flex h-12 items-center gap-3 rounded-[10px] px-3 hover:bg-muted">
@@ -65,7 +69,7 @@ export function SharedLinks() {
               <span className="w-[90px] flex-none truncate text-muted-foreground" title={l.by}>{l.by || 'Someone who left'}</span>
               <span className="w-[84px] flex-none text-muted-foreground">{l.used ? ago(l.used) : 'Not yet'}</span>
               <span className="w-[70px] flex-none text-muted-foreground">{ago(l.created)}</span>
-              <span className="w-[72px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span></span>
+              <span className="w-[84px] flex-none"><span className="tag" data-status={l.ended ? 'missing' : 'ok'} title={l.ends ? `${l.ended ? 'Ended' : 'Ends'} ${shortDate(l.ends)}` : undefined}>{l.ended ? 'Ended' : 'Active'}</span>{!l.ended && l.site?.email && <Mail role="img" aria-label={mailed(l.site.email)} className={`ml-1.5 inline size-3.5 ${l.site.email.trouble ? 'text-(--over)' : 'text-muted-foreground'}`}><title>{mailed(l.site.email)}</title></Mail>}</span>
               <span className="flex w-[232px] flex-none items-center justify-end gap-1.5">
                 {l.site && (l.site.shows || l.site.report_id) && !l.site.revoked && <button className="btn" onClick={() => setChanging(l.site!)}>Change</button>}
                 {!l.ended && <><CopyLink token={l.token} url={l.site ? viewUrl : linkUrl} /><button className="btn" onClick={() => void end(l)}>End</button></>}

@@ -11,7 +11,7 @@ const rows = (names: [string, string][]): SharedTable => ({
 })
 
 export const siteLink = (more: Partial<SiteLink> = {}): SiteLink => ({
-  id: 'v1', token: 'view-token', name: 'Kim at Example', site_id: 's1', site: 'Example', report_id: null, report: '', has_password: false, ends: null, made_by: 'Sam', created: '2026-12-19T01:00:00Z', revoked: null, last_used: '2026-12-20T01:00:00Z',
+  id: 'v1', token: 'view-token', name: 'Kim at Example', site_id: 's1', site: 'Example', report_id: null, report: '', email: null, has_password: false, ends: null, made_by: 'Sam', created: '2026-12-19T01:00:00Z', revoked: null, last_used: '2026-12-20T01:00:00Z',
   shows: { screens: ['chart', 'queries'], measures: ['clicks', 'position'], type: 'web', range: '91', compare: 'last_year', country: 'aus', device: '', only: [{ on: 'page', operator: 'contains', value: '/guides/' }], choose_dates: true, mark: false },
   ...more,
 })

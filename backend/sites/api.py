@@ -34,7 +34,7 @@ from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
 from publishing import holds as publish_holds
-from sharing.models import SiteLink, SiteReport
+from sharing.models import LinkEmail, SiteLink, SiteReport
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, icons, indexing, limits
@@ -548,6 +548,8 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
+        emailed = LinkEmail.objects.in_workspace(workspace).filter(link__site=site)
+        emailed._raw_delete(emailed.db)
         for model in (
             SiteScope,
             SiteMarket,

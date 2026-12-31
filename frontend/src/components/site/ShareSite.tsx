@@ -14,6 +14,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useCan } from '@/lib/session'
 import { AboutFields, flip, kindOf, lacks, Part, startOf, Tick, tidy } from './AboutFields'
 import { primary } from './bits'
+import { addresses, EmailFields, emailed, emailOf } from './EmailFields'
 import type { Filter } from './filters'
 
 /** What the screen someone shares from is set to. */
@@ -53,7 +54,7 @@ export function ShareSite({ site, start }: { site: { id: string; name: string };
   )
 }
 
-type DialogProps = { site: { id: string; name: string }; start?: Start; link?: SiteLink; report?: { id: string; title: string }; saved?: () => void }
+type DialogProps = { site: { id: string; name: string }; start?: Start; link?: SiteLink; report?: { id: string; title: string; fixed?: boolean }; saved?: () => void }
 
 /** Makes a link, or changes one. Its own dialog, so a list of links can open it too. */
 export function LinkDialog({ site, start = {}, link, report, saved }: DialogProps) {
@@ -70,7 +71,7 @@ export function LinkDialog({ site, start = {}, link, report, saved }: DialogProp
         <DialogDescription className="text-[13.5px]">{link ? 'Its address stays the same.' : about ? 'Anyone with the link can see this report, and nothing else. No account needed.' : 'Anyone with the link can see what you choose here, and nothing else. No account needed.'}</DialogDescription>
       </DialogHeader>
       {made ? <Made link={made} another={() => setMade(null)} />
-        : about ? <LinkForm site={site} link={link} done={done} body={() => ({ report_id: about.id })} />
+        : about ? <ReportLink site={site} link={link} done={done} report={about} />
         : <Figures site={site} start={start} link={link} done={done} />}
     </DialogContent>
   )
@@ -91,6 +92,20 @@ function Made({ link, another }: { link: SiteLink; another: () => void }) {
 }
 
 type Saves = { site: { id: string }; link?: SiteLink; done: (link: SiteLink) => void }
+
+/** A report has its own choices: what is left is who gets it. */
+function ReportLink({ report, ...saves }: Saves & { report: { id: string; fixed?: boolean } }) {
+  const { data } = useLoad(() => api.get<{ why_not: string }>('/site-links/email'), [])
+  const was = saves.link?.email
+  const [email, setEmail] = useState(() => emailOf(was))
+  // Fixed figures say the same each time, so there is nothing to send again.
+  const offered = data && (!report.fixed || was)
+  const missing = email.on && addresses(email.to).length === 0 ? 'Add an email address, or turn the schedule off.' : ''
+  return (
+    <LinkForm {...saves} missing={missing} body={() => ({ report_id: report.id, ...(offered ? { email: emailed(email) } : {}) })}
+      extra={offered && <EmailFields value={email} set={setEmail} why={data.why_not} was={was} />} />
+  )
+}
 
 /** What a link shows, for one to figures. */
 function Figures(props: Saves & { start: Start }) {

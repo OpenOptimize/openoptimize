@@ -49,6 +49,16 @@ On the report, select **Share** to send it as a link, with a password or an end 
 Select **Print** to print it, or to save it as a PDF from your browser's print window. If the browser adds its own date and address to each page, turn off
 **Headers and footers** there.
 
+### Email it on a schedule
+
+When you share a **Live** report, tick **Email it on a schedule** and add up to 10 addresses. Choose a day of the week or of the month. The 4th is a good day for a monthly report:
+Google's figures are two to three days late.
+
+Each person gets their own email with the link, not the figures. They can stop their emails from the last line of it, and you can't add them to that link again. In **Shared links**, an
+envelope beside a link says when the next email goes, or why the last one didn't. Select **Change** to change who gets it.
+
+This needs [email set up](./people.md) on your install. The form says so if it isn't.
+
 All of a site's reports are under **Share**, then **Built reports**. Deleting one ends its links.
 
 ## Copy a chart as a picture

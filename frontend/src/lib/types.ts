@@ -317,7 +317,10 @@ export type SiteLink = {
   created: string
   revoked: string | null
   last_used: string | null
+  /** Who a link to a report is sent to, and when. */
+  email: LinkEmail | null
 }
+export type LinkEmail = { to: string[]; every: 'week' | 'month'; day: number; next_on: string; sent_at: string | null; stopped: number; trouble: string }
 export type SiteLinks = {
   links: SiteLink[]
   types: { id: SearchType; screens: { id: string; name: string }[]; position: boolean; devices: boolean }[]

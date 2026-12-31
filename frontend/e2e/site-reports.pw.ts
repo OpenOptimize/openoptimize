@@ -63,7 +63,7 @@ test('a link to a report is in the list of links, and leads to it', async ({ pag
   await page.getByLabel('Who is it for?').fill('Alex')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
-  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Alex', ends: null, report_id: 'r1' }]])
+  expect(api.siteLinksSent).toEqual([['PUT', '/site-links/v1', { name: 'Alex', ends: null, report_id: 'r1', email: null }]])
 })
 
 test('whoever has the link reads the report, with nothing of the app', async ({ page, api }) => {
@@ -78,6 +78,45 @@ test('whoever has the link reads the report, with nothing of the app', async ({ 
   await expect(page.getByRole('navigation')).toHaveCount(0)
   // It asks for the report and nothing else of the site.
   expect(api.viewAsked.filter(([what]) => !['', 'report', 'site-icons'].includes(what))).toEqual([])
+})
+
+test('a live report’s link is emailed on a schedule, and the list says when', async ({ page, api }) => {
+  api.siteReports.reports = [siteReport({ fixed: false, kept_at: null })]
+  await page.goto('/sites/s1/site-reports/r1')
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Email it on a schedule' }).check()
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('Add an email address, or turn the schedule off.')
+  await page.getByLabel('To', { exact: true }).fill('kim@example.com, alex@example.com')
+  await page.getByLabel('How often').selectOption('week')
+  await page.getByLabel('On', { exact: true }).selectOption('Tuesday')
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByLabel('Link', { exact: true })).toBeVisible()
+  expect(api.siteLinksSent[0]![2]).toEqual({ name: '', ends: null, report_id: 'r1', email: { to: ['kim@example.com', 'alex@example.com'], every: 'week', day: 2 } })
+  await page.goto('/links')
+  await expect(page.getByRole('img', { name: 'Emailed every week to 2 people. Next on 4 Jan 2027.' })).toBeVisible()
+})
+
+test('without mail set up, the form says so and the link still works', async ({ page, api }) => {
+  api.cannotEmail = 'Email isn’t set up on this install.'
+  api.siteReports.reports = [siteReport({ fixed: false, kept_at: null })]
+  await page.goto('/sites/s1/site-reports/r1')
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(page.getByText('Email isn’t set up on this install.')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Email it on a schedule' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Create link' }).click()
+  await expect(page.getByLabel('Link', { exact: true })).toBeVisible()
+})
+
+test('an email’s last link stops it only when the button is pressed', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/stop-emails#mail-token')
+  const stop = page.getByRole('button', { name: 'Stop these emails' })
+  await expect(stop).toBeVisible()
+  expect(api.stopped).toEqual([])
+  await stop.click()
+  await expect(page.getByRole('heading', { name: 'You won’t get these emails any more' })).toBeVisible()
+  expect(api.stopped).toEqual(['mail-token'])
 })
 
 test('it prints on white, every page of it, without the app', async ({ page, api, browserName }) => {

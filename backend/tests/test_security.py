@@ -72,6 +72,7 @@ OPEN = {
     ("GET", "/api/view/{token}/site-icons"),
     ("GET", "/api/view/{token}/screens/{screen}"),
     ("GET", "/api/view/{token}/report"),
+    ("POST", "/api/stop-emails"),  # what the email holds is its own proof (0234)
     # Checks who is asking itself: an error page would leave a new password in the address (0068)
     ("GET", "/api/publishing/callback"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account

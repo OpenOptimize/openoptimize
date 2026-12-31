@@ -22,19 +22,21 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from briefs import limits
 from googledata import performance, query
 from googledata.countries import two_letters
 from sites import api as sites_api
 from sites import icons
 from sites.models import Site
 
-from . import gate, reports
-from .models import SiteLink, SiteReport
+from . import emails, gate, reports
+from .models import LinkEmail, SiteLink, SiteReport
 from .screens import SCREENS, AskedIn, shown
 from .shows import About, OnlyOut, Shows, kept, told, view
 
 router = Router(auth=django_auth)
 visitors = Router()
+stopping = Router()
 
 NO_SITE = "That site is no longer here."
 NO_REPORT = "That report is no longer here."
@@ -54,6 +56,29 @@ class SiteLinkIn(Schema):
     # Left out, it stays as it is. Empty takes it away.
     password: str | None = Field(None, max_length=128)
     ends: AwareDatetime | None = None
+    # Who a link to a report is sent to, and when. Left out, it stays as it is. None stops it.
+    email: emails.EmailIn | None = None
+
+
+class EmailOut(Schema):
+    to: list[str]
+    every: str
+    day: int
+    next_on: date
+    sent_at: datetime | None
+    # How many asked not to get them.
+    stopped: int
+    # Why the last one wasn't sent.
+    trouble: str
+
+
+class CanEmailOut(Schema):
+    # Why links can't be emailed from here, or nothing.
+    why_not: str
+
+
+class StopIn(Schema):
+    token: str = Field(max_length=1000)
 
 
 class SiteLinkOut(Schema):
@@ -74,6 +99,7 @@ class SiteLinkOut(Schema):
     created: datetime
     revoked: datetime | None
     last_used: datetime | None
+    email: EmailOut | None
 
 
 class ChoiceOut(Schema):
@@ -113,19 +139,26 @@ def _out(link: SiteLink) -> dict:
         "created": link.created,
         "revoked": link.revoked,
         "last_used": link.last_used,
+        "email": None if link.revoked else emails.said(link),
     }
 
 
 def _links(workspace: Workspace):
     # The site too: a row that names another workspace's must not show its name.
     own = SiteLink.objects.in_workspace(workspace).filter(site__workspace=workspace)
-    return own.select_related("site", "created_by", "report")
+    return own.select_related("site", "created_by", "report", "email")
 
 
 @router.get("/site-links", response=list[SiteLinkOut])
 def list_every_link(request: HttpRequest):
     """Every site's, ended ones too."""
     return [_out(link) for link in _links(allowed(request, Action.MANAGE).workspace)]
+
+
+@router.get("/site-links/email", response=CanEmailOut)
+def can_email(request: HttpRequest):
+    allowed(request, Action.MANAGE)
+    return {"why_not": emails.why_not()}
 
 
 @router.get("/sites/{site_id}/links", response=SiteLinksOut)
@@ -212,6 +245,8 @@ def create_link(request: HttpRequest, site_id: UUID, payload: SiteLinkIn):
         link = SiteLink(workspace=workspace, site_id=site_id, created_by=request.user, report=report, **given)
         link.lock_with(payload.password or "")
         link.save()
+        if payload.email:
+            emails.put(link, payload.email)
         return Status(201, _out(link))
 
 
@@ -232,7 +267,9 @@ def change_link(request: HttpRequest, site_link_id: UUID, payload: SiteLinkIn):
         if payload.password is not None:
             link.lock_with(payload.password)
         link.save(update_fields=[*given, "password"])
-        return _out(link)
+        if "email" in payload.model_fields_set:
+            emails.put(link, payload.email)
+        return _out(_links(workspace).get(id=link.id))
 
 
 @router.delete("/site-links/{site_link_id}", response={204: None})
@@ -243,6 +280,7 @@ def end_link(request: HttpRequest, site_link_id: UUID):
         own = SiteLink.objects.in_workspace(workspace).filter(id=site_link_id, revoked__isnull=True)
         if not own.update(revoked=timezone.now()):
             raise HttpError(404, NO_LINK)
+        LinkEmail.objects.in_workspace(workspace).filter(link_id=site_link_id).delete()
     return Status(204, None)
 
 
@@ -324,6 +362,15 @@ def _shows(link: SiteLink) -> Shows:
 
 def _view(link: SiteLink, asked: AskedIn):
     return view(link.workspace, link.site_id, _shows(link), asked.range, asked.compare)
+
+
+@stopping.post("/stop-emails", response={204: None})
+def stop_emails(request: HttpRequest, payload: StopIn):
+    """For whoever got an email. A press of a button, as mail programs open links by themselves."""
+    limits.miss(request)
+    if not emails.stop(payload.token):
+        raise HttpError(404, "That address doesn’t work. Copy all of it from the email.")
+    return Status(204, None)
 
 
 @visitors.get("/{token}", response=ViewOut)

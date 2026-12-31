@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Email a report on a schedule.** A live report's link can go to up to 10 people every week or month. The email holds the link and none of the figures, and each person can stop theirs.
+  Needs mail settings. See [the guide](docs/guide/share-figures.md#email-it-on-a-schedule) and decision 0234.
 - **Build a report on a site.** Put headline figures, a chart, top lists, what rose and fell, what was published and your own notes in any order. Its figures can follow the dates, or
   stay as they were. Send it as a link, or print it to PDF. For owners and admins. See [the guide](docs/guide/share-figures.md#build-a-report) and decision 0233.
 - **Send a client a link to a site's figures.** You choose the lists, figures, dates and filters, and can add a password and an end date. No account is needed, and nothing you
