@@ -14,6 +14,7 @@ from uuid import UUID
 
 from accounts.access import Action
 from accounts.models import Workspace
+from filters.tree import NONE, Group
 from googledata.sitepages import Period
 from sites.limits import Limits
 from sites.models import Site
@@ -86,6 +87,8 @@ class Listing:
     descending: bool | None = None
     limit: int = 50
     offset: int = 0
+    # Only by what the report says it can be filtered by. `rows.narrowed` sees to it.
+    filters: Group = NONE
 
 
 @dataclass(frozen=True)
@@ -267,6 +270,9 @@ class Report:
     dates: bool = True
     # `previous`, `last_year`, or `none`.
     compare: str = "none"
+    # What its rows can be filtered by, as `filters.tree` names them, the first being what a new one starts on
+    # (docs/decisions/0159). None for a report that doesn't use `rows.narrowed`.
+    filters: tuple[str, ...] = ()
     # What is wrong with the settings together, or nothing.
     check: Callable[[dict[str, Any]], str] | None = None
 

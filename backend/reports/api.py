@@ -14,11 +14,13 @@ from django.http import HttpRequest
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import StrictFloat, StrictInt, StrictStr
 
 from accounts import access
 from accounts.access import Action, Place
 from accounts.api import allowed, refusal
 from accounts.models import hold_workspace
+from filters import tree
 from googledata import history, performance, query
 from googledata.models import Source
 from googledata.performance_api import with_pages
@@ -71,6 +73,8 @@ class ReportOut(Schema):
     dates: bool
     # Whether it has something drawn above its table, which is asked for by itself.
     chart: bool
+    # What its rows can be filtered by, as `filters.tree` names them.
+    filters: list[str]
     settings: list[SettingOut]
 
 
@@ -185,6 +189,8 @@ class SettingsIn(Schema):
 
 class AskedIn(SettingsIn):
     q: str = ""
+    # As `filters.tree` reads them.
+    filters: str = "[]"
     sort: str = ""
     direction: Annotated[str, Field(pattern="^(asc|desc|)$")] = ""
     page: int = 1
@@ -235,6 +241,7 @@ def _describe(report: Report, site: Site) -> dict:
         "needs_search": report.needs_search,
         "dates": report.dates,
         "chart": report.chart is not None,
+        "filters": list(report.filters),
         "settings": [
             {
                 "kind": "number",
@@ -407,9 +414,13 @@ def _answer(
 ) -> tuple[Answer, int]:
     """The page asked for, or the last one when there are fewer by now."""
     down = {"asc": False, "desc": True}.get(given.direction)
+    try:
+        filters = tree.read(given.filters, frozenset(report.filters))
+    except tree.Refused as e:
+        raise HttpError(400, str(e)) from None
 
     def of(page: int) -> Answer:
-        listing = Listing(given.q, given.sort, down, PAGE_SIZE, (page - 1) * PAGE_SIZE)
+        listing = Listing(given.q, given.sort, down, PAGE_SIZE, (page - 1) * PAGE_SIZE, filters)
         return report.work(_ask(asked, site, settings, listing))
 
     answer = of(page)
@@ -448,7 +459,8 @@ def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
 class SaveIn(Schema):
     name: Annotated[str, Field(min_length=1, max_length=NAME_MAX)]
     range: Range = "28"
-    settings: dict[str, float | str] = {}
+    # Strict, so that `true` isn't taken for 1.
+    settings: dict[str, StrictInt | StrictFloat | StrictStr] = {}
 
 
 class SaveNewIn(SaveIn):

@@ -9,7 +9,7 @@ from googledata import shared_searches
 from googledata.shared_searches import Shared
 
 from .registry import Answer, Ask, Card, Choice, Column, Number, Offer, Report, Row, Turns
-from .rows import matching, ordered, paged
+from .rows import SEARCHES, narrowed, ordered, paged
 from .words import counted
 
 KEY = "competing-pages"
@@ -189,7 +189,7 @@ def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
     all_ = ask.settings["harmless"] == IN
     listed = [f for f in found.judged if all_ or f.verdict == "turns"]
-    match = matching([_row(f) for f in listed], listing.search)
+    match = narrowed([_row(f) for f in listed], listing)
     sort = listing.sort if listing.sort and (all_ or listing.sort != "verdict") else "clicks"
     known = sort == listing.sort
     down = listing.descending if known else None
@@ -264,6 +264,7 @@ def _left_out(harmless: int, few: int, by_page: bool) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Pages competing for one search",
     about="Searches where Google can't settle on one of your pages",
     order=400,

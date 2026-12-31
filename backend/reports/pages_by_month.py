@@ -15,7 +15,7 @@ from googledata.sitepages import Period
 
 from .by_position import MISSING_MOST
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
-from .rows import matching, ordered, paged
+from .rows import narrowed, ordered, paged
 from .words import tenth
 
 KEY = "pages-by-month"
@@ -201,7 +201,7 @@ def _card(ask: Ask, found: Found) -> Card:
 def work(ask: Ask) -> Answer:
     found, listing, measure = _found(ask), ask.listing, ask.settings["measure"]
     at_position = measure == POSITION
-    match = matching(found.rows, listing.search)
+    match = narrowed(found.rows, listing)
     # Another measure, or fewer months, can have taken away the column it was sorted by.
     known = {"name", ALL, *(m.key for m in found.months), *([IMPRESSIONS] if at_position else [])}
     sort = listing.sort if listing.sort in known else IMPRESSIONS if at_position else ALL
@@ -258,6 +258,7 @@ def work(ask: Ask) -> Answer:
 
 REPORT = Report(
     key=KEY,
+    filters=("address",),
     title="Pages by month",
     about="Each page in every month, shaded against its best",
     order=1100,

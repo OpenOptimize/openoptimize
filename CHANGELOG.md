@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: filters.** Choose which rows a report lists by words, address, clicks, impressions, CTR or position, as on the other site screens (decision 0159). Reports
+  that go back over months also open sooner on a large site.
 - **Search reports in the API and MCP server.** List a site's reports and run any of them with the same figures, reasons and notes as the app, with
   `GET /api/v1/sites/{id}/reports`, or `list_reports` and `run_report` from an AI agent (decision 0158). A new guide page explains
   the reports.

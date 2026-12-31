@@ -35,7 +35,10 @@ the search itself before you change a page.
 ## Change and save a report
 
 **Settings** changes a report's limits, such as the fewest impressions. They start at your site's own, from **Settings**, **Sites**.
-Some reports let you choose the dates as well. The others look over everything stored.
+Some reports let you choose the dates as well. The others use set dates, such as the last 28 days or the last 12 months, and say which.
+
+**Filters** choose which rows the table lists, by words in a search or an address, clicks, impressions, CTR or position, where the report has them. The main
+figure and the chart stay as they are, for every row. A link to the report keeps its filters. A saved report doesn't.
 
 **Save** keeps the settings and dates under a name. Saved reports are listed on the Reports screen for all owners and admins.
 

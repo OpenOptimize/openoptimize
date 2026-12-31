@@ -266,6 +266,9 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await page.keyboard.press('ArrowLeft')
     await expect(panel.getByText('Missing', { exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
+    await panel.getByRole('button', { name: 'Make a picture of Position for “gutter guards”' }).click()
+    await expect(page.getByRole('img', { name: /Position for “gutter guards”/ })).toHaveAttribute('data-ready', 'true')
+    await page.keyboard.press('Escape')
     await panel.getByRole('button', { name: 'Stop following' }).click()
     await expect(panel).toBeHidden()
     expect(api.followedSent).toEqual([{ searches: ['gutter guards'], page: 'p1', followed: false }])
@@ -319,3 +322,34 @@ test('when it can’t tell whether a search is followed, it says so and can try 
   await panel.getByRole('button', { name: 'Try again' }).click()
   await expect(panel.getByRole('button', { name: 'Follow' })).toBeVisible()
 })
+
+for (const [gone, said] of [[0, 'It wasn’t seen on any of these days.'], [2, 'It wasn’t seen on the 2 days that have come in. The other 2 may be different.'], [4, 'There are no figures for these days.']] as const) {
+  test(`a followed search with ${gone} of 4 days missing never says more than is known`, async ({ page, api }) => {
+    api.report!.rows = [ranked(null, null)]
+    const none = { clicks: 0, impressions: 0, ctr: null, position: null }
+    api.followedDays = [0, 1, 2, 3].map((n) => ({ start: `2026-05-0${n + 1}`, end: `2026-05-0${n + 1}`, now: n < gone ? null : none, before: null, before_start: null, before_end: null, part: false }))
+    await page.goto(RANKS)
+    await page.getByRole('button', { name: 'gutter guards', exact: true }).click()
+    await expect(page.getByText(said)).toBeVisible()
+  })
+}
+
+for (const width of [390, 1440]) {
+  test(`filters choose rows of the table, and say what they leave at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    api.report!.report = { ...api.report!.report, filters: ['query', 'query_is', 'query_words', 'clicks', 'position'] }
+    await page.goto(ONE)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Losing clicks' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Top 3' }).click()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => JSON.parse(api.reportsAsked.at(-1)!.filters ?? '[]')).toEqual([{ on: 'position', operator: 'at_most', value: '3', to: '' }])
+    await expect(page.getByText('Filters choose rows of the table. The figure above is for every row.')).toBeVisible()
+    await expectNoPageOverflow(page)
+    api.report!.rows = []
+    await page.getByLabel('Find a search').fill('zz')
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect.poll(() => api.reportsAsked.at(-1)).toEqual({})
+    await expect(page.getByRole('list', { name: 'Filters in use' })).toHaveCount(0)
+  })
+}

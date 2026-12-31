@@ -12,7 +12,7 @@ from googledata.history import DAYS, YEAR, History
 from . import monthly
 from .monthly import CHANCE, Pages, Read
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
-from .rows import matching, ordered, paged
+from .rows import narrowed, ordered, paged
 from .words import counted, spelled, tenth
 
 KEY = "losing-clicks"
@@ -151,7 +151,7 @@ def card(ask: Ask) -> Card:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([_row(f, found.pages.months) for f in found.listed], listing.search)
+    match = narrowed([_row(f, found.pages.months) for f in found.listed], listing)
     year = len(found.pages.months) > YEAR
     known = listing.sort and (listing.sort != "last_year" or year)
     sort = listing.sort if known else "lost"
@@ -224,6 +224,7 @@ def _left_out(ask: Ask, found: Found) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=("address", "clicks", "position"),
     title="Pages losing clicks",
     about="Pages well down on their own best month",
     order=300,

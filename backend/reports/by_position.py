@@ -14,7 +14,7 @@ from googledata.sitepages import Period
 
 from .models import SearchCount
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row, Stack, Step
-from .rows import add_addresses, matching, ordered, paged
+from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
 from .words import counted, tenth
 
 KEY = "searches-by-position"
@@ -195,7 +195,7 @@ def _is_listed(row: Row, found: Found, settings: dict[str, Any]) -> bool:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([r for r in found.rows if _is_listed(r, found, ask.settings)], listing.search)
+    match = narrowed([r for r in found.rows if _is_listed(r, found, ask.settings)], listing)
     # Its names don't go in order of the alphabet.
     sort = "position" if listing.sort == "band" else listing.sort or "impressions"
     down = listing.descending if listing.sort else None
@@ -237,6 +237,7 @@ def work(ask: Ask) -> Answer:
 
 REPORT = Report(
     key=KEY,
+    filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Searches by position",
     about="How many searches you appear for, and how far up",
     order=900,

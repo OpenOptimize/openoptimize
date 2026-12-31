@@ -3,8 +3,10 @@
 from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
 from accounts.models import Membership
+from googledata.models import Property
 from publicapi.models import ApiToken
 from reports import registry
 from sites.models import Site
@@ -19,6 +21,8 @@ from .test_site_pages import site_web  # noqa: F401 - a fixture
 from .test_site_pages_screen import DAY, HOTELS
 from .test_url_import import web  # noqa: F401 - a fixture
 from .test_workspace_access import place  # noqa: F401 - a fixture
+
+CUT_SHORT = "Google left some pages out, so figures can be too low."
 
 
 def token_for(site: dict) -> dict:
@@ -74,7 +78,8 @@ def test_it_agrees_with_the_screen(run, fixture_site):  # noqa: F811
     ]
     assert said["rows"] and said["rows"][0]["page"] == FLIGHTS
     assert said["headline"]["value"] == screen["card"]["value"] and said["settings"] == screen["settings"]
-    assert said["notes"] == screen["left_out"]
+    assert screen["search"]["partial"]
+    assert said["notes"] == [*screen["left_out"], CUT_SHORT]
 
 
 @database
@@ -87,6 +92,11 @@ def test_dates_are_chosen_and_never_swapped_for_others(run):
     assert run("rank-tracking", end=str(end))["start"] == str(end - DAY * 27)
     far = run("rank-tracking", 400, start="2020-01-01", end="2020-01-31")["detail"]
     assert "There are figures from" in far
+    # Those partly outside are refused too, and the usual 28 days stop at the first day there is.
+    for asked in ({"start": "2020-01-01"}, {"start": str(start), "end": str(NEWEST + DAY)}):
+        assert "There are figures from" in run("rank-tracking", 400, **asked)["detail"]
+    oldest = NEWEST - DAY * 119
+    assert run("rank-tracking", end=str(oldest + DAY * 4))["start"] == str(oldest)
     assert "before the last" in run("rank-tracking", 400, start=str(end), end=str(start))["detail"]
     assert "takes no dates" in run("pages-by-month", 400, end=str(end))["detail"]
 
@@ -96,6 +106,19 @@ def test_missing_days_are_said(run):
     lose(run.site, {NEWEST - DAY * 3, NEWEST - DAY * 5})
     notes = run("close-to-the-top")["notes"]
     assert any(f"between {NEWEST - DAY * 5} and {NEWEST - DAY * 3}" in note for note in notes)
+    # One that takes no dates says so as well.
+    said = run("searches-by-position")["notes"]
+    assert any(note.startswith("2 days of the last 28 days haven't come in") for note in said)
+
+
+@database
+def test_what_is_wrong_with_the_figures_is_said(run):
+    prop = Property._base_manager.get()
+    assert not any("problem" in note or "import" in note for note in run("rank-tracking")["notes"])
+    Property._base_manager.filter(id=prop.id).update(
+        status="failed", error="Google said no", first_asked_at=timezone.now()
+    )
+    assert any("Google said no" in note for note in run("rank-tracking")["notes"])
 
 
 @database
@@ -104,6 +127,8 @@ def test_what_it_cannot_answer_is_refused(run):
     assert "no setting called color" in run("low-ctr", 400, settings={"color": 1})["detail"]
     assert "has to be from" in run("low-ctr", 400, settings={"share": 1000})["detail"]
     assert "can't be sorted" in run("low-ctr", 400, sort="nothing")["detail"]
+    # `true` isn't 1, as in the app.
+    run("low-ctr", 422, settings={"last": True})
     # One that was only misspelled would otherwise answer another question.
     run("low-ctr", 422, setting={})
     page = run("pages-by-month", limit=1, offset=1)

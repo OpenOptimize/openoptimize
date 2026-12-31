@@ -16,7 +16,7 @@ from . import following
 from .by_position import BY_PAGE
 from .following import Why
 from .registry import Answer, Ask, Card, Choice, Column, Follows, Offer, Report, Row
-from .rows import add_addresses, matching, ordered, paged
+from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
 from .words import counted, spelled, tenth
 
 KEY = "rank-tracking"
@@ -89,14 +89,22 @@ def _found(ask: Ask) -> Found:
     rows, unknown = [], set()
     for one, why in wanted.items():
         lacks = len(gone[one]) > most
-        rows.append(_row(one, why, found[one], now, before, address.get(one.page, ""), lacks))
+        none = len(gone[one]) == (now[1] - now[0]).days + 1
+        rows.append(_row(one, why, found[one], now, before, address.get(one.page, ""), lacks, none))
         if lacks and rows[-1].values["position"] is None:
             unknown.add(rows[-1].id)
     return Found(rows, compared, frozenset(unknown))
 
 
 def _row(
-    one: Tracked, why: Why, daily: Daily, now: Period, before: Period | None, address: str, lacks: bool
+    one: Tracked,
+    why: Why,
+    daily: Daily,
+    now: Period,
+    before: Period | None,
+    address: str,
+    lacks: bool,
+    none: bool,
 ) -> Row:
     said, days = daily.over(now), daily.placed(now)
     was = daily.over(before)["position"] if before else None
@@ -121,7 +129,7 @@ def _row(
         "query",
         values,
         address,
-        _why(one, why, daily, days, best, worst, was, lacks),
+        _why(one, why, daily, days, best, worst, was, lacks, none),
         id=f"{one.page or 'site'} {one.search}",
         follows=Follows(one.page),
     )
@@ -136,8 +144,14 @@ def _why(
     worst: date | None,
     was: float | None,
     lacks: bool,
+    none: bool,
 ) -> str:
     place = "The page" if one.page else "The site"
+    if best is None and none:
+        return (
+            f"{SOURCES[why]}. There are no figures for {place.lower()} on these dates, so whether it was "
+            "seen isn't known. Check in settings that a Search Console property covers it."
+        )
     if (best is None or worst is None) and lacks:
         return f"{SOURCES[why]}. Too few of these days have come in to say whether {place.lower()} was seen."
     if best is None or worst is None:
@@ -196,7 +210,7 @@ def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
     show = ask.settings["moved"]
     rows = [r for r in found.rows if show == ALL or _moved(r, found.unknown) == show]
-    match = matching(rows, listing.search)
+    match = narrowed(rows, listing)
     both = len({r.values["of"] for r in found.rows}) > 1
     offered = {"name", "position", "best", "worst", "days", "clicks", "impressions"}
     offered |= ({"change"} if found.compared else set()) | ({"of"} if both else set())
@@ -263,6 +277,7 @@ def _left_out(ask: Ask, found: Found) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="Rank tracking",
     about="Your average position for the searches you follow",
     order=1200,

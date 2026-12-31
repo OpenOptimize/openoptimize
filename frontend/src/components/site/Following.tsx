@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api, ApiError } from '@/lib/api'
-import type { ChartPoint } from '@/lib/types'
+import { plural, shortAddress } from '@/lib/sites'
+import type { ChartPoint, ReportRow, Site, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { primary } from './bits'
+import { SearchPicture } from './ChartPicture'
 import { LineChart } from './LineChart'
 import { field, Opens } from './ReportTools'
 
@@ -74,17 +76,32 @@ function Form({ site, done }: { site: string; done: () => void }) {
   )
 }
 
+/** Why there is nothing to draw. With more than a quarter of the days missing, nobody can say it wasn't seen, as in `rank_tracking.py`. */
+function unseen(days: ChartPoint[]): string {
+  const gone = days.filter((p) => !p.now).length
+  if (gone === days.length) return 'There are no figures for these days.'
+  if (gone * 4 > days.length) return `It wasn’t seen on the ${plural(days.length - gone, 'day')} that ${days.length - gone === 1 ? 'has' : 'have'} come in. The other ${gone} may be different.`
+  return 'It wasn’t seen on any of these days.'
+}
+
 /** The average position on each day, with a gap on those it wasn't seen on. */
-export function EachDay({ site, search, page, range }: { site: string; search: string; page: string | null; range: string }) {
-  const asked = new URLSearchParams({ search, range, ...(page && { page }) }).toString()
-  const { data, error, fresh, reload } = useLoad(() => api.get<ChartPoint[]>(`/sites/${site}/followed/days?${asked}`), [site, asked])
+export function EachDay({ site, row, search }: { site: Site; row: ReportRow; search: SiteSearch }) {
+  const page = row.follows?.page
+  const asked = new URLSearchParams({ search: row.name, range: search.range, ...(page && { page }) }).toString()
+  const { data, error, fresh, reload } = useLoad(() => api.get<ChartPoint[]>(`/sites/${site.id}/followed/days?${asked}`), [site.id, asked])
+  const drawn = !!data && fresh && !error && data.some((p) => p.now && p.now.position !== null)
+  const number = (key: string) => (typeof row.values[key] === 'number' ? row.values[key] : null)
+  const about = page ? [`Only ${shortAddress(row.address, site.home)}`] : []
   return (
     <section>
-      <h3 className="mb-2 font-medium">Position each day{page && ', for this page'}</h3>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="font-medium">Position each day{page && ', for this page'}</h3>
+        {drawn && search.period && <SearchPicture subject={{ title: `Position for “${row.name}”`, hidden: 'Position for one search', site, about, hiddenAbout: page ? ['Only one page'] : [] }} measures={['position']} now={{ clicks: number('clicks') ?? 0, impressions: number('impressions') ?? 0, ctr: null, position: number('position') }} before={null} points={data} period={search.period} compared={null} />}
+      </div>
       {error ? <Notice tone="over">{error.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
         : !data || !fresh ? <p aria-busy className="h-[190px] text-muted-foreground">Loading…</p>
-          : data.some((p) => p.now && p.now.position !== null) ? <LineChart points={data} of="position" height={170} />
-            : <p className="text-muted-foreground">{data.some((p) => p.now) ? 'It wasn’t seen on any of these days.' : 'None of these days has come in yet.'}</p>}
+          : drawn ? <LineChart points={data} of="position" height={170} />
+            : <p className="text-muted-foreground">{unseen(data)}</p>}
     </section>
   )
 }

@@ -11,7 +11,7 @@ from googledata.sitepages import Period
 from . import monthly
 from .monthly import CHANCE, Pages
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
-from .rows import matching, ordered, paged
+from .rows import narrowed, ordered, paged
 from .words import counted, spelled, tenth
 
 KEY = "rising-pages"
@@ -142,7 +142,7 @@ def card(ask: Ask) -> Card:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([_row(r, found.pages.months) for r in found.listed], listing.search)
+    match = narrowed([_row(r, found.pages.months) for r in found.listed], listing)
     sort = listing.sort or "gained"
     down = listing.descending if listing.sort else None
     down = down if down is not None else sort not in ("name", "position")
@@ -186,6 +186,7 @@ def _how(ask: Ask, pages: Pages) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=("address", "clicks", "impressions", "position"),
     title="Rising pages",
     about="Pages well up on the months before",
     order=500,

@@ -13,7 +13,7 @@ from googledata.models import Source
 from googledata.sitepages import Period
 
 from .registry import Answer, Ask, Card, Choice, Column, Days, Report, Row
-from .rows import matching, ordered, paged
+from .rows import narrowed, ordered, paged
 
 KEY = "days-and-weekdays"
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -187,7 +187,7 @@ def _chart(ask: Ask) -> Days | None:
 
 def work(ask: Ask) -> Answer:
     found, listing, measure = _found(ask), ask.listing, ask.settings["measure"]
-    match = matching([_row(page, week, measure) for page, week in found.pages], listing.search)
+    match = narrowed([_row(page, week, measure) for page, week in found.pages], listing)
     sort = listing.sort or "all"
     down = listing.descending if listing.sort else None
     down = down if down is not None else sort != "name"
@@ -235,6 +235,7 @@ def _empty(found: Found) -> str:
 
 REPORT = Report(
     key=KEY,
+    filters=("address",),
     title="Days and weekdays",
     about="Every day on a calendar, and the days of the week each page does best on",
     order=1000,

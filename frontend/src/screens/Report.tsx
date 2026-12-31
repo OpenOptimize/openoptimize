@@ -8,6 +8,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Foot, primary, SiteHead, SortBy } from '@/components/site/bits'
 import { Calendar } from '@/components/site/Calendar'
 import { Dates } from '@/components/site/Dates'
+import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
@@ -61,8 +62,10 @@ function One({ site, report }: { site: Site; report: string }) {
     return () => window.clearTimeout(timer)
   }, [text, q])
 
+  const filters = useFilters(params, change)
   const asked = new URLSearchParams()
   for (const key of ['range', 'settings', 'q', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
+  if (filters.asked) asked.set('filters', filters.asked)
   const [moving, setMoving] = useState(false)
   const { data, error, fresh, reload } = useLoad(() => api.get<ReportAnswer>(`/sites/${site.id}/reports/${report}?${asked}`), [asked.toString()], moving ? 10_000 : null)
   const importing = data?.search?.importing ?? false
@@ -128,7 +131,7 @@ function One({ site, report }: { site: Site; report: string }) {
     <>
       <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section>
       {open.turns && <PagesLed site={site} turns={open.turns} />}
-      {open.follows && data?.search && <EachDay site={site.id} search={open.name} page={open.follows.page} range={data.search.range} />}
+      {open.follows && data?.search && <EachDay site={site} row={open} search={data.search} />}
     </>
   ) : undefined
   const title = saved?.name ?? data?.report.title ?? 'Report'
@@ -142,7 +145,7 @@ function One({ site, report }: { site: Site; report: string }) {
         {data?.search?.period && (data.report.dates ? <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} /> : data.over !== '' && <span className="text-muted-foreground max-sm:w-full">{data.over ?? 'Last 28 days'}</span>)}
       </SiteHead>
       {!data ? (
-        error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}</Blank>
+        error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}<ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
       ) : connect ? (
         <Blank title="See what this site’s searches say"><Link to="/settings/sites" className={primary}>Connect Search Console</Link></Blank>
@@ -164,15 +167,18 @@ function One({ site, report }: { site: Site; report: string }) {
                 <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Find a ${named.toLowerCase()}`} aria-label={`Find a ${named.toLowerCase()}`} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
               {report === 'rank-tracking' && <FollowSearches site={site.id} done={() => void reload()} />}
+              {!!data.report.filters?.length && <Filters filters={filters} figures compared={false} offer={data.report.filters} />}
               <ReportSettings offered={data.report.settings} settings={inAddress(get('settings'), data.report.settings)} set={set} />
               {list && data.rows.length > 0 && <SortBy value={sort} set={(s) => change({ sort: s, direction: firstWay(columns.find((c) => c.key === s)?.kind) })} options={[...columns.map((c): [string, string] => [c.key, c.label]), ['name', named]]} />}
               <SaveReport site={site.id} answer={data} fresh={fresh && knows} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
               <HowWorked how={data.how} leftOut={data.left_out} />
             </div>
+            <Chips filters={filters} compared={false} />
+            {filters.asked && <p className="text-[12.5px] text-muted-foreground">Filters choose rows of the table. {data.report.chart ? 'The figure and the chart above are' : 'The figure above is'} for every row.</p>}
           </div>
             <div className={`${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
               {data.rows.length === 0 ? (
-                q ? <Blank title="Nothing matches"><button className="btn" onClick={() => { setText(''); change({ q: '' }) }}>Clear</button></Blank>
+                q || filters.asked ? <Blank title="Nothing matches"><button className="btn" onClick={() => { setText(''); filters.reset(); change({ q: '', filters: '' }) }}>Clear</button></Blank>
                   : <Blank title={data.empty}>{data.offer && <button className="btn h-auto! py-2 whitespace-normal!" onClick={() => set(data.offer!.settings)}>{data.offer.label}</button>}</Blank>
               ) : list ? (
                 <ul className="divide-y">

@@ -20,10 +20,11 @@ know nothing from before they were set up. Search Console already gives the aver
   changes by itself can't be tracked. With nothing else to follow, the report offers them.
 - **Only what a person decides is stored**: another search to follow, or a target keyword to stop following (`reports.FollowedSearch`).
   Stopping one that isn't a target keyword leaves nothing behind, so it is followed if it becomes one. One that was only suggested is remembered as that, and is followed if someone chooses it. Following a stopped target keyword again only undoes the
-  stop. One followed for a page that left the site stays until someone stops it, and for a page that now leads to another it goes to that one.
+  stop. One followed for a page that left the site stays until someone stops it, and for a page that now leads to another it goes to that one, even when the
+  same search was stopped there.
 - **A day has a position, wasn't seen, or hasn't come in.** They are told apart, and neither of the last two is ever drawn as 0. Google leaves out rare
   searches, so one that wasn't seen may have been shown a few times. The report says so. With more than a quarter of the days missing, one without a position
-  is said to be unknown, not unseen.
+  is said to be unknown, not unseen. So is one for a page that no property covers.
 - **The best and worst day are given with how often it was shown on them**, as an average of one impression says little.
 - **Up or down means by at least one place** against as many days before. It isn't said when more than a quarter of either is missing.
 

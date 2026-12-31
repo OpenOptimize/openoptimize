@@ -10,7 +10,7 @@ from sites import limits
 from . import losing_clicks, monthly, rising
 from .monthly import Pages
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
-from .rows import matching, ordered, paged
+from .rows import narrowed, ordered, paged
 from .words import counted
 
 KEY = "steady-pages"
@@ -124,7 +124,7 @@ def card(ask: Ask) -> Card:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([_row(s) for s in found.listed], listing.search)
+    match = narrowed([_row(s) for s in found.listed], listing)
     sort = listing.sort or "average"
     down = listing.descending if listing.sort else None
     down = down if down is not None else sort not in ("name", "position")
@@ -169,6 +169,7 @@ def _how(ask: Ask, pages: Pages) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=("address", "impressions", "position"),
     title="Steady pages",
     about="Pages that have neither risen nor fallen for months",
     order=600,

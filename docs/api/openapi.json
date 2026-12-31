@@ -3701,6 +3701,9 @@
             "additionalProperties": {
               "anyOf": [
                 {
+                  "type": "integer"
+                },
+                {
                   "type": "number"
                 },
                 {

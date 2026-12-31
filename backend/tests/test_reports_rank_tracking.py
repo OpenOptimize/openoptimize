@@ -223,7 +223,7 @@ def test_not_in_yet_is_never_said_to_be_not_seen(fixture_site):  # noqa: F811
     page = Page._base_manager.get(address=FLIGHTS)
     follow(client, site, "trips", page=str(page.id))
     said = get(client, site, RANKS)
-    assert "Too few of these days have come in to say whether the page was seen" in said["rows"][0]["why"]
+    assert "There are no figures for the page on these dates" in said["rows"][0]["why"]
     assert (
         "Too few days have come in for 1." in said["card"]["sentence"]
         and "seen." not in said["card"]["sentence"]
@@ -232,7 +232,43 @@ def test_not_in_yet_is_never_said_to_be_not_seen(fixture_site):  # noqa: F811
     assert all(p["now"] is None for p in days_of(client, site, search="trips", page=str(page.id)))
     # Google never showed this one, and its own property is the one that stopped.
     SearchAddress._base_manager.filter(address=FLIGHTS).delete()
-    assert "have come in to say" in get(client, site, RANKS)["rows"][0]["why"]
+    assert "There are no figures for the page" in get(client, site, RANKS)["rows"][0]["why"]
+    # With some of the dates before it stopped, it is most of them that are missing.
+    span = f"{NEWEST - DAY * 48}_{NEWEST - DAY * 21}"
+    assert (
+        "Too few of these days have come in to say whether the page was seen"
+        in (get(client, site, RANKS, range=span)["rows"][0]["why"])
+    )
+
+
+@database
+def test_a_page_no_property_covers_is_unknown(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(
+        site,
+        "https://example.com/au/hotels",
+        {NEWEST - DAY * n: [(HOTELS, "rooms", 1, 9, 5.0)] for n in range(70)},
+    )
+    page = str(Page._base_manager.get(address=FLIGHTS).id)
+    follow(client, site, "trips", page=page)
+    said = get(client, site, RANKS)
+    assert "There are no figures for the page on these dates" in said["rows"][0]["why"]
+    assert "Too few days have come in for 1." in said["card"]["sentence"]
+    assert all(p["now"] is None for p in days_of(client, site, search="trips", page=page))
+
+
+@database
+@pytest.mark.parametrize("stopped_first", [True, False])
+def test_one_followed_for_a_merged_page_wins_over_a_stop(fixture_site, stopped_first):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0)] for n in range(60)})
+    hotels = target(client, site, HOTELS, "trips")
+    flights = Page._base_manager.get(address=FLIGHTS)
+    decisions = [(hotels, False), (flights, True)]
+    for page, on in decisions if stopped_first else decisions[::-1]:
+        follow(client, site, "trips", page=str(page.id), followed=on)
+    PageUrl._base_manager.filter(page=flights).update(page=hotels)
+    assert [r["follows"]["page"] for r in get(client, site, RANKS)["rows"]] == [str(hotels.id)]
 
 
 @database

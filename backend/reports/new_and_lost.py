@@ -11,7 +11,7 @@ from googledata import appearances, history
 from googledata.appearances import Shown
 
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
-from .rows import add_addresses, matching, ordered, paged
+from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
 from .words import counted, spelled
 
 BOTH, NEW, LOST = "both", "new", "lost"
@@ -201,7 +201,7 @@ def _why(ask: Ask, row: Row, about: About, last: tuple[date | None, date | None]
 def _answer(ask: Ask, found: Found, on: Literal["query", "page"], one: str, many: str) -> Answer:
     listing, show = ask.listing, ask.settings["show"]
     rows = [*(found.new if show != LOST else []), *(found.lost if show != NEW else [])]
-    match = matching(rows, listing.search)
+    match = narrowed(rows, listing)
     sort = listing.sort or "impressions"
     down = listing.descending if listing.sort else None
     down = down if down is not None else sort not in ("name", "what", "position")
@@ -273,6 +273,7 @@ def _left_out(found: Found, show: str, on: str, one: str, many: str) -> list[str
 
 SEARCHES = Report(
     key="new-and-lost-searches",
+    filters=(*SEARCHES, "clicks", "impressions", "position"),
     title="New and lost searches",
     about="Searches your site has started or stopped appearing for",
     order=700,
@@ -283,6 +284,7 @@ SEARCHES = Report(
 )
 PAGES = Report(
     key="new-and-lost-pages",
+    filters=("address", "clicks", "impressions", "position"),
     title="New and lost pages",
     about="Pages that have started or stopped appearing in Google",
     order=800,

@@ -9,7 +9,7 @@ from googledata.clickrate import GOAL
 from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Offer, Report, Row
-from .rows import add_addresses, matching, ordered, paged
+from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
 from .words import counted, percent, tenth
 
 KEY = "close-to-the-top"
@@ -111,7 +111,7 @@ def work(ask: Ask) -> Answer:
         )
         for row in found
     ]
-    match = matching(rows, listing.search)
+    match = narrowed(rows, listing)
     # Its own order when there is nothing to sort that column by on these dates.
     known = listing.sort and (listing.sort != "extra" or rate is not None)
     sort = listing.sort if known else ("extra" if rate is not None else "impressions")
@@ -191,6 +191,7 @@ def _left_out(ask: Ask) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=(*SEARCHES, "clicks", "impressions", "ctr", "position"),
     title="Close to the top",
     about="Searches that a push could move up to where people click",
     order=100,

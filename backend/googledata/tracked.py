@@ -144,5 +144,6 @@ def missing(
             addresses[id_].add(address)
         for one in wanted:
             if one.page is not None:
-                found[one] = gaps.of(addresses[one.page]) if addresses[one.page] else frozenset()
+                at = addresses[one.page]
+                found[one] = gaps.of(at) if gaps.covers(at) else frozenset(days_in([period]))
     return found

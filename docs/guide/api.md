@@ -522,7 +522,7 @@ The app's [Reports](reports.md) can be run with a token made by an owner or admi
 | `chart` | `true` to get the figures over time too, for a report whose `chart` is true |
 
 The answer has the `headline`, the `columns` and the `rows`. Each row has the `page` to work on and says `why` it is there. Read `notes` first: they say what is
-left out, and which days are missing. A figure that is null isn't known, and is never 0. Dates outside those stored get a 400 that says which
+left out, which days are missing, and whether an import is still running or has a problem. A figure that is null isn't known, and is never 0. Dates even partly outside those stored get a 400 that says which
 there are.
 
 For rank tracking, only the app can add or remove the searches followed.

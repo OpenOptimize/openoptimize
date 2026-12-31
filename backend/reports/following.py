@@ -33,7 +33,8 @@ def followed(workspace, site_id, suggested_by: date | None) -> dict[Tracked, Why
     own = FollowedSearch.objects.in_workspace(workspace).filter(site_id=site_id)
     rows = list(own.values_list("search", "page_id", "followed", "only_suggested"))
     now = _now(workspace, {page for _, page, _, _ in rows if page})
-    for search, page, on, only_suggested in rows:
+    # Stops first, so one followed for a page that is now part of another is followed there.
+    for search, page, on, only_suggested in sorted(rows, key=lambda row: row[2]):
         if on:
             found.setdefault(Tracked(search, now.get(page, page)), "added")
         elif page not in now and (not only_suggested or found.get(Tracked(search, page)) == "suggested"):

@@ -9,7 +9,7 @@ from googledata import clickrate, keywords, performance, query
 from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Report, Row
-from .rows import add_addresses, matching, ordered, paged
+from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
 from .words import counted, percent, tenth
 
 KEY = "low-ctr"
@@ -93,7 +93,7 @@ def card(ask: Ask) -> Card:
 def work(ask: Ask) -> Answer:
     found, curve, judged = _found(ask)
     listing = ask.listing
-    match = matching(found, listing.search)
+    match = narrowed(found, listing)
     sort = listing.sort or "missed"
     down = listing.descending if listing.descending is not None else sort not in ("name", "position")
     shown = paged(ordered(match, sort, down, ties="impressions"), listing)
@@ -159,6 +159,7 @@ def _how(ask: Ask, curve: dict[int, float]) -> list[str]:
 
 REPORT = Report(
     key=KEY,
+    filters=(*SEARCHES, "clicks", "impressions", "ctr", "position"),
     title="Low CTR for its position",
     about="Searches clicked far less than your others at the same position",
     order=200,

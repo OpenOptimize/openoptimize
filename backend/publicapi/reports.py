@@ -11,7 +11,7 @@ from uuid import UUID
 from django.http import HttpRequest
 from ninja import Router, Schema
 from ninja.errors import HttpError
-from pydantic import Field
+from pydantic import Field, StrictFloat, StrictInt, StrictStr
 
 from accounts import access
 from accounts.models import Workspace
@@ -56,7 +56,8 @@ class ReportOut(Schema):
 
 
 class ReportIn(Strict):
-    settings: dict[str, float | str] = Field(
+    # Strict, so that `true` isn't taken for 1.
+    settings: dict[str, StrictInt | StrictFloat | StrictStr] = Field(
         default={}, description="By name, those that aren't to be the site's usual ones."
     )
     start: Day | None = Field(default=None, description="28 days up to `end` when left out.")
@@ -198,7 +199,7 @@ def run_report(request: HttpRequest, site_id: UUID, key: str, payload: ReportIn)
                 raise HttpError(400, "This report can't be sorted by that.")
             coming = report.needs_search and _coming_in(asked, site_id)
             said = _said(report, settings, asked, answer, COMING_IN if coming else answer.card)
-            said["notes"] += _missing(asked, site_id) if report.dates else []
+            said["notes"] += _warnings(report, asked, site_id) if report.needs_search else []
             if payload.chart and report.chart:
                 said["chart"] = report.chart(ask)
     except query.Refused as e:
@@ -213,12 +214,12 @@ def _asked(workspace: Workspace, site_id: UUID, report: Report, payload: ReportI
         return asked
     first, last = asked.dates.first, asked.dates.last
     end = payload.end or last
-    start = payload.start or end - timedelta(days=DEFAULT_DAYS - 1)
+    start = payload.start or max(first, end - timedelta(days=DEFAULT_DAYS - 1))
+    # The screen would show those it has instead. Here that would answer another question.
+    if start < first or end > last:
+        raise HttpError(400, f"There are figures from {first} to {last} only")
     if start > end:
         raise HttpError(400, "The first day has to be before the last")
-    # The screen would show its usual dates instead. Here that would answer another question.
-    if start > last or end < first:
-        raise HttpError(400, f"There are figures from {first} to {last} only")
     return asked_of(workspace, site_id, f"{start}_{end}", report.compare)
 
 
@@ -254,11 +255,20 @@ def _said(report: Report, settings: dict[str, Any], asked: Asked, answer: Answer
     }
 
 
-def _missing(asked: Asked, site_id: UUID) -> list[str]:
-    """The days the screen names beside its dates."""
-    days = sitepages.left_out(asked.workspace, site_id, asked.periods or [])["missing"]
-    if not days:
-        return []
+def _warnings(report: Report, asked: Asked, site_id: UUID) -> list[str]:
+    """What the screen says above a report: the days missing, and anything wrong with the figures."""
+    out = sitepages.left_out(asked.workspace, site_id, asked.periods or [])
+    days, stand = out["missing"], asked.stand
+    these = "these dates" if report.dates else f"the last {DEFAULT_DAYS} days"
+    said = []
+    if stand and stand.problem:
+        said.append(f"Search Console has a problem, so new figures may not be coming in: {stand.problem}")
+    if stand and stand.importing:
+        said.append("An import from Google is still running, so figures can be too low.")
     if len(days) == 1:
-        return [f"One day of these dates hasn't come in: {days[0]}."]
-    return [f"{len(days)} days of these dates haven't come in, between {days[0]} and {days[-1]}."]
+        said.append(f"One day of {these} hasn't come in: {days[0]}.")
+    elif days:
+        said.append(f"{len(days)} days of {these} haven't come in, between {days[0]} and {days[-1]}.")
+    if out["partial"] and not days:
+        said.append("Google left some pages out, so figures can be too low.")
+    return said

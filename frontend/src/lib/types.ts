@@ -1,5 +1,6 @@
 import type { AiPageParts, AiTick, AiWeights, Brief, Weights } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
+import type { Field } from './filters'
 
 export type ScoreSplit = { coverage: number; usage: number; structure: number }
 export type WorkspaceSettings = { can_manage: boolean; score_split: ScoreSplit; default_score_split: ScoreSplit; ai_score_split: AiWeights; default_ai_score_split: AiWeights }
@@ -651,7 +652,7 @@ export type ReportSetting = {
   options: [string, string][]
 }
 export type ReportKind = 'count' | 'average' | 'change' | 'position' | 'percent' | 'text' | 'date'
-export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; /** Whether there is something to draw above its table, asked for by itself. */ chart?: boolean; settings: ReportSetting[] }
+export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; /** Whether there is something to draw above its table, asked for by itself. */ chart?: boolean; /** What its rows can be filtered by. */ filters?: Field[]; settings: ReportSetting[] }
 export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
 export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
 /** Its headline figure and one sentence. No value is unknown, which is never 0. */

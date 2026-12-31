@@ -12,8 +12,9 @@ own click rate, seasons, missing days. An agent that rebuilt them from raw figur
 
 - **Two addresses for every report**: `GET /api/v1/sites/{id}/reports` lists them with their settings, and `POST /api/v1/sites/{id}/reports/{key}` runs one. They come from the
   same registry as the screen, so a report another area adds is there without more code. It is a `POST` as in 0094, and changes nothing a person can see.
-- **Everything the screen says comes with it**: why each row is there, how it was worked out, and `notes` on what is left out, with the days missing.
-- **Dates that aren't stored are refused.** The screen shows its usual dates instead, which a person sees. An agent would take the answer to be for the dates it named. So
+- **Everything the screen says comes with it**: why each row is there, how it was worked out, and `notes` on what is left out, with the days missing, any the figures were cut
+  short on, an import still running and a property with a problem.
+- **Dates that aren't stored are refused, even in part.** The screen shows those it has instead, which a person sees. An agent would take the answer to be for the dates it named. So
   are dates given to a report that takes none, and fields it doesn't know.
 - **A report's own rule on who can see it holds for the token**, on top of the site's: an owner's or an admin's.
 - **The MCP server has two tools**, `list_reports` and `run_report`, with no rules of their own. `find_declining_pages` and `find_search_opportunities` stay, as they take

@@ -48,6 +48,10 @@ class Gaps:
         found = [self._of(address) for address in addresses]
         return found[0].union(*found[1:]) if len(found) > 1 else found[0]
 
+    def covers(self, addresses: Iterable[str]) -> bool:
+        """Whether any property holds one of them. With none, nothing can be known of the page."""
+        return any(figures.holds(site_url, address) for address in addresses for site_url in self.within)
+
     def _of(self, address: str) -> frozenset[date]:
         # Any property that holds the address can have the day.
         own = tuple(site_url for site_url in self.within if figures.holds(site_url, address))
@@ -165,10 +169,17 @@ def _by_page(
     sums: dict[UUID | str, dict[int, dict]] = defaultdict(lambda: defaultdict(dict))
     spelled: dict[UUID | str, dict[str, tuple[int, int]]] = defaultdict(dict)
 
+    named: dict[int, tuple[str, str]] = {}
+
     def read(rows: QuerySet) -> Iterator[tuple[UUID | str, str, int, dict]]:
         # Not with `iterator`: Postgres plans a cursor to start soon, and to read it all then takes minutes.
-        for row in query.summed(rows, [span], "address__key", "address__address", "step"):
-            key, address, step = row.pop("address__key"), row.pop("address__address"), row.pop("step")
+        # Added up by the address's id and named afterwards, as its text is slow to sort a million rows by.
+        by_id = list(query.summed(rows, [span], "address_id", "step"))
+        new = {row["address_id"] for row in by_id} - named.keys()
+        known = SearchAddress.objects.in_workspace(workspace).filter(id__in=new)
+        named.update({id_: (key, address) for id_, key, address in known.values_list("id", "key", "address")})
+        for row in by_id:
+            (key, address), step = named[row.pop("address_id")], row.pop("step")
             yield page_of.get(key) or key or address, address, step - 1, row
 
     for own, address, step, row in read(found):
