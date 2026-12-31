@@ -3,23 +3,19 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
-from googledata import history, opportunities
+from googledata import opportunities
 from googledata.history import DAYS, YEAR, History
-from sites import limits
 
+from . import monthly
+from .monthly import CHANCE, Pages, Read
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
 from .rows import matching, ordered, paged
 from .words import counted, spelled
 
 KEY = "losing-clicks"
-# A fall within three times this is the ups and downs any count of clicks has: the best of many months
-# is always above the rest.
-CHANCE = 3
-# With fewer of the last 28 days than this in, there is too little to judge by.
-DAYS_LEAST = 21
 OUT, IN = "out", "in"
 
 SETTINGS = (
@@ -54,28 +50,11 @@ class Fallen:
     seasonal: bool
 
 
-@dataclass(frozen=True)
-class Read:
-    """How much of a page's figures have come in."""
-
-    # Of the last month.
-    days: int
-    # From every month, so that they compare.
-    left_out: frozenset[date]
-    # Whether each month has all its other days.
-    whole: list[bool]
-
-
 @dataclass
 class Found:
-    listed: list[Fallen]
-    seasonal: int
-    months: list[tuple[date, date]]
-    least: float
-    # The least days of the last month any page judged has, and how many pages have too little to judge.
-    days: int = DAYS
-    unknown: int = 0
-    judged: int = 0
+    pages: Pages
+    listed: list[Fallen] = field(default_factory=list)
+    seasonal: int = 0
 
 
 def is_beyond_chance(before: int, now: int) -> bool:
@@ -92,47 +71,14 @@ def is_seasonal(now: int, last_year: int | None, percent: float) -> bool:
 
 
 def _found(ask: Ask) -> Found:
-    held, last = ask.first, ask.last
-    months = history.months(held, last) if held and last else []
-    percent = ask.settings["percent"]
-    if len(months) < 2:
-        return Found([], 0, months, 0)
-    gaps = history.gaps(ask.workspace, ask.site.id, months)
-    read: dict[frozenset[str], Read] = {}
-
-    def of(addresses: frozenset[str]) -> Read:
-        if addresses not in read:
-            read[addresses] = _read(gaps.of(addresses), months)
-        return read[addresses]
-
-    pages = history.by_page(ask.workspace, ask.site.id, months, lambda addresses: of(addresses).left_out)
-    least = opportunities.least_lost(sum(p.clicks(1) for p in pages), limits.of(ask.site))
-    found = Found([], 0, months, least)
-    for page in pages:
-        known = of(page.addresses)
-        if known.days < DAYS_LEAST or not any(known.whole[1:]):
-            found.unknown += 1
-            continue
-        found.days, found.judged = min(found.days, known.days), found.judged + 1
-        if fallen := _fallen(page, known, least, percent):
+    found = Found(monthly.read(ask, lambda whole: any(whole[1:])))
+    for page, known in found.pages.judged:
+        if fallen := _fallen(page, known, found.pages.least, ask.settings["percent"]):
             found.listed.append(fallen)
     found.seasonal = sum(f.seasonal for f in found.listed)
     if ask.settings["seasonal"] == OUT:
         found.listed = [f for f in found.listed if not f.seasonal]
     return found
-
-
-def _read(gone: frozenset[date], months: list[tuple[date, date]]) -> Read:
-    """A day missing now would look like a fall, so the same day is left out of every month. One missing
-    from an earlier month isn't: that month is passed over instead."""
-    start, last = months[0]
-    back = [last - day for day in gone if start <= day <= last]
-    # One that isn't judged is only counted.
-    enough = DAYS - len(back) >= DAYS_LEAST
-    left_out = frozenset(end - ago for _start, end in months for ago in back) if enough else frozenset()
-    lacking = gone - left_out
-    whole = [not any(start <= day <= end for day in lacking) for start, end in months]
-    return Read(DAYS - len(back), left_out, whole)
 
 
 def _fallen(page: History, known: Read, least: float, percent: float) -> Fallen | None:
@@ -153,12 +99,12 @@ def _fallen(page: History, known: Read, least: float, percent: float) -> Fallen 
 
 
 def _card(ask: Ask, found: Found) -> Card:
-    if len(found.months) < 2:
+    if len(found.pages.months) < 2:
         return Card(None, "", f"This needs at least {DAYS * 2} days of figures.")
-    if found.unknown and not found.judged:
+    if found.pages.nothing:
         return Card(None, "", "Too many days haven't come in yet to tell.")
     out = ask.settings["seasonal"] == OUT and found.seasonal
-    more = f" {counted(found.unknown, 'page', 'pages')} can't be judged yet." if found.unknown else ""
+    more = monthly.more_unknown(found.pages)
     if not found.listed:
         seasonal = f" {counted(found.seasonal, 'looks', 'look')} seasonal." if out else ""
         return Card(0, "pages", f"None is well down on its best {DAYS} days.{seasonal}{more}")
@@ -184,8 +130,7 @@ def _row(fallen: Fallen, months: list[tuple[date, date]]) -> Row:
         "position": page.figures[0]["position"],
     }
     end = months[fallen.best][1]
-    held = "" if fallen.days == DAYS else f"the {fallen.days} days that are in of "
-    why = f"It got {counted(now, 'click')} in {held}the last {DAYS} days. Its best was {most:,}, from "
+    why = f"It got {counted(now, 'click')} in {monthly.lately(fallen.days)}. Its best was {most:,}, from "
     why += f"{spelled(start)} to {spelled(end)}."
     was, is_ = page.figures[fallen.best]["position"], values["position"]
     if was is not None and is_ is not None:
@@ -205,8 +150,8 @@ def card(ask: Ask) -> Card:
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([_row(f, found.months) for f in found.listed], listing.search)
-    year = len(found.months) > YEAR
+    match = matching([_row(f, found.pages.months) for f in found.listed], listing.search)
+    year = len(found.pages.months) > YEAR
     known = listing.sort and (listing.sort != "last_year" or year)
     sort = listing.sort if known else "lost"
     down = listing.descending if known else None
@@ -237,29 +182,29 @@ def work(ask: Ask) -> Answer:
 
 
 def _empty(found: Found) -> str:
-    if len(found.months) < 2:
+    if len(found.pages.months) < 2:
         return f"This needs at least {DAYS * 2} days of figures"
-    if found.unknown and not found.judged:
+    if found.pages.nothing:
         return "Too little has come in to tell"
     return "No page is well down on its best"
 
 
 def _how(ask: Ask, found: Found) -> list[str]:
-    if len(found.months) < 2:
+    if len(found.pages.months) < 2:
         return []
-    back = counted(len(found.months) - 1, "month")
+    back = counted(len(found.pages.months) - 1, "month")
     return [
         f"Each page's last {DAYS} days are set beside its best {DAYS} days in the {back} of {DAYS} days "
         "before.",
         f"It is listed when it is down by at least {ask.settings['percent']:g}% and "
-        f"{counted(math.ceil(found.least), 'click')}, and by more than chance: at least {CHANCE} × the "
+        f"{counted(math.ceil(found.pages.least), 'click')}, and by more than chance: at least {CHANCE} × the "
         "square root of both months' clicks added together.",
         "An earlier month with a day missing is passed over.",
     ]
 
 
 def _left_out(ask: Ask, found: Found) -> list[str]:
-    months = len(found.months)
+    months = len(found.pages.months)
     if months < 2:
         return []
     out = []
@@ -273,27 +218,7 @@ def _left_out(ask: Ask, found: Found) -> list[str]:
         out.append(
             f"{pages} left out as seasonal: down from the best, but no lower than at this time last year."
         )
-    if found.days < DAYS:
-        lacking = DAYS - found.days
-        days = (
-            f"Up to {lacking} of the last {DAYS} days haven't"
-            if lacking > 1
-            else f"1 of the last {DAYS} days hasn't"
-        )
-        out.append(
-            f"{days} come in for some pages. The same days are left out of their earlier months, so that "
-            "they compare."
-        )
-    if found.unknown:
-        pages, them = (
-            counted(found.unknown, "page isn't", "pages aren't"),
-            "it" if found.unknown == 1 else "them",
-        )
-        out.append(
-            f"{pages} judged, as too many days haven't come in for {them}: of the last {DAYS}, or of every "
-            "month before."
-        )
-    return out
+    return out + monthly.gaps_said(found.pages)
 
 
 REPORT = Report(

@@ -111,7 +111,7 @@ def by_page(
             yield page_of.get(key) or key or address, address, step - 1, row
 
     for own, address, step, row in read(found):
-        _add(sums[own][step], row)
+        add(sums[own][step], row)
         clicks, shown = spelled[own].get(address, (0, 0))
         spelled[own][address] = clicks + row["clicks_0"], shown + row["impressions_0"]
     if without:
@@ -123,7 +123,7 @@ def by_page(
         for days, those in gone.items():
             for own, _address, step, row in read(found.filter(day__in=days)):
                 if own in those:
-                    _add(sums[own][step], row, -1)
+                    add(sums[own][step], row, -1)
     at = [ordered.index(period) for period in periods]
     off = set(Page.objects.in_workspace(workspace).filter(excluded=True).values_list("id", flat=True))
     return [
@@ -138,7 +138,7 @@ def by_page(
     ]
 
 
-def _add(have: dict, row: dict, by: int = 1) -> None:
+def add(have: dict, row: dict, by: int = 1) -> None:
     for name, value in row.items():
         if value is not None:
             have[name] = have.get(name, 0) + by * value
