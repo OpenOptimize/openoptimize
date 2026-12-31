@@ -266,6 +266,11 @@ test('the AI list is about AI however it is linked to, and says whose requests i
   await page.getByRole('combobox', { name: 'Check' }).selectOption('')
   await page.getByRole('combobox', { name: 'Kind' }).selectOption('ai-answers')
   await expect(page.getByText('The crawlers chosen were given', { exact: false })).toBeVisible()
+  await page.goto('/sites/s1/crawlers?list=ai&kind=ai-answers&check=all')
+  await expect(page.getByText('The crawlers chosen, and others using their names, were given', { exact: false })).toBeVisible()
+  // One that can't be checked isn't counted then, so it can't be said of AI crawlers as a whole.
+  await page.goto('/sites/s1/crawlers?list=ai&kind=ai&check=verified')
+  await expect(page.getByText('AI crawlers, in requests known to be theirs, were given', { exact: false })).toBeVisible()
 })
 
 test('on a phone the chosen list is in sight, whether it is picked or linked to', async ({ page }) => {
