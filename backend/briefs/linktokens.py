@@ -25,6 +25,8 @@ _PURPOSE = b"openoptimize share link tokens"
 WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 # Google refresh tokens, likewise (decision 0070).
 GOOGLE_PURPOSE = b"openoptimize google tokens"
+# Bing Webmaster Tools API keys (decision 0180).
+BING_PURPOSE = b"openoptimize bing api keys"
 # The application passwords of connected websites (decision 0068), for the same reason.
 PUBLISH_PURPOSE = b"openoptimize publishing passwords"
 

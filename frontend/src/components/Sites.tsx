@@ -9,12 +9,13 @@ import { AddSite } from '@/components/AddSite'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EraseHistory, KeepOrDelete, KeptHistory } from '@/components/SearchHistory'
+import { BingWarnings, KeptBingHistory, SiteBing } from '@/components/SiteBing'
 import { SearchWarnings, SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { readPages as askToRead } from '@/components/site/Titles'
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
+import type { BingKept, BingKey, BingWarning, GoogleStatus, KeptHistory as Kept, Market, SearchWarning, Site, SiteLimits, SiteScope, Sites as SitesList, SiteSearchConsole as SearchState } from '@/lib/types'
 import { holdSites } from '@/lib/sites'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
@@ -353,10 +354,12 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, warnings }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole, warnings, bing, bingWarnings }: {
   site: Site
   manage: boolean
   searchConsole: boolean
+  bing: boolean
+  bingWarnings: BingWarning[]
   warnings: SearchWarning[]
   countryName: (code: string) => string
   onEdit: () => void
@@ -400,6 +403,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
         )}
         <TurnedAway site={site} />
         <SearchWarnings warnings={warnings} />
+        <BingWarnings warnings={bingWarnings} />
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -450,6 +454,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
             <BookOpen className="size-3.5" /> Read pages
           </button>
           {searchConsole && <SiteSearchConsole site={site} onChanged={onChanged} />}
+          {bing && <SiteBing site={site} onChanged={onChanged} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -479,6 +484,14 @@ export function Sites() {
   const searched = useLoad(() => (manage ? api.get<string[]>('/search-console/sites') : Promise.resolve([])), [manage])
   const { reload: lookWhich } = searched
   const kept = history.data ?? []
+  // Bing is offered once there is a key, and stays for what a site already has.
+  const bingKeys = useLoad(() => (manage ? api.get<BingKey[]>('/bing/keys') : Promise.resolve([])), [manage])
+  const bingLinked = useLoad(() => (manage ? api.get<string[]>('/bing/linked') : Promise.resolve([])), [manage])
+  const bingTrouble = useLoad(() => (manage ? api.get<BingWarning[]>('/bing/warnings') : Promise.resolve([])), [manage], 60_000)
+  const bingKept = useLoad(() => (manage ? api.get<BingKept[]>('/bing/kept') : Promise.resolve([])), [manage])
+  const { reload: lookLinked } = bingLinked
+  const { reload: lookBingTrouble } = bingTrouble
+  const { reload: lookBingKept } = bingKept
   // Looked at again until what is on its way out is gone.
   if (kept.some((k) => k.deleting) !== removing) setRemoving(!removing)
   const { meta } = useSession()
@@ -508,7 +521,7 @@ export function Sites() {
     return () => window.clearInterval(timer)
   }, [working, reload])
 
-  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich() }, [reload, lookAgain, lookAtHistory, lookWhich])
+  const reloadRow = useCallback(() => { void reload(); void lookAgain(); void lookAtHistory(); void lookWhich(); void lookLinked(); void lookBingTrouble(); void lookBingKept() }, [reload, lookAgain, lookAtHistory, lookWhich, lookLinked, lookBingTrouble, lookBingKept])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -555,12 +568,13 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={configured || kept.length > 0 || (searched.data ?? []).includes(site.id)} warnings={(trouble.data ?? []).filter((w) => w.site_id === site.id)} bing={(bingKeys.data ?? []).length > 0 || (bingLinked.data ?? []).includes(site.id) || (bingKept.data ?? []).length > 0} bingWarnings={(bingTrouble.data ?? []).filter((w) => w.site_id === site.id)} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )
       )}
       <KeptHistory rows={kept} onErase={(id) => setErasing([id])} />
+      <KeptBingHistory rows={bingKept.data ?? []} onChanged={reloadRow} />
       {(editing === 'new' || (adding !== null && manage)) && (
         <AddSite start={adding ?? ''} markets={markets} onClose={closeForm} onAdded={() => { closeForm(); reloadRow() }} />
       )}

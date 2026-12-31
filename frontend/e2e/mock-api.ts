@@ -5,6 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
+import type { BingFound, BingKept, BingKey, BingSite, BingWarning } from '../src/lib/types.ts'
 import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -433,6 +434,12 @@ export class MockApi {
   attempts: SendAttempt[] = []
   terms: Record<'categories' | 'tags', SiteTerm[]> = { categories: [{ id: 3, name: 'Gutters' }, { id: 1, name: 'Uncategorised' }], tags: [{ id: 7, name: 'Leaves' }] }
   publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
+  /** Bing keys, the Bing site of each site, and what is kept or wrong (decision 0180). */
+  bingKeys: BingKey[] = []
+  bingFound: BingFound[] = []
+  bingSites: Record<string, BingSite> = {}
+  bingKept: BingKept[] = []
+  bingWarnings: BingWarning[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
   /** Whether it has one that this install's own address can't use. */
@@ -745,6 +752,14 @@ export class MockApi {
       return json({ ...this.google, revoked: this.googleRevoked })
     }
     if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
+    if (method === 'GET' && path === '/bing/keys') return json(this.bingKeys)
+    if (method === 'GET' && path === '/bing/sites') return json({ sites: this.bingFound, problems: {} })
+    if (method === 'GET' && path === '/bing/linked') return json(Object.keys(this.bingSites))
+    if (method === 'GET' && path === '/bing/kept') return json(this.bingKept)
+    if (method === 'GET' && path === '/bing/warnings') return json(this.bingWarnings)
+    const bingSite = /^\/sites\/([^/]+)\/bing$/.exec(path)?.[1]
+    if (method === 'GET' && bingSite) return json({ keys: this.bingKeys.length > 0, bing: this.bingSites[bingSite] ?? null })
+    if (method === 'GET' && /^\/sites\/[^/]+\/bing\/available$/.test(path)) return json({ sites: this.bingFound, problems: {} })
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
     if (method === 'GET' && path === '/search-console/sites') return json(Object.keys(this.searchConsole).filter((id) => this.searchConsole[id].length > 0))

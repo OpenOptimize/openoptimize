@@ -618,3 +618,66 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+/** A Bing Webmaster Tools API key (decision 0180). The key itself is never sent back. */
+export interface BingKey {
+  id: string
+  name: string
+  added: string
+  added_by: string
+  problem: '' | 'refused'
+}
+export interface BingFound {
+  url: string
+  key_id: string | null
+  verified: boolean
+  sites: { id: string; name: string }[]
+  matches: boolean
+}
+export interface BingFoundList {
+  sites: BingFound[]
+  problems: Record<string, 'refused' | 'unreachable'>
+}
+export interface BingDays {
+  days: number
+  first: string
+  last: string
+  missing: number
+}
+export interface BingSite {
+  id: string
+  url: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
+  error: string
+  total: number
+  done: number
+  waiting_until: string | null
+  imported_at: string | null
+  asked: boolean
+  automatic: boolean
+  next_due: string | null
+  shared: number
+  covers_more: boolean
+  totals: BingDays | null
+  searches: { dates: number; first: string; last: string; grain: '' | 'day' | 'week' } | null
+  crawl_days: number
+  linked_pages: number
+  lists: { method: string; rows: number; error: string; asked: string }[]
+  skipped: number
+}
+export interface SiteBing {
+  keys: boolean
+  bing: BingSite | null
+}
+export interface BingKept {
+  id: string
+  url: string
+  totals: BingDays | null
+  imported_at: string | null
+}
+export interface BingWarning {
+  site_id: string
+  url: string
+  message: string
+  imported_at: string | null
+}

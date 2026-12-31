@@ -19,6 +19,8 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
+from bing.models import FIGURES as BING_FIGURES
+from bing.models import BingKey, BingLink, BingSite
 from briefs.models import (
     Brief,
     BriefTag,
@@ -94,6 +96,9 @@ LOCK_ORDER = (
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    BingLink,
+    BingSite,
+    BingKey,
     Schedule,
     Brief,
     ShareLink,
@@ -146,6 +151,10 @@ ORDER = (
     SearchAddress,
     SiteProperty,
     Property,
+    *BING_FIGURES,
+    BingLink,
+    BingSite,
+    BingKey,
     SitePage,
     PageKeyword,
     DismissedPage,

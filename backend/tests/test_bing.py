@@ -1,0 +1,285 @@
+"""Bing Webmaster Tools keys, sites and imports: docs/decisions/0180. Every address, query,
+number and key here is made up. Bing is a stand-in on httpx's own transport, answering in the
+shapes its reference gives."""
+
+import json
+import logging
+from datetime import UTC, date, datetime, timedelta
+
+import httpx
+import pytest
+from django.utils import timezone
+
+from bing import client as bing_client
+from bing import importing
+from bing.models import (
+    BingKey,
+    BingLink,
+    BingPage,
+    BingSite,
+    CrawlDay,
+    CrawlIssue,
+    InboundLink,
+    LinkedPage,
+    PageQueryStat,
+    QueryStat,
+    QueryTrafficDay,
+    Sitemap,
+    Skipped,
+    TotalDay,
+)
+from briefs import jobs, schedules
+from briefs.models import Job, Schedule
+from workspaces import delete
+
+from .helpers import send
+from .test_site_pages import make_site
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+KEY = "bingkeysentinel0123456789abcdef"
+HOME = "https://www.example.com/"
+PAGE = "https://www.example.com/starter/"
+OTHER = "https://other.example.net/post"
+D1, D2 = (date.today() - timedelta(days=n) for n in (9, 2))
+
+
+def stamp(day: date) -> str:
+    ms = int(datetime(day.year, day.month, day.day, 8, tzinfo=UTC).timestamp() * 1000)
+    return f"/Date({ms}-0800)/"
+
+
+def figure(name: str, day: date, clicks=3, impressions=40, position=4) -> dict:
+    return {
+        "Query": name,
+        "Date": stamp(day),
+        "Clicks": clicks,
+        "Impressions": impressions,
+        "AvgImpressionPosition": position,
+        "AvgClickPosition": position,
+    }
+
+
+class FakeBing:
+    def __init__(self) -> None:
+        self.keys = {KEY}
+        self.sites = [{"Url": HOME, "IsVerified": True}]
+        self.asked: list[tuple[str, dict]] = []
+        self.on_call = lambda method, params: None
+        self.answers: dict = {
+            "GetRankAndTrafficStats": [
+                {"Date": stamp(D1), "Clicks": 5, "Impressions": 90},
+                {"Date": stamp(D2), "Clicks": 6, "Impressions": 100},
+            ],
+            "GetQueryStats": [figure("sourdough starter", D1), figure("sourdough starter", D2)],
+            "GetPageStats": [figure(PAGE, D1), figure(PAGE, D2)],
+            "GetPageQueryStats": [figure("sourdough starter", D2)],
+            "GetQueryTrafficStats": [{"Date": stamp(D2), "Clicks": 1, "Impressions": 7}],
+            "GetCrawlStats": [{"Date": stamp(D2), "CrawledPages": 12, "InIndex": 30, "Code4xx": 2}],
+            "GetCrawlIssues": [{"Url": PAGE, "HttpCode": 404, "Issues": 4, "InLinks": 1}],
+            "GetFeeds": [{"Url": HOME + "sitemap.xml", "Type": "Sitemap", "UrlCount": 9}],
+            "GetFeedDetails": [],
+            "GetLinkCounts": {"Links": [{"Url": PAGE, "Count": 1}], "TotalPages": 1},
+            "GetUrlLinks": {"Details": [{"Url": OTHER, "AnchorText": "a starter"}], "TotalPages": 1},
+        }
+
+    def answer(self, _transport, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        assert url.startswith(bing_client.BASE), url
+        method = request.url.path.rsplit("/", 1)[1]
+        params = dict(request.url.params)
+        key = params.pop("apikey")
+        if key not in self.keys:
+            return httpx.Response(400, json={"ErrorCode": 3, "Message": "InvalidApiKey"})
+        self.asked.append((method, params))
+        refused = self.on_call(method, params)
+        if refused is not None:
+            return refused
+        if method == "GetUserSites":
+            return httpx.Response(200, json={"d": self.sites})
+        return httpx.Response(200, content=json.dumps({"d": self.answers[method]}))
+
+
+@pytest.fixture
+def fake(monkeypatch, settings) -> FakeBing:
+    settings.CSRF_TRUSTED_ORIGINS = []
+    found = FakeBing()
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda t, r: found.answer(t, r))
+    return found
+
+
+def work() -> None:
+    while jobs.run_next((importing.IMPORT_JOB,)):
+        pass
+
+
+def add_key(client, key: str = KEY):
+    return send(client, "post", "/api/bing/keys", {"name": "Main", "key": key})
+
+
+def connected(client) -> str:
+    assert add_key(client).status_code == 200
+    site = make_site(client, home=HOME)["id"]
+    response = send(client, "put", f"/api/sites/{site}/bing", {"url": HOME})
+    assert response.status_code == 200, response.content
+    assert send(client, "post", f"/api/sites/{site}/bing/import", {}).status_code == 200
+    return site
+
+
+def state(client, site: str) -> dict:
+    return client.get(f"/api/sites/{site}/bing").json()["bing"]
+
+
+def again(client, site: str) -> None:
+    assert send(client, "post", f"/api/sites/{site}/bing/import", {}).status_code == 200
+    work()
+
+
+def test_dates_keep_their_own_day():
+    assert bing_client.day("/Date(1700031600000-0800)/") == date(2023, 11, 14)
+    assert bing_client.day("/Date(-62135568000000-0800)/") is None
+    assert bing_client.day(None) is None
+
+
+def test_a_key_is_checked_sealed_and_never_sent_back(owner, fake):
+    assert add_key(owner, "nope-nope-nope").status_code == 400
+    assert not BingKey.objects.exists()
+    response = add_key(owner)
+    assert response.status_code == 200
+    assert KEY not in response.content.decode()
+    assert KEY not in BingKey.objects.get().key_sealed
+    assert KEY not in owner.get("/api/bing/keys").content.decode()
+    assert add_key(owner).status_code == 409
+
+
+def test_an_import_stores_every_list_and_says_nothing_about_the_key(owner, fake, caplog):
+    caplog.set_level(logging.DEBUG, logger="bing")
+    caplog.set_level(logging.DEBUG, logger="briefs")
+    site = connected(owner)
+    work()
+
+    found = state(owner, site)
+    assert (found["status"], found["error"], found["skipped"]) == ("done", "", 0)
+    assert found["totals"]["days"] == 2 and found["totals"]["missing"] == 6
+    assert found["searches"]["grain"] == "week"
+    assert found["automatic"]
+    for model, count in (
+        (TotalDay, 2),
+        (QueryStat, 2),
+        (PageQueryStat, 1),
+        (QueryTrafficDay, 1),
+        (CrawlDay, 1),
+        (CrawlIssue, 1),
+        (Sitemap, 1),
+        (LinkedPage, 1),
+        (InboundLink, 1),
+    ):
+        assert model.objects.count() == count, model.__name__
+    assert BingPage.objects.get().path == "/starter/"
+    assert KEY not in caplog.text
+    assert KEY not in json.dumps([job.payload for job in Job.objects.all()])
+
+
+def test_importing_again_keeps_what_bing_no_longer_gives(owner, fake):
+    site = connected(owner)
+    work()
+    fake.answers["GetRankAndTrafficStats"] = [{"Date": stamp(D2), "Clicks": 8, "Impressions": 120}]
+    fake.answers["GetCrawlIssues"] = []
+    again(owner, site)
+    assert dict(TotalDay.objects.values_list("day", "clicks")) == {D1: 5, D2: 8}
+    assert CrawlIssue.objects.get().open is False
+
+
+def test_a_refused_request_is_counted_and_the_rest_comes_in(owner, fake):
+    def refuse(method, params):
+        if method == "GetPageQueryStats":
+            return httpx.Response(400, json={"ErrorCode": 7, "Message": "InvalidUrl"})
+
+    fake.on_call = refuse
+    site = connected(owner)
+    work()
+    assert state(owner, site)["status"] == "done"
+    assert state(owner, site)["skipped"] == 1
+    assert Skipped.objects.get().method == "GetPageQueryStats"
+
+
+def test_a_key_that_stops_working_is_shown(owner, fake):
+    site = connected(owner)
+    work()
+    fake.keys.clear()
+    again(owner, site)
+    assert state(owner, site)["status"] == "failed"
+    assert owner.get("/api/bing/keys").json()[0]["problem"] == "refused"
+    warnings = owner.get("/api/bing/warnings").json()
+    assert [w["site_id"] for w in warnings] == [site]
+    assert TotalDay.objects.count() == 2
+
+
+def test_a_throttled_import_waits_and_carries_on(owner, fake):
+    def throttle(method, params):
+        if method == "GetPageStats":
+            return httpx.Response(400, json={"ErrorCode": 4, "Message": "ThrottleUser"})
+
+    fake.on_call = throttle
+    site = connected(owner)
+    work()
+    assert state(owner, site)["status"] == "waiting"
+    fake.on_call = lambda method, params: None
+    Job.objects.filter(status=Job.Status.QUEUED).update(run_after=timezone.now())
+    fake.asked.clear()
+    work()
+    assert state(owner, site)["status"] == "done"
+    # What the first turn finished isn't asked for again.
+    assert "GetRankAndTrafficStats" not in [method for method, _ in fake.asked]
+
+
+def test_the_daily_turn_queues_one_import(owner, fake):
+    site = connected(owner)
+    work()
+    row = BingSite.objects.get()
+    Schedule.objects.filter(kind=importing.IMPORT_JOB).update(due=timezone.now())
+    assert schedules.tick()
+    fake.asked.clear()
+    work()
+    assert "GetRankAndTrafficStats" in [method for method, _ in fake.asked]
+    assert send(owner, "post", f"/api/sites/{site}/bing/automatic", {"on": False}).status_code == 200
+    assert not schedules.is_on(row.workspace_id, importing.IMPORT_JOB, row.id)
+
+
+def test_figures_stay_when_a_site_lets_go_until_deleted_by_name(owner, fake):
+    site = connected(owner)
+    work()
+    assert send(owner, "put", f"/api/sites/{site}/bing", {"url": ""}).status_code == 200
+    assert not BingLink.objects.exists() and TotalDay.objects.count() == 2
+    kept = owner.get("/api/bing/kept").json()
+    assert [row["url"] for row in kept] == [HOME]
+    erase = f"/api/bing/kept/{kept[0]['id']}/delete"
+    assert send(owner, "post", erase, {"name": "no"}).status_code == 400
+    assert send(owner, "post", erase, {"name": HOME}).json() == []
+    assert not TotalDay.objects.exists() and not InboundLink.objects.exists()
+
+
+def test_the_list_marks_the_bing_site_that_matches(owner, fake):
+    fake.sites = [{"Url": "http://other.example.net/", "IsVerified": True}, {"Url": HOME, "IsVerified": True}]
+    assert add_key(owner).status_code == 200
+    site = make_site(owner, home=HOME)["id"]
+    found = owner.get(f"/api/sites/{site}/bing/available").json()["sites"]
+    assert [(s["url"], s["matches"]) for s in found] == [(HOME, True), ("http://other.example.net/", False)]
+
+
+def test_an_address_no_key_can_read_is_refused(owner, fake):
+    assert add_key(owner).status_code == 200
+    site = make_site(owner, home=HOME)["id"]
+    body = {"url": "https://elsewhere.example.org/"}
+    assert send(owner, "put", f"/api/sites/{site}/bing", body).status_code == 400
+    assert not BingSite.objects.exists()
+
+
+def test_a_workspace_with_figures_can_be_deleted(owner, fake):
+    connected(owner)
+    work()
+    workspace = BingSite.objects.get().workspace
+    for model in delete.ORDER:
+        if model._meta.app_label == "bing":
+            model.objects.in_workspace(workspace).delete()
+    assert not BingSite.objects.exists() and not BingKey.objects.exists()
