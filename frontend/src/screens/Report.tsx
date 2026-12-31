@@ -27,12 +27,12 @@ import { useLoad } from '@/lib/useLoad'
 const width = (c: ReportColumn, shaded: boolean) => (shaded ? 64 : c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
 
 /** Asked for by itself: it is the same for every page and order of the table. */
-function Drawn({ site, report, range, settings, held }: { site: string; report: string; range: string; settings: string; held?: number }) {
+function Drawn({ site, report, range, settings, held }: { site: string; report: string; range: string; settings: string; held: string }) {
   const asked = new URLSearchParams({ ...(range && { range }), ...(settings && { settings }) }).toString()
-  // Again as more is imported, but not for each day of it.
-  const { data, error, loading, fresh, reload } = useLoad(() => api.get<ReportStack | ReportDays | null>(`/sites/${site}/reports/${report}/chart?${asked}`), [asked, Math.floor((held ?? 0) / 28)])
+  const { data, error, loading, fresh, reload } = useLoad(() => api.get<ReportStack | ReportDays | null>(`/sites/${site}/reports/${report}/chart?${asked}`), [asked, held])
   if (error && !data) return <p className="text-muted-foreground">The chart didn’t load. <button className="underline" onClick={() => void reload()}>Try again</button></p>
   if (!data) return loading ? <p aria-busy className="h-[196px] text-muted-foreground">Loading…</p> : null
+  if (error) return <p className="text-muted-foreground">{error.message} <button className="underline" onClick={() => void reload()}>Try again</button></p>
   return <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>{data.kind === 'days' ? <Calendar days={data} /> : <Stack stack={data} />}</div>
 }
 
@@ -120,6 +120,8 @@ function One({ site, report }: { site: Site; report: string }) {
     </>
   ) : undefined
   const title = saved?.name ?? data?.report.title ?? 'Report'
+  // Again as more is imported, but not for each day of it.
+  const held = `${data?.search?.first} ${data?.search?.last} ${importing} ${Math.floor((data?.search?.days_done ?? 0) / 28)}`
   const connect = data?.search?.state === 'connect' && data.report.needs_search
 
   return (
@@ -143,7 +145,7 @@ function One({ site, report }: { site: Site; report: string }) {
               <p className="flex flex-wrap items-baseline gap-x-2"><b className="text-[24px] font-bold leading-tight tracking-[-0.03em] tabular-nums">{figure(data.card.value, data.card.kind)}</b> <span>{data.card.label}</span></p>
               <p className="text-muted-foreground">{data.card.sentence}</p>
             </div>
-            {data.report.chart && <Drawn site={site.id} report={report} range={get('range')} settings={get('settings')} held={data.search?.days_done} />}
+            {data.report.chart && <Drawn site={site.id} report={report} range={get('range')} settings={get('settings')} held={held} />}
             <div className="flex min-h-8 flex-wrap items-center gap-2">
               <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                 <Search aria-hidden className="size-3.5 flex-none" />

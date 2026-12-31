@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Reports: Days and weekdays, and Pages by month.** See every day on a calendar, and which days of the week each page does best on. See each page in every
+  month, shaded against its own best (decisions 0155 and 0156).
 - **Reports: Searches by position.** See how many searches your site appears for in each group of positions, for every 28 days or week stored
   (decision 0154).
 - **Reports: Rising pages, Steady pages, New and lost searches, and New and lost pages.** See which pages are well up on the months before, which

@@ -13,9 +13,10 @@ from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.core.exceptions import EmptyResultSet
 from django.db import connection
-from django.db.models import Count, Max, Min, Q, QuerySet
+from django.db.models import Max, Q, QuerySet
 
 from sites.models import PageUrl, SiteScope
 
@@ -43,12 +44,22 @@ def changed(workspace, site_id, now: Period, before: Period, least: int) -> tupl
     return new, lost
 
 
-def searches(workspace, site_id, now: Period, before: Period, changed: int = 0) -> Said:
+def searches(
+    workspace, site_id, now: Period, before: Period, changed: int = 0, over: Period | None = None
+) -> Said:
     """The figures of every search in either period, but for those with an operator: they are people
     looking for the site itself. With `changed`, others than those shown that many times in only one of the
-    periods can be left out, which is quicker."""
-    asked = query.Question(source=Source.WEB, start=now[0], end=now[1], compare=before, by=["query"])
-    rows = query.rows_of(workspace, site_id, asked)
+    periods can be left out, which is quicker.
+
+    How they are counted depends on what is held for the dates asked about. With `over`, it is decided for
+    all of those, so that it comes to the same as anything else counted over them."""
+    if over:
+        asked = query.Question(source=Source.WEB, start=over[0], end=over[1], by=["query"])
+        either = Q(day__gte=now[0], day__lte=now[1]) | Q(day__gte=before[0], day__lte=before[1])
+        rows = query.rows_of(workspace, site_id, asked).filter(either)
+    else:
+        asked = query.Question(source=Source.WEB, start=now[0], end=now[1], compare=before, by=["query"])
+        rows = query.rows_of(workspace, site_id, asked)
     # A search is stored once for each property, so it is only told which it is once they are added up.
     sums_of = query.summed(rows, [now, before], "query_id")
     if changed:
@@ -72,29 +83,38 @@ def searches(workspace, site_id, now: Period, before: Period, changed: int = 0) 
     sums: dict[str, dict] = defaultdict(dict)
     for query_id, text in texts.values_list("id", "query"):
         history.add(sums[text], grouped[query_id])
-    return {
-        text: query.answers(defaultdict(lambda: None, row), [now, before])
-        for text, row in sums.items()
-        if not keywords.has_operators(text)
-    }
+    found = {}
+    for text, row in sums.items():
+        if keywords.has_operators(text):
+            continue
+        said = found[text] = query.answers(defaultdict(lambda: None, row), [now, before])
+        for n, figures in enumerate((said, said["previous"])):
+            placed = row.get(f"placed_{n}")
+            # Before it is rounded, for telling which group it is in.
+            figures["average"] = row[f"weighted_{n}"] / placed if placed else None
+    return found
 
 
 @dataclass(frozen=True)
 class Shown:
     """The days something was shown on in one period."""
 
-    first: date
-    last: date
-    days: int
-
-    def and_(self, other: Shown) -> Shown:
-        """Counted together, as one. The days they share aren't known, so there are at least this many."""
-        return Shown(min(self.first, other.first), max(self.last, other.last), max(self.days, other.days))
+    days: frozenset[date]
 
     @property
-    def apart(self) -> float:
-        """The usual number of days from one to the next."""
-        return max(1.0, (self.last - self.first).days / (self.days - 1)) if self.days > 1 else 1.0
+    def first(self) -> date:
+        return min(self.days)
+
+    @property
+    def last(self) -> date:
+        return max(self.days)
+
+    @property
+    def wait(self) -> int:
+        """The most days from one to the next. Something shown on workdays waits over every weekend, so the
+        average would be too few."""
+        days = sorted(self.days)
+        return max(((b - a).days for a, b in pairwise(days)), default=1)
 
 
 def shown_in(workspace, site_id, period: Period, searches: Collection[str]) -> dict[str, Shown]:
@@ -114,12 +134,11 @@ def pages_shown_in(workspace, site_id, period: Period) -> dict[str, Shown]:
 
 
 def _shown(rows: QuerySet, by: str, name: Callable[[Any], str]) -> dict[str, Shown]:
-    found: dict[str, Shown] = {}
+    found: dict[str, set[date]] = defaultdict(set)
     days = rows.filter(impressions__gt=0).order_by().values_list(by)
-    for own, *said in days.annotate(Min("day"), Max("day"), Count("day", distinct=True)):
-        one = Shown(*said)
-        found[name(own)] = found[name(own)].and_(one) if name(own) in found else one
-    return found
+    for own, on in days.annotate(on=ArrayAgg("day", distinct=True)):
+        found[name(own)].update(on)
+    return {named: Shown(frozenset(on)) for named, on in found.items()}
 
 
 # Searches are numbered, as adding up by their text takes several times as long.
@@ -141,7 +160,7 @@ JOIN (SELECT id, MIN(id) OVER (PARTITION BY query) AS one FROM googledata_search
 
 
 # Changes with how they are counted, so that what was kept before is counted again.
-COUNTING = 1
+COUNTING = 2
 
 
 @dataclass(frozen=True)
@@ -162,12 +181,14 @@ def in_bands(
     periods: list[Period],
     bands: list[tuple[float, float]],
     least: int,
+    over: Period,
     kept: Mapping[str, list[int]],
 ) -> list[Bands]:
     """For some periods that follow on from each other. Each search was shown at least `least` times in
-    that period. Counting takes seconds on a large site, so `kept` has earlier counts by their mark."""
+    that period. How they are counted is decided `over` more dates, as in `searches`. Counting takes
+    seconds on a large site, so `kept` has earlier counts by their mark."""
     ordered = sorted(periods)
-    asked = query.Question(source=Source.WEB, start=ordered[0][0], end=ordered[-1][1], by=["query"])
+    asked = query.Question(source=Source.WEB, start=over[0], end=over[1], by=["query"])
     found = query.figures_of(workspace, site_id, asked)
     marks = _marks(workspace, site_id, ordered, [COUNTING, found.counted, found.property_id, bands, least])
     new = [period for period in ordered if marks[period] not in kept]
@@ -176,6 +197,16 @@ def in_bands(
         Bands(p, counts[p], marks[p], True) if p in counts else Bands(p, kept[marks[p]], marks[p])
         for p in periods
     ]
+
+
+def _edge(edge: float) -> float:
+    # A position is given to two places, so one just under an edge is rounded up to it.
+    return edge - 0.005
+
+
+def band_of(average: float, bands: Mapping[str, tuple[float, float]]) -> str:
+    """The band an average that isn't rounded is in, as `in_bands` counts it."""
+    return next(name for name, (low, high) in bands.items() if _edge(low) <= average < _edge(high))
 
 
 def _marks(workspace, site_id, periods: list[Period], how: list) -> dict[Period, str]:
@@ -229,8 +260,7 @@ def _count(
     text = _IN_BANDS.format(
         counts=counts, rows=sql, search="q.one" if several else "r.query_id", join=_ONE if several else ""
     )
-    # A position is given to two places, so one just under an edge is rounded up to it.
-    given: list[Any] = [edge - 0.005 for band in bands for edge in band]
+    given: list[Any] = [_edge(edge) for band in bands for edge in band]
     given += [[start for start, _end in periods], *params]
     given += [workspace.id, properties] if several else []
     with connection.cursor() as cursor:

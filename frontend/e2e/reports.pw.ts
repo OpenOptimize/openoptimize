@@ -207,3 +207,32 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await expectNoPageOverflow(page)
   })
 }
+
+for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
+  test(`a report's calendar is read by day, and its rows are shaded, at ${width} px in ${theme}`, async ({ page, api }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.setViewportSize({ width, height: 900 })
+    Object.assign(api.report!.report, { chart: true, dates: false })
+    api.report!.over = 'Last 13 weeks'
+    const { key, label } = api.report!.columns[0]!
+    api.report!.rows[0]!.shades = { [key]: 1 }
+    // From a Wednesday, and for longer than fits on a phone.
+    api.reportChart = { kind: 'days', title: 'Clicks', start: '2025-12-31', values: Array.from({ length: 400 }, (_, n) => (n === 398 ? null : n)) }
+    await page.goto(ONE)
+    await expect(page.getByText('Last 13 weeks')).toBeVisible()
+    const chart = page.getByRole('img', { name: /^Clicks a day, / })
+    await expect(chart.locator('rect')).toHaveCount(400)
+    await chart.focus()
+    await page.keyboard.press('ArrowLeft')
+    const said = page.getByRole('figure').locator('b')
+    await expect(said).toHaveText('399 clicks')
+    await expect(said).toBeInViewport()
+    await page.keyboard.press('ArrowUp')
+    await expect(said).toHaveText('Missing')
+    await page.keyboard.press('ArrowLeft')
+    await expect(said).toHaveText('391 clicks')
+    await expect(page.locator('[style*="26%"]').first()).toBeVisible()
+    await expect(page.getByText(label).locator('visible=true').first()).toBeVisible()
+    await expectNoPageOverflow(page)
+  })
+}

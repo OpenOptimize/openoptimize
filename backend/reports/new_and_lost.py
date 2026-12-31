@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
-from functools import reduce
 from typing import Any, Literal
 
 from googledata import appearances, history
@@ -83,7 +82,7 @@ def _could_hide(gone: frozenset[date], ask: Ask, shown: Shown, is_new: bool) -> 
     if near is None:
         return False
     days = (between[0] + timedelta(days=n) for n in range(1, (between[1] - between[0]).days))
-    return sum(day not in gone for day in days) < shown.apart
+    return sum(day not in gone for day in days) < shown.wait
 
 
 def _too_many(missing: int, ask: Ask) -> bool:
@@ -146,7 +145,7 @@ def _pages(ask: Ask) -> Found:
                 period = ask.periods[0 if is_new else 1]
                 shown_in[is_new] = appearances.pages_shown_in(ask.workspace, ask.site.id, period)
             days = [shown_in[is_new][address] for address in page.addresses if address in shown_in[is_new]]
-            if days and _could_hide(gone, ask, reduce(Shown.and_, days), is_new):
+            if days and _could_hide(gone, ask, Shown(frozenset().union(*(d.days for d in days))), is_new):
                 found.hide(is_new)
                 continue
         found.about[page.address] = About((missing[0], missing[1]), page)

@@ -40,16 +40,14 @@ SETTINGS = (
 )
 
 
-def band_of(position: float) -> str:
-    return next(name for name, (low, high) in BANDS.items() if low <= position < high)
-
-
 @dataclass(frozen=True)
 class Found:
     rows: list[Row]
     # How many are in each group in the last 28 days, and in those before. None when too much is missing.
     now: Counter | None
     before: Counter | None
+    # How many groups down each search has gone, or up when it is less than 0. Only for those in both.
+    moved: dict[str, int]
 
 
 def _whole(ask: Ask, periods: list) -> list[bool]:
@@ -63,12 +61,14 @@ def _found(ask: Ask) -> Found:
     least = ask.settings["impressions"]
     held = ask.first is not None and before[0] >= ask.first
     whole = _whole(ask, [now, before]) if held else [*_whole(ask, [now]), False]
+    moved: dict[str, int] = {}
     rows, counts = [], (Counter(), Counter())
-    for text, said in appearances.searches(ask.workspace, ask.site.id, now, before).items():
+    held_all = (ask.first, ask.last)
+    for text, said in appearances.searches(ask.workspace, ask.site.id, now, before, over=held_all).items():
         was = said["previous"]
         bands = [
-            band_of(figures["position"])
-            if figures["impressions"] >= least and figures["position"] is not None
+            appearances.band_of(figures["average"], BANDS)
+            if figures["impressions"] >= least and figures["average"] is not None
             else None
             for figures in (said, was)
         ]
@@ -83,8 +83,10 @@ def _found(ask: Ask) -> Found:
                 "clicks": said["clicks"],
                 "impressions": said["impressions"],
             }
+            if whole[1] and bands[1]:
+                moved[text] = ORDER.index(bands[0]) - ORDER.index(bands[1])
             rows.append(Row(text, "query", values, why=_why(ask, said, was if bands[1] else None, whole[1])))
-    return Found(rows, counts[0] if whole[0] else None, counts[1] if whole[1] else None)
+    return Found(rows, counts[0] if whole[0] else None, counts[1] if whole[1] else None, moved)
 
 
 def _before(ask: Ask):
@@ -137,7 +139,8 @@ def _chart(ask: Ask) -> Stack | None:
         return None
     own = SearchCount.objects.in_workspace(ask.workspace).filter(site=ask.site)
     kept = dict(own.values_list("mark", "counts"))
-    found = appearances.in_bands(ask.workspace, ask.site.id, periods, list(BANDS.values()), least, kept)
+    held, bands = (ask.first, ask.last), list(BANDS.values())
+    found = appearances.in_bands(ask.workspace, ask.site.id, periods, bands, least, held, kept)
     # Any other fewest is one person's question for now.
     if least == LEAST and any(b.fresh for b in found):
         ask.keep.append(lambda: _keep(ask, days, found))
@@ -175,20 +178,18 @@ def _keep(ask: Ask, days: int, found: list[appearances.Bands]) -> None:
     )
 
 
-def _is_listed(row: Row, settings: dict[str, Any]) -> bool:
+def _is_listed(row: Row, found: Found, settings: dict[str, Any]) -> bool:
     if settings["band"] != ALL and row.values["band"] != NAMES[settings["band"]]:
         return False
     if settings["moved"] == ALL:
         return True
-    if row.values["before"] is None:
-        return False
-    now, before = (ORDER.index(band_of(row.values[key])) for key in ("position", "before"))
-    return now < before if settings["moved"] == UP else now > before
+    moved = found.moved.get(row.name, 0)
+    return moved < 0 if settings["moved"] == UP else moved > 0
 
 
 def work(ask: Ask) -> Answer:
     found, listing = _found(ask), ask.listing
-    match = matching([r for r in found.rows if _is_listed(r, ask.settings)], listing.search)
+    match = matching([r for r in found.rows if _is_listed(r, found, ask.settings)], listing.search)
     # Its names don't go in order of the alphabet.
     sort = "position" if listing.sort == "band" else listing.sort or "impressions"
     down = listing.descending if listing.sort else None
