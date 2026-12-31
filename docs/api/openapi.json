@@ -2444,7 +2444,7 @@
                 "type": "null"
               }
             ],
-            "description": "When Google was last asked.",
+            "description": "When Google last answered for it.",
             "title": "Checked"
           },
           "clicks": {
@@ -2484,6 +2484,16 @@
             ],
             "description": "When it was first seen out of the index after being in it.",
             "title": "Dropped"
+          },
+          "error": {
+            "description": "Why there was no answer that time: none came, or Google doesn't take the address.",
+            "enum": [
+              "",
+              "no-answer",
+              "bad-address"
+            ],
+            "title": "Error",
+            "type": "string"
           },
           "google_address": {
             "description": "The address Google shows instead. Empty when it is this one.",
@@ -2532,6 +2542,19 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "tried": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Google was last asked, with an answer or not.",
+            "title": "Tried"
           }
         },
         "required": [
@@ -2543,6 +2566,8 @@
           "clicks",
           "crawled",
           "checked",
+          "tried",
+          "error",
           "changed",
           "google_address",
           "own_address",
@@ -2580,7 +2605,7 @@
                 "type": "null"
               }
             ],
-            "description": "When Google was last asked.",
+            "description": "When Google last answered for it.",
             "title": "Checked"
           },
           "clicks": {
@@ -2624,6 +2649,16 @@
             ],
             "description": "When it was first seen out of the index after being in it.",
             "title": "Dropped"
+          },
+          "error": {
+            "description": "Why there was no answer that time: none came, or Google doesn't take the address.",
+            "enum": [
+              "",
+              "no-answer",
+              "bad-address"
+            ],
+            "title": "Error",
+            "type": "string"
           },
           "fetch": {
             "title": "Fetch",
@@ -2732,6 +2767,19 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "tried": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Google was last asked, with an answer or not.",
+            "title": "Tried"
           }
         },
         "required": [
@@ -2743,6 +2791,8 @@
           "clicks",
           "crawled",
           "checked",
+          "tried",
+          "error",
           "changed",
           "google_address",
           "own_address",
@@ -4792,6 +4842,11 @@
             "description": "When Google last read it.",
             "title": "Downloaded"
           },
+          "error": {
+            "description": "Why the file couldn't be read the last time, if it couldn't.",
+            "title": "Error",
+            "type": "string"
+          },
           "errors": {
             "title": "Errors",
             "type": "integer"
@@ -4917,6 +4972,7 @@
           "google_pages",
           "read",
           "holds",
+          "error",
           "away",
           "indexed",
           "not_indexed",
@@ -5603,7 +5659,7 @@
             "title": "Clicks"
           },
           "desktop": {
-            "$ref": "#/components/schemas/WholeOut"
+            "$ref": "#/components/schemas/VitalsWholeOut"
           },
           "id": {
             "format": "uuid",
@@ -5619,7 +5675,7 @@
             "type": "array"
           },
           "phone": {
-            "$ref": "#/components/schemas/WholeOut"
+            "$ref": "#/components/schemas/VitalsWholeOut"
           },
           "title": {
             "title": "Title",
@@ -5677,100 +5733,7 @@
         "title": "VitalsPagesOut",
         "type": "object"
       },
-      "WasNowOut": {
-        "properties": {
-          "now": {
-            "description": "What it would be.",
-            "title": "Now",
-            "type": "string"
-          },
-          "was": {
-            "title": "Was",
-            "type": "string"
-          }
-        },
-        "required": [
-          "was",
-          "now"
-        ],
-        "title": "WasNowOut",
-        "type": "object"
-      },
-      "WeekRow": {
-        "properties": {
-          "cls": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cls"
-          },
-          "day": {
-            "description": "The last of the 28 days these are for.",
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "inp": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inp"
-          },
-          "lcp": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lcp"
-          }
-        },
-        "required": [
-          "day",
-          "lcp",
-          "inp",
-          "cls"
-        ],
-        "title": "WeekRow",
-        "type": "object"
-      },
-      "WeightsOut": {
-        "properties": {
-          "coverage": {
-            "title": "Coverage",
-            "type": "number"
-          },
-          "structure": {
-            "title": "Structure",
-            "type": "number"
-          },
-          "usage": {
-            "title": "Usage",
-            "type": "number"
-          }
-        },
-        "required": [
-          "coverage",
-          "usage",
-          "structure"
-        ],
-        "title": "WeightsOut",
-        "type": "object"
-      },
-      "WholeOut": {
+      "VitalsWholeOut": {
         "properties": {
           "checked": {
             "anyOf": [
@@ -5884,6 +5847,180 @@
           "checked",
           "measured",
           "history"
+        ],
+        "title": "VitalsWholeOut",
+        "type": "object"
+      },
+      "WasNowOut": {
+        "properties": {
+          "now": {
+            "description": "What it would be.",
+            "title": "Now",
+            "type": "string"
+          },
+          "was": {
+            "title": "Was",
+            "type": "string"
+          }
+        },
+        "required": [
+          "was",
+          "now"
+        ],
+        "title": "WasNowOut",
+        "type": "object"
+      },
+      "WeekRow": {
+        "properties": {
+          "cls": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cls"
+          },
+          "day": {
+            "description": "The last of the 28 days these are for.",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "inp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inp"
+          },
+          "lcp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lcp"
+          }
+        },
+        "required": [
+          "day",
+          "lcp",
+          "inp",
+          "cls"
+        ],
+        "title": "WeekRow",
+        "type": "object"
+      },
+      "WeightsOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "structure": {
+            "title": "Structure",
+            "type": "number"
+          },
+          "usage": {
+            "title": "Usage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "coverage",
+          "usage",
+          "structure"
+        ],
+        "title": "WeightsOut",
+        "type": "object"
+      },
+      "WholeOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "counted": {
+            "enum": [
+              "property",
+              "page"
+            ],
+            "title": "Counted",
+            "type": "string"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "Whether days or pages are missing from the total too.",
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FiguresOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position",
+          "previous",
+          "change",
+          "counted",
+          "partial"
         ],
         "title": "WholeOut",
         "type": "object"

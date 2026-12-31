@@ -17,7 +17,7 @@ const NEED_NAMES: Record<string, string> = {
   stale: 'not crawled for 90 days',
 }
 const STATES = ['passes', 'fails', 'unsure', 'none', 'unknown'] as const
-const STATE_NAMES: Record<string, string> = { passes: 'passes', fails: 'does not pass', unsure: 'not enough data to say', none: 'no data (not known, neither fast nor slow)', unknown: 'not checked yet' }
+const STATE_NAMES: Record<string, string> = { passes: 'passes', fails: 'does not pass', unsure: 'not enough data to say', none: 'no data (not known, neither fast nor slow)', unknown: 'no answer from Google yet' }
 const DEVICES = ['phone', 'desktop'] as const
 
 // Strict, so a misspelled field is refused and not silently left out of the question.
@@ -58,7 +58,7 @@ export function formatIndexing(a: IndexStanding): string {
 function indexed(p: IndexedPage): string {
   const said = p.status === 'unknown' ? 'not known' : `${p.status === 'indexed' ? 'indexed' : 'not indexed'} (${p.reason})`
   const other = p.google_address ? `, Google shows ${p.google_address} instead` : ''
-  return `${p.address}: ${said}${clicks(p.clicks)}, last crawled ${day(p.crawled)}${other}${p.needs.length ? `. Needs attention: ${p.needs.join(', ')}` : ''}`
+  return `${p.address}: ${said}${clicks(p.clicks)}${p.status === 'unknown' ? '' : `, last crawled ${day(p.crawled)}`}${other}${p.needs.length ? `. Needs attention: ${p.needs.join(', ')}` : ''}`
 }
 
 export function formatIndexedPages(a: IndexedPages, from = 0): string {
@@ -68,7 +68,9 @@ export function formatIndexedPages(a: IndexedPages, from = 0): string {
 export function formatIndexedPage(p: IndexedPageDetail): string {
   const lines = [indexed(p), ...notes(p.notes)]
   if (p.meaning) lines.push(p.meaning)
-  lines.push(`Google was last asked: ${day(p.checked)}.`)
+  if (p.tried) lines.push(`Google was last asked: ${day(p.tried)}.`)
+  if (p.error) lines.push(p.error === 'bad-address' ? 'It doesn’t take this address.' : 'It gave no answer that time.')
+  if (p.checked && p.checked !== p.tried) lines.push(`It last answered: ${day(p.checked)}.`)
   if (p.own_address) lines.push(`Its canonical tag names ${p.own_address}.`)
   for (const [name, value] of [['robots.txt', p.robots], ['Indexing', p.indexing], ['Reading the page', p.fetch]] as const) if (value) lines.push(`${name}: ${value}`)
   for (const r of p.rich) lines.push(`Rich result: ${r.type}, ${count(r.items)}${r.issues.map((i) => `; ${i.error ? 'error' : 'warning'}: ${i.message}`).join('')}`)
@@ -78,12 +80,12 @@ export function formatIndexedPage(p: IndexedPageDetail): string {
 }
 
 export function formatSitemaps(a: Sitemaps): string {
-  if (a.sitemaps.length === 0) return [...notes(a.notes), 'Search Console lists no sitemaps for this site.'].join('\n')
+  if (a.sitemaps.length === 0) return [...notes(a.notes), a.checked ? 'Search Console lists no sitemaps for this site.' : 'No sitemaps are known yet.'].join('\n')
   return [
     ...notes(a.notes),
     ...a.sitemaps.map((s) => {
-      const holds = s.holds === null ? 'what it holds is not known' : `holds ${count(s.holds)}: ${orUnknown(s.indexed)} indexed, ${orUnknown(s.not_indexed)} not indexed, ${orUnknown(s.unknown)} not checked${s.away ? `, ${count(s.away)} not in the site’s pages` : ''}`
-      return `- ${s.address} [${s.id}]${s.index ? ' (an index of sitemaps)' : ''}: ${holds}. Google: ${count(s.errors)} errors, ${count(s.warnings)} warnings, last read ${day(s.downloaded)}`
+      const holds = s.holds === null ? 'what it holds is not known' : `holds ${count(s.holds)}: ${orUnknown(s.indexed)} indexed, ${orUnknown(s.not_indexed)} not indexed, ${orUnknown(s.unknown)} not known${s.away ? `, ${count(s.away)} not in the site’s pages` : ''}`
+      return `- ${s.address} [${s.id}]${s.index ? ' (an index of sitemaps)' : ''}: ${holds}. Google: ${count(s.errors)} errors, ${count(s.warnings)} warnings, last read ${day(s.downloaded)}${s.error ? `. The last time it couldn’t be read here: ${s.error}` : ''}`
     }),
   ].join('\n')
 }

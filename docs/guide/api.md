@@ -516,15 +516,15 @@ admin.
 | `need` | `dropped`, `new-out`, `stale`, `sitemap-out`, `clicks-no-sitemap` or `other-address`, as counted in `needs` |
 | `sitemap` | A sitemap's id, for the pages in it |
 | `device` | `phone` (the default) or `desktop` |
-| `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (not asked yet) |
+| `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (no answer yet) |
 | `q` | Text in the page's address or title |
 | `sort`, `direction` | `clicks` first, unless you choose. Pages with nothing to sort by come last |
 | `limit`, `offset` | 100 rows at a time unless you choose, and up to 5,000 |
 
 - A page is found by its full address. One that isn't among the site's pages gets a 404.
 - **`null` is not known, never 0.** A page Google hasn't answered for is `unknown`: it isn't counted
-  as not indexed, and one without Core Web Vitals isn't slow.
-- `notes` says in words what the figures leave out: pages not checked, checking that is off or
+  as not indexed, and one without Core Web Vitals isn't slow. `tried` and `error` say whether it was asked and why there was no answer.
+- `notes` says in words what the figures leave out: pages without an answer, checking that is off or
   stuck, and how long a change can take to show.
 - Dates in a page's `history` are when a change was noticed, which can be later than it happened.
 

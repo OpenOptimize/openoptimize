@@ -27,7 +27,7 @@ async function connect(answers: { status?: number; body: unknown }[]) {
 const text = (r: CallToolResult) => r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n')
 
 const page: IndexedPage = {
-  id: 'p1', address: 'https://example.com/a', title: 'A', status: 'not-indexed', reason: 'Crawled - currently not indexed', clicks: 1200, crawled: '2026-12-01T02:00:00Z', checked: '2026-12-30T02:00:00Z',
+  id: 'p1', address: 'https://example.com/a', title: 'A', status: 'not-indexed', reason: 'Crawled - currently not indexed', clicks: 1200, crawled: '2026-12-01T02:00:00Z', checked: '2026-12-30T02:00:00Z', tried: '2026-12-30T02:00:00Z', error: '',
   changed: null, google_address: '', own_address: '', dropped: '2026-12-12T00:00:00Z', needs: ['dropped'],
 }
 const measured: VitalsPage['phone'] = { state: 'passes', lcp: 1800, inp: null, cls: 0.02, ratings: { lcp: 'good', inp: '', cls: 'good' }, first_day: '2026-11-29', last_day: '2026-12-26', checked: null, measured: '', history: [] }
@@ -59,7 +59,7 @@ describe('Indexing tools', () => {
     const r = await call('list_indexing_pages', { site_id: 's1', need: 'dropped', status: 'not-indexed' })
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/sites/s1/indexing/pages?status=not-indexed&need=dropped&limit=50`)
     expect(text(r)).toContain('https://example.com/a: not indexed (Crawled - currently not indexed), 1,200 clicks, last crawled 2026-12-01. Needs attention: dropped')
-    expect(text(r)).toContain('https://example.com/a: not known, last crawled never')
+    expect(text(r)).toContain('https://example.com/a: not known\n')
     expect(text(r)).toContain('More: ask again with offset 2.')
   })
 
@@ -80,9 +80,15 @@ describe('Indexing tools', () => {
   })
 
   it('get_sitemaps never gives 0 for one that was not read', async () => {
-    const map = { id: 'm1', address: 'https://example.com/a.xml', within: null, index: false, submitted: null, downloaded: null, warnings: 0, errors: 2, google_pages: null, read: null, holds: null, away: null, indexed: null, not_indexed: null, unknown: null }
+    const map = { id: 'm1', address: 'https://example.com/a.xml', within: null, index: false, submitted: null, downloaded: null, warnings: 0, errors: 2, google_pages: null, read: null, error: 'robots.txt asks not to read it.', holds: null, away: null, indexed: null, not_indexed: null, unknown: null }
     const { call } = await connect([{ body: { checked: null, sitemaps: [map], notes: [] } }])
-    expect(text(await call('get_sitemaps', { site_id: 's1' }))).toBe('- https://example.com/a.xml [m1]: what it holds is not known. Google: 2 errors, 0 warnings, last read never')
+    expect(text(await call('get_sitemaps', { site_id: 's1' }))).toBe('- https://example.com/a.xml [m1]: what it holds is not known. Google: 2 errors, 0 warnings, last read never. The last time it couldn’t be read here: robots.txt asks not to read it.')
+  })
+
+  it('get_sitemaps only says there are none once Google has answered', async () => {
+    const { call } = await connect([{ body: { checked: null, sitemaps: [], notes: [] } }, { body: { checked: '2026-12-30T02:00:00Z', sitemaps: [], notes: [] } }])
+    expect(text(await call('get_sitemaps', { site_id: 's1' }))).toBe('No sitemaps are known yet.')
+    expect(text(await call('get_sitemaps', { site_id: 's1' }))).toBe('Search Console lists no sitemaps for this site.')
   })
 
   it('get_core_web_vitals keeps no data apart, and reads one page when given its address', async () => {

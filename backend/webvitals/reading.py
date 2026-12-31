@@ -137,6 +137,11 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             jobs.heartbeat(job)
 
     failed, answered = 0, False
+    # Google often has no answer for one odd page, which says nothing of the rest.
+    unheard: set[str] = set()
+
+    def silent() -> bool:
+        return not answered and (origin_of(site) in unheard or len(unheard) > 1)
 
     def answer() -> None:
         """Google answers again, so what was in the way isn't said for the rest of the round."""
@@ -150,7 +155,12 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
     for n, target in enumerate(targets(workspace, site, timezone.now())):
         # Never before the first, or two waiting sites would only make way for each other.
         if n and time.monotonic() - started > SLICE_SECONDS and _another_waits():
-            _note(job, site.id, Problem.NONE)
+            if silent():
+                # Its turn would only be spent on asking in vain.
+                problem = Problem.UNREACHABLE
+                break
+            if answered:
+                _note(job, site.id, Problem.NONE)
             stand_aside(job)
         asked = timezone.now()
         try:
@@ -170,6 +180,7 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             continue
         except crux.Unreachable:
             _keep(job, site.id, target, asked, None, NO_ANSWER)
+            unheard.add(target.address)
             failed += 1
             if failed >= IN_A_ROW:
                 problem = Problem.UNREACHABLE
@@ -177,8 +188,8 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             continue
         _keep(job, site.id, target, asked, found)
         answer()
-    if failed and not answered and not problem:
-        # Too few were due to be sure of an outage, but nothing came back at all.
+    if silent() and not problem:
+        # Fewer were due than it takes to stop, but nothing came back at all.
         problem = Problem.UNREACHABLE
     _note(job, site.id, problem)
     if not problem:
