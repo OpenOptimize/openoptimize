@@ -100,6 +100,9 @@ class Ask:
     first: date | None = None
     last: date | None = None
     listing: Listing = field(default_factory=Listing)
+    # What to keep for next time. An answer is made without writing anything, so each is called once it has
+    # been given, in a transaction that holds the workspace and the site.
+    keep: list[Callable[[], None]] = field(default_factory=list)
 
     @property
     def days(self) -> int:

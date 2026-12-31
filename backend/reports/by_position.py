@@ -10,7 +10,9 @@ from typing import Any
 from googledata import appearances, history
 from googledata.history import DAYS
 from googledata.performance import BANDS
+from googledata.sitepages import Period
 
+from .models import SearchCount
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row, Stack, Step
 from .rows import add_addresses, matching, ordered, paged
 from .words import counted
@@ -19,12 +21,13 @@ KEY = "searches-by-position"
 # With more than this share of its days missing, a column would look like a fall.
 MISSING_MOST = 0.25
 MONTH, WEEK = "28", "7"
+LEAST = 1
 ALL, UP, DOWN = "all", "up", "down"
 NAMES = dict(zip(BANDS, ("1 to 3", "4 to 10", "11 to 20", "21 and lower"), strict=True))
 ORDER = list(BANDS)
 
 SETTINGS = (
-    Choice("step", "Each column", MONTH, ((MONTH, "28 days"), (WEEK, "A week"))),
+    Choice("step", "Each column", MONTH, ((MONTH, "28 days"), (WEEK, "A week, from Monday"))),
     Choice("band", "Position", ALL, ((ALL, "Any"), *NAMES.items())),
     Choice(
         "moved",
@@ -33,7 +36,7 @@ SETTINGS = (
         ((ALL, "Any"), (UP, "Up a group"), (DOWN, "Down a group")),
         help="Since the 28 days before.",
     ),
-    Number("impressions", "Fewest impressions", 1, 1, 1_000_000_000, help="In each column, to be counted."),
+    Number("impressions", "Fewest impressions", LEAST, 1, 1_000_000_000, help="To be counted in a column."),
 )
 
 
@@ -116,24 +119,60 @@ def _card(found: Found) -> Card:
     return Card(total, f"{'search' if total == 1 else 'searches'} in {DAYS} days", sentence)
 
 
+def _steps(ask: Ask, days: int) -> list[Period]:
+    """The last is the last 28 days, so that it is what the table has. A week is from Monday to Sunday, so
+    that one that is over stays as it is."""
+    last = ask.last if days == DAYS else ask.last - timedelta(days=ask.last.isoweekday() % 7)
+    count = ((last - ask.first).days + 1) // days
+    ends = [last - timedelta(days=days * n) for n in reversed(range(count))]
+    return [(end - timedelta(days=days - 1), end) for end in ends]
+
+
 def _chart(ask: Ask) -> Stack | None:
     if ask.first is None or ask.last is None:
         return None
-    days = int(ask.settings["step"])
-    count = ((ask.last - ask.first).days + 1) // days
-    ends = [ask.last - timedelta(days=days * n) for n in reversed(range(count))]
-    periods = [(end - timedelta(days=days - 1), end) for end in ends]
+    days, least = int(ask.settings["step"]), ask.settings["impressions"]
+    periods = _steps(ask, days)
     if len(periods) < 2:
         return None
+    own = SearchCount.objects.in_workspace(ask.workspace).filter(site=ask.site)
+    kept = dict(own.values_list("mark", "counts"))
+    found = appearances.in_bands(ask.workspace, ask.site.id, periods, list(BANDS.values()), least, kept)
+    # Any other fewest is one person's question for now.
+    if least == LEAST and any(b.fresh for b in found):
+        ask.keep.append(lambda: _keep(ask, days, found))
     missing = history.missing(ask.workspace, ask.site.id, periods)
-    found = appearances.in_bands(
-        ask.workspace, ask.site.id, periods, list(BANDS.values()), ask.settings["impressions"]
-    )
     steps = [
-        Step(a.isoformat(), b.isoformat(), values if gone <= MISSING_MOST * days else None, gone > 0)
-        for (a, b), values, gone in zip(periods, found, missing, strict=True)
+        Step(b.period[0].isoformat(), b.period[1].isoformat(), b.counts if can else None, gone > 0)
+        for b, gone in zip(found, missing, strict=True)
+        for can in [gone <= MISSING_MOST * days]
     ]
     return Stack("Searches", [f"Position {name}" for name in NAMES.values()], steps)
+
+
+def _keep(ask: Ask, days: int, found: list[appearances.Bands]) -> None:
+    rows = SearchCount.objects.in_workspace(ask.workspace).filter(site=ask.site)
+    # The 28 days move along each day, and those of the day before are never asked for again.
+    now = {b.period for b in found}
+    own = [(id_, (a, b)) for id_, a, b in rows.values_list("id", "start", "end") if (b - a).days + 1 == days]
+    rows.filter(id__in=[id_ for id_, period in own if period not in now]).delete()
+    SearchCount.objects.bulk_create(
+        [
+            SearchCount(
+                workspace=ask.workspace,
+                site=ask.site,
+                start=b.period[0],
+                end=b.period[1],
+                mark=b.mark,
+                counts=b.counts,
+            )
+            for b in found
+            if b.fresh
+        ],
+        update_conflicts=True,
+        unique_fields=["site", "start", "end"],
+        update_fields=["mark", "counts"],
+    )
 
 
 def _is_listed(row: Row, settings: dict[str, Any]) -> bool:

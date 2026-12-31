@@ -1,5 +1,10 @@
 """Searches by position: docs/decisions/0154. Everything is made up."""
 
+from django.utils import timezone
+
+from googledata import appearances
+from googledata.models import QueryDay, SearchDay
+from reports.models import SearchCount
 from sites.models import Site, SiteScope
 
 from .test_reports import database, get
@@ -75,7 +80,7 @@ def test_a_column_with_too_much_missing_is_a_gap(fixture_site):  # noqa: F811
     # And nothing is said against it.
     assert "than" not in said["card"]["sentence"] and all(r["values"]["before"] is None for r in said["rows"])
     weeks = get(client, site, CHART, settings={"step": "7"})["steps"]
-    assert len(weeks) == 12 and weeks[-1]["values"] == [2, 0, 0, 1]
+    assert len(weeks) == 11 and weeks[-1]["values"][3] == 1
 
 
 @database
@@ -99,3 +104,50 @@ def test_too_little_for_a_chart_has_none(fixture_site):  # noqa: F811
     assert get(client, site, CHART) is None and get(client, site, REPORT)["card"]["value"] == 3
     # Most reports have nothing to draw.
     assert get(client, site, "/close-to-the-top/chart") is None
+
+
+@database
+def test_counts_are_kept_until_their_days_change(fixture_site, monkeypatch):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, held())
+    asked, count = [], appearances._count
+    monkeypatch.setattr(appearances, "_count", lambda *args: asked.append(args[3]) or count(*args))
+    first = get(client, site, CHART)
+    assert get(client, site, CHART) == first and [len(periods) for periods in asked] == [3]
+    # A day is read again, and only what it is in is counted again.
+    day = NEWEST - DAY * 30
+    SearchDay._base_manager.filter(day=day).update(imported=timezone.now())
+    QueryDay._base_manager.filter(day=day, query__query="gone").delete()
+    steps = get(client, site, CHART)["steps"]
+    assert [len(periods) for periods in asked] == [3, 1]
+    assert [s["values"] for s in steps] == [[1, 0, 0, 1], [2, 0, 0, 1], [2, 0, 0, 1]]
+    # Another fewest is another count, and isn't kept in its place.
+    get(client, site, CHART, settings={"impressions": 100})
+    assert get(client, site, CHART)["steps"] == steps and len(asked) == 3
+    assert SearchCount._base_manager.count() == 3
+
+
+@database
+def test_what_is_part_of_the_site_changes_its_counts(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, held())
+    get(client, site, CHART)
+    SiteScope._base_manager.filter(site=site["id"]).update(path="/elsewhere")
+    assert [s["values"] for s in get(client, site, CHART)["steps"]] == [[0, 0, 0, 0]] * 3
+
+
+@database
+def test_the_28_days_of_the_day_before_arent_kept(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = held()
+    hold(site, SITE, {day: rows for day, rows in days.items() if day != NEWEST})
+    get(client, site, CHART), get(client, site, CHART, settings={"step": "7"})
+    weeks = [r for r in SearchCount._base_manager.values_list("start", "end") if (r[1] - r[0]).days == 6]
+    assert all(start.isoweekday() == 1 for start, _end in weeks)
+    hold(site, SITE, {NEWEST: days[NEWEST]})
+    get(client, site, CHART)
+    kept = set(SearchCount._base_manager.values_list("start", "end"))
+    assert set(weeks) <= kept
+    assert {end for start, end in kept if (end - start).days == 27} == {
+        NEWEST - DAY * 28 * n for n in range(3)
+    }

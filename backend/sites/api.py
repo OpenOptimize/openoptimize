@@ -34,7 +34,7 @@ from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
 from publishing import holds as publish_holds
-from reports.models import SavedReport
+from reports.models import SavedReport, SearchCount
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, icons, indexing, limits
@@ -558,6 +558,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             DismissedPage,
             DismissedIdea,
             SavedReport,
+            SearchCount,
         ):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))

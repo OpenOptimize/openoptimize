@@ -3,18 +3,23 @@ docs/decisions/0153."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
-from collections.abc import Collection
-from datetime import date
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
+from itertools import pairwise
+from typing import Any
 
 from django.core.exceptions import EmptyResultSet
 from django.db import connection
-from django.db.models import Max, Q
+from django.db.models import Max, Q, QuerySet
 
-from sites.models import PageUrl
+from sites.models import PageUrl, SiteScope
 
 from . import history, keywords, query
-from .models import SearchQuery, Source
+from .models import SearchDay, SearchPart, SearchQuery, Source
 from .properties import of_site
 from .sitepages import Period, _of_pages
 
@@ -76,8 +81,8 @@ def pages_shown_on(workspace, site_id, day: date) -> set[str]:
 _IN_BANDS = """
 SELECT step, {counts} FROM (
   SELECT width_bucket(r.day, %s::date[]) AS step, {search} AS search, SUM(r.impressions) AS shown,
-         ROUND((SUM(r.position * r.impressions) FILTER (WHERE r.position IS NOT NULL)
-           / NULLIF(SUM(r.impressions) FILTER (WHERE r.position IS NOT NULL), 0))::numeric, 2) AS position
+         SUM(r.position * r.impressions) FILTER (WHERE r.position IS NOT NULL)
+           / NULLIF(SUM(r.impressions) FILTER (WHERE r.position IS NOT NULL), 0) AS position
   FROM ({rows}) AS r(query_id, day, impressions, position) {join}
   WHERE r.query_id <> ALL(%s::bigint[])
   GROUP BY 1, 2
@@ -90,39 +95,102 @@ JOIN (SELECT id, MIN(id) OVER (PARTITION BY query) AS one FROM googledata_search
 """
 
 
+# Changes with how they are counted, so that what was kept before is counted again.
+COUNTING = 1
+
+
+@dataclass(frozen=True)
+class Bands:
+    """How many searches had an average position in each band, in one period."""
+
+    period: Period
+    counts: list[int]
+    # What they were counted from. The same counts come of the same mark.
+    mark: str
+    # Whether they were counted now, and weren't among those kept.
+    fresh: bool = False
+
+
 def in_bands(
-    workspace, site_id, periods: list[Period], bands: list[tuple[float, float]], least: int
-) -> list[list[int]]:
-    """How many searches had an average position in each band, in each of some periods that follow on
-    from each other. Each was shown at least `least` times in that period."""
+    workspace,
+    site_id,
+    periods: list[Period],
+    bands: list[tuple[float, float]],
+    least: int,
+    kept: Mapping[str, list[int]],
+) -> list[Bands]:
+    """For some periods that follow on from each other. Each search was shown at least `least` times in
+    that period. Counting takes seconds on a large site, so `kept` has earlier counts by their mark."""
     ordered = sorted(periods)
     asked = query.Question(source=Source.WEB, start=ordered[0][0], end=ordered[-1][1], by=["query"])
-    rows = query.rows_of(workspace, site_id, asked).order_by()
+    found = query.figures_of(workspace, site_id, asked)
+    marks = _marks(workspace, site_id, ordered, [COUNTING, found.counted, found.property_id, bands, least])
+    new = [period for period in ordered if marks[period] not in kept]
+    counts = _count(workspace, site_id, found.rows, new, bands, least) if new else {}
+    return [
+        Bands(p, counts[p], marks[p], True) if p in counts else Bands(p, kept[marks[p]], marks[p])
+        for p in periods
+    ]
+
+
+def _marks(workspace, site_id, periods: list[Period], how: list) -> dict[Period, str]:
+    """One for each period, that changes whenever an import changes any of its days, and with what is part
+    of the site."""
+    properties = of_site(workspace, site_id)
+    scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)
+    of = [how, sorted(scopes.values_list("host", "path", "kind")), [(p.id, p.site_url) for p in properties]]
+    held = Q(property__in=properties, day__gte=periods[0][0], day__lte=periods[-1][1])
+    days: dict[date, list] = defaultdict(list)
+    parts = SearchPart.objects.in_workspace(workspace).filter(held, source=Source.WEB)
+    for day, *said in parts.values_list("day", "property_id", "kind", "imported", "capped", "short"):
+        days[day].append(said)
+    older = SearchDay.objects.in_workspace(workspace).filter(held)
+    for day, *said in older.values_list("day", "property_id", "by_page", "imported", "capped", "short"):
+        days[day].append(said)
+    marks = {}
+    for start, end in periods:
+        own = [(day, sorted(map(str, days[day]))) for day in sorted(days) if start <= day <= end]
+        marks[start, end] = hashlib.sha256(
+            json.dumps([start, end, of, own], default=str).encode()
+        ).hexdigest()
+    return marks
+
+
+def _count(
+    workspace, site_id, rows: QuerySet, periods: list[Period], bands: list[tuple[float, float]], least: int
+) -> dict[Period, list[int]]:
+    none = {period: [0] * len(bands) for period in periods}
+    within = Q(pk__in=[])
+    for start, end in periods:
+        within |= Q(day__gte=start, day__lte=end)
+    # One run of days is the usual case, and is much quicker to read than many.
+    if all(b[0] - a[1] == timedelta(days=1) for a, b in pairwise(periods)):
+        within = Q(day__gte=periods[0][0], day__lte=periods[-1][1])
+    rows = rows.filter(within).order_by()
     try:
         sql, params = rows.values_list("query_id", "day", "impressions", "position").query.sql_with_params()
     except EmptyResultSet:
         # Nothing is part of the site, so there is nothing to ask for.
-        return [[0] * len(bands) for _ in periods]
+        return none
     properties = [p.id for p in of_site(workspace, site_id)]
     several = len(properties) > 1
     stored = SearchQuery.objects.in_workspace(workspace).filter(property__in=properties)
     marked = Q()
     for mark in (":", '"', "{", "}"):
         marked |= Q(query__contains=mark)
-    operators = [
-        i for i, text in stored.filter(marked).values_list("id", "query") if keywords.has_operators(text)
-    ]
+    named = stored.filter(marked).values_list("id", "query")
+    operators = [query_id for query_id, text in named if keywords.has_operators(text)]
     counts = ", ".join("COUNT(*) FILTER (WHERE position >= %s AND position < %s)" for _ in bands)
     text = _IN_BANDS.format(
         counts=counts, rows=sql, search="q.one" if several else "r.query_id", join=_ONE if several else ""
     )
-    given = [edge for band in bands for edge in band]
-    given += [[start for start, _end in ordered], *params]
+    # A position is given to two places, so one just under an edge is rounded up to it.
+    given: list[Any] = [edge - 0.005 for band in bands for edge in band]
+    given += [[start for start, _end in periods], *params]
     given += [workspace.id, properties] if several else []
     with connection.cursor() as cursor:
         cursor.execute(text, [*given, operators, max(least, 1)])
-        found = {step: list(counted) for step, *counted in cursor.fetchall()}
-    return [found.get(ordered.index(period) + 1, [0] * len(bands)) for period in periods]
+        return none | {periods[step - 1]: list(counted) for step, *counted in cursor.fetchall()}
 
 
 def seen(workspace, site_id, held: Period, before: date, searches: Collection[str]) -> dict[str, tuple]:

@@ -305,9 +305,25 @@ def get_chart(request: HttpRequest, site_id: UUID, key: str, given: Query[Settin
             asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             if report.needs_search and not asked.periods:
                 return None
-            return report.chart(_ask(asked, site, settings, Listing(limit=0)))
+            ask = _ask(asked, site, settings, Listing(limit=0))
+            chart = report.chart(ask)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
+    _keep(ask)
+    return chart
+
+
+def _keep(ask: Ask) -> None:
+    if not ask.keep:
+        return
+    with transaction.atomic():
+        # Gone since, or going: then there is nothing to keep it for.
+        if not hold_workspace(ask.workspace.id, wait=False):
+            return
+        site = Site.objects.in_workspace(ask.workspace).filter(id=ask.site.id)
+        if site.select_for_update(no_key=True).exists():
+            for write in ask.keep:
+                write()
 
 
 def _coming_in(asked: Asked, site_id: UUID) -> bool:

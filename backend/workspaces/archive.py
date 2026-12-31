@@ -81,7 +81,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
-from reports.models import SavedReport
+from reports.models import SavedReport, SearchCount
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -171,6 +171,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
+    SearchCount: "Counts made from the search figures, which are here.",
     ResetLink: "Password reset links are credentials, and only their hashes are stored.",
     Job: "The work queue is how the server runs builds, not workspace content.",
     LinkTargets: "Worked out from the brief and the site's pages, which are both here.",

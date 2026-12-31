@@ -1,4 +1,5 @@
-"""Reports someone saved with their own settings. See docs/decisions/0150."""
+"""Reports someone saved with their own settings (docs/decisions/0150), and counts kept because they take
+long to make (docs/decisions/0154)."""
 
 from __future__ import annotations
 
@@ -25,4 +26,21 @@ class SavedReport(WorkspaceOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["site", "name"], name="reports_savedreport_unique"),
+        ]
+
+
+class SearchCount(WorkspaceOwned):
+    """How many searches a site had in each group of positions, in one period. Made from the figures, so it
+    can always be made again."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    start = models.DateField()
+    end = models.DateField()
+    # What it was made from (`appearances.in_bands`). With another mark by now, it is made again.
+    mark = models.CharField(max_length=64)
+    counts = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "start", "end"], name="reports_searchcount_unique"),
         ]
