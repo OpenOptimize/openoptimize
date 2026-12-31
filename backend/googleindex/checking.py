@@ -270,18 +270,21 @@ def run(job: Job) -> None:
         sitemaps.start_if_due(job.workspace, site_id)
     if _someone_waits():
         # Goes to the back of the queue, so theirs is next.
-        _again(job, timezone.now(), _still_over(job), due)
+        _again(job, timezone.now(), _still_over(job), due, bool(job.payload.get("told")))
         return
     try:
         turn = _Turn(job, site_id)
         again = turn.take()
     except _Over:
         return
-    if again is None or (turn.told and again > timezone.now()):
+    # What a job before this one was told in the same turn, and the alerts weren't.
+    told = turn.told or bool(job.payload.get("told"))
+    if again is None or (told and again > timezone.now()):
         # Not between two parts of one turn, nor after each pause that brought nothing.
         checks.look_again(job, site_id)
+        told = False
     if again is not None:
-        _again(job, again, turn.over, due)
+        _again(job, again, turn.over, due, told)
 
 
 def _someone_waits() -> bool:
@@ -311,12 +314,12 @@ def _due(job: Job) -> datetime | None:
     return turns.values_list("due", flat=True).first()
 
 
-def _again(job: Job, when: datetime, over: Iterable[str], due: datetime | None) -> None:
+def _again(job: Job, when: datetime, over: Iterable[str], due: datetime | None, told: bool = False) -> None:
     """End this job and queue one that goes on, behind those of other sites. It leaves the
     properties that are `over` alone until the next turn is `due`, though this job may still be
     waiting then and stand for it."""
     with jobs.leased(job):
-        _queue(job.workspace, job.payload["subject"], when, over, due)
+        _queue(job.workspace, job.payload["subject"], when, over, due, told)
         jobs.finish(job)
 
 
@@ -326,6 +329,7 @@ def _queue(
     when: datetime,
     over: Iterable[str] = (),
     until: datetime | None = None,
+    told: bool = False,
 ) -> None:
     """Have the site's turn go on at `when`, by the job already waiting to if there is one."""
     waiting = Job.objects.in_workspace(workspace).filter(
@@ -333,6 +337,8 @@ def _queue(
     )
     if not waiting.exists():
         left = {"over": sorted(over), "over_until": until.isoformat()} if over and until else {}
+        if told:
+            left["told"] = True
         made = jobs.enqueue(workspace, JOB, {"subject": subject, **left})
         waiting = waiting.filter(id=made.id)
     # Set apart: the field fills itself in when a row is made.
@@ -386,9 +392,15 @@ class _Turn:
         except _Share:
             return timezone.now()
         finally:
-            if self.told:
+            if self.told or self.others_told():
                 keep_day(self.job, self.site_id, self.day)
         return min(waits, default=None)
+
+    def others_told(self) -> bool:
+        """Whether another site that has some of these pages, or a person, got the day's answers."""
+        pages = listed(self.workspace, self.site_id)
+        rows = PageIndex.objects.in_workspace(self.workspace).filter(page_id__in=pages)
+        return rows.filter(checked__gte=start_of(self.day)).exists()
 
     def through(self, prop: Property, share: SiteShare, pages: list[Candidate]) -> datetime | None:
         """Check pages through one property. A time to go on at when Google wants a pause."""

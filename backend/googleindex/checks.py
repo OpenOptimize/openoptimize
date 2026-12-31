@@ -238,7 +238,7 @@ def coverage(look: Look) -> list[Found]:
                 Figure("Indexed", round(now, 1), unit="%"),
                 Figure("Not indexed", last.checked - last.indexed),
             ],
-            items=[_item(row) for row in out[: runs.ITEMS_KEPT]],
+            items=[_item(row) for row in out],
             series=[Point(day, _rounded(shares.get(day))) for day in chart],
             series_name="Pages indexed",
             series_unit="%",
@@ -271,7 +271,7 @@ def _left_out(unknown: int) -> str:
     if not unknown:
         return ""
     have, are = ("has", "is") if unknown == 1 else ("have", "are")
-    return f"{_count(unknown)} {have} no answer yet, and {are} left out."
+    return f"{_count(unknown)} {have} no clear answer, and {are} left out."
 
 
 def add() -> None:

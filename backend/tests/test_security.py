@@ -198,6 +198,9 @@ BODIES = {
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites/{site_id}/search-console/automatic"): {"property_id": "0" * 32, "on": True},
+    ("PUT", "/api/sites/{site_id}/google-index/automatic"): {"on": True},
+    ("PUT", "/api/sites/{site_id}/web-vitals/automatic"): {"on": True},
+    ("POST", "/api/sites/{site_id}/google-index/check"): {"pages": ["0" * 32]},
     ("POST", "/api/search-console/kept/{property_id}/delete"): {
         "name": "https://example.com/",
         "days": 1,
@@ -218,6 +221,13 @@ BODIES = {
         "markets": [{"country": "AU"}],
         "is_default": True,
     },
+}
+
+
+# And in its address.
+QUERIES = {
+    ("GET", "/api/v1/sites/{site_id}/indexing/page"): "?address=https://theirs.example/",
+    ("GET", "/api/v1/sites/{site_id}/web-vitals/page"): "?address=https://theirs.example/",
 }
 
 
@@ -269,7 +279,7 @@ def test_every_other_route_needs_a_session(client, method, path):
 
 @pytest.mark.parametrize(("method", "path"), BEARER)
 def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, method, path):
-    address = fill(path)
+    address = fill(path) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     assert send(owner, method.lower(), address, body).status_code == 401
     _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
@@ -349,7 +359,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         folder_id=folder.id,
         tag_id=tag.id,
         site_id=site.id,
-    )
+    ) + QUERIES.get((method, path), "")
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
         _, secret = ApiToken.issue(
@@ -732,6 +742,13 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
+        ("GET", "/api/v1/sites/{site_id}/indexing"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/pages"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/page"),
+        ("GET", "/api/v1/sites/{site_id}/indexing/sitemaps"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals/pages"),
+        ("GET", "/api/v1/sites/{site_id}/web-vitals/page"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),

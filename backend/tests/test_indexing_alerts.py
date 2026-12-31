@@ -27,7 +27,7 @@ from .test_google_index import (  # noqa: F401 (fixtures)
     turn,
     work,
 )
-from .test_google_index_screen import ask
+from .test_google_index_screen import ask, refusal
 
 pytestmark = pytest.mark.django_db(transaction=True)
 OUT = answer("NEUTRAL", "Crawled - currently not indexed")
@@ -121,6 +121,20 @@ def test_an_answer_that_says_nothing_leaves_the_alert(owner, fake, site):
     assert not open_("indexing.dropped")
 
 
+def test_a_pause_right_after_a_part_of_a_turn_keeps_no_alert_waiting(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b")
+    switch(owner, site)
+    work()
+    look()
+    fake.answers[HOME + "a"] = OUT
+    fake.on_inspect = lambda address: refusal(503) if address.endswith("b") else None
+    # A part of a turn ends after each page, and the next begins with no answer.
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    monkeypatch.setattr(checking, "IN_A_ROW", 1)
+    next_turn(owner, site)
+    assert open_("indexing.dropped")
+
+
 def test_turning_checking_off_ends_its_alerts(owner, fake, site):
     add_pages(site, "a")
     switch(owner, site)
@@ -197,7 +211,7 @@ def test_too_few_in_the_index_is_said_and_over_only_when_clear_of_the_limit(owne
     assert alert.title == "Only 48% of pages are in Google"
     assert alert.began == google_today() - timedelta(days=2)
     assert [p["value"] for p in alert.series["points"][-4:]] == [60, 49, None, 48.9]
-    assert any("10 pages have no answer yet" in note for note in alert.notes)
+    assert any("10 pages have no clear answer" in note for note in alert.notes)
     assert look_at(site, monkeypatch, 100, 100, 51)
     assert not look_at(site, monkeypatch, 100, 100, 52)
 
