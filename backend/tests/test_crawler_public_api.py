@@ -8,7 +8,9 @@ from uuid import uuid4
 import pytest
 
 from accounts.models import Membership, Workspace
+from crawlers.models import CrawledAddress
 from publicapi.models import ApiToken
+from sites.models import PageUrl
 
 from .test_crawler_logs import add_file, count, site  # noqa: F401 - fixtures
 from .test_crawler_reading import GPTBOT, asked, text
@@ -72,10 +74,17 @@ def test_the_summary_says_who_came_and_what_is_missing(ask, crawled):
 
 
 def test_a_comparison_that_cant_be_made_is_never_swapped_for_another(ask, crawled):
-    for compare in ("last_year", "2020-01-01_2020-01-28"):
+    today = f"{ago(0).date()}_{ago(0).date()}"
+    for compare, why in (
+        ("last_year", "go back far"),
+        ("2020-01-01_2020-01-28", "none of"),
+        (today, "none of"),
+    ):
         found = ask(f"{crawled}/crawlers", compare=compare)["figures"]
         assert found["compared_with"] is None and found["previous"] is None
-        assert "The log doesn't go back far enough to compare." in found["notes"]
+        assert any(why in note for note in found["notes"])
+    wide = ask(f"{crawled}/crawlers", compare="0001-01-01_9999-12-31")["figures"]
+    assert "The days compared with are cut to those the log has." in wide["notes"]
     own = f"{ago(36).date()}_{ago(34).date()}"
     found = ask(f"{crawled}/crawlers", compare=own)["figures"]
     assert found["compared_with"] == {"start": own[:10], "end": own[11:]} and found["previous"]["search"] == 1
@@ -148,6 +157,13 @@ def test_what_a_list_cant_use_is_refused_and_named(ask, crawled):
     ask(f"{crawled}/crawlers/ai", 422, kind="search")
     ask(f"{crawled}/crawlers/ai", 400, crawler="googlebot")
     ask(f"{crawled}/crawlers", 400, crawler="made-up")
+    assert "kind `search`" in ask(f"{crawled}/crawlers", 400, kind="search", crawler="gptbot")["detail"]
+    assert (
+        "kind `ai-answers`"
+        in ask(f"{crawled}/crawlers/ai", 400, kind="ai-answers", crawler="gptbot")["detail"]
+    )
+    assert ask(f"{crawled}/crawlers", kind="ai", crawler="gptbot")["figures"]["requests"]["ai-training"] == 3
+    assert "`kind` once" in ask(f"{crawled}/crawlers", 400, kind=["search", "ai"])["detail"]
 
 
 def test_before_anything_has_come(ask, site):  # noqa: F811
@@ -173,3 +189,54 @@ def test_only_an_owner_or_admin_of_the_same_workspace(client, crawled, owner):
     maker.save()
     said = client.get(f"/api/v1{crawled}/crawlers", HTTP_AUTHORIZATION=f"Bearer {mine}")
     assert said.status_code in (401, 403)
+
+
+def test_a_page_is_found_however_its_address_is_typed(ask, owner, site):  # noqa: F811
+    lines = [
+        asked("/au/roofs", GPTBOT, ago(2)),
+        asked("/au/caf%C3%A9", GPTBOT, ago(2)),
+        asked("/au/search?q=gutters", GPTBOT, ago(2)),
+        asked("/au/old", GPTBOT, ago(2)),
+    ]
+    add_file(owner, site, text(*lines))
+    count()
+    found = pages(site, "/au/roofs", "/au/quiet", "/")
+    home = PageUrl.objects.get(page=found["/au/roofs"])
+    PageUrl.objects.create(
+        workspace=home.workspace, page=home.page, key="example.com/au/old", host="example.com", path="/au/old"
+    )
+    at = f"/sites/{site['id']}/crawlers/page"
+    for typed in (
+        "example.com/au/roofs",
+        "HTTPS://EXAMPLE.com:443/au/roofs#top",
+        "http://example.com/au/old",
+    ):
+        assert ask(at, address=typed)["requests"] == 2, typed
+    for typed in ("https://example.com", "Example.com/au/quiet"):
+        assert ask(at, address=typed)["requests"] == 0, typed
+    for typed in ("/au/café", "/au/caf%c3%a9", "/au/caf%C3%A9"):
+        assert ask(at, address=f"example.com{typed}")["address"] == "https://example.com/au/caf%C3%A9"
+    said = ask(at, address="https://example.com/au/search?q=roofs")
+    assert said["requests"] == 1 and any("aren't kept" in note for note in said["notes"])
+    ask(at, 404, address="example.com/au/cafe")
+    ask(at, 404, address="/au/roofs")
+
+
+def test_a_status_is_said_to_be_of_the_last_one_answered_so(ask, crawled):
+    said = ask(f"{crawled}/crawlers/pages", status="403")
+    assert any("answered otherwise since" in " ".join(note.split()) for note in said["notes"])
+    assert not any("answered" in note for note in ask(f"{crawled}/crawlers/pages")["notes"])
+
+
+def test_requests_kept_only_in_the_totals_are_never_a_no(ask, crawled):
+    CrawledAddress.objects.filter(path="/au/roofs").update(host="", path="")
+    for which in ("", "/pages", "/ai", "/not-visited", "/page?address=example.com/au/quiet"):
+        said = ask(f"{crawled}/crawlers{which}")
+        said = said if which else said["figures"]
+        assert any("than are kept apart" in note for note in said["notes"]), which
+
+
+def test_a_log_younger_than_the_dates_says_so(ask, owner, site):  # noqa: F811
+    add_file(owner, site, text(asked("/au/a", GPTBOT, ago(3))))
+    count()
+    assert "fewer than 28 days" in ask(f"/sites/{site['id']}/crawlers")["figures"]["notes"][0]

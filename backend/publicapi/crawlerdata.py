@@ -65,7 +65,9 @@ class AskedIn(KindIn):
 
 
 class PartIn(Schema):
-    q: str = Field(default="", description="Words the address has to have, each of them.")
+    q: str = Field(
+        default="", description="Words the address has to have, each of them. For `ai`, or the title."
+    )
     limit: int = Field(default=100, ge=1, le=1000)
     offset: int = Field(default=0, ge=0, le=1_000_000_000)
     descending: bool | None = Field(default=None, description="True when left out, but for `address`.")
@@ -114,9 +116,14 @@ def _narrowed(given: DatesIn) -> figures.Asked:
     crawler = getattr(given, "crawler", None) or ""
     if crawler and crawler not in everyone():
         raise HttpError(400, "That crawler isn't one this install knows. `known` lists those that came.")
+    kind = getattr(given, "kind", None) or ""
+    if crawler and kind and crawler not in (figures.Asked(kind).crawlers or []):
+        raise HttpError(
+            400, f"`{crawler}` isn't a crawler of the kind `{kind}`, but `{figures.kind_of(crawler)}`."
+        )
     check = getattr(given, "check", "not_failed")
     return figures.Asked(
-        getattr(given, "kind", None) or "",
+        kind,
         crawler,
         "" if check == "not_failed" else check,
         getattr(given, "files", False),
@@ -161,7 +168,9 @@ class CrawlerRow(CrawlerName):
     errors: int = Field(description="Those answered with 400 or over.")
     pages: int
     last: datetime | None
-    checks: CrawlerChecksOut = Field(description="Of every request in its name, whatever `check` is.")
+    checks: CrawlerChecksOut = Field(
+        description="Of the requests in its name, whatever `check` is. Files count only with `files`."
+    )
 
 
 class CrawlerStatusRow(Schema):
@@ -200,8 +209,8 @@ class CrawledAddressRow(Schema):
     previous: int | None
     crawlers: list[CrawlerName] = Field(description="Those that asked most.")
     crawler_count: int
-    last: datetime
-    status: int = Field(description="The answer to the last request.")
+    last: datetime = Field(description="The last request, or with `status`, the last one answered so.")
+    status: int = Field(description="The answer to that request.")
 
 
 class CrawledPagesOut(DatedOut):
@@ -220,7 +229,7 @@ class NotFoundAddressRow(Schema):
     previous: int | None
     crawlers: list[CrawlerName] = Field(description="Those that asked most.")
     crawler_count: int
-    last: datetime
+    last: datetime = Field(description="The last one answered with 404 or 410.")
     status: int
     closest: ClosestPageOut | None = Field(
         description="The site's page whose address shares the most words. Null when none is close."
@@ -287,7 +296,10 @@ class CrawledPageOut(DatedOut):
     address: str
     requests: int | None = Field(description="Null when nothing came in on these dates.")
     failed: int | None = Field(description="Requests by someone else using a crawler's name, counted apart.")
-    last_ever: datetime | None = Field(description="The last request of all, in these dates or not.")
+    last_ever: datetime | None = Field(
+        description="The last request, in these dates or not. Null when this log has none, or only by "
+        "someone else using a crawler's name."
+    )
     over_time: list[CrawlerPointOut]
     crawlers: list[PageCrawlerRow]
     latest: list[CrawlerRequestRow] = Field(description="The newest single requests, while they are kept.")
@@ -328,9 +340,11 @@ class Standing:
 
 def _only_known(request: HttpRequest, given: DatesIn) -> None:
     """One that was only misspelled would otherwise be left out without a word, and the answer would be
-    to another question (docs/decisions/0117)."""
+    to another question (docs/decisions/0117). So would one given twice."""
     if strange := sorted(set(request.GET) - set(type(given).model_fields)):
         raise HttpError(400, f"There is no `{strange[0][:50]}` to ask with here.")
+    if twice := sorted(name for name, given in request.GET.lists() if len(given) > 1):
+        raise HttpError(400, f"Give `{twice[0]}` once.")
 
 
 @contextmanager
@@ -361,10 +375,12 @@ def _stand(log: CrawlerLog | None, held: list[date], given: DatesIn) -> Standing
     stand = Standing(log, asked, held, chosen)
     # The screen offers another comparison when it can't make the one chosen. Here that would be an
     # answer to another question.
-    swapped = "_20" not in chosen.compare if own else chosen.compare != wanted
+    swapped = "_" not in chosen.compare or chosen.compare == "last_year" if own else chosen.compare != wanted
     if swapped:
         stand.chosen = replace(chosen, periods=chosen.periods[:1])
-    stand.notes = _notes(stand, start, end, wanted, swapped)
+    stand.notes = _notes(stand, start, end, wanted if own else "", wanted != "none", swapped)
+    if given.start is None and end - start < timedelta(days=MONTH - 1):
+        stand.notes.insert(0, f"The log starts on {start}, so these are fewer than {MONTH} days.")
     return stand
 
 
@@ -376,7 +392,7 @@ def _in_order(days: str) -> bool:
     return start <= end
 
 
-def _notes(stand: Standing, start: date, end: date, wanted: str, swapped: bool) -> list[str]:
+def _notes(stand: Standing, start: date, end: date, own: str, compared: bool, swapped: bool) -> list[str]:
     said = []
     first, last = stand.periods[0]
     if (first, last) != (start, end):
@@ -390,14 +406,18 @@ def _notes(stand: Standing, start: date, end: date, wanted: str, swapped: bool) 
     elif missing:
         said.append(f"Nothing came in on {missing} of these days. What crawlers did then isn't known.")
     if len(stand.periods) > 1:
-        if "_20" in wanted and wanted != "_".join(day.isoformat() for day in stand.periods[1]):
+        if own and own != "_".join(day.isoformat() for day in stand.periods[1]):
             said.append("The days compared with are cut to those the log has.")
         gone = len(sitepages.days_in(stand.periods[1:]) - set(stand.held))
         if gone:
             said.append(f"Nothing came in on {gone} of the days compared with, so a rise can be only that.")
     elif swapped:
-        said.append("The log doesn't go back far enough to compare.")
-    elif wanted != "none" and stand.anything:
+        said.append(
+            "The log has none of the days to compare with, so nothing is compared."
+            if own
+            else "The log doesn't go back far enough to compare."
+        )
+    elif compared and stand.anything:
         said.append("Nothing came in on the days to compare with, so nothing is compared.")
     if not stand.asked.check:
         said.append("Requests shown to be from someone else using a crawler's name are left out.")
@@ -423,13 +443,12 @@ def _points(points: list[figures.Point]) -> list[dict[str, Any]]:
     return [{"start": p.start, "end": p.end, "requests": p.now, "part": p.part} for p in points]
 
 
-def _elsewhere(stand: Standing) -> list[str]:
-    n = figures.elsewhere(stand.log, stand.asked, stand.periods[0])
-    return (
-        [f"{n} requests were for more addresses than are kept apart, so they aren't in the rows."]
-        if n
-        else []
-    )
+def _elsewhere(stand: Standing, so: str = "so they aren't in the rows", **asked) -> list[str]:
+    n = figures.elsewhere(stand.log, replace(stand.asked, **asked), stand.periods[0])
+    return [f"{n} requests were for more addresses than are kept apart, {so}."] if n else []
+
+
+MAYBE = "so a page here may have been asked for"
 
 
 @router.get("/sites/{site_id}/crawlers", response=CrawlersOut, summary="See which crawlers read a site")
@@ -450,7 +469,7 @@ def get_crawlers(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
             "first": held[0],
             "newest": held[-1],
             "figures": {
-                **stand.dated(),
+                **stand.dated(*_elsewhere(stand, "so they aren't in the numbers of pages")),
                 "requests": chart["now"],
                 "previous": chart["before"],
                 "over_time": _points(chart["points"]),
@@ -499,8 +518,14 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[CrawledPagesIn]
             size=given.limit,
             offset=given.offset,
         )
+        notes = _elsewhere(stand)
+        if given.status:
+            notes.append(
+                "`last` and `status` are of the last request answered so. The address may have been answered "
+                "otherwise since."
+            )
         return {
-            **stand.dated(*_elsewhere(stand)),
+            **stand.dated(*notes),
             "total_rows": total,
             "rows": [{**_row(row), "title": row.title, "in_sitemap": row.page is not None} for row in rows],
         }
@@ -567,7 +592,7 @@ def list_missed(request: HttpRequest, site_id: UUID, given: Query[MissedIn]):
             # Every page would be here, for want of a log and not of crawlers.
             rows, total = [], 0
         return {
-            **stand.dated(),
+            **stand.dated(*_elsewhere(stand, MAYBE, files=True)),
             "total_rows": total,
             "all_pages": everything,
             "rows": [{"address": r.address, "title": r.title, "last": r.last} for r in rows],
@@ -587,7 +612,10 @@ def list_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
         found = aipath.rows(stand.log, stand.asked, stand.periods[0]) if stand.anything else []
         rows = aipath.chosen(found, step=given.step or "", search=given.q, sort=given.sort, down=given.down)
         return {
-            **stand.dated("Being given a page doesn't show that it was used in an answer."),
+            **stand.dated(
+                "Being given a page doesn't show that it was used in an answer.",
+                *_elsewhere(stand, MAYBE, files=True, kind=stand.asked.kind or "ai"),
+            ),
             "steps": aipath.steps(found) if stand.anything else None,
             "total_rows": len(rows),
             "rows": [
@@ -615,23 +643,27 @@ def get_page(request: HttpRequest, site_id: UUID, given: Query[CrawledPageIn]):
     _only_known(request, given)
     with _answering():
         held = _held(request, site_id)
-        if not (at := figures.bare(given.address)):
+        if not figures.bare(given.address):
             raise HttpError(400, "Give the page's `address`.")
         stand = _stand(*held, given)
         log = stand.log
-        page = figures.page_at(log, at)
-        ids = figures.of_page(log, page) if page is not None else []
-        address = figures.address_at(log, at)
-        if address is not None and address.id not in ids:
-            ids.append(address.id)
-        if page is None and address is None:
+        place = figures.place_at(log, given.address)
+        if place is None:
             raise HttpError(
-                404, "No crawler has asked for that address, and it isn't in the site's sitemaps."
+                404, "This log has no request for that address, and the site's sitemaps don't either."
+            )
+        ids = figures.of_page(log, place.page) if place.page is not None else []
+        if place.address is not None and place.address.id not in ids:
+            ids.append(place.address.id)
+        notes = _elsewhere(stand, "so this one may have been asked for more", files=True)
+        if place.cut:
+            notes.append(
+                "Values after the `?` aren't kept, so this is every request with the same names there."
             )
         found = figures.history(log, ids, stand.periods, stand.held)
         return {
-            **stand.dated(),
-            "address": f"https://{at}",
+            **stand.dated(*notes),
+            "address": f"https://{place.key}",
             "requests": found["requests"] if stand.anything else None,
             "failed": found["failed"] if stand.anything else None,
             "last_ever": found["last"],

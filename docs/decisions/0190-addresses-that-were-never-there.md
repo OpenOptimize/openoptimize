@@ -14,7 +14,8 @@ Crawlers, and AI tools most of all, ask for addresses a site never had. Some are
   - Only the last part of each is compared, as pages in one folder all share the rest. An ending such as `.html`, small words, years and a final "s" are left out.
   - At least half of the words in the two together have to be the same. Twice the number they share is divided by how many both have.
   - A number has to match, so part 3 is never sent to part 2. One inside a word counts too, as in `v2`. A number alone is never enough, so `/page/2` has no closest page.
-  - The word they share has to be one that no more than 100 pages have, unless all of their words are the same. On a site where every address says "widget", that word tells nothing apart. It also keeps an export short.
+  - What they share has to tell the page from most others: a word or a number that no more than 100 pages have in their last part, or two that no more than 100 have together. The two are looked for among the three rarest. On a site where every address says "widget", that word alone tells nothing apart. It also keeps an export short.
+  - When all of their words are the same, that is enough on its own for up to 100 pages. With more, as on a site with `/plumbing/` in a folder for every town, a word of the folders has to be the same too.
   - Pages that differ only after the `?` aren't suggested, unless one of them has nothing there.
   - Of those equally close, the one that shares more of the folders comes first, then the same host, then the shorter address, then the alphabet.
 - **When none is close, it says so.** A wrong suggestion is worse than none.

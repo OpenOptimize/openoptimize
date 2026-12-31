@@ -90,6 +90,11 @@ def is_page(path: str) -> bool:
     return ending.lower() in _PAGE_ENDINGS or not _ENDING.match(ending)
 
 
+def as_kept(path: str) -> str:
+    """One spelling for a path, whether it came as it is written or as it is sent."""
+    return quote(path, safe="/%:@!$&'()*+,;=-._~")
+
+
 def bare_query(query: str) -> str:
     """The names in a query without their values, in order. Values are where names, addresses and
     sign-in codes are, and a crawler can make up as many as it likes."""
@@ -148,7 +153,7 @@ class Sieve:
         host, path, query = found
         try:
             # A letter outside ASCII, or a space, as an address spells it.
-            path = quote(path, safe="/%:@!$&'()*+,;=-._~")
+            path = as_kept(path)
         except UnicodeError:
             path = "\0"
         host = (host or self.home).lower()
