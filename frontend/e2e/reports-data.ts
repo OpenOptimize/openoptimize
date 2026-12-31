@@ -7,7 +7,7 @@ import { fill as fillSearchConsole } from './search-console-data.ts'
 
 const setting = (name: string, label: string, usual: number, help = ''): ReportSetting => ({ kind: 'number', name, label, help, default: usual, least: 1, most: 1000, whole: true, options: [] })
 export const INFO: ReportInfo = {
-  key: 'close-to-the-top', title: 'Close to the top', about: 'Searches that a push could move up to where people click', needs_search: true,
+  key: 'close-to-the-top', title: 'Close to the top', about: 'Searches that a push could move up to where people click', needs_search: true, dates: true,
   settings: [setting('first', 'From position', 4), setting('last', 'To position', 20), setting('impressions', 'Fewest impressions', 100), setting('goal', 'Position to reach', 3, 'Extra clicks are estimated from how often people click on your site at this position.')],
 }
 export const row = (n: number, more: Partial<ReportRow> = {}): ReportRow => ({

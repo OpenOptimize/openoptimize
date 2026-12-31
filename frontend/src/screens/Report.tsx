@@ -102,7 +102,7 @@ function One({ site, report }: { site: Site; report: string }) {
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title={title} back={{ to: `/sites/${site.id}/reports`, label: 'Reports' }}>
-        {data?.search?.period && <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}
+        {data?.search?.period && (data.report.dates ? <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} /> : <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>)}
       </SiteHead>
       {!data ? (
         error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}</Blank>

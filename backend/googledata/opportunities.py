@@ -45,14 +45,14 @@ def judge(
         return None, {}
     lost = _lost(workspace, site_id, periods, missing) if len(periods) > 1 else {}
     site = sum(before for before, _now in lost.values())
-    least = min(max(site * limits.losing_share / 100, limits.losing_least), limits.losing_most)
+    least = least_lost(site, limits)
     rate = clicked_at(workspace, site_id, periods[0])
     said = {}
     for row in rows:
         before, now = lost.get(row.id, (0, 0))
         fell = before - now
         why = []
-        if fell >= least and fell * 100 >= before * limits.losing_percent:
+        if has_fallen(before, now, least, limits.losing_percent):
             why.append(LOSING)
         found = row.found or {}
         band = limits.close_from, limits.close_to
@@ -63,6 +63,17 @@ def judge(
             said[row.id] = made = _estimate(row, max(fell, 0), rate)
             row.potential = made.clicks
     return rate, said
+
+
+def least_lost(site_clicks: int, limits: Limits) -> float:
+    """The fewest clicks a page has to have lost, from all the clicks its site had before."""
+    return min(max(site_clicks * limits.losing_share / 100, limits.losing_least), limits.losing_most)
+
+
+def has_fallen(before: int, now: int, least: float, percent: float) -> bool:
+    """Whether a page has lost enough clicks to look at. Reports asks this too (docs/decisions/0151)."""
+    fell = before - now
+    return fell >= least and fell * 100 >= before * percent
 
 
 def is_close(position: float | None, impressions: int, first: float, last: float, least: int) -> bool:

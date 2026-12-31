@@ -647,7 +647,7 @@ export type ReportSetting = {
   options: [string, string][]
 }
 export type ReportKind = 'count' | 'change' | 'position' | 'percent' | 'text' | 'date'
-export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; settings: ReportSetting[] }
+export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; settings: ReportSetting[] }
 export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
 export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
 /** Its headline figure and one sentence. No value is unknown, which is never 0. */

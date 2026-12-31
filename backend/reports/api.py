@@ -66,6 +66,7 @@ class ReportOut(Schema):
     title: str
     about: str
     needs_search: bool
+    dates: bool
     settings: list[SettingOut]
 
 
@@ -184,6 +185,7 @@ def _describe(report: Report, site: Site) -> dict:
         "title": report.title,
         "about": report.about,
         "needs_search": report.needs_search,
+        "dates": report.dates,
         "settings": [
             {
                 "kind": "number",
@@ -239,8 +241,8 @@ def list_reports(request: HttpRequest, site_id: UUID):
 
 
 def _ask(asked: Asked, site: Site, settings: dict[str, Any], listing: Listing) -> Ask:
-    last = asked.stand.last if asked.stand else None
-    return Ask(asked.workspace, site, settings, asked.periods or [], last, listing)
+    first, last = (asked.stand.first, asked.stand.last) if asked.stand else (None, None)
+    return Ask(asked.workspace, site, settings, asked.periods or [], first, last, listing)
 
 
 @router.get("/sites/{site_id}/reports/{key}/card", response=CardOut)
@@ -251,7 +253,7 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
     settings = _read(report, _given(given.settings), site)
     try:
         with query.answering():
-            asked = _asked(request, site_id, given.range, report.compare)
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             if report.needs_search and not asked.periods:
                 raise HttpError(400, NO_FIGURES)
             ask = _ask(asked, site, settings, Listing(limit=0))
@@ -273,7 +275,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
     answer, rows = None, []
     try:
         with query.answering():
-            asked = _asked(request, site_id, given.range, report.compare)
+            asked = _asked(request, site_id, given.range if report.dates else "28", report.compare)
             search = _search(asked, site_id)
             if asked.periods or not report.needs_search:
                 answer, page = _answer(report, asked, site, settings, given, page)

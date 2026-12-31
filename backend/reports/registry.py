@@ -93,7 +93,8 @@ class Ask:
     # The dates asked for, then the ones compared with when the report compares. Empty when the site has no
     # Search Console figures, which only a report without `needs_search` is ever asked.
     periods: list[Period] = field(default_factory=list)
-    # The newest day held.
+    # The oldest and the newest day held.
+    first: date | None = None
     last: date | None = None
     listing: Listing = field(default_factory=Listing)
 
@@ -176,6 +177,8 @@ class Report:
     # Who can see it. Search Console figures are for owners and admins (docs/decisions/0071).
     action: Action = Action.MANAGE
     needs_search: bool = True
+    # Whether the person chooses the dates. One that looks over everything held answers for the last 28 days.
+    dates: bool = True
     # `previous`, `last_year`, or `none`.
     compare: str = "none"
     # What is wrong with the settings together, or nothing.
