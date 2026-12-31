@@ -37,12 +37,12 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from changes.models import Note
+from changes.models import Move, Note, PageVersion, SeoTest, SeoTestPage
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from sites.models import Page, Site, SitePage
+from sites.models import Page, PageUrl, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
 from workspaces.models import ExportPart, WorkspaceExport
@@ -221,6 +221,42 @@ def _ids(place) -> dict:
     note = Note.objects.create(
         workspace=a, site=site, about="site", start=now.date(), end=now.date(), text="A note"
     )
+    # What the page said, and then something else.
+    week_ago = now - timedelta(days=7)
+    PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="Before",
+        found=week_ago,
+        seen=week_ago,
+    )
+    change = PageVersion.objects.create(
+        workspace=a,
+        page=page,
+        site=site,
+        address=page.address,
+        title="After",
+        found=now,
+        seen=now,
+        since=week_ago,
+        changed=["title"],
+    )
+    test = SeoTest.objects.create(workspace=a, site=site, name="A test", changed=now.date(), weeks=4)
+    SeoTestPage.objects.create(workspace=a, test=test, key="a.example/a", address=page.address)
+    for path, kind in (("/a", PageUrl.Kind.CURRENT), ("/old", PageUrl.Kind.FORMER)):
+        PageUrl.objects.create(
+            workspace=a, page=page, key=f"a.example{path}", host="a.example", path=path, kind=kind
+        )
+    move = Move.objects.create(
+        workspace=a,
+        old="https://a.example/old",
+        old_key="a.example/old",
+        new=page.address,
+        new_key="a.example/a",
+        how=Move.How.PERSON,
+    )
     version = DraftVersion.objects.create(
         workspace=a,
         brief=brief,
@@ -237,6 +273,9 @@ def _ids(place) -> dict:
         "version_id": version.id,
         "attempt_id": attempt.id,
         "note_id": note.id,
+        "change_id": change.id,
+        "test_id": test.id,
+        "move_id": move.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -279,6 +318,9 @@ def _unchanged(place, ids) -> None:
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
+    assert PageVersion.objects.count() == 2
+    assert [(move.id, move.apart) for move in Move.objects.all()] == [(ids["move_id"], False)]
+    assert [test.id for test in SeoTest.objects.all()] == [ids["test_id"]]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
@@ -317,12 +359,6 @@ OWN_BODIES = {
     ("POST", "/api/sites/{site_id}/moves"): {
         "moves": [{"old": "https://example.com/a", "new": "https://example.com/b"}]
     },
-    ("POST", "/api/sites/{site_id}/seo-tests"): {
-        "name": "x",
-        "weeks": 4,
-        "changed": "2026-11-10",
-        "pages": ["00000000-0000-4000-8000-000000000000"],
-    },
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }
@@ -340,6 +376,9 @@ def _body(place, method: str, path: str):
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})
     if (method, path) == ("PUT", "/api/usage/budget"):
         return {"workspace": str(place["a"].id), "usd": 5}
+    if (method, path) == ("POST", "/api/sites/{site_id}/seo-tests"):
+        page = Page.objects.get(workspace=place["a"], address="https://a.example/a")
+        return {"name": "x", "weeks": 4, "changed": "2026-11-10", "pages": [str(page.id)]}
     return OWN_BODIES.get((method, path))
 
 
@@ -392,6 +431,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/performance/table"): 400,
     ("GET", "/api/sites/{site_id}/performance/query"): 400,
     ("GET", "/api/sites/{site_id}/performance.csv"): 400,
+    ("POST", "/api/sites/{site_id}/moves/{move_id}/together"): 409,  # they are one page already
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties

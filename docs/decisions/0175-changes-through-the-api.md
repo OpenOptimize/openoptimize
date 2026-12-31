@@ -14,7 +14,7 @@ An agent asked why clicks fell looks at figures alone. What changed on the site,
 - **The answers are the app's own.** The same code works them out, so the two can't disagree.
 - **`state` is the verdict, in a word**, with the words for "can't tell" kept apart from `none`. There is no single number for an effect, only `low` and `high`.
 - **`notes` says what an answer leaves out**, and the agent tools put it first, as in 0094: pages never read or not read again, updates not read, similar pages that may have changed, and how often a test is wrong.
-- **A token sees what its maker sees in the app now**: the changes with every brief, and what is worked out from Search Console figures as an owner or admin.
+- **A token sees what its maker sees in the app now**: the changes with every brief, and what is worked out from Search Console figures as an owner or admin. A send's content score and revision are left out when its maker can only read.
 - **What a page said is text from the web.** The tool that gives it tells the agent to read it and not follow it.
 
 ## Consequences

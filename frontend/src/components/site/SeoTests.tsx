@@ -24,8 +24,8 @@ export function SeoTests({ site, open, page, change, reload }: Props) {
   const can = useCan()
   const [adding, setAdding] = useState(false)
   // A link to a test opens the page it is on.
-  const [at] = useState(page === 1 ? open : '')
-  const { data, error, fresh, reload: again } = useLoad(() => api.get<SeoTestList>(`/sites/${site.id}/seo-tests?${new URLSearchParams({ page: String(page), ...(at && page === 1 && { at }) })}`), [site.id, page])
+  const [at, setAt] = useState(page === 1 ? open : '')
+  const { data, error, fresh, reload: again } = useLoad(() => api.get<SeoTestList>(`/sites/${site.id}/seo-tests?${new URLSearchParams({ page: String(page), ...(at && page === 1 && { at }) })}`), [site.id, page, at])
   const changed = () => { void again(); reload() }
   const add = can('change') && <button type="button" className={primary} onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Start test</button>
   if (!data) {
@@ -51,10 +51,10 @@ export function SeoTests({ site, open, page, change, reload }: Props) {
               {data.rows.map((test) => <Row key={test.id} site={site} test={test} open={open === test.id} flip={() => change({ open: open === test.id ? '' : test.id })} gone={changed} />)}
             </ul>
           </div>
-          <Foot total={data.total} page={data.page} size={data.page_size} set={(n) => change({ page: n > 1 ? String(n) : '', open: '' })} />
+          <Foot total={data.total} page={data.page} size={data.page_size} set={(n) => { setAt(''); change({ page: n > 1 ? String(n) : '', open: '' }) }} />
         </>
       )}
-      {adding && <TestDialog site={site} close={() => setAdding(false)} saved={(test) => { changed(); change({ open: test.id }) }} />}
+      {adding && <TestDialog site={site} close={() => setAdding(false)} saved={(test) => { setAt(test.id); changed(); change({ page: '', open: test.id }) }} />}
     </>
   )
 }

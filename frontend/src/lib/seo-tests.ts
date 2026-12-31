@@ -18,7 +18,7 @@ export function verdict(r: SeoTestResult, test: SeoTest): Said {
     case 'missing': return { text: 'Can’t say', why: 'There aren’t Search Console figures for every day compared' }
     case 'few': return { text: 'Too little data', why: 'Fewer than 100 clicks before and after' }
     case 'alone': return { text: 'Too little data', why: 'Fewer than 5 similar pages stayed the same' }
-    case 'short': return { text: 'Too little data', why: `Only ${plural(r.weeks, 'week')} of figures before it. It takes ${count(Math.max(3 * test.weeks, 6))}` }
+    case 'short': return { text: 'Too little data', why: tooFew(r, test) }
     case 'none': return { text: 'No clear effect', why: `Somewhere from ${range(r)}` }
     // Set against similar pages, so it can be more or fewer than the clicks alone say.
     case 'up': return { text: `${range(r)} clicks`, why: 'More than similar pages', tone: 'good' }
@@ -26,7 +26,19 @@ export function verdict(r: SeoTestResult, test: SeoTest): Said {
   }
 }
 
-export const range = (r: SeoTestResult) => between({ low: r.low ?? 0, high: r.high ?? 0 })
+function tooFew(r: SeoTestResult, test: SeoTest): string {
+  const least = Math.max(3 * test.weeks, 6)
+  return r.weeks < least ? `Only ${plural(r.weeks, 'week')} of figures for ${test.pages.length === 1 ? 'this page' : 'all these pages'} before it. It takes ${count(least)}` : 'Too few of the weeks before it can be compared'
+}
+
+/** An end that is nearly nothing keeps a decimal, as 0% in the range means no clear effect. */
+export function range(r: SeoTestResult): string {
+  const [low, high] = [r.low ?? 0, r.high ?? 0]
+  const near = Math.min(Math.abs(low), Math.abs(high))
+  if (low * high <= 0 || near >= 0.005) return between({ low, high })
+  const tenth = `${Math.max(0.1, near * 100).toFixed(1)}%`
+  return low > 0 ? `+${tenth} to ${percent(high)}` : `${percent(low)} to −${tenth}`
+}
 
 /** How the tested pages' own clicks moved, or nothing when there were none before. */
 export function moved(r: SeoTestResult): string {

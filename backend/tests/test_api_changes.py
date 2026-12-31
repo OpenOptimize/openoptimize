@@ -7,7 +7,7 @@ import pytest
 
 from accounts.models import Membership, User, WorkspaceAccess
 from changes import updates
-from changes.models import UpdateFeed
+from changes.models import SeoTest, UpdateFeed
 from changes.pagelog import FIELDS
 from publicapi.changes import What
 from publicapi.models import ApiToken
@@ -152,3 +152,10 @@ def test_a_token_sees_no_more_than_its_maker_does_now(figured):  # noqa: F811
     # Worked out from Search Console figures.
     get(site, f"seo-tests/{test['id']}", 403)
     get(site, "search-updates", 403)
+    # Someone who only reads isn't told a send's score or revision, in either list.
+    SeoTest.objects.filter(id=test["id"]).update(score=71.5, score_before=40.0, revision=4)
+    assert get(site, "seo-tests")["items"][0]["score"] == 71.5
+    WorkspaceAccess.objects.filter(membership=seat).update(role=WorkspaceAccess.Role.VIEWER)
+    [seen] = get(site, "seo-tests")["items"]
+    assert (seen["id"], seen["score"], seen["score_before"]) == (test["id"], None, None)
+    assert "revision" not in seen or seen["revision"] is None

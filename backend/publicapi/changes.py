@@ -186,7 +186,9 @@ class TestOut(Schema):
     pages: list[PageOut]
     by: str
     brief: UUID | None = Field(description="For a test of an update sent from here.")
-    score: float | None = Field(description="Its content score then. Null when not known.")
+    score: float | None = Field(
+        description="Its content score then. Null when not known, or the token's maker can only read."
+    )
     score_before: float | None
 
 
@@ -374,10 +376,11 @@ def list_seo_tests(request: HttpRequest, site_id: UUID, page: Page = 1, page_siz
     """The latest change first. Ask for one to have what it found."""
     workspace, site = _site(request, site_id)
     rows = SeoTest.objects.in_workspace(workspace).filter(site=site)
+    whole = access.can(request.auth.created_by_id, Action.CHANGE, workspace)
     first = (page - 1) * page_size
     ordered = rows.select_related("site").order_by("-changed", "-created", "id")
     return {
-        "items": tests_api.shown(workspace, list(ordered[first : first + page_size])),
+        "items": tests_api.shown(workspace, list(ordered[first : first + page_size]), sends_whole=whole),
         "total": rows.count(),
         "page": page,
         "page_size": page_size,
