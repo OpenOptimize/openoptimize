@@ -579,10 +579,17 @@ export type SiteFigures = {
 }
 /** How one person wants a site on their own screen. */
 export type SiteChoice = { site_id: string; pinned: boolean; hidden: boolean }
+/** Some of the workspace's sites. One not shared is seen only by its owner. */
+export type SiteGroup = { id: string; name: string; shared: boolean; can_change: boolean; mine: boolean; sites: string[] }
+/** A site not in a group's total: part of others (`by`), or without the figures for it. */
+export type LeftSite = { site_id: string; why: 'inside' | 'overlaps' | 'waiting' | 'stopped' | 'started' | 'gaps' | 'none'; by: string[] }
 export type AllSites = {
   dates: (Omit<DateSearch, 'empty'> & { step: number }) | null
   sites: SiteFigures[]
   choices: SiteChoice[]
+  groups: SiteGroup[]
+  /** Of the group asked for. */
+  total: { now: Numbers | null; before: Numbers | null; points: ChartPoint[]; partial: boolean; counted: string[]; left: LeftSite[] } | null
   counting: boolean
 }
 /** A search the site is shown for that none of its pages is about (decision 0115). */

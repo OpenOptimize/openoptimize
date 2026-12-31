@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { AllSites, SiteChoice } from '../src/lib/types.ts'
+import type { AllSites, SiteChoice, SiteGroup } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -404,7 +404,7 @@ export class MockApi {
   opportunitiesAsked: Record<string, string>[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
-  allSites: AllSites = { dates: null, sites: [], choices: [], counting: false }
+  allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, counting: false }
   allSitesAsked: Record<string, string>[] = []
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -870,7 +870,21 @@ export class MockApi {
     if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
     if (method === 'GET' && path === '/all-sites') {
       this.allSitesAsked.push(Object.fromEntries(url.searchParams))
-      return json(this.allSites)
+      const group = url.searchParams.get('group')
+      if (group && !this.allSites.groups.some((g) => g.id === group)) return json({ detail: 'That group is gone.' }, 404)
+      const held = this.allSites.groups.find((g) => g.id === group)
+      return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
+    }
+    const grouped = /^\/site-groups(?:\/([^/]+))?$/.exec(path)
+    if (grouped && method !== 'GET') {
+      const others = this.allSites.groups.filter((g) => g.id !== grouped[1])
+      if (method === 'DELETE') {
+        this.allSites.groups = others
+        return route.fulfill({ status: 204 })
+      }
+      const group: SiteGroup = { id: grouped[1] ?? `g${others.length + 1}`, can_change: true, mine: true, ...(request.postDataJSON() as Pick<SiteGroup, 'name' | 'shared' | 'sites'>) }
+      this.allSites.groups = [...others, group]
+      return json(group, method === 'POST' ? 201 : 200)
     }
     const chosen = /^\/all-sites\/([^/]+)\/choice$/.exec(path)
     if (method === 'PUT' && chosen) {

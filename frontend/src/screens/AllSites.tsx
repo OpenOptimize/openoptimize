@@ -6,6 +6,7 @@ import { SiteMark } from '@/components/SiteIcon'
 import { Blank, Change, Figure, primary, SortBy, Uneven } from '@/components/site/bits'
 import { Dates } from '@/components/site/Dates'
 import { Legend } from '@/components/site/LineChart'
+import { EditGroup, GroupTotal, PickGroup } from '@/components/site/SiteGroups'
 import { Spark } from '@/components/site/Spark'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { linesOf, matching, overviewOf, sorted, SORTS, unfairness, type Line, type SortSites } from '@/lib/all-sites'
@@ -14,7 +15,7 @@ import { evenly } from '@/lib/days'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, loadSites, MEASURES, plural, shown, useSites, type Measure } from '@/lib/sites'
-import type { AllSites as Answer, Numbers, Site, SiteChoice } from '@/lib/types'
+import type { AllSites as Answer, Numbers, Site, SiteChoice, SiteGroup } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const ALL: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
@@ -61,9 +62,10 @@ function List({ sites }: { sites: Site[] }) {
   const [view, setView] = useState(kept)
   const [showHidden, setShowHidden] = useState(false)
   const [failed, setFailed] = useState('')
+  const [editing, setEditing] = useState<SiteGroup | 'new' | null>(null)
   const text = params.get('q') ?? ''
   const asked = new URLSearchParams()
-  for (const key of ['range', 'compare']) if (params.get(key)) asked.set(key, params.get(key)!)
+  for (const key of ['range', 'compare', 'group']) if (params.get(key)) asked.set(key, params.get(key)!)
 
   const [every, setEvery] = useState<number | null>(null)
   const { data, error, fresh, reload, change: put } = useLoad(() => api.get<Answer>(`/all-sites?${asked}`), [asked.toString(), sites.length], every)
@@ -85,10 +87,12 @@ function List({ sites }: { sites: Site[] }) {
   // A week beside a month would be a fall for nearly every site.
   const sorts = SORTS.filter(([s]) => s !== 'fall' || !dates || even)
   const sort: SortSites = manage ? sorts.find(([s]) => s === params.get('sort'))?.[0] ?? 'clicks' : 'name'
-  const all = linesOf(sites, data?.sites ?? [], data?.choices ?? [])
-  const hidden = all.filter((l) => l.hidden).length
+  const group = data?.groups.find((g) => g.id === params.get('group')) ?? null
+  const all = linesOf(sites, data?.sites ?? [], data?.choices ?? []).filter((l) => !group || group.sites.includes(l.site.id))
+  // A group's total counts every site in it, so all of them are listed.
+  const hidden = group ? 0 : all.filter((l) => l.hidden).length
   // Looking for one by name finds it even when it is hidden.
-  const lines = sorted(matching(all.filter((l) => !l.hidden || showHidden || text.trim()), text), sort)
+  const lines = sorted(matching(all.filter((l) => !l.hidden || group || showHidden || text.trim()), text), sort)
   const cards = (view ?? (phone ? 'cards' : 'table')) === 'cards'
   const switchTo = (to: View) => {
     keep(to)
@@ -103,14 +107,16 @@ function List({ sites }: { sites: Site[] }) {
         {manage && <span className="max-sm:hidden"><AddSite /></span>}
       </Head>
       <div className="flex flex-none flex-wrap items-center gap-2 px-6 pb-3 max-sm:px-4">
-        <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
+        <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:-order-1 max-sm:h-10 max-sm:basis-[calc(100%-96px)]">
           <Search aria-hidden className="size-3.5 flex-none" />
           <input value={text} onChange={(e) => change({ q: e.target.value })} placeholder="Search sites" aria-label="Search sites" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
         </label>
+        {data && <PickGroup groups={data.groups} value={group} set={(id) => change({ group: id })} make={() => setEditing('new')} />}
+        {group?.can_change && <button type="button" className="btn max-sm:h-10!" onClick={() => setEditing(group)}>Edit</button>}
         {manage && (
           <>
-            <SortBy value={sort} set={(s) => change({ sort: s === 'clicks' ? '' : s })} options={sorts} />
-            <span role="group" aria-label="Show as" className="seg ml-auto">
+            <span className="flex max-sm:[&>span>span:first-child]:hidden"><SortBy value={sort} set={(s) => change({ sort: s === 'clicks' ? '' : s })} options={sorts} /></span>
+            <span role="group" aria-label="Show as" className="seg ml-auto max-sm:-order-1">
               {([['table', 'Table', Rows3], ['cards', 'Cards', LayoutGrid]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" aria-label={label} title={label} aria-pressed={cards === (v === 'cards')} className="grid place-items-center max-sm:h-9!" onClick={() => switchTo(v)}><Icon className="size-4" /></button>
               ))}
@@ -121,15 +127,27 @@ function List({ sites }: { sites: Site[] }) {
       <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
         <Uneven value={!!dates?.before && !even}>
           <div className="space-y-3 px-6 empty:hidden max-sm:px-4">
-            {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => void reload()}>Try again</button>}</Notice>}
-            {dates?.period && <Legend period={dates.period} before={dates.before} />}
+            {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button>}</Notice>}
+            {group && data?.total && fresh && <GroupTotal total={data.total} dates={dates} sites={sites} figures={data.sites} />}
+            {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}
           </div>
-          {lines.length === 0 ? <Blank title={text.trim() ? 'No sites match' : 'Every site is hidden'} />
+          {lines.length === 0 ? <Blank title={text.trim() ? 'No sites match' : group ? 'No sites in this group' : 'Every site is hidden'} />
             : cards && manage ? <ul className="grid gap-3 px-6 pt-3 max-sm:px-4 sm:grid-cols-[repeat(auto-fill,minmax(284px,1fr))]">{lines.map((l) => <Card key={l.site.id} {...row(l)} />)}</ul>
               : <Table rows={lines.map(row)} figures={manage} phone={phone} />}
           {hidden > 0 && !text.trim() && <button type="button" className="mx-6 mt-3 text-muted-foreground hover:text-foreground max-sm:mx-4 max-sm:min-h-10" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Leave out hidden sites' : `Show ${plural(hidden, 'hidden site')}`}</button>}
         </Uneven>
       </div>
+      {editing && (
+        <EditGroup
+          key={editing === 'new' ? 'new' : editing.id} group={editing === 'new' ? null : editing} sites={sites} onClose={() => setEditing(null)}
+          onSaved={(id) => {
+            setEditing(null)
+            // Another group is asked for by the address, and the same one has to be asked for again.
+            if (id !== (params.get('group') ?? '')) change({ group: id })
+            else void reload()
+          }}
+        />
+      )}
     </div>
   )
 }

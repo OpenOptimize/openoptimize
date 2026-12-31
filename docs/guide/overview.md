@@ -45,4 +45,20 @@ New figures can take a few minutes to show here. A site whose figures are still 
 Under **⋯** beside a site, **Pin to top** keeps it first and **Hide** leaves it out. Both are only for you. Hidden sites are under the
 list, and a search finds them too.
 
+### Groups
+
+Put sites together by client, brand or anything else: open the menu that says **All sites**, then **New group**. A site can be in
+several. A group shows only its own sites, with their total and one chart above them.
+
+A group is yours alone until you tick **Share with everyone in this workspace**. Then everyone but guests sees it, and you, owners and
+admins can change it. Viewers can make groups for themselves. Deleting a group keeps its sites.
+
+No page is counted twice in a total. Under the chart it says how many of the sites are added up, and **Which are left out?** says why:
+
+- **Already counted in** another: the site is part of it, such as a folder of a whole site.
+- **Shares pages with** another: they cover some of the same pages, so only the wider one is counted.
+- **No figures** for these dates, or for only some of them. Compared with nothing, a site with only some of the days is still counted.
+
+CTR is all the clicks over all the impressions. In the position, a site counts by its impressions.
+
 Next: [Find what to work on next](opportunities.md).

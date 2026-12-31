@@ -27,6 +27,18 @@ export function fill(api: MockApi) {
   const period = { start: day(3), end: day(30) }, before = { start: '2026-10-06', end: day(2) }
   api.allSites = {
     dates: { range: '28', compare: 'previous', spans: { 7: { start: day(24), end: day(30) }, 28: period, all: { start: '2025-08-01', end: day(30) } }, first: '2025-08-01', last: day(30), period, before, step: 1 },
-    sites: NAMES.flatMap(([, , f]) => (f ? [f] : [])), choices: [], counting: false,
+    sites: NAMES.flatMap(([, , f]) => (f ? [f] : [])), choices: [], groups: [], counting: false,
+    total: null,
   } satisfies AllSites
 }
+/** A group of four of them, one part of another and one still importing. */
+export function fillGroup(api: MockApi) {
+  const now = figures('', 6040, 0).clicks, before = wave(6980, 0)
+  api.allSites.groups = [{ id: 'g1', name: 'Home services', shared: true, can_change: true, mine: true, sites: ['s1', 's2', 's8', 's6'] }]
+  api.allSites.total = {
+    now: numbers(6040, 205360, 8.4), before: numbers(6980, 251280, 9.1), partial: false, counted: ['s1', 's2'],
+    points: now.map((clicks, n) => ({ start: day(n + 3), end: day(n + 3), now: numbers(clicks!, clicks! * 34, 8.4), before: numbers(before[n]!, before[n]! * 36, 9.1), before_start: before28(n), before_end: before28(n), part: false })),
+    left: [{ site_id: 's8', why: 'inside', by: ['s1'] }, { site_id: 's6', why: 'waiting', by: [] }],
+  }
+}
+const before28 = (n: number) => new Date(Date.UTC(2026, 9, 6 + n)).toISOString().slice(0, 10)

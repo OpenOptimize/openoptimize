@@ -28,7 +28,7 @@ so no two rows were about the same dates. It could not sort by what fell, as no 
 - **Pins and hidden sites are each person's own.** Nobody else's screen changes. A search by name finds a hidden site.
 - **Figures are for owners and admins,** as everywhere ([0071](0071-search-console-figures.md)). Others who see the workspace's briefs get the sites
   without figures.
-- **Sites are not added up here.** One can be part of another, so a total needs a rule for that.
+- **Sites are not added up here.** One can be part of another, so a total needs a rule for that ([0221](0221-groups-of-sites.md)).
 - **The counted days are not in a workspace's export.** They can be made again from the figures, which are.
 
 ## Consequences

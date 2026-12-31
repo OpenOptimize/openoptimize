@@ -1,4 +1,4 @@
-import { fill } from './all-sites-data.ts'
+import { fill, fillGroup } from './all-sites-data.ts'
 import { chooseDates } from './dates.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
@@ -100,4 +100,54 @@ test('a week beside a month is not offered as a fall', async ({ page, api }) => 
   await expect(names(page).first()).toHaveText('Maple Dental')
   await expect(page.getByLabel('Sort by')).toHaveValue('clicks')
   await expect(page.getByRole('option', { name: 'Biggest fall' })).toHaveCount(0)
+})
+
+test('a group has its own total and says what is left out of it', async ({ page, api }) => {
+  fillGroup(api)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites')
+    await page.getByRole('button', { name: 'Group: All sites' }).click()
+    await page.getByRole('button', { name: /^Home services/ }).click()
+    await expect(page).toHaveURL('/sites?group=g1')
+    await expect(names(page)).toHaveCount(4)
+    const total = page.getByRole('region', { name: 'Total' })
+    await expect(total).toContainText('6,040')
+    await expect(total).toContainText('2 of 4 sites added up')
+    await total.getByRole('button', { name: 'Which are left out?' }).click()
+    await expect(total).toContainText('Pine Street Yoga: already counted in Harbor Gutters')
+    await expect(total).toContainText('Lakeview Vets: no figures yet')
+    await expectNoPageOverflow(page)
+  }
+})
+
+test('a group is made, changed and deleted', async ({ page, api }) => {
+  await page.goto('/sites')
+  await page.getByRole('button', { name: 'Group: All sites' }).click()
+  await page.getByRole('button', { name: 'New group' }).click()
+  await page.getByLabel('Name').fill('Two of them')
+  await page.getByRole('checkbox', { name: 'Maple Dental' }).check()
+  await page.getByRole('checkbox', { name: 'Corner Books' }).check()
+  await page.getByRole('button', { name: 'Make group' }).click()
+  await expect(page).toHaveURL('/sites?group=g1')
+  await expect(names(page)).toHaveCount(2)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Corner Books' }).uncheck()
+  await page.getByLabel('Share with everyone in this workspace').check()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(names(page)).toHaveText(['Maple Dental'])
+  expect(api.allSites.groups).toMatchObject([{ name: 'Two of them', shared: true, sites: ['s3'] }])
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete the group, keep its sites' }).click()
+  await expect(page).toHaveURL('/sites')
+  await expect(names(page)).toHaveCount(8)
+})
+
+test('a group that is gone leads back to all sites', async ({ page }) => {
+  await page.goto('/sites?group=old')
+  await expect(page.getByRole('alert')).toContainText('That group is gone.')
+  await page.getByRole('button', { name: 'See all sites' }).click()
+  await expect(page).toHaveURL('/sites')
+  await expect(names(page)).toHaveCount(8)
 })

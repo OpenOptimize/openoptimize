@@ -2,7 +2,7 @@
 // can't be compared (docs/decisions/0220).
 import { spelled } from './days'
 import { dayName } from './sites'
-import type { AllSites, Site, SiteChoice, SiteFigures } from './types'
+import type { AllSites, LeftSite, Site, SiteChoice, SiteFigures } from './types'
 
 export type SortSites = 'clicks' | 'fall' | 'name'
 export const SORTS: [SortSites, string][] = [['clicks', 'Clicks'], ['fall', 'Biggest fall'], ['name', 'Name']]
@@ -56,4 +56,14 @@ export function unfairness({ unfair, first, last }: SiteFigures): string {
   if (unfair === 'started') return first ? `Figures start ${dayName(first, true)}` : ''
   if (unfair === 'gaps') return 'Some days are missing'
   return unfair === 'none' ? 'No figures for these dates' : ''
+}
+
+/** Why a site isn't in its group's total. */
+export function whyLeft({ why, by }: LeftSite, name: (id: string) => string, figures: SiteFigures | null): string {
+  const others = by.map(name).join(', ')
+  if (why === 'inside') return `already counted in ${others}`
+  if (why === 'overlaps') return `shares pages with ${others}`
+  if (why === 'waiting' || !figures) return figures?.state === 'counting' ? 'still being added up' : 'no figures yet'
+  const said = unfairness({ ...figures, unfair: why }) || 'No figures for these dates'
+  return said[0]!.toLowerCase() + said.slice(1)
 }
