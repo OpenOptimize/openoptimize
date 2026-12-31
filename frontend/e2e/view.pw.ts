@@ -15,7 +15,7 @@ test('a link starts from what is on screen, and is made with what is chosen', as
   await dialog.getByLabel('CTR').uncheck()
   await dialog.getByLabel('Needs a password').check()
   await dialog.getByRole('button', { name: 'Create link' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Set a password, or turn it off.')
+  await expect(dialog.getByRole('alert')).toHaveText([/^Not every filter on your screen can be kept here.*Left out: .*Clicks.*2/, 'Set a password, or turn it off.'])
   await dialog.getByLabel('Password', { exact: true }).fill('correct horse')
   await dialog.getByRole('button', { name: 'Create link' }).click()
   await expect(dialog.getByLabel('Link', { exact: true })).toHaveValue(/\/view\/view-token$/)
