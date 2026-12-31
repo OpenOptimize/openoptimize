@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router'
 import { ArrowDown, ArrowUp, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Foot, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { Calendar } from '@/components/site/Calendar'
 import { Dates } from '@/components/site/Dates'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -17,22 +18,22 @@ import { Stack } from '@/components/site/Stack'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
-import { changed, figure, firstWay, inAddress } from '@/lib/reports'
+import { changed, figure, firstWay, inAddress, shadeOf } from '@/lib/reports'
 import { useCan } from '@/lib/session'
 import { shortAddress } from '@/lib/sites'
-import type { ReportAnswer, ReportColumn, ReportList, ReportRow, ReportStack, SettingValue, Site, SitePageRow } from '@/lib/types'
+import type { ReportAnswer, ReportColumn, ReportDays, ReportList, ReportRow, ReportStack, SettingValue, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
+const width = (c: ReportColumn, shaded: boolean) => (shaded ? 64 : c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
 
 /** Asked for by itself: it is the same for every page and order of the table. */
 function Drawn({ site, report, range, settings, held }: { site: string; report: string; range: string; settings: string; held?: number }) {
   const asked = new URLSearchParams({ ...(range && { range }), ...(settings && { settings }) }).toString()
   // Again as more is imported, but not for each day of it.
-  const { data, error, loading, fresh, reload } = useLoad(() => api.get<ReportStack | null>(`/sites/${site}/reports/${report}/chart?${asked}`), [asked, Math.floor((held ?? 0) / 28)])
+  const { data, error, loading, fresh, reload } = useLoad(() => api.get<ReportStack | ReportDays | null>(`/sites/${site}/reports/${report}/chart?${asked}`), [asked, Math.floor((held ?? 0) / 28)])
   if (error && !data) return <p className="text-muted-foreground">The chart didn’t load. <button className="underline" onClick={() => void reload()}>Try again</button></p>
   if (!data) return loading ? <p aria-busy className="h-[196px] text-muted-foreground">Loading…</p> : null
-  return <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><Stack stack={data} /></div>
+  return <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>{data.kind === 'days' ? <Calendar days={data} /> : <Stack stack={data} />}</div>
 }
 
 export function Report() {
@@ -75,6 +76,8 @@ function One({ site, report }: { site: Site; report: string }) {
   const beside = !!open && !over
   const columns = data?.columns ?? []
   const sort = data?.sort ?? ''
+  // A column is shaded for every row or for none, so that those with nothing to shade still line up.
+  const inks = new Set(data?.rows.flatMap((r) => Object.keys(r.shades ?? {})))
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: ReportRow, from: HTMLElement) => {
     opener.current = from
@@ -102,8 +105,8 @@ function One({ site, report }: { site: Site; report: string }) {
     )
   }
   const step = (row: ReportRow) => row.page && <NextStep row={row.page} title={row.on === 'query' ? `the page for ${row.name}` : titled(row)} onOptimize={() => setOptimizing(row.page)} />
-  const sorter = (key: string, label: string, help = '', right = false) => (
-    <th key={key} scope="col" aria-sort={sort === key ? (data!.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
+  const sorter = (key: string, label: string, help = '', right = false, shaded = false) => (
+    <th key={key} scope="col" aria-sort={sort === key ? (data!.direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`${shaded ? 'px-2' : 'px-3'} py-2 font-medium ${right ? 'text-right' : ''}`}>
       <button title={help || undefined} className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => order(key)}>
         {label}{sort === key && (data!.direction === 'asc' ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />)}
       </button>
@@ -122,7 +125,7 @@ function One({ site, report }: { site: Site; report: string }) {
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title={title} back={{ to: `/sites/${site.id}/reports`, label: 'Reports' }}>
-        {data?.search?.period && (data.report.dates ? <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} /> : <span className="text-muted-foreground max-sm:w-full">Last 28 days</span>)}
+        {data?.search?.period && (data.report.dates ? <Dates alone search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} /> : data.over !== '' && <span className="text-muted-foreground max-sm:w-full">{data.over ?? 'Last 28 days'}</span>)}
       </SiteHead>
       {!data ? (
         error ? <Blank title={error.status === 404 ? 'That report isn’t here' : 'This didn’t load'}><p className="text-muted-foreground">{error.message}</p>{error.status === 404 ? <Link to={`/sites/${site.id}/reports`} className="btn">Reports</Link> : error.status === 400 && get('settings') ? <button className="btn" onClick={() => change({ settings: '' })}>Use the usual settings</button> : <button className="btn" onClick={() => void reload()}>Try again</button>}</Blank>
@@ -162,7 +165,16 @@ function One({ site, report }: { site: Site; report: string }) {
                     <li key={row.name} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
                       <div className="min-w-0 flex-1">
                         {main(row)}
-                        <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{columns.map((c) => <span key={c.key}>{c.label} <span className="text-foreground">{figure(row.values[c.key], c.kind)}</span></span>)}</span>
+                        <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{columns.filter((c) => !inks.has(c.key)).map((c) => <span key={c.key}>{c.label} <span className="text-foreground">{figure(row.values[c.key], c.kind)}</span></span>)}</span>
+                        {inks.size > 0 && (
+                          <span className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-0.5 text-center text-[12.5px] tabular-nums">
+                            {columns.filter((c) => inks.has(c.key)).map((c) => (
+                              <span key={c.key} className="rounded-[4px] py-0.5" style={{ background: shadeOf(row.shades?.[c.key] ?? 0) }}>
+                                <span className="block text-[11px]">{c.label}</span> {figure(row.values[c.key], c.kind)}
+                              </span>
+                            ))}
+                          </span>
+                        )}
                       </div>
                       {step(row)}
                     </li>
@@ -170,17 +182,19 @@ function One({ site, report }: { site: Site; report: string }) {
                 </ul>
               ) : (
                 <div className="px-3 pb-4">
-                  <table className="w-full table-fixed text-left" style={{ minWidth: 240 + (beside ? 0 : 116) + columns.reduce((n, c) => n + width(c), 0) }}>
-                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map((c) => <col key={c.key} style={{ width: width(c) }} />)}</colgroup>
+                  <table className="w-full table-fixed text-left" style={{ minWidth: (inks.size ? 200 : 240) + (beside ? 0 : 116) + columns.reduce((n, c) => n + width(c, inks.has(c.key)), 0) }}>
+                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map((c) => <col key={c.key} style={{ width: width(c, inks.has(c.key)) }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
-                      <tr>{sorter('name', named)}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map((c) => sorter(c.key, c.label, c.help, c.kind !== 'text'))}</tr>
+                      <tr>{sorter('name', named)}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map((c) => sorter(c.key, c.label, c.help, c.kind !== 'text', inks.has(c.key)))}</tr>
                     </thead>
                     <tbody>
                       {data.rows.map((row) => (
                         <tr key={row.name} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row === open ? 'bg-muted' : 'hover:bg-muted'}`}>
                           <td className="px-3 py-2.5">{main(row)}</td>
                           {!beside && <td className="px-3 py-2.5 align-middle">{step(row)}</td>}
-                          {columns.map((c) => <td key={c.key} className={`px-3 py-2.5 ${c.kind === 'text' ? '' : 'text-right tabular-nums'}`}>{figure(row.values[c.key], c.kind)}</td>)}
+                          {columns.map((c) => inks.has(c.key)
+                            ? <td key={c.key} className="h-px p-px text-right tabular-nums"><span className="block h-full rounded-[4px] px-2 pt-[9px]" style={{ background: shadeOf(row.shades?.[c.key] ?? 0) }}>{figure(row.values[c.key], c.kind)}</span></td>
+                            : <td key={c.key} className={`px-3 py-2.5 ${c.kind === 'text' ? '' : 'text-right tabular-nums'}`}>{figure(row.values[c.key], c.kind)}</td>)}
                         </tr>
                       ))}
                     </tbody>

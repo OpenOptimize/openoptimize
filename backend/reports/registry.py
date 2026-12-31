@@ -111,7 +111,8 @@ class Ask:
         return (end - max(start, self.first or start)).days + 1
 
 
-Kind = Literal["count", "change", "position", "percent", "text", "date"]
+# An `average` has a decimal when it is small.
+Kind = Literal["count", "average", "change", "position", "percent", "text", "date"]
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,8 @@ class Row:
     # In full, for beside the table.
     why: str = ""
     turns: Turns | None = None
+    # By column, how dark to draw it: from 0 to 1 for the most in this row. A column left out isn't shaded.
+    shades: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -182,6 +185,20 @@ class Stack:
     parts: list[str]
     # Oldest first, and as long as each other.
     steps: list[Step]
+    kind: Literal["stack"] = "stack"
+
+
+@dataclass(frozen=True)
+class Days:
+    """A figure for every day, drawn as a calendar."""
+
+    # What is counted, such as `Clicks`.
+    title: str
+    # The first day, as `2026-12-31`.
+    start: str
+    # By day. None when it hasn't come in.
+    values: list[int | None]
+    kind: Literal["days"] = "days"
 
 
 @dataclass(frozen=True)
@@ -204,6 +221,8 @@ class Answer:
     descending: bool
     how: list[str]
     left_out: list[str] = field(default_factory=list)
+    # The dates it is about, for a report that doesn't let the person choose them.
+    over: str = "Last 28 days"
     # What its rows are, for a table that has none to tell by.
     on: Literal["query", "page"] = "query"
     # Said in place of the table when nothing is in it.
@@ -226,11 +245,12 @@ class Report:
     card: Callable[[Ask], Card] | None = None
     # Drawn above the table. Asked for by itself, so that it isn't made again for each page of the table. None
     # when there is too little to draw.
-    chart: Callable[[Ask], Stack | None] | None = None
+    chart: Callable[[Ask], Stack | Days | None] | None = None
     # Who can see it. Search Console figures are for owners and admins (docs/decisions/0071).
     action: Action = Action.MANAGE
     needs_search: bool = True
-    # Whether the person chooses the dates. One that looks over everything held answers for the last 28 days.
+    # Whether the person chooses the dates. One that looks over everything held says what it is about in
+    # `Answer.over`.
     dates: bool = True
     # `previous`, `last_year`, or `none`.
     compare: str = "none"

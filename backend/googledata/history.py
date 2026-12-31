@@ -14,6 +14,7 @@ from uuid import UUID
 
 from django.contrib.postgres.fields import ArrayField
 from django.db.models import DateField, F, Func, IntegerField, QuerySet, Value
+from django.db.models.functions import ExtractIsoWeekDay
 
 from sites.models import Page, PageUrl, SiteScope
 
@@ -121,11 +122,29 @@ def by_page(
     if not periods:
         return []
     ordered = sorted(periods)
-    span = (ordered[0][0], ordered[-1][1])
     starts = Value([start for start, _end in ordered], output_field=ArrayField(DateField()))
-    found = _of_pages(workspace, site_id, [span]).annotate(
-        step=Func(F("day"), starts, function="width_bucket", output_field=IntegerField())
-    )
+    step = Func(F("day"), starts, function="width_bucket", output_field=IntegerField())
+    at = [ordered.index(period) for period in periods]
+    return _by_page(workspace, site_id, (ordered[0][0], ordered[-1][1]), step, at, without)
+
+
+def by_weekday(
+    workspace, site_id, span: Period, without: Callable[[frozenset[str]], frozenset[date]] | None = None
+) -> list[History]:
+    """The same for each day of the week, from Monday."""
+    return _by_page(workspace, site_id, span, ExtractIsoWeekDay("day"), list(range(7)), without)
+
+
+def _by_page(
+    workspace,
+    site_id,
+    span: Period,
+    step: Any,
+    at: list[int],
+    without: Callable[[frozenset[str]], frozenset[date]] | None,
+) -> list[History]:
+    """`step` numbers the group each day is in, from 1. `at` has the groups to give, counted from 0."""
+    found = _of_pages(workspace, site_id, [span]).annotate(step=step)
     page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
     sums: dict[UUID | str, dict[int, dict]] = defaultdict(lambda: defaultdict(dict))
     spelled: dict[UUID | str, dict[str, tuple[int, int]]] = defaultdict(dict)
@@ -150,7 +169,6 @@ def by_page(
             for own, _address, step, row in read(found.filter(day__in=days)):
                 if own in those:
                     add(sums[own][step], row, -1)
-    at = [ordered.index(period) for period in periods]
     off = set(Page.objects.in_workspace(workspace).filter(excluded=True).values_list("id", flat=True))
     return [
         History(

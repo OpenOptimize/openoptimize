@@ -184,6 +184,7 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await page.setViewportSize({ width, height: 900 })
     api.report!.report.chart = true
     api.reportChart = {
+      kind: 'stack',
       title: 'Searches',
       parts: ['Position 1 to 3', 'Position 4 to 10', 'Position 11 to 20', 'Position 21 and lower'],
       steps: [

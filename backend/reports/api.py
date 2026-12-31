@@ -109,6 +109,8 @@ class ReportRowOut(Schema):
     why: str
     # Which page was first on each day, for a search several of them are shown for.
     turns: TurnsOut | None = None
+    # How dark to draw each column of it, for a table that is shaded.
+    shades: dict[str, float] = {}
     # None when its address isn't one of the site's own pages.
     page: RowOut | None = None
 
@@ -121,9 +123,17 @@ class StepOut(Schema):
 
 
 class StackOut(Schema):
+    kind: Literal["stack"]
     title: str
     parts: list[str]
     steps: list[StepOut]
+
+
+class DaysOut(Schema):
+    kind: Literal["days"]
+    title: str
+    start: str
+    values: list[int | None]
 
 
 class OfferOut(Schema):
@@ -136,6 +146,8 @@ class AnswerOut(Schema):
     # As they were used: a setting left out is the site's usual one.
     settings: dict[str, float | str]
     search: SearchOut | None
+    # The dates it is about, when they aren't chosen.
+    over: str
     # None until there are figures to make it from.
     card: CardOut | None
     columns: list[ColumnOut]
@@ -292,7 +304,7 @@ def get_card(request: HttpRequest, site_id: UUID, key: str, given: Query[Setting
         raise HttpError(400, str(e)) from None
 
 
-@router.get("/sites/{site_id}/reports/{key}/chart", response=StackOut | None)
+@router.get("/sites/{site_id}/reports/{key}/chart", response=StackOut | DaysOut | None)
 def get_chart(request: HttpRequest, site_id: UUID, key: str, given: Query[SettingsIn]):
     """What is drawn above the table. Nothing for a report without one, or with too little to draw."""
     place = allowed(request, Action.SEE_ALL)
@@ -362,6 +374,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
         "report": _describe(report, site),
         "settings": settings,
         "search": search,
+        "over": answer.over if answer else "",
         "card": _card(answer.card) if answer else None,
         "columns": answer.columns if answer else [],
         "rows": rows,
@@ -400,7 +413,15 @@ def _answer(
 def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
     """Each with the site's own page, so that it can be optimized from here."""
     rows = [
-        {"name": r.name, "on": r.on, "values": r.values, "address": r.address, "why": r.why, "turns": r.turns}
+        {
+            "name": r.name,
+            "on": r.on,
+            "values": r.values,
+            "address": r.address,
+            "why": r.why,
+            "turns": r.turns,
+            "shades": r.shades,
+        }
         for r in answer.rows
     ]
     if not asked.periods or asked.stand is None or asked.stand.last is None:

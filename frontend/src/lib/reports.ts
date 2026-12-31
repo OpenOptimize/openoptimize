@@ -10,9 +10,14 @@ export function figure(value: number | string | null | undefined, kind: ReportKi
   if (typeof value === 'string') return kind === 'date' ? dayName(value, true) : value
   if (kind === 'percent') return `${(value * 100).toFixed(1)}%`
   if (kind === 'position') return value.toFixed(1)
+  if (kind === 'average') return value > 0 && value < 9.95 ? value.toFixed(1) : count(Math.round(value))
   if (kind === 'change') return value > 0 ? `+${count(value)}` : value < 0 ? `−${count(-value)}` : '0'
   return count(value)
 }
+
+/** One ink over the panel, from nothing to the most. It falls off faster than the figure, as most of a row is close to
+    its best, and text stays readable on all of it. */
+export const shadeOf = (part: number) => `color-mix(in oklab, var(--foreground) ${Math.round(part ** 2 * 26)}%, transparent)`
 
 /** Which way a column is first sorted: names and positions from the first, and figures and dates from the most and the newest. */
 export const firstWay = (kind: ReportKind | undefined) => (kind === undefined || kind === 'position' || kind === 'text' ? 'asc' : 'desc')

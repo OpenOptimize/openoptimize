@@ -646,7 +646,7 @@ export type ReportSetting = {
   whole: boolean | null
   options: [string, string][]
 }
-export type ReportKind = 'count' | 'change' | 'position' | 'percent' | 'text' | 'date'
+export type ReportKind = 'count' | 'average' | 'change' | 'position' | 'percent' | 'text' | 'date'
 export type ReportInfo = { key: string; title: string; about: string; needs_search: boolean; /** Whether its dates are chosen. */ dates: boolean; /** Whether there is something to draw above its table, asked for by itself. */ chart?: boolean; settings: ReportSetting[] }
 export type SavedReport = { id: string; report: string; name: string; settings: Record<string, SettingValue>; range: string }
 export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
@@ -655,7 +655,9 @@ export type ReportCard = { value: number | null; kind: ReportKind; label: string
 export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
 /** Which of a few pages was first on each day. `led` is by day from `start`, a number into `addresses`. */
 /** Columns over time, each made of the same few parts. `values` is null when too much of one is missing. */
-export type ReportStack = { title: string; parts: string[]; steps: { start: string; end: string; values: number[] | null; part: boolean }[] }
+export type ReportStack = { kind: 'stack'; title: string; parts: string[]; steps: { start: string; end: string; values: number[] | null; part: boolean }[] }
+/** A figure for every day from `start`, drawn as a calendar. Null is a day that hasn't come in. */
+export type ReportDays = { kind: 'days'; title: string; start: string; values: (number | null)[] }
 export type ReportTurns = { start: string; addresses: string[]; led: (number | null)[] }
 export type ReportRow = {
   name: string
@@ -665,6 +667,8 @@ export type ReportRow = {
   address: string
   why: string
   turns?: ReportTurns | null
+  /** By column, how dark to draw it, from 0 to 1. Nothing for a column that isn't shaded. */
+  shades?: Record<string, number>
   /** Null when that isn't one of the site's own pages. */
   page: SitePageRow | null
 }
@@ -672,6 +676,8 @@ export type ReportAnswer = {
   report: ReportInfo
   settings: Record<string, SettingValue>
   search: SiteSearch | null
+  /** The dates it is about, for a report whose dates aren't chosen. */
+  over?: string
   /** Null until there are figures to make it from. */
   card: ReportCard | null
   columns: ReportColumn[]

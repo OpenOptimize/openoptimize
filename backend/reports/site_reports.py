@@ -4,9 +4,11 @@ from . import (
     by_position,
     close_to_top,
     competing,
+    days,
     losing_clicks,
     low_ctr,
     new_and_lost,
+    pages_by_month,
     registry,
     rising,
     steady,
@@ -22,5 +24,7 @@ for report in (
     new_and_lost.SEARCHES,
     new_and_lost.PAGES,
     by_position.REPORT,
+    days.REPORT,
+    pages_by_month.REPORT,
 ):
     registry.add(report)
