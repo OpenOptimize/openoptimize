@@ -244,6 +244,30 @@ def test_a_log_rotated_while_it_catches_up_is_not_passed_by(followed, script, mo
     assert sent == [[asked(p)] for p in ("/a", "/b", "/c", "/d", "/e", "/f")]
 
 
+def test_a_log_emptied_while_an_older_one_is_sent_is_found_in_its_copy(followed, script, monkeypatch):
+    path, sent, _fails, turn = followed
+    turn()
+    add(path, asked("/a"))
+    turn()
+    add(path, asked("/b"))
+    rotate(path)
+    add(path, asked("/c"))
+    take = script.send
+
+    def slow(lines, tries):
+        monkeypatch.setattr(script, "send", take)
+        path.with_name("access.log.1").rename(path.with_name("access.log.2"))
+        path.with_name("access.log.1").write_bytes(path.read_bytes())
+        path.write_bytes(b"")
+        add(path, asked("/d"))
+        return take(lines, tries)
+
+    monkeypatch.setattr(script, "send", slow)
+    for _look in range(3):
+        turn()
+    assert sent == [[asked(p)] for p in ("/a", "/b", "/c", "/d")]
+
+
 def test_a_log_still_written_to_after_it_was_moved_isnt_left(followed):
     path, sent, _fails, turn = followed
     turn()
