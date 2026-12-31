@@ -205,6 +205,9 @@ def test_a_split_not_in_for_these_dates_is_never_nought(owner, site):
     sources.filter(day=ago(4)).delete()
     said = get(owner, site, "/page", range="7", name=f"{HOST}/guide")
     assert said["lacks"] == [{"by": "sources", "absent": False, "missing": 1}]
+    # Those lists aren't compared, so a day lacking only from the older dates isn't said.
+    AnalyticsPart.objects.filter(kind=Kind.CHANNEL, day=ago(12)).delete()
+    assert get(owner, site, "/page", range="7", name=f"{HOST}/guide")["lacks"] == said["lacks"]
     sources.filter(day__gte=ago(9)).delete()
     said = table(owner, site, "sources", range="7")
     assert (said["absent"], said["rows"], said["total"]) == (True, [], 0)

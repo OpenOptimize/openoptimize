@@ -117,7 +117,7 @@ const FEW = 10
 function Split({ title, head, rows, of, lack }: { title: string; head: string; rows: VisitRow[]; of: 'sessions' | 'key_events'; lack?: PageVisits['lacks'][number] }) {
   const [all, setAll] = useState(false)
   if (lack?.absent) return <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">Google hasn’t given these for these dates.</p></section>
-  if (!rows.length) return null
+  if (!rows.length) return lack ? <section><h3 className="mb-1 font-medium">{title}</h3><p className="text-muted-foreground">None on the days that are in. {plural(lack.missing, 'day')} {lack.missing === 1 ? 'is' : 'are'} missing.</p></section> : null
   return (
     <section>
       <h3 className="mb-1 font-medium">{title}</h3>
