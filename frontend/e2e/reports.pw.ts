@@ -65,7 +65,7 @@ test('settings are changed, and only what differs is kept in the address', async
 
 test('the list is searched and sorted on the server', async ({ page, api }) => {
   await page.goto(ONE)
-  await page.getByLabel('Search this report').fill('ladder')
+  await page.getByLabel('Find a search').fill('ladder')
   await page.getByRole('button', { name: 'Position', exact: true }).click()
   await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ q: 'ladder', sort: 'position', direction: 'asc' })
 })

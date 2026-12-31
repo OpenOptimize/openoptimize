@@ -198,7 +198,7 @@ def test_a_search_already_there_has_no_estimate(fixture_site):  # noqa: F811
     ]
     assert "3 or higher already" in said["rows"][1]["why"]
     assert said["card"]["label"] == "more click in 28 days"
-    assert said["card"]["sentence"] == "If this 1 search reached position 3. An estimate."
+    assert said["card"]["sentence"] == "If the 1 search below it reached position 3. An estimate."
     alone = get(client, site, settings={"last": 3})
     assert (alone["card"]["value"], alone["card"]["sentence"]) == (
         1,
@@ -262,8 +262,6 @@ def test_searching_sorting_and_paging(fixture_site):  # noqa: F811
     # The last page when the one asked for isn't there.
     assert get(client, site, page=9)["page"] == 2
     assert names(client, site, q="FLIGHT 07") == ["flight 07"]
-    # By its page as well.
-    assert get(client, site, q="/au/flights")["total"] == 60
     assert names(client, site, sort="name")[0] == "flight 00"
     get(client, site, sort="nonsense", status=400)
 

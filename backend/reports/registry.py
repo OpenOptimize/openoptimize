@@ -163,6 +163,8 @@ class Answer:
     descending: bool
     how: list[str]
     left_out: list[str] = field(default_factory=list)
+    # What its rows are, for a table that has none to tell by.
+    on: Literal["query", "page"] = "query"
     # Said in place of the table when nothing is in it.
     empty: str = "Nothing to show"
     offer: Offer | None = None

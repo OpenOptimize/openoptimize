@@ -86,7 +86,10 @@ def _card(ask: Ask, found: list[dict], rate: float | None) -> Card:
     if not below:
         there = f"{'It is' if len(found) == 1 else 'All are'} at position {goal} or higher already."
         return Card(len(found), "search" if len(found) == 1 else "searches", there)
-    which = "If this 1 search" if len(below) == 1 else f"If all {len(below):,} searches"
+    if len(below) < len(found):
+        which = f"If the {counted(len(below), 'search', 'searches')} below it"
+    else:
+        which = "If this 1 search" if len(below) == 1 else f"If all {len(below):,} searches"
     label = f"more {'click' if sum(below) == 1 else 'clicks'} in {counted(ask.days, 'day')}"
     return Card(sum(below), label, f"{which} reached position {goal}. An estimate.")
 
@@ -108,9 +111,6 @@ def work(ask: Ask) -> Answer:
         )
         for row in found
     ]
-    # A search can be looked for by its page too, so those are needed first.
-    if listing.search:
-        add_addresses(ask, rows)
     match = matching(rows, listing.search)
     # Its own order when there is nothing to sort that column by on these dates.
     known = listing.sort and (listing.sort != "extra" or rate is not None)
@@ -118,8 +118,7 @@ def work(ask: Ask) -> Answer:
     down = listing.descending if known else None
     down = down if down is not None else sort not in ("name", "position")
     shown = paged(ordered(match, sort, down, ties="impressions"), listing)
-    if not listing.search:
-        add_addresses(ask, shown)
+    add_addresses(ask, shown)
     for row in shown:
         row.why = _why(row.values, rate, goal)
     offer = None

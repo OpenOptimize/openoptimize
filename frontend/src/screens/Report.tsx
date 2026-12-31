@@ -54,6 +54,9 @@ function One({ site, report }: { site: Site; report: string }) {
   const kept = useLoad(() => (get('saved') ? api.get<ReportList>(`/sites/${site.id}/reports`) : Promise.resolve(null)), [get('saved')])
   const saved = kept.data?.saved.find((s) => s.id === get('saved')) ?? null
 
+  // Until then, saving could change the one that is open when a new one was meant.
+  const knows = !get('saved') || !kept.loading
+
   const list = useNarrow(1000)
   const over = useNarrow(1280)
   const open = data?.rows.find((r) => r.name === get('open'))
@@ -94,7 +97,7 @@ function One({ site, report }: { site: Site; report: string }) {
       </button>
     </th>
   )
-  const named = data?.rows.some((r) => r.on === 'query') || !data?.rows.length ? 'Search' : 'Page'
+  const named = data?.on === 'page' ? 'Page' : 'Search'
   const why = open?.why ? <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section> : undefined
   const title = saved?.name ?? data?.report.title ?? 'Report'
   const connect = data?.search?.state === 'connect' && data.report.needs_search
@@ -123,11 +126,11 @@ function One({ site, report }: { site: Site; report: string }) {
             <div className="flex min-h-8 flex-wrap items-center gap-2">
               <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
                 <Search aria-hidden className="size-3.5 flex-none" />
-                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search this report" aria-label="Search this report" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Find a ${named.toLowerCase()}`} aria-label={`Find a ${named.toLowerCase()}`} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
               <ReportSettings offered={data.report.settings} settings={inAddress(get('settings'), data.report.settings)} set={set} />
               {list && data.rows.length > 0 && <SortBy value={sort} set={(s) => change({ sort: s, direction: firstWay(columns.find((c) => c.key === s)?.kind) })} options={[...columns.map((c): [string, string] => [c.key, c.label]), ['name', named]]} />}
-              <SaveReport site={site.id} answer={data} fresh={fresh} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
+              <SaveReport site={site.id} answer={data} fresh={fresh && knows} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
               <HowWorked how={data.how} leftOut={data.left_out} />
             </div>
           </div>

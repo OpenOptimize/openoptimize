@@ -5,7 +5,7 @@ Nothing here knows any one report: what each needs and answers is in `registry.p
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -120,6 +120,8 @@ class AnswerOut(Schema):
     page_size: int
     sort: str
     direction: str
+    # What the rows are: a search or a page.
+    on: Literal["query", "page"]
     how: list[str]
     left_out: list[str]
     empty: str
@@ -294,6 +296,7 @@ def get_report(request: HttpRequest, site_id: UUID, key: str, given: Query[Asked
         "page_size": PAGE_SIZE,
         "sort": answer.sort if answer else "",
         "direction": "desc" if answer and answer.descending else "asc",
+        "on": answer.on if answer else "query",
         "how": answer.how if answer else [],
         "left_out": answer.left_out if answer else [],
         "empty": answer.empty if answer else "",
