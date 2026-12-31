@@ -103,7 +103,7 @@ class MissingRow(Schema):
     came_from: list[CameFrom] = Field(description="The five that led most people there.")
     ai_tools: list[CameFrom]
     likely_made_up: bool = Field(description="An AI tool led here, and the site never had such a page.")
-    was_a_page: bool
+    was_a_page: bool = Field(description="This site has had a page at this address, and may still.")
     closest_page: str | None = Field(description="The site's page with the most similar address, to check.")
 
 
@@ -193,6 +193,8 @@ def _spans(periods: list[Period]) -> dict:
 
 
 def _key(address: str) -> str:
+    if "?" in address:
+        raise HttpError(400, "Google leaves out what follows the ? in a page's address. Ask without it.")
     try:
         said = address if "//" in address else f"https://{address}"
         return addresses.page_key(addresses.page_address(said))[0]
@@ -270,7 +272,7 @@ def not_found(request: HttpRequest, site_id: UUID, given: Query[DatesIn]):
     workspace, site = _site(request, site_id)
     _all_known(request, DatesIn)
     with _answering():
-        periods, _stand, notes = _dates(workspace, site, given, Kind.LANDING)
+        periods, _stand, notes = _dates(workspace, site, given, Kind.NOT_FOUND)
         found = notfound.table(workspace, site.id, periods, query._clean(given.q))
         rows = found["rows"][given.offset : given.offset + given.limit]
         rows = notfound_api._with_nearest(workspace, site, rows)
@@ -280,8 +282,9 @@ def not_found(request: HttpRequest, site_id: UUID, given: Query[DatesIn]):
                 if visits._refused(workspace, site.id, Kind.NOT_FOUND)
                 else "This list hasn't come in for these dates, so an empty one doesn't mean there are none."
             )
-        elif found["missing"]:
-            notes.append(f"{_days(found['missing'])} of this list aren't in, so views can be too low.")
+        elif len(periods) > 1 and not found["compared"]:
+            notes.append("Views before aren't given, as some days of either period aren't in.")
+        notes += _left_out(visits.coverage(workspace, site.id, Kind.NOT_FOUND, periods[:1]))
         notes.append("A missing page whose title says something else isn't here.")
     return {
         **_spans(periods),

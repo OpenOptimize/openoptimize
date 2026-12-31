@@ -413,7 +413,11 @@ def _import(job: Job) -> None:
         _update(job, since=found.since)
         _quiet(share, listed, today)
         _read(share, listed, today, zone)
-    with _holding(job):
+    with _holding(job) as mine:
+        # Changed since they were read above. Whoever did left them to this import.
+        if titles.lacks(mine, titles.titles_for(mine)):
+            _again(job, timezone.now(), status=Status.QUEUED)
+            return
         before = _mine(job).values_list("imported_at", flat=True).first()
         _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
         anew = before is None or timezone.now() - before > BEHIND
@@ -424,7 +428,7 @@ def _import(job: Job) -> None:
 def _retitle(share: _Run) -> None:
     """Ask again for the pages not found once a site looks for words Google wasn't asked for."""
     wanted = titles.titles_for(share.found)
-    if set(wanted) <= set(share.found.not_found_titles):
+    if not titles.lacks(share.found, wanted):
         return
     with _holding(share.job) as found:
         own = {"property": found, "kind": Kind.NOT_FOUND}

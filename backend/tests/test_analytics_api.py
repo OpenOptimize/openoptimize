@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from accounts.models import Membership
-from analytics.models import AnalyticsPart, Kind, SiteAnalytics
+from analytics.models import AnalyticsPart, AnalyticsProperty, Kind, SiteAnalytics
+from analytics.titles import TITLES
 from publicapi.models import ApiToken
 from sites.models import Site
 
@@ -82,6 +83,7 @@ def test_ai_tools_say_they_are_a_floor(ask, site):  # noqa: F811
         {"what": "devices", "only": "channel", "value": "Direct"},
         {"start": "2026-02-02", "end": "2026-02-01"},
         {"page": "ftp://example.com/"},
+        {"page": f"https://{HOST}/guide?id=1"},
     ],
 )
 def test_what_cannot_be_answered_is_refused(ask, site, given):  # noqa: F811
@@ -117,6 +119,7 @@ def test_pages_not_found_come_with_the_closest(ask, site):  # noqa: F811
     )  # fmt: skip
     assert ask("/not-found")["rows"] == []
     assert any("doesn't mean there are none" in n for n in ask("/not-found")["notes"])
+    AnalyticsProperty.objects.update(not_found_titles=list(TITLES))
     held.parts([Kind.NOT_FOUND], range(1, 61))
     NotFoundDay.objects.create(
         workspace=held.ws, property=held.p, place=place, day=ago(5), title="Page not found",

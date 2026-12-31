@@ -13,7 +13,7 @@ const row = (path: string, more: Partial<NotFoundRow> = {}): NotFoundRow => ({
 test.beforeEach(({ api }) => {
   fill(api)
   api.notFound = {
-    search: structuredClone(SCREEN.search), titles: ['page not found', 'error 404'], usual: true, total: 2, views: 24, page: 1, page_size: 50, absent: false, refused: false, missing: 0,
+    search: structuredClone(SCREEN.search), titles: ['page not found', 'error 404'], usual: true, total: 2, views: 24, page: 1, page_size: 50, absent: false, refused: false, coming: false, missing: 0, compared: true, partial: false,
     rows: [
       row('/guides/a-very-long-address-that-nobody-ever-wrote-about-cleaning-gutters-in-winter', { ai: [{ source: 'ChatGPT', views: 9 }], came: [{ source: 'chatgpt.com', views: 12 }], made_up: true, nearest: { id: 'p1', address: 'https://www.example.com/guides/gutters/', title: 'Clean your gutters' } }),
       row('/old', { was_page: true, before: null }),
@@ -29,7 +29,7 @@ for (const width of [390, 768, 1100, 1440]) {
     const first = page.getByRole('listitem').filter({ hasText: 'a-very-long-address' })
     await expect(first).toContainText('Likely made up by ChatGPT')
     await expect(first.getByRole('link', { name: 'Clean your gutters' })).toHaveAttribute('href', 'https://www.example.com/guides/gutters/')
-    await expect(page.getByRole('listitem').filter({ hasText: '/old' })).toContainText('Was a page here')
+    await expect(page.getByRole('listitem').filter({ hasText: '/old' })).toContainText('Has been a page here')
     await expectNoPageOverflow(page)
   })
 }
@@ -46,7 +46,7 @@ test('the list is narrowed, and the wording can be changed', async ({ page, api 
 })
 
 test('figures not in yet are never shown as nobody', async ({ page, api }) => {
-  Object.assign(api.notFound!, { absent: true, rows: [], total: 0 })
+  Object.assign(api.notFound!, { absent: true, coming: true, rows: [], total: 0 })
   await page.goto('/sites/s1/analytics/not-found')
   await expect(page.getByText('Pages not found are still coming in')).toBeVisible()
   await expect(page.getByText('Nobody landed')).toHaveCount(0)

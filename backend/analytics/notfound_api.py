@@ -21,7 +21,7 @@ from sites.models import Page, Site
 from . import notfound, properties, visits
 from . import titles as wording
 from .models import Kind, NotFoundTitles
-from .visits_api import NONE_YET, VisitsIn, _address, _answering, _dates, _search, _site
+from .visits_api import NONE_YET, NOT_GIVEN, VisitsIn, _address, _answering, _dates, _search, _site
 
 router = Router(auth=django_auth)
 
@@ -78,7 +78,12 @@ class NotFoundOut(Schema):
     page_size: int
     absent: bool
     refused: bool
+    # Whether an import is under way that could bring what is absent.
+    coming: bool
     missing: int
+    # Whether both periods are whole, so that `before` is known.
+    compared: bool
+    partial: bool
 
 
 class TitlesIn(Schema):
@@ -112,7 +117,10 @@ def get_not_found(request: HttpRequest, site_id: UUID, given: Query[NotFoundIn],
             "page_size": PAGE_SIZE,
             "absent": True,
             "refused": False,
+            "coming": any(p.status in properties.BUSY for p in properties.of_site(workspace, site_id)),
             "missing": 0,
+            "compared": False,
+            "partial": False,
         }
         if dates is None:
             return out
@@ -153,7 +161,7 @@ def set_titles(request: HttpRequest, site_id: UUID, payload: TitlesIn):
         first: dict[str, str] = {}
         for title in said:
             if title:
-                first.setdefault(title.casefold(), title)
+                first.setdefault(wording.same(title), title)
         titles = list(first.values()) or None
         if titles and len(titles) > wording.TITLES_MAX:
             raise HttpError(400, TOO_MANY)
@@ -168,8 +176,8 @@ def set_titles(request: HttpRequest, site_id: UUID, payload: TitlesIn):
             else:
                 own.update_or_create(site=held, defaults={"workspace_id": workspace.id, "titles": titles})
             for row in properties._lock_properties(workspace, held):
-                new = set(wording.titles_for(row)) - set(row.not_found_titles)
-                # One under way reads the words when it next goes on.
+                new = wording.lacks(row, wording.titles_for(row))
+                # One under way reads the words when it next goes on, and again before it ends.
                 if new and row.first_asked_at and not row.deleting and row.status not in properties.BUSY:
                     properties.begin(workspace, row, request.user.pk)
     except properties.connections.NotAllowed:
@@ -189,6 +197,8 @@ def export_not_found(request: HttpRequest, site_id: UUID, given: Query[NotFoundI
         if dates is None:
             raise HttpError(400, NONE_YET)
         found = notfound.table(workspace, site_id, dates.periods, query._clean(given.q), given.show)
+        if found["absent"]:
+            raise HttpError(400, NOT_GIVEN)
         rows = _with_nearest(workspace, site, found["rows"])
     out = io.StringIO()
     writer = csv.writer(out)

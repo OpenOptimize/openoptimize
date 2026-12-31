@@ -27,7 +27,7 @@ an area code. A site can have its own instead, up to 20.
 on the title. It is a handful of rows a day, not every page's title and referrer. New
 phrases mean asking again for every day, so what was held is dropped and read again. A
 property several sites use is asked for the phrases of all of them, and each site shows
-only its own.
+only its own. Until the new phrases have been asked for, the list is unknown and never empty.
 
 **Each address says where people came from.** What follows a `?` in a referrer is
 dropped before it is stored, as it can name a person.

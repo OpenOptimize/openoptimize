@@ -23,7 +23,7 @@ from analytics.models import (
 from briefs.models import Job
 from sites.models import Site
 
-from .test_analytics_import import NUMBER, connect, fake, use, work  # noqa: F401
+from .test_analytics_import import NUMBER, connect, fake, use, visit, work  # noqa: F401
 from .test_analytics_screen import HOST, LANDING, Held, ago, site  # noqa: F401
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.no_lock_order_check]
@@ -190,6 +190,7 @@ def test_a_sign_in_that_ended_is_said_at_once_and_a_failure_later(owner, site, m
 
 def test_an_import_and_a_change_of_properties_have_the_checks_run(owner, fake, site):  # noqa: F811
     connect(owner, fake)
+    fake.add(days={ago(3): [visit("/")]})
     use(owner, site, NUMBER)
     asked = Job.objects.filter(kind=runs.JOB_KIND)
     assert asked.count() == 1 and SiteCheck.objects.filter(site_id=site).count() == 4

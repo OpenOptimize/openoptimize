@@ -108,6 +108,17 @@ def test_a_page_with_two_addresses_has_the_visits_of_both_in_the_list_and_its_pa
     assert listed == beside(client, site, page=page.id)["now"]["sessions"] == 12
 
 
+def test_a_page_told_apart_by_its_query_only_is_unknown(fixture_site, held):  # noqa: F811
+    client, site, _, _ = fixture_site
+    held.visit(NEW, "/au/flights", host=HOST, sessions=7)
+    page = by_path("/au/flights").id
+    PageUrl.objects.filter(page_id=page).update(key=f"{HOST}/au/flights?id=1")
+    said = pages(client, site, visits=True)
+    assert next(row for row in said["rows"] if row["id"] == str(page))["visits"] is None
+    one = beside(client, site, page=page)
+    assert one["connected"] and one["queried"] and one["now"] is None
+
+
 def test_no_days_held_is_unknown_and_not_none_at_all(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     fill(site, 56)

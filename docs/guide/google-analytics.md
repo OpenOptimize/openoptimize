@@ -86,7 +86,8 @@ site has no page at, the most viewed first, with where they came from.
 
 - **Likely made up by** an AI tool means the tool sent someone to an address your site was
   never seen to have.
-- **Was a page here** means it used to be one of the site's pages.
+- **Has been a page here** means the site has had a page at this address. If the page still works, its title only
+  sounds like a missing one.
 - **Closest page** is the page of yours with the most similar address. Check it, then
   redirect the old address to it on your website. OpenOptimize doesn't change your site.
 - **Export** downloads both addresses side by side, to start a list of redirects from.

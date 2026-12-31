@@ -18,8 +18,9 @@ from googledata.sitepages import Period
 from sites.models import Page, PageUrl, SitePage
 
 from . import ai_tools, figures, visits
-from .models import Kind, NotFoundDay
-from .titles import titles_of
+from .models import AnalyticsPart, Kind, NotFoundDay
+from .properties import of_site
+from .titles import lacks, titles_of
 
 # How alike two addresses have to be, from 0 to 1, for one to be suggested for the other.
 ALIKE = 0.5
@@ -40,10 +41,21 @@ def _days(workspace, site_id, period: Period) -> QuerySet:
     return rows.filter(_titled(titles_of(workspace, site_id)))
 
 
+def _stale(workspace, site_id) -> bool:
+    """Whether what is held came in for other words. It says nothing of who saw these."""
+    wanted = titles_of(workspace, site_id)
+    older = [p.id for p in of_site(workspace, site_id) if lacks(p, wanted)]
+    parts = AnalyticsPart.objects.in_workspace(workspace).filter(property__in=older, kind=Kind.NOT_FOUND)
+    return parts.exists()
+
+
 def table(workspace, site_id, periods: list[Period], search: str = "", show: str = "") -> dict:
     """Every such address with a view on these dates, the most viewed first."""
     covers = [visits.coverage(workspace, site_id, Kind.NOT_FOUND, [period]) for period in periods]
-    cover = [one["held"] for one in covers]
+    if _stale(workspace, site_id):
+        return {"rows": [], "views": 0, "absent": True, "missing": 0, "compared": False, "partial": False}
+    # A page that a day still missing would have had looks new.
+    compared = visits.whole(covers)
     views: dict[str, list[int]] = defaultdict(lambda: [0 for _ in periods])
     titles: dict[str, Counter] = defaultdict(Counter)
     came: dict[str, Counter] = defaultdict(Counter)
@@ -70,7 +82,7 @@ def table(workspace, site_id, periods: list[Period], search: str = "", show: str
                 "name": key,
                 "title": _most(titles[key]),
                 "views": counts[0],
-                "before": counts[1] if len(periods) > 1 and cover[1] else None,
+                "before": counts[1] if compared else None,
                 "came": [{"source": s, "views": v} for s, v in _in_order(came[key])[:FROM_SHOWN]],
                 "more": max(0, len(came[key]) - FROM_SHOWN),
                 "ai": [{"source": s, "views": v} for s, v in _in_order(tools)],
@@ -87,8 +99,11 @@ def table(workspace, site_id, periods: list[Period], search: str = "", show: str
     return {
         "rows": rows,
         "views": sum(r["views"] for r in rows),
-        "absent": not cover[0],
+        "absent": not covers[0]["held"],
         "missing": len(covers[0]["missing"]),
+        "compared": compared,
+        # Google estimated some of it, or left small numbers out.
+        "partial": any(covers[0][flag] for flag in ("sampled", "held_back", "rolled_up")),
     }
 
 

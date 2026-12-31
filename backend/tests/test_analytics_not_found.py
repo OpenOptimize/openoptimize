@@ -6,8 +6,10 @@ from __future__ import annotations
 import pytest
 from django.utils import timezone
 
+from analytics import importing
+from analytics import titles as wording
 from analytics.importing import _came
-from analytics.models import AnalyticsPart, AnalyticsProperty, Kind, NotFoundDay
+from analytics.models import AnalyticsPart, AnalyticsProperty, Kind, NotFoundDay, NotFoundTitles
 from sites.addresses import page_key
 from sites.models import Page, PageUrl, Site, SitePage
 
@@ -138,6 +140,9 @@ def test_other_words_ask_google_for_every_day_again(owner, fake, site):
     said = titles(owner, site, ["  Nothing   here ", "nothing here", ""])
     assert said == {"titles": ["Nothing here"], "usual": False}
     # Until they are in, those days aren't known.
+    waits = get(owner, site)
+    assert waits["absent"] and waits["coming"] and not waits["rows"]
+    assert owner.get(f"/api/sites/{site}/not-found.csv").status_code == 400
     fake.asked.clear()
     work()
     assert set(by_name(get(owner, site, range="all"))) == {"/b", "/c"}
@@ -147,6 +152,57 @@ def test_other_words_ask_google_for_every_day_again(owner, fake, site):
     # What came in for other words is gone, so going back to the usual ones asks again too.
     assert titles(owner, site, None)["usual"]
     assert AnalyticsProperty.objects.get().status == "queued"
+
+
+def test_words_changed_while_an_import_ends_are_read_by_it(owner, fake, site, monkeypatch):
+    fake.add(days={ago(3): [lost("/a"), lost("/b", title="Oh dear")]})
+    use(owner, site, NUMBER)
+    read, changed = importing._read, []
+
+    def then_change(*given):
+        read(*given)
+        if not changed:
+            changed.append(titles(owner, site, ["oh dear"]))
+
+    monkeypatch.setattr(importing, "_read", then_change)
+    work()
+    assert changed and AnalyticsProperty.objects.get().status == "done"
+    assert set(by_name(get(owner, site))) == {"/b"}
+
+
+def test_google_is_asked_for_the_words_as_typed(owner, fake, site):
+    fake.add(days={ago(3): [visit("/")]})
+    use(owner, site, NUMBER)
+    work()
+    titles(owner, site, ["Außer Betrieb", "außer betrieb"])
+    [row] = AnalyticsProperty.objects.all()
+    assert wording.titles_for(row) == ["Außer Betrieb"]
+    work()
+    row.refresh_from_db()
+    assert row.not_found_titles == ["Außer Betrieb"]
+    # Other capitals find the same titles, so nothing is asked for again.
+    titles(owner, site, ["AUßER BETRIEB"])
+    row.refresh_from_db()
+    assert row.status == "done"
+
+
+def test_a_site_with_its_own_words_can_be_deleted(owner, fake, site):
+    titles(owner, site, ["Oh dear"])
+    assert owner.delete(f"/api/sites/{site}").status_code == 204
+    assert not NotFoundTitles.objects.exists() and not Site.objects.filter(id=site).exists()
+
+
+def test_views_before_are_unknown_until_every_day_of_both_is_in(owner, fake, site):
+    fake.add(
+        days={ago(3): [lost("/a", sessions=4)], ago(31): [lost("/a", sessions=4)], ago(80): [visit("/")]}
+    )
+    use(owner, site, NUMBER)
+    work()
+    said = get(owner, site, compare="previous")
+    assert said["compared"] and by_name(said)["/a"]["before"] == by_name(said)["/a"]["views"]
+    AnalyticsPart.objects.filter(kind=Kind.NOT_FOUND, day=ago(40)).delete()
+    said = get(owner, site, compare="previous")
+    assert not said["compared"] and by_name(said)["/a"]["before"] is None
 
 
 def test_a_site_only_sees_its_own_words(owner, fake, site):

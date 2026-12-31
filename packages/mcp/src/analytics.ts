@@ -63,7 +63,7 @@ export function formatMissing(a: MissingAnswer, offset = 0): string {
       `${count(r.views)} views${r.before === null ? '' : ` (before: ${count(r.before)})`}`,
       from && `from ${from}`,
       r.likely_made_up && 'likely made up by an AI tool',
-      r.was_a_page && 'was a page of the site',
+      r.was_a_page && 'the site has had a page here',
       r.closest_page ? `closest page ${r.closest_page}` : 'no similar page',
     ]
     return `- ${r.address}: ${parts.filter(Boolean).join('; ')}`

@@ -2870,6 +2870,7 @@
             "type": "integer"
           },
           "was_a_page": {
+            "description": "This site has had a page at this address, and may still.",
             "title": "Was A Page",
             "type": "boolean"
           }

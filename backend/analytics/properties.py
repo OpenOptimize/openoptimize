@@ -39,7 +39,7 @@ from googledata.properties import (
 from sites.models import Site
 
 from . import kinds, reports
-from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, SiteAnalytics
+from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, NotFoundTitles, SiteAnalytics
 
 __all__ = ["BeingDeleted", "Changed", "Gone", "NotConfirmed", "NotReadable"]
 
@@ -309,6 +309,8 @@ def _unlink(workspace: Workspace, link_ids: list) -> None:
 def leave(workspace: Workspace, site: Site) -> None:
     """Take a site that is being deleted off its properties. The caller holds the site, and took its
     turn (`take_turns`) before that."""
+    words = NotFoundTitles.objects.in_workspace(workspace).filter(site=site)
+    words._raw_delete(words.db)
     _unlink(workspace, list(_linked(workspace, site).values()))
 
 

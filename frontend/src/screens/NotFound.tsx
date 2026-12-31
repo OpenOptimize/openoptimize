@@ -9,6 +9,7 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
+import { evenly } from '@/lib/days'
 import { useAddress } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, plural, shortAddress } from '@/lib/sites'
@@ -43,14 +44,14 @@ function Screen({ site }: { site: Site }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<NotFoundList>(`/sites/${site.id}/not-found?${asked}`), [asked.toString()], moving ? 10_000 : null)
   const importing = data?.search.importing ?? false
   // New words are read from every day, which goes on after the screen has loaded.
-  const waits = importing || (!!data && !!data.search.period && data.absent && !data.refused)
+  const waits = importing || (!!data?.coming && data.absent)
   if (waits !== moving) setMoving(waits)
   const narrowed = !!q || !!get('show')
   const words = <button className="btn max-sm:h-10" onClick={() => setChoosing(true)}>Change the wording</button>
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Pages not found" count={data?.search.period ? count(data.total) : undefined}>{data && <Dates search={data.search} asked={params} change={change} />}</SiteHead>
+      <SiteHead site={site} title="Pages not found" count={data?.search.period && !data.absent ? count(data.total) : undefined}>{data && <Dates search={data.search} asked={params} change={change} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -67,20 +68,22 @@ function Screen({ site }: { site: Site }) {
                 <Search aria-hidden className="size-3.5 flex-none" />
                 <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search addresses" aria-label="Search addresses" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
-              <Pick label="Show" value={get('show')} set={(v) => change({ show: v })} options={[['', 'All addresses'], ['ai', 'From AI tools'], ['was_page', 'Were pages here']]} />
+              <Pick label="Show" value={get('show')} set={(v) => change({ show: v })} options={[['', 'All addresses'], ['ai', 'From AI tools'], ['was_page', 'Have been pages here']]} />
               {words}
               <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/not-found.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
             </div>
             <p className="text-[12.5px] text-muted-foreground">Pages whose title says there is nothing there, such as “{data.titles[0]}”. Google Analytics doesn’t say how a page answered, so one with another title isn’t here. To fix an address, send it to a page that helps, or put the page back.</p>
             {data.missing > 0 && !data.absent && !importing && <p className="text-[12.5px] text-muted-foreground">{plural(data.missing, 'day')} of these dates {data.missing === 1 ? 'isn’t' : 'aren’t'} in, so views can be too low.</p>}
+            {!!data.search.before && !data.absent && !data.compared && <p className="text-[12.5px] text-muted-foreground">Some days of either period aren’t in, so views aren’t compared.</p>}
+            {data.partial && !data.absent && <p className="text-[12.5px] text-muted-foreground">Google estimated some of these figures or left small numbers out.</p>}
           </div>
           <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
             {!data.search.period ? null : data.absent ? (
-              data.refused ? <Blank title="Google won’t give these figures for this site" /> : <Blank title="Pages not found are still coming in"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen looks again by itself.</p></Blank>
+              data.refused ? <Blank title="Google won’t give these figures for this site" /> : !data.coming ? <Blank title="Pages not found haven’t come in yet"><p className="max-w-[420px] text-muted-foreground">They come with the next import.</p><Link to="/settings/sites" className="btn">Import now in Settings</Link></Blank> : <Blank title="Pages not found are still coming in"><p className="max-w-[420px] text-muted-foreground">Google is asked for each day on its own, the newest first. This screen looks again by itself.</p></Blank>
             ) : data.rows.length === 0 ? (
               narrowed ? <Blank title="No addresses match"><button className="btn" onClick={() => { setText(''); change({ q: '', show: '' }) }}>Clear</button></Blank>
                 : <Blank title="Nobody landed on a missing page"><p className="max-w-[420px] text-muted-foreground">If your missing pages have another title, say what it is.</p>{words}</Blank>
-            ) : <ul className="divide-y border-t">{data.rows.map((row) => <Row key={row.name} site={site} row={row} />)}</ul>}
+            ) : <ul className="divide-y border-t">{data.rows.map((row) => <Row key={row.name} site={site} row={row} uneven={!!data.search.before && !evenly(data.search)} />)}</ul>}
           </div>
         </div>
       )}
@@ -90,7 +93,7 @@ function Screen({ site }: { site: Site }) {
   )
 }
 
-function Row({ site, row }: { site: Site; row: NotFoundRow }) {
+function Row({ site, row, uneven }: { site: Site; row: NotFoundRow; uneven: boolean }) {
   const from = (source: string) => (source ? shortAddress(`https://${source}`, site.home) : 'Unknown')
   const moved = row.before === null ? null : row.views - row.before
   return (
@@ -99,7 +102,7 @@ function Row({ site, row }: { site: Site; row: NotFoundRow }) {
         <a href={row.address} target="_blank" rel="noreferrer" title={row.address} className="font-medium wrap-anywhere hover:underline">{shortAddress(row.address, site.home)}<ExternalLink aria-hidden className="ml-1 inline size-3 align-baseline text-muted-foreground" /></a>
         <span className="block truncate text-[12.5px] text-muted-foreground" title={row.title}>{row.title}</span>
         {row.made_up && <span className="block text-[12.5px] text-over" title="An AI tool sent someone here, and this site was never seen to have a page at this address.">Likely made up by {row.ai[0]!.source}</span>}
-        {row.was_page && <span className="block text-[12.5px] text-over">Was a page here</span>}
+        {row.was_page && <span className="block text-[12.5px] text-over" title="This site has had a page at this address. If it still works, its title only sounds like a missing one.">Has been a page here</span>}
       </div>
       <div className="col-start-1 min-w-0 text-[12.5px] @4xl:col-start-auto">
         <span className="block text-muted-foreground">Came from</span>
@@ -113,7 +116,7 @@ function Row({ site, row }: { site: Site; row: NotFoundRow }) {
       <div className="col-start-2 row-start-1 text-right tabular-nums @4xl:col-start-4">
         <span className="block font-medium" title="Times this address was viewed">{count(row.views)}</span>
         {/* Fewer people on a missing page is the better way. */}
-        {moved !== null && moved !== 0 && <span title={`Was ${count(row.before!)}`} className={`block text-[12.5px] font-medium ${moved < 0 ? 'text-good' : 'text-over'}`}>{moved > 0 ? '+' : '−'}{count(Math.abs(moved))}</span>}
+        {uneven && row.before !== null ? <span className="block text-[12.5px] text-muted-foreground">was {count(row.before)}</span> : moved !== null && moved !== 0 && <span title={`Was ${count(row.before!)}`} className={`block text-[12.5px] font-medium ${moved < 0 ? 'text-good' : 'text-over'}`}>{moved > 0 ? '+' : '−'}{count(Math.abs(moved))}</span>}
         <span className="block text-[12.5px] text-muted-foreground">{row.views === 1 ? 'view' : 'views'}</span>
       </div>
     </li>

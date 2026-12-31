@@ -799,11 +799,18 @@ export type NotFoundList = NotFoundTitles & {
   page_size: number
   absent: boolean
   refused: boolean
+  /** An import is under way that could bring what is absent. */
+  coming: boolean
   missing: number
+  compared: boolean
+  /** Google estimated some of it, or left small numbers out. */
+  partial: boolean
 }
 /** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
 export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
   connected: boolean
+  /** The page's address is told from another only by what follows its "?". */
+  queried?: boolean
   now: Visits | null
   changing: VisitDay[]
   revenue_unknown: '' | 'hidden' | 'currencies'

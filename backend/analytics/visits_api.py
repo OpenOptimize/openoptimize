@@ -388,6 +388,8 @@ class BesideOut(Schema):
     """All but the first are empty without a property."""
 
     connected: bool
+    # The page's address is told from another only by what follows its "?", which Google leaves out.
+    queried: bool = False
     now: FiguresOut | None = None
     # None too when Google Analytics lacks a day of either period: it would look like a rise or a fall.
     before: FiguresOut | None = None
@@ -431,5 +433,7 @@ def get_beside(request: HttpRequest, site_id: UUID, given: Query[BesideIn]):
         keys = visits.keys_of(workspace, site_id, given.page) if given.page else None
         if keys == ():
             raise HttpError(404, PAGE_GONE)
+        if keys and not (keys := tuple(key for key in keys if "?" not in key)):
+            return {"connected": bool(visits.of_site(workspace, site_id)), "queried": True}
         said = visits.beside(workspace, site_id, periods, after, keys)
     return {"connected": False} if said is None else {"connected": True, **said}
