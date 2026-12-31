@@ -1,0 +1,99 @@
+import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { fill as fillOpportunities } from './opportunities-data.ts'
+import { fill } from './search-console-data.ts'
+
+// Pictures of charts (decision 0230). Every figure is made up.
+
+test.beforeEach(({ api }) => {
+  fill(api)
+  fillOpportunities(api)
+})
+
+const open = async (page: Page, name: string, from = '/sites/s1/search-console') => {
+  await page.goto(from)
+  await page.getByRole('button', { name: `Make a picture of ${name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('canvas')).toHaveAttribute('data-ready', 'true')
+  return dialog
+}
+/** The width and height a PNG says it has. */
+const sizeOf = (png: Buffer) => [png.readUInt32BE(16), png.readUInt32BE(20)]
+const drawnAs = (dialog: import('@playwright/test').Locator) => dialog.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL())
+
+for (const [shape, size] of [['Slide', [1920, 1080]], ['Square', [1600, 1600]], ['Tall', [1280, 1600]], ['Wide', [2000, 840]]] as const) {
+  test(`${shape} downloads as a PNG of its size, named for what it shows`, async ({ page }) => {
+    const dialog = await open(page, 'Google Search performance')
+    await dialog.getByRole('button', { name: shape, exact: true }).click()
+    await expect(dialog.locator('canvas')).toHaveAttribute('data-ready', 'true')
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()])
+    expect(file.suggestedFilename()).toBe('example-google-search-performance-2026-11-03-to-2026-11-30.png')
+    const png = await readFile((await file.path())!)
+    expect(png.subarray(1, 4).toString()).toBe('PNG')
+    expect(sizeOf(png)).toEqual([...size])
+  })
+}
+
+test('it asks for nothing while it is made, and copies as a picture', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/sites/s1/search-console')
+  await expect(page.getByRole('button', { name: 'gutter cleaning', exact: true })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const asked: string[] = []
+  page.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && !r.url().endsWith('.woff2') && !r.url().includes('/site-icons')) asked.push(r.url()) })
+  await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy' }).click()
+  await expect(page.getByText('Copied. Paste it into')).toBeVisible()
+  expect(await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types))).toEqual(['image/png'])
+  expect(asked).toEqual([])
+})
+
+test('hiding the site takes its name and the query out of the picture', async ({ page }) => {
+  await page.goto('/sites/s1/search-console?open=gutter%20cleaning')
+  await page.getByRole('button', { name: 'Make a picture of gutter cleaning' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Example\. gutter cleaning\./)
+  await dialog.getByRole('switch', { name: 'Hide the site' }).click()
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^One query\. 3 Nov to 30 Nov 2026\. Clicks 30, was 20/)
+  await expect(dialog.getByLabel('Title')).toHaveValue('One query')
+  await dialog.getByLabel('Title').fill('Our best query')
+  await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Our best query\./)
+})
+
+test('the mark is on until it is turned off, and the choice is kept', async ({ page }) => {
+  const dialog = await open(page, 'Google Search performance')
+  const mark = dialog.getByRole('switch', { name: 'Made with OpenOptimize' })
+  await expect(mark).toHaveAttribute('aria-checked', 'true')
+  const marked = await drawnAs(dialog)
+  await mark.click()
+  await dialog.getByRole('button', { name: 'Dark' }).click()
+  await expect(dialog.locator('canvas')).toHaveAttribute('data-ready', 'true')
+  expect(await drawnAs(dialog)).not.toBe(marked)
+  const again = await open(page, 'Google Search performance')
+  await expect(again.getByRole('switch', { name: 'Made with OpenOptimize' })).toHaveAttribute('aria-checked', 'false')
+  await expect(again.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('it draws the lines that are on, narrowed as the screen is', async ({ page }) => {
+  await page.goto('/sites/s1/search-console?country=aus&device=mobile&type=web-ai')
+  await page.getByRole('button', { name: 'Total impressions' }).click()
+  await page.getByRole('button', { name: 'Make a picture of Google Search performance' }).click()
+  await expect(page.getByRole('dialog').getByRole('img')).toHaveAttribute('aria-label', 'Example. Google Search performance. Web: Generative AI. Australia. Mobile. 3 Nov to 30 Nov 2026. Clicks 100, was 80.')
+})
+
+for (const width of [360, 390, 768, 1440]) {
+  test(`every chart on Overview can be a picture, and the dialog fits at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    for (const name of ['Clicks from Google Search', 'Impressions in Google Search', 'Click-through rate in Google Search', 'Average position in Google Search']) {
+      const dialog = await open(page, name, '/sites/s1/overview')
+      for (const shape of ['Slide', 'Tall']) {
+        await dialog.getByRole('button', { name: shape, exact: true }).click()
+        const [outer, inner] = [await dialog.boundingBox(), await dialog.locator('canvas').boundingBox()]
+        expect(inner!.x).toBeGreaterThanOrEqual(outer!.x)
+        expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width)
+      }
+    }
+    await expectNoPageOverflow(page)
+  })
+}

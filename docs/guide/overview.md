@@ -18,7 +18,8 @@ one. A site opens on **Overview**.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
   dates of the same length to compare.
 
-Select any title, row or **See all** to open the screen it came from, on the same dates.
+Select any title, row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
+[a picture of it](share-figures.md#copy-a-chart-as-a-picture) to share.
 
 These figures are for owners and admins, once Search Console is [connected](search-console.md). Without it, and for everyone
 else except guests, Overview shows how many pages were found and how many are scored. While figures are importing, it shows the

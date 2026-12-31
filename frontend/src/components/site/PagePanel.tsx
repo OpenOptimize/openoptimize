@@ -3,10 +3,11 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api } from '@/lib/api'
-import { count, MEASURES, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import { count, MEASURES, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
+import { SearchPicture } from './ChartPicture'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimize'
@@ -58,10 +59,16 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                 <Legend period={search!.period!} before={search!.before} />
                 {(['clicks', 'impressions'] as Measure[]).map((m) => (
                   <section key={m} aria-label={MEASURES[m]}>
-                    <div className="mb-2 flex items-baseline gap-2">
-                      <h3 className="text-[12.5px] text-muted-foreground">{MEASURES[m]}</h3>
-                      <b className="text-[17px] font-semibold tabular-nums">{shown(valueOf(row.now!, m), m)}</b>
-                      {row.before && <Change now={row.now!} before={row.before} of={m} />}
+                    <div className="mb-1 flex items-center gap-2">
+                      <div className="flex flex-1 items-baseline gap-2">
+                        <h3 className="text-[12.5px] text-muted-foreground">{MEASURES[m]}</h3>
+                        <b className="text-[17px] font-semibold tabular-nums">{shown(valueOf(row.now!, m), m)}</b>
+                        {row.before && <Change now={row.now!} before={row.before} of={m} />}
+                      </div>
+                      <SearchPicture
+                        subject={{ title: `${MEASURES[m]}: ${title}`, hidden: `${MEASURES[m]}: one page`, site, about: type === 'web' ? [] : [TYPES[type].name] }}
+                        measures={[m]} now={row.now!} before={row.before} points={data.points} period={search!.period!} compared={search!.before}
+                      />
                     </div>
                     <LineChart points={data.points} of={m} height={84} />
                   </section>
