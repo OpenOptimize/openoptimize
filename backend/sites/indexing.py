@@ -54,6 +54,7 @@ JOB_KIND = "index_site"
 FAILED = "Pages could not be read. Try again."
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NO_MORE_PAYING = "Not paid for: the site has more pages than when reading it was agreed."
+NOT_FREE = "The site wouldn't let it be read, and the weekly read never pays for a page."
 LEFT_OUT = "Redirects where it may not read"
 SUFFIX_MOVED = "The title ending kept changing while pages were profiled. Read the pages again."
 MAX_READS = 4  # a page read again: a canonical nobody read, or an address moved meanwhile
@@ -171,6 +172,7 @@ class Outcome:
     extra: pagerecord.Extra = field(default_factory=pagerecord.Extra)
     refused: bool = False
     kept: bool = False  # not had this time, by a run that pays for nothing: what is held stands
+    unsure: bool = False  # left alone as a robots.txt couldn't be read, which says nothing of the page
     skipped: bool = False  # left out by the site's rules: nothing written to the page
     charge: str = ""  # the paid read's: "paid", "none" or "maybe" (fetch.Fetched.charge)
 
@@ -885,6 +887,28 @@ def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) ->
     return suffix
 
 
+def _unsure(out: Outcome, hosts: set[str]) -> bool:
+    """Whether the page was left alone only because a robots.txt couldn't be read."""
+    if not hosts:
+        return False
+    if out.mark == Mark.REDIRECTED and out.error == LEFT_OUT:
+        key = _key(out.final)
+    else:
+        key = _key(out.address) if out.mark == Mark.ROBOTS else None
+    return key is not None and key[1] in hosts
+
+
+def _for_nothing(page: Page, out: Outcome) -> None:
+    """In a run that pays for nothing, a page it couldn't get stays as it was. So does one it has only
+    from what someone paid for lately: kept as read that way, it would be left out from then on."""
+    if out.error == NO_MORE_PAYING:
+        out.error = NOT_FREE
+    if page.read_at is None:
+        return
+    if out.unsure or out.via == "firecrawl" or out.mark in (Mark.REFUSED, Mark.FAILED):
+        out.kept, out.text = True, None
+
+
 # --- the job ---------------------------------------------------------------------------
 
 
@@ -913,19 +937,23 @@ def run(job: Job) -> None:
         if not (site.index_status == Site.FindStatus.FINDING and site.index_started):
             # A new run. One that was stopped part way continues from where it got to, with
             # the total and counts it had: pages it dealt with may have left the list since.
+            left = listed(workspace_id, site.id).count() - total
             changes.update(
                 index_total=total,
                 index_started=timezone.now(),
                 index_read=0,
                 index_failed=0,
                 index_excluded=0,
-                index_refused=0,
+                # Those a free run leaves out were turned away before, and nothing says they aren't now.
+                index_refused=min(site.index_refused, left),
                 index_cost=0,
             )
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(**changes)
         site = Site.objects.in_workspace(workspace_id).get(id=site.id)
 
     robots: dict = {}
+    # Hosts whose robots.txt couldn't be read. Nothing on them is asked for, and it says nothing of a page.
+    unsure: set[str] = set()
     delay = 0.0
     if site.respect_robots:
         for host in dict.fromkeys(s.host for s in scopes if s.kind == SiteScope.Kind.INCLUDE):
@@ -937,6 +965,8 @@ def run(job: Job) -> None:
                 plain, _, plain_problem = sitemaps.robots(f"http://{host}/")
                 if plain is not None and plain_problem is None:
                     parser = plain
+                elif parser is not None:
+                    unsure.add(host)
             robots[host] = parser
             if parser is not None:
                 delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
@@ -1003,8 +1033,9 @@ def run(job: Job) -> None:
         page = pending.pop(0)
         jobs.heartbeat(job)
         out = read_one(page, rules, wait, before_paying, settle)
-        if free and out.mark in (Mark.REFUSED, Mark.FAILED) and page.read_at is not None:
-            out.kept = True
+        out.unsure = _unsure(out, unsure)
+        if free:
+            _for_nothing(page, out)
         reads[page.id] = reads.get(page.id, 0) + 1
         again = reads[page.id] < MAX_READS
         for also in write_one(job, site.id, out, rules, again=again):

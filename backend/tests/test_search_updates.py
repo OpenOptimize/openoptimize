@@ -104,6 +104,7 @@ def test_one_announced_first_begins_when_it_was_released():
         ("Released the update on March 18, 2062.", date(2026, 3, 19)),
         ("Released the update on March 18, 2025.", date(2026, 3, 19)),
         ("We released the update.", date(2026, 3, 19)),
+        ("Released the update. More will be released in the coming weeks.", date(2026, 3, 19)),
         ("The update has been released.", date(2026, 3, 19)),
         ("The update will be released soon.", None),
     ],

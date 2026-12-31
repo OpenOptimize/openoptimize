@@ -1,5 +1,5 @@
 // How a site's pages changed, from one read to the next (decision 0172).
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import { Notice } from '@/components/Head'
@@ -104,9 +104,14 @@ function Part({ data, part }: { data: PageChangeDetail; part: PageChangePart }) 
     const [was, is] = [lineOf(data.was, part), lineOf(data.now, part)]
     return part === 'title' || part === 'description' ? <Runs was={was} is={is} /> : <><del className="change-removed">{was}</del> <ins className="change-added">{is}</ins></>
   }
+  return <Blocks data={data} part={part} />
+}
+
+function Blocks({ data, part }: { data: PageChangeDetail; part: PageChangePart }) {
+  const blocks = useMemo(() => blocksOf(data.was, data.now, part), [data, part])
   return (
     <div className="space-y-2">
-      {blocksOf(data.was, data.now, part).map((block, i) => ('same' in block
+      {blocks.map((block, i) => ('same' in block
         ? <p key={i} className="text-[12.5px] text-muted-foreground">{count(block.same)} unchanged</p>
         : <p key={i}>{block.was === null ? <ins className="change-added">{block.is}</ins> : block.is === null ? <del className="change-removed">{block.was}</del> : <Runs was={block.was} is={block.is} />}</p>))}
     </div>

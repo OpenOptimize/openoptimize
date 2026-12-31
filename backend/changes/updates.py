@@ -113,7 +113,8 @@ class Update:
 _LINK = re.compile(r"<[^>]*>")
 _RELEASED = re.compile(r"(?<!be )\breleased\b", re.I)
 _RELEASED_ON = re.compile(r"\breleased\b[^.,]*?\bon ([A-Z][a-z]+ \d{1,2}, \d{4})", re.I)
-_ANNOUNCED = re.compile(r"\bpre-?announced\b|\b(?:to|will) be released\b", re.I)
+_ANNOUNCED = re.compile(r"\bpre-?announced\b", re.I)
+_TO_COME = re.compile(r"\b(?:to|will) be released\b", re.I)
 _COMPLETE = re.compile(r"\brollout (?:was|is) complete\b", re.I)
 
 
@@ -128,9 +129,11 @@ def _started(incident: dict[str, Any]) -> date | None:
     early = complete = False
     for notice in sorted(incident.get("updates") or [], key=lambda n: datetime.fromisoformat(n["when"])):
         text = _LINK.sub("", notice["text"])
-        if announcing := bool(_ANNOUNCED.search(text)):
+        released = _RELEASED.search(text) and not _ANNOUNCED.search(text)
+        # A notice of one that is out can go on to say what will be released next.
+        if announcing := not released and bool(_ANNOUNCED.search(text) or _TO_COME.search(text)):
             early = True
-        elif _RELEASED.search(text):
+        elif released:
             begin, posted = _day(incident["begin"]), _day(notice["when"])
             on = _said_day(text)
             # A date that can't be right is a slip of the pen, so the day it was posted stands in.

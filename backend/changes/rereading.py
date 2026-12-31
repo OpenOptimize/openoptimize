@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.db.models import QuerySet
+from django.utils import timezone
 
 from accounts.models import Workspace
 from briefs import jobs, schedules
@@ -19,6 +20,7 @@ from .pagelog import REREAD
 
 JOB_KIND = REREAD
 EVERY = timedelta(days=7)
+SOON = timedelta(hours=1)
 
 
 def pages(site: Site) -> QuerySet[Page]:
@@ -39,6 +41,12 @@ def run(job: Job) -> None:
         own = Site.objects.in_workspace(job.workspace_id)
         site = own.select_for_update(no_key=True).filter(id=job.payload["subject"]).first()
         busy = site is not None and {site.index_status, site.find_status} & set(indexing.BUSY)
+        if site is not None and site.find_status in indexing.BUSY:
+            # Its pages are being looked for, which reads none of them.
+            soon = timezone.now() + SOON
+            Schedule.objects.in_workspace(job.workspace_id).filter(kind=JOB_KIND, subject=site.id).update(
+                due=soon
+            )
         # One being read now is as good. Nobody has had this one's pages read before without `indexed_at`.
         if site is not None and not busy and site.indexed_at and pages(site).exists():
             own.filter(id=site.id).update(index_status=Site.FindStatus.QUEUED, index_error="")

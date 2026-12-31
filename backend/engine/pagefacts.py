@@ -3,6 +3,7 @@ it asks not to be indexed, and every link on it with its anchor text (issue #259
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -63,11 +64,20 @@ def noindex_in(value: str, agent: str = "openoptimizebot") -> bool:
     return False
 
 
+_DECLARATION = re.compile(r"^\s*<\?xml\b[^>]*\?>", re.I)
+
+
+def undeclared(doc_html: str) -> str:
+    """Without an XML declaration at its top, which names the encoding of bytes that are text by now.
+    lxml refuses the whole page for one."""
+    return _DECLARATION.sub("", doc_html.removeprefix("\ufeff"), count=1)
+
+
 def facts(doc_html: str, address: str) -> Facts:
     """The page's canonical address, whether it asks not to be indexed, and its links."""
     out = Facts()
     try:
-        root = lxml_html.document_fromstring(doc_html)
+        root = lxml_html.document_fromstring(undeclared(doc_html))
     except (etree.ParserError, ValueError):
         return out
     try:

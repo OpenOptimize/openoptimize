@@ -16,6 +16,12 @@ describe('what changed on a page', () => {
       { same: 1 },
     ])
   })
+  it('is quick on a long page rewritten from end to end', () => {
+    const page = (word: string) => said({ text: Array.from({ length: 2000 }, (_, n) => `${word}${n} ${word}a ${word}b ${word}c ${word}d`).join('\n\n') })
+    const start = performance.now()
+    expect(blocksOf(page('old'), page('new'), 'text')).toHaveLength(4000)
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
   it('shows a heading whose level changed, and a link that went', () => {
     expect(blocksOf(said({ headings: [[2, 'Prices']] }), said({ headings: [[3, 'Prices']] }), 'headings')).toEqual([{ was: 'H2 Prices', is: 'H3 Prices' }])
     expect(blocksOf(said({ links: [['https://example.com/b', 'More']] }), said({}), 'links')).toEqual([{ was: 'More → https://example.com/b', is: null }])

@@ -24,33 +24,38 @@ const blocks = (said: PageSaid, part: PageChangePart): string[] => {
   return (said.text ?? '').split('\n\n').filter(Boolean)
 }
 
-const wordsOf = (text: string) => new Set(text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+type Worded = { text: string; words?: Set<string> }
+const wordsOf = (block: Worded) => (block.words ??= new Set(block.text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []))
+// As far on as History looks for an edited block, so a rewritten page doesn't compare every block with every other.
+const NEAR = 60
 /** Whether one block is the other edited, by the same measure as History: two fifths of its words. */
-function edited(a: string, b: string): boolean {
+function edited(a: Worded, b: Worded): boolean {
   const [x, y] = [wordsOf(a), wordsOf(b)]
   const most = Math.max(x.size, y.size)
+  if (!most || Math.min(x.size, y.size) / most < 0.4) return false
   let both = 0
   for (const word of x) if (y.has(word)) both++
-  return most > 0 && both / most >= 0.4
+  return both / most >= 0.4
 }
 
 /** The blocks that changed, in page order, with how many were left alone between them. */
 export function blocksOf(was: PageSaid, is: PageSaid, part: PageChangePart): Block[] {
   const out: Block[] = []
-  let gone: string[] = []
-  const flush = () => { out.push(...gone.map((text) => ({ was: text, is: null }))); gone = [] }
+  let gone: Worded[] = []
+  const flush = () => { out.push(...gone.map(({ text }) => ({ was: text, is: null }))); gone = [] }
   for (const { kind, items } of runsOf(blocks(was, part), blocks(is, part), (b) => b)) {
     if (kind === 'same') {
       flush()
       out.push({ same: items.length })
-    } else if (kind === 'removed') gone = items
+    } else if (kind === 'removed') gone = items.map((text) => ({ text }))
     else {
       for (const text of items) {
-        const at = gone.findIndex((old) => edited(old, text))
+        const now = { text }
+        const at = gone.slice(0, NEAR).findIndex((old) => edited(old, now))
         if (at < 0) out.push({ was: null, is: text })
         else {
           // Those before it were taken out, as edited blocks keep their order.
-          out.push(...gone.slice(0, at).map((old) => ({ was: old, is: null })), { was: gone[at]!, is: text })
+          out.push(...gone.slice(0, at).map((old) => ({ was: old.text, is: null })), { was: gone[at]!.text, is: text })
           gone = gone.slice(at + 1)
         }
       }

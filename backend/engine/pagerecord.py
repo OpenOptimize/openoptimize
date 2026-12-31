@@ -51,7 +51,7 @@ def take(doc_html: str, address: str, robots: str, text: str) -> Extra:
     try:
         # Read without comments, so those in the middle of a sentence don't cut it.
         parser = lxml_html.HTMLParser(remove_comments=True, remove_pis=True)
-        root = lxml_html.document_fromstring(doc_html, parser=parser)
+        root = lxml_html.document_fromstring(pagefacts.undeclared(doc_html), parser=parser)
         base = httpx.URL(address)
     except (etree.ParserError, ValueError, httpx.InvalidURL):
         out.robots = ", ".join(sorted(rules))

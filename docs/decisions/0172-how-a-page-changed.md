@@ -19,14 +19,14 @@ Clicks move because a page changed, and often nobody remembers that it did. The 
 - **Two reads are compared only when they were made the same way.** A page got through the paid reader can come out differently from the same page read plainly, and so can one read by newer rules (`pagerecord.VERSION`). The
   first read after either is a new thing to compare with.
 - **Only links in the main text count.** A new menu item would otherwise be a change to every page.
-- **When it changed is between two reads**, and the list says both days. A chart marks the day it was found. Both are
+- **When it changed is between two reads**, and the list says both days. The first is the last read that saw what is compared: for a page that was gone or blocked meanwhile, the read before that. A chart marks the day it was found. Both are
   days as Google counts them, like every mark and figure (0170).
 
 ### Reading again
 
 - **Once a person has had a site's pages read, they are read again every week.** Anyone who manages sites can turn it off, and it stays off. A site read before this version starts when someone reads it again or turns it on.
 - **It is the same run a person starts**, so it keeps to the site's reading speed and rules, robots.txt included, asks only for pages that changed where the site supports that, and carries on after a restart.
-- **It never pays.** It acts for nobody, as a scheduled import does, so it has nobody's say to spend. Pages only a paid read could get are left out, and the screen says how many. A page it can't get this time is left as it was.
+- **It never pays.** It acts for nobody, as a scheduled import does, so it has nobody's say to spend. Pages only a paid read could get are left out, and the screen says how many. A page it can't get this time is left as it was, and so is every page of a host whose `robots.txt` can't be read, which says to ask for nothing and says nothing of the pages. A page someone paid for once is left out until a person's own run reads it plainly again, even if what turned the plain read away has passed.
 - **The screen says how many pages it reads and when**, whether it is on or off. Having the pages read is what turns it on, so the count is there from the first read.
 
 ### Showing it

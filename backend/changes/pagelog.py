@@ -64,9 +64,12 @@ def _read(page: Page, out) -> dict | None:
         "via": "",
         "rules": None,
     }
+    if out.unsure:
+        return None
     if out.mark == Page.Mark.ROBOTS:
         return empty | {"blocked": True}
-    if out.hops and out.final and key_of(out.final) != key_of(page.address):
+    # A paid read says where it ended up, not how it got there.
+    if (out.hops or out.via == "firecrawl") and out.final and key_of(out.final) != key_of(page.address):
         # What was read is another page's. A page that moved has its new address by now.
         return empty | {"redirect": out.final[:2000]}
     if out.text is None:
@@ -99,6 +102,7 @@ def before(versions: Iterable[PageVersion]) -> dict | None:
         return None
     known = {name: getattr(last, name) for name in ("blocked", "status", "redirect", "address")}
     known |= {name: getattr(content, name, None) for name in (*CONTENT, "words", "via", "rules")}
+    known |= {"seen": last.seen, "content_seen": content.seen if content else None}
     return known
 
 
@@ -118,6 +122,14 @@ def differs(was: dict | None, now: dict) -> list[str]:
 
 def _known(version: PageVersion) -> dict:
     return {name: getattr(version, name) for name in (*FIELDS, "words", "via", "rules")}
+
+
+def _since(was: dict | None, changed: list[str]) -> datetime | None:
+    """When the page was last known to be as it was. What it said can be older than its last answer:
+    a page that was gone for a month could have changed at any time in it."""
+    if was is None:
+        return None
+    return was["content_seen"] if {*changed} & {*CONTENT} else was["seen"]
 
 
 def keep(site: Site, page: Page, out, now: datetime) -> None:
@@ -141,7 +153,7 @@ def keep(site: Site, page: Page, out, now: datetime) -> None:
         site=site,
         found=now,
         seen=now,
-        since=last.seen if last else None,
+        since=_since(was, changed),
         changed=changed,
         words_before=was["words"] if was and "text" in changed else None,
         **found,
