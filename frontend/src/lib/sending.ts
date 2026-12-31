@@ -53,6 +53,8 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
     return got
   }, [briefId], polling ? POLL_MS : null)
   const info = data ?? NOTHING
+  // Until it has loaded, no publications means only that nobody has looked.
+  const known = Boolean(briefId) && data !== null
   const sending = info.publications.some((p) => p.sending)
   useEffect(() => setPolling(sending), [sending])
   const latest = useRef(info)
@@ -173,6 +175,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<numbe
   return {
     briefId,
     info,
+    known,
     link,
     unlink,
     /** The connection the section shows, how it is filed there, and how its send stands. */
