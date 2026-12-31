@@ -44,7 +44,7 @@ def test_it_lists_the_open_ones_most_serious_first(made, site, ask):
     assert [a["title"] for a in said["alerts"]] == ["Clicks fell", "Impressions fell", "Rising"]
     assert said["total"] == said["counts"]["open"] == 3
     first, second, _ = said["alerts"]
-    assert first["figures"] == [{"name": "Clicks", "now": 660, "before": 1000, "unit": ""}]
+    assert first["figures"] == [{"name": "Clicks", "now": 660, "before": 1000, "unit": "", "better": ""}]
     assert second["figures"][0]["now"] is None
     assert first["site_name"] == site.name and first["url"].endswith(f"/alerts?open={first['id']}")
     assert [a["title"] for a in ask(severity="good")["alerts"]] == ["Rising"]
@@ -89,7 +89,7 @@ def test_one_has_what_is_behind_it(made, site, ask):
         {
             "kind": "page",
             "name": "https://example.com/a",
-            "figures": [{"name": "Clicks", "now": 3, "before": 90, "unit": ""}],
+            "figures": [{"name": "Clicks", "now": 3, "before": 90, "unit": "", "better": ""}],
         }
     ]
     assert said["series"]["points"][0]["value"] is None and "about" in said

@@ -251,7 +251,7 @@ export type Publication = {
   attempts: SendAttempt[]
 }
 
-export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string }
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better?: string }
 export type AlertSummary = {
   id: string
   site: string

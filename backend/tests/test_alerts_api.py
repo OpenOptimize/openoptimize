@@ -56,7 +56,7 @@ def test_open_alerts_come_by_how_serious_they_are(made, site, owner):
     finds(made, site, good, watch, look)
     said = listed(owner)
     assert [row["title"] for row in said["rows"]] == ["Fell", "Watch it", "Up"]
-    assert said["rows"][0]["figure"] == {"name": "Clicks", "now": 40, "before": 80, "unit": ""}
+    assert said["rows"][0]["figure"] == {"name": "Clicks", "now": 40, "before": 80, "unit": "", "better": ""}
     assert said["rows"][1]["figure"] is None
     assert (said["rows"][0]["began"], said["rows"][0]["site"]) == ("2026-06-01", str(site.id))
     assert said["counts"] == {"open": 3, "resolved": 0, "dismissed": 0, "snoozed": 0}

@@ -206,7 +206,7 @@ function None({ status, site, data }: { status: AlertStatus; site?: Site; data: 
   let said: ReactNode = null
   if (status === 'open' && site) {
     if (data.checked) said = <p className="text-muted-foreground">Checked with the figures up to {dayName(data.checked, true)}.</p>
-    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts start once the site has figures from Search Console and a check is on.</p><Link to="/settings/sites" className="btn">Site settings</Link></Blank>
+    else if (data.waiting.length === 0) return <Blank title="No alerts yet"><p className="text-muted-foreground">Alerts start once the site has data, such as from Search Console, and a check is on.</p><Link to="/settings/sites" className="btn">Site settings</Link></Blank>
   }
   return <Blank title={NONE[status]}>{said}</Blank>
 }

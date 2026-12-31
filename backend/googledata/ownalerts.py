@@ -39,6 +39,7 @@ ITEMS = 10
 Metric = Literal["clicks", "impressions", "ctr", "position"]
 TITLES = {"clicks": "Clicks", "impressions": "Impressions", "ctr": "CTR", "position": "Average position"}
 UNITS = {"clicks": "", "impressions": "", "ctr": "%", "position": "position"}
+BETTER = {"clicks": "more", "impressions": "more", "ctr": "more", "position": "less"}
 DEVICES = ("desktop", "mobile", "tablet")
 _WORDS = {
     "equals": "is",
@@ -341,7 +342,7 @@ def _found(look: Look, own: OwnAlert, rule: Rule) -> Found | None:
         title=own.name or said,
         severity=registry.Severity(own.severity),
         what=f"{what}.",
-        figures=[Figure(TITLES[rule.metric], today.now, today.before, unit)],
+        figures=[Figure(TITLES[rule.metric], today.now, today.before, unit, BETTER[rule.metric])],
         items=_behind(look, rule, now, before),
         series=[registry.Point(d, v) for d, v in sorted(judged.alone.items())],
         series_name=TITLES[rule.metric],
@@ -396,7 +397,7 @@ def _behind(look: Look, rule: Rule, now: Period, before: Period | None) -> list[
         if rule.change and adds and (not change or (change > 0) != (rule.test == "rose")):
             continue
         a, b = (_shown(rule, found) for found in (row, row["previous"]))
-        figure = Figure(TITLES[rule.metric], a, b, UNITS[rule.metric])
+        figure = Figure(TITLES[rule.metric], a, b, UNITS[rule.metric], BETTER[rule.metric])
         items.append(Item(What.PAGE, row["page"], [figure], page=ids.get(row["page"])))
     return items
 

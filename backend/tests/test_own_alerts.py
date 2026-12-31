@@ -228,7 +228,7 @@ def test_one_that_holds_opens_an_alert_with_its_pages(make, owner, on_day):
     work()
     (alert,) = Alert.objects.filter(check_name=ownalerts.NAME)
     assert (alert.title, alert.severity) == ("Guides", "watch")
-    assert alert.figures == [{"name": "Clicks", "now": 91, "before": 140, "unit": ""}]
+    assert alert.figures == [{"name": "Clicks", "now": 91, "before": 140, "unit": "", "better": "more"}]
     assert [(i["page"], i["figures"][0]["now"]) for i in alert.items] == [(str(fell.id), 14)]
     assert "28 June 2026" in alert.what and "21 June 2026" in alert.what
     assert alert.notes[0] == "The rule: Clicks fell by at least 25% in 7 days."

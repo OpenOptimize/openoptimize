@@ -191,7 +191,7 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
                 severity=LOOK if metric == "clicks" else WATCH,
                 what=f"{name} from {_between(week_now)}: {now:,}. A usual week before that had "
                 f"{round(before[0]):,}.",
-                figures=[Figure(f"{name} in a week", now, round(before[0]))],
+                figures=[Figure(f"{name} in a week", now, round(before[0]), better="more")],
                 items=_fallen_pages(look, week_now, week_before, metric),
                 series=_series({d: by_day.get(d, 0) for d in days_in([period])}, unknown, day),
                 series_name=name,
@@ -244,7 +244,7 @@ def _pages(look: Look) -> dict[UUID, str]:
 
 
 def _page(id_: UUID, address: str, metric: str, now: float, before: float) -> Item:
-    return Item(What.PAGE, address, [Figure(metric.capitalize(), now, before)], page=id_)
+    return Item(What.PAGE, address, [Figure(metric.capitalize(), now, before, better="more")], page=id_)
 
 
 @dataclass(frozen=True)
@@ -287,7 +287,10 @@ def _page_alerts(
                 figures=[
                     Figure("Pages", len(ids)),
                     Figure(
-                        metric.capitalize(), sum(found[i].now for i in ids), sum(found[i].before for i in ids)
+                        metric.capitalize(),
+                        sum(found[i].now for i in ids),
+                        sum(found[i].before for i in ids),
+                        better="more",
                     ),
                 ],
                 series=_series({d: f[metric] for d, f in daily.items()}, unknown, look.day),
@@ -568,9 +571,15 @@ def _search_alerts(look: Look, found: dict[str, dict], say: Callable[[list[dict]
                         What.SEARCH,
                         row["query"],
                         [
-                            Figure("Position", row["position"], row["previous"]["position"], "position"),
+                            Figure(
+                                "Position", row["position"], row["previous"]["position"], "position", "less"
+                            ),
                             *(
-                                Figure(f"{m.capitalize()} a week", *_weekly(row[m], row["previous"][m]))
+                                Figure(
+                                    f"{m.capitalize()} a week",
+                                    *_weekly(row[m], row["previous"][m]),
+                                    better="more",
+                                )
                                 for m in ("impressions", "clicks")
                             ),
                         ],

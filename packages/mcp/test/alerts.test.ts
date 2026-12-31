@@ -38,6 +38,7 @@ const alert: AlertSummary = {
   what: 'The last 7 days are well below a usual week.',
   figures: [
     { name: 'Clicks', now: 660, before: 1000, unit: '' },
+    { name: 'Errors', now: 90, before: 20, unit: '', better: 'less' },
     { name: 'Average position', now: null, before: 4.2, unit: 'position' },
   ],
   began: '2026-12-08',
@@ -65,7 +66,7 @@ describe('Alerts tools', () => {
     expect(calls[0]?.url).toBe(`${BASE}/api/v1/alerts?severity=look&site=s1&limit=1`)
     expect(text(r).startsWith('Note: Turned off')).toBe(true)
     expect(text(r)).toContain('Needs a look: Clicks fell 34% [a1], Shop (began 2026-12-08, data to 2026-12-14)')
-    expect(text(r)).toContain('Clicks 660, from 1,000; Average position (lower is better) not shown, from 4.2')
+    expect(text(r)).toContain('Clicks 660, from 1,000; Errors (lower is better) 90, from 20; Average position (lower is better) not shown, from 4.2')
     expect(text(r)).toContain('More: ask again with offset 1.')
     expect(r.structuredContent).toEqual(list)
   })

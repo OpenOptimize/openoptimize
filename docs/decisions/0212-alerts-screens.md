@@ -22,6 +22,8 @@ An alert is worth having when someone can see in a few seconds what happened, wh
   - **Dismiss:** it isn't a problem. It stays quiet unless it has been over for a week and comes back.
 - **One that is over by itself can't be opened again,** as the figures no longer show it.
 - **When some checks can't answer, a line above the list says how many and why,** so an empty list is never read as all being well. The list for all sites names the sites it is so for. An empty list for one site says up to which day it was checked.
+- **The screens know no check by name.** A check brings its own title, words, figures, chart and limits, so another area's checks show without a change here. A figure says which way
+  is better, and only then is a change in it green or red: more clicks are good, more errors aren't. Every limit is a number.
 - **Limits are changed for each site, and saved one check at a time.** Only what someone changed is stored, so better starting limits reach the other sites. A changed limit has
   the check answer again at once (0210).
 

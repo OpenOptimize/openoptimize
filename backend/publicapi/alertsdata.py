@@ -56,6 +56,9 @@ class FigureRow(Schema):
         "position when it wasn't shown then."
     )
     unit: str = Field(description="`%`, `position` (lower is better) or empty.")
+    better: str = Field(
+        default="", description="Which way is better: `more`, `less`, or empty when the check doesn't say."
+    )
 
 
 class AlertRow(Schema):

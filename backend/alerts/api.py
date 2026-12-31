@@ -49,6 +49,8 @@ class FigureOut(Schema):
     now: float | None
     before: float | None
     unit: str
+    # "more", "less", or empty when the check doesn't say.
+    better: str = ""
 
 
 class AlertRowOut(Schema):

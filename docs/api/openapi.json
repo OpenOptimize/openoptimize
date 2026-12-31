@@ -2412,6 +2412,12 @@
             "description": "What it is compared with. Null when there is nothing to compare it with, or for a position when it wasn't shown then.",
             "title": "Before"
           },
+          "better": {
+            "default": "",
+            "description": "Which way is better: `more`, `less`, or empty when the check doesn't say.",
+            "title": "Better",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"

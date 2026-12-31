@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from ninja import Schema
@@ -49,8 +49,10 @@ class Figure:
     name: str
     now: float | None
     before: float | None = None
-    # "", "%", or "position", where up is worse.
+    # "", "%", or "position", where less is better.
     unit: str = ""
+    # "more" or "less", so a change can be shown as good or bad. Left empty, it is shown as neither.
+    better: Literal["", "more", "less"] = ""
 
 
 class What(StrEnum):
@@ -196,12 +198,15 @@ def register(
     """Add a check. It runs once for each new day of its source's data. With `every_look` it runs each
     time the source is looked at, new day or not, for problems with the source itself.
 
-    `name` is stored, so never change it. Every setting needs a default."""
+    `name` is stored, so never change it. Every setting is a number and needs a default."""
     if not _NAME.fullmatch(name) or len(name) > CHECK_MAX:
         raise ValueError(f"{name!r} can't name a check: use words like bing.clicks-fell")
     if source not in SOURCES:
         raise ValueError(f"Add the source {source!r} before its checks")
     if (had := CHECKS.get(name)) is not None and had.run is not run:
         raise ValueError(f"There are two checks named {name}")
-    settings()
+    # The site's settings have a number box for each, and nothing else.
+    for field_name, value in settings().model_dump().items():
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(f"The setting {field_name} of {name} has to be a number")
     CHECKS[name] = Check(name, title, settings, run, source, about, on, every_look, listed)

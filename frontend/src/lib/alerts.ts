@@ -48,5 +48,5 @@ export const pressing = (c: AlertCount | undefined) => (c ? c.look + c.watch : 0
 export const useCounts = () => useSyncExternalStore(subscribe, () => held, () => null)
 
 export const figure = (value: number | null, unit: string) => (value === null ? '–' : unit === 'position' ? shown(value, 'position') : `${count(value)}${unit}`)
-/** A position going down the page is a higher number, and no better for it. */
-export const better = (f: AlertFigure) => (f.now === null || f.before === null || f.now === f.before ? null : f.unit === 'position' ? f.now < f.before : f.now > f.before)
+/** Null when it isn't known, or the check doesn't say which way is better: a rise in errors is no good news. */
+export const better = (f: AlertFigure) => (f.now === null || f.before === null || f.now === f.before || !f.better ? null : (f.better === 'more') === (f.now > f.before))

@@ -640,7 +640,8 @@ export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { quer
 export type AlertSeverity = 'look' | 'watch' | 'good'
 export type AlertStatus = 'open' | 'resolved' | 'dismissed' | 'snoozed'
 /** `unit` is empty, `%`, or `position`, where up is worse. Null for what isn't known. */
-export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string }
+/** `better` is empty when the check doesn’t say which way is. */
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string; better: '' | 'more' | 'less' }
 export type AlertRow = {
   id: string
   site: string

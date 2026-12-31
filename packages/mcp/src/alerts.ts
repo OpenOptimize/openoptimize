@@ -15,7 +15,7 @@ const count = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 
 const value = (n: number | null, unit: string) => (n === null ? (unit === 'position' ? 'not shown' : 'not known') : `${count(n)}${unit === '%' ? '%' : ''}`)
 
 function figure(f: AlertFigure): string {
-  const lower = f.unit === 'position' ? ' (lower is better)' : ''
+  const lower = f.unit === 'position' || f.better === 'less' ? ' (lower is better)' : ''
   // A search new in the top 10 may not have been shown at all before.
   const before = f.before !== null ? `, from ${value(f.before, f.unit)}` : f.unit === 'position' ? ', no earlier position' : ''
   return `${f.name}${lower} ${value(f.now, f.unit)}${before}`

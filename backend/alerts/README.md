@@ -32,7 +32,7 @@ def clicks_fell(look: Look) -> list[Found]:
             title="Clicks from Bing fell",
             severity=LOOK,
             what="Fewer clicks in the last 14 days than in the 14 before.",
-            figures=[Figure("Clicks", now, before)],
+            figures=[Figure("Clicks", now, before, better="more")],
         )
     ]
 ```
@@ -53,7 +53,9 @@ def clicks_fell(look: Look) -> list[Found]:
 - `began` is the first day it shows in the data. `series` is for the chart (`series_name` says of what), oldest first, with `None` for a day nothing is known
   about. `items` are the pages or searches behind it: give a page its `page` id so it can be optimized. At most 200 are kept.
 - A check that can take many minutes calls `look.alive()` between its parts, or the run is taken for one that stopped.
-- Every setting needs a default and a `title`. They become the check's form in the site's settings.
+- **Say which way is better** when a figure has a `before`: `better="more"` for clicks, `better="less"` for errors. The screens color the
+  change by it. Left out, it has no color.
+- Every setting is a number with a default and a `title`. They become the check's form in the site's settings.
 - Never put a figure, an address or a search in a log.
 
 ## 2. Register it

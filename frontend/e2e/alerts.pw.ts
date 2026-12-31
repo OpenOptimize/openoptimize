@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { alert, day, fill } from './alerts-data.ts'
+import { alert, CHECKS, day, fill } from './alerts-data.ts'
 
 // Alerts for one site and for all of them (decision 0212). Every figure is made up.
 
@@ -251,4 +251,30 @@ test('an alert for a site added since still has its chart', async ({ page, api }
   await open(page, `?open=${api.alerts[0]!.id}`)
   await expect(panel(page).getByRole('img', { name: /^Clicks each day/ })).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Marks' })).toBeHidden()
+})
+
+test('a check from another area is shown by what it says of itself', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const other = alert(8, { check: 'made-up.errors', severity: 'look', title: 'Errors rose', what: 'More errors than the week before.', kind: 'other', names: ['Some reader'], items_total: 1, figure: { name: 'Errors', now: 90, before: 20, unit: '', better: 'less' } })
+  api.alerts = [other]
+  api.alertSays = {
+    check_title: 'Errors rose', items_total: 1, items: [{ kind: 'other', name: 'Some reader', page: null, figures: [] }],
+    figures: [other.figure!, { name: 'Answered', now: 53, before: 40, unit: '%', better: 'more' }, { name: 'Asked', now: 300, before: 200, unit: '', better: '' }],
+    series: { name: 'Share', unit: '%', points: [{ day: day(1), value: 20 }, { day: day(0), value: 90 }] },
+  }
+  api.alertChecks = [...CHECKS, { ...CHECKS[0]!, name: 'made-up.errors', title: 'Errors rose', source: 'Made-up source', limits: [{ name: 'share', title: 'Share (%)', value: 2.5, usual: 2.5, least: 0, most: 100, whole: false }] }]
+  await open(page)
+  await expect(page.getByText('More errors than the week before.')).toBeVisible()
+  await row(page, 'Errors rose').click()
+  const at = panel(page)
+  await expect(at.getByRole('img', { name: /^Share each day/ })).toBeVisible()
+  await expect(at.getByRole('heading', { name: 'Behind it' })).toBeVisible()
+  await expect(at.getByText('Some reader')).toBeVisible()
+  // More errors are bad, more answers are good, and nothing is made of a figure nobody spoke for.
+  await expect(at.getByText('90', { exact: true })).toHaveClass(/text-over/)
+  await expect(at.getByText('53%', { exact: true })).toHaveClass(/text-good/)
+  await expect(at.getByText('300', { exact: true })).toHaveClass(/text-foreground/)
+  await at.getByRole('link', { name: 'Change this check' }).click()
+  await expect(page.getByRole('heading', { name: 'Made-up source' })).toBeVisible()
+  await expect(page.getByLabel('Share (%)')).toHaveValue('2.5')
 })
