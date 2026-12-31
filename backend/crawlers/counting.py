@@ -22,6 +22,7 @@ from django.db.models import F, Min
 from django.utils import timezone
 
 from accounts.models import Workspace, hold_workspace
+from alerts import runs
 from briefs import jobs
 from briefs.models import Job
 from sites.models import PageUrl
@@ -42,6 +43,8 @@ from .models import (
 )
 from .taking import Request, address_digest, bare_query, is_page
 
+# As `alerting` names it for the alerts, which imports this app's figures.
+SOURCE = "crawlers"
 log_error = logging.getLogger(__name__)
 
 # How many addresses one log can have. A real site never gets near it. Something passing itself off
@@ -142,11 +145,17 @@ def _settle(workspace_id, log_id) -> None:
         log_id=log_id, status=LogUpload.Status.COUNTING
     )
     waiting = LogBatch.objects.in_workspace(workspace_id).filter(upload__isnull=False, log_id=log_id)
+    done = False
     for upload in rows.exclude(id__in=waiting.values("upload_id")).select_for_update(of=("self",)):
         if lost := upload.found.get("lost"):
             upload.error = f"{upload.error} {lost:,} of its requests couldn't be counted.".strip()
         upload.status = LogUpload.Status.FAILED if upload.error else LogUpload.Status.DONE
         upload.save(update_fields=["status", "error"])
+        done = True
+    site = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).values_list("site_id", flat=True)
+    if done and (site_id := site.first()) is not None:
+        # It can hold days that were answered for already.
+        runs.queue(Workspace.objects.get(id=workspace_id), [site_id], SOURCE, anew=True)
 
 
 def _said(batch: LogBatch, said: dict[str, int]) -> None:

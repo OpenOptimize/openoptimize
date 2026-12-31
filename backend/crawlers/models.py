@@ -44,6 +44,8 @@ class CrawlerLog(WorkspaceOwned):
     kept_at = models.DateTimeField(null=True, blank=True)
     # Requests that came in and could never be counted, so the figures can say so.
     lost = models.PositiveBigIntegerField(default=0)
+    # The last day, in UTC, its alerts were looked at.
+    looked = models.DateField(null=True, blank=True, editable=False)
 
     def give(self, secret: str) -> None:
         self.token_hash = linktokens.hash_token(secret)

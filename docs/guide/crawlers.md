@@ -239,6 +239,22 @@ your own server.
 An address that worked at any time in your log isn't here. Choose **404** under
 **Status codes** to see those too.
 
+## Be told when something is wrong
+
+Once a day, alerts look at what crawlers did, up to the last whole day:
+
+- **A crawler stopped coming**: a search engine or AI tool that came on most days, and
+  then not for 5 days.
+- **Crawlers get more errors**: server errors, or pages that have gone missing, at least
+  twice as often as the week before.
+- **An AI crawler is turned away**: at least half of what it asked for in 7 days was
+  refused.
+- **Requests stopped coming in**: nothing has come from your server for 3 days.
+
+You can change each limit. A day nothing came in for counts as unknown, never as a day
+without crawlers. An AI crawler your robots.txt keeps out never asks, so it can't be
+seen as turned away.
+
 ## Ask from a script or an AI agent
 
 All of this is in the [public API](api.md#see-what-crawlers-did), and an AI agent can
