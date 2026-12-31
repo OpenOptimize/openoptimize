@@ -160,7 +160,7 @@ def queue(workspace: Workspace, site_id: uuid.UUID, user_id) -> None:
 
 
 def _ask_again(workspace: Workspace, site_id: uuid.UUID) -> None:
-    """In an import carried on, what was given up on or refused is asked for again."""
+    """In an import carried on, lists given up on and single requests skipped are asked again."""
     held = {"bing_site_id": site_id}
     gone = Answer.objects.in_workspace(workspace).filter(**held, error=NO_ANSWER)
     gone._raw_delete(gone.db)
