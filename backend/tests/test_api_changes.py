@@ -5,11 +5,13 @@ from datetime import timedelta
 
 import pytest
 
-from accounts.models import Membership, Workspace
+from accounts.models import Membership, User, WorkspaceAccess
+from changes import updates
 from changes.models import UpdateFeed
 from changes.pagelog import FIELDS
 from publicapi.changes import What
 from publicapi.models import ApiToken
+from sites.models import Site
 
 from .helpers import send
 from .test_moves import join, moves, undo
@@ -19,6 +21,7 @@ from .test_seo_tests import CHANGED, figured, start  # noqa: F401 - a fixture
 from .test_site_index import (  # noqa: F401 - fixtures
     CARS,
     fixture_site,
+    place,
     read,
     site_web,
     web,
@@ -27,15 +30,22 @@ from .test_site_index import (  # noqa: F401 - fixtures
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+@pytest.fixture(autouse=True)
+def no_updates(monkeypatch):
+    monkeypatch.setattr(updates, "KNOWN", ())
+
+
+def maker() -> User:
+    return User.objects.get(email="sam@example.com")
+
+
 def agent(client):
     """Read as an agent does: with a token and no session."""
-    workspace = Workspace.objects.get()
-    maker = Membership.objects.get(organisation=workspace.organisation).user
-    _token, secret = ApiToken.issue(workspace, "agent", maker)
+    _token, secret = ApiToken.issue(Site.objects.first().workspace, "agent", maker())
 
-    def get(site: str, what: str, status: int = 200, **query):
+    def get(site: str, path: str, status: int = 200, **query):
         head = {"Authorization": f"Bearer {secret}"}
-        said = client.get(f"/api/v1/sites/{site}/{what}", query, headers=head)
+        said = client.get(f"/api/v1/sites/{site}/{path}", query, headers=head)
         assert said.status_code == status, said.content
         return said.json()
 
@@ -133,7 +143,11 @@ def test_a_token_sees_no_more_than_its_maker_does_now(figured):  # noqa: F811
     owner, site, pages = figured
     get = agent(owner)
     test = start(owner, site, pages=[str(pages[0].id)])
-    Membership.objects.update(role=Membership.Role.MEMBER)
+    seat = Membership.objects.get(user=maker())
+    WorkspaceAccess.objects.create(
+        workspace=pages[0].workspace, membership=seat, role=WorkspaceAccess.Role.MEMBER
+    )
+    Membership.objects.filter(id=seat.id).update(role=Membership.Role.MEMBER)
     assert get(site, "changes")["total"] == 1 == get(site, "seo-tests")["total"]
     # Worked out from Search Console figures.
     get(site, f"seo-tests/{test['id']}", 403)
