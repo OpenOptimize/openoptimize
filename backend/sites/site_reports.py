@@ -145,7 +145,7 @@ REPORT = Report(
     key="internal-links",
     title="Internal links",
     about="Pages short of links, broken links and the words used to link",
-    order=300,
+    order=2000,
     work=work,
     settings=(
         Choice("show", "Show", "none", linkreport.SHOWS),
