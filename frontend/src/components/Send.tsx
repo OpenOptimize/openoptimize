@@ -89,7 +89,7 @@ function Exists({ found, kind, wanted, address, own, replaces, becomes, barred }
   const shared = found.type !== wanted && address !== '' && without(plainly(address)) === without(plainly(found.link))
   return (
     <div className="grid gap-2.5" data-testid="exists">
-      <p className="font-medium">{source ? 'This draft came from a page on this site.' : found.by === 'near' ? `This ${what} has almost the same address as the one this draft came from.` : `Another ${what} has the same slug.`}</p>
+      <p className="font-medium">{source ? 'This draft came from a page on this site.' : found.by === 'near' ? `This ${what} has the same address as the one this draft came from, except for the part after “?”.` : `Another ${what} has the same slug.`}</p>
       <Named title={found.title} link={found.link} what={`${kind} · ${STATUS[found.status] ?? found.status}`} />
       {found.by === 'slug' && found.type === wanted && !found.nested && <p className="text-muted-foreground">WordPress would add a number to a new draft’s slug.</p>}
       {!source && shared && <p className="text-muted-foreground">A new one would have the same address, and visitors would see only one of them.</p>}
@@ -299,7 +299,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
                   />
                 )}
                 {unchecked && (
-                  <div className="grid gap-1" data-testid="unchecked">
+                  <div className={`grid ${seen ? 'gap-2.5' : 'gap-1'}`} data-testid="unchecked">
                     <p className="font-medium">{seen ? UNREAD : ASKED.unchecked}</p>
                     {seen && <Named title={seen.title} link={seen.link} />}
                     <p className="text-muted-foreground">{asks && 'Nothing was sent. '}{seen ? 'A' : 'If it is there, a'} new draft {seen ? 'may' : 'would'} be a second copy.</p>

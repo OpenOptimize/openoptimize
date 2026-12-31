@@ -555,7 +555,7 @@ describe('WordPress', () => {
     expect(said).toContain('https://example.com/dog-beds/')
   })
 
-  it('says when the page only has almost the same address', async () => {
+  it('says when only the part after "?" differs', async () => {
     const base = publication('conflict')
     const found = { id: 12, type: 'page', title: 'Dog beds', status: 'publish', slug: 'dog-beds', by: 'near' as const }
     const near = { ...base, conflict: { ...base.conflict!, why: 'exists' as const, found } }

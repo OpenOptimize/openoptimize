@@ -239,7 +239,7 @@ def test_an_author_is_told_of_a_page_they_cannot_edit(owner, wp, connected, brie
         # Learned once, then kept.
         saved = PublishConnection.objects.get()
         assert saved.home == SITE and {"type": "page", "path": "wp/v2/pages"} in saved.searched
-        assert len(wp.calls("GET", "^wp/v2/types$")) == 1
+        assert len(wp.calls("GET", "^wp/v2/types$")) == 2
 
 
 def test_a_user_who_may_not_list_by_status_still_finds_what_is_public(owner, wp, connected, brief):
@@ -322,6 +322,23 @@ def test_a_type_added_since_connecting_is_looked_in(owner, wp, connected, brief)
     assert not wp.calls("GET", "^wp/v2/types$")
 
 
+@pytest.mark.parametrize("known", [True, False])
+def test_a_type_nobody_can_visit_is_never_looked_in(owner, wp, connected, brief, known):
+    """Such as a form plugin's entries. They are no page, and may refuse to be listed, which would
+    leave every later draft unchecked."""
+    if not known:
+        PublishConnection.objects.update(searched=[])
+    wp.types = {"entry": {"rest_base": "entries", "viewable": False}}
+    live(wp, type="entry", slug="best-gutter-guards", link=f"{SITE}/?entry=1")
+    came_from(f"{SITE}/gone/")
+    assert before(owner, brief, connected).json()["missing"]
+    assert "entry" not in [kind["type"] for kind in PublishConnection.objects.get().searched]
+    came_from("")
+    told = before(owner, brief, connected).json()
+    assert (told["found"], told["unchecked"]) == (None, False)
+    assert not wp.calls("GET", "entries")
+
+
 def test_a_site_that_will_not_say_its_types_again_may_have_the_page(owner, wp, connected, brief):
     came_from(GUIDE)
     wp.fails("GET", "wp/v2/types", web_page(503))
@@ -365,8 +382,8 @@ def test_many_types_are_looked_through_quickly(owner, wp, connected, brief):
     )
     came_from(f"{SITE}/gone/")
     assert before(owner, brief, connected).json()["missing"]
-    # One for each type, one for any added since, and one for the address.
-    assert len(wp.requests) == 14
+    # One for each type, two for any added since, and one for the address.
+    assert len(wp.requests) == 15
     wp.requests.clear()
     live(wp)
     came_from(GUIDE)

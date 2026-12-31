@@ -191,7 +191,11 @@ class FakeWordPress:
         }
         if query.get("context") == "edit" and self.author:
             del mine["page"]
-        return mine | self.types
+        found = mine | self.types
+        if query.get("context") != "edit":
+            # It says this only of those the user may edit, when asked for them.
+            found = {n: {k: v for k, v in kind.items() if k != "viewable"} for n, kind in found.items()}
+        return found
 
     def _terms(self, kind: str, query) -> list[dict]:
         if "include" not in query:

@@ -471,7 +471,13 @@ class Client:
 
     def types(self) -> list[dict]:
         """Every type of post the site has that can be looked in."""
-        return wordpress.searched(self._checked(self._ask("GET", "wp/v2/types"), "anything", "edit_posts"))
+        # Asked both ways, as connecting does: only the second says which types nobody can visit, and
+        # only the first has those this user can't edit.
+        everyone, editable = (
+            self._checked(self._ask("GET", "wp/v2/types", query=query), "anything", "edit_posts")
+            for query in ({}, {"context": "edit"})
+        )
+        return wordpress.searched(everyone, editable)
 
     def those(self, path: str, query: dict, *, editable: bool = True) -> list[Post] | None:
         """The posts of one type that `query` picks, whatever their status, that the user may edit.

@@ -94,7 +94,7 @@ for (const width of [390, 1366]) {
     test('a page at almost the same address is shown, and not suggested', async ({ page, api }) => {
       api.found = { ...PAGE, by: 'near' }
       const dialog = await openSend(page)
-      await expect(dialog).toContainText('This page has almost the same address as the one this draft came from.')
+      await expect(dialog).toContainText('This page has the same address as the one this draft came from, except for the part after “?”.')
       await expect(dialog).not.toContainText('slug')
       const [fresh, update] = [dialog.getByRole('button', { name: 'Send as a new draft' }), dialog.getByRole('button', { name: 'Update the live page' })]
       const [a, b] = await Promise.all([fresh.boundingBox(), update.boundingBox()])

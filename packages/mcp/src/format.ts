@@ -284,7 +284,7 @@ function toCheck(what: Record<string, unknown>): string[] {
 
 const FOUND_BY = {
   source: 'The draft was brought in from',
-  near: 'It has almost the same address as the page the draft was brought in from, and may be another page',
+  near: 'It has the same address as the page the draft was brought in from, except for the part after "?", and may be another page',
   slug: 'It has the slug this draft would ask for',
 }
 
