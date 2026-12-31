@@ -75,6 +75,7 @@ export function useFilters(site: string, params: URLSearchParams, change: (next:
   const set = (next: Group) => {
     const now = ++turn.current
     window.clearTimeout(timer.current)
+    if (next.items.length === 0) setChosen('')
     setGroup(next)
     setProblem('')
     const text = write(next)

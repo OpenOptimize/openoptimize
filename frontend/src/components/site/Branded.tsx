@@ -20,7 +20,7 @@ const WAYS = {
 } as const
 type Of = 'clicks' | 'impressions'
 
-export function Branded({ site, asked, compared, filter, changed }: { site: Site; asked: string; compared: boolean; filter?: (value: 'yes' | 'no') => void; changed: () => void }) {
+export function Branded({ site, asked, compared, filter, changed, fed }: { site: Site; asked: string; /** Goes up as an import brings days in. */ fed: number; compared: boolean; filter?: (value: 'yes' | 'no') => void; changed: () => void }) {
   const [of, setOf] = useState<Of>('clicks')
   const [editing, setEditing] = useState(false)
   const words = useLoad(() => api.get<BrandWords>(`/sites/${site.id}/brand-words`), [site.id])
@@ -33,15 +33,15 @@ export function Branded({ site, asked, compared, filter, changed }: { site: Site
       </div>
       {words.error && <Notice tone="over">{words.error.message}</Notice>}
       <div className="grid gap-4 @min-[900px]:grid-cols-2">
-        <Split site={site} by="words" asked={asked} of={of} compared={compared} saved={saved} filter={filter} add={words.data ? () => setEditing(true) : undefined} />
-        <Split site={site} by="google" asked={asked} of={of} compared={compared} saved={0} />
+        <Split site={site} by="words" asked={asked} of={of} compared={compared} saved={`${saved} ${fed}`} filter={filter} add={words.data ? () => setEditing(true) : undefined} />
+        <Split site={site} by="google" asked={asked} of={of} compared={compared} saved={`${saved} ${fed}`} />
       </div>
       {editing && words.data && <Words site={site} now={words.data} close={() => setEditing(false)} saved={(next) => { words.set(next); setSaved((n) => n + 1); changed() }} />}
     </div>
   )
 }
 
-function Split({ site, by, asked, of, compared, saved, filter, add }: { site: Site; by: keyof typeof WAYS; asked: string; of: Of; compared: boolean; saved: number; filter?: (value: 'yes' | 'no') => void; add?: () => void }) {
+function Split({ site, by, asked, of, compared, saved, filter, add }: { site: Site; by: keyof typeof WAYS; asked: string; of: Of; compared: boolean; saved: string; filter?: (value: 'yes' | 'no') => void; add?: () => void }) {
   const { data, error, fresh, reload } = useLoad(() => api.get<BrandSplit>(`/sites/${site.id}/performance/brand/${by}?${asked}`), [asked, saved])
   const { title, about } = WAYS[by]
   const { branded, other, neither } = data ?? {}
@@ -118,7 +118,7 @@ function Words({ site, now, close, saved }: { site: Site; now: BrandWords; close
         <form onSubmit={(e) => void submit(e)} className="contents">
           <DialogHeader>
             <DialogTitle className="pr-8 text-[16px] font-semibold leading-snug">Brand words</DialogTitle>
-            <DialogDescription>What people call this site, one on each line. A word of five letters or more also matches with one letter wrong, missing, added or swapped, but never the first.</DialogDescription>
+            <DialogDescription>What people call this site, one on each line. A word of five letters or more also matches with one letter wrong, missing, added or swapped, but never the first. Names of more than three words must be exact.</DialogDescription>
           </DialogHeader>
           <textarea aria-label="Brand words" rows={4} spellCheck={false} autoFocus value={text} onChange={(e) => setText(e.target.value)} className={area} />
           {more.length > 0 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Suggested"><span className="text-muted-foreground">Suggested</span>{more.map((s) => <button key={s} type="button" className="btn max-w-full max-sm:h-10" onClick={() => setText([...has, s].join('\n'))}><Plus className="size-3.5" /><span className="truncate">{s}</span></button>)}</div>}

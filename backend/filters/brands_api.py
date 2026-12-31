@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
 from django.db import transaction
@@ -15,7 +15,6 @@ from django.http import HttpRequest
 from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import StringConstraints
 
 from accounts import access
 from accounts.access import Action
@@ -37,12 +36,13 @@ router = Router(auth=django_auth)
 
 GONE = "Site not found"
 SHOWN = 50
-Word = Annotated[str, StringConstraints(max_length=80)]
+WORDS_MOST = 100
+WORD_MOST = 80
 
 
 class WordsIn(Schema):
-    words: list[Word] = Field(max_length=100)
-    never: list[Word] = Field(default_factory=list, max_length=100)
+    words: list[str]
+    never: list[str] = Field(default_factory=list)
 
 
 class WordsOut(Schema):
@@ -97,6 +97,16 @@ def _site(request: HttpRequest, site_id: UUID) -> tuple[Workspace, Site]:
     return workspace, site
 
 
+def _read(given: WordsIn) -> tuple[list[str], list[str]]:
+    lists = brands.cleaned(given.words), brands.cleaned(given.never)
+    for each in lists:
+        if len(each) > WORDS_MOST:
+            raise HttpError(400, f"Use {WORDS_MOST} lines or fewer in each list.")
+        if any(len(word) > WORD_MOST for word in each):
+            raise HttpError(400, f"Each line can have up to {WORD_MOST} characters.")
+    return lists
+
+
 def _out(workspace: Workspace, site: Site) -> dict:
     own = BrandWords.objects.in_workspace(workspace).filter(site=site).first()
     words, never = (own.words, own.never) if own else ([], [])
@@ -114,6 +124,7 @@ def get_words(request: HttpRequest, site_id: UUID):
 def set_words(request: HttpRequest, site_id: UUID, payload: WordsIn):
     """All of them, in place of those before."""
     workspace, site = _site(request, site_id)
+    words, never = _read(payload)
     with transaction.atomic():
         if not hold_workspace(workspace.id):
             raise HttpError(404, "Workspace not found")
@@ -126,7 +137,7 @@ def set_words(request: HttpRequest, site_id: UUID, payload: WordsIn):
         BrandWords.objects.update_or_create(
             workspace=workspace,
             site_id=site_id,
-            defaults={"words": brands.cleaned(payload.words), "never": brands.cleaned(payload.never)},
+            defaults={"words": words, "never": never},
         )
     return _out(workspace, site)
 
@@ -135,13 +146,14 @@ def set_words(request: HttpRequest, site_id: UUID, payload: WordsIn):
 def preview(request: HttpRequest, site_id: UUID, payload: WordsIn):
     """What these words would find in the newest 28 days, before they are saved."""
     workspace, _ = _site(request, site_id)
+    words, never = _read(payload)
     nothing = {"first": None, "last": None, "total": 0, "clicks": 0, "rows": []}
     stand = sitepages.standing(workspace, site_id)
     if stand.first is None or stand.last is None:
         return nothing
     [first, last] = sitepages.dates(stand.first, stand.last, "28", "none").periods[0]
     every = SearchQuery.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
-    ids = brands.matched(every.values_list("id", "query").iterator(), payload.words, payload.never)
+    ids = brands.matched(every.values_list("id", "query").iterator(), words, never)
     narrow = query.Narrow(needs=frozenset({"query"}), rows=among("query", ids))
     with _answering():
         said = query.ask(
@@ -149,14 +161,15 @@ def preview(request: HttpRequest, site_id: UUID, payload: WordsIn):
             site_id,
             query.Question(start=first, end=last, by=["query"], narrow=narrow, sort="clicks", limit=SHOWN),
         )
-    exact = brands.pattern(payload.words, spellings=False)
+    exact = brands.pattern(words, spellings=False)
     return {
         "first": first,
         "last": last,
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "rows": [
-            {**row, "misspelled": not (exact and exact.search(row["query"].lower()))} for row in said["rows"]
+            {**row, "misspelled": not (exact and exact.search(brands.small(row["query"])))}
+            for row in said["rows"]
         ],
     }
 
@@ -192,7 +205,9 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
 
     try:
         found = _sides(workspace, site_id, asked, side)
-    except query.Refused:
+    except query.Refused as e:
+        if str(e) == query.TOO_LONG:
+            raise
         if asked.narrow.needs or asked.country or asked.device:
             return {**said, "why": "Google doesn't tell them apart with these filters."}
         if asked.source not in kinds.SOURCES or kinds.Kind.BRAND not in kinds.SOURCES[asked.source].kinds:
@@ -212,8 +227,8 @@ def _sides(
             asked.narrow, needs=asked.narrow.needs | extra.needs, rows=asked.narrow.rows & extra.rows
         )
         found = performance.chart(workspace, site_id, replace(asked, narrow=narrow))
-        if set(found["missing"]) & sitepages.days_in(asked.periods[1:]):
-            # Fewer days would look like growth.
+        if found["missing"]:
+            # Fewer days in either would look like a rise or a fall.
             found["previous"] = None
         return _drawn({**found, "changing": []})
 
@@ -235,6 +250,9 @@ def _neither(workspace: Workspace, site_id: UUID, asked: performance.Asked, *sid
         # Then the total is of named searches alone.
         return None
     whole = performance.chart(workspace, site_id, asked)
+    if whole["rare_left_out"]:
+        # Google left them out of the total too, as with a country.
+        return None
     if any(s["absent"] or s["partial"] or s["counted"] != whole["counted"] for s in (whole, *sides)):
         return None
     left = {m: whole[m] - sum(s["now"][m] for s in sides) for m in ("clicks", "impressions")}

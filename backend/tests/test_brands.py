@@ -2,16 +2,18 @@
 is made up."""
 
 import json
+from datetime import timedelta
 from time import monotonic
 
 import pytest
 
 from filters import brands
 from filters.models import BrandWords
+from googledata.models import SearchPart
 
 from .helpers import send
 from .test_google_connection import connect
-from .test_search_console import D2, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_search_console import D2, D3, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
 from .test_search_console_pages import FLIGHTS
 from .test_site_index import fixture_site  # noqa: F401 - a fixture
 from .test_site_pages import site_web  # noqa: F401 - a fixture
@@ -62,6 +64,13 @@ ROWS = [
         ("a.b*", "a b", True),
         ("a.b*", "axb", False),
         ("Café Ünder", "café under", False),
+        ("Cafe\u0301", "café menu", True),
+        # Vowel signs are part of a word.
+        ("टाटा", "टाटा कार", True),
+        ("टाटा", "टूटी सड़क", False),
+        # A long name has to be spelled right.
+        ("The Example Flights Group", "the example-flights group", True),
+        ("The Example Flights Group", "the exmaple flights group", False),
     ],
 )
 def test_what_counts_as_the_brand(brand, query, branded):
@@ -85,6 +94,24 @@ def test_some_can_never_count():
 )
 def test_words_are_suggested_from_the_name_and_address(name, home, words):
     assert brands.suggested(name, home) == words
+
+
+def test_words_apart_and_together_are_two():
+    assert brands.cleaned(["Northwind", "North Wind", "north-wind", "Co-op", "coop"]) == [
+        "Northwind",
+        "North Wind",
+        "Co-op",
+        "coop",
+    ]
+    assert brands.matched([(1, "north wind gutters")], ["Northwind", "North Wind"], []) == [1]
+
+
+@pytest.mark.parametrize("word", ["banana", "aaaaa"])
+def test_a_search_made_to_fit_does_not_keep_it_busy(word):
+    began = monotonic()
+    for times in range(2, 12):
+        brands.matched([(1, word * times + "zzz"), (2, word[0] * 500)], [" ".join([word] * times)], [])
+    assert monotonic() - began < 5
 
 
 def test_the_longest_list_is_quick():
@@ -140,7 +167,7 @@ def test_nothing_is_branded_until_someone_says_what_is(owner, site):
 
 @pytest.mark.django_db(transaction=True)
 def test_a_change_to_the_words_counts_at_once(owner, site):
-    assert put(owner, site, [" Northwind ", "north wind", ""])["words"] == ["Northwind"]
+    assert put(owner, site, [" Northwind ", "north wind", ""])["words"] == ["Northwind", "north wind"]
     ours = {"northwind gutters", "nortwhind", "northwind sucks"}
     assert queries(owner, site, branded()) == queries(owner, site, branded("no", "is_not")) == ours
     assert queries(owner, site, branded("no")) == {"buy gutters"}
@@ -225,5 +252,47 @@ def test_only_owners_and_admins_see_and_set_them(place, fixture_site):  # noqa: 
         for tail in ("brand-words", "performance/brand/words", "performance/brand/google"):
             get(them, site, tail, 403)
     assert get(owner, site, "brand-words")["words"] == ["Northwind"]
-    put(owner, site, ["x" * 81], status=422)
-    put(owner, site, ["x"] * 101, status=422)
+    put(owner, site, ["x" * 81], status=400)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_branded_or_a_figure(owner, site):
+    put(owner, site, ["Northwind"])
+    five = {"on": "clicks", "operator": "at_least", "value": "5"}
+    ours = {"northwind gutters", "nortwhind", "northwind sucks"}
+    for value, found in (("yes", {*ours, "buy gutters"}), ("no", {"northwind gutters", "buy gutters"})):
+        either = json.dumps({"any": [{"on": "branded", "operator": "is", "value": value}, five]})
+        assert queries(owner, site, either) == found
+
+
+@pytest.mark.django_db(transaction=True)
+def test_hidden_searches_are_not_said_to_be_none(owner, site):
+    put(owner, site, ["Northwind"])
+    country = json.dumps([{"on": "country", "operator": "is", "value": "aus"}])
+    assert get(owner, site, "performance/brand/words")["neither"]["clicks"] == 4
+    said = get(owner, site, "performance/brand/words", filters=country)
+    assert said["neither"] is None or said["neither"]["clicks"] == 4
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_part_of_the_dates_is_not_compared_with_all_of_those_before(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    days = [D3 - timedelta(days=n) for n in range(4)]
+    fake.add(WWW, {day: ROWS for day in days})
+    fake.brands = {"northwind gutters": "BRANDED"}
+    made = site_for(owner)
+    use(owner, made, WWW)
+    fetch(owner, made, 3)
+    dates = {"range": f"{days[1]}_{days[0]}", "compare": f"{days[3]}_{days[2]}"}
+    assert get(owner, made, "performance/brand/google", **dates)["branded"]["before"]["clicks"] == 12
+    SearchPart.objects.filter(day=D3, kind__startswith="brand").delete()
+    said = get(owner, made, "performance/brand/google", **dates)
+    assert (said["branded"]["before"], said["missing"]) == (None, 1)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("words", "said"), [([f"brand {n}" for n in range(101)], "100 lines"), (["a" * 81], "80 characters")]
+)
+def test_a_list_too_long_says_so(owner, site, words, said):
+    assert said in put(owner, site, words, status=400)["detail"]

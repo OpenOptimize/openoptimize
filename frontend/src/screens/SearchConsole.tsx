@@ -120,7 +120,7 @@ function Console({ site }: { site: Site }) {
     change({ ...own, by: next, sort: '', direction: '', open: '', ...more })
   }
   // A group inside a group is as deep as filters go.
-  const canNarrow = filters.group.join === 'all' || !filters.group.items.some(isGroup)
+  const canNarrow = !filters.waiting && (filters.group.join === 'all' || !filters.group.items.some(isGroup))
   const onlyBranded = (value: 'yes' | 'no') => {
     const { group } = filters
     const rest = group.join === 'all' ? group.items.filter((x) => isGroup(x) || x.on !== 'branded') : [group]
@@ -226,7 +226,7 @@ function Console({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
-              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
+              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} fed={data?.search.days_done ?? 0} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>

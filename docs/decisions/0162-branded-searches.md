@@ -25,10 +25,12 @@ change what it decides ([Google's API reference](https://developers.google.com/w
   that nobody checked would be read as a fact.
 - **A search is branded when it has a brand word in it, as a word of its own.** A word of five letters or more also counts with one letter
   wrong, missing, added or swapped with the next. The first letter must be right. Shorter words must be exact: one
-  letter turns too many of them into another word.
+  letter turns too many of them into another word. So must every word of a name with more than three: with many words, each off by a letter, one odd search
+  could keep the pattern busy for minutes.
 - **The words of a longer name can be joined** by nothing, a space or a sign, so "Example Flights" also finds "exampleflights" and
   "example-flights".
 - **Some searches can be kept out**, with a second list. It is read exactly as written, for a brand that is also an everyday word.
+- **"Northwind" and "North Wind" are two lines.** The second finds both spellings, and the first only one.
 - **What a list finds is shown before it is saved**, most clicks first, with the misspelled ones marked.
 - **It is worked out when asked for, in Python.** Nothing is stored for each search, so new searches and a changed list count at
   once. For 100,000 searches it took 0.06 seconds with one brand word and 0.2 with twenty. The same patterns in Postgres took about three seconds for each word.
@@ -39,6 +41,7 @@ change what it decides ([Google's API reference](https://developers.google.com/w
 
 - Words in scripts written without spaces are found anywhere in a search, because there is no edge to look for.
 - Accents matter: "cafe" is one letter away from "café", so it is found in names of five letters or more and not in shorter ones.
+- Days without an answer in either period take the comparison away, because fewer days would look like a rise or a fall.
 - Shares are of everything only where the total is counted the same way and no day is missing. Otherwise the screen says they
   are of the searches told apart.
 - Google's own split hasn't been seen with a real property here. Tests use made-up answers in the shape of its documentation.
