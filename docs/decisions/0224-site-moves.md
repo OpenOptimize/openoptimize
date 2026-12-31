@@ -17,11 +17,14 @@ After a move to a new address one site falls and another rises, and neither says
 - **An old page is matched by its redirect first,** as last read: it was taken over by a page of the new site, or is marked with an address there. A redirect out of the
   site is kept when a page is read, though it is never followed, and a read that failed keeps the one before it. Then by the same path under the new site's home
   address or on its host, with or without a slash at the end. Titles and text are never compared: a guess would hide a page that was lost.
-- **What is wrong with a redirect is said:** it leads to a third site, or to a page that didn't open when last read.
+- **What is wrong with a redirect is said:** it leads to a third site, or to a page that didn't open when last read. The new
+  domain with or without `www.` is the same place, as many redirects go to one and then the other. A file such as a PDF opens.
 - **Only old pages Google showed just before the move are listed.** The rest had nothing to lose.
 - **An inner page sent to the new home page isn't across.** Google often treats such a redirect as a missing page
   ([Google's advice on site moves](https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes)). The home page's clicks aren't counted for it.
-  The old home page is the root of any of the site's hosts, whatever comes after a `?`.
+  Nor is one sent to the root of its host, when the new home page is in a folder. The old home page is the root of any of the site's hosts, whatever comes after
+  a `?`, and its new page is the new home page.
+- **A site split into several says so by its clicks.** Each move counts only its own new site, so the others are named there, as are other sites that moved to the same one.
 - **Old addresses with the same new page are one row,** so its clicks are counted once.
 - **Nothing is fetched for this.** Reading the old site's pages is already its own action. Pages with no match that haven't been read since the move are counted and said.
 - **For owners and admins,** as all Search Console figures are (0071).

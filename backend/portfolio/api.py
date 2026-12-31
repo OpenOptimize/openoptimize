@@ -503,6 +503,7 @@ class MoveReportOut(Schema):
     shared: bool
     counting: bool
     also: list[UUID]
+    split: list[UUID]
 
 
 class MoveAsked(Schema):

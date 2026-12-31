@@ -622,6 +622,7 @@ export type MoveReport = {
   counting: boolean
   /** Other sites that moved to the same new one, so its clicks include theirs. */
   also: string[]
+  split: string[]
 }
 export type AllSites = {
   dates: (Omit<DateSearch, 'empty'> & { step: number }) | null

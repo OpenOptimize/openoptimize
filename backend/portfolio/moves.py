@@ -12,6 +12,7 @@ from typing import Literal
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import hold_workspace
@@ -95,6 +96,8 @@ class Found:
     counting: bool = False
     # Other sites that moved to the same new one, whose clicks are in its figures too.
     also: list[UUID] = field(default_factory=list)
+    # Other sites the old one moved to, whose clicks are in none of these.
+    split: list[UUID] = field(default_factory=list)
 
 
 # --- keeping them -------------------------------------------------------------------------
@@ -187,8 +190,9 @@ def look(workspace, move: SiteMove) -> Found:
     ]
     found.counting = any(site_id in rows and rows[site_id].state == "counting" for site_id in found.waiting)
     found.shared = _share(workspace, move.old_id, move.new_id)
-    others = listed(workspace).filter(new_id=move.new_id).exclude(id=move.id)
-    found.also = list(others.values_list("old_id", flat=True))
+    others = listed(workspace).exclude(id=move.id)
+    found.also = list(others.filter(new_id=move.new_id).values_list("old_id", flat=True))
+    found.split = list(others.filter(old_id=move.old_id).values_list("new_id", flat=True))
     if move.old_id in found.waiting or found.shared:
         return found
     old, new = rows[move.old_id], rows.get(move.new_id)
@@ -311,6 +315,10 @@ def _split(key: str) -> tuple[str, str]:
     return host.partition(":")[0], slash + path
 
 
+def _bare(key: str) -> str:
+    return key.partition("?")[0].rstrip("/")
+
+
 class _Matcher:
     """Where each old address leads."""
 
@@ -331,18 +339,24 @@ class _Matcher:
             for id_, address, mark, final in pages.values_list("id", "address", "mark", "final_address")
         }
         since = pages.filter(read_at__date__gte=move.moved_on).exclude(mark__in=UNSAID)
+        # Read before an address outside the site was kept: it leads somewhere, and where isn't known.
+        since = since.exclude(mark=Page.Mark.REDIRECTED, final_address="")
         read = set(since.values_list("id", flat=True))
         self.read = {key for key, page_id in page_of.items() if page_id in read}
         # The new site's pages by every address they have had. One it shows now is itself.
         listed = SitePage.objects.in_workspace(workspace).filter(site_id=move.new_id).values("page_id")
         held = urls.filter(page_id__in=listed)
-        broken = (Page.Mark.NOT_OK, Page.Mark.REDIRECTED)
-        self.known = dict(held.exclude(page__mark__in=broken).values_list("key", "page__address"))
+        # A PDF or a picture answers 200, and has only no text to read.
+        dead = Q(page__mark=Page.Mark.NOT_OK) & ~Q(page__status_code=200)
+        moved_on = Q(page__mark=Page.Mark.REDIRECTED)
+        self.known = dict(held.exclude(dead | moved_on).values_list("key", "page__address"))
         self.known |= {key: at.address for key, at in new.items() if at.seen_now or key not in self.known}
-        gone = held.filter(page__mark=Page.Mark.NOT_OK).values_list("key", flat=True)
-        self.broken = {key for key in gone if key not in new or not new[key].seen_now}
+        self.seen = {key for key, at in new.items() if at.seen_now}
+        gone = held.filter(dead).values_list("key", flat=True)
+        self.broken = {key for key in gone if key not in self.seen}
         for key in self.broken:
             self.known.pop(key, None)
+        self.home_address = sites[move.new_id].home
         self.redirect: dict[str, str] = {}
         for key, page_id in page_of.items():
             address, final = told[page_id]
@@ -384,30 +398,55 @@ class _Matcher:
         own = self._place(address)
         return (own[0], address) if own else (key, address)
 
+    def _there(self, to: str) -> tuple[str, str] | None:
+        """The key and address it leads to on the new site. A redirect often goes to the domain with
+        or without `www.` first, and only its first step outside the old site is kept."""
+        at = self._place(to)
+        assert at
+        key, host, path = at
+        if overlap.holds(self.scopes, host, path):
+            return key, to
+        twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
+        if not overlap.holds(self.scopes, twin, path):
+            return None
+        address = addresses.page_address(to).replace(f"://{host}", f"://{twin}", 1)
+        return twin + key[len(host) :], address
+
+    def _front(self, key: str) -> tuple[str, str]:
+        """The new home page, unless Google shows this very address of it."""
+        if key in self.seen:
+            return key, self.known[key]
+        home = self._known(self.new_home)
+        return self._at(home) if home else (addresses.page_key(self.home_address)[0], self.home_address)
+
     def of(self, key: str) -> tuple[str | None, str, By, Literal["", "elsewhere", "broken"]]:
         """The new key, its address, how it was found, and what is wrong with it."""
         if to := self.redirect.get(key):
-            at = self._place(to)
-            assert at
-            if not overlap.holds(self.scopes, at[1], at[2]):
-                return at[0], to, "redirect", "elsewhere"
-            if at[0] in self.broken:
-                return at[0], to, "redirect", "broken"
-            known = self._known(at[0])
-            return (*(self._at(known) if known else (at[0], to)), "redirect", "")
+            there = self._there(to)
+            if there is None:
+                return to, to, "redirect", "elsewhere"
+            if self.front(key) and _bare(there[0]) == self.new_home:
+                there = self._front(there[0])
+            if there[0] in self.broken:
+                return *there, "redirect", "broken"
+            known = self._known(there[0])
+            return (*(self._at(known) if known else there), "redirect", "")
         if same := self._same(key):
+            if self.front(key) and _bare(same) == self.new_home:
+                return (*self._front(same), "address", "")
             return (*self._at(same), "address", "")
+        if self.front(key) and self._known(self.new_home):
+            return (*self._front(""), "address", "")
         return None, "", "", ""
 
     def front(self, key: str) -> bool:
         """The old home page: at its own address or the root of any of the site's hosts, whatever
         comes after a `?`."""
-        bare = key.partition("?")[0].rstrip("/")
-        return bare == self.old_home or "/" not in bare
+        return _bare(key) == self.old_home or "/" not in _bare(key)
 
     def only_home(self, key: str, to: str) -> bool:
-        """An inner page sent to the front page, where nothing of it is left."""
-        return to.partition("?")[0].rstrip("/") == self.new_home and not self.front(key)
+        """An inner page sent to the front page, or to the root above it, where nothing of it is left."""
+        return _bare(to) in (self.new_home, self.new_home.partition("/")[0]) and not self.front(key)
 
 
 def _pages(workspace, found: Found) -> list[Moved]:

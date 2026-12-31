@@ -500,6 +500,9 @@ def read_move(
         notes.append(
             f"The new site also took over from {', '.join(also)}, so its clicks aren't only from this move."
         )
+    split = [_ref(sites, site_id)["name"] for site_id in found.split]
+    if split:
+        notes.append(f"The old site also moved to {', '.join(split)}, whose clicks aren't counted here.")
     if None in (found.clicks_before, found.clicks_old, found.clicks_new):
         notes.append("Clicks are null where some days are unknown. That isn't zero.")
 

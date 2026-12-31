@@ -49,7 +49,7 @@ function Report({ id }: { id: string }) {
         {data.shared && <Notice tone="over">These sites now share pages, so clicks would be counted twice. <Link to="/settings/sites" className="font-medium underline underline-offset-2">Change what one of them covers</Link></Notice>}
         {waiting.length > 0 && data.counting && <Notice>Figures are still being added up. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void reload()}>Look again</button></Notice>}
         {waiting.length > 0 && !data.counting && <Notice>No figures yet for {waiting.map((s) => s.name).join(' and ')}. <Link to={`/sites/${waiting[0]!.id}/search-console`} className="font-medium underline underline-offset-2">Open Search Console</Link></Notice>}
-        {data.before && <Clicks data={data} old={old} next={next} also={data.also.flatMap((s) => site(s)?.name ?? [])} />}
+        {data.before && <Clicks data={data} old={old} next={next} also={data.also.flatMap((s) => site(s)?.name ?? [])} split={data.split.flatMap((s) => site(s)?.name ?? [])} />}
         {data.points.length > 0 && <MoveChart points={data.points} movedOn={data.move.moved_on} names={{ old: old.name, new: next.name }} />}
         {data.before && (
           <section aria-labelledby="pages" className="min-w-0">
@@ -73,7 +73,7 @@ function Report({ id }: { id: string }) {
   )
 }
 
-function Clicks({ data, old, next, also }: { data: MoveReport; old: Site; next: Site; also: string[] }) {
+function Clicks({ data, old, next, also, split }: { data: MoveReport; old: Site; next: Site; also: string[]; split: string[] }) {
   const now = clicksNow(data)
   const by = changed(data.clicks_before, now)
   const box = (label: ReactNode, value: number | null, note?: ReactNode) => (
@@ -87,11 +87,12 @@ function Clicks({ data, old, next, also }: { data: MoveReport; old: Site; next: 
         {box(next.name, data.clicks_new)}
         {box(old.name, data.clicks_old)}
       </dl>
-      {(data.last_year !== null || data.partial || also.length > 0) && (
+      {(data.last_year !== null || data.partial || also.length > 0 || split.length > 0) && (
         <p className="mt-3 text-[12.5px] text-muted-foreground">
           {data.last_year !== null && (data.last_year === 0 ? 'Clicks were the same between these dates a year before. ' : `Between the same dates a year before, clicks ${data.last_year < 0 ? 'fell' : 'rose'} ${count(Math.abs(data.last_year))}%. `)}
           {data.partial && 'There could be more: some days are missing or cut short. '}
-          {also.length > 0 && `${also.join(' and ')} moved to ${next.name} too, so its clicks include theirs.`}
+          {also.length > 0 && `${also.join(' and ')} moved to ${next.name} too, so its clicks include theirs. `}
+          {split.length > 0 && `${old.name} also moved to ${split.join(' and ')}, whose clicks aren’t counted here.`}
         </p>
       )}
     </section>

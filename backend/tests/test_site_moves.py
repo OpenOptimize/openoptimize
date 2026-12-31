@@ -374,3 +374,79 @@ def test_another_site_that_moved_to_the_same_one_is_named(owner):
     made = move(owner, old, new)
     move(owner, third, new)
     assert look(owner, made)["also"] == [third]
+    # And from the other side, a site split into two says where the rest of its clicks went.
+    split = move(owner, old, third)
+    assert (look(owner, made)["split"], look(owner, split)["split"]) == ([third], [new])
+
+
+def test_a_redirect_by_way_of_the_domain_without_www(owner):
+    old, new = two(owner)
+    feed(old, WWW, span(10, MOVED - DAY, {f"{WWW}a": 5, f"{WWW}b": 4}))
+    host = OTHER.split("/")[2]
+    twin = host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"
+    feed(new, OTHER, span(3, D3, {f"{OTHER}a": 5}))
+    page(old, f"{WWW}a", f"https://{twin}/a")
+    page(old, f"{WWW}b", f"https://{twin}/")
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        f"{WWW}a": (f"{OTHER}a", "redirect", "across"),
+        f"{WWW}b": (OTHER, "redirect", "home"),
+    }
+    assert next(p for p in said["pages"] if p["state"] == "across")["now_new"] == 15
+
+
+def test_a_file_opens_and_an_old_read_says_too_little(owner):
+    old, new = two(owner)
+    feed(old, WWW, span(10, MOVED - DAY, {f"{WWW}list": 5, f"{WWW}before": 4}))
+    feed(new, OTHER, span(3, D3, {f"{OTHER}other": 5}))
+    page(old, f"{WWW}list", f"{OTHER}list.pdf")
+    Page.objects.filter(id=page(new, f"{OTHER}list.pdf").id).update(mark="not_ok", status_code=200)
+    # As a version that didn't keep where it leads left it.
+    Page.objects.filter(id=page(old, f"{WWW}before").id).update(mark="redirected", read_at=timezone.now())
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        f"{WWW}list": (f"{OTHER}list.pdf", "redirect", "unseen"),
+        f"{WWW}before": (None, "", "missing"),
+    }
+    assert said["unread"] == 1
+
+
+def test_the_old_home_page_when_the_redirect_keeps_what_follows_it(owner):
+    old, new = two(owner)
+    was = {WWW: 50, f"{WWW}?from=map": 20, f"{WWW}?from=mail": 9, f"{WWW}?from=ad": 3}
+    feed(old, WWW, span(10, MOVED - DAY, was))
+    # Google shows one of them at the new address, so that one has a row of its own.
+    feed(new, OTHER, span(3, D3, {OTHER: 70, f"{OTHER}?from=ad": 3}))
+    for tail in ("?from=map", "?from=ad"):
+        page(old, WWW + tail, OTHER + tail)
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        WWW: (OTHER, "redirect", "across"),
+        f"{WWW}?from=ad": (f"{OTHER}?from=ad", "redirect", "across"),
+    }
+    [home] = [p for p in said["pages"] if p["old"][0] == WWW]
+    assert (home["before"], home["now_new"], len(home["old"])) == (790, 210, 3)
+
+
+def test_an_inner_page_sent_to_the_root_above_the_new_home_page(owner):
+    old = site_for(owner, name="Old")
+    body = {
+        "name": "New",
+        "home": f"{OTHER}en/",
+        "markets": [{"country": "US", "language": "en"}],
+        "scopes": [{"kind": "include", "host": OTHER.split("/")[2], "path": "/"}],
+    }
+    new = send(owner, "post", "/api/sites", body).json()["id"]
+    feed(old, WWW, span(10, MOVED - DAY, {f"{WWW}x": 5, f"{WWW}y": 4}))
+    feed(new, OTHER, span(3, D3, {f"{OTHER}en/": 8, OTHER: 3}))
+    page(old, f"{WWW}x", OTHER)
+    page(old, f"{WWW}y", THIRD)
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        f"{WWW}x": (OTHER, "redirect", "home"),
+        f"{WWW}y": (THIRD, "redirect", "elsewhere"),
+    }
