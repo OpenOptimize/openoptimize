@@ -1,0 +1,207 @@
+"""Rank tracking: docs/decisions/0157. Everything here is made up, and nothing is searched for."""
+
+import pytest
+from django.utils import timezone
+
+from accounts.models import Membership
+from googledata import tracked
+from googledata.models import Kind, OwnQueryDay, QueryDay, SearchPart, SearchQuery, Source
+from reports.models import FollowedSearch
+from sites.models import Page, Site
+
+from .helpers import send
+from .test_reports import database, get
+from .test_reports_ctr_and_falls import lose
+from .test_search_console_pages import FLIGHTS, NEWEST, SITE, hold
+from .test_site_index import by_path, fixture_site  # noqa: F401 - a fixture
+from .test_site_pages import site_web  # noqa: F401 - a fixture
+from .test_site_pages_screen import DAY, HOTELS
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import place  # noqa: F401 - a fixture
+
+RANKS = "/rank-tracking"
+
+
+def follow(client, site: dict, *searches: str, status: int = 204, **more) -> dict | None:
+    said = send(client, "put", f"/api/sites/{site['id']}/followed", {"searches": list(searches), **more})
+    assert said.status_code == status, said.content
+    return said.json() if said.content else None
+
+
+def is_followed(client, site: dict, search: str) -> bool:
+    return client.get(f"/api/sites/{site['id']}/followed", {"search": search}).json()["followed"]
+
+
+def days_of(client, site: dict, **asked) -> list[dict]:
+    said = client.get(f"/api/sites/{site['id']}/followed/days", asked)
+    assert said.status_code == 200, said.content
+    return said.json()
+
+
+def target(client, site: dict, address: str, keyword: str) -> Page:
+    page = Page._base_manager.get(address=address)
+    said = send(client, "put", f"/api/sites/{site['id']}/pages/{page.id}/keyword", {"keyword": keyword})
+    assert said.status_code == 204, said.content
+    return page
+
+
+def test_a_search_is_kept_as_google_gives_it():
+    assert tracked.asked("  Cheap\0 FLIGHTS  Straße ") == "cheap flights straße"
+
+
+@database
+def test_following_one_and_stopping(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    # From 12 to 6, with the newest day the best.
+    days = {NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0 if n < 28 else 12.0)] for n in range(70)}
+    days[NEWEST] = [(FLIGHTS, "trips", 1, 10, 2.0)]
+    days[NEWEST - DAY * 3] = [(FLIGHTS, "trips", 0, 1, 40.0)]
+    hold(site, SITE, days)
+    assert get(client, site, RANKS)["rows"] == [] and not is_followed(client, site, "trips")
+    follow(client, site, " Trips ", "never seen")
+    follow(client, site, "trips")
+    assert is_followed(client, site, "TRIPS") and FollowedSearch._base_manager.count() == 2
+    said = get(client, site, RANKS)
+    seen, unseen = said["rows"]
+    assert (seen["name"], seen["address"], seen["follows"]) == ("trips", FLIGHTS, {"page": None})
+    values = seen["values"]
+    # Every time it was shown counts equally: 26 days of 6, one of 2, and one impression at 40.
+    assert values["position"] == round((26 * 60 + 20 + 40) / 271, 2)
+    assert (values["best"], values["worst"], values["days"], values["clicks"]) == (2, 40, 28, 27)
+    assert values["change"] == round(12 - values["position"], 1)
+    assert "40.0 on" in seen["why"] and "shown 1 time." in seen["why"] and "not a live check" in seen["why"]
+    # Not seen isn't known to be 0.
+    assert {unseen["values"][key] for key in ("position", "change", "days", "clicks", "impressions")} == {
+        None
+    }
+    assert "Google leaves out rare searches" in unseen["why"]
+    card = said["card"]
+    assert (card["value"], card["label"]) == (1, "of 2 searches moved up a place or more")
+    assert card["sentence"].startswith("0 moved down. 1 wasn’t seen.") and card == get(
+        client, site, f"{RANKS}/card"
+    )
+    assert [r["name"] for r in get(client, site, RANKS, settings={"moved": "up"})["rows"]] == ["trips"]
+    assert [r["name"] for r in get(client, site, RANKS, settings={"moved": "unseen"})["rows"]] == [
+        "never seen"
+    ]
+    # Over everything stored, there is nothing before to compare with.
+    whole = get(client, site, RANKS, range="all")
+    assert whole["rows"][0]["values"]["days"] == 70 and whole["rows"][0]["values"]["change"] is None
+    assert "change" not in [c["key"] for c in whole["columns"]] and whole["card"]["value"] == 1
+    get(client, site, RANKS, range="all", sort="change")
+    follow(client, site, "trips", "never seen", followed=False)
+    assert not is_followed(client, site, "trips") and not FollowedSearch._base_manager.exists()
+
+
+@database
+def test_target_keywords_are_followed_until_someone_stops(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    rows = [(FLIGHTS, "trips", 2, 10, 4.0), (HOTELS, "trips", 0, 30, 20.0)]
+    hold(site, SITE, {NEWEST - DAY * n: rows for n in range(60)})
+    offer = get(client, site, RANKS)["offer"]
+    assert offer["settings"]["suggested"] == "in" and offer["label"].startswith("Follow ")
+    page = target(client, site, FLIGHTS, "Trips")
+    (row,) = get(client, site, RANKS)["rows"]
+    # For its own page, and not for the other that is shown for it.
+    assert row["values"]["position"] == 4 and row["follows"] == {"page": str(page.id)}
+    assert row["page"]["id"] == str(page.id) and "chosen for the page" in row["why"]
+    follow(client, site, "trips")
+    both = get(client, site, RANKS)
+    assert both["columns"][0]["key"] == "of" and len({r["id"] for r in both["rows"]}) == 2
+    positions = {r["values"]["of"]: r["values"]["position"] for r in both["rows"]}
+    assert positions == {"This page": 4, "Whole site": 16}
+    follow(client, site, "trips", followed=False)
+    follow(client, site, "trips", page=str(page.id), followed=False)
+    assert get(client, site, RANKS)["rows"] == []
+    follow(client, site, "trips", address=HOTELS)
+    follow(client, site, "trips", page=str(page.id))
+    assert {r["address"] for r in get(client, site, RANKS)["rows"]} == {FLIGHTS, HOTELS}
+
+
+@database
+def test_a_page_never_shown_still_leads_to_optimize(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST - DAY * n: [(HOTELS, "hotels", 2, 10, 4.0)] for n in range(60)})
+    page = target(client, site, FLIGHTS, "trips")
+    (row,) = get(client, site, RANKS)["rows"]
+    assert (row["address"], row["page"]["id"], row["values"]["position"]) == (FLIGHTS, str(page.id), None)
+
+
+@database
+def test_what_cant_be_followed(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    assert "at least one" in follow(client, site, " ", status=400)["detail"]
+    assert "300" in follow(client, site, "a" * 301, status=400)["detail"]
+    for address in ("not an address", "https://elsewhere.example/"):
+        assert (
+            "one of this site’s pages" in follow(client, site, "trips", address=address, status=400)["detail"]
+        )
+    other = Page._base_manager.create(
+        workspace=Site.objects.get(id=site["id"]).workspace,
+        address="https://elsewhere.example/a",
+        first_seen=timezone.now(),
+        last_seen=timezone.now(),
+    )
+    follow(client, site, "trips", page=str(other.id), status=404)
+    assert not FollowedSearch._base_manager.exists()
+
+
+@database
+def test_each_day_is_seen_not_seen_or_not_in(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {
+        NEWEST - DAY * n: [(FLIGHTS, "trips", 1, 10, 6.0), (HOTELS, "hotels", 1, 5, 2.0)] for n in range(120)
+    }
+    days[NEWEST - DAY] = [(HOTELS, "hotels", 1, 5, 2.0)]
+    hold(site, SITE, days)
+    gone = NEWEST - DAY * 5
+    lose(site, {gone})
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day=gone).delete()
+    page = Page._base_manager.get(address=FLIGHTS)
+    for more in ({}, {"page": str(page.id)}):
+        points = days_of(client, site, search="Trips", **more)
+        assert len(points) == 28 and points[-1]["now"]["position"] == 6
+        assert points[-2]["now"]["position"] is None and points[-2]["now"]["impressions"] == 0
+        assert points[-6]["now"] is None
+        # By day however long it is.
+        assert len(days_of(client, site, search="trips", range="all", **more)) == 120
+
+
+@database
+def test_the_table_and_the_days_are_counted_in_one_way(fixture_site):  # noqa: F811
+    """One old day without the property's own searches decides it for both, whatever dates are shown."""
+    client, site, _, _ = fixture_site
+    row = Site.objects.get(id=site["id"])
+    days = [NEWEST - DAY * n for n in range(84)]
+    rows = [(FLIGHTS, "trips", 0, 10, 2.0), (HOTELS, "trips", 0, 10, 12.0)]
+    prop = hold(site, SITE, {day: rows for day in days})
+    own = {"workspace": row.workspace, "property": prop, "source": Source.WEB}
+    query = SearchQuery._base_manager.get(property=prop, query="trips")
+    parts = [SearchPart(**own, kind=Kind.TOTAL, day=day, imported=timezone.now()) for day in days]
+    SearchPart.objects.bulk_create(parts, ignore_conflicts=True)
+    for day in days[:-1]:
+        SearchPart.objects.create(**own, kind=Kind.OWN_QUERY, day=day, imported=timezone.now())
+        OwnQueryDay.objects.create(
+            **own, query=query, day=day, clicks=0, impressions=10, position=2.0, country="aus"
+        )
+    follow(client, site, "trips")
+
+    def said() -> set:
+        (found,) = get(client, site, RANKS)["rows"]
+        return {found["values"]["position"], days_of(client, site, search="trips")[-1]["now"]["position"]}
+
+    assert said() == {7}
+    SearchPart.objects.create(**own, kind=Kind.OWN_QUERY, day=days[-1], imported=timezone.now())
+    assert len(said()) == 1
+
+
+@pytest.mark.parametrize("role", ["member"])
+@database
+def test_only_for_those_who_see_the_figures(fixture_site, role):  # noqa: F811
+    client, site, _, _ = fixture_site
+    Membership.objects.update(role=role)
+    follow(client, site, "trips", status=403)
+    assert client.get(f"/api/sites/{site['id']}/followed", {"search": "trips"}).status_code == 403
+    asked = client.get(f"/api/sites/{site['id']}/followed/days", {"search": "trips"})
+    assert asked.status_code == 403

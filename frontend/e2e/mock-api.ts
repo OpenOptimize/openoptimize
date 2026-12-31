@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ReportAnswer, ReportDays, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
+import type { ChartPoint, ReportAnswer, ReportDays, ReportList, ReportStack, SavedReport } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -408,6 +408,10 @@ export class MockApi {
   reportChart: ReportStack | ReportDays | null = null
   report: ReportAnswer | null = null
   reportsAsked: Record<string, string>[] = []
+  /** Searches followed for the whole site, what was sent to change them, and one's days. */
+  followed: string[] = []
+  followedSent: { searches: string[]; page?: string | null; address?: string; followed: boolean }[] = []
+  followedDays: ChartPoint[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   ideas: IdeaList | null = null
   ideasAsked: Record<string, string>[] = []
@@ -878,6 +882,14 @@ export class MockApi {
       const asked = Object.fromEntries(url.searchParams)
       this.reportsAsked.push(asked)
       return json({ ...this.report, settings: { ...this.report.settings, ...JSON.parse(asked.settings ?? '{}') } } satisfies ReportAnswer)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/followed$/.test(path)) return json({ followed: this.followed.includes(url.searchParams.get('search')!) })
+    if (method === 'GET' && /^\/sites\/[^/]+\/followed\/days$/.test(path)) return json(this.followedDays)
+    if (method === 'PUT' && /^\/sites\/[^/]+\/followed$/.test(path)) {
+      const sent = request.postDataJSON()
+      this.followedSent.push(sent)
+      this.followed = this.followed.filter((s) => !sent.searches.includes(s)).concat(sent.followed ? sent.searches : [])
+      return route.fulfill({ status: 204 })
     }
     const savedReports = /^\/sites\/[^/]+\/saved-reports(?:\/([^/]+))?$/.exec(path)
     if (savedReports && this.reports) {

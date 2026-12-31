@@ -9,6 +9,7 @@ from . import (
     low_ctr,
     new_and_lost,
     pages_by_month,
+    rank_tracking,
     registry,
     rising,
     steady,
@@ -26,5 +27,6 @@ for report in (
     by_position.REPORT,
     days.REPORT,
     pages_by_month.REPORT,
+    rank_tracking.REPORT,
 ):
     registry.add(report)

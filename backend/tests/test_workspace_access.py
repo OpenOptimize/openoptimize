@@ -41,7 +41,7 @@ from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport
 from sites.models import Page, Site, SitePage
 from usage.models import Budget
 from workspaces import exports
@@ -274,7 +274,7 @@ def _unchanged(place, ids) -> None:
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     assert SavedReport.objects.filter(id=ids["saved_id"], name="A report").exists()
-    assert SavedReport.objects.count() == 1
+    assert SavedReport.objects.count() == 1 and not FollowedSearch.objects.exists()
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
     assert not Job.objects.filter(kind="publish").exists()
@@ -314,6 +314,7 @@ OWN_BODIES = {
     ("POST", "/api/folders"): {"name": "A folder"},
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "Another"},
+    ("PUT", "/api/sites/{site_id}/followed"): {"searches": ["a search"]},
     ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "changed"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }

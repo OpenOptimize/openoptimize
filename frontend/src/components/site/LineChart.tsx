@@ -83,7 +83,7 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const tip = at === null ? undefined : points[at]
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
-  const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : shown(value ?? null, of))
+  const said = (value: number | null | undefined, p: ChartPoint) => (p.now === null ? 'Missing' : of === 'position' && !p.now.impressions ? 'Not shown' : shown(value ?? null, of))
   if (!points.length) return null
   return (
     <div ref={box} className="relative" style={{ minHeight: height + 20 }} onPointerLeave={() => setAt(null)}>

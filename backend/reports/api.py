@@ -101,7 +101,13 @@ class TurnsOut(Schema):
     led: list[int | None]
 
 
+class FollowsOut(Schema):
+    page: UUID | None
+
+
 class ReportRowOut(Schema):
+    # Tells it from the others, as two can have the same name.
+    id: str
     name: str
     on: str
     values: dict[str, float | str | None]
@@ -109,6 +115,8 @@ class ReportRowOut(Schema):
     why: str
     # Which page was first on each day, for a search several of them are shown for.
     turns: TurnsOut | None = None
+    # For one that is followed, what it is followed for.
+    follows: FollowsOut | None = None
     # How dark to draw each column of it, for a table that is shaded.
     shades: dict[str, float] = {}
     # None when its address isn't one of the site's own pages.
@@ -414,12 +422,15 @@ def _rows(asked: Asked, site_id: UUID, answer: Answer) -> list[dict]:
     """Each with the site's own page, so that it can be optimized from here."""
     rows = [
         {
+            "id": r.id or r.name,
             "name": r.name,
             "on": r.on,
             "values": r.values,
             "address": r.address,
             "why": r.why,
             "turns": r.turns,
+            "follows": r.follows,
+            "page_id": r.follows.page if r.follows else None,
             "shades": r.shades,
         }
         for r in answer.rows

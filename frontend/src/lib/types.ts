@@ -660,6 +660,8 @@ export type ReportStack = { kind: 'stack'; title: string; parts: string[]; steps
 export type ReportDays = { kind: 'days'; title: string; start: string; values: (number | null)[] }
 export type ReportTurns = { start: string; addresses: string[]; led: (number | null)[] }
 export type ReportRow = {
+  /** Tells it from another with the same name. */
+  id: string
   name: string
   on: 'query' | 'page'
   values: Record<string, number | string | null>
@@ -667,6 +669,8 @@ export type ReportRow = {
   address: string
   why: string
   turns?: ReportTurns | null
+  /** For a search that is followed: for this page, or for the whole site when null. */
+  follows?: { page: string | null } | null
   /** By column, how dark to draw it, from 0 to 1. Nothing for a column that isn't shaded. */
   shades?: Record<string, number>
   /** Null when that isn't one of the site's own pages. */

@@ -236,3 +236,52 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     await expectNoPageOverflow(page)
   })
 }
+
+const RANKS = '/sites/s1/reports/rank-tracking'
+const ranked = (page: string | null, position: number | null) => row(1, {
+  id: `${page ?? 'site'} gutter guards`, name: 'gutter guards', follows: { page }, values: { extra: 1, clicks: null, impressions: null, ctr: null, position },
+})
+
+for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
+  test(`a followed search shows each day, and can be stopped, at ${width} px in ${theme}`, async ({ page, api }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.setViewportSize({ width, height: 900 })
+    // Two with one name are told apart.
+    api.report!.rows = [ranked('p1', 4.2), ranked(null, 9)]
+    const numbers = { clicks: 1, impressions: 10, ctr: 0.1, position: 4 }
+    const none = { clicks: 0, impressions: 0, ctr: null, position: null }
+    const point = { before: null, before_start: null, before_end: null, part: false }
+    api.followedDays = [numbers, numbers, null, none, numbers].map((now, n) => ({ start: `2026-05-0${n + 1}`, end: `2026-05-0${n + 1}`, now, ...point }))
+    await page.goto(RANKS)
+    await page.getByRole('button', { name: 'gutter guards', exact: true }).first().click()
+    const panel = page.getByRole('complementary', { name: 'Details for gutter guards' })
+    await expect(panel.getByRole('heading', { name: 'Position each day, for this page' })).toBeVisible()
+    const chart = panel.getByRole('img', { name: /^Position, / }).first()
+    await chart.focus()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect(panel.getByText('Not shown', { exact: true })).toBeVisible()
+    await page.keyboard.press('ArrowLeft')
+    await expect(panel.getByText('Missing', { exact: true })).toBeVisible()
+    await expectNoPageOverflow(page)
+    await panel.getByRole('button', { name: 'Stop following' }).click()
+    await expect(panel).toBeHidden()
+    expect(api.followedSent).toEqual([{ searches: ['gutter guards'], page: 'p1', followed: false }])
+  })
+}
+
+test('searches are followed from a list, or from any search', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(RANKS)
+  await page.getByRole('button', { name: 'Follow searches' }).click()
+  await page.getByLabel('Searches, one on each line').fill('gutter guards\n\n gutter mesh ')
+  await page.getByLabel('Only for this page (optional)').fill('https://www.example.com/guide')
+  await page.getByRole('button', { name: 'Follow', exact: true }).click()
+  await expect(page.getByLabel('Searches, one on each line')).toBeHidden()
+  expect(api.followedSent).toEqual([{ searches: ['gutter guards', 'gutter mesh'], address: 'https://www.example.com/guide', followed: true }])
+  await page.goto(ONE)
+  await page.getByRole('button', { name: row(1).name, exact: true }).click()
+  await page.getByRole('button', { name: 'Follow', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Following' })).toHaveAttribute('aria-pressed', 'true')
+  expect(api.followedSent.at(-1)).toEqual({ searches: [row(1).name], followed: true })
+})

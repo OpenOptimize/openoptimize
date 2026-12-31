@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
+from uuid import UUID
 
 from accounts.access import Action
 from accounts.models import Workspace
@@ -136,6 +137,13 @@ class Column:
 
 
 @dataclass(frozen=True)
+class Follows:
+    """That its search is one someone can stop following: for the whole site, or for one page."""
+
+    page: UUID | None
+
+
+@dataclass(frozen=True)
 class Turns:
     """Which of a few pages was first on each day."""
 
@@ -160,6 +168,9 @@ class Row:
     # In full, for beside the table.
     why: str = ""
     turns: Turns | None = None
+    # Tells it from another with the same name, when the report can have several.
+    id: str = ""
+    follows: Follows | None = None
     # By column, how dark to draw it: from 0 to 1 for the most in this row. A column left out isn't shaded.
     shades: dict[str, float] = field(default_factory=dict)
 

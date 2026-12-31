@@ -29,7 +29,8 @@ The download is a zip file. It holds:
   `pages.json`), the links on each page (`page-links.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
   Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), saved reports
-  (`saved-reports.json`), and pages' content scores (`page-scores.json`) with
+  (`saved-reports.json`), searches chosen to follow
+  (`followed-searches.json`), and pages' content scores (`page-scores.json`) with
   what they were scored against (`keyword-briefs.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);

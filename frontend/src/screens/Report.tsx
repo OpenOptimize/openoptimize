@@ -1,5 +1,6 @@
 // One report: its headline, its settings, and the searches or pages behind it. It draws whatever the server
-// says a report has, so a new one needs nothing here. See decision 0150.
+// says a report has, so a new one needs nothing here. Rank tracking alone
+// has a way to add to it (decision 0157). See decision 0150.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ArrowDown, ArrowUp, Search } from 'lucide-react'
@@ -12,6 +13,7 @@ import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { PagesLed } from '@/components/site/PagesLed'
 import { QueryPanel } from '@/components/site/QueryPanel'
+import { EachDay, FollowSearches, StopFollowing } from '@/components/site/Following'
 import { HowWorked, ReportSettings, SaveReport } from '@/components/site/ReportTools'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { Stack } from '@/components/site/Stack'
@@ -72,7 +74,7 @@ function One({ site, report }: { site: Site; report: string }) {
 
   const list = useNarrow(1000)
   const over = useNarrow(1280)
-  const open = data?.rows.find((r) => r.name === get('open'))
+  const open = data?.rows.find((r) => r.id === get('open'))
   const beside = !!open && !over
   const columns = data?.columns ?? []
   const sort = data?.sort ?? ''
@@ -81,7 +83,7 @@ function One({ site, report }: { site: Site; report: string }) {
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: ReportRow, from: HTMLElement) => {
     opener.current = from
-    change({ open: row.name })
+    change({ open: row.id })
   }
   const close = () => {
     change({ open: '' })
@@ -117,6 +119,7 @@ function One({ site, report }: { site: Site; report: string }) {
     <>
       <section><h3 className="mb-1 font-medium">Why it’s here</h3><p className="text-muted-foreground">{open.why}</p></section>
       {open.turns && <PagesLed site={site} turns={open.turns} />}
+      {open.follows && data?.search && <EachDay site={site.id} search={open.name} page={open.follows.page} range={data.search.range} />}
     </>
   ) : undefined
   const title = saved?.name ?? data?.report.title ?? 'Report'
@@ -151,6 +154,7 @@ function One({ site, report }: { site: Site; report: string }) {
                 <Search aria-hidden className="size-3.5 flex-none" />
                 <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Find a ${named.toLowerCase()}`} aria-label={`Find a ${named.toLowerCase()}`} className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
+              {report === 'rank-tracking' && <FollowSearches site={site.id} done={() => void reload()} />}
               <ReportSettings offered={data.report.settings} settings={inAddress(get('settings'), data.report.settings)} set={set} />
               {list && data.rows.length > 0 && <SortBy value={sort} set={(s) => change({ sort: s, direction: firstWay(columns.find((c) => c.key === s)?.kind) })} options={[...columns.map((c): [string, string] => [c.key, c.label]), ['name', named]]} />}
               <SaveReport site={site.id} answer={data} fresh={fresh && knows} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
@@ -164,7 +168,7 @@ function One({ site, report }: { site: Site; report: string }) {
               ) : list ? (
                 <ul className="divide-y">
                   {data.rows.map((row) => (
-                    <li key={row.name} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
+                    <li key={row.id} className="flex items-start gap-3 px-6 py-3 max-sm:px-4">
                       <div className="min-w-0 flex-1">
                         {main(row)}
                         <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{columns.filter((c) => !inks.has(c.key)).map((c) => <span key={c.key}>{c.label} <span className="text-foreground">{figure(row.values[c.key], c.kind)}</span></span>)}</span>
@@ -191,7 +195,7 @@ function One({ site, report }: { site: Site; report: string }) {
                     </thead>
                     <tbody>
                       {data.rows.map((row) => (
-                        <tr key={row.name} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row === open ? 'bg-muted' : 'hover:bg-muted'}`}>
+                        <tr key={row.id} className={`align-top [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] ${row === open ? 'bg-muted' : 'hover:bg-muted'}`}>
                           <td className="px-3 py-2.5">{main(row)}</td>
                           {!beside && <td className="px-3 py-2.5 align-middle">{step(row)}</td>}
                           {columns.map((c) => inks.has(c.key)
@@ -205,7 +209,7 @@ function One({ site, report }: { site: Site; report: string }) {
               )}
             </div>
             </div>
-            {open?.on === 'query' && data.search && <QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} over={over} why={why} onOptimize={setOptimizing} close={close} />}
+            {open?.on === 'query' && data.search && <QueryPanel site={site} query={open.name} asked={new URLSearchParams({ range: data.search.range, compare: data.search.compare || 'none' }).toString()} search={data.search} measures={['clicks', 'impressions', 'ctr', 'position']} over={over} why={why} follow={open.follows ? <StopFollowing key={open.id} site={site.id} search={open.name} page={open.follows.page} done={() => { close(); void reload() }} /> : undefined} onOptimize={setOptimizing} close={close} />}
             {open?.on === 'page' && open.page && <PagePanel site={site} row={open.page} search={data.search} over={over} why={why} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />

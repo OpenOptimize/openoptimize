@@ -33,7 +33,7 @@ from engine import fetch
 from googledata.models import Property
 from publicapi.models import ApiToken, Webhook
 from publishing.models import PublishConnection
-from reports.models import SavedReport
+from reports.models import FollowedSearch, SavedReport
 from sites.models import Site
 
 from .helpers import DOC, member_of, send
@@ -171,6 +171,7 @@ BODIES = {
     ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
     ("POST", "/api/sites/{site_id}/saved-reports"): {"report": "close-to-the-top", "name": "mine now"},
     ("PUT", "/api/sites/{site_id}/saved-reports/{saved_id}"): {"name": "mine now"},
+    ("PUT", "/api/sites/{site_id}/followed"): {"searches": ["mine now"]},
     ("POST", "/api/publishing/start"): {"address": "example.com"},
     ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
     ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
@@ -378,7 +379,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
     assert Site.objects.get(id=site.id).name == "Theirs"
-    assert SavedReport.objects.get().name == "Theirs"
+    assert SavedReport.objects.get().name == "Theirs" and not FollowedSearch.objects.exists()
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()
