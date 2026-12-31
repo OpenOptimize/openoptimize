@@ -79,9 +79,10 @@ If any days are missing, a note above the list says which.
 ## Find the pages worth working on
 
 - **Search** looks in titles, addresses and target keywords.
-- **Filters** narrows the list by address, title, target keyword, next step or any figure. Add as many as you
-  like: a page has to match them all. **Losing clicks**, **Position 4 to 20**,
-  **Score under 70**, **Not scored** and **Old keyword** are ready to use.
+- **Filters** narrows the list by address, title, target keyword, next step, query or any figure, and works as it does in
+  [Search Console](search-console.md#filter-the-figures). **Losing clicks**, **Position 4 to 20**,
+  **Score under 70**, **Not scored** and **Old keyword** are among those ready to use. A filter on queries finds the pages
+  Google showed for at least one such query on these dates.
 - Select a heading to sort by it, and again to turn it around.
 - **Columns** hides what you don't need. This browser remembers.
 - **Export as CSV**, under the three dots, gives you the list as you've filtered it.

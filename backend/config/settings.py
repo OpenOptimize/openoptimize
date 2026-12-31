@@ -141,6 +141,8 @@ INSTALLED_APPS = [
     "sites",
     "googledata",
     "changes",
+    "filters",
+    "alerts",
 ]
 
 MIDDLEWARE = [

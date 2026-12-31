@@ -115,6 +115,13 @@ class Command(BaseCommand):
             help="Threads that run only the scoring of a site's pages, so nothing else waits behind it",
         )
 
+        parser.add_argument(
+            "--alert-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_ALERT_THREADS", "1")),
+            help="Threads that run only the checks for alerts, so nothing else waits behind them",
+        )
+
     def handle(self, *args, **options) -> None:
         # Pages are fetched here, so older cache entries must be under their new keys first.
         call_command("normalise_page_cache")
@@ -131,6 +138,7 @@ class Command(BaseCommand):
                 ("checks", jobs.CHECK_KINDS, options["check_threads"]),
                 ("sends", jobs.SEND_KINDS, options["send_threads"]),
                 ("icons", jobs.ICON_KINDS, options["icon_threads"]),
+                ("alerts", jobs.ALERT_KINDS, options["alert_threads"]),
             ):
                 for n in range(max(threads, 0)):
                     threading.Thread(

@@ -14,7 +14,7 @@ from briefs import jobs, schedules
 from briefs.models import Job, Schedule
 from changes import rereading
 from changes.models import PageVersion
-from engine import fetch, pagerecord
+from engine import fetch, pagefacts, pagerecord
 from sites.models import Page, Site
 
 from .helpers import send
@@ -173,7 +173,7 @@ def test_what_one_side_doesnt_know_is_no_difference(fixture_site, monkeypatch): 
     """After the rules for what is taken from a page change, and when a page is had another way."""
     client, site, _, replies = fixture_site
     read(client, site)
-    monkeypatch.setattr(pagerecord, "VERSION", 2)
+    monkeypatch.setattr(pagerecord, "VERSION", pagerecord.VERSION + 1)
     replies["/au/hotels"] = ok(HOTELS.replace("rice terraces", "green terraces"))
     read(client, site)
     assert of("/au/hotels") == [[], []] and of("/au/flights") == [[], []]
@@ -386,10 +386,11 @@ def test_what_is_taken_from_a_page():
     <base href="https://example.com/a/"></head><body><header><a href="/">Home</a></header>
     <p>Read <!-- x -->our <a href="guide">full guide</a> first.</p><div role="navigation"><p>
     <a href="/menu">Menu</a></p></div><p><a href="mailto:x@example.com">Write</a></p></body></html>"""
-    extra = pagerecord.take(html, "https://example.com/", "max-snippet:-1", "Read our full guide first.")
+    links = pagefacts.facts(html, "https://example.com/", "Read our full guide first.").links
+    extra = pagerecord.take(html, "max-snippet:-1", links)
     assert extra.robots == "follow, googlebot: noindex, index, max-snippet:-1"
     assert extra.links == [["https://example.com/a/guide", "full guide"]]
     for declaration in ('<?xml version="1.0" encoding="UTF-8"?>', '<?xml version="1.0" encoding="UTF-8">'):
-        declared = pagerecord.take(declaration + html, "https://example.com/", "", "")
+        declared = pagerecord.take(declaration + html, "", [])
         assert "googlebot: noindex" in declared.robots
-    assert pagerecord.take("", "https://example.com/", "noindex", "").robots == "noindex"
+    assert pagerecord.take("", "noindex", []).robots == "noindex"
