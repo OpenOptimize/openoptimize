@@ -17,7 +17,7 @@ async function pick(page: Page, n: number) {
 }
 
 for (const width of [375, 1366]) {
-  test(`at ${width} px a version shows what it changed, without relying on colour`, async ({ page, api }) => {
+  test(`at ${width} px a version shows what it changed, without relying on color`, async ({ page, api }) => {
     await page.setViewportSize({ width, height: 768 })
     api.versions = [
       versionOf('v2', minutesAgo(5), { by: 'Jo', doc: doc('Clear the leaves by hand first.', 'A paragraph that is new.'), seo_title: 'Clean your gutters' }),
