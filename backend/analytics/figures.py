@@ -8,6 +8,7 @@ never add up people, over days, pages or hosts: the same person can be in the ne
 from __future__ import annotations
 
 from datetime import date, timedelta
+from uuid import UUID
 
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.functions import Coalesce
@@ -15,8 +16,10 @@ from django.db.models.functions import Coalesce
 from googledata.figures import in_scopes
 from sites.models import SiteScope
 
+from . import kinds
 from .models import (
     AnalyticsPart,
+    AnalyticsPlace,
     AnalyticsProperty,
     HostDay,
     KeyEventDay,
@@ -35,14 +38,39 @@ def scopes_of(workspace, site_id) -> list[SiteScope]:
     return list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
 
 
-def _once(rows: QuerySet, workspace, found: list[AnalyticsProperty]) -> QuerySet:
+def _hosts(workspace, found: list[AnalyticsProperty]) -> dict[UUID, set[str]]:
+    places = AnalyticsPlace.objects.in_workspace(workspace).filter(property__in=found).exclude(host="")
+    hosts: dict[UUID, set[str]] = {p.id: set() for p in found}
+    for property_id, host in places.values_list("property_id", "host").distinct():
+        hosts[property_id].add(host)
+    return hosts
+
+
+def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsProperty]) -> QuerySet:
     """Two properties can count the same website. A host's day is then taken from the one that
-    counted the most visits on it, so a site that moved from one to the other has both."""
-    if len(found) < 2:
+    counted the most visits on it, so a site that moved from one to the other has both. One whose
+    figures of this kind aren't in for the day never hides another's."""
+    on = _hosts(workspace, found) if len(found) > 1 else {}
+    both = {(a, b): on[a] & on[b] for a in on for b in on if a < b and on[a] & on[b]}
+    if not both:
         return rows
+    kind = next(kind for kind, spec in kinds.SPECS.items() if spec.model is model)
+    came = AnalyticsPart.objects.in_workspace(workspace).filter(kind=kind, day=OuterRef("day"))
     hosts = HostDay.objects.in_workspace(workspace).filter(
-        property__in=found, host=OuterRef("place__host"), day=OuterRef("day")
+        Exists(came.filter(property=OuterRef("property"))),
+        property__in=found,
+        host=OuterRef("place__host"),
+        day=OuterRef("day"),
     )
+    # Google can refuse visits by host, or hold them back. The first of the two that has anything
+    # for the day is then the one to count.
+    for (first, second), shared in both.items():
+        rows = rows.exclude(
+            Exists(came.filter(property=first, adds_up__gt=0)),
+            ~Exists(hosts),
+            property=second,
+            place__host__in=shared,
+        )
     mine = hosts.filter(property=OuterRef("property"))
     rows = rows.annotate(_visits=Coalesce(Subquery(mine.values("sessions")[:1]), 0))
     more = hosts.exclude(property=OuterRef("property")).filter(
@@ -56,7 +84,7 @@ def of(model: Placed, workspace, found: list[AnalyticsProperty], where: Q) -> Qu
     """The properties' figures of one kind on the pages `where` picks, each counted once."""
     # The foreign key doesn't hold a figure's page to its workspace: this does.
     rows = model.objects.in_workspace(workspace).filter(where, property__in=found, place__workspace=workspace)
-    return _once(rows, workspace, found)
+    return _once(rows, model, workspace, found)
 
 
 def site_days(model: Placed, workspace, site_id) -> QuerySet:

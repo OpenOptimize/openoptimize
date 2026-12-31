@@ -265,10 +265,12 @@ def _unlink(workspace: Workspace, link_ids: list) -> None:
     gone._raw_delete(gone.db)
     left = ids - set(user_counts(workspace, ids))
     rows = AnalyticsProperty.objects.in_workspace(workspace).select_for_update().filter(id__in=left)
+    # Held before looking at what came in, as an import may be writing its first day.
+    rows = list(rows.order_by("id"))
     held = history(workspace, left)
     # No site uses these any more, so nothing more is read for them, even before the job runs. What
     # was imported stays, for a site that uses it again or until someone deletes it by name.
-    for row in rows.order_by("id"):
+    for row in rows:
         if row.id in held:
             if row.status in BUSY:
                 _halt(workspace, [row.id])

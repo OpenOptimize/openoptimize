@@ -37,15 +37,17 @@ new kind can be added later and only that is fetched.
 
 **The newest day first, back to the first one Google has.** One small request
 first asks which days have anything at all. The days between that have nothing
-are stored as nothing, without asking for each. A missing day from the last
+are stored as nothing, without asking for each, unless Google says it held
+something back. A missing day from the last
 three may only not be counted yet, so it stays unknown.
 
 **A day is read again until it is 12 days old**, and then left alone. A day that
 wasn't read after that, because no import ran, is read one last time.
 
-**Less than before is not believed at once.** If a new answer comes to less than
-half of what is held, what is held stays, until Google has said so three times in
-a row. An empty answer never replaces a settled day.
+**Far less than before is not believed at once.** If a new answer comes to less
+than half of what is held, what is held stays, until Google has said so three
+times in a row. It never replaces what Google gave after the 12 days. A smaller
+drop is taken at once, as Google corrects key events downward too.
 
 **Unknown is never 0.** When the account can't see revenue, the day's revenue is
 stored as unknown. A total that includes such a day is unknown too. Once an
@@ -56,7 +58,8 @@ each kind, and shown.
 **A site counts the visits that began on its own pages**, by the same rules as
 everywhere else here (its hosts and paths). A property for several sites is
 imported once and cut down for each. When two properties count one website, each
-of its days comes from the one with more visits, so none is counted twice.
+of its days comes from the one with more visits, so none is counted twice. Without
+visits by host to compare, it comes from the first that has any.
 
 **A page is the address without its query**, as Google gives landing pages. It is
 matched to the site's own pages. What Google writes for a page it can't name,
@@ -68,7 +71,9 @@ Google renews it. Other tools reading the same property keep working. Days that
 can still change don't wait for that.
 
 **One kind that fails never stops the rest.** A kind Google refuses is left out
-for a month, and one it doesn't answer for a day. **Import** asks for both again.
+for a month. When it doesn't answer for a kind, the import asks for one small
+figure of the same day: if that is answered, the kind was too much, and is left
+out for a day. **Import** asks for both again.
 If Google refuses the daily totals, or answers nothing at all, the import stops
 and says why.
 
@@ -84,6 +89,9 @@ Measured on made-up days of a property with 5,000 pages, 3,000 of which begin a
 visit each day: about 35,000 rows and 7 MB a day. Three years of that is about
 38 million rows and 7.5 GB. Storing takes under an hour in all; asking Google
 takes far longer, and depends on its allowance. A small site needs far less.
+
+One kind of one day is held in memory while it is stored. A day with 250,000 rows
+of one kind, which only a very large site has, needs about 1 GB for a moment.
 
 ## What only a real property can show
 
