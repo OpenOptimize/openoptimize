@@ -259,9 +259,11 @@ def run(job: Job) -> None:
     if going.exists():
         # With more than one worker thread. That one covers this turn.
         return
+    # Read before anything is asked: a turn that comes while this one works starts afresh.
+    due = _due(job)
     if _someone_waits():
         # Goes to the back of the queue, so theirs is next.
-        _again(job, timezone.now(), _still_over(job))
+        _again(job, timezone.now(), _still_over(job), due)
         return
     try:
         turn = _Turn(job, site_id)
@@ -269,7 +271,7 @@ def run(job: Job) -> None:
     except _Over:
         return
     if again is not None:
-        _again(job, again, turn.over)
+        _again(job, again, turn.over, due)
 
 
 def _someone_waits() -> bool:
@@ -277,6 +279,12 @@ def _someone_waits() -> bool:
 
     # A site's sitemaps are read once a day, or because someone asked.
     return chosen.waiting(sitemaps.JOB)
+
+
+def _promised(key: str) -> int:
+    from . import chosen
+
+    return chosen._promised()[key]
 
 
 def _still_over(job: Job) -> set[str]:
@@ -287,16 +295,18 @@ def _still_over(job: Job) -> set[str]:
     return set(job.payload.get("over", []))
 
 
-def _again(job: Job, when: datetime, over: Iterable[str]) -> None:
+def _due(job: Job) -> datetime | None:
+    """When the site's next turn is."""
+    turns = Schedule.objects.in_workspace(job.workspace_id).filter(kind=JOB, subject=job.payload["subject"])
+    return turns.values_list("due", flat=True).first()
+
+
+def _again(job: Job, when: datetime, over: Iterable[str], due: datetime | None) -> None:
     """End this job and queue one that goes on, behind those of other sites. It leaves the
-    properties that are `over` for this turn alone."""
+    properties that are `over` alone until the next turn is `due`, though this job may still be
+    waiting then and stand for it."""
     with jobs.leased(job):
-        # The next turn starts afresh, though this job may still be waiting and stand for it.
-        turns = Schedule.objects.in_workspace(job.workspace_id).filter(
-            kind=JOB, subject=job.payload["subject"]
-        )
-        due = turns.values_list("due", flat=True).first()
-        _queue(job.workspace, job.payload["subject"], when, sorted(over) if due else [], due)
+        _queue(job.workspace, job.payload["subject"], when, over, due)
         jobs.finish(job)
 
 
@@ -312,7 +322,7 @@ def _queue(
         kind=JOB, status=Job.Status.QUEUED, payload__subject=subject
     )
     if not waiting.exists():
-        left = {"over": list(over), "over_until": until.isoformat()} if over and until else {}
+        left = {"over": sorted(over), "over_until": until.isoformat()} if over and until else {}
         made = jobs.enqueue(workspace, JOB, {"subject": subject, **left})
         waiting = waiting.filter(id=made.id)
     # Set apart: the field fills itself in when a row is made.
@@ -464,7 +474,8 @@ class _Turn:
             # Whether a lasting problem is over is asked from what is kept back, as the other
             # sites may use the rest.
             most = allowance.A_DAY if share.problem in LASTING else allowance.BY_ITSELF
-            wait_for(prop.site_url, most, self.alive)
+            # What people chose and still wait for is theirs, with another thread on it.
+            wait_for(prop.site_url, min(most, allowance.A_DAY - _promised(share.key)), self.alive)
 
         def ask(token: str) -> dict:
             ready()
@@ -558,6 +569,9 @@ def refused(workspace_id, page_id: UUID, address: str, asked: datetime, error: s
     if not _page(workspace_id, page_id):
         return
     rows = PageIndex.objects.in_workspace(workspace_id).filter(page_id=page_id)
+    if rows.filter(tried__gt=asked).exists():
+        # Asked about again since, at this address or its new one.
+        return
     if not rows.filter(address=address).update(tried=asked, error=error, through=through):
         rows.delete()
         PageIndex.objects.create(
