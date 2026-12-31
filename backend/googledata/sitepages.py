@@ -463,8 +463,11 @@ def days_in(periods: list[Period]) -> set[date]:
     return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
 
 
-def one(workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB) -> dict:
-    """A page's figures over time, and the searches that showed it, most clicked first."""
+def one(
+    workspace, site_id, page_id, periods: list[Period], source: Source = Source.WEB, *, every: bool = False
+) -> dict:
+    """A page's figures over time, and the searches that showed it, most clicked first: as many as its
+    panel has room for, or every one."""
     urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
     keys = list(urls.values_list("key", flat=True))
     # Not every day Google has figures for: one whose pages never came in is a gap, not a nought.
@@ -487,6 +490,6 @@ def one(workspace, site_id, page_id, periods: list[Period], source: Source = Sou
         "points": points(rows, periods, held),
         "searches": [
             {"query": row["query__query"], **query.answers(row, periods[:1])}
-            for row in searches[:SEARCHES_SHOWN]
+            for row in searches[: None if every else SEARCHES_SHOWN]
         ],
     }

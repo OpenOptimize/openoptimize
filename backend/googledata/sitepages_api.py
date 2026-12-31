@@ -5,8 +5,6 @@ and admins, as everywhere (docs/decisions/0071): for anyone else they are left o
 
 from __future__ import annotations
 
-import csv
-import io
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -24,12 +22,14 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from sharing import tables
+from sharing.tables import Column
 from sites import api as sites_api
 from sites import scoring
 from sites.models import KEYWORD_MAX, Page, PageKeyword, SiteMarket, SitePage
 from usage import budget
 
-from . import keywords, properties, query, sitepages
+from . import exports, keywords, kinds, properties, query, sitepages
 from .models import Source
 from .sites_api import GONE
 
@@ -54,8 +54,14 @@ Sort = Literal[
     "position",
     "queries",
 ]
-# A spreadsheet runs a cell that starts with one of these.
-_RUN = ("=", "+", "-", "@", "\t", "\r")
+PAGE_COLUMNS = (
+    Column("Title"),
+    Column("Address"),
+    Column("Target keyword"),
+    Column("Content score", "count"),
+    Column("Scored for"),
+    Column("Scored on", "day"),
+)
 
 
 class FilterIn(Schema):
@@ -238,12 +244,16 @@ def _asked(request: HttpRequest, site_id: UUID, span: str, compare: str) -> Aske
     return Asked(workspace, stand, sitepages.dates(stand.first, stand.last, span, compare))
 
 
-def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.Row], list[sitepages.Row]]:
-    """Those that match, in order, and all of them."""
+def _filters(said: str) -> list[FilterIn]:
     try:
-        filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
+        return TypeAdapter(list[FilterIn]).validate_json(said)
     except ValidationError:
         raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
+
+
+def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.Row], list[sitepages.Row]]:
+    """Those that match, in order, and all of them."""
+    filters = _filters(given.filters)
     everything = sitepages.everything(
         asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
     )
@@ -365,37 +375,96 @@ def list_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn], page:
 @router.get("/sites/{site_id}/pages.csv", response={200: None})
 def export_pages(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
     """The whole list, with its filters and in its order."""
+    return _export_pages(request, site_id, given, "csv")
+
+
+@router.get("/sites/{site_id}/pages.xlsx", response={200: None})
+def export_pages_to_excel(request: HttpRequest, site_id: UUID, given: Query[AskedIn]):
+    """The same, for Excel."""
+    return _export_pages(request, site_id, given, "xlsx")
+
+
+def _export_pages(request: HttpRequest, site_id: UUID, given: AskedIn, as_: tables.Format) -> HttpResponse:
     try:
         with query.answering():
             asked = _asked(request, site_id, given.range, given.compare)
             rows, _everything = _rows(asked, site_id, given)
+            search = _search(asked, site_id)
+            site = exports.site_of(asked.workspace, site_id)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
-    out = io.StringIO()
-    table = csv.writer(out)
     compared = asked.periods is not None and len(asked.periods) > 1
-    head = ["Title", "Address", "Target keyword", "Content score", "Scored for", "Scored on"]
+    columns = [*PAGE_COLUMNS]
     if asked.periods:
-        head += ["Keyword position", "Clicks", "Impressions", "CTR", "Position", "Queries"]
-    if compared:
-        head += ["Clicks before", "Impressions before", "CTR before", "Position before"]
-    table.writerow(head)
-    for row in rows:
-        cells: list = [_safe(row.title), _safe(row.address), _safe(row.target.keyword)]
-        cells += [row.score, _safe(row.scored_for), row.measured.date() if row.measured else None]
-        if row.found:
-            cells += [row.keyword_position, *(row.found[m] for m in query.METRICS), row.queries]
+        columns += [Column("Keyword position", "decimal")]
+        columns += exports.figures(True, compared, [Column("Queries", "count")])
+
+    def cells(row: sitepages.Row) -> list:
+        own: list = [row.title, row.address, row.target.keyword, row.score, row.scored_for]
+        own.append(row.measured.date() if row.measured else None)
+        if asked.periods:
+            own += [row.keyword_position, *exports.cells(row.found, True)]
+            own.append(row.queries if row.found else None)
             if compared:
-                cells += [row.found["previous"][m] for m in query.METRICS]
-        table.writerow(cells)
-    # The mark tells a spreadsheet it is UTF-8.
-    response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = 'attachment; filename="pages.csv"'
-    return response
+                own += exports.cells(row.found and row.found["previous"], True)
+        return own
+
+    # As `_rows` leaves it out too.
+    fair = sitepages.even(asked.periods or [])
+    chosen = [f for f in _filters(given.filters) if fair or not f.on.endswith("_change")]
+    sheet = tables.Sheet(
+        "Pages",
+        columns,
+        (cells(row) for row in rows),
+        exports.facts(site, asked.periods, ("Search", given.q.strip()), ("Filters", exports.filters(chosen))),
+        exports.left_out(search),
+    )
+    return tables.answer(sheet, as_, site.name, "pages", exports.dated(asked.periods))
 
 
-def _safe(text: str) -> str:
-    return f"'{text}" if text.startswith(_RUN) else text
+@router.get("/sites/{site_id}/pages/{page_id}/searches.csv", response={200: None})
+def export_searches(
+    request: HttpRequest, site_id: UUID, page_id: UUID, range: Range = "28", type: Source = Source.WEB
+):
+    """Every search that showed a page, not only those the page's panel has room for."""
+    return _export_searches(request, site_id, page_id, range, type, "csv")
+
+
+@router.get("/sites/{site_id}/pages/{page_id}/searches.xlsx", response={200: None})
+def export_searches_to_excel(
+    request: HttpRequest, site_id: UUID, page_id: UUID, range: Range = "28", type: Source = Source.WEB
+):
+    """The same, for Excel."""
+    return _export_searches(request, site_id, page_id, range, type, "xlsx")
+
+
+def _export_searches(
+    request: HttpRequest, site_id: UUID, page_id: UUID, span: str, source: Source, as_: tables.Format
+) -> HttpResponse:
+    try:
+        with query.answering():
+            asked = _asked(request, site_id, span, "none")
+            page = _page(asked.workspace, site_id, page_id)
+            search = _search(asked, site_id)
+            site = exports.site_of(asked.workspace, site_id)
+            found = []
+            if asked.periods:
+                periods = asked.periods[:1]
+                said = sitepages.one(asked.workspace, site_id, page_id, periods, source, every=True)
+                found = said["searches"]
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    if search is None:
+        raise HttpError(403, refusal(Action.MANAGE))
+    placed = kinds.SOURCES[source].feed.position
+    sheet = tables.Sheet(
+        "Queries",
+        [Column("Query"), *exports.figures(placed, False)],
+        ([row["query"], *exports.cells(row, placed)] for row in found),
+        exports.facts(site, asked.periods, ("Page", page.address), ("Search type", str(source.label))),
+        [*exports.left_out(search), *([exports.RARE] if found else [])],
+    )
+    return tables.answer(sheet, as_, site.name, "page queries", exports.dated(asked.periods))
 
 
 @router.get("/sites/{site_id}/pages/{page_id}", response=PageOut)
@@ -411,14 +480,20 @@ def get_page(
     try:
         with query.answering():
             asked = _asked(request, site_id, range, compare)
-            listed = SitePage.objects.in_workspace(asked.workspace).filter(site_id=site_id, page_id=page_id)
-            if not listed.exists() or not Page.objects.in_workspace(asked.workspace).filter(id=page_id):
-                raise HttpError(404, PAGE_GONE)
+            _page(asked.workspace, site_id, page_id)
             if asked.periods is None:
                 return {"points": [], "searches": []}
             return sitepages.one(asked.workspace, site_id, page_id, asked.periods, type)
     except query.Refused as e:
         raise HttpError(400, str(e)) from None
+
+
+def _page(workspace: Workspace, site_id: UUID, page_id: UUID) -> Page:
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page_id=page_id)
+    page = Page.objects.in_workspace(workspace).filter(id=page_id).first()
+    if page is None or not listed.exists():
+        raise HttpError(404, PAGE_GONE)
+    return page
 
 
 class KeywordIn(Schema):

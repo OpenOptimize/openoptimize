@@ -3,35 +3,38 @@ docs/decisions/0114."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from django.db import transaction
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import TypeAdapter, ValidationError
 
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from sharing import tables
+from sharing.tables import Column
 from sites import api as sites_api
 from sites import limits, optimizing, scoring
 from sites.models import DismissedPage, Site, SitePage
 from usage import budget
 
-from . import keywords, opportunities, query, sitepages
+from . import exports, keywords, opportunities, query, sitepages
 from .sitepages_api import (
     FIRST_UP,
     PAGE_SIZE,
-    FilterIn,
+    Asked,
     RowOut,
     RunOut,
     SearchOut,
     _asked,
+    _filters,
     _row,
     _search,
     last_run,
@@ -42,6 +45,7 @@ from .sites_api import GONE
 router = Router(auth=django_auth)
 
 Why = Literal["losing", "close"]
+REASONS = {"losing": "losing clicks", "close": "close to the top"}
 
 
 class ListIn(Schema):
@@ -100,17 +104,30 @@ def _place(request: HttpRequest) -> Workspace:
     return allowed(request, Action.MANAGE).workspace
 
 
-@router.get("/sites/{site_id}/opportunities", response=OpportunitiesOut)
-def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+@dataclass(frozen=True)
+class Listed:
+    """The list as it is asked for: every page that matches, in order."""
+
+    asked: Asked
+    search: dict
+    match: list[sitepages.Row]
+    # How many are on it before they are narrowed, how many were taken off, and every page there is.
+    listed: int
+    dismissed: int
+    rows: list[sitepages.Row]
+    rate: float | None
+    estimates: dict
+    run: dict | None
+    site: Site
+
+
+def _listed(request: HttpRequest, site_id: UUID, given: ListIn) -> Listed:
     workspace = _place(request)
-    try:
-        filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
-    except ValidationError:
-        raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
+    filters = _filters(given.filters)
     try:
         with query.answering():
             asked = _asked(request, site_id, "28", "previous")
-            search = _search(asked, site_id)
+            search = _search(asked, site_id) or {}
             # With the rows, so a run that has ended never comes beside a score from before it did.
             run = last_run(workspace, site_id)
             rows, rate, estimates = found(workspace, site_id, asked.periods, asked.stand.last)
@@ -123,28 +140,93 @@ def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]
             listed = [row for row in worth if (row.id in gone) == given.dismissed]
             match = [row for row in listed if given.why is None or given.why in row.why]
             match = sitepages.narrowed(match, given.q, [sitepages.Filter(**f.dict()) for f in filters])
+            site = exports.site_of(workspace, site_id)
     except (query.Refused, sitepages.Refused) as e:
         raise HttpError(400, str(e)) from None
     sort = given.sort or ("potential" if rate is not None else "impressions")
     down = (given.direction or ("asc" if sort in (*FIRST_UP, "why") else "desc")) == "desc"
     match = sitepages.ordered(match, sitepages.shown_as(sort, given.titles), down)
-    page = min(max(given.page, 1), max(1, -(-len(match) // PAGE_SIZE)))
-    shown = match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+    dismissed = sum(row.id in gone for row in worth)
+    return Listed(asked, search, match, len(listed), dismissed, rows, rate, estimates, run, site)
+
+
+@router.get("/sites/{site_id}/opportunities", response=OpportunitiesOut)
+def list_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    said = _listed(request, site_id, given)
+    page = min(max(given.page, 1), max(1, -(-len(said.match) // PAGE_SIZE)))
+    shown = said.match[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     return {
-        "rows": out(workspace, site_id, shown, estimates),
-        "total": len(match),
-        "all": len(listed),
-        "dismissed": sum(row.id in gone for row in worth),
-        "pages": len(rows),
-        "unread": sum(not row.title for row in rows),
+        "rows": out(said.asked.workspace, site_id, shown, said.estimates),
+        "total": len(said.match),
+        "all": said.listed,
+        "dismissed": said.dismissed,
+        "pages": len(said.rows),
+        "unread": sum(not row.title for row in said.rows),
         "page": page,
         "page_size": PAGE_SIZE,
-        "rate": rate,
+        "rate": said.rate,
         "cost": budget.estimate_build("build_brief", None) + budget.estimate_import(),
         "cost_paid": budget.estimate_import(),
-        "scoring": run,
-        "search": search,
+        "scoring": said.run,
+        "search": said.search,
     }
+
+
+@router.get("/sites/{site_id}/opportunities.csv", response={200: None})
+def export_opportunities(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    """The whole list, with its filters and in its order."""
+    return _export(request, site_id, given, "csv")
+
+
+@router.get("/sites/{site_id}/opportunities.xlsx", response={200: None})
+def export_opportunities_to_excel(request: HttpRequest, site_id: UUID, given: Query[ListIn]):
+    """The same, for Excel."""
+    return _export(request, site_id, given, "xlsx")
+
+
+def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Format) -> HttpResponse:
+    said = _listed(request, site_id, given)
+    periods = said.asked.periods
+    compared = periods is not None and len(periods) > 1
+
+    def cells(row: sitepages.Row) -> list:
+        before = exports.cells(row.found and row.found["previous"], True) if compared else []
+        return [
+            row.title,
+            row.address,
+            row.target.keyword,
+            row.keyword_position,
+            " and ".join(REASONS[why] for why in row.why).capitalize(),
+            row.potential,
+            row.score,
+            *exports.cells(row.found, True),
+            *before,
+        ]
+
+    sheet = tables.Sheet(
+        "Opportunities",
+        [
+            Column("Title"),
+            Column("Address"),
+            Column("Target keyword"),
+            Column("Keyword position", "decimal"),
+            Column("Why"),
+            Column("Potential clicks", "count"),
+            Column("Content score", "count"),
+            *exports.figures(True, compared),
+        ],
+        (cells(row) for row in said.match),
+        exports.facts(
+            said.site,
+            periods,
+            ("List", "Dismissed pages" if given.dismissed else "Pages to optimize"),
+            ("Why", REASONS[given.why].capitalize() if given.why else ""),
+            ("Search", given.q.strip()),
+            ("Filters", exports.filters(_filters(given.filters))),
+        ),
+        [*exports.left_out(said.search), exports.ESTIMATE if said.rate is not None else exports.NO_ESTIMATE],
+    )
+    return tables.answer(sheet, as_, said.site.name, "opportunities", exports.dated(periods))
 
 
 def found(workspace, site_id, periods, last) -> tuple[list[sitepages.Row], float | None, dict]:

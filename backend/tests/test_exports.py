@@ -1,0 +1,154 @@
+"""The Sites tables as CSV and Excel: docs/decisions/0231."""
+
+import io
+import json
+import zipfile
+from datetime import date
+from xml.etree import ElementTree
+
+import pytest
+
+from sharing import tables
+from sharing.tables import Column, Sheet
+from sites.models import DismissedIdea, Page
+
+from .test_performance_screen import fake, site  # noqa: F401 - fixtures
+
+NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+
+def cells(file: bytes, sheet: int = 1) -> list[list[str]]:
+    """What is in each cell, with `=` before anything Excel would work out."""
+    book = zipfile.ZipFile(io.BytesIO(file))
+    root = ElementTree.fromstring(book.read(f"xl/worksheets/sheet{sheet}.xml"))
+    shared = []
+    if "xl/sharedStrings.xml" in book.namelist():
+        strings = ElementTree.fromstring(book.read("xl/sharedStrings.xml"))
+        shared = ["".join(t.text or "" for t in si.iter(f"{NS}t")) for si in strings]
+    rows = []
+    for row in root.iter(f"{NS}row"):
+        found = []
+        for c in row:
+            value = "".join(t.text or "" for t in c.iter() if t.tag in (f"{NS}t", f"{NS}v"))
+            if c.find(f"{NS}f") is not None:
+                value = "=" + value
+            found.append(shared[int(value)] if c.get("t") == "s" else value)
+        rows.append(found)
+    return rows
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["=1+1", "+1", "-1", "@SUM(A1)", " =1+1", "\t=1", "\r=1", "\n=1", "\u200b=1", "\u00a0=1", "＝1+1", "\ttab"],
+)
+def test_text_that_would_run_never_does(text):
+    assert tables.safe(text) == f"'{text}"
+
+
+@pytest.mark.parametrize("text", ["", "a=1", " spaced", "2-1", "é", "'=1"])
+def test_other_text_is_left_alone(text):
+    assert tables.safe(text) == text
+
+
+def test_text_is_quoted_where_it_could_start_another_cell():
+    """Where a spreadsheet parts cells with `;`, the text after one would be a cell of its own."""
+    sheet = Sheet("A", [Column("Query"), Column("Clicks", "count")], [["a;=1+1", -3], ['say "hi"', None]])
+    assert tables.csv_of(sheet) == 'Query,Clicks\r\n"a;=1+1",-3\r\n"say ""hi""",\r\n'
+
+
+def test_what_is_said_of_the_rows_comes_after_them():
+    sheet = Sheet("A", [Column("Query")], [["a"]], [("Site", "=x")], ["Some, or all."])
+    assert tables.csv_of(sheet).splitlines() == ["Query", "a", "", "Site,'=x", 'Note,"Some, or all."']
+
+
+def test_excel_gets_numbers_dates_and_text():
+    columns = [Column("Query"), Column("CTR", "percent"), Column("Day", "day")]
+    file = tables.xlsx_of(
+        Sheet("A/B", columns, [["=1+1", 0.05, date(2026, 11, 3)], ["x", None, None]], [("Site", "=y")])
+    )
+    assert cells(file) == [["Query", "CTR", "Day"], ["=1+1", "0.05", "46329"], ["x"]]
+    assert cells(file, 2) == [["Site", "=y"]]
+    # Neither is a formula, only text that looks like one.
+    assert b"<f>" not in zipfile.ZipFile(io.BytesIO(file)).read("xl/worksheets/sheet1.xml")
+
+
+def test_more_rows_than_excel_holds_go_on_another_sheet(monkeypatch):
+    monkeypatch.setattr(tables, "ROWS_MAX", 2)
+    file = tables.xlsx_of(Sheet("A", [Column("N", "count")], [[1], [2], [3]]))
+    assert (cells(file), cells(file, 2)) == ([["N"], ["1"], ["2"]], [["N"], ["3"]])
+    assert cells(tables.xlsx_of(Sheet("A", [Column("N")], []))) == [["N"]]
+
+
+def test_a_file_name_is_plain():
+    assert tables.file_name("Café “Zürich”\r\n", "pages") == "cafe-zurich-pages"
+    assert tables.file_name("日本") == "export"
+
+
+# --- the tables ---------------------------------------------------------------------------
+
+
+def lines(client, site, path, **asked) -> list[str]:
+    said = client.get(f"/api/sites/{site}/{path}", asked)
+    assert said.status_code == 200, said.content
+    return said.content.decode("utf-8-sig").splitlines()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_both_files_say_the_same(owner, site):  # noqa: F811
+    for by in ("queries", "pages", "countries", "devices", "dates"):
+        text = lines(owner, site, "performance.csv", by=by)
+        said = owner.get(f"/api/sites/{site}/performance.xlsx", {"by": by})
+        assert said["Content-Type"].endswith("spreadsheetml.sheet")
+        assert f"search-console-{by}-" in said["Content-Disposition"]
+        rows = text.index("")
+        assert (len(cells(said.content)), cells(said.content)[0]) == (rows, text[0].split(","))
+        assert len(cells(said.content, 2)) == len(text) - rows - 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_file_says_what_was_asked_and_what_is_missing(owner, site):  # noqa: F811
+    limit = json.dumps([{"on": "clicks", "operator": "at_least", "value": "1"}])
+    text = lines(owner, site, "performance.csv", by="queries", q="gutter", country="aus", filters=limit)
+    about = "\n".join(text[text.index("") :])
+    for said in ("Dates,", "Compared with,", "Country,AU", "Search,gutter", "Filters,Clicks at least 1"):
+        assert said in about
+    assert "Google leaves rare searches out" in about
+    # Dates are all listed, whatever the other tables are narrowed to.
+    assert "Filters," not in "\n".join(lines(owner, site, "performance.csv", by="dates", filters=limit))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_figures_google_never_gave_are_not_0(owner, site):  # noqa: F811
+    text = lines(owner, site, "performance.csv", by="queries", country="aus", device="mobile")
+    assert text[1] == ""
+    assert "That isn’t 0." in text[-1]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_every_list_of_the_site_can_be_exported(owner, site):  # noqa: F811
+    page = Page.objects.order_by("address").first()
+    heads = {
+        "pages": "Title,Address,Target keyword",
+        "opportunities": "Title,Address,Target keyword,Keyword position,Why,Potential clicks",
+        "ideas": "Query,Impressions,Position,Shown now,Title,Has a brief",
+        f"pages/{page.id}/searches": "Query,Clicks,Impressions,CTR,Position",
+    }
+    for path, head in heads.items():
+        assert lines(owner, site, f"{path}.csv")[0].startswith(head)
+        book = owner.get(f"/api/sites/{site}/{path}.xlsx")
+        assert cells(book.content)[0][0] == head.split(",")[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_every_idea_is_in_the_file_not_only_a_page_of_them(owner, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("googledata.ideas_api.PAGE_SIZE", 1)
+    from googledata import ideas
+
+    made = [ideas.Idea(f"idea {n}", 10 + n, 12.0, None) for n in range(3)]
+    monkeypatch.setattr(ideas, "found", lambda *a: list(made))
+    DismissedIdea.objects.create(
+        workspace_id=Page.objects.first().workspace_id, site_id=site, keyword="idea 0"
+    )
+    text = lines(owner, site, "ideas.csv")
+    assert [row.split(",")[0] for row in text[1 : text.index("")]] == ["idea 2", "idea 1"]
+    assert lines(owner, site, "ideas.csv", dismissed="true")[1].startswith("idea 0,")
