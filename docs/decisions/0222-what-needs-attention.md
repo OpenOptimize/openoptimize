@@ -16,7 +16,8 @@ import is not in it at all.
 - **What the season took is taken off.** If the site had at least 100 clicks in the earlier of the same two months last year (364 days back, so the weekdays
   match) and fell, the same share is expected to go this year. Only a loss beyond that counts, by the same limits, and it is what falls are sorted by. A rise last
   year promises nothing, so none is expected. Without last year's figures nothing is taken off, and the screen says so.
-- **Each site is judged up to its own last day,** as Google is a day or two later with some. One more than ten days behind has no recent days to judge.
+- **Each site is judged up to its own last day,** as Google is a day or two later with some. One whose last day is more than ten days ago has no recent days to judge.
+  Nor does one with more days that Google cut short than in the 28 before. While a day's pages are still to come, no page is named.
 - **The dates are always the last 28 days,** not those chosen for the list, so what is first doesn't change while looking around.
 - **Why, in one line.** Clicks are impressions times CTR. The impressions lost, at the CTR the site had, would have brought some of the lost clicks. If that is two
   thirds or more, it was **shown less**. If it is a third or less, it was **clicked less when shown**. Otherwise it was both. A position is given when it got worse

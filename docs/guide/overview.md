@@ -52,11 +52,11 @@ The sites to look at first are above the list. It always covers each site's own 
 1. Sites whose figures stopped coming in, with what to do about it.
 2. Sites that lost at least 30 clicks and 20% against the 28 days before, most clicks first.
 
-If a site also fell at this time last year, only what it lost beyond that counts. One that fell no more than last year is left out, and **?** names it.
+If a site also fell at this time last year, only what it lost beyond that counts. One that fell by little more than that is left out, and **?** names it.
 Without last year's figures, a fall could be the season.
 
 Each fall says why in a line: the site was **shown less**, or **clicked less when shown**, or both. For the first five it names the page that lost most clicks.
-Select the site or the page to see it on those dates. Sites you hide are left out.
+Select the site or the page to see it on those dates, up to its last day with figures. Sites you hide are left out.
 
 ### Groups
 

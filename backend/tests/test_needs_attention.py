@@ -1,6 +1,6 @@
 """What needs attention: docs/decisions/0222. Every address and number is made up."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from django.utils import timezone
@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.models import Workspace
 from googledata import query
 from googledata.models import Property, SiteProperty
+from googledata.properties import GOOGLE_ZONE, google_today
 from portfolio import attention, counting
 from portfolio.models import CountedDay, SiteCount
 
@@ -18,7 +19,7 @@ from .test_workspace_access import _login, place  # noqa: F401 - a fixture
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-LAST = date(2026, 11, 30)
+LAST = google_today() - DAY * 5
 
 
 def n(clicks: int, impressions: int) -> dict:
@@ -46,12 +47,12 @@ def made(name: str, *daily: tuple[date, date, int], last: date = LAST, asked: da
     workspace = Workspace.objects.earliest("created")
     site = Site.objects.create(workspace=workspace, name=name, home=f"https://{name}.example/")
     own = Property.objects.create(workspace=workspace, site_url=site.home, level="siteOwner")
-    noon = timezone.now().replace(year=2026, month=11, day=1)
-    own.imported_at = noon + (((asked or last) + timedelta(days=5)) - noon.date())
+    reach = asked or last
+    own.imported_at = datetime.combine(reach + DAY * 5, time(12), GOOGLE_ZONE)
     own.save()
     SiteProperty.objects.create(workspace=workspace, site=site, property=own)
     first = min(start for start, _end, _clicks in daily)
-    clicks = {first + DAY * k: 0 for k in range((last - first).days + 1)}
+    clicks = {first + DAY * k: 0 for k in range((reach - first).days + 1)}
     for start, end, each in daily:
         clicks |= {start + DAY * k: each for k in range((end - start).days + 1)}
     CountedDay.objects.bulk_create(
@@ -63,7 +64,7 @@ def made(name: str, *daily: tuple[date, date, int], last: date = LAST, asked: da
             impressions=c * 20,
             placed=c * 20,
             weighted=c * 100,
-            held=True,
+            held=day <= last,
             fits=True,
             known=True,
             whole=True,
@@ -77,6 +78,7 @@ def made(name: str, *daily: tuple[date, date, int], last: date = LAST, asked: da
         counted=timezone.now() + DAY,
         first=first,
         last=last,
+        reach=reach,
     )
     return str(site.id)
 
@@ -144,6 +146,21 @@ def test_each_site_is_judged_up_to_its_own_last_day(owner):
     assert said["falls"][1]["now"]["clicks"] == 0
 
 
+def test_a_site_that_stopped_long_ago_is_no_fall_even_alone(owner):
+    end = LAST - DAY * 90
+    made("old", month(end - DAY * 28, 100), month(end, 50), last=end)
+    assert look(owner)["falls"] == []
+
+
+def test_days_google_cut_short_are_no_fall(owner):
+    made("cut", month(BEFORE, 100), month(LAST, 60))
+    CountedDay.objects.filter(day__gt=BEFORE).update(whole=False)
+    assert look(owner)["falls"] == []
+    # Cut short all the time, as a very big site is, it is compared like for like.
+    CountedDay.objects.update(whole=False)
+    assert len(look(owner)["falls"]) == 1
+
+
 def test_the_page_that_lost_most_is_named(owner, google):  # noqa: F811
     def day(k: int) -> list:
         early = k >= 28
@@ -158,6 +175,10 @@ def test_the_page_that_lost_most_is_named(owner, google):  # noqa: F811
     [fall] = look(owner)["falls"]
     assert (fall["lost"], fall["cause"], fall["now"]["clicks"]) == (3 * 39, "clicked", 3 * 10)
     assert (fall["page"]["address"], fall["page"]["clicks"]) == (f"{WWW}a", 3 * 35)
+    # With the pages of a day still to come, no page is blamed for it.
+    CountedDay.objects.filter(property=None, day=D3).update(known=False)
+    [fall] = look(owner)["falls"]
+    assert (fall["lost"], fall["page"]) == (3 * 39, None)
 
 
 def test_sites_held_up_by_the_same_thing_are_one_line(owner, monkeypatch):

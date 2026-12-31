@@ -604,6 +604,8 @@ export type SiteFall = {
   beyond: number
   last_year: number | null
   cause: 'shown' | 'clicked' | 'both'
+  /** Its last day with figures. After it, it wasn't shown at all. */
+  last: string
   page: { address: string; clicks: number } | null
 }
 export type Attention = { problems: { said: string; sites: string[] }[]; falls: SiteFall[]; seasonal: string[] }
