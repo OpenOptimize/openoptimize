@@ -801,3 +801,11 @@ def test_another_workspace_sees_none_of_it(owner, fake, site):
         assert model.objects.count() == model.objects.in_workspace(mine).count()
     other = Workspace.objects.create(name="Other", organisation=mine.organisation)
     assert properties.of_site(other, site) == []
+
+
+def test_a_page_or_a_source_can_be_deleted_without_reading_every_figure():
+    """Postgres looks for figures that name it first, in every table that could."""
+    for model in FIGURES:
+        firsts = {index.fields[0] for index in model._meta.indexes}
+        pointing = {f.name for f in model._meta.fields if f.is_relation and f.name != "workspace"}
+        assert pointing <= firsts, model

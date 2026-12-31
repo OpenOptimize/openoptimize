@@ -86,9 +86,11 @@ one somebody is waiting for.
 ## Size
 
 Measured on made-up days of a property with 5,000 pages, 3,000 of which begin a
-visit each day: about 35,000 rows and 7 MB a day. Three years of that is about
-38 million rows and 7.5 GB. Storing takes under an hour in all; asking Google
-takes far longer, and depends on its allowance. A small site needs far less.
+visit each day: about 35,000 rows and 7.7 MB a day. Three years of that is about
+38 million rows and 8.4 GB, of which 1 GB is so that one page can be read, or a
+property deleted, without going through every figure. Storing a day took 2 to 12
+seconds, by how busy the computer was; asking Google takes far longer, and depends
+on its allowance. A small site needs far less.
 
 One kind of one day is held in memory while it is stored. A day with 250,000 rows
 of one kind, which only a very large site has, needs about 1 GB for a moment.

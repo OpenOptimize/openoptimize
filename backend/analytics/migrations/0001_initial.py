@@ -290,12 +290,24 @@ class Migration(migrations.Migration):
             index=models.Index(fields=['property', 'day'], name='analytics_event_day'),
         ),
         migrations.AddIndex(
+            model_name='keyeventday',
+            index=models.Index(fields=['place', 'day'], name='analytics_event_place'),
+        ),
+        migrations.AddIndex(
             model_name='landingchannelday',
             index=models.Index(fields=['property', 'day'], name='analytics_channel_day'),
         ),
         migrations.AddIndex(
+            model_name='landingchannelday',
+            index=models.Index(fields=['place', 'day'], name='analytics_channel_place'),
+        ),
+        migrations.AddIndex(
             model_name='landingcountryday',
             index=models.Index(fields=['property', 'day'], name='analytics_country_day'),
+        ),
+        migrations.AddIndex(
+            model_name='landingcountryday',
+            index=models.Index(fields=['place', 'day'], name='analytics_country_place'),
         ),
         migrations.AddIndex(
             model_name='landingday',
@@ -310,8 +322,20 @@ class Migration(migrations.Migration):
             index=models.Index(fields=['property', 'day'], name='analytics_device_day'),
         ),
         migrations.AddIndex(
+            model_name='landingdeviceday',
+            index=models.Index(fields=['place', 'day'], name='analytics_device_place'),
+        ),
+        migrations.AddIndex(
             model_name='landingsourceday',
             index=models.Index(fields=['property', 'day'], name='analytics_source_day'),
+        ),
+        migrations.AddIndex(
+            model_name='landingsourceday',
+            index=models.Index(fields=['place', 'day'], name='analytics_source_place'),
+        ),
+        migrations.AddIndex(
+            model_name='landingsourceday',
+            index=models.Index(fields=['source', 'day'], name='analytics_source_source'),
         ),
         migrations.AddIndex(
             model_name='pageviewday',
