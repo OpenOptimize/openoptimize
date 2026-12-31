@@ -102,9 +102,9 @@ export function AddSeveral({ properties, markets, onClose, onAdded }: { properti
             <fieldset disabled={busy} className="grid gap-1.5">
               <legend className="mb-1.5 font-medium">Import their figures now?</legend>
               <label className="flex items-start gap-2.5"><input type="radio" name="figures" className={`mt-0.5 ${box}`} checked={figures === true} onChange={() => setFigures(true)} /><span>Yes, everything Google has. <span className="text-muted-foreground">Free, and a big site can take many hours. The rest wait their turn.</span></span></label>
-              <label className="flex items-start gap-2.5"><input type="radio" name="figures" className={`mt-0.5 ${box}`} checked={figures === false} onChange={() => setFigures(false)} /><span>Not yet. <span className="text-muted-foreground">Press Import on each site’s Search Console screen when you want them.</span></span></label>
+              <label className="flex items-start gap-2.5"><input type="radio" name="figures" className={`mt-0.5 ${box}`} checked={figures === false} onChange={() => setFigures(false)} /><span>Not yet. <span className="text-muted-foreground">Start them later under Settings → Sites, with Search Console on the site’s row.</span></span></label>
             </fieldset>
-            {rows.some((r) => r.said && r.state === 'ready') && <Notice tone="over">Some could not be added. The others are in.</Notice>}
+            {rows.some((r) => r.said && r.state === 'ready') && <Notice tone="over">{made.current.length ? 'Some could not be added. The others are in.' : 'None could be added.'}</Notice>}
             <DialogFooter>
               <button type="button" className="btn justify-center max-sm:h-10!" disabled={busy} onClick={finish}>{made.current.length ? 'Done' : 'Cancel'}</button>
               <button type="submit" className={primary} disabled={busy || asking > 0 || !whole || figures === null}>{busy ? 'Adding…' : `Add ${plural(count, 'site')}`}</button>
@@ -121,6 +121,8 @@ function Row({ row, clash, markets, busy, put }: { row: NewRow; clash?: string; 
   const address = named(row.property.site_url)
   const home = about ? named(about.home) : ''
   const open = state === 'ready' && row.on && !clash
+  // A country folder can be what clashes, so the choice stays where it can be undone.
+  const splits = (open || (state === 'ready' && row.on && row.split)) && !!about?.folders.length
   const off = busy || state !== 'ready' || !!clash
   return (
     <li className="grid gap-2 px-3 py-2.5">
@@ -129,7 +131,7 @@ function Row({ row, clash, markets, busy, put }: { row: NewRow; clash?: string; 
         <span className="min-w-0 flex-1 wrap-anywhere">{address}{about && home !== address && <span className="text-muted-foreground"> as {home}</span>}</span>
         <span className="flex-none text-[12.5px] text-muted-foreground">{{ asking: 'Asking…', adding: 'Adding…', added: 'Added', lost: 'No answer', ready: '' }[state]}</span>
       </label>
-      {clash && <p className="pl-[26px] text-[12.5px] text-muted-foreground">Same address as {clash}, so it is left out.</p>}
+      {clash && <p className="pl-[26px] text-[12.5px] text-muted-foreground">{row.split ? 'A folder of it has the same' : 'Same'} address as {clash}, so it is left out.</p>}
       {row.said && <p role="alert" className="pl-[26px] text-[12.5px] text-over">{row.said}</p>}
       {open && !row.split && (
         <div className="grid gap-2 pl-[26px] sm:grid-cols-[1fr_190px]">
@@ -140,7 +142,7 @@ function Row({ row, clash, markets, busy, put }: { row: NewRow; clash?: string; 
           </select>
         </div>
       )}
-      {open && !!about?.folders.length && <label className="flex items-center gap-2.5 pl-[26px]"><input type="checkbox" className={box} checked={row.split} disabled={busy} onChange={(e) => put({ split: e.target.checked })} />Make a site for each country: {about.folders.map((f) => new URL(f.home).pathname).join(', ')}</label>}
+      {splits && <label className="flex items-center gap-2.5 pl-[26px]"><input type="checkbox" className={box} checked={row.split} disabled={busy} onChange={(e) => put({ split: e.target.checked })} />Make a site for each country: {about.folders.map((f) => new URL(f.home).pathname).join(', ')}</label>}
     </li>
   )
 }

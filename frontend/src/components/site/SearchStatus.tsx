@@ -25,7 +25,7 @@ export function SearchStatus({ search }: { search: SiteSearch | null }) {
           </div>
         </div>
       )}
-      {search.state === 'waiting' && !search.problem && <Notice>Google hasn’t given any figures for this site yet.</Notice>}
+      {search.state === 'waiting' && !search.problem && <Notice>No figures from Google yet.<Link to="/settings/sites" className={act}>Import them</Link></Notice>}
       {/* An import still running explains both of these. */}
       {!search.importing && search.missing && (
         <Notice>

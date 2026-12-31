@@ -15,9 +15,9 @@ months queue up for a long time.
 - **Country folders are one site unless someone ticks otherwise.** When adding one site the folders are offered first. Among many, a surprise of five sites
   from one property is worse than having to tick a box.
 - **The same address is never made twice.** A domain and an address of the same website are two properties. The first listed is used and the other is left out, and
-  says so. Leaving the first out brings the other in.
+  says so. Leaving the first out brings the other in. A country folder counts too, as it can be a property of its own.
 - **Importing is asked, with nothing chosen beforehand.** `import_figures` on `POST /new-sites` is on when left out, so what used it before is unchanged. When off, the
-  site has its property and nothing comes in, not even new days, until someone presses **Import**.
+  site has its property and nothing comes in, not even new days, until someone presses **Import** in Settings → Sites.
 - **Each property is added by its own request.** One that fails says why on its own row, and the others stay. All or nothing still holds within one property.
 
 ## Consequences

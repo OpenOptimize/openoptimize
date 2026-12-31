@@ -15,6 +15,15 @@ describe('the same website twice', () => {
     expect(found([domain, { ...address, state: 'added' }])).toEqual({ 'sc-domain:a.example': 'a.example' })
   })
   it('leaves out one there is a site for', () => expect(found([address], [{ home: 'https://www.a.example', name: 'Mine' }])).toEqual({ 'https://a.example/': 'Mine' }))
+  it('counts each country folder as an address', () => {
+    const folders = ['au', 'nz'].map((f) => ({ home: `https://a.example/${f}/`, name: f, country: 'AU' }))
+    const split = { ...domain, split: true, about: { ...domain.about!, folders } }
+    const au = row('https://a.example/au/', 'https://a.example/au/')
+    expect(found([split, au])).toEqual({ 'https://a.example/au/': 'a.example' })
+    expect(found([au, split])).toEqual({ 'sc-domain:a.example': 'a.example/au' })
+    expect(found([split], [{ home: 'https://a.example/nz', name: 'Mine' }])).toEqual({ 'sc-domain:a.example': 'Mine' })
+    expect(found([{ ...split, split: false }, au])).toEqual({})
+  })
   it('tells folders apart', () => expect(found([address, row('https://a.example/nz/', 'https://a.example/nz/')])).toEqual({}))
 })
 
