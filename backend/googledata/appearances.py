@@ -8,9 +8,11 @@ from collections import defaultdict
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise
 from typing import Any
 
-from django.db.models import Count, Max, Min, Q, QuerySet
+from django.contrib.postgres.aggregates import ArrayAgg
+from django.db.models import Max, Q, QuerySet
 
 from sites.models import PageUrl
 
@@ -78,18 +80,22 @@ def searches(workspace, site_id, now: Period, before: Period, changed: int = 0) 
 class Shown:
     """The days something was shown on in one period."""
 
-    first: date
-    last: date
-    days: int
-
-    def and_(self, other: Shown) -> Shown:
-        """Counted together, as one. The days they share aren't known, so there are at least this many."""
-        return Shown(min(self.first, other.first), max(self.last, other.last), max(self.days, other.days))
+    days: frozenset[date]
 
     @property
-    def apart(self) -> float:
-        """The usual number of days from one to the next."""
-        return max(1.0, (self.last - self.first).days / (self.days - 1)) if self.days > 1 else 1.0
+    def first(self) -> date:
+        return min(self.days)
+
+    @property
+    def last(self) -> date:
+        return max(self.days)
+
+    @property
+    def wait(self) -> int:
+        """The most days from one to the next. Something shown on workdays waits over every weekend, so the
+        average would be too few."""
+        days = sorted(self.days)
+        return max(((b - a).days for a, b in pairwise(days)), default=1)
 
 
 def shown_in(workspace, site_id, period: Period, searches: Collection[str]) -> dict[str, Shown]:
@@ -109,12 +115,11 @@ def pages_shown_in(workspace, site_id, period: Period) -> dict[str, Shown]:
 
 
 def _shown(rows: QuerySet, by: str, name: Callable[[Any], str]) -> dict[str, Shown]:
-    found: dict[str, Shown] = {}
+    found: dict[str, set[date]] = defaultdict(set)
     days = rows.filter(impressions__gt=0).order_by().values_list(by)
-    for own, *said in days.annotate(Min("day"), Max("day"), Count("day", distinct=True)):
-        one = Shown(*said)
-        found[name(own)] = found[name(own)].and_(one) if name(own) in found else one
-    return found
+    for own, on in days.annotate(on=ArrayAgg("day", distinct=True)):
+        found[name(own)].update(on)
+    return {named: Shown(frozenset(on)) for named, on in found.items()}
 
 
 def seen(workspace, site_id, held: Period, before: date, searches: Collection[str]) -> dict[str, tuple]:
