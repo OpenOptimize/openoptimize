@@ -34,6 +34,7 @@ from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from config.middleware import addon_origin_allowed
 from crawlers import api as crawlers_api
+from crawlers import figures_api as crawler_figures_api
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
@@ -2636,4 +2637,5 @@ api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
 api.add_router("/publishing", publishing_api.router)
 api.add_router("", crawlers_api.router)
+api.add_router("", crawler_figures_api.router)
 api.add_router("/crawler-logs", crawlers_api.sending)

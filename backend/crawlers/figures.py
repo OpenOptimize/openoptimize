@@ -22,6 +22,7 @@ from sites.models import Page, PageUrl, SitePage
 
 from .known import Kind, everyone
 from .models import Check, CrawledAddress, CrawlerDay, CrawlerLog, CrawlerPageDay, LogDay
+from .taking import address_digest
 
 Period = tuple[date, date]
 # More days than this are drawn by the week.
@@ -498,3 +499,23 @@ def history(log: CrawlerLog, addresses: list[int], periods: list[Period], held: 
 
 def of_page(log: CrawlerLog, page_id: UUID) -> list[int]:
     return _of_pages(log, [page_id]).get(page_id, [])
+
+
+def address_at(log: CrawlerLog, at: str) -> CrawledAddress | None:
+    """The row for an address given as its host and path."""
+    host, slash, path = bare(at).partition("/")
+    rows = CrawledAddress.objects.in_workspace(log.workspace_id).filter(log=log)
+    return rows.filter(digest=address_digest(host.lower(), slash + path)).first() if host else None
+
+
+def page_at(log: CrawlerLog, key: str) -> UUID | None:
+    urls = PageUrl.objects.in_workspace(log.workspace_id).filter(
+        key=key, page__in=_own_pages(log).values("id")
+    )
+    return urls.values_list("page_id", flat=True).first()
+
+
+def ever(log: CrawlerLog) -> list[str]:
+    """Every crawler that has asked for anything."""
+    rows = CrawlerDay.objects.in_workspace(log.workspace_id).filter(log=log)
+    return list(rows.order_by().values_list("crawler", flat=True).distinct())
