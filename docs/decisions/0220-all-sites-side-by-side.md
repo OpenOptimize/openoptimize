@@ -35,4 +35,5 @@ so no two rows were about the same dates. It could not sort by what fell, as no 
 
 - About 1,000 small rows are kept for each site with 16 months of figures, and twice that if several properties could stand for it.
 - A change to how figures count has to raise `VERSION` in `portfolio/counting.py`, so that every site is counted again.
+- A site with two properties, one of them with few clicks, can have no change on its newest days: whether that one was quiet or is only late is known after five.
 - New figures can take a few minutes to reach this screen when nobody is looking. A site's own screens have them at once.

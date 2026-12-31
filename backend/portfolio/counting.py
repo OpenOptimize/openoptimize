@@ -25,7 +25,9 @@ from accounts.models import Workspace
 from briefs import jobs
 from briefs.models import Job
 from googledata import figures, properties, query
+from googledata.figures import SETTLED
 from googledata.models import Kind, Property, SearchDay, SearchPart, SiteProperty, Source
+from googledata.properties import GOOGLE_ZONE
 from sites.models import Site, SiteScope
 
 from .models import CountedDay, SiteCount
@@ -72,6 +74,15 @@ def waiting(workspace, *, patient: bool = False) -> list[UUID]:
     used = {property_id for _site, property_id in links}
     days = SearchDay.objects.in_workspace(workspace).filter(property__in=used).order_by()
     newest = dict(days.values_list("property").annotate(at=Max("imported")))
+    # An import writes a day's totals first, and can wait hours before its pages.
+    for property_id, at in (
+        SearchPart.objects.in_workspace(workspace)
+        .filter(property__in=used, source=Source.WEB, kind=Kind.TOTAL)
+        .order_by()
+        .values_list("property")
+        .annotate(at=Max("imported"))
+    ):
+        newest[property_id] = max(at, newest.get(property_id, at))
     finished = Property.objects.in_workspace(workspace).filter(id__in=used, imported_at__isnull=False)
     for property_id, at in finished.values_list("id", "imported_at"):
         newest[property_id] = max(at, newest.get(property_id, at))
@@ -141,6 +152,9 @@ class _Counted:
     at: datetime
     first: date | None = None
     last: date | None = None
+    reach: date | None = None
+    # The last day worth counting, as Google was asked about it.
+    until: date | None = None
     # By property, None for by page, and day.
     rows: dict[tuple[UUID | None, date], dict] = field(default_factory=dict)
 
@@ -170,16 +184,25 @@ def _count(workspace_id, site_id) -> _Counted | None:
         if not listed:
             return found
         found.first, found.last = min(listed), max(listed)
+        # A day it was asked about since and lists nothing for was quiet. `_never` tells which.
+        asked = [p.imported_at.astimezone(GOOGLE_ZONE).date() for p in own if p.imported_at]
+        found.until = max([found.last, *(at - timedelta(days=SETTLED) for at in asked)])
         before = SiteCount.objects.in_workspace(workspace_id).filter(site_id=site_id).first()
         same = before is not None and before.shape == shape
-        _by_page(found, workspace_id, site_id, own, days, _stored(workspace_id, site_id) if same else {})
+        stored = _stored(workspace_id, site_id) if same else {}
+        _by_page(found, workspace_id, site_id, own, days, stored, before.counted if same else at)
         _by_property(found, workspace_id, site_id, own, days)
+        # By page, or as a property that says all there is counts it: its pages can come hours later.
+        known = [day for (_of, day), row in found.rows.items() if row["known"] and row["fits"]]
+        found.reach = max(known, default=found.last)
+        end = max(found.last, found.reach)
+        found.rows = {key: row for key, row in found.rows.items() if key[1] <= end}
         return found
 
 
 def _every(found: _Counted) -> list[date]:
-    assert found.first and found.last
-    return [found.first + timedelta(days=n) for n in range((found.last - found.first).days + 1)]
+    assert found.first and found.until
+    return [found.first + timedelta(days=n) for n in range((found.until - found.first).days + 1)]
 
 
 def _marks(workspace_id, own: list[Property]) -> dict[date, datetime]:
@@ -202,12 +225,17 @@ def _added(rows, days: Iterable[date]) -> dict[date, dict]:
     }
 
 
-def _by_page(found: _Counted, workspace_id, site_id, own, days, stored: dict) -> None:
-    every, whole = _every(found), [(found.first, found.last)]
+def _by_page(found: _Counted, workspace_id, site_id, own, days, stored: dict, counted: datetime) -> None:
+    every, whole = _every(found), [(found.first, found.until)]
     marks = _marks(workspace_id, own)
     # Adding up pages is what takes the time, so only days whose figures changed are done again.
+    # Figures stamped just before the last count can have been saved after it, behind newer ones.
     changed = [
-        day for day in every if (None, day) not in stored or stored[None, day]["mark"] != marks.get(day)
+        day
+        for day in every
+        if (None, day) not in stored
+        or stored[None, day]["mark"] != marks.get(day)
+        or ((mark := marks.get(day)) is not None and mark > counted)
     ]
     rows = figures.kind_figures(workspace_id, site_id, Source.WEB, None, Kind.PAGE_TOTAL, whole)
     assert rows is not None
@@ -220,7 +248,7 @@ def _by_page(found: _Counted, workspace_id, site_id, own, days, stored: dict) ->
         had = nothing if day in again else {name: stored[None, day][name] for name in SUMS}
         found.rows[None, day] = {
             **sums.get(day, had),
-            "held": True,
+            "held": day in cover.held,
             "fits": True,
             "known": day not in unknown,
             "whole": day not in cover.cut,
@@ -229,14 +257,14 @@ def _by_page(found: _Counted, workspace_id, site_id, own, days, stored: dict) ->
 
 
 def _never(workspace_id, site_id, own, days, whole) -> set[date]:
-    """The days one of the properties lacks though it could have had figures then."""
+    """The days one of the properties lacks though it could have had figures then, or may still get."""
     unasked = figures.never_asked(workspace_id, site_id, own, Source.WEB, days, whole)
     absent = figures.absent(workspace_id, site_id, own, Source.WEB, days, whole)
-    return unasked | {day for a in absent for day in a.gone}
+    return unasked | {day for a in absent for day in (*a.gone, *a.unsure)}
 
 
 def _by_property(found: _Counted, workspace_id, site_id, own, days) -> None:
-    every, whole = _every(found), [(found.first, found.last)]
+    every, whole = _every(found), [(found.first, found.until)]
     never = None
     for each in figures.own_days(workspace_id, site_id, own, *whole[0]):
         never = _never(workspace_id, site_id, own, days, whole) if never is None else never
@@ -293,5 +321,6 @@ def _write(job: Job, site_id, found: _Counted | None) -> None:
                 "counted": found.at,
                 "first": found.first,
                 "last": found.last,
+                "reach": found.reach,
             },
         )
