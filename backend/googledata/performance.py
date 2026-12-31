@@ -151,13 +151,14 @@ def chart(workspace, site_id, asked: Asked) -> dict:
     rows = query.rows_of(workspace, site_id, asked.question())
     return {
         **said["matched"],
+        "previous": None if _unknown(asked, said, 1) else said["matched"]["previous"],
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
         "missing": sorted(_missing(said)),
         "partial": said["partial"] or bool(said["days"]["cut_short"]),
         # None of it is in yet: Google gives this split apart from the rest.
-        "absent": _absent(said),
+        "absent": _absent(asked, said),
     }
 
 
@@ -166,8 +167,15 @@ def _missing(said: dict) -> set[date]:
     return {*said["days"]["missing"], *said["days"]["never_imported"]}
 
 
-def _absent(said: dict) -> bool:
-    return not said["days"]["held"] and bool(_missing(said))
+def _absent(asked: Asked, said: dict) -> bool:
+    """Whether there is nothing to say of the dates themselves, whatever came in for those compared."""
+    return (not said["days"]["held"] and bool(_missing(said))) or _unknown(asked, said, 0)
+
+
+def _unknown(asked: Asked, said: dict, which: int) -> bool:
+    """Whether none of the dates, or of those compared, ever came in. That is unknown, which is not 0."""
+    periods = asked.periods[which : which + 1]
+    return bool(periods) and sitepages.days_in(periods) <= _missing(said)
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
@@ -250,17 +258,15 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
     except query.NotGiven:
         return NO_ROWS
     by = LISTS[listed.by]
-    missing = _missing(said)
-    # Nothing is known of dates that never came in, which is not 0.
-    blank = len(asked.periods) > 1 and sitepages.days_in(asked.periods[1:]) <= missing
+    blank = _unknown(asked, said, 1)
     return {
         "rows": [{"name": row[by], **_beside(row, blank)} for row in said["rows"]],
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": _absent(asked, said),
         "partial": said["partial"],
-        "missing": sorted(missing),
+        "missing": sorted(_missing(said)),
     }
 
 
@@ -291,7 +297,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         "total": len(have),
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": _absent(asked, said),
         "partial": said["partial"],
         "missing": sorted(_missing(said)),
     }
@@ -342,12 +348,14 @@ def one(workspace, site_id, asked: Asked, text: str) -> dict:
     """A query's own figures over time, and the pages Google showed for it."""
     only = [query.Filter("query", "equals", [text])]
     said = query.ask(workspace, site_id, asked.question(filters=only))
+    if _absent(asked, said):
+        raise query.Refused("The figures for these dates aren’t in yet.")
     rows = query.rows_of(workspace, site_id, asked.question(filters=only))
     now = replace(asked, periods=asked.periods[:1])
     by_page = now.question(by=["page"], filters=only, sort="impressions", limit=PAGES_SHOWN)
     shown = _given(workspace, site_id, by_page)
     return {
-        **_beside(said["matched"]),
+        **_beside(said["matched"], _unknown(asked, said, 1)),
         "points": sitepages.points(rows, asked.periods, _held(workspace, site_id, asked, said)),
         "pages": [{"name": row["page"], **_beside(row)} for row in shown],
     }
