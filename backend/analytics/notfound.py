@@ -23,6 +23,8 @@ from .titles import titles_of
 
 # How alike two addresses have to be, from 0 to 1, for one to be suggested for the other.
 ALIKE = 0.5
+# A word in this share of the addresses, and in at least so many, tells no page from another.
+COMMON, COMMON_LEAST = 0.25, 10
 FROM_SHOWN = 5
 
 
@@ -124,11 +126,20 @@ def nearest(workspace, site_id, keys: list[str]) -> dict[str, UUID]:
     urls = PageUrl.objects.in_workspace(workspace).filter(
         kind=PageUrl.Kind.CURRENT, page__in=pages.values("id")
     )
-    wanted = {key: _words(key.partition("/")[2]) for key in keys}
+    every = [
+        (key, _words(path), page_id) for key, path, page_id in urls.values_list("key", "path", "page_id")
+    ]
+    seen = Counter(word for _key, words, _id in every for word in words)
+    common = {word for word, n in seen.items() if n >= max(COMMON_LEAST, COMMON * len(every))}
+
+    def telling(words: dict[str, int]) -> dict[str, int]:
+        return {word: counts for word, counts in words.items() if word not in common}
+
+    wanted = {key: telling(_words(key.partition("/")[2])) for key in keys}
     asked = {word for words in wanted.values() for word in words}
     having: dict[str, list[tuple[str, UUID, int, int]]] = defaultdict(list)
-    for key, path, page_id in urls.values_list("key", "path", "page_id"):
-        words = _words(path)
+    for key, words, page_id in every:
+        words = telling(words)
         whole = sum(words.values())
         for word in words.keys() & asked:
             having[word].append((key, page_id, words[word], whole))

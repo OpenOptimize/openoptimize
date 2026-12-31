@@ -115,6 +115,18 @@ def test_the_page_with_the_most_alike_address_is_suggested(owner, fake, site):
     assert rows["/guides/clean-gutters"]["nearest"]["address"].endswith("/clean-gutters-fast-and-well")
 
 
+def test_a_word_in_most_addresses_makes_none_alike(owner, fake, site):
+    for n in range(12):
+        a_page(site, f"/guides/room-{n}")
+    a_page(site, "/guides/room-kitchen")
+    fake.add(days={ago(4): [lost("/guides/room-99"), lost("/room-kitchen")]})
+    use(owner, site, NUMBER)
+    work()
+    rows = by_name(get(owner, site))
+    assert rows["/guides/room-99"]["nearest"] is None
+    assert rows["/room-kitchen"]["nearest"]["address"].endswith("/guides/room-kitchen")
+
+
 def test_other_words_ask_google_for_every_day_again(owner, fake, site):
     fake.add(days={
         ago(3): [lost("/a"), lost("/b", title="Nothing here, mate")],
