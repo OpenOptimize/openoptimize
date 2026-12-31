@@ -154,6 +154,7 @@ test('an address is made, its secret replaced after asking, and taken away', asy
 })
 
 test('each way to send has its own file and steps, and the first data is said when it comes', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   Object.assign(api.crawlerLog, { on: true, path: '/api/crawler-logs/log1', address: 'https://seo.example.com/api/crawler-logs/log1', secret: 'made-up-secret-1' })
   await page.goto('/sites/s1/crawlers')
   await page.getByRole('button', { name: 'Add data' }).click()
@@ -161,6 +162,8 @@ test('each way to send has its own file and steps, and the first data is said wh
     await page.getByRole('button', { name: way }).click()
     await expect(page.getByRole('link', { name: link })).toHaveAttribute('href', `/api/sites/s1/crawler-log/senders/${what}`)
     await expect(page.getByRole('dialog').getByRole('listitem').first()).toBeVisible()
+    // A dialog scrolls inside itself, so the page's own width wouldn't show it.
+    expect(await page.getByRole('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
   }
   await expect(page.getByText('can’t be reached from outside your network')).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: 'Waiting' })).toBeVisible()

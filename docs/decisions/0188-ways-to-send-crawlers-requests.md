@@ -21,4 +21,4 @@ A site's crawler requests have to be sent from its server or what is in front of
 
 - A page a cache gives out never reaches WordPress, so the plugin can't see it. The screen says so before the download.
 - On Cloudflare's free plan every visit counts toward [100,000 requests a day](https://developers.cloudflare.com/workers/platform/limits/), which a busy site passes. The guide says to have the route fail open.
-- The Worker has been run only against a stand-in. How it does in Cloudflare's own network can only be seen with a real account.
+- The plugin has been run in WordPress 7.2 with PHP 8.3, sending to a stand-in. The Worker has been run only against a stand-in. How it does in Cloudflare's own network can only be seen with a real account.

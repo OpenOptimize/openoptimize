@@ -82,14 +82,14 @@ export function CrawlerData({ site, close }: { site: Site; close: () => void }) 
         </DialogHeader>
         {error && <Notice tone="over">{error}</Notice>}
         {missing && !data && <Notice tone="over">{missing.message}<button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>}
-        <section>
+        <section className="min-w-0">
           <h3 className="font-medium">Add a log file</h3>
           <p className="mb-2.5 text-muted-foreground">From Apache, Nginx or Cloudflare, or JSON on each line. It can be gzipped. Adding the same one again counts nothing twice.</p>
           <input ref={picker} type="file" className="sr-only" aria-label="Log file" tabIndex={-1} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void add(file) }} />
           <button type="button" className={primary} disabled={!!sending} onClick={() => picker.current?.click()}><Upload aria-hidden className="size-4" />{sending ? 'Sending…' : 'Choose a file'}</button>
           {data && data.uploads.length > 0 && <ul aria-label="Log files" className="mt-2 divide-y">{data.uploads.map((u) => <File key={u.id} file={u} />)}</ul>}
         </section>
-        <section>
+        <section className="min-w-0">
           <h3 className="font-medium">Send it from your server</h3>
           {!data ? !missing && <p className="text-muted-foreground">Loading…</p> : !data.on ? (
             <>
