@@ -725,4 +725,4 @@ export type BingSources = { rows: { source: string; anchor: string; first_seen: 
 /** Bing beside Google (decision 0183). */
 export type BingOnPage = { bing: { start: string; end: string; now: Numbers | null; searches: { query: string; now: Numbers }[] } | null }
 export type BingBesideRow = { query: string; bing: Numbers; google: Numbers }
-export type BingBeside = { start: string; end: string; google: boolean; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }
+export type BingBeside = { start: string; end: string; google: boolean; note: string; notes: string[]; compared: number; bing_only: number; bing: BingBesideRow[]; bing_total: number; other: BingBesideRow[]; other_total: number }

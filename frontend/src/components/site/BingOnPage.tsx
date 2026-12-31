@@ -6,8 +6,9 @@ import { useLoad } from '@/lib/useLoad'
 
 export function BingOnPage({ site, page, period }: { site: string; page: string; period: DayRange | null }) {
   const dates = period ? `?start=${period.start}&end=${period.end}` : ''
-  const { data } = useLoad(() => api.get<Found>(`/sites/${site}/bing/pages/${page}${dates}`), [site, page, dates])
-  const bing = data?.bing
+  const { data, fresh } = useLoad(() => api.get<Found>(`/sites/${site}/bing/pages/${page}${dates}`), [site, page, dates])
+  // Never the page before's figures under this one.
+  const bing = fresh ? data?.bing : null
   if (!bing) return null
   return (
     <section aria-label="On Bing">

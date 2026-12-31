@@ -37,6 +37,9 @@ def on_page(workspace, row: BingSite, site_id, page_id, given: tuple[date, date]
             return None
         given = (last - timedelta(days=27), last)
     inside = {"day__gte": given[0], "day__lte": given[1]}
+    # With no list of pages on these dates, nothing is known of this one.
+    if not PageStat.objects.in_workspace(workspace).filter(bing_site=row, **inside).exists():
+        return None
     totals = screen._summed(stats.filter(**inside), "bing_site_id")
     pairs = PageQueryStat.objects.in_workspace(workspace).filter(bing_site=row, page__in=pages, **inside)
     searches = [{"query": q, "now": v} for q, v in screen._summed(pairs, "query__query").items()]
@@ -49,14 +52,18 @@ def on_page(workspace, row: BingSite, site_id, page_id, given: tuple[date, date]
     }
 
 
-def _google(workspace, site_id, start: date, end: date) -> dict[str, dict] | None:
-    """Google's web searches on the same dates, or None when it has no figures for them."""
+def _google(workspace, site_id, start: date, end: date) -> tuple[dict[str, dict], str, list[str]]:
+    """Google's web searches on the same dates, why there are none, and what it says of them."""
     question = query.Question(source=Source.WEB, start=start, end=end, by=["query"], limit=EVERY)
     try:
         said = query.ask(workspace, site_id, question)
-    except query.Refused:
-        return None
-    return {r["query"].strip().lower(): r for r in said["rows"]} or None
+    except query.Refused as e:
+        return {}, str(e), []
+    rows = {r["query"].strip().lower(): r for r in said["rows"]}
+    notes = list(said.get("notes", []))
+    if missing := len(said.get("days", {}).get("missing", [])):
+        notes.append(f"Google has no figures for {missing} of these days, so its counts cover fewer.")
+    return rows, "" if rows else "Google has no queries for these dates.", notes
 
 
 def report(workspace, row: BingSite, site_id, period: tuple[date, date]) -> dict:
@@ -68,9 +75,10 @@ def report(workspace, row: BingSite, site_id, period: tuple[date, date]) -> dict
         bing_site=row, day__gte=period[0], day__lte=period[1]
     )
     bing = screen._summed(stats, "query__query")
-    google = _google(workspace, site_id, *period)
-    out: dict = {"google": google is not None, "compared": 0, "bing_only": 0, "bing": [], "other": []}
-    if google is None:
+    google, why, notes = _google(workspace, site_id, *period)
+    out: dict = {"google": bool(google), "note": why, "notes": notes, "compared": 0, "bing_only": 0}
+    out |= {"bing": [], "other": []}
+    if not google:
         return out
     for name, ours in bing.items():
         theirs = google.get(name.strip().lower())

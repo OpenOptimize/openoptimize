@@ -432,6 +432,9 @@ class BesideOut(Schema):
     end: date
     # Whether Google has queries for these dates.
     google: bool
+    # Why there are none, and what Google's figures say of themselves.
+    note: str = ""
+    notes: list[str] = []
     # Queries both list with a position, and those Google doesn't list.
     compared: int
     bing_only: int

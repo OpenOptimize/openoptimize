@@ -125,7 +125,7 @@ for (const width of [PHONES[2], DESKTOPS[0].width]) {
   test(`Bing beside Google fits at ${width}`, async ({ page, api }) => {
     fillScreen(api)
     const row = { query: 'starter', bing: figures(4, 300, 3.2), google: figures(1, 900, 24.6) }
-    api.bingBeside = { start: day(1), end: day(28), google: true, compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
+    api.bingBeside = { start: day(1), end: day(28), google: true, note: '', notes: [], compared: 8, bing_only: 3, bing: [row], bing_total: 1, other: [], other_total: 0 }
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/sites/${SITE.id}/bing?view=google`)
     await expect(page.getByRole('region', { name: 'Page one on Bing, not on Google' })).toContainText('24.6')
