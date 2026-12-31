@@ -127,6 +127,13 @@ def resolve(workspace_id, site: Site, linked_to: Iterable[str]) -> dict[str, Tar
         .filter(key__in=keys)
         .values_list("key", "page_id", "kind")
     }
+    # A page listed at the very address linked, to tell when it was read since it was asked for.
+    read = {
+        p["address"]: p
+        for p in _pages(workspace_id, site)
+        .filter(address__in=list(checks), mark__in=ANSWERED, read_at__isnull=False)
+        .values("id", "address", "mark", "status_code", "read_at")
+    }
     loose = _loosely(
         workspace_id,
         site,
@@ -141,15 +148,22 @@ def resolve(workspace_id, site: Site, linked_to: Iterable[str]) -> dict[str, Tar
     out: dict[str, Target] = {}
     for raw, (address, key) in spelled.items():
         check = checks.get(address)
-        found = known.get(finals.get(address, key) if check else key)
-        page_id = found[0] if found else loose.get(address)
-        page = pages.get(page_id)
-        own = page is not None and page["address"] == address and page["mark"] in ANSWERED
-        if check and own and page["read_at"] and page["read_at"] > check.checked_at:
+        since = read.get(address)
+        if check and since and since["read_at"] > check.checked_at:
             check = None  # the page was read at this very address since
+            found = None
+            page_id, page = since["id"], since
+        else:
+            found = known.get(finals.get(address, key) if check else key)
+            page_id = found[0] if found else None
+            # A looser spelling is only a guess, never made for an address that leads elsewhere
+            # or answers that it is not there.
+            if not found and (check is None or _there(check)):
+                page_id = loose.get(address)
+            page = pages.get(page_id)
         if check:
-            redirected, status, checked = check.redirected, check.status, True
-            final = check.final_address
+            redirected, status, final = check.redirected, check.status, check.final_address
+            checked = redirected or status is not None
         else:
             redirected = bool(found) and found[1] == PageUrl.Kind.REDIRECT
             final = page["address"] if redirected and page else ""
@@ -157,6 +171,11 @@ def resolve(workspace_id, site: Site, linked_to: Iterable[str]) -> dict[str, Tar
             checked = redirected or status is not None
         out[raw] = Target(page_id, final, redirected, status, status in GONE, checked)
     return out
+
+
+def _there(check: LinkCheck) -> bool:
+    """Whether nothing is known against the address itself being the page."""
+    return not check.redirected and (check.status is None or 200 <= check.status < 300)
 
 
 def _loosely(workspace_id, site: Site, unknown: list[str]) -> dict[str, UUID]:
