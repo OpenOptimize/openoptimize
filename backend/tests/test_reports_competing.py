@@ -3,7 +3,7 @@
 import pytest
 from django.utils import timezone
 
-from googledata.models import Kind, OwnQueryDay, QueryDay, SearchPart, SearchQuery, Source
+from googledata.models import Kind, OwnQueryDay, Property, QueryDay, SearchPart, SearchQuery, Source
 from sites.models import PageUrl, Site, SiteScope
 
 from .test_opportunities import CARS
@@ -66,7 +66,7 @@ def test_the_harmless_ones_are_counted_and_can_be_listed(fixture_site):  # noqa:
     said = get(client, site, REPORT)
     assert (said["rows"], said["card"]["value"]) == ([], 0)
     assert said["card"]["sentence"] == "2 searches have more than one page, and that is harmless."
-    assert said["offer"]["label"] == "Show 2 harmless ones" and said["offer"]["settings"]["harmless"] == "in"
+    assert said["offer"]["label"] == "Show 2 other searches" and said["offer"]["settings"]["harmless"] == "in"
     listed = {r["name"]: r for r in get(client, site, ALL)["rows"]}
     assert {name: r["values"]["verdict"] for name, r in listed.items()} == {
         "settled": "Settled on one",
@@ -89,19 +89,23 @@ def test_a_page_for_each_country_is_harmless(fixture_site):  # noqa: F811
     assert row["values"]["verdict"] == "Taking turns"
 
 
+def own(prop: Property, impressions: int) -> None:
+    """The site's own count of the search on each of the 28 days, whichever pages were shown."""
+    of = {"workspace_id": prop.workspace_id, "property": prop}
+    asked = SearchQuery._base_manager.get(query="trips")
+    figures = {"country": "aus", "query": asked, "clicks": 2, "position": 8.0}
+    for day in (NEWEST - DAY * n for n in range(28)):
+        OwnQueryDay.objects.create(**of, source=Source.WEB, day=day, impressions=impressions, **figures)
+        for kind in (Kind.TOTAL, Kind.OWN_QUERY):
+            part = {"source": Source.WEB, "kind": kind, "day": day}
+            SearchPart.objects.create(**of, **part, imported=timezone.now())
+
+
 @database
 def test_pages_in_the_same_results_are_shown_together(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     days = swap()
-    prop = hold(site, f"{SITE}au/", days)
-    own = {"workspace_id": prop.workspace_id, "property": prop}
-    asked = SearchQuery._base_manager.get(query="trips")
-    figures = {"country": "aus", "query": asked, "clicks": 2, "position": 8.0}
-    for day in days:
-        OwnQueryDay.objects.create(**own, source=Source.WEB, day=day, impressions=40, **figures)
-        for kind in (Kind.TOTAL, Kind.OWN_QUERY):
-            part = {"source": Source.WEB, "kind": kind, "day": day}
-            SearchPart.objects.create(**own, **part, imported=timezone.now())
+    own(hold(site, f"{SITE}au/", days), 40)
     (row,) = get(client, site, REPORT)["rows"]
     assert (row["values"]["impressions"], row["values"]["position"]) == (1120, 8.0)
     # Shown 30 times a day, and both of the pages in 10 of those. That is still mostly one or the other.
@@ -127,6 +131,33 @@ def test_two_addresses_of_one_page_dont_compete(fixture_site):  # noqa: F811
     )
     hold(site, SITE, swap(FLIGHTS, f"{FLIGHTS}/"))
     assert get(client, site, ALL)["rows"] == []
+
+
+def rotate(others: list[tuple]) -> dict:
+    """Two pages that are never shown together, each on every other day, with others alongside."""
+    pages = (FLIGHTS, HOTELS)
+    return {NEWEST - DAY * n: [(pages[n % 2], "trips", 2, 30, 5.0), *others] for n in range(28)}
+
+
+@database
+def test_small_pages_alongside_are_not_the_two_together(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    small = [(f"https://example.com/au/small/{n}", "trips", 0, 4, 5.0) for n in range(4)]
+    own(hold(site, f"{SITE}au/", rotate(small)), 30)
+    assert [r["values"]["verdict"] for r in get(client, site, ALL)["rows"]] == ["Taking turns"]
+
+
+@database
+def test_a_small_page_that_leads_is_the_one_settled_on(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "trips", 0, 1, 5.0)] for n in range(4, 28)}
+    for n in range(4):
+        days[NEWEST - DAY * n] = [((FLIGHTS, HOTELS)[n % 2], "trips", 7, 100, 5.0)]
+    hold(site, SITE, days)
+    assert get(client, site, REPORT)["rows"] == []
+    (row,) = get(client, site, ALL)["rows"]
+    assert row["values"]["verdict"] == "Settled on one"
+    assert "another page was first on 24 of 28 days" in row["why"]
 
 
 def whole(days: dict) -> dict:
@@ -175,6 +206,7 @@ def test_too_few_days_say_nothing(fixture_site):  # noqa: F811
     hold(site, SITE, whole(dict(list(swap().items())[:4])))
     said = get(client, site, REPORT)
     assert (said["rows"], said["card"]["value"]) == ([], None)
+    assert "too few days to tell" in said["empty"] and said["offer"]["label"] == "Show 1 other search"
     (row,) = get(client, site, ALL)["rows"]
     assert row["values"]["verdict"] == "Too few days to tell" and "too few days" in row["why"]
 

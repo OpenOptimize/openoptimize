@@ -19,9 +19,10 @@ Search Console gives a search's figures for each page and day. It doesn't say wh
 - **The rest are harmless, and it says why.** In this order:
   1. All at the top: every page averages position 3 or higher.
   2. One for each country: 80% of each page's impressions are in countries where it is the page shown most.
-  3. Settled on one: one page led 80% of days.
-  4. Shown together: in at least half of the results the search was in, there were two of the pages. That is how much lower the search's own
-     count is than its pages' added up, as the site is counted once for both.
+  3. Settled on one: one page led 80% of days, whether it has a real share or not.
+  4. Shown together: in at least half of the results the search was in, there were two of the pages. The site is counted once for a
+     result and each page once, so the pages' impressions less the search's own, shared over one less than the number of pages, is the fewest
+     results that can have had two.
 - **With too few days it says it can't tell.** That is when the others led fewer than 3 and it isn't settled, or when more than a quarter of
   the days haven't come in for one of the pages. A day missing for one page is never counted as led by another.
 - **The figure at stake is the clicks these searches get now.** What one page would gain by itself can't be known, so it isn't estimated.

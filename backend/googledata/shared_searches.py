@@ -59,6 +59,8 @@ class Shared:
     by_page: dict[str, Any]
     # Days it was shown, without those missing for one of its pages.
     days: int = 0
+    # The most of them that any page was first on, with a real share or not.
+    most: int = 0
     # Those missing. The other pages would only have led by default.
     gone: frozenset[date] = frozenset()
     # The figures of the search itself, counting the site once however many pages were shown. None when the
@@ -260,6 +262,7 @@ def _add_led(rows: QuerySet, shared: list[Shared], known: _Numbered) -> None:
         for page in one.pages:
             page.led = led[one.query][page.page]
         one.days = sum(led[one.query].values())
+        one.most = max(led[one.query].values(), default=0)
         one.pages.sort(key=lambda p: (-p.led, -p.figures["impressions"], p.address))
 
 

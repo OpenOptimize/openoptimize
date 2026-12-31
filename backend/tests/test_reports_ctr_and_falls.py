@@ -1,12 +1,12 @@
 """Low CTR for its position, and Pages losing clicks: docs/decisions/0151. Everything is made up."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from django.utils import timezone
 
 from googledata import clickrate, history, opportunities
-from googledata.models import Kind, PageDay, SearchDay, SearchPart, Source
+from googledata.models import Kind, PageDay, Property, SearchDay, SearchPart, Source
 from reports import registry
 from reports.losing_clicks import is_beyond_chance, is_seasonal
 from sites.limits import Limits
@@ -289,6 +289,26 @@ def test_a_quiet_day_is_not_missing_because_another_property_stopped(fixture_sit
     said = get(client, site, FALLS)
     assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [(FLIGHTS, 216)]
     assert "1 page isn't judged" in said["left_out"][-1]
+
+
+@database
+def test_a_property_a_few_days_behind_is_not_a_fall(fixture_site, monkeypatch):  # noqa: F811
+    """Its newest days are too new to say it was never asked, but the other has them."""
+    client, site, _, _ = fixture_site
+    monkeypatch.setattr("googledata.figures.google_today", lambda: NEWEST + DAY * 2)
+    row = Site.objects.get(id=site["id"])
+    SiteScope.objects.create(workspace=row.workspace, site=row, host="example.com", path="/nz")
+    hold(site, f"{SITE}au/", {NEWEST - DAY * n: [(FLIGHTS, "x", 100, 500, 5.0)] for n in range(112)})
+    other = "https://example.com/nz/hotels"
+    days = {NEWEST - DAY * n: [(other, "x", 88 if n < 28 else 100, 500, 5.0)] for n in range(3, 112)}
+    prop = hold(site, f"{SITE}nz/", days)
+    Property._base_manager.filter(id=prop.id).update(
+        looked_since=NEWEST - DAY * 200,
+        imported_at=datetime.combine(NEWEST - DAY, time(12), tzinfo=UTC),
+    )
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"]) == ([], 0)
+    assert "Up to 3 of the last 28 days haven't come in" in said["left_out"][-1]
 
 
 @database
