@@ -18,8 +18,9 @@ find out about a free tool.
   figures and lines. `ChartPicture` is the button and the dialog. `SearchPicture` fills in the description from Search Console figures. A new
   chart needs a description and nothing else.
 - **It says what a screenshot leaves out:** the site, the dates, the dates compared, what the figures were narrowed to, the
-  source, which days may still change, and that a gap is a day without figures. With uneven dates it gives the earlier figure and doesn't
+  source, which days may still change, that a gap is a day without figures, that a point is a week, and that a week is missing days. With uneven dates it gives the earlier figure and doesn't
   call the change a gain or a loss, as the screen does.
+- **A number is never cut short.** Figures are set smaller, then in fewer columns, and then without the earlier figure, until each fits whole.
 - **Hide the site** leaves out its name and icon, and the page or query where the title has one, because either can name the
   site. The file's name and the description for screen readers follow. A title someone writes is theirs, and stays.
 - **"Made with OpenOptimize" is on by default**, with a switch beside the picture. Everything chosen, that switch included, is
