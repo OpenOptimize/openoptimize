@@ -112,7 +112,7 @@ function Figures({ site }: { site: Site }) {
       ) : view === 'google' && chart ? (
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 overflow-auto px-6 pb-6 max-sm:px-4">{data.covers_more && <p className="pb-3 text-muted-foreground">Bing’s figures are for all of {data.url}, which takes in more than this site. Google’s are for this site.</p>}<BingBesideView site={site} asked={top.toString()} open={(name) => change({ open: name })} /></div>
-          {open && <BingPanel site={site} by="queries" name={open} asked={top.toString()} search={data.search} over={over} close={() => change({ open: '' })} />}
+          {open && <BingPanel more={data.covers_more ? data.url : ''} site={site} by="queries" name={open} asked={top.toString()} search={data.search} over={over} close={() => change({ open: '' })} />}
         </div>
       ) : view === 'crawl' || view === 'links' ? (
         <>
@@ -130,7 +130,7 @@ function Figures({ site }: { site: Site }) {
                 {error && <Notice tone="over">{error.message}</Notice>}
                 <Status data={data} />
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
-                  {chart.now ? <PerformanceChart measures={['clicks', 'impressions', 'ctr']} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={compared} height={phone ? 180 : 230} />
+                  {chart.now ? <PerformanceChart subject={{ title: 'Bing search performance', source: 'Bing Webmaster Tools', site, about: data.covers_more ? [`All of ${data.url}`] : [], hiddenAbout: data.covers_more ? ['Takes in more than this site'] : [], missing: data.search.missing, old: !fresh }} measures={['clicks', 'impressions', 'ctr']} now={chart.now} before={chart.before} points={chart.points} period={data.search.period!} compared={compared} height={phone ? 180 : 230} />
                     : <Notice>Bing gives no totals for these dates.</Notice>}
                 </div>
                 <p className="text-[12.5px] text-muted-foreground" title="Bing’s totals cover every kind of result. Its lists of queries and pages cover web results only, so they don’t add up to the totals.">
@@ -193,7 +193,7 @@ function Figures({ site }: { site: Site }) {
             </div>
             {found && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
-          {open && <BingPanel site={site} by={by} name={open} asked={top.toString()} search={data.search} over={over} close={close} />}
+          {open && <BingPanel more={data.covers_more ? data.url : ''} site={site} by={by} name={open} asked={top.toString()} search={data.search} over={over} close={close} />}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { dayName, daysName, MEASURES, shown, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange } from '@/lib/types'
+import { MarkLayer, MarkLines, useMarks } from './Marks'
 
 const NOW = 'var(--brand)'
 const BEFORE = 'var(--muted-foreground)'
@@ -71,6 +72,8 @@ export function LineChart({ points, of, height = 120, label }: { points: ChartPo
   const end = points.length - 1
   const step = end > 0 ? (width - left - 8) / end : 0
   const x = (n: number) => left + step * n
+  const under = (across: number) => Math.min(end, Math.max(0, Math.round((across - left) / (step || 1))))
+  const marks = useMarks(points, step)
   const y = (value: number) => {
     const part = (value - low) / (high - low)
     return HEAD + (height - HEAD) * (of === 'position' ? part : 1 - part)
@@ -90,14 +93,20 @@ export function LineChart({ points, of, height = 120, label }: { points: ChartPo
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${label ?? MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.`}
+          aria-label={`${label ?? MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
+            if (e.key === 'Enter' && marks.press) {
+              // Or the same press puts a new line in the note that opens.
+              e.preventDefault()
+              marks.press(at)
+            }
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
             e.preventDefault()
             move(e.key === 'ArrowRight' ? 1 : -1)
           }}
-          onPointerMove={(e) => setAt(Math.min(end, Math.max(0, Math.round((e.nativeEvent.offsetX - left) / (step || 1)))))}
+          onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse') marks.press?.(under(e.nativeEvent.offsetX)) }}
+          onPointerMove={(e) => setAt(under(e.nativeEvent.offsetX))}
         >
           {ticks.map((t) => (
             <g key={t}>
@@ -113,6 +122,7 @@ export function LineChart({ points, of, height = 120, label }: { points: ChartPo
           {points.map((p, n) => labeled(n) && (
             <text key={p.start} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'} fontSize="11" fill="var(--muted-foreground)">{dayName(p.start)}</text>
           ))}
+          <MarkLayer placed={marks.placed} x={x} step={step} foot={height} />
         </svg>
       )}
       {tip && at !== null && (
@@ -120,18 +130,26 @@ export function LineChart({ points, of, height = 120, label }: { points: ChartPo
           <Key color={NOW} value={said(now[at], tip)}>{named(tip)}</Key>
           {tip.before && tip.before_start && tip.before_end && <Key color={BEFORE} value={shown(before[at] ?? null, of)}>{named({ start: tip.before_start, end: tip.before_end })}</Key>}
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
+          <MarkLines marks={marks.at(at)} point={tip} />
         </Tip>
       )}
       <span className="sr-only" aria-live="polite">
-        {tip && at !== null ? `${named(tip)}: ${said(now[at], tip)}${tip.before && tip.before_start && tip.before_end ? `. ${named({ start: tip.before_start, end: tip.before_end })}: ${shown(before[at] ?? null, of)}` : ''}` : ''}
+        {tip && at !== null ? `${named(tip)}: ${said(now[at], tip)}${tip.before && tip.before_start && tip.before_end ? `. ${named({ start: tip.before_start, end: tip.before_end })}: ${shown(before[at] ?? null, of)}` : ''}${marks.say(at)}` : ''}
       </span>
     </div>
   )
 }
 
+/** Beside the point, or against the far edge on a chart too narrow to hold it there. */
+const beside = (x: number, width: number) => {
+  const after = x <= width / 2
+  if (width < 480) return { maxWidth: width, ...(after ? { right: 0 } : { left: 0 }) }
+  return after ? { left: x + 12 } : { right: width - x + 12 }
+}
+
 export function Tip({ x, width, children }: { x: number; width: number; children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute top-0 z-10 w-max rounded-lg bg-popover px-2.5 py-2 text-[12.5px] shadow-md ring-1 ring-foreground/10" style={x > width / 2 ? { right: width - x + 12 } : { left: x + 12 }}>
+    <div className="pointer-events-none absolute top-0 z-10 w-max rounded-lg bg-popover px-2.5 py-2 text-[12.5px] shadow-md ring-1 ring-foreground/10" style={beside(x, width)}>
       {children}
     </div>
   )

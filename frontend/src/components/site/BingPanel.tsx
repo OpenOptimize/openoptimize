@@ -13,7 +13,7 @@ import { PerformanceChart } from './PerformanceChart'
 export const pageLink = (site: Site, address: string, id: string) => `/sites/${site.id}/pages?${new URLSearchParams({ q: address, open: id })}`
 const action = 'btn flex-none max-sm:h-10'
 
-export function BingPanel({ site, by, name, asked, search, over, close }: { site: Site; by: 'queries' | 'pages'; name: string; asked: string; search: SiteSearch; over: boolean; close: () => void }) {
+export function BingPanel({ more, site, by, name, asked, search, over, close }: { more: string; site: Site; by: 'queries' | 'pages'; name: string; asked: string; search: SiteSearch; over: boolean; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [name])
   const { data, error, fresh, reload } = useLoad(() => api.get<BingDetail>(`/sites/${site.id}/bing/performance/one?${asked}&${new URLSearchParams({ by, name })}`), [by, name, asked])
@@ -44,7 +44,7 @@ export function BingPanel({ site, by, name, asked, search, over, close }: { site
               {data.now && (
                 <p className="tabular-nums text-muted-foreground">{plural(data.now.clicks, 'click')}, {plural(data.now.impressions, 'impression')}{data.now.position !== null && `, position ${shown(data.now.position, 'position')}`}</p>
               )}
-              {data.points.length > 0 && <PerformanceChart small measures={['clicks', 'impressions', 'ctr']} now={data.now!} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
+              {data.points.length > 0 && <PerformanceChart small subject={{ title, hidden: by === 'pages' ? 'One page' : 'One query', source: 'Bing Webmaster Tools', site, about: more ? [`All of ${more}`] : [], hiddenAbout: more ? ['Takes in more than this site'] : [], missing: search.missing, old: !fresh }} measures={['clicks', 'impressions', 'ctr']} now={data.now!} before={null} points={data.points} period={search.period!} compared={null} height={170} />}
               {data.rows.length === 0 ? <p className="text-muted-foreground">Bing lists no {by === 'pages' ? 'queries for this page' : 'pages for this query'} on these dates.</p> : (
                 <section>
                   <h3 className="mb-1 font-medium">{by === 'pages' ? 'Queries' : 'Pages shown'}</h3>

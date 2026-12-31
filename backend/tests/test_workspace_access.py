@@ -38,6 +38,7 @@ from bing.models import BingKey, BingLink, BingSite
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
+from changes.models import Note
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -218,6 +219,9 @@ def _ids(place) -> dict:
     attempt = PublishAttempt.objects.create(
         workspace=a, publication=publication, connection=connected, action="create", status="draft"
     )
+    note = Note.objects.create(
+        workspace=a, site=site, about="site", start=now.date(), end=now.date(), text="A note"
+    )
     version = DraftVersion.objects.create(
         workspace=a,
         brief=brief,
@@ -240,6 +244,7 @@ def _ids(place) -> dict:
         "bing_site_id": bing_site.id,
         "version_id": version.id,
         "attempt_id": attempt.id,
+        "note_id": note.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -284,6 +289,7 @@ def _unchanged(place, ids) -> None:
     assert BingKey.objects.filter(id=ids["key_id"], problem="").exists()
     assert BingLink.objects.filter(bing_site_id=ids["bing_site_id"]).exists()
     assert not Job.objects.filter(kind="import_bing").exists()
+    assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
@@ -316,6 +322,8 @@ OWN_BODIES = {
     ("POST", "/api/invites"): {"email": "someone@example.com"},
     ("PUT", "/api/settings"): SPLIT,
     ("POST", "/api/folders"): {"name": "A folder"},
+    ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
+    ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }

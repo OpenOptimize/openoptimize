@@ -141,6 +141,8 @@ INSTALLED_APPS = [
     "sites",
     "googledata",
     "bing",
+    "changes",
+    "filters",
     "alerts",
 ]
 
