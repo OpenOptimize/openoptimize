@@ -55,14 +55,30 @@ def test_a_day_without_both_is_not_called_hidden(owner, site):
     assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["days"]) == (20, 4, 2)
     assert said["points"][-1]["now"] is None
     assert (said["days_missing"], said["days_cut"]) == (0, 1)
-    # Nor is one without the site's own named searches. By page there are both.
+    # Nor is one without the site's own named searches, and it doesn't take the others with it.
     parts.delete()
     said = get(owner, site, range=SPAN)
-    assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["days"]) == (36, 12, 3)
-    assert SearchDay.objects.filter(day=D3).delete()[0]
-    said = get(owner, site, range=SPAN)
     assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["days"]) == (20, 4, 2)
-    assert (said["days_missing"], said["days_cut"], said["pages_days"]) == (1, 0, 2)
+    assert (said["days_missing"], said["days_cut"], said["counted"]) == (1, 0, "property")
+    # Only where the property has none of them is it by page.
+    said = get(owner, site, range=f"{D3}_{D3}")
+    assert (said["now"]["clicks"], said["now"]["hidden_clicks"], said["counted"]) == (16, 8, "page")
+    assert SearchDay.objects.filter(day=D3).delete()[0]
+    assert get(owner, site, range=SPAN)["pages_days"] == 2
+
+
+def test_days_compared_with_never_take_the_answer_away(owner, site):
+    SearchDay.objects.update(capped=True)
+    SearchPart.objects.filter(day=D1, kind="own-query").delete()
+    said = get(owner, site, range=f"{D2}_{D2}", compare=f"{D1}_{D1}")
+    assert (said["now"]["hidden_clicks"], said["before"]) == (4, None)
+
+
+def test_only_the_top_rows_is_a_reason_of_its_own(owner, site):
+    SearchDay.objects.update(capped=True)
+    SearchPart.objects.filter(kind="own-query").update(capped=True)
+    said = get(owner, site, range=SPAN)
+    assert said["now"] is None and "only its top rows" in said["why"] and said["days_cut"] == 3
 
 
 def test_it_is_compared_only_when_every_day_is_measured(owner, site):
@@ -72,10 +88,17 @@ def test_it_is_compared_only_when_every_day_is_measured(owner, site):
     assert get(owner, site, range=f"{D2}_{D2}", compare=f"{D1}_{D1}")["before"] is None
 
 
-def test_what_google_takes_them_out_of_says_so(owner, site):
+def test_a_country_and_filters(owner, site):
     query = json.dumps([{"on": "query", "operator": "contains", "value": "gutter"}])
-    for asked in ({"country": "aus"}, {"device": "mobile"}, {"filters": query}):
-        said = get(owner, site, **asked)
-        assert said["now"] is None and "Clear those" in said["why"], asked
+    said = get(owner, site, filters=query)
+    assert said["now"] is None and "only finds the ones Google names" in said["why"]
+    # The site's own figures have them in a country too. Those of its pages don't.
+    country = json.dumps([{"on": "country", "operator": "is", "value": "aus"}])
+    for asked in ({"country": "aus"}, {"device": "mobile"}, {"filters": country}):
+        said = get(owner, site, range=SPAN, **asked)
+        assert (said["now"]["clicks"], said["now"]["hidden_clicks"]) == (36, 12), asked
+        assert said["pages"] == [] and "For pages" in said["pages_why"]
     page = json.dumps([{"on": "address", "operator": "contains", "value": "shop"}])
     assert get(owner, site, range=SPAN, filters=page)["now"]["hidden_clicks"] == 12
+    said = get(owner, site, range=SPAN, filters=page, country="aus")
+    assert said["now"] is None and "For pages" in said["why"]

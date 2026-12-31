@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from django.http import HttpRequest
@@ -57,6 +58,10 @@ class HiddenOut(Schema):
     days_cut: int = 0
     # The same for the pages, which Google gives apart.
     pages_days: int = 0
+    # How the totals are counted. The pages always are by page.
+    counted: Literal["property", "page"] = "property"
+    # Why there are no pages, when there are totals.
+    pages_why: str = ""
     why: str = ""
 
 
@@ -82,7 +87,8 @@ def get_hidden(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
         shown = sitepages.days_in(asked.periods[:1])
         now = found and hidden.total(found.days, asked.periods[0])
         if found is None or now is None:
-            return {"why": "No day of these has both the total and the named searches yet."}
+            out = {"why": hidden.why_none(asked, found), "days_asked": len(shown)}
+            return {**out, "days_missing": found.missing, "days_cut": found.cut} if found else out
         before = None
         # A share of fewer days isn't the same share.
         if len(asked.periods) > 1 and set(found.days) == sitepages.days_in(asked.periods):
@@ -101,4 +107,6 @@ def get_hidden(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
         "days_missing": found.missing,
         "days_cut": found.cut,
         "pages_days": days,
+        "counted": "page" if found.by_page else "property",
+        "pages_why": "" if days else hidden.why_none(asked, None),
     }

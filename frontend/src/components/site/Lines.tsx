@@ -12,7 +12,7 @@ export function Key({ color, children }: { color: string; children: string }) {
   return <span className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: color }} />{children}</span>
 }
 
-export function Lines({ lines, days, of, height = 150, label = MEASURES[of], format = (v) => shown(v, of) }: { lines: Line[]; days: DayRange[]; of: Measure; height?: number; label?: string; format?: (value: number | null) => string }) {
+export function Lines({ lines, days, of, gap, height = 150, label = MEASURES[of], format = (v) => shown(v, of) }: { lines: Line[]; days: DayRange[]; of: Measure; /** What to say of a point without a value, when it isn't missing. */ gap?: (n: number) => string; height?: number; label?: string; format?: (value: number | null) => string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const { low, high } = scaleOf(lines.flatMap((l) => l.values).filter((v): v is number => v !== null), of)
@@ -25,7 +25,7 @@ export function Lines({ lines, days, of, height = 150, label = MEASURES[of], for
   const y = (value: number) => HEAD + (height - HEAD) * (1 - (value - low) / (high - low))
   const { thin, labeled } = dateLabels(days.length, width - left - 8)
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : days.length)) + by)))
-  const said = (value: number | null | undefined) => (value == null ? 'Missing' : format(value))
+  const said = (value: number | null | undefined) => (value == null ? (at !== null && gap?.(at)) || 'Missing' : format(value))
   if (!days.length) return null
   const tip = at === null ? undefined : days[at]
   return (

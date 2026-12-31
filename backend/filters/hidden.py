@@ -13,7 +13,8 @@ from uuid import UUID
 
 from django.db.models import Sum
 
-from googledata import performance, query, sitepages
+from googledata import figures, performance, query, sitepages
+from googledata.kinds import Kind
 from googledata.sitepages import Period
 
 Of = Literal["clicks", "impressions"]
@@ -47,18 +48,34 @@ class Measured:
     # Days of the first period with a part missing, and those of which Google gave only the top rows.
     missing: int
     cut: int
+    # Or by page, where a search that showed two pages counts for each.
+    by_page: bool
 
 
 def why_not(asked: performance.Asked) -> str:
-    """Google leaves hidden searches out as soon as anything but the page is chosen."""
-    if asked.country or asked.device or asked.narrow.needs - {"page"}:
-        return (
-            "Google leaves hidden searches out when you choose a country, a device or a query. "
-            "Clear those to see them."
-        )
+    if "query" in asked.narrow.needs:
+        return "A filter on queries only finds the ones Google names. Clear it to see how many are hidden."
     if asked.source in sitepages.UNNAMED:
         return "Google names no searches for this kind, so there is nothing to compare."
     return ""
+
+
+def why_none(asked: performance.Asked, found: Measured | None) -> str:
+    """Why no day of these could be measured."""
+    if found is None and _split(asked):
+        return (
+            "For pages, Google leaves hidden searches out when a country or a device is chosen. "
+            "Clear those to see them."
+        )
+    if found and found.cut and not found.missing:
+        return (
+            "Google gave only its top rows for these days. How many of the others are hidden can't be told."
+        )
+    return "No day of these has both the total and the named searches yet."
+
+
+def _split(asked: performance.Asked) -> bool:
+    return bool(asked.country or asked.device or asked.narrow.needs - {"page"})
 
 
 def by_day(workspace, site_id: UUID, asked: performance.Asked) -> Measured | None:
@@ -66,11 +83,11 @@ def by_day(workspace, site_id: UUID, asked: performance.Asked) -> Measured | Non
     pair = _pair(workspace, site_id, asked)
     if pair is None:
         return None
-    whole, named, held, missing, cut = pair
+    whole, named, held, missing, cut, paged = pair
     ever = [(date.min, date.max)]
     totals = {row["day"]: row for row in query.summed(whole, ever, "day")}
     names = {row["day"]: row for row in query.summed(named, ever, "day")}
-    return Measured({day: _amount(totals.get(day), names.get(day)) for day in held}, missing, cut)
+    return Measured({day: _amount(totals.get(day), names.get(day)) for day in held}, missing, cut, paged)
 
 
 def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple[list[dict], int, int]:
@@ -79,7 +96,7 @@ def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple
     pair = _pair(workspace, site_id, replace(asked, periods=asked.periods[:1], narrow=narrow))
     if pair is None:
         return [], 0, 0
-    whole, named, held, _missing, _cut = pair
+    whole, named, held, *_ = pair
 
     def sums(rows) -> dict[str, dict]:
         rows = rows.filter(day__in=held).order_by().values("address__address")
@@ -113,29 +130,50 @@ def total(days: dict[date, Amount], period: Period) -> Amount | None:
 
 
 def _pair(workspace, site_id: UUID, asked: performance.Asked):
-    """The total and the named ones, counted alike: as the site is, or by page where a day held of one
-    and not the other has them counted apart."""
-    for needs in (asked.narrow.needs, asked.narrow.needs | {"page"}):
-        questions = [
-            asked.question(narrow=replace(asked.narrow, needs=needs | more)) for more in (set(), {"query"})
-        ]
-        try:
-            said = [query.ask(workspace, site_id, question) for question in questions]
-            rows = [query.rows_of(workspace, site_id, question) for question in questions]
-        except query.NotGiven:
-            continue
-        if said[0]["counted"] == said[1]["counted"]:
-            return _known(asked, said, rows)
-    return None
+    """The total and the named ones, counted alike: as a property of just the site has them, or by page
+    when that leaves no day of those shown. A day it lacks is left out, and doesn't change how the rest
+    are counted. Nor can the days compared with take the answer away."""
+    alone = replace(asked, periods=asked.periods[:1])
+    shown = sitepages.days_in(alone.periods)
+    ways = [_whole_property(workspace, site_id, asked)] if "page" not in asked.narrow.needs else []
+    ways = [way for way in ways if way]
+    if not _split(asked):
+        ways.append(None)
+    first = None
+    for way in ways:
+        for given in (asked, alone) if len(asked.periods) > 1 else (asked,):
+            pair = _counted(workspace, site_id, given, way)
+            if pair and pair[2] & shown:
+                return pair
+            first = first or pair
+    return first
 
 
-def _known(asked: performance.Asked, said: list[dict], rows: list):
+def _whole_property(workspace, site_id: UUID, asked: performance.Asked) -> UUID | None:
+    """The property that covers exactly what the site does, if one does."""
+    found = figures.kind_figures(workspace, site_id, asked.source, Kind.TOTAL, None, asked.periods[:1])
+    return found.property_id if found else None
+
+
+def _counted(workspace, site_id: UUID, asked: performance.Asked, property_id: UUID | None):
+    """By that property, or by page without one."""
+    needs = asked.narrow.needs | (set() if property_id else {"page"})
+    questions = [
+        replace(asked.question(narrow=replace(asked.narrow, needs=needs | more)), property_id=property_id)
+        for more in (set(), {"query"})
+    ]
+    try:
+        said = [query.ask(workspace, site_id, question) for question in questions]
+        rows = [query.rows_of(workspace, site_id, question) for question in questions]
+    except query.NotGiven:
+        return None
     missing, cut = set(), set()
     for one in said:
         missing |= {*one["days"]["missing"], *one["days"]["never_imported"]}
         cut |= set(one["days"]["cut_short"])
     every, shown = sitepages.days_in(asked.periods), sitepages.days_in(asked.periods[:1])
-    return *rows, every - missing - cut, len(missing & shown), len((cut - missing) & shown)
+    held = every - missing - cut
+    return *rows, held, len(missing & shown), len((cut - missing) & shown), property_id is None
 
 
 def _amount(whole: dict | None, named: dict | None) -> Amount:

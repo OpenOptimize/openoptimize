@@ -132,8 +132,11 @@ function Console({ site }: { site: Site }) {
     split('queries')
   }
   const openPage = (address: string) => {
-    split('pages', { q: address, open: address })
-    setText(address)
+    // By a filter and not the search box, which would find every address this one is a part of. Filters on
+    // figures go: they could leave out the very page.
+    const kept = filters.group.join === 'all' ? filters.group.items.filter((x) => !byFigures({ join: 'all', items: [x] }) && (isGroup(x) || x.on !== 'address')) : []
+    filters.set({ join: 'all', items: [...kept, make('address', 'is', address)] })
+    split('pages', { open: address })
   }
   const titled = (row: PerformanceRow): string => {
     if (by === 'countries') return country(row.short)
