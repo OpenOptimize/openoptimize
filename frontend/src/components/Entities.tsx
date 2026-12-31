@@ -1,4 +1,4 @@
-// Everything Google's Natural Language service recognised on the ranking pages, in the terms or not.
+// Everything Google's Natural Language service recognized on the ranking pages, in the terms or not.
 import { useMemo } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { outReason, pagesWith, unlistedOf, saliencePct, typeName, type Entity } from '@/lib/entities'
@@ -26,7 +26,7 @@ export function EntityList({ brief, entities, open, sort, setSort }: { brief: Br
   return (
     <div className="ev">
       <h2 className="ev-title">
-        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google's Natural Language API recognised on 2 or more of the {read} ranking pages, and any of your terms it recognised on one.</Explained>
+        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google's Natural Language API recognized on 2 or more of the {read} ranking pages, and any of your terms it recognized on one.</Explained>
       </h2>
       <table className="ev-table mt-3!">
         <thead>
@@ -52,7 +52,7 @@ export function EntityList({ brief, entities, open, sort, setSort }: { brief: Br
   )
 }
 
-/** A word Google recognised that is not a term: why, what Google says about it, and a way to add it. */
+/** A word Google recognized that is not a term: why, what Google says about it, and a way to add it. */
 export function EntityEvidence({ brief, entity, add, busy, failed }: { brief: Brief; entity: Entity; add?: () => void; busy: boolean; failed: string }) {
   const [label, about] = outReason(entity.out)
   const domains = brief.competitors.filter((c) => !c.excluded).map((c) => c.domain)

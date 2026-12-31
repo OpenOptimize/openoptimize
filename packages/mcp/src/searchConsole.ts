@@ -12,7 +12,7 @@ const FILTERED = ['page', 'query', 'country', 'device', 'appearance', 'brand'] a
 const OPERATORS = ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'not_starts_with', 'matches', 'not_matches'] as const
 const METRICS = ['clicks', 'impressions', 'ctr', 'position', 'clicks_change', 'impressions_change', 'position_change'] as const
 
-// Every object here is strict. A field an agent misspelt would otherwise be dropped, and the figures
+// Every object here is strict. A field an agent misspelled would otherwise be dropped, and the figures
 // would answer another question than the one it asked.
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
 const site = z.string().min(1).describe('The site ID, from list_sites')

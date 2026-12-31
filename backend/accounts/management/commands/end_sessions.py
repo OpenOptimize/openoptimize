@@ -1,4 +1,4 @@
-"""Sign everyone out, for when a copy of the database may have got out.
+"""Sign everyone out, for when a copy of the database may have leaked.
 
     docker compose exec web python manage.py end_sessions
 

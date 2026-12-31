@@ -28,7 +28,7 @@ builder threw headings away. The same eight answers gave both drying times.
   are two facts.
 - **A line's label carries past a semicolon** to a part that starts with an amount: "Equifax: 661–734 is good;
   735–852 is very good" gives Equifax both bands.
-- **Only a line that reads on its own can be a fact.** It must say or ask for something, or give a labelled amount,
+- **Only a line that reads on its own can be a fact.** It must say or ask for something, or give a labeled amount,
   and must not open by pointing back ("this", "they", "keep them"). A line that fails still counts as an answer
   backing a fact that says the same thing in full.
 - **Contradicting facts are settled, not shown side by side.** Two facts contradict when one says nothing the other

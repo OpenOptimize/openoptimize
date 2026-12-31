@@ -88,7 +88,7 @@ section holds:
 - **Categories** and **Tags**, looked up on the site. Type a new name to add it
   there. An Editor can add both; an Author can only add tags.
 
-![The WordPress section of Publishing, with Send to, Type, Status, Categories and Tags.](./images/publish-properties.webp)
+![The WordPress section of Publishing, with Send to, Type, Status, Categories, Tags and an Update an existing post button.](./images/publish-properties.webp)
 
 The featured image, excerpt and social sharing fields are the draft's own, further up the same panel.
 The SEO title, meta description and slug are above the draft. See
@@ -101,6 +101,42 @@ be sent and warns you if there is no slug or featured image. Choose
 **Send**. It says what it is doing, then links to the post in WordPress.
 
 ![The Send to WordPress dialog, listing the type, status, categories, tags, slug, featured image and excerpt before anything is sent.](./images/publish-confirm.webp)
+
+### If the page is already on your site
+
+Before a first send, OpenOptimize looks for the page the draft came from, such as
+one you brought in with **Import page** or a page the brief is for. It also looks for any
+post or page that has the draft's slug already. If it finds one, you choose:
+
+![The Send to WordPress dialog for a draft that came from a page on the site: the page's title and address, what updating replaces, and the buttons Change in Publishing, Send as a new draft and Update the live page.](./images/publish-existing.webp)
+
+- **Update the live page** (or **Update the post**) replaces its title and text with your
+  draft, and its SEO title, meta description and social fields where the draft has them.
+  The dialog names what is replaced and says whether WordPress keeps the old text.
+  Anything the dialog doesn't list stays as it is. If the address or status would
+  change, it says from what to what. A post waiting for review stays that way
+  unless you choose a **Status** here.
+- **Send as a new draft** leaves that page alone and makes another post.
+
+If only the part after the `?` in the address differs, such as `?lang=fr`, it can be the same page or
+another one. Check the page before you choose.
+
+If the WordPress user can't edit the page, you are shown it, but can't update it. If
+OpenOptimize couldn't check the site, it says so: choose **Try again**, or **Send as a
+new draft** if you know the page isn't there. If it found the page but couldn't read it, it
+names the page.
+
+To choose the post yourself, open **Publishing** and choose **Update an existing post**
+in the **WordPress** section. Paste its address or type words from its title. **Unlink** undoes
+that until you send something. Linking changes nothing in WordPress. The search shows the
+titles of private posts and drafts too, where the connected WordPress user can edit them.
+
+If an earlier version made a second post by accident, copy its text into the original page
+in WordPress, then move the second one to the Trash. The draft stays tied to the second
+post, so to update the original from OpenOptimize, make a new brief and use **Import page**.
+
+The home page can't be found by its address, so look for it by title. A page made with a page
+builder may ignore the new text and keep showing the builder's own, so check it after you update.
 
 If the site doesn't answer, OpenOptimize tries three times over about two
 minutes. A lost answer never makes a second post: it looks for the first one
@@ -124,7 +160,7 @@ Images in the media library belong to your site. The published page keeps them
 after the brief is deleted here.
 
 If you want the meta description used when the excerpt is empty, choose **Edit**
-beside the site in **Settings → Integrations** and tick **Copy the meta
+beside the site in **Settings → Integrations** and select **Copy the meta
 description into an empty excerpt**.
 
 ### SEO plugins
@@ -150,12 +186,13 @@ guesses wrong, change it under **Edit**.
 ## Update it later
 
 The button now says **Update in WordPress**. It updates the same post, and never
-makes a second one.
+makes a second one. The first update of a post you linked always asks before it
+replaces what is there.
 
 If someone changed the post in WordPress since your last send, nothing is
 written, and you choose:
 
-- **Overwrite** puts your draft over theirs. WordPress keeps the text that was
+- **Overwrite**, or **Overwrite the live page**, puts your draft over theirs. WordPress keeps the text that was
   there among the post's revisions. The dialog says when WordPress has no old
   version of the post to go back to.
 - **Send as a new draft** leaves their post alone and makes another beside it.
@@ -166,11 +203,11 @@ written, and you choose:
 
 ![The dialog shown when a post was changed in WordPress, with Cancel, Send as a new draft and Overwrite.](./images/publish-changed.webp)
 
-If the post is in the bin or was deleted, you can send a new one in its place.
+If the post is in the Trash or was deleted, you can send a new one in its place.
 It starts as a draft if it would have gone live, and **Status** in Publishing
 then says Draft too.
 
-OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
+OpenOptimize never deletes anything in WordPress, takes a post out of the Trash or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post
 where it is.
 
@@ -196,7 +233,7 @@ opened it, nothing is published until you have looked at their changes.
 | --- | --- | --- |
 | Owners and admins | Yes | Yes |
 | Members | Yes | Yes, unless the site is set to **Owners and admins only** |
-| API tokens | Yes | Only if **API tokens can publish live** is ticked, and the person who made the token can |
+| API tokens | Yes | Only if **API tokens can publish live** is selected, and the person who made the token can |
 | Guests, viewers and shared links | No | No |
 
 Both settings are under **Edit** beside the site in **Settings → Integrations**.
@@ -212,9 +249,9 @@ A site shows **Needs reconnecting** when WordPress stops accepting the
 password, when the person who connected it leaves the workspace, or when the
 install's [link key](install.md#the-link-key) changes. Nothing is sent until an owner or admin chooses
 **Reconnect**. Posts already sent stay matched to their briefs. Revoke the old
-password in the WordPress profile afterwards, as reconnecting doesn't.
+password in the WordPress profile afterward, as reconnecting doesn't.
 
-To disconnect a site, choose the bin beside it. That deletes OpenOptimize's copy
+To disconnect a site, choose the trash icon beside it. That deletes OpenOptimize's copy
 of the password and changes nothing in WordPress, so revoke the password in the
 WordPress profile too. Deleting the site under **Settings → Sites** disconnects
 its WordPress as well.

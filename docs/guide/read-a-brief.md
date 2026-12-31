@@ -32,11 +32,11 @@ To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80. The menu also says when the brief was built,
 which is the day its search results are from.
 
-![The brief panel with a content score of 58 and an AI search score of 60, buttons for Instructions, Outline, Pages, Compare and Readability, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do switch.](./images/brief-score-panel.webp)
+![The brief panel with a content score of 58 and an AI search score of 60, buttons for Instructions, Outline, Pages, Links, Compare and Readability, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do switch.](./images/brief-score-panel.webp)
 
 Under the scores are buttons for the rest: [Instructions](share.md#instructions-for-the-writer),
-[Outline](#outline), [Pages](#pages), [Compare](#compare) and
-[Readability](score.md#readability).
+[Outline](#outline), [Pages](#pages), [Links](write.md#link-to-your-other-pages),
+[Compare](#compare) and [Readability](score.md#readability).
 
 ## Target keywords
 
@@ -46,7 +46,7 @@ one to see which search it came from, how many pages are listed under it, and
 its figures. The main keyword also shows its checks: in the title, in the
 first 100 words, in the SEO title and in the meta description.
 
-The keywords count towards the score like any term. They are listed apart, so
+The keywords count toward the score like any term. They are listed apart, so
 **Terms** holds only the coverage terms.
 
 A keyword with no count says why. A brief built before keywords were kept as
@@ -114,9 +114,9 @@ and the reason it was left out, such as "Everyday word" or "Ranked below the
 limit". The **i** beside **Reason** says what each one means. The words most
 likely to be useful come first, and everyday words last.
 
-- Tick the words you want and choose **Add terms**. They are all added in one
+- Select the words you want and choose **Add terms**. They are all added in one
   rebuild, from the same pages, with no new search.
-- A word of more than 120 characters is too long to be a term, so it has no tick.
+- A word of more than 120 characters is too long to be a term, so it has no checkbox.
 - Terms you left out yourself are at the top. **Use again** brings one back at
   once, with no rebuild.
 - Search finds a word or a reason, so "limit" lists the near misses.
@@ -128,19 +128,19 @@ only read, see the words and reasons and cannot add them.
 ### NLP and Other
 
 If the install has a Google key, the terms have three tabs. **NLP** holds the
-terms Google's Natural Language service also recognises on the ranking pages.
+terms Google's Natural Language service also recognizes on the ranking pages.
 **Other** holds the rest. **All** shows both. A term in **NLP** shows Google's
 salience for it: how central Google reads the word as being to a page.
 
-The link at the top of the **NLP** tab, such as **View all 24 entities**, lists every word Google recognised
-on two or more pages, and any of your terms it recognised on one. A word that
+The link at the top of the **NLP** tab, such as **View all 24 entities**, lists every word Google recognized
+on two or more pages, and any of your terms it recognized on one. A word that
 is not a term has the reason beside it. Open one to add it as a term.
 
 ### Words from Google
 
-If the install has a Google key, the list can include words Google recognises
+If the install has a Google key, the list can include words Google recognizes
 on at least three of the ranking pages that were not found otherwise. They
-have an amount and a weight and count towards the score like any other term. A
+have an amount and a weight and count toward the score like any other term. A
 few may not suit your piece: leave those out. See
 [Google language data](install.md#google-language-data).
 
@@ -150,7 +150,7 @@ says so, because rebuilding can change your draft's score.
 ### Leave a term out
 
 If a term does not belong in your piece, open it and choose **Leave out**, at the
-bottom. It stops counting towards the score, and the other terms keep their
+bottom. It stops counting toward the score, and the other terms keep their
 weights. Left-out terms are listed at the bottom under **Left out**. Click one
 to use it again.
 
@@ -227,16 +227,16 @@ backed by an answer that said "$4,500 to $8,500". The one shown is always an
 amount an answer gave.
 
 The list is part of the **AI search score**. Choose **Check the draft** to have
-the facts your draft covers ticked for you, or tick them yourself. See
+the facts your draft covers marked for you, or mark them yourself. See
 [AI search score](./score.md#ai-search-score).
 
-Ticks, and the facts you skip, are saved with the draft. They stay after a reload and are in a workspace
+Marks, and the facts you skip, are saved with the draft. They stay after a reload and are in a workspace
 export. A writer with a share link that can edit the draft can change them too.
 A view-only link shows them but cannot change them.
 
 ChatGPT often guesses where its reader is, and Gemini could. If your keyword
 names no city or state, a sentence about one that only they gave is left out.
-A suburb or small town in your keyword may not be recognised, so add its city
+A suburb or small town in your keyword may not be recognized, so add its city
 or state to keep local facts.
 
 A brief built before December 2026 may also list Perplexity and Claude. They
@@ -249,20 +249,20 @@ list names it, and the facts come from the others.
 
 ## Pages
 
-**Pages** lists every result, ticked if the brief read it, with each page's word
+**Pages** lists every result, selected if the brief read it, with each page's word
 count and score. **Cited by** names the AI products whose answers link to that page.
 
-Tick or untick pages and choose **Rebuild brief**. The terms and ranges are worked
+Select or clear pages and choose **Rebuild brief**. The terms and ranges are worked
 out again from exactly those pages. This makes no new search, takes a minute or
-two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
-three must stay ticked. If a rebuild fails, the brief stays as it was.
+two, and keeps your draft. Top 10, Top 20 and All select pages in bulk. At least
+three must stay selected. If a rebuild fails, the brief stays as it was.
 
 **Add your own pages** takes the address of a page the search did not list, one a
 line. See [Add your own pages](create-a-brief.md#add-your-own-pages). Added pages
-stay in the list, ticked or not. Rest the pointer on the **Pages** button to see how
+stay in the list, selected or not. Rest the pointer on the **Pages** button to see how
 many pages were read and how many of those you added.
 
-![The Pages panel listing five ranking pages with ticks, word counts, scores and the AI products that cite them, Top 10, Top 20 and All buttons, a box for adding your own pages, and a Rebuild brief button.](./images/brief-pages.webp)
+![The Pages panel listing five ranking pages with checkboxes, word counts, scores and the AI products that cite them, Top 10, Top 20 and All buttons, a box for adding your own pages, and a Rebuild brief button.](./images/brief-pages.webp)
 
 ## Rebuild a brief
 

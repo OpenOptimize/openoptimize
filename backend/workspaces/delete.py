@@ -171,7 +171,7 @@ def people_touched(workspace: Workspace) -> set[UUID]:
     found = set(
         Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("user_id", flat=True)
     )
-    # It goes with the organisation's last workspace, and may be all that names them.
+    # It goes with the organization's last workspace, and may be all that names them.
     found.update(
         OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
         .exclude(connected_by=None)
@@ -215,7 +215,7 @@ class Mixed(Exception):
 
 def _scope_column(model) -> tuple[str, str] | None:
     """The column that says whose a row is, and whether it holds a workspace or an
-    organisation id. None for a model that belongs to neither."""
+    organization id. None for a model that belongs to neither."""
     if model is Workspace:
         return "id", "workspace"
     if model is Organisation:
@@ -265,8 +265,8 @@ def tied_elsewhere(workspace: Workspace) -> list[str]:
                 ]
                 if parent[1] == "organisation":
                     # A row of a sibling workspace may point at a membership of the same
-                    # organisation (an access row, a guest's brief): that is not mixed. One
-                    # in another organisation's workspace is.
+                    # organization (an access row, a guest's brief): that is not mixed. One
+                    # in another organization's workspace is.
                     checks.append(
                         (
                             f'SELECT {here} {join} JOIN "{Workspace._meta.db_table}" AS w ON w."id" = {here} '
@@ -395,8 +395,8 @@ def delete_workspace(workspace: Workspace) -> None:
         final = Membership._base_manager.filter(organisation_id=organisation_id, user_id__in=stranded)
         final._raw_delete(final.db)
 
-    # Memberships belong to the organisation. Each holds one workspace in this release,
-    # so with its last workspace gone, the organisation and its memberships go too.
+    # Memberships belong to the organization. Each holds one workspace in this release,
+    # so with its last workspace gone, the organization and its memberships go too.
     if not Workspace.objects.filter(organisation_id=organisation_id).exists():
         members = Membership._base_manager.filter(organisation_id=organisation_id)
         people.update(members.values_list("user_id", flat=True))
@@ -407,7 +407,7 @@ def delete_workspace(workspace: Workspace) -> None:
         organisation._raw_delete(organisation.db)
     check_constraints()
 
-    # Someone who still works in another workspace, of this organisation or any other, keeps
+    # Someone who still works in another workspace, of this organization or any other, keeps
     # their sessions: nothing of theirs went, and the app moves them on by itself. This
     # workspace's access rows are gone already, so any row left is for a workspace that is.
     staying = set(

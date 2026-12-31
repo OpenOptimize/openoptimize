@@ -24,7 +24,7 @@ that time.
 
 To score a page against a brief that already has a draft, [duplicate the
 brief](manage-briefs.md#duplicate) and import into the copy. For a page of your own
-site, **Optimise** in [Pages](site-pages.md#start-work-on-a-page) builds the brief and
+site, **Optimize** in [Pages](site-pages.md#start-work-on-a-page) builds the brief and
 imports the page in one go.
 
 The draft is an editable copy. Pictures load from their original addresses.
@@ -38,7 +38,7 @@ keeps what a draft can hold and drops the styling:
 
 - **Kept:** headings, bold, italic, links, lists (including Word's numbered and
   nested lists), tables and pictures.
-- **Dropped:** fonts, colours, sizes and spacing, and blank paragraphs used
+- **Dropped:** fonts, colors, sizes and spacing, and blank paragraphs used
   only for spacing.
 - A picture that points at a file on your own computer is left out, because
   nobody else could see it.

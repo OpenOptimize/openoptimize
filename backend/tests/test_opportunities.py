@@ -239,7 +239,7 @@ def test_a_page_is_dismissed_in_one_site_and_brought_back(place, fixture_site): 
     assert not DismissedPage._base_manager.exists()
 
 
-def optimise(client, site: dict, *found, status: int = 202, agreed=100, tail="", **more) -> dict:
+def optimize(client, site: dict, *found, status: int = 202, agreed=100, tail="", **more) -> dict:
     body = {"pages": [str(p.id) for p in found], "agreed": agreed, **more}
     said = send(client, "post", f"/api/sites/{site['id']}/optimise{tail}", body)
     assert said.status_code == status, said.content
@@ -255,18 +255,18 @@ def test_several_pages_get_a_brief_once_the_cost_is_agreed(place, fixture_site):
     said = send(client, "post", f"/api/sites/{site['id']}/optimise/cost", body).json()
     most = (BUILD + READ) * 2
     assert said == {"to_build": 2, "have_brief": 0, "without_keyword": 1, "cost": float(most)}
-    optimise(client, site, flights, hotels, agreed="0.01", status=409)
+    optimize(client, site, flights, hotels, agreed="0.01", status=409)
     Budget.objects.create(workspace=Workspace.objects.get(id=flights.workspace_id), usd="0.01")
-    optimise(client, site, flights, hotels, status=409)
+    optimize(client, site, flights, hotels, status=409)
     assert not Brief._base_manager.filter(page=flights).exists()
-    said = optimise(client, site, flights, hotels, agreed=str(most), tail="?over_budget=true")
+    said = optimize(client, site, flights, hotels, agreed=str(most), tail="?over_budget=true")
     assert said == {"built": 2, "given": 0}
     made = {b.page_id: b for b in Brief._base_manager.filter(page__in=[flights, hotels])}
     assert (made[flights.id].keyword, str(made[flights.id].site_id)) == ("cheap flights", site["id"])
     assert Draft._base_manager.filter(brief__in=made.values()).count() == 2
     # Asked for again, there is nothing left to build.
-    optimise(client, site, flights, hotels, status=400)
-    optimise(_login("vic@example.com"), site, cars, status=403)
+    optimize(client, site, flights, hotels, status=400)
+    optimize(_login("vic@example.com"), site, cars, status=403)
 
 
 def test_a_batch_holds_up_no_brief_asked_for_on_its_own(place, fixture_site, settings):  # noqa: F811
@@ -277,7 +277,7 @@ def test_a_batch_holds_up_no_brief_asked_for_on_its_own(place, fixture_site, set
         choose(client, site, page, page.address[-6:])
     Job.objects.all().delete()
     Brief._base_manager.update(status=Brief.Status.READY)
-    optimise(client, site, *found)
+    optimize(client, site, *found)
     own = send(client, "post", "/api/briefs", {"keyword": "on its own"})
     assert own.status_code == 201, own.content
     order = [jobs.claim(("build_brief",)).payload["brief_id"] for _ in range(3)]
@@ -294,10 +294,10 @@ def test_pages_are_given_to_a_writer_with_the_briefs_they_have(place, fixture_si
     Draft.objects.create(**own, brief=brief)
     here = Membership.objects.filter(organisation__workspaces=cars.workspace_id)
     gus, mel = (here.get(user__email=f"{name}@example.com") for name in ("gus", "mel"))
-    optimise(client, site, flights, cars, writer=str(mel.user_id), status=404)
+    optimize(client, site, flights, cars, writer=str(mel.user_id), status=404)
     assert not Brief._base_manager.filter(page=flights).exists()
-    assert optimise(client, site, flights, cars, writer=str(gus.user_id)) == {"built": 1, "given": 2}
-    assert optimise(client, site, flights, cars, writer=str(gus.user_id)) == {"built": 0, "given": 2}
+    assert optimize(client, site, flights, cars, writer=str(gus.user_id)) == {"built": 1, "given": 2}
+    assert optimize(client, site, flights, cars, writer=str(gus.user_id)) == {"built": 0, "given": 2}
     given = BriefAssignment.objects.filter(membership=gus, brief__page__in=[flights, cars])
     assert given.count() == 2
 
@@ -305,4 +305,4 @@ def test_pages_are_given_to_a_writer_with_the_briefs_they_have(place, fixture_si
 def test_pages_of_another_site_are_passed_over(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     other = make_site(client, name="Other", scopes=[{"host": "example.com", "path": "/nz"}])
-    optimise(client, other, by_path("/au/flights"), status=400)
+    optimize(client, other, by_path("/au/flights"), status=400)

@@ -177,7 +177,8 @@ def test_a_disconnected_site_cant_be_chosen(owner, connected, brief):
 
 def test_the_slug_wordpress_made_is_told_beside_the_one_asked_for(owner, wp, connected, brief):
     wp.add_post("Another", "best-gutter-guards")
-    sent(owner, brief, connected)
+    press(owner, brief, connected, as_new=True)
+    work()
     post = section(owner, brief)["publications"][0]["post"]
     assert (post["asked_slug"], post["slug"]) == ("best-gutter-guards", "best-gutter-guards-2")
     assert Draft.objects.get().slug == ""  # the person decides

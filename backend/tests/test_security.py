@@ -173,6 +173,7 @@ BODIES = {
     ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
     ("POST", "/api/publishing/briefs/{brief_id}/send"): {"connection": NOBODY},
     ("PUT", "/api/publishing/briefs/{brief_id}/settings"): {"connection": NOBODY, "status": "pending"},
+    ("PUT", "/api/publishing/briefs/{brief_id}/connections/{connection_id}/link"): {"type": "post", "id": 1},
     ("POST", "/api/publishing/connections/{connection_id}/terms"): {"kind": "tags", "name": "test"},
     ("POST", "/api/automation/tokens"): {"name": "test"},
     ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},

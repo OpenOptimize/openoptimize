@@ -105,8 +105,8 @@ describe('the AI search score', () => {
     expect(html).toContain('Google’s Gemini')
   })
 
-  it('says when the ticks are from an earlier version', () => {
-    expect(show(brief, control(brief, checked, { stale: true }))).toContain('The ticks are from an earlier version of this draft.')
+  it('says when the marks are from an earlier version', () => {
+    expect(show(brief, control(brief, checked, { stale: true }))).toContain('These marks are from an earlier version of this draft.')
     const input = aiInputOf(brief, checked, {})
     expect(outOfDate(input, checked, 3, false)).toBe(false)
     expect(outOfDate(input, checked, 4, false)).toBe(true)
@@ -137,10 +137,10 @@ describe('the AI search score', () => {
     expect(show(b, control(b, checked))).toContain('ChatGPT gave no usable answer')
   })
 
-  it('shows the ticks but no way to change them, or to check, where it can only be seen', () => {
+  it('shows the marks but no way to change them, or to check, where it can only be seen', () => {
     const html = show(brief, control(brief, checked, { run: undefined, choose: undefined }))
     expect(html.match(/disabled=""/g)).toHaveLength(FACTS.length)
-    expect(html).toContain('You can see the ticks but not change them')
+    expect(html).toContain('You can see the marks but not change them')
     expect(html).not.toContain('<button')
   })
 
@@ -183,7 +183,7 @@ describe('the AI search score', () => {
   })
 })
 
-describe('the writer’s own ticks', () => {
+describe('the writer’s own marks', () => {
   it('overrule the check both ways, and are taken back when they only repeat it', () => {
     const point = (text: string, choices = {}) => control(brief, checked, {}, choices).score!.points.find((p) => p.facts.includes(text))!
     const covered = point(FACTS[5]!.text)
@@ -192,10 +192,10 @@ describe('the writer’s own ticks', () => {
     expect(choiceFor(covered, false, checked)).toBe('missing')
     expect(choiceFor(missing, true, checked)).toBe('covered')
     expect(choiceFor(point(FACTS[4]!.text, choicesOf([FACTS[4]!.text])), false, checked)).toBeNull()
-    // Ticking back what was unticked leaves it to the check again.
+    // Marking again what was unmarked leaves it to the check again.
     const unticked = choicesOf([], [FACTS[5]!.text])
     expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked)).toBeNull()
-    // Unless facts are pasted in: the check's label may not count then, so the tick is recorded.
+    // Unless facts are pasted in: the check's label may not count then, so the mark is recorded.
     expect(choiceFor(point(FACTS[5]!.text, unticked), true, checked, unticked, true)).toBe('covered')
     expect(point(FACTS[5]!.text, choicesOf([], [FACTS[5]!.text]))).toMatchObject({ state: 'missing', by: 'writer' })
   })
@@ -215,7 +215,7 @@ async function hook<T>(use: () => T) {
   return seen as { now: T }
 }
 
-describe('saving ticks', () => {
+describe('saving marks', () => {
   const none = {}
   it('sends them one after another, in order, and shows the answer to the last', async () => {
     const sent: [string[], string | null][] = []
@@ -250,7 +250,7 @@ describe('saving ticks', () => {
     expect(seen.now.saver.pending()).toBe(false)
   })
 
-  it('still asks before leaving after a tick failed to save, until the next tick', async () => {
+  it('still asks before leaving after a mark failed to save, until the next mark', async () => {
     let fail = true
     const send: ChooseFacts = async () => { if (fail) throw new Error('offline'); return { facts_ticked: ['A'], facts_missing: [] } }
     const seen = await hook(() => useFactChoices(none, send, choicesOf))

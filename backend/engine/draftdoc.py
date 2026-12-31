@@ -148,7 +148,7 @@ def _element(el, out: _Writer) -> None:
             node = {"type": "heading", "attrs": {"level": _HEADINGS[tag]}, "content": []}
         out.start(node)
         _read(el, out)
-        # Text after an image went into a paragraph of its own, which what follows carries on.
+        # Text after an image went into a paragraph of its own, which what follows continues.
         if out.open is node:
             out.end()
     elif tag == "pre":

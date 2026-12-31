@@ -154,7 +154,7 @@ def test_build_from_urls(monkeypatch):
     brief = build_mod.build(
         "how to make sourdough starter", urls=URLS + ["https://www.youtube.com/watch?v=1"]
     )
-    json.dumps(brief)  # serialisable
+    json.dumps(brief)  # serializable
     assert brief["schema"] == 1 and brief["keywordTokens"] == ["sourdough", "starter"]
     by_term = {t["term"]: t for t in brief["terms"]}
     assert by_term["sourdough starter"]["usedBy"] == 4
@@ -229,7 +229,7 @@ def _chosen(bodies, keyword, headings=None):
     return [c.term for c in terms.choose(pages_from(bodies, headings), urls, keyword)]
 
 
-def test_choose_drops_the_piece_of_a_longer_name_but_keeps_a_term_with_many_neighbours():
+def test_choose_drops_the_piece_of_a_longer_name_but_keeps_a_term_with_many_neighbors():
     bodies = [
         "A hot water system needs a licensed plumber. Call a pest control company before the hot water "
         "system is fitted. A gas hot water system costs more. Pest control keeps the hot water system clear.",
@@ -983,7 +983,7 @@ def test_choose_keeps_a_name_that_opens_with_an_ing_or_ed_describing_word():
 
 
 def test_choose_keeps_a_two_word_name_ending_in_ing_from_the_keyword():
-    # "pipe relining" is a verb after a capitalised "Pipe" in a heading and in most sentences.
+    # "pipe relining" is a verb after a capitalized "Pipe" in a heading and in most sentences.
     bodies = [
         "Pipe relining fixes cracks without digging. We recommend pipe relining for old clay pipes.",
         "Ask about pipe relining before you dig. Pipe relining is cheaper than digging up the yard.",

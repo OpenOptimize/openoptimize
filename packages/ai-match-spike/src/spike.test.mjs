@@ -28,7 +28,7 @@ test("decision rule: covered, then contradicted, then missing, at 0.5", () => {
   assert.equal(decide({ entailment: 0.49, contradiction: 0.49 }), "missing");
 });
 
-test("ten keywords with ten facts and two labelled drafts each", () => {
+test("ten keywords with ten facts and two labeled drafts each", () => {
   assert.equal(fixtures.length, 10);
   for (const fx of fixtures) {
     assert.equal(fx.facts.length, 10, fx.file);
@@ -86,7 +86,7 @@ test("real set: pages carry an address, date, hash and sentence count, never the
   }
 });
 
-test("real set: every fact is labelled against every draft, at sentences that exist", () => {
+test("real set: every fact is labeled against every draft, at sentences that exist", () => {
   for (const fx of real) {
     const drafts = [
       ...fx.pages.map((p) => ({ labels: p.labels, n: p.sentences })),

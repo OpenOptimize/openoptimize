@@ -11,7 +11,7 @@ from .models import PublishConnection
 
 @transaction.atomic
 def on_member_lost(sender, instance: Membership, **kwargs) -> None:
-    """Suspend what this person connected, in every workspace of the organisation, until someone
+    """Suspend what this person connected, in every workspace of the organization, until someone
     reconnects it. Before their webhooks, which come later in the lock order (decision 0068)."""
     mine = PublishConnection.objects.filter(
         workspace__organisation_id=instance.organisation_id,

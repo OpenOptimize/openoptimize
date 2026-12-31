@@ -34,7 +34,7 @@ describe('PagesPanel', () => {
     expect(html).toContain('Could not be read (HTTP 403)')
     expect(html.indexOf('mine1.example')).toBeGreaterThan(html.indexOf('Add your own pages'))
     expect(pagesRead(brief)).toEqual(['https://site1.example/a', 'https://mine1.example/', 'https://mine2.example/'])
-    expect(html).toContain('3 of 5 ticked')
+    expect(html).toContain('3 of 5 selected')
     expect(html).toContain('It read 2 pages, 1 added by you.')
   })
 
@@ -46,7 +46,7 @@ describe('PagesPanel', () => {
       return renderToStaticMarkup(<PagesPanel brief={brief} error="" rebuild={async () => {}} />)
     }
 
-    it('can start with no tick changed, and reads only the pages the brief reads now', () => {
+    it('can start with no selection changed, and reads only the pages the brief reads now', () => {
       const same = html(built('0.18.0'), '0.18.0')
       expect(same).toMatch(/<button[^>]*>Rebuild brief/)
       expect(same).not.toMatch(/<button[^>]*disabled=""[^>]*>Rebuild brief/)

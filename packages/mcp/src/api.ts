@@ -41,7 +41,7 @@ export type TermOut = {
   max: number
 }
 
-// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Counts in the AI search score only.
+// A fact at least two AI answers repeat, and whether the writer marked it as covered. Counts in the AI search score only.
 // `ignored` was set aside as not for this draft; a server older than 1.7.0 does not send it.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean; ignored?: boolean }
 
@@ -212,11 +212,17 @@ export type PublicationSettingsInput = { post_type?: string; status?: PostStatus
 export type SendInput = { settings?: PublicationSettingsInput; revision?: number; live?: boolean; overwrite?: string; as_new?: boolean }
 
 export type Conflict = {
-  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'
+  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live' | 'exists' | 'unchecked'
   detail: string
   link: string
   keeps_versions: boolean
-  /** Each is the body to send again with. */
+  /** The post that is there already, when `why` is `exists`. */
+  found?: { id: number; type: string; title: string; status: string; slug: string; by: 'source' | 'near' | 'slug' } | null
+  /** What updating the post would do: move its live address, change its status, and write over these. */
+  moves?: { was: string; now: string } | null
+  status_change?: { was: string; now: string } | null
+  replaces?: string[]
+  /** Each is the body to send again with. After `unchecked`, the one without `as_new` tries the same again. */
   choices: SendInput[]
 }
 
@@ -335,7 +341,7 @@ export function readConfig(env: Record<string, string | undefined>): Config | { 
 }
 
 /** People paste the address with a trailing slash or with /api on the end; both mean the same site. */
-export function normaliseBaseUrl(url: string): string {
+export function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '')
 }
 
@@ -348,7 +354,7 @@ function checkedBaseUrl(value: string): string {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
     throw new Error('OPENOPTIMIZE_URL must use HTTPS, except on localhost.')
   }
-  return normaliseBaseUrl(url.href)
+  return normalizeBaseUrl(url.href)
 }
 
 /** The server's own message. One about the request's fields comes as a list, each with where it is. */

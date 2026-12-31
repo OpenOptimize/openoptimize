@@ -6,7 +6,7 @@
 ## Context
 
 Adding a site was one form of twelve fields, most with a good default. Search Console was
-connected to it afterwards, and its pages looked for after that.
+connected to it afterward, and its pages looked for after that.
 
 ## Decision
 

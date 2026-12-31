@@ -24,7 +24,7 @@ counts as a fall, and as close enough to be worth a push.
 - **The site's own CTR, or none.** It needs 1,000 impressions and 20 clicks at positions 2.5 to 3.5. Below that no
   estimate is shown and the list goes by impressions. A published average would be wrong for most sites, and couldn't be explained.
 - **A page is dismissed until it is brought back**, in that site only. It stays in **Pages**.
-- **Briefs for several pages are built after those asked for one at a time**, and don't count towards the limit on
+- **Briefs for several pages are built after those asked for one at a time**, and don't count toward the limit on
   briefs being built at once. All of them are queued or none, once the person has agreed to the most they can cost.
 - **Pages can be assigned to a guest**, which gives them the briefs. Other people in the workspace can already see every
   brief, so **Assign** is only shown when there are guests.

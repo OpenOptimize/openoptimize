@@ -6,10 +6,10 @@ import { api } from '@/lib/api'
 import { plural, shortAddress, type Measure } from '@/lib/sites'
 import type { QueryDetail, Site, SitePageRow, SiteSearch } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-import { NextStep, titleOf } from './Optimise'
+import { NextStep, titleOf } from './Optimize'
 import { PerformanceChart } from './PerformanceChart'
 
-export function QueryPanel({ site, query, asked, search, measures, over, onOptimise, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; over: boolean; onOptimise: (page: SitePageRow) => void; close: () => void }) {
+export function QueryPanel({ site, query, asked, search, measures, over, onOptimize, close }: { site: Site; query: string; asked: string; search: SiteSearch; measures: Measure[]; over: boolean; onOptimize: (page: SitePageRow) => void; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [query])
   const { data, error, fresh, reload } = useLoad(() => api.get<QueryDetail>(`/sites/${site.id}/performance/query?${asked}&${new URLSearchParams({ text: query })}`), [query, asked])
@@ -44,7 +44,7 @@ export function QueryPanel({ site, query, asked, search, measures, over, onOptim
                             <a href={row.name} target="_blank" rel="noreferrer" title={row.name} className="block truncate font-medium hover:underline">{title}</a>
                             <span className="block text-[12.5px] tabular-nums text-muted-foreground">{plural(row.now.clicks, 'click')}, {plural(row.now.impressions, 'impression')}</span>
                           </span>
-                          {row.page && <NextStep row={row.page} title={title} onOptimise={() => onOptimise(row.page!)} />}
+                          {row.page && <NextStep row={row.page} title={title} onOptimize={() => onOptimize(row.page!)} />}
                         </li>
                       )
                     })}

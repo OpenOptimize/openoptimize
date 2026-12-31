@@ -29,7 +29,7 @@ as a sentence, and what counts as a long one.
   sentence. "Mr. Smith" still splits; a rule list of abbreviations would be
   English-only and never complete.
 - **Words are counted as the word count counts them**, with the scorer's own
-  tokeniser, leaving out sentence marks and double quotes (the tokeniser
+  tokenizer, leaving out sentence marks and double quotes (the tokenizer
   would keep a lone `…`, `。` or `«` as a word). Apostrophes stay, since
   they join a word. A piece with no words (a stray "...") is not a
   sentence.

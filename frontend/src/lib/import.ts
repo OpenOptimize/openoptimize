@@ -25,7 +25,7 @@ export const IMPORT_START_LIMIT_MS = 60_000
 export const IMPORT_TIME_LIMIT_MS = 180_000
 
 /** Thrown when the person closes the dialog, so there is nothing to tell them. */
-export class ImportCancelled extends Error {}
+export class ImportCanceled extends Error {}
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -58,7 +58,7 @@ export async function runImport(
   } catch (e) {
     if (!(e instanceof OverBudget)) throw e
     job = await askOverBudget(e, () => {
-      if (signal?.aborted) throw new ImportCancelled()
+      if (signal?.aborted) throw new ImportCanceled()
       started = now()
       return within(api.postUnasked<ImportJob>(overBudget(path), { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
     })
@@ -68,7 +68,7 @@ export async function runImport(
   // A job not yet started has had since the request to start it, not since its answer.
   let queuedSince: number | null = started
   while (job.status === 'queued' || job.status === 'running') {
-    if (signal?.aborted) throw new ImportCancelled()
+    if (signal?.aborted) throw new ImportCanceled()
     // A worker that stops mid-import leaves the job running; this stops the wait for it.
     if (now() - started >= IMPORT_TIME_LIMIT_MS) throw new Error(TOO_LONG)
     if (job.status === 'queued') {
@@ -91,7 +91,7 @@ export async function runImport(
     const late = since !== null && since + IMPORT_START_LIMIT_MS < started + IMPORT_TIME_LIMIT_MS ? NOT_STARTED : TOO_LONG
     // The pause never runs past the limit, and no request starts after it.
     await wait(Math.max(Math.min(IMPORT_POLL_MS, left()), 0))
-    if (signal?.aborted) throw new ImportCancelled()
+    if (signal?.aborted) throw new ImportCanceled()
     if (left() <= 0) throw new Error(late)
     job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left(), late)
     if (left() <= 0) throw new Error(late)

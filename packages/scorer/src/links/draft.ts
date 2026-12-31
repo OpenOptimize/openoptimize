@@ -70,7 +70,7 @@ export function sentenceAt(text: string, at: { from: number; to: number }): stri
 /** How much of a very long sentence is kept on each side of the words. */
 const AROUND = 200
 
-/** The sentence, cut to the words nearest the place when it goes on: a paragraph with no full stops can be all of a draft. */
+/** The sentence, cut to the words nearest the place when it goes on: a paragraph with no periods can be all of a draft. */
 function shortSentence(text: string, sentence: Stretch, at: Stretch): string {
   const cutFrom = at.from - sentence.from > AROUND
   const cutTo = sentence.to - at.to > AROUND

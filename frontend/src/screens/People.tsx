@@ -187,7 +187,7 @@ export function People() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="People" sub={manage ? 'Owners and admins can open every workspace in the organisation.' : 'Ask an owner or admin to invite someone or change a role.'}>
+      <Head title="People" sub={manage ? 'Owners and admins can open every workspace in the organization.' : 'Ask an owner or admin to invite someone or change a role.'}>
         {manage && <button className={primary} onClick={() => setInviting(true)}><UserPlus className="size-4" />Invite</button>}
       </Head>
       {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
@@ -236,7 +236,7 @@ export function People() {
           {manage && data && data.removed.length > 0 && (
             <>
               <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-                <span className="flex-1">Removed from the organisation</span><span className="w-[150px] flex-none max-sm:hidden">Role they had</span><span className="w-[120px] flex-none max-sm:hidden">Restore until</span><span className="w-[230px] flex-none max-sm:hidden" />
+                <span className="flex-1">Removed from the organization</span><span className="w-[150px] flex-none max-sm:hidden">Role they had</span><span className="w-[120px] flex-none max-sm:hidden">Restore until</span><span className="w-[230px] flex-none max-sm:hidden" />
               </div>
               {data.removed.map((p) => (
                 <div key={p.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-2 max-sm:py-3">

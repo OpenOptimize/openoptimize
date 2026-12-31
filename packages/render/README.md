@@ -44,7 +44,7 @@ Both raise `render.RenderError`, with a `code`, a message to show, and the
 - `doc`: the draft as stored, with each upload at `/api/uploads/<uuid>`.
 - `hosts`: this install's host names, as in Django's `ALLOWED_HOSTS`. The Python
   wrapper fills it in. An address on one of them that leads to an upload is that
-  upload, however it is spelt. One that only names an upload inside another
+  upload, however it is spelled. One that only names an upload inside another
   address, as an image proxy takes it, is left out.
 - `media`: where each upload went. `id` is WordPress's media id, `url` its
   `source_url`. Extra entries are ignored.

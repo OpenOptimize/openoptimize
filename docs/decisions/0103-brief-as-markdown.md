@@ -4,7 +4,7 @@
 
 ## Context
 
-Only the draft could be exported. The brief travelled as a share link alone, so
+Only the draft could be exported. The brief traveled as a share link alone, so
 it could not go into a ticket, an email or another tool. 0030 said the writer's
 instructions are never exported, so that they can't end up in a published page.
 A copy of the brief without them would leave out what the writer was asked for.

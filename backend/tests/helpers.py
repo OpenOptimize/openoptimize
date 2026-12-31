@@ -129,7 +129,7 @@ def send(client: Client, method: str, path: str, body: dict | None = None):
 
 def member_of(user, organisation=None, role: str = "member", organisation_id=None):
     """A membership as 1.1 made it: an owner, or a member of every workspace of the
-    organisation (decision 0051 gives members a row per workspace)."""
+    organization (decision 0051 gives members a row per workspace)."""
     from accounts.models import Membership, Workspace, WorkspaceAccess
 
     organisation_id = organisation_id or organisation.pk
@@ -141,7 +141,7 @@ def member_of(user, organisation=None, role: str = "member", organisation_id=Non
 
 
 def remove(user_id, organisation_id) -> None:
-    """Remove a person from an organisation as the app does: the membership is suspended
+    """Remove a person from an organization as the app does: the membership is suspended
     (decision 0051), with the locks taken in the order of decision 0040."""
     from django.db import transaction
     from django.utils import timezone
@@ -162,7 +162,7 @@ def without_workspace_keys(*tables: str):
     its brief (decision 0060). The app still guards against such rows, since an install may
     hold one the keys never saw (a restore made with triggers off), and these tests check it.
 
-    The keys come back afterwards, as NOT VALID so the rows the test made can stay. They
+    The keys come back afterward, as NOT VALID so the rows the test made can stay. They
     check every new row as before, and the test's own rollback or flush clears the rest."""
     from django.db import connection
 

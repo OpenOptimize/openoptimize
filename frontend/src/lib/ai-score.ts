@@ -30,12 +30,12 @@ export function aiInputOf(brief: Brief, check: AiCheck | null, choices: Choices,
   return { keyword: brief.keyword, language: brief.locale?.language, facts, answers: Array.isArray(ai.samples) ? ai.samples.length : 0, ticks: check?.ticks ?? null, choices, weights }
 }
 
-/** Whether the ticks are from an earlier version: the draft was written in since, or a rebuild added a fact nobody has looked for. */
+/** Whether the marks are from an earlier version: the draft was written in since, or a rebuild added a fact nobody has looked for. */
 export function outOfDate(input: AiInput, check: AiCheck | null, revision: number, unsaved: boolean): boolean {
   return check !== null && (unsaved || check.revision !== revision || input.facts.some((f) => !Object.hasOwn(check.ticks, f.text)))
 }
 
-/** Whether a point was set aside. One fact of it is enough, as with a tick. */
+/** Whether a point was set aside. One fact of it is enough, as with a mark. */
 export const isIgnored = (p: { facts: string[] }, ignored: string[]) => p.facts.some((f) => ignored.includes(f))
 
 /** The panel row's line under "AI search score". Facts set aside are no longer suggested. */

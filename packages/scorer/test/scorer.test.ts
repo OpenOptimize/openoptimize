@@ -14,8 +14,8 @@ describe('tokenize', () => {
   it('breaks phrases at sentence punctuation', () => {
     expect(tokenize('flour, water. Done')).toEqual(['flour', BREAK, 'water', BREAK, 'done'])
   })
-  it('never normalises a long run of accents at once, and reads it the same', () => {
-    // Normalising takes time that grows with the square of a run of accents. The runs it is given are measured, not timed.
+  it('never normalizes a long run of accents at once, and reads it the same', () => {
+    // Normalizing takes time that grows with the square of a run of accents. The runs it is given are measured, not timed.
     const real = String.prototype.normalize
     let longest = 0
     String.prototype.normalize = function (this: string, form?: string) {

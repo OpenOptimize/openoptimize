@@ -129,7 +129,7 @@ test('the entity list fits a phone, says why a word was left out and adds it as 
   await expect.poll(() => api.writes.some((w) => w.startsWith('PUT') && w.endsWith('/terms'))).toBe(true)
 })
 
-test('a term Google recognises shows its NLP badge, Google NLP section and salience by page', async ({ page, api }) => {
+test('a term Google recognizes shows its NLP badge, Google NLP section and salience by page', async ({ page, api }) => {
   api.shapeBrief = three
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto(`/briefs/${BRIEF_ID}`)

@@ -20,13 +20,13 @@ conversation before a large change saves everyone time.
    `42-term-variants`.
 3. Keep pull requests small and about one thing. Reference the issue with
    `Closes #42` in the description.
-4. CI must pass. Add or update tests for behaviour you change.
+4. CI must pass. Add or update tests for behavior you change.
 5. A maintainer reviews and squash-merges.
 
 ### Working with a coding agent
 
 Coding agents are welcome, whichever tool you use. [`AGENTS.md`](AGENTS.md)
-holds the conventions they follow, and issues labelled `agent-ready` are
+holds the conventions they follow, and issues labeled `agent-ready` are
 written so an agent can pick them up from the issue alone. The same rules
 apply as for anyone else: one issue, a small pull request, signed-off commits,
 CI passing, and an account of what was and was not checked. You are
@@ -39,8 +39,8 @@ makes or reverses one, add a record in the same pull request.
 ## Sign your commits (DCO)
 
 OpenOptimize uses the [Developer Certificate of Origin](https://developercertificate.org/)
-instead of a contributor licence agreement. Signing off says you wrote the
-change, or otherwise have the right to submit it under the project's licence.
+instead of a contributor license agreement. Signing off says you wrote the
+change, or otherwise have the right to submit it under the project's license.
 
 Add a sign-off line to every commit with `-s`:
 
@@ -53,9 +53,9 @@ This adds `Signed-off-by: Your Name <you@example.com>`. CI checks for it.
 ## Licensing
 
 Code outside `ee/` is MIT licensed, and contributions to it are accepted under
-MIT. Do not add a dependency, font or icon set unless its licence is
+MIT. Do not add a dependency, font or icon set unless its license is
 compatible with MIT (MIT, BSD, Apache-2.0, ISC and similar permissive
-licences). No GPL or AGPL dependencies. A library under LGPL or MPL-2.0 is
+licenses). No GPL or AGPL dependencies. A library under LGPL or MPL-2.0 is
 allowed only when it is used unmodified as its own installed package, and the
 pull request that adds it says so: see
 [decision 0026](docs/decisions/0026-weak-copyleft-libraries.md).
@@ -155,7 +155,7 @@ calls. The tests never need keys either.
 `@openoptimize/scorer` is released to npm in two steps. First a maintainer
 pushes a tag of the form `scorer-v` followed by the scorer version, for example
 `scorer-v0.4.0`, and a GitHub Actions workflow stages that version on npm.
-Then a maintainer of the `@openoptimize` npm organisation approves the staged
+Then a maintainer of the `@openoptimize` npm organization approves the staged
 version, on the package's page on npmjs.com or with
 `npm stage approve <stage-id>`, and only then does it go live.
 

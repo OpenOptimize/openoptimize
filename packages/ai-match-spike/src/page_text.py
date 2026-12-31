@@ -24,7 +24,7 @@ from engine.build import MIN_WORDS  # noqa: E402
 from engine.extract import extract  # noqa: E402
 from engine.fetch import cache_key, fetch  # noqa: E402
 
-# Headings and list items carry no full stop, so a line break is the only
+# Headings and list items carry no period, so a line break is the only
 # boundary between them and the next block.
 SHOWN = ("h1", "h2", "h3", "p", "li", "quote", "other")
 

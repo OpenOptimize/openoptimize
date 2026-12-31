@@ -1,4 +1,4 @@
-"""End every share link, for when a copy of the links may have got out.
+"""End every share link, for when a copy of the links may have leaked.
 
     docker compose exec web python manage.py end_links
 
