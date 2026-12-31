@@ -168,7 +168,8 @@ class ConditionIn(Strict):
     def _as_text(self):
         """A search such as 2024 can come as a number."""
         if isinstance(self.value, int | float) and self.on != "query_words":
-            self.value = str(self.value)
+            whole = isinstance(self.value, float) and self.value.is_integer()
+            self.value = str(int(self.value) if whole else self.value)
         return self
 
 
