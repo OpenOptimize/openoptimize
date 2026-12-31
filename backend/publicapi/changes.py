@@ -80,7 +80,7 @@ class PageOut(Schema):
     title: str = Field(description="Empty for an address that is none of the pages known here.")
 
 
-class ChangeOut(Schema):
+class SiteChangeOut(Schema):
     kind: Kind = Field(
         description="`note` someone wrote, `send` to WordPress from here, `update` to Google Search, `page` "
         "changes found by reading, SEO `test`, or pages that `move`d."
@@ -104,7 +104,7 @@ class Listed(Schema):
 
 
 class ChangesOut(Listed):
-    items: list[ChangeOut]
+    items: list[SiteChangeOut]
 
 
 class PageChangeOut(Schema):

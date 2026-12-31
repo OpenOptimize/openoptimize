@@ -461,6 +461,26 @@
         "title": "AttemptOut",
         "type": "object"
       },
+      "BesideOut": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/NumbersOut"
+          },
+          "now": {
+            "$ref": "#/components/schemas/NumbersOut"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut"
+          }
+        },
+        "required": [
+          "page",
+          "now",
+          "before"
+        ],
+        "title": "BesideOut",
+        "type": "object"
+      },
       "BlockIn": {
         "properties": {
           "text": {
@@ -1071,6 +1091,46 @@
           "position"
         ],
         "title": "ChangeOut",
+        "type": "object"
+      },
+      "ChangesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SiteChangeOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "notes",
+          "items"
+        ],
+        "title": "ChangesOut",
         "type": "object"
       },
       "ComparedOut": {
@@ -2493,6 +2553,172 @@
         "title": "MoreKeywordsIn",
         "type": "object"
       },
+      "MoveOut": {
+        "properties": {
+          "apart": {
+            "description": "Someone separated the two, so each has its own figures.",
+            "title": "Apart",
+            "type": "boolean"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it isn't known.",
+            "title": "Day"
+          },
+          "how": {
+            "enum": [
+              "redirect",
+              "person"
+            ],
+            "title": "How",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "old": {
+            "title": "Old",
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut",
+            "description": "The page it is now."
+          }
+        },
+        "required": [
+          "id",
+          "old",
+          "page",
+          "how",
+          "day",
+          "by",
+          "apart"
+        ],
+        "title": "MoveOut",
+        "type": "object"
+      },
+      "MovesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MoveOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "notes",
+          "items"
+        ],
+        "title": "MovesOut",
+        "type": "object"
+      },
+      "NumbersOut": {
+        "properties": {
+          "clicks": {
+            "title": "Clicks",
+            "type": "integer"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks for each impression: 0.05 is 5%.",
+            "title": "Ctr"
+          },
+          "impressions": {
+            "title": "Impressions",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The average, 1 being the top. Null where Google has none.",
+            "title": "Position"
+          }
+        },
+        "required": [
+          "clicks",
+          "impressions",
+          "ctr",
+          "position"
+        ],
+        "title": "NumbersOut",
+        "type": "object"
+      },
+      "OrdinaryOut": {
+        "properties": {
+          "count": {
+            "description": "How many ordinary changes it is read from.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "count"
+        ],
+        "title": "OrdinaryOut",
+        "type": "object"
+      },
       "OriginalOut": {
         "properties": {
           "max": {
@@ -2518,6 +2744,24 @@
         "title": "OriginalOut",
         "type": "object"
       },
+      "OtherOut": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut"
+          }
+        },
+        "required": [
+          "day",
+          "page"
+        ],
+        "title": "OtherOut",
+        "type": "object"
+      },
       "OverBudgetOut": {
         "properties": {
           "budget": {
@@ -2533,6 +2777,244 @@
           "budget"
         ],
         "title": "OverBudgetOut",
+        "type": "object"
+      },
+      "PageChangeDetailOut": {
+        "properties": {
+          "changed": {
+            "items": {
+              "enum": [
+                "blocked",
+                "status",
+                "redirect",
+                "address",
+                "title",
+                "description",
+                "headings",
+                "text",
+                "links",
+                "canonical",
+                "robots"
+              ],
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "found": {
+            "description": "When it was first read like this.",
+            "format": "date-time",
+            "title": "Found",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "now": {
+            "$ref": "#/components/schemas/SaidOut"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last read as it was before.",
+            "title": "Since"
+          },
+          "was": {
+            "$ref": "#/components/schemas/SaidOut",
+            "description": "What the page said before. Null is what wasn't learned, not nothing."
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Words now, when the text changed. Null when not known.",
+            "title": "Words"
+          },
+          "words_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Before"
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "found",
+          "since",
+          "changed",
+          "words",
+          "words_before",
+          "was",
+          "now"
+        ],
+        "title": "PageChangeDetailOut",
+        "type": "object"
+      },
+      "PageChangeOut": {
+        "properties": {
+          "changed": {
+            "items": {
+              "enum": [
+                "blocked",
+                "status",
+                "redirect",
+                "address",
+                "title",
+                "description",
+                "headings",
+                "text",
+                "links",
+                "canonical",
+                "robots"
+              ],
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "found": {
+            "description": "When it was first read like this.",
+            "format": "date-time",
+            "title": "Found",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last read as it was before.",
+            "title": "Since"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Words now, when the text changed. Null when not known.",
+            "title": "Words"
+          },
+          "words_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Before"
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "found",
+          "since",
+          "changed",
+          "words",
+          "words_before"
+        ],
+        "title": "PageChangeOut",
+        "type": "object"
+      },
+      "PageChangesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PageChangeOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "notes",
+          "items"
+        ],
+        "title": "PageChangesOut",
+        "type": "object"
+      },
+      "PageOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "title": {
+            "description": "Empty for an address that is none of the pages known here.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "title"
+        ],
+        "title": "PageOut",
         "type": "object"
       },
       "PagesIn": {
@@ -3411,6 +3893,121 @@
         "title": "ResolvedImage",
         "type": "object"
       },
+      "ResultOut": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/WeeksOut"
+          },
+          "before": {
+            "$ref": "#/components/schemas/WeeksOut"
+          },
+          "changes": {
+            "description": "Other changes to the tested pages in those weeks.",
+            "items": {
+              "$ref": "#/components/schemas/OtherOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The likely effect on clicks is from `low` to `high`: 0.1 is a tenth more than there would have been. Give both, never the middle alone.",
+            "title": "Low"
+          },
+          "notes": {
+            "description": "What to know before using this, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/BesideOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "similar": {
+            "description": "The similar pages it was compared with.",
+            "items": {
+              "$ref": "#/components/schemas/BesideOut"
+            },
+            "title": "Similar",
+            "type": "array"
+          },
+          "similar_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How similar pages' clicks moved over those weeks.",
+            "title": "Similar Change"
+          },
+          "state": {
+            "description": "`up` or `down`: the likely effect on clicks is all on one side of nothing. `none`: no clear effect. The rest say why it can't tell: too `early`, `missing` days, too `few` clicks, too `short` a history, `alone` with too few similar pages, or its pages are `gone`.",
+            "enum": [
+              "early",
+              "missing",
+              "few",
+              "short",
+              "alone",
+              "gone",
+              "up",
+              "down",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updates": {
+            "description": "Google's updates in those weeks.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Updates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "before",
+          "after",
+          "low",
+          "high",
+          "similar_change",
+          "pages",
+          "similar",
+          "updates",
+          "changes",
+          "notes"
+        ],
+        "title": "ResultOut",
+        "type": "object"
+      },
       "RowOut": {
         "properties": {
           "appearance": {
@@ -3587,6 +4184,166 @@
           "change"
         ],
         "title": "RowOut",
+        "type": "object"
+      },
+      "SaidOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "blocked": {
+            "description": "Whether robots.txt says not to read it. Then nothing else is known.",
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "canonical": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "headings": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each as its level and its words.",
+            "title": "Headings"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each as its address and its words.",
+            "title": "Links"
+          },
+          "redirect": {
+            "title": "Redirect",
+            "type": "string"
+          },
+          "robots": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Robots"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words"
+          }
+        },
+        "required": [
+          "address",
+          "blocked",
+          "status",
+          "redirect",
+          "title",
+          "description",
+          "headings",
+          "words",
+          "text",
+          "links",
+          "canonical",
+          "robots"
+        ],
+        "title": "SaidOut",
         "type": "object"
       },
       "SavedOut": {
@@ -3843,6 +4600,103 @@
           }
         },
         "title": "SendIn",
+        "type": "object"
+      },
+      "SiteChangeOut": {
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a page sent from here.",
+            "title": "Brief"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while it is still going on.",
+            "title": "End"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`note` someone wrote, `send` to WordPress from here, `update` to Google Search, `page` changes found by reading, SEO `test`, or pages that `move`d.",
+            "enum": [
+              "note",
+              "send",
+              "update",
+              "page",
+              "test",
+              "move"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pages": {
+            "description": "The pages it is about, when not the whole site.",
+            "items": {
+              "$ref": "#/components/schemas/PageOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The content score the draft had when sent.",
+            "title": "Score"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "whole_site": {
+            "title": "Whole Site",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "start",
+          "end",
+          "title",
+          "whole_site",
+          "pages",
+          "by",
+          "brief"
+        ],
+        "title": "SiteChangeOut",
         "type": "object"
       },
       "SiteRow": {
@@ -4342,6 +5196,143 @@
         "title": "TermScore",
         "type": "object"
       },
+      "TestOut": {
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a test of an update sent from here.",
+            "title": "Brief"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "changed": {
+            "description": "The day the pages changed.",
+            "format": "date",
+            "title": "Changed",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "over": {
+            "description": "Whether there are figures up to that day.",
+            "title": "Over",
+            "type": "boolean"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "ready": {
+            "description": "The last day of figures it waits for.",
+            "format": "date",
+            "title": "Ready",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its content score then. Null when not known, or the token's maker can only read.",
+            "title": "Score"
+          },
+          "score_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Before"
+          },
+          "weeks": {
+            "description": "How many weeks are compared on each side of it.",
+            "title": "Weeks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "changed",
+          "weeks",
+          "ready",
+          "over",
+          "pages",
+          "by",
+          "brief",
+          "score",
+          "score_before"
+        ],
+        "title": "TestOut",
+        "type": "object"
+      },
+      "TestsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TestOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "page_size",
+          "notes",
+          "items"
+        ],
+        "title": "TestsOut",
+        "type": "object"
+      },
       "TokenRef": {
         "properties": {
           "id": {
@@ -4366,6 +5357,224 @@
         "title": "TokenRef",
         "type": "object"
       },
+      "UpdateOut": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeksOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "also": {
+            "description": "Other updates in the same weeks, which can't be told apart.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Also",
+            "type": "array"
+          },
+          "announced": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Announced"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeeksOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As a part of the clicks before: -0.1 is a tenth fewer.",
+            "title": "Change"
+          },
+          "clicks_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks After"
+          },
+          "clicks_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks Before"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrdinaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much clicks change here with no update."
+          },
+          "ready": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For one too early to judge: the last day needed.",
+            "title": "Ready"
+          },
+          "source": {
+            "description": "The kind of search its clicks are from: `web` or `discover`.",
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "state": {
+            "description": "`up` or `down`: clicks changed by more than is ordinary here. `none`: they didn't. The rest say why it can't tell: only `announced`, still `running`, too `early`, `missing` days, too `few` clicks, or too `short` a history.",
+            "enum": [
+              "announced",
+              "running",
+              "early",
+              "missing",
+              "few",
+              "short",
+              "up",
+              "down",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "link",
+          "announced",
+          "start",
+          "end",
+          "source",
+          "state",
+          "ready",
+          "before",
+          "after",
+          "clicks_before",
+          "clicks_after",
+          "change",
+          "ordinary",
+          "also"
+        ],
+        "title": "UpdateOut",
+        "type": "object"
+      },
+      "UpdatesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notes": {
+            "description": "What to know before using these, in words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Google's list was last read.",
+            "title": "Read"
+          }
+        },
+        "required": [
+          "items",
+          "read",
+          "notes"
+        ],
+        "title": "UpdatesOut",
+        "type": "object"
+      },
       "WasNowOut": {
         "properties": {
           "now": {
@@ -4383,6 +5592,26 @@
           "now"
         ],
         "title": "WasNowOut",
+        "type": "object"
+      },
+      "WeeksOut": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "WeeksOut",
         "type": "object"
       },
       "WeightsOut": {
@@ -4535,7 +5764,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress and query the Search Console figures of your sites. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search Console figures of your sites and read what changed on them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -5550,6 +6779,361 @@
         "summary": "List the workspace's sites"
       }
     },
+    "/api/v1/sites/{site_id}/changes": {
+      "get": {
+        "description": "Notes, pages sent to WordPress from here, Google's search updates, changes found on pages, SEO\ntests and pages that moved: the newest first. With `address`, what is about the whole site too.",
+        "operationId": "publicapi_changes_list_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these kinds.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "note",
+                      "send",
+                      "update",
+                      "page",
+                      "test",
+                      "move"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these kinds.",
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List what changed on a site"
+      }
+    },
+    "/api/v1/sites/{site_id}/moves": {
+      "get": {
+        "description": "Each old address and the page it is now. Unless `apart`, the two have one history.",
+        "operationId": "publicapi_changes_list_moves",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List a site's pages that moved"
+      }
+    },
+    "/api/v1/sites/{site_id}/page-changes": {
+      "get": {
+        "description": "What was different each time a page was read, the newest first.",
+        "operationId": "publicapi_changes_list_page_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The address of one of the site's pages, to have only what is about it. A page that moved can be asked for by any address it had.",
+              "title": "Address",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only where this changed.",
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "blocked",
+                    "status",
+                    "redirect",
+                    "address",
+                    "title",
+                    "description",
+                    "headings",
+                    "text",
+                    "links",
+                    "canonical",
+                    "robots"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only where this changed.",
+              "title": "What"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageChangesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List how a site's pages changed"
+      }
+    },
+    "/api/v1/sites/{site_id}/page-changes/{change_id}": {
+      "get": {
+        "operationId": "publicapi_changes_get_page_change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageChangeDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read what a page said before and after a change"
+      }
+    },
     "/api/v1/sites/{site_id}/search-console": {
       "get": {
         "description": "Its properties, and for each kind of search the days and splits there are to query.",
@@ -5630,6 +7214,148 @@
           }
         ],
         "summary": "Query a site's Search Console figures"
+      }
+    },
+    "/api/v1/sites/{site_id}/search-updates": {
+      "get": {
+        "description": "Those since the site's figures begin, the newest first. The four weeks before each are compared\nwith the four after, and with how much clicks change here ordinarily.",
+        "operationId": "publicapi_changes_list_search_updates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List Google's search updates and what each did to a site's clicks"
+      }
+    },
+    "/api/v1/sites/{site_id}/seo-tests": {
+      "get": {
+        "description": "The latest change first. Ask for one to have what it found.",
+        "operationId": "publicapi_changes_list_seo_tests",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List a site's SEO tests"
+      }
+    },
+    "/api/v1/sites/{site_id}/seo-tests/{test_id}": {
+      "get": {
+        "description": "The tested pages' clicks before and after, set against similar pages that didn't change. It is\nworked out from the figures there are now.",
+        "operationId": "publicapi_changes_get_seo_test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "test_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Test Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read what an SEO test found"
       }
     },
     "/api/v1/tags": {
