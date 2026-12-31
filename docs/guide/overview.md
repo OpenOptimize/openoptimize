@@ -18,7 +18,8 @@ one. A site opens on **Overview**.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
   dates of the same length to compare.
 
-Select any title, row or **See all** to open the screen it came from, on the same dates.
+Select any title, row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
+[a picture of it](share-figures.md#copy-a-chart-as-a-picture) to share.
 
 These figures are for owners and admins, once Search Console is [connected](search-console.md). Without it, and for everyone
 else except guests, Overview shows how many pages were found and how many are scored. While figures are importing, it shows the
@@ -73,5 +74,7 @@ No page is counted twice in a total. Under the chart it says how many of the sit
 - **No figures** for these dates, or for only some of them. Compared with nothing, a site with only some of the days is still counted.
 
 CTR is all the clicks over all the impressions. In the position, a site counts by its impressions.
+
+Notes and pages you published are [marked on the charts](changes.md).
 
 Next: [Find what to work on next](opportunities.md).

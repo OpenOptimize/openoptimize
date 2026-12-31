@@ -1,7 +1,7 @@
 // What someone has to know about the figures on a site screen: only when something is wrong or on its way.
 import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
-import { count, daysName, plural } from '@/lib/sites'
+import { count, missingSaid, plural } from '@/lib/sites'
 import type { SiteSearch } from '@/lib/types'
 
 const act = 'ml-1.5 font-semibold underline underline-offset-2'
@@ -29,7 +29,7 @@ export function SearchStatus({ search }: { search: SiteSearch | null }) {
       {/* An import still running explains both of these. */}
       {!search.importing && search.missing && (
         <Notice>
-          {search.missing.days === 1 ? `${daysName(search.missing.first, search.missing.last)} is missing` : `${plural(search.missing.days, 'day')} between ${daysName(search.missing.first, search.missing.last).replace(' to ', ' and ')} are missing`}, so figures can be too low.
+          {missingSaid(search.missing)}
           <Link to="/settings/sites" className={act}>Import again</Link>
         </Notice>
       )}

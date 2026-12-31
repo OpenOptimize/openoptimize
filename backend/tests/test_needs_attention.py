@@ -161,6 +161,14 @@ def test_days_google_cut_short_are_no_fall(owner):
     assert len(look(owner)["falls"]) == 1
 
 
+def test_days_google_cut_short_last_year_are_no_season(owner):
+    made("yearly", month(YEAR - DAY * 28, 100), month(YEAR, 45), month(BEFORE, 100), month(LAST, 50))
+    assert len(look(owner)["seasonal"]) == 1
+    CountedDay.objects.filter(day__gt=YEAR - DAY * 28, day__lte=YEAR).update(whole=False)
+    said = look(owner)
+    assert (said["seasonal"], [f["last_year"] for f in said["falls"]]) == ([], [None])
+
+
 def test_the_page_that_lost_most_is_named(owner, google):  # noqa: F811
     def day(k: int) -> list:
         early = k >= 28
@@ -175,6 +183,10 @@ def test_the_page_that_lost_most_is_named(owner, google):  # noqa: F811
     [fall] = look(owner)["falls"]
     assert (fall["lost"], fall["cause"], fall["now"]["clicks"]) == (3 * 39, "clicked", 3 * 10)
     assert (fall["page"]["address"], fall["page"]["clicks"]) == (f"{WWW}a", 3 * 35)
+    # None is when Google left pages out of more of these days than of those before.
+    CountedDay.objects.filter(property=None, day=D3).update(whole=False)
+    assert look(owner)["falls"][0]["page"] is None
+    CountedDay.objects.filter(property=None).update(whole=True)
     # With the pages of a day still to come, no page is blamed for it.
     CountedDay.objects.filter(property=None, day=D3).update(known=False)
     [fall] = look(owner)["falls"]

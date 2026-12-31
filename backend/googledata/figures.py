@@ -370,6 +370,8 @@ def kind_figures(
         lacks = known - have
         if lacks and any(found.filter(here, day__in=lacks).exists() for found in seen):
             continue
+        if lacks and source == Source.WEB and _unpaged(workspace, properties, lacks):
+            continue
         # A site covers `http` beside `https`, and a property one of them. Looked up by address
         # first: most sites have none outside, and the tables are big.
         outside = list(
@@ -382,6 +384,16 @@ def kind_figures(
             found = own_figures(workspace, prop.id, source, own, periods)
             return SiteFigures(found.counted, found.rows.filter(day__in=have), found.partial, prop.id)
     return by_page
+
+
+def _unpaged(workspace, properties: list[Property], days: set[date]) -> set[date]:
+    """Those of the days one of the properties has web search on, with its pages still to come. Until
+    they do, nobody can say that none of it was the site's."""
+    totals = PropertyTotal.objects.in_workspace(workspace).filter(
+        property__in=properties, source=Source.WEB, day__in=days, impressions__gt=0
+    )
+    read = SearchDay.objects.filter(property=OuterRef("property"), day=OuterRef("day"))
+    return set(totals.filter(~Exists(read)).values_list("day", flat=True))
 
 
 @dataclass(frozen=True)
@@ -422,7 +434,7 @@ def own_days(workspace, site_id, properties: list[Property], first: date, last: 
             .exclude(address__startswith=prop.site_url)
             .values_list("id", flat=True)
         )
-        unfit = when(here & Q(day__in=lacks)) if lacks else set()
+        unfit = when(here & Q(day__in=lacks)) | _unpaged(workspace, properties, lacks) if lacks else set()
         if outside:
             unfit |= when(Q(address__in=outside))
         found.append(OwnDays(prop, held, unfit))
@@ -448,6 +460,35 @@ def days_of(workspace, properties: list[Property], source: Source) -> dict[UUID,
     return found
 
 
+def whole_until(workspace, site_id) -> date | None:
+    """The newest day of web search that all of the site's properties have, pages and searches too.
+    Only those imported whole once count. One with figures on few of its days isn't waited for, as
+    Google lists no day it had nothing on, nor is one so far behind that it has stopped."""
+    done = [p for p in of_site(workspace, site_id) if p.imported_at is not None]
+    rows = SearchDay.objects.in_workspace(workspace).filter(property__in=done)
+    for p in done:
+        if p.status != Property.Status.DONE and p.stage == Property.Stage.WEB:
+            # One under way, stopped or failed read the newest day first, so days before it can be missing.
+            rows = rows.exclude(property=p, imported__gt=p.imported_at)
+    held: dict[UUID, set[date]] = {}
+    for property_id, day in rows.values_list("property_id", "day"):
+        held.setdefault(property_id, set()).add(day)
+    if not held:
+        return None
+    newest = max(max(days) for days in held.values())
+    least, span = REGULAR
+    waited = [
+        max(days)
+        for days in held.values()
+        if max(days) >= newest - FALLEN_BEHIND and sum(d > max(days) - span for d in days) >= least
+    ]
+    return min(waited, default=newest)
+
+
+# How far behind a site's other properties one can be and still be coming.
+FALLEN_BEHIND = timedelta(days=10)
+# Days with figures, of so many, for a property that has some on most days.
+REGULAR = 20, timedelta(days=28)
 # Google has made a day final by this many days later: two or three, and now and then more.
 SETTLED = 5
 

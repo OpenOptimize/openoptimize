@@ -44,7 +44,7 @@ export function PickGroup({ groups, value, set, make }: { groups: SiteGroup[]; v
   )
 }
 
-export function GroupTotal({ total, dates, sites, figures }: { total: NonNullable<AllSites['total']>; dates: AllSites['dates']; sites: Site[]; figures: AllSites['sites'] }) {
+export function GroupTotal({ name: called, total, dates, sites, figures }: { name: string; total: NonNullable<AllSites['total']>; dates: AllSites['dates']; sites: Site[]; figures: AllSites['sites'] }) {
   const phone = useNarrow(640)
   const [open, setOpen] = useState(false)
   const every = total.counted.length + total.left.length
@@ -52,7 +52,7 @@ export function GroupTotal({ total, dates, sites, figures }: { total: NonNullabl
   if (!every) return null
   return (
     <section aria-label="Total" className="@container space-y-2 pb-2">
-      {total.now && dates?.period && <PerformanceChart measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
+      {total.now && dates?.period && <PerformanceChart subject={{ title: 'Google Search performance', site: { name: called, home: '' } }} measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
       <div className="text-[12.5px] text-muted-foreground">
         <p className="flex flex-wrap items-center gap-x-3">
           <span title="Clicks and impressions added up. CTR is all clicks over all impressions, and a site’s position counts by its impressions.">

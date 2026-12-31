@@ -123,6 +123,26 @@ def test_a_property_that_lacks_a_day_stops_standing_for_the_site_on_dates_with_i
     assert (said.counted, said.now["clicks"]) == (None, 8)
 
 
+def test_a_day_another_property_has_no_pages_for_yet_is_unknown(owner, google):
+    google.add(WWW, {day: [row(f"{WWW}a", 3, 30, 2.0)] for day in (D1, D2)})
+    google.add(DOMAIN, {day: [row(f"{WWW}a", 3, 30, 3.0)] for day in (D1, D2, D3)})
+    site = site_for(owner)
+    use(owner, site, WWW, DOMAIN)
+    fetch(owner, site)
+    # Google gives a day's totals first, and its pages can come hours later.
+    newest = {"day": D3, "property__site_url": DOMAIN}
+    SearchDay.objects.filter(**newest).delete()
+    PageDay.objects.filter(**newest).delete()
+    counted(owner)
+    counts = SiteCount.objects.get(site=site)
+    assert (counts.reach, agrees(site, [(D1, D2)]).counted is not None) == (D2, True)
+    workspace = Workspace.objects.get()
+    asked = query.ask(workspace, site, query.Question(start=D3, end=D3, compare=(D2, D2)))
+    assert (asked["counted"], asked["partial"]) == ("page", True)
+    [shown] = reading.answer(workspace, f"{D3}_{D3}", "previous").rows
+    assert (shown.now, shown.before) == (None, None) or shown.partial
+
+
 def test_new_days_and_changes_to_a_site_are_counted_again_and_nothing_else_is(owner, google):
     google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
     site = site_for(owner)
