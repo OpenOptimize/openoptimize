@@ -45,6 +45,9 @@ class Row:
 
 
 def state_of(known: Measured | None) -> str:
+    if known is not None and known.checked is None and known.error == reading.BAD_ADDRESS:
+        # Google answered: it has nothing for an address it doesn't take.
+        return "none"
     if known is None or known.checked is None:
         return "unknown"
     return crux.state(known.lcp, known.inp, known.cls)

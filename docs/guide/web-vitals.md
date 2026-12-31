@@ -48,6 +48,6 @@ These figures are for everything on your site's host, such as `www.example.com`.
 ## Find what makes a page slow
 
 Open the page and press **See what slows it down**. It opens Google's PageSpeed Insights, which tests the page and says what to fix. After a fix, the
-figures here take up to 28 days to show all of it.
+figures here take about five weeks to show all of it.
 
 The figures are from the [Chrome UX Report](https://developer.chrome.com/docs/crux), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
