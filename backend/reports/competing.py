@@ -43,7 +43,7 @@ SETTINGS = (
         help="Of the times the site's pages were shown for the search.",
     ),
     Number("impressions", "Fewest impressions", lambda limits: limits.close_impressions, 1, 1_000_000_000),
-    Choice("harmless", "Harmless ones", OUT, ((OUT, "Leave out"), (IN, "List"))),
+    Choice("harmless", "Harmless or can't tell", OUT, ((OUT, "Leave out"), (IN, "List"))),
 )
 
 
@@ -55,24 +55,29 @@ class Judged:
 
 def judge(one: Shared) -> str:
     """Why it is harmless, or `turns`, or `few` when it can't be told."""
-    first = one.pages[0]
     if all((p.figures["position"] or TOP + 1) <= TOP for p in one.pages):
         return "top"
     if _by_country(one):
         return "country"
-    # A page that isn't in for much of the time would only seem to come and go.
-    if len(one.gone) > MISSING_MOST * (one.days + len(one.gone)):
+    if _too_many_gone(one):
         return "few"
-    if one.days and first.led * 100 >= one.days * SETTLED:
+    if one.days and one.most * 100 >= one.days * SETTLED:
         return "settled"
-    if one.days - first.led < TURNS_LEAST:
+    if one.days - one.most < TURNS_LEAST:
         return "few"
     if one.own is not None:
-        # Counted once for the site and once for each page, so the difference is how often there were two.
-        both = one.by_page["impressions"] - one.own["impressions"]
+        # Counted once for the site and once for each page. A result with all of them adds one less than there
+        # are, so at least this many had two.
+        extra = sum(p.figures["impressions"] for p in one.pages) - one.own["impressions"]
+        both = extra / (len(one.pages) - 1)
         if both * 100 >= one.own["impressions"] * TOGETHER:
             return "together"
     return "turns"
+
+
+def _too_many_gone(one: Shared) -> bool:
+    """A page that isn't in for much of the time would only seem to come and go."""
+    return len(one.gone) > MISSING_MOST * (one.days + len(one.gone))
 
 
 def _by_country(one: Shared) -> bool:
@@ -149,7 +154,7 @@ def _why(judged: Judged) -> str:
     one = judged.shared
     first = one.pages[0]
     said = f"{len(one.pages)} pages have a real share of this search. "
-    lead = f"The one that led most was first on {first.led:,} of {counted(one.days, 'day')}"
+    lead = f"Of these, the one that led most was first on {first.led:,} of {counted(one.days, 'day')}"
     return (
         said
         + {
@@ -161,9 +166,12 @@ def _why(judged: Judged) -> str:
             "country": "Each is shown mostly in its own countries, as it should be. That is harmless.",
             "few": f"{counted(len(one.gone), 'day')} haven't come in for one of them, so who leads can't be "
             "told."
-            if one.gone
+            if _too_many_gone(one)
             else f"{lead}. That is too few days to tell whether they take turns.",
-            "settled": f"{lead}, so Google has settled on it. That is harmless, unless it is the wrong page.",
+            "settled": f"{lead}, so Google has settled on it. That is harmless, unless it is the wrong page."
+            if first.led == one.most
+            else f"But another page was first on {one.most:,} of {counted(one.days, 'day')}, so Google has "
+            "settled on that one. That is harmless, unless it is the wrong page.",
             "together": f"{lead}, but two of them are together in at least half of the results, so "
             "neither takes the other's place. That is harmless.",
         }[judged.verdict]
@@ -208,9 +216,14 @@ def work(ask: Ask) -> Answer:
         descending=down,
         how=_how(ask),
         left_out=_left_out(harmless, few, found.only_by_page),
-        empty="No pages are competing for a search",
-        offer=Offer(f"Show {counted(harmless, 'harmless one')}", {**ask.settings, "harmless": IN})
-        if harmless and not listed
+        empty="There are too few days to tell whether pages are competing"
+        if few and not harmless and not listed
+        else "No pages are competing for a search",
+        offer=Offer(
+            f"Show {counted(harmless + few, 'other search', 'other searches')}",
+            {**ask.settings, "harmless": IN},
+        )
+        if harmless + few and not listed
         else None,
     )
 
