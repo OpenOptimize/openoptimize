@@ -253,6 +253,13 @@ A draft takes images up to 10 MB each, and one brief's images can add up to
 250 MB. To change either, set `OPENOPTIMIZE_MAX_UPLOAD_MB` or
 `OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF` in `.env` and restart.
 
+## Room for earlier versions
+
+Earlier versions of each draft are kept in the database until its brief is deleted.
+Text written through share links can take up to 250 MB of one brief's history. After
+that, saving still works, but fewer of the links' own versions are kept. To change it,
+set `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` in `.env` and restart.
+
 ## Scoring several sites at once
 
 The worker scores the [pages of one site](site-pages.md#score-your-pages) at a time, so

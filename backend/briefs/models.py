@@ -274,6 +274,16 @@ class Draft(WorkspaceOwned):
     # did, a label (maybe empty) when a share link did.
     done_by_name = models.CharField(max_length=254, blank=True, default="")
     done_by_link_label = models.CharField(max_length=120, null=True, blank=True)
+    # Who last saved it and how, as text and plain ids for the same reason (decision 0128).
+    saved_at = models.DateTimeField(null=True, blank=True)
+    saved_by = models.UUIDField(null=True, blank=True)
+    saved_by_name = models.CharField(max_length=254, blank=True, default="")
+    saved_link = models.UUIDField(null=True, blank=True)
+    saved_via = models.CharField(max_length=8, blank=True, default="")
+    # When a version was last kept, or the first save if none was, and the new words lost since.
+    # Null on a draft saved before there was history.
+    history_since = models.DateTimeField(null=True, blank=True)
+    history_lost = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [
@@ -284,6 +294,68 @@ class Draft(WorkspaceOwned):
                 condition=models.Q(social_mode__in=SOCIAL_MODES), name="briefs_draft_social_mode"
             ),
         ]
+
+
+class DraftVersion(WorkspaceOwned):
+    """An earlier draft, kept when a save replaced it or at a moment worth coming back to (decision
+    0128). Written only with its brief held. People, links and images are plain ids: a version
+    outlives them, and deleting one never writes here."""
+
+    class Via(models.TextChoices):
+        APP = "app"
+        LINK = "link"
+        DOCS = "docs"
+        API = "api"
+
+    class Label(models.TextChoices):
+        IMPORTED = "imported"
+        DONE = "done"
+        BEFORE_DOCS = "before_docs"
+        BEFORE_API = "before_api"
+
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="+")
+    created = models.DateTimeField()
+    # The draft's revision this is, and the last one that was word for word the same.
+    revision = models.PositiveIntegerField()
+    last_revision = models.PositiveIntegerField()
+    # `[{"what": Label, "by": name, "link": through a share link, "at"}]`
+    labels = models.JSONField(default=list, blank=True)
+    # Of everything a restore puts back, to tell a repeat.
+    fingerprint = models.CharField(max_length=64)
+    # Everything kept, as JSON, before the database packs it.
+    size = models.PositiveIntegerField()
+
+    doc = models.JSONField()
+    seo_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
+    description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
+    slug = models.CharField(max_length=SLUG_MAX, blank=True)
+    excerpt = models.CharField(max_length=EXCERPT_MAX, blank=True)
+    featured_mode = models.CharField(max_length=8)
+    featured_upload_id = models.UUIDField(null=True, blank=True)
+    featured_alt = models.CharField(max_length=ALT_MAX, blank=True)
+    social_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
+    social_description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
+    social_mode = models.CharField(max_length=8)
+    social_upload_id = models.UUIDField(null=True, blank=True)
+    facts_ticked = models.JSONField(default=list, blank=True)
+    facts_missing = models.JSONField(default=list, blank=True)
+
+    # As they were at the time, to show and never to restore.
+    facts_ignored = models.JSONField(default=list, blank=True)
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    words = models.PositiveIntegerField(default=0)
+    scorer = models.CharField(max_length=16, blank=True)
+    builder = models.CharField(max_length=32, blank=True)
+    # A digest of what the score was worked out from, to tell when the brief has changed since.
+    brief_digest = models.CharField(max_length=64, blank=True)
+    saved_at = models.DateTimeField(null=True, blank=True)
+    saved_by = models.UUIDField(null=True, blank=True)
+    saved_by_name = models.CharField(max_length=254, blank=True)
+    saved_link = models.UUIDField(null=True, blank=True)
+    saved_via = models.CharField(max_length=8, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["brief", "-created"], name="briefs_draftversion_newest")]
 
 
 class LinkTargets(WorkspaceOwned):
@@ -345,6 +417,8 @@ class ShareLink(WorkspaceOwned):
     can_edit = models.BooleanField(default=True)
     # Lets the writer change the writer's brief as well as the draft. Only with `can_edit`.
     can_edit_brief = models.BooleanField(default=False)
+    # The draft's revision when the link was made: what was taken out before then is not its to read.
+    history_from = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )

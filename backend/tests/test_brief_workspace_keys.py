@@ -4,9 +4,10 @@
 import pytest
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
+from django.utils import timezone
 
 from accounts.models import BriefAssignment, Organisation, User, Workspace
-from briefs.models import Brief, BriefTag, Draft, LinkTargets, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, DraftVersion, LinkTargets, ShareLink, Tag, Upload
 from publishing.models import Publication, PublishConnection
 
 from .helpers import member_of
@@ -61,6 +62,21 @@ def _targets(place, workspace):
     return LinkTargets.objects.create(workspace=workspace, brief=place["brief"], made_from="x")
 
 
+def _version(place, workspace):
+    return DraftVersion.objects.create(
+        workspace=workspace,
+        brief=place["brief"],
+        created=timezone.now(),
+        revision=1,
+        last_revision=1,
+        fingerprint="x",
+        size=2,
+        doc={},
+        featured_mode="first",
+        social_mode="featured",
+    )
+
+
 def _publication(place, workspace):
     connection = PublishConnection.objects.create(
         workspace=workspace, name="Live", rest_root="https://a.example.com/wp-json/", password="secret"
@@ -70,6 +86,7 @@ def _publication(place, workspace):
 
 CHILDREN = {
     "briefs_draft": _draft,
+    "briefs_draftversion": _version,
     "briefs_upload": _upload,
     "briefs_sharelink": _link,
     "briefs_linktargets": _targets,

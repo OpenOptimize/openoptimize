@@ -3,6 +3,7 @@
 import threading
 import time
 from datetime import timedelta
+from functools import partial
 
 import pytest
 from django.core.management import call_command
@@ -12,7 +13,7 @@ from ninja.errors import HttpError
 
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import api as briefs_api
-from briefs import jobs, sample, signals
+from briefs import history, jobs, sample, signals
 from briefs.models import Brief, Draft, Job
 from engine import build as build_mod
 from engine import scorer
@@ -23,6 +24,8 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .helpers import DOC, member_of, send
 from .pages import URLS, pages
+
+SAVER = history.Saver("app")
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -365,7 +368,7 @@ def test_save_that_read_the_brief_before_a_rebuild_scores_against_the_rebuilt_br
 
     rebuilt = Brief.objects.get(id=brief_id)
     assert rebuilt.data["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
-    saved = briefs_api._save_draft(stale, briefs_api.DraftIn(doc=DOC, revision=1))
+    saved = briefs_api._save_draft(stale, briefs_api.DraftIn(doc=DOC, revision=1), saver=SAVER)
     expected = scorer.score_doc(rebuilt.data, DOC, rebuilt.draft.seo_title, rebuilt.draft.description)
     assert saved["score"] == expected["score"]
     assert saved["weights"] == rebuilt.data["weights"]
@@ -695,7 +698,11 @@ def test_a_save_the_scorer_cannot_score_keeps_no_score_from_the_last_revision(
     assert listed["score"] is None and listed["started"] is True
 
 
-@pytest.mark.parametrize("save", [briefs_api._save_draft, briefs_api._save_writer_brief])
+@pytest.mark.parametrize(
+    "save",
+    [partial(briefs_api._save_draft, saver=SAVER), briefs_api._save_writer_brief],
+    ids=["draft", "brief"],
+)
 def test_a_save_that_loses_to_a_delete_answers_not_found(owner, offline_builder, save):
     brief_id = _make_ready_brief(owner)
     # The save looked the brief up; the delete then finished first.

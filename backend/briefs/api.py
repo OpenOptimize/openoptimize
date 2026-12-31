@@ -32,6 +32,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
@@ -51,7 +52,7 @@ from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
 
-from . import aicheck, facts, groups, jobs, limits, links, linktokens, signals, uploads
+from . import aicheck, facts, groups, history, jobs, limits, links, linktokens, signals, uploads
 from . import properties as page_properties
 from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
 from .groups import GroupOut, SiteRef
@@ -61,6 +62,7 @@ from .models import (
     Brief,
     BriefTag,
     Draft,
+    DraftVersion,
     Folder,
     Job,
     ShareLink,
@@ -362,6 +364,11 @@ class DraftIn(Schema):
     # Likewise, and any key left out of `properties` or of its `featured` is kept (decision 0054).
     slug: str | None = None
     properties: page_properties.PropertiesIn | None = None
+
+
+class EditorDraftIn(DraftIn):
+    # An imported page is saved like any other text, so the editor says when it is one.
+    source: Literal["import"] | None = None
 
 
 class FactTickIn(Schema):
@@ -746,6 +753,8 @@ def _save_draft(
     host: str = "",
     by: By = None,
     allowed: Callable[[], bool] | None = None,
+    saver: history.Saver,
+    label: str | None = None,
 ) -> dict:
     """Store the draft and score it here, with the same scorer the browser runs.
 
@@ -756,6 +765,10 @@ def _save_draft(
     _check_doc(payload.doc, "The draft is")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
+        # A version kept below points at the workspace: held first, as `by` holds it for a person
+        # (decision 0040, rule 1), or a workspace delete could deadlock with this save.
+        if link is not None and not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "This link is no longer active")
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
         # score is never made against a brief a rebuild has since replaced.
         brief = _lock(brief, link, by)
@@ -767,6 +780,7 @@ def _save_draft(
             raise HttpError(404, "Brief not found")
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+        before = history.copy_of(draft)
         draft.doc = payload.doc
         if payload.seo_title is not None:
             draft.seo_title = payload.seo_title
@@ -774,6 +788,7 @@ def _save_draft(
             draft.description = payload.description
         slug_note = page_properties.apply(brief, draft, payload.slug, payload.properties)
         draft.revision += 1
+        history.replacing(brief, before, draft, saver)
         # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
         # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
         # rebuild that succeeds rescores under the same locks.
@@ -789,6 +804,8 @@ def _save_draft(
                 draft.words = result["words"]
                 draft.scorer = result["scorer"]
         draft.save()
+        if label is not None:
+            history.mark(brief, draft, label, saver)
         props = page_properties.out(brief, draft, host)
         return {
             "revision": draft.revision,
@@ -970,6 +987,12 @@ def _set_done(
                 "done_by_link_label": None if link is None else link.label,
             }
             rows.update(**changes)
+            history.mark(
+                brief,
+                draft,
+                history.Label.DONE,
+                history.Saver.person(person) if link is None else history.Saver.link(link),
+            )
             for name, value in changes.items():
                 setattr(draft, name, value)
             signals.draft_done.send(sender=Draft, brief=brief)
@@ -1451,6 +1474,13 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(
                 featured_upload=None, social_upload=None
             )
+        # Its versions go the way its tags did.
+        versions = DraftVersion.objects.in_workspace(brief.workspace)
+        held = list(
+            versions.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True)
+        )
+        gone = versions.filter(id__in=held)
+        gone._raw_delete(gone.db)
         # The cascade deletes several uploads in one statement, in no set order: lock them by id
         # first. None can be added meanwhile, since the brief is held.
         images = Upload.objects.in_workspace(brief.workspace)
@@ -1471,7 +1501,7 @@ def held_elsewhere(workspace: Workspace, brief_ids) -> bool:
         or publish_holds.held_elsewhere(workspace, brief_ids)
         or any(
             model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
-            for model in (BriefTag, Draft, ShareLink, Upload)
+            for model in (BriefTag, Draft, DraftVersion, ShareLink, Upload)
         )
     )
 
@@ -1725,10 +1755,17 @@ def _queue_more_keywords(
 
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)
-def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+def save_draft(request: HttpRequest, brief_id: UUID, payload: EditorDraftIn):
     with page_properties.naming_refusals(payload.slug, payload.properties):
         brief = _brief(request, brief_id, Action.WRITE)
-        return _save_draft(brief, payload, host=request.get_host(), by=(request.user.pk, Action.WRITE))
+        return _save_draft(
+            brief,
+            payload,
+            host=request.get_host(),
+            by=(request.user.pk, Action.WRITE),
+            saver=history.Saver.person(request.user),
+            label=history.Label.IMPORTED if payload.source == "import" else None,
+        )
 
 
 @private.put("/briefs/{brief_id}/draft/facts", response=FactsTicked)
@@ -1952,6 +1989,12 @@ def list_links(request: HttpRequest, brief_id: UUID):
     return [_link_out(link) for link in links]
 
 
+def _revision_of(brief: Brief) -> int:
+    """The draft's revision, with the brief held so no save can move it."""
+    drafts = Draft.objects.in_workspace(brief.workspace).filter(brief=brief)
+    return drafts.values_list("revision", flat=True).first() or 0
+
+
 @private.post("/briefs/{brief_id}/links", response={201: LinkOut})
 def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
     brief = _brief(request, brief_id, Action.CHANGE)
@@ -1969,6 +2012,7 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
             can_edit=payload.can_edit,
             # Changing the instructions is a step past writing the draft, never instead of it.
             can_edit_brief=payload.can_edit and payload.can_edit_brief,
+            history_from=_revision_of(brief),
             created_by=request.user,
         )
         return Status(201, _link_out(link))
@@ -2202,7 +2246,10 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     with page_properties.naming_refusals(payload.slug, payload.properties):
         if not link.can_edit:
             raise HttpError(403, "This link is view only")
-        return _save_draft(_linked_brief(link), payload, link, host=request.get_host())
+        # Only a name for how it came: anyone can send this header, so nothing is allowed by it.
+        docs = addon_origin_allowed(request.headers.get("Origin", ""))
+        saver = history.Saver.link(link, history.Via.DOCS if docs else history.Via.LINK)
+        return _save_draft(_linked_brief(link), payload, link, host=request.get_host(), saver=saver)
 
 
 @shared.put("/{token}/draft/facts", response=FactsTicked)

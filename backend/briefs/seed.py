@@ -33,6 +33,7 @@ from .models import (
     Brief,
     BriefTag,
     Draft,
+    DraftVersion,
     Folder,
     ShareLink,
     Tag,
@@ -545,6 +546,9 @@ def _clear(workspace: Workspace, only: list[UUID] | None = None) -> int:
     gone = BriefTag.objects.in_workspace(workspace).filter(id__in=tagged)
     gone._raw_delete(gone.db)
     _held(Draft, workspace, brief_id__in=ids)
+    versions = _held(DraftVersion, workspace, brief_id__in=ids)
+    gone = DraftVersion.objects.in_workspace(workspace).filter(id__in=versions)
+    gone._raw_delete(gone.db)
     images = Upload.objects.in_workspace(workspace).filter(brief_id__in=ids)
     uploads = _held(Upload, workspace, id__in=list(images.values_list("id", flat=True)))
     publish_holds.hold_for_briefs(workspace, ids, uploads)

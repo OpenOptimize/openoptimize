@@ -181,6 +181,8 @@ class BriefAssignment(models.Model):
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="+")
     brief = models.ForeignKey("briefs.Brief", on_delete=models.CASCADE, related_name="+")
     membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="assignments")
+    # The draft's revision when they were given it: what was taken out before then is not theirs to read.
+    history_from = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

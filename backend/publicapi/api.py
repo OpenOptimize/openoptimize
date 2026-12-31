@@ -29,7 +29,7 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
-from briefs import aicheck, groups, jobs, links, uploads
+from briefs import aicheck, groups, history, jobs, links, uploads
 from briefs import properties as page_properties
 from briefs.api import (
     DEVICES,
@@ -659,6 +659,7 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
             allowed=lambda: (
                 ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
             ),
+            saver=history.Saver.person(token.created_by, history.Via.API),
         )
     return {**saved, "properties": bearer_properties(saved["properties"])}
 
@@ -969,6 +970,7 @@ def add_link(request: HttpRequest, brief_id: UUID, payload: LinkAddIn):
         host=request.get_host(),
         by=(token.created_by_id, Action.WRITE),
         allowed=allowed,
+        saver=history.Saver.person(token.created_by, history.Via.API),
     )
     place = {key: made[key] for key in ("words", "sentence", "block")}
     return {

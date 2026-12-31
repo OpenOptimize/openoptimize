@@ -67,7 +67,7 @@ def keys(texts: list[str]) -> list[str]:
     return call({"op": "keys", "texts": texts})
 
 
-def _for_scoring(brief: dict) -> dict:
+def for_scoring(brief: dict) -> dict:
     """The brief less its AI answers, Google's words and the words left out, which the scorer never
     reads and which are large."""
     return {k: v for k, v in brief.items() if k not in ("ai", "google", "dropped")}
@@ -78,7 +78,7 @@ def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: 
     return call(
         {
             "op": "score",
-            "brief": _for_scoring(brief),
+            "brief": for_scoring(brief),
             "blocks": blocks,
             "meta": {"title": title, "description": description},
         }
@@ -90,7 +90,7 @@ def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") ->
     return call(
         {
             "op": "score",
-            "brief": _for_scoring(brief),
+            "brief": for_scoring(brief),
             "doc": doc,
             "meta": {"title": title, "description": description},
         }
@@ -102,7 +102,7 @@ def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = ""
     return call(
         {
             "op": "readiness",
-            "brief": _for_scoring(brief),
+            "brief": for_scoring(brief),
             "doc": doc,
             "meta": {"title": title, "description": description},
         }
@@ -144,7 +144,7 @@ def address_keys(texts: list[str]) -> list[str | None]:
 
 def link_targets(brief: dict, pages: list[dict], own: list[str]) -> list[dict]:
     """The site's pages a draft from this brief could link to, the most relevant first."""
-    return call({"op": "link_targets", "brief": _for_scoring(brief), "pages": pages, "own": own})["targets"]
+    return call({"op": "link_targets", "brief": for_scoring(brief), "pages": pages, "own": own})["targets"]
 
 
 def links_in(targets: list[dict], doc: dict, skipped: list[str]) -> dict:
