@@ -422,3 +422,25 @@ def test_kept_history_can_be_chosen_again_with_no_key(owner, fake):
     found = owner.get(f"/api/sites/{site}/bing/available").json()["sites"]
     assert [(row["url"], row["kept"]) for row in found] == [(HOME, True)]
     assert send(owner, "put", f"/api/sites/{site}/bing", {"url": HOME}).status_code == 200
+
+
+def test_importing_after_an_outage_asks_for_what_was_given_up(owner, fake):
+    fake.on_call = lambda method, params: None if method == "GetUserSites" else httpx.Response(500)
+    site = connected(owner)
+    for _turn in range(10):
+        work()
+        resume_waiting()
+    fake.on_call = lambda method, params: None
+    again(owner, site)
+    assert state(owner, site)["status"] == "done"
+    assert TotalDay.objects.count() == 2 and QueryStat.objects.count() == 2
+
+
+def test_an_answer_in_an_unknown_shape_is_an_error_and_the_rest_comes_in(owner, fake):
+    fake.answers["GetFeeds"] = {"odd": 1}
+    site = connected(owner)
+    work()
+    found = state(owner, site)
+    assert found["status"] == "done"
+    assert next(row for row in found["lists"] if row["method"] == "GetFeeds")["error"]
+    assert InboundLink.objects.count() == 1

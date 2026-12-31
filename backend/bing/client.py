@@ -123,7 +123,8 @@ def rows(found: Any) -> list[dict]:
     if found is None:
         return []
     if not isinstance(found, list):
-        raise Unreachable
+        # An answer in a shape that can't be read. Asking again would not change it.
+        raise Refused
     return [row for row in found if isinstance(row, dict)]
 
 

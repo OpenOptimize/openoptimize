@@ -97,6 +97,15 @@ REFUSED = "Bing wouldn't give this list."
 NO_ANSWER = "Bing gave no usable answer for this list. A later import tries again."
 
 
+# What is asked for one row at a time, and the field that notes when.
+ONE_AT_A_TIME: tuple[tuple[str, type[models.Model], str], ...] = (
+    ("GetPageQueryStats", BingPage, "queries_asked"),
+    ("GetQueryTrafficStats", BingQuery, "daily_asked"),
+    ("GetUrlLinks", LinkedPage, "links_asked"),
+    ("GetFeedDetails", Sitemap, "details_asked"),
+)
+
+
 class _Stopped(Exception):
     """Someone stopped this import, or the site is gone."""
 
@@ -131,19 +140,34 @@ def queue(workspace: Workspace, site_id: uuid.UUID, user_id) -> None:
         fields["error"] = ""
     now = timezone.now()
     held = rows.values_list("status", "began").first()
-    # One stopped part way, within the last day, carries on where it was.
+    # One stopped part way, within the last day, carries on where it was for a person. The daily
+    # turn always starts afresh.
     unfinished = held is not None and held[0] in (Status.STOPPED, Status.FAILED, Status.WAITING)
-    began = held[1] if unfinished and held[1] and now - held[1] < EVERY else None
+    recent = held is not None and held[1] is not None and now - held[1] < EVERY
+    began = held[1] if unfinished and recent and user_id is not None else None
     if began is None:
         began = now
         fields |= {"began": now, "links_listed": 0}
         LinkedPage.objects.in_workspace(workspace).filter(bing_site_id=site_id).update(links_page=0)
     rows.update(**fields)
+    if began != now:
+        _ask_again(workspace, site_id)
     rows.filter(first_asked_at=None).update(first_asked_at=timezone.now())
     payload = {"subject": str(site_id), "run": str(run_id), "began": began.isoformat()}
     if user_id is not None:
         payload["requested_by"] = str(user_id)
     jobs.enqueue(workspace, IMPORT_JOB, payload)
+
+
+def _ask_again(workspace: Workspace, site_id: uuid.UUID) -> None:
+    """In an import carried on, what was given up on or refused is asked for again."""
+    held = {"bing_site_id": site_id}
+    gone = Answer.objects.in_workspace(workspace).filter(**held, error=NO_ANSWER)
+    gone._raw_delete(gone.db)
+    for method, model, field in ONE_AT_A_TIME:
+        skipped = Skipped.objects.in_workspace(workspace).filter(**held, method=method)
+        rows = model.objects.in_workspace(workspace).filter(**held, digest__in=skipped.values("digest"))
+        rows.update(**{field: None})
 
 
 def _wanted(workspace_id, site_id) -> bool:
@@ -400,10 +424,12 @@ class _Run:
     def plan(self) -> list[tuple[str, type[models.Model], str, dict, Callable[[Any], None]]]:
         indexes = {"parent": "", "type__icontains": "index"}
         return [
-            ("GetPageQueryStats", BingPage, "queries_asked", {}, self.page_queries),
-            ("GetQueryTrafficStats", BingQuery, "daily_asked", {}, self.query_days),
-            ("GetUrlLinks", LinkedPage, "links_asked", {}, self.page_links),
-            ("GetFeedDetails", Sitemap, "details_asked", indexes, self.feed_details),
+            (method, model, field, indexes if model is Sitemap else {}, ask)
+            for (method, model, field), ask in zip(
+                ONE_AT_A_TIME,
+                (self.page_queries, self.query_days, self.page_links, self.feed_details),
+                strict=True,
+            )
         ]
 
     def count(self) -> None:
@@ -714,7 +740,7 @@ class _Run:
         while page < total:
             found = self.ask("GetLinkCounts", page=page)
             if not isinstance(found, dict):
-                raise client.Unreachable
+                raise client.Refused
             total = min(client.number(found.get("TotalPages")) or 0, LINK_PAGES_MAX)
             now = timezone.now()
             objs = {}
@@ -753,7 +779,7 @@ class _Run:
         while page < total:
             found = self.ask("GetUrlLinks", link=linked.address, page=page)
             if not isinstance(found, dict):
-                raise client.Unreachable
+                raise client.Refused
             total = min(client.number(found.get("TotalPages")) or 0, LINK_PAGES_MAX)
             now = timezone.now()
             objs = {}
