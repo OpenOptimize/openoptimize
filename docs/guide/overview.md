@@ -18,7 +18,8 @@ one. A site opens on **Overview**.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
   dates of the same length to compare.
 
-Select any title, row or **See all** to open the screen it came from, on the same dates.
+Select any title, row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
+[a picture of it](share-figures.md#copy-a-chart-as-a-picture) to share.
 
 These figures are for owners and admins, once Search Console is [connected](search-console.md). Without it, and for everyone
 else except guests, Overview shows how many pages were found and how many are scored. While figures are importing, it shows the
@@ -103,5 +104,7 @@ Google was showing before the move, and its new one:
 New pages are found by the redirect from the old page, or by having the same address on the new site. Redirects are seen when
 [the old site's pages are read](read-your-site.md), so read them again after the move. A search for
 the old site's pages after the move can drop them from its list, and then they aren't read.
+
+Notes and pages you published are [marked on the charts](changes.md).
 
 Next: [Find what to work on next](opportunities.md).

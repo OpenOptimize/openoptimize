@@ -138,7 +138,7 @@ function List({ sites }: { sites: Site[] }) {
             {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => (error.status === 404 ? change({ group: '' }) : void reload())}>{error.status === 404 ? 'See all sites' : 'Try again'}</button>}</Notice>}
             {first.error && !text.trim() && <Notice tone="over">What needs attention didn’t load. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void first.reload()}>Try again</button></Notice>}
             {first.data && first.fresh && !text.trim() && <NeedsAttention found={first.data} sites={sites} />}
-            {group && data?.total && fresh && <GroupTotal total={data.total} dates={dates} sites={sites} figures={data.sites} />}
+            {group && data?.total && fresh && <GroupTotal name={group.name} total={data.total} dates={dates} sites={sites} figures={data.sites} />}
             {manage && dates && sites.length > 1 && !text.trim() && <Link to={`/across${asked.size ? `?${asked}` : ''}`} className="flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground max-sm:min-h-10">Searches and pages across {group ? 'this group' : 'all sites'}<ChevronRight aria-hidden className="size-3.5" /></Link>}
             {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}
           </div>

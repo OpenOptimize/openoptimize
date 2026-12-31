@@ -31,7 +31,7 @@ export function SiteIcons({ from, sites = '', children }: { from: string; sites?
 }
 
 /** A site's icon and what to do when it won't load, or nothing while there isn't one. */
-function useIcon(site: string) {
+export function useIcon(site: string) {
   const src = useContext(Known)[hostOf(site)]
   const [broken, setBroken] = useState<string>()
   return { src: src && src !== broken ? src : undefined, fail: () => setBroken(src) }

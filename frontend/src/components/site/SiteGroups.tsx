@@ -60,12 +60,12 @@ export function Counted({ counted, left, sites, figures = [], title, children }:
   )
 }
 
-export function GroupTotal({ total, dates, sites, figures }: { total: NonNullable<AllSites['total']>; dates: AllSites['dates']; sites: Site[]; figures: AllSites['sites'] }) {
+export function GroupTotal({ name, total, dates, sites, figures }: { name: string; total: NonNullable<AllSites['total']>; dates: AllSites['dates']; sites: Site[]; figures: AllSites['sites'] }) {
   const phone = useNarrow(640)
   if (!total.counted.length && !total.left.length) return null
   return (
     <section aria-label="Total" className="@container space-y-2 pb-2">
-      {total.now && dates?.period && <PerformanceChart measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
+      {total.now && dates?.period && <PerformanceChart subject={{ title: 'Google Search performance', site: { name, home: '' } }} measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
       <Counted counted={total.counted} left={total.left} sites={sites} figures={figures} title="Clicks and impressions added up. CTR is all clicks over all impressions, and a site’s position counts by its impressions.">
         {total.partial && '. There could be more: some days are missing or cut short'}
       </Counted>
