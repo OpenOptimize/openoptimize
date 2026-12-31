@@ -85,6 +85,9 @@ ORDER = [
     "sites_pageurl",
     "sites_sitepage",
     "sites_pagelink",
+    "sites_linkcheck",
+    "changes_note",
+    "changes_notepage",
     "publishing_publishconnection",
     "googledata_siteproperty",
     "googledata_property",
@@ -99,6 +102,8 @@ ORDER = [
     "publishing_publication",
     "publishing_publishattempt",
     "publishing_publishedmedia",
+    "alerts_sitecheck",
+    "alerts_alert",
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 ]
