@@ -157,7 +157,10 @@ def facts(doc_html: str, address: str, text: str = "") -> Facts:
     is the page's main text, by which links in it are told from the rest."""
     out = Facts()
     try:
-        root = lxml_html.document_fromstring(doc_html)
+        # Comments and instructions are dropped as it is read, so the words around them stay
+        # together: many pages are served with `<!-- -->` in the middle of a sentence.
+        parser = lxml_html.HTMLParser(remove_comments=True, remove_pis=True)
+        root = lxml_html.document_fromstring(doc_html, parser=parser)
     except (etree.ParserError, ValueError):
         return out
     try:
@@ -189,6 +192,8 @@ def facts(doc_html: str, address: str, text: str = "") -> Facts:
         target = _join(base, el.get("href") or "")
         if target is None:
             continue
+        if min(kept.values()) >= MAX_LINKS:
+            break
         place = _place(el, main)
         kept[place == "text"] += 1
         if kept[place == "text"] > MAX_LINKS:
