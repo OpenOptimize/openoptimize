@@ -1,5 +1,5 @@
 // Every day as a square, a week to a column, darkest on the busiest. See decision 0155.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Tip } from '@/components/site/LineChart'
 import { count, dayName } from '@/lib/sites'
 import type { ReportDays } from '@/lib/types'
@@ -43,7 +43,7 @@ export function Calendar({ days: { title, start, values } }: { days: ReportDays 
   const end = values.length - 1
   const day = (n: number) => new Date(first + n * DAY).toISOString().slice(0, 10)
   const place = (n: number) => ({ x: LEFT + Math.floor((before + n) / 7) * each, y: HEAD + ((before + n) % 7) * each })
-  const said = (n: number) => (values[n] == null ? 'Missing' : `${count(values[n])} ${title.toLowerCase()}`)
+  const said = (n: number) => (values[n] == null ? 'Missing' : `${count(values[n])} ${values[n] === 1 ? title.toLowerCase().replace(/s$/, '') : title.toLowerCase()}`)
   const named = (n: number) => `${ROWS[(before + n) % 7]} ${dayName(day(n), true)}`
   const show = (n: number) => {
     setAt(n)
@@ -52,6 +52,11 @@ export function Calendar({ days: { title, start, values } }: { days: ReportDays 
     const { x } = place(n)
     if (x < node.scrollLeft + LEFT) node.scrollLeft = x - LEFT
     else if (x + each > node.scrollLeft + node.clientWidth) node.scrollLeft = x + each - node.clientWidth
+  }
+  const point = (e: MouseEvent) => {
+    const { offsetX: x, offsetY: y } = e.nativeEvent
+    const n = Math.floor((x - LEFT) / each) * 7 + Math.floor((y - HEAD) / each) - before
+    setAt(x >= LEFT && y >= HEAD && y < HEAD + each * 7 && n >= 0 && n <= end ? n : null)
   }
   const months = values.flatMap((_, n) => (day(n).endsWith('-01') && place(n).x + 30 < LEFT + weeks * each ? [n] : []))
   return (
@@ -74,11 +79,9 @@ export function Calendar({ days: { title, start, values } }: { days: ReportDays 
                 e.preventDefault()
                 show(at === null ? end : Math.min(end, Math.max(0, at + by)))
               }}
-              onPointerMove={(e) => {
-                const { offsetX: x, offsetY: y } = e.nativeEvent
-                const n = Math.floor((x - LEFT) / each) * 7 + Math.floor((y - HEAD) / each) - before
-                setAt(x >= LEFT && y >= HEAD && y < HEAD + each * 7 && n >= 0 && n <= end ? n : null)
-              }}
+              onPointerMove={point}
+              // A tap ends by leaving, and only then is a click.
+              onClick={point}
             >
               {ROWS.map((name, n) => n % 2 === 0 && <text key={name} x={0} y={HEAD + each * n + each / 2 + 4} fontSize="11" fill="var(--muted-foreground)">{name}</text>)}
               {months.map((n) => <text key={n} x={place(n).x} y={11} fontSize="11" fill="var(--muted-foreground)">{new Date(first + n * DAY).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}</text>)}

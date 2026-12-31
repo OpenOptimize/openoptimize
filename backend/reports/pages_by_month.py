@@ -18,6 +18,8 @@ from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
 from .rows import matching, ordered, paged
 
 KEY = "pages-by-month"
+# With fewer days than this, how the month will go can't be told from them.
+PACE_LEAST = 7
 CLICKS, IMPRESSIONS, POSITION = "clicks", "impressions", "position"
 ALL = "all"
 
@@ -34,6 +36,8 @@ class Month:
     # The first day of the month and the last, or the newest day held for the one under way.
     start: date
     end: date
+    # Whether figures began after its first day.
+    late: bool = False
 
     @property
     def key(self) -> str:
@@ -59,6 +63,10 @@ class Month:
     def over(self) -> bool:
         return self.end.day == self.full
 
+    @property
+    def whole(self) -> bool:
+        return self.over and not self.late
+
 
 @dataclass
 class Found:
@@ -77,7 +85,7 @@ def _months(ask: Ask) -> list[Month]:
     found: list[Month] = []
     end = ask.last
     while end and ask.first and end >= ask.first and len(found) < ask.settings["months"]:
-        month = Month(end.replace(day=1), end)
+        month = Month(end.replace(day=1), end, ask.first > end.replace(day=1))
         before = max(0, (ask.first - month.start).days)
         if before > MISSING_MOST * month.days:
             break
@@ -108,7 +116,7 @@ def _found(ask: Ask, *, pages: bool = True) -> Found:
     periods: list[Period] = [(m.start, m.end) for m in found.months]
     gaps = history.gaps(ask.workspace, ask.site.id, periods)
     known: dict[frozenset[date], list[int]] = {}
-    for page in history.by_page(ask.workspace, ask.site.id, periods):
+    for page in history.by_page(ask.workspace, ask.site.id, periods, gaps.of):
         gone = gaps.of(page.addresses)
         if gone not in known:
             known[gone] = [_held(m, gone, ask.first) for m in found.months]
@@ -124,6 +132,7 @@ def _held(month: Month, gone: frozenset[date], first: date) -> int:
 
 def _row(found: Found, page: History, held: list[int], measure: str) -> Row:
     values: dict[str, Any] = {}
+    shown = []
     # What each month comes to: one under way, or with days missing, is taken to go on at the same pace.
     rates: dict[str, float] = {}
     for month, days, said in zip(found.months, held, page.figures, strict=True):
@@ -133,26 +142,29 @@ def _row(found: Found, page: History, held: list[int], measure: str) -> Row:
             values[month.key] = None
             continue
         found.part = found.part or missing > 0
+        shown.append(said)
         value = values[month.key] = said[measure]
-        if value is not None:
+        if value is not None and (month.over or days >= PACE_LEAST):
             rates[month.key] = 1 / value if measure == POSITION else value * month.full / days
     most = max(rates.values(), default=0)
     shades = {key: round(rate / most, 3) for key, rate in rates.items()} if most else {}
-    impressions = sum(said["impressions"] for said in page.figures)
+    # Only of the months that are drawn, or they wouldn't add up to it.
+    impressions = sum(said["impressions"] for said in shown)
     if measure == POSITION:
-        weighed = sum(s["position"] * s["impressions"] for s in page.figures if s["position"] is not None)
+        weighed = sum(s["position"] * s["impressions"] for s in shown if s["position"] is not None)
         values[ALL] = round(weighed / impressions, 2) if impressions else None
         values[IMPRESSIONS] = impressions
     else:
-        values[ALL] = sum(said[measure] for said in page.figures)
-    return Row(page.address, "page", values, page.address, _why(found, values, rates, measure), shades=shades)
+        values[ALL] = sum(said[measure] for said in shown) if shown else None
+    return Row(page.address, "page", values, page.address, _why(found, values, measure), shades=shades)
 
 
-def _why(found: Found, values: dict[str, Any], rates: dict[str, float], measure: str) -> str:
-    over = [m for m in found.months if m.over and rates.get(m.key)]
-    if not over:
+def _why(found: Found, values: dict[str, Any], measure: str) -> str:
+    # As the headline has it: by what came in.
+    over = [m for m in found.months if m.whole and values[m.key] is not None]
+    if not any(values[m.key] for m in over):
         return f"It has no whole month with {'a position' if measure == POSITION else measure}."
-    best = max(over, key=lambda m: (rates[m.key], m.start))
+    best = max(over, key=lambda m: (-values[m.key] if measure == POSITION else values[m.key], m.start))
     value = values[best.key]
     if measure == POSITION:
         return f"Its best whole month was {best.name}, at position {value:.1f} on average."
@@ -167,7 +179,7 @@ def _card(ask: Ask, found: Found) -> Card:
     measure = ask.settings["measure"] if ask.settings["measure"] != POSITION else CLICKS
     if not found.months:
         return Card(None, "", "This needs most of a calendar month of figures.")
-    over = [(m, got) for m, got in zip(found.months, found.site, strict=True) if m.over]
+    over = [(m, got) for m, got in zip(found.months, found.site, strict=True) if m.whole]
     if not over:
         return Card(None, "", "This needs a whole calendar month of figures.")
     last, got = over[-1]
@@ -187,8 +199,10 @@ def work(ask: Ask) -> Answer:
     found, listing, measure = _found(ask), ask.listing, ask.settings["measure"]
     at_position = measure == POSITION
     match = matching(found.rows, listing.search)
-    sort = listing.sort or (IMPRESSIONS if at_position else ALL)
-    down = listing.descending if listing.sort else None
+    # Another measure, or fewer months, can have taken away the column it was sorted by.
+    known = {"name", ALL, *(m.key for m in found.months), *([IMPRESSIONS] if at_position else [])}
+    sort = listing.sort if listing.sort in known else IMPRESSIONS if at_position else ALL
+    down = listing.descending if sort == listing.sort else None
     # The best position is the lowest.
     down = down if down is not None else sort != "name" and (sort == IMPRESSIONS or not at_position)
     kind = "position" if at_position else "count"
@@ -198,11 +212,19 @@ def work(ask: Ask) -> Answer:
         Column(ALL, "Average" if at_position else "All", kind, f"{title} over all of these months"),
         *extra,
         *(
-            Column(m.key, m.label, kind, f"{title} in {m.name}" if m.over else f"{title} in {m.name} so far")
+            Column(
+                m.key,
+                m.label,
+                kind,
+                f"{title} in {m.name}{'' if m.over else ' so far'}",
+                shaded=True,
+            )
             for m in found.months
         ),
     ]
-    by_day = "A month under way, or with days missing, is taken to go on at the same pace."
+    by_day = (
+        "A month under way, or with days missing, is taken to go on at the same pace, for its shade only."
+    )
     left_out = []
     if found.blank:
         left_out.append("A month with more than a quarter of its days missing for a page has a dash.")
@@ -222,6 +244,7 @@ def work(ask: Ask) -> Answer:
             "Each row is shaded against its own best month. "
             + ("The best position has the strongest shade." if at_position else by_day),
             "The oldest month is left out when figures began too far into it.",
+            "A page with several addresses has only the days that came in for all of them.",
         ],
         left_out=left_out,
         empty="No page was shown in these months"

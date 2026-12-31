@@ -358,3 +358,36 @@ def test_a_page_shown_under_two_addresses_is_judged_as_one(fixture_site):  # noq
     lose(site, {NEWEST - DAY * n for n in range(28, 35)})
     said = get(client, site, PAGES)
     assert said["rows"] == [] and "1 page can't be judged" in said["card"]["sentence"]
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+def test_a_second_gap_does_not_make_a_daily_one_look_rare(fixture_site, path):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(70)}
+    for n in range(25):
+        days[NEWEST - DAY * n] += [(HOTELS, "new", 1, 10, 5.0)]
+    hold(site, SITE, days)
+    gone = {NEWEST - DAY * n for n in (28, 29, 30, 10, 11, 12, 13)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    assert get(client, site, path)["card"]["value"] == 1
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+def test_a_domain_that_is_behind_takes_nothing_from_a_site_with_its_own(fixture_site, path):  # noqa: F811
+    """The domain property alone has the http half, which this site isn't on."""
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(70)}
+    for n in range(27):
+        days[NEWEST - DAY * n] += [(HOTELS, "new", 1, 10, 5.0)]
+    hold(site, "sc-domain:example.com", days)
+    gone = {NEWEST - DAY * n for n in range(28, 36)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    hold(site, SITE, days)
+    said = get(client, site, path)
+    assert said["card"]["value"] == 1 and "can't be judged" not in said["card"]["sentence"]

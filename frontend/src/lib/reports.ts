@@ -10,7 +10,7 @@ export function figure(value: number | string | null | undefined, kind: ReportKi
   if (typeof value === 'string') return kind === 'date' ? dayName(value, true) : value
   if (kind === 'percent') return `${(value * 100).toFixed(1)}%`
   if (kind === 'position') return value.toFixed(1)
-  if (kind === 'average') return value > 0 && value < 9.95 ? value.toFixed(1) : count(Math.round(value))
+  if (kind === 'average') return value > 0 && value < 0.05 ? '<0.1' : value > 0 && value < 9.95 ? value.toFixed(1) : count(Math.round(value))
   if (kind === 'change') return value > 0 ? `+${count(value)}` : value < 0 ? `−${count(-value)}` : '0'
   return count(value)
 }

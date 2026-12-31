@@ -177,8 +177,10 @@ def test_the_columns_and_the_table_are_counted_in_one_way(fixture_site):  # noqa
         return found["values"]["band"], [s["values"] for s in get(client, site, CHART)["steps"]]
 
     assert said() == ("4 to 10", [[0, 1, 0, 0]] * 3)
+    assert "once for each page" in get(client, site, REPORT)["left_out"][0]
     SearchPart.objects.create(**own, kind=Kind.OWN_QUERY, day=days[-1], imported=timezone.now())
     assert said() == ("1 to 3", [[1, 0, 0, 0]] * 3)
+    assert "once for each page" not in get(client, site, REPORT)["left_out"][0]
 
 
 @database

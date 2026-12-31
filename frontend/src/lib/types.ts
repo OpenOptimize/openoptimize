@@ -652,7 +652,7 @@ export type SavedReport = { id: string; report: string; name: string; settings: 
 export type ReportList = { reports: ReportInfo[]; saved: SavedReport[]; search: SiteSearch | null }
 /** Its headline figure and one sentence. No value is unknown, which is never 0. */
 export type ReportCard = { value: number | null; kind: ReportKind; label: string; sentence: string }
-export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string }
+export type ReportColumn = { key: string; label: string; kind: ReportKind; help: string; shaded?: boolean }
 /** Which of a few pages was first on each day. `led` is by day from `start`, a number into `addresses`. */
 /** Columns over time, each made of the same few parts. `values` is null when too much of one is missing. */
 export type ReportStack = { kind: 'stack'; title: string; parts: string[]; steps: { start: string; end: string; values: number[] | null; part: boolean }[] }

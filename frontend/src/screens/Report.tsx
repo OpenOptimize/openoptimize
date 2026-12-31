@@ -26,7 +26,7 @@ import { shortAddress } from '@/lib/sites'
 import type { ReportAnswer, ReportColumn, ReportDays, ReportList, ReportRow, ReportStack, SettingValue, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const width = (c: ReportColumn, shaded: boolean) => (shaded ? 64 : c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
+const width = (c: ReportColumn) => (c.kind === 'text' ? 170 : Math.max(c.kind === 'date' ? 116 : 88, c.label.length * 7.5 + 40))
 
 /** Asked for by itself: it is the same for every page and order of the table. */
 function Drawn({ site, report, range, settings, held }: { site: string; report: string; range: string; settings: string; held: string }) {
@@ -78,8 +78,10 @@ function One({ site, report }: { site: Site; report: string }) {
   const beside = !!open && !over
   const columns = data?.columns ?? []
   const sort = data?.sort ?? ''
-  // A column is shaded for every row or for none, so that those with nothing to shade still line up.
-  const inks = new Set(data?.rows.flatMap((r) => Object.keys(r.shades ?? {})))
+  const inks = new Set(columns.filter((c) => c.shaded).map((c) => c.key))
+  // Shaded cells sit side by side, so they are all as wide as the longest figure in them needs.
+  const longest = Math.max(0, ...(data?.rows ?? []).flatMap((r) => columns.filter((c) => c.shaded).map((c) => figure(r.values[c.key], c.kind).length)))
+  const wide = (c: ReportColumn) => (c.shaded ? Math.max(64, longest * 8 + 20) + (sort === c.key ? 14 : 0) : width(c))
   const opener = useRef<HTMLElement | null>(null)
   const show = (row: ReportRow, from: HTMLElement) => {
     opener.current = from
@@ -173,7 +175,7 @@ function One({ site, report }: { site: Site; report: string }) {
                         {main(row)}
                         <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">{columns.filter((c) => !inks.has(c.key)).map((c) => <span key={c.key}>{c.label} <span className="text-foreground">{figure(row.values[c.key], c.kind)}</span></span>)}</span>
                         {inks.size > 0 && (
-                          <span className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-0.5 text-center text-[12.5px] tabular-nums">
+                          <span style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(44, longest * 7.5 + 6)}px, 1fr))` }} className="mt-2 grid gap-0.5 text-center text-[12.5px] tabular-nums">
                             {columns.filter((c) => inks.has(c.key)).map((c) => (
                               <span key={c.key} className="rounded-[4px] py-0.5" style={{ background: shadeOf(row.shades?.[c.key] ?? 0) }}>
                                 <span className="block text-[11px]">{c.label}</span> {figure(row.values[c.key], c.kind)}
@@ -188,8 +190,8 @@ function One({ site, report }: { site: Site; report: string }) {
                 </ul>
               ) : (
                 <div className="px-3 pb-4">
-                  <table className="w-full table-fixed text-left" style={{ minWidth: (inks.size ? 200 : 240) + (beside ? 0 : 116) + columns.reduce((n, c) => n + width(c, inks.has(c.key)), 0) }}>
-                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map((c) => <col key={c.key} style={{ width: width(c, inks.has(c.key)) }} />)}</colgroup>
+                  <table className="w-full table-fixed text-left" style={{ minWidth: (inks.size ? 200 : 240) + (beside ? 0 : 116) + columns.reduce((n, c) => n + wide(c), 0) }}>
+                    <colgroup><col />{!beside && <col style={{ width: 116 }} />}{columns.map((c) => <col key={c.key} style={{ width: wide(c) }} />)}</colgroup>
                     <thead className="sticky top-0 z-20 h-9 bg-panel text-[12.5px] text-muted-foreground">
                       <tr>{sorter('name', named)}{!beside && <th scope="col"><span className="sr-only">Next step</span></th>}{columns.map((c) => sorter(c.key, c.label, c.help, c.kind !== 'text', inks.has(c.key)))}</tr>
                     </thead>
