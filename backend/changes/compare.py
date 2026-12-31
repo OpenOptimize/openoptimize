@@ -15,7 +15,10 @@ WEEK = timedelta(days=7)
 # Long enough to be steady, short enough that the season hasn't turned.
 WEEKS_MOST = 4
 # With fewer ordinary changes to go by, too many things that did nothing would look like they did.
-ORDINARY_LEAST = 20
+ORDINARY_LEAST = 30
+# The range is made this much wider than the ordinary changes seen, as a few dozen of them won't
+# include the oddest there could be. Checked on made-up sites where nothing happened.
+WIDER = 1.25
 # On both sides together. Under it a few people decide the percentage.
 CLICKS_LEAST = 100
 
@@ -88,7 +91,8 @@ def ordinary(clicks: dict[date, int], around: Windows) -> list[float]:
 
 def spread(changes: list[float]) -> Ordinary:
     """All of them, the odd weeks too: leaving any out called too many things a change that weren't."""
-    return Ordinary(min(changes), max(changes), len(changes))
+    middle, half = (min(changes) + max(changes)) / 2, (max(changes) - min(changes)) / 2
+    return Ordinary(max(-1.0, middle - half * WIDER), middle + half * WIDER, len(changes))
 
 
 def judge(clicks: dict[date, int], start: date, end: date, last: date) -> Effect:

@@ -41,8 +41,19 @@ NAME_MAX = 200
 # As far back as Search Console goes, for a site with no figures yet.
 KEPT_BY_GOOGLE = timedelta(days=487)
 
-# The feed goes back about a year. These are from the dashboard's own pages, on Pacific days.
+# The feed goes back about a year. These are from the dashboard's own pages, on Pacific days, for
+# an install set up later or one that doesn't read the feed. The feed's own row comes first.
 KNOWN: tuple[tuple[str, str, date, date], ...] = (
+    ("heo3hA3QQ3rnMjqxFW5z", "December 2026 spam update", date(2026, 12, 8), date(2026, 12, 9)),
+    ("AXrqxXXdtSjj3672ux7X", "December 2026 core update", date(2026, 12, 2), date(2026, 12, 18)),
+    ("WLxcJyC6jMWMfryxsKMc", "November 2026 core update", date(2026, 11, 10), date(2026, 11, 24)),
+    ("XhUDXP7A67iHCD2kmbVu", "September 2026 spam update", date(2026, 9, 24), date(2026, 10, 8)),
+    ("LEubPCm2octf2uMqCFKE", "August 2026 spam update", date(2026, 8, 18), date(2026, 8, 21)),
+    ("YUX1peHev5a4fkxLDiUQ", "June 2026 spam update", date(2026, 6, 24), date(2026, 6, 26)),
+    ("wdAXJk6LRRihEjpzEeWE", "May 2026 core update", date(2026, 5, 21), date(2026, 6, 2)),
+    ("7eTbAa2jWdToLkraZj5y", "March 2026 core update", date(2026, 3, 27), date(2026, 4, 8)),
+    ("VbnSXAH4SmEcxPtx4YSD", "March 2026 spam update", date(2026, 3, 24), date(2026, 3, 25)),
+    ("mYbNTqV1ytDc2fA8hUz4", "February 2026 Discover update", date(2026, 2, 5), date(2026, 2, 27)),
     ("DsirqJ1gpPRgVQeccPRv", "December 2025 core update", date(2025, 12, 11), date(2025, 12, 29)),
     ("a7Aainy6E9rZsmfq82xt", "August 2025 spam update", date(2025, 8, 26), date(2025, 9, 22)),
     ("riq1AuqETW46NfBCe5NT", "June 2025 core update", date(2025, 6, 30), date(2025, 7, 17)),
