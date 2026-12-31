@@ -14,7 +14,7 @@ so the chart above it was of something else. Reports, saved filters and groups n
   `{"any": [...]}` and `{"all": [...]}` say so by name, and one can sit inside another, one level down. Links from before still
   open. They are kept in the page's address, so a link opens the same view.
 - **A condition on a query, page, country or device decides which of Google's rows are counted.** It changes the totals, the
-  chart and every list. They can still differ, because Google leaves more out of some lists than others, and the screen says by how much. **One on a figure picks rows of the list** and leaves the chart, as a day has
+  chart and every list. They can still differ, because Google leaves more out of some lists than others. The screen says by how much where the two are counted the same way. **One on a figure picks rows of the list** and leaves the chart, as a day has
   no "queries with 10 clicks". The screen says so.
 - **"Or" between the two is only for a list of the thing named**: queries with a word in them, or with 10 clicks, in the list of queries. In a
   list of pages it is refused, with the reason.
@@ -30,7 +30,7 @@ so the chart above it was of something else. Reports, saved filters and groups n
 - **Patterns follow Search Console**, which [uses RE2](https://support.google.com/webmasters/answer/17011165): found anywhere, whatever the capitals, unless one starts
   with `(?-i)`, and [up to 4,096 characters](https://developers.google.com/webmaster-tools/v1/searchanalytics/query). `\b` is rewritten, because it is a backspace in Postgres. Looking
   ahead or behind and going back to an earlier group are refused, as in RE2. `\p{…}` and named groups are too, though RE2 has them, and so are a few spellings Postgres reads differently, such as `[\w-.]`.
-- **A figure is compared as it is shown**, so a position of 3.004 is "at most 3" in every list.
+- **A position is compared to two decimals and a CTR to a hundredth of a percent**, so 3.004 is "at most 3" in every list and 3.04 isn't.
 - **Questions, buying words, comparisons and "near me" are fixed lists of English words** in `backend/filters/words.py`. The buttons say so. A site in
   another language can use a pasted list or a pattern.
 - **An address can be typed whole, without its scheme, or as a path**, which is that path on any of the site's hosts.

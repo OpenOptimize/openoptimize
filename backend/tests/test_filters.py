@@ -10,7 +10,7 @@ from accounts.models import Workspace
 from filters import patterns, tree
 from filters.pages import matching
 from filters.places import spelled
-from filters.sql import Compiler
+from filters.sql import Compiler, _edge
 from googledata.models import QueryDay
 
 from .test_google_connection import connect
@@ -413,3 +413,17 @@ def test_a_person_without_figures_learns_nothing_of_them(place, fixture_site):  
         ("queries", "at_least", "0"),
     ):
         assert pages(member, site, part) == [], part
+
+
+def test_a_limit_takes_in_just_the_figures_rounded_into_it():
+    for on, places in (("position", 2), ("ctr", 4)):
+        unit = 10**-places
+        for limit in (0.0, 3.0, 3.12, 3.125, 3.005, 0.057, 0.05705, 10.01, -1.0):
+            high, low = _edge(on, limit, up=True), _edge(on, limit, up=False)
+            for n in range(-300, 301):
+                figure = limit + n * unit / 100
+                assert (figure <= high) == (round(figure, places) <= limit), (on, limit, figure)
+                assert (figure >= low) == (round(figure, places) >= limit), (on, limit, figure)
+    # Eight impressions at 3.125, which is shown as 3.12.
+    assert 3.125 <= _edge("position", 3.12, up=True) < 3.13
+    assert _edge("clicks", 4.5, up=True) == 4.5
