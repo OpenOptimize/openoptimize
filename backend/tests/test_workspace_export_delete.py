@@ -45,6 +45,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
+from changes.models import Note, NotePage
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -169,6 +170,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SitePage.objects.create(workspace=workspace, site=site, page=page)
     PageKeyword.objects.create(workspace=workspace, site=site, page=page, keyword=f"{tag} keyword")
     DismissedPage.objects.create(workspace=workspace, site=site, page=page)
+    note = Note.objects.create(
+        workspace=workspace,
+        site=site,
+        about="pages",
+        start="2026-12-01",
+        end="2026-12-02",
+        text=f"{tag} note",
+    )
+    NotePage.objects.create(workspace=workspace, note=note, key=f"{tag}.example.com/", address=page.address)
     DismissedIdea.objects.create(workspace=workspace, site=site, keyword=f"{tag} idea")
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()

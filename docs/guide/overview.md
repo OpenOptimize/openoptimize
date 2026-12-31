@@ -29,4 +29,6 @@ days already in and how many are left.
 With more than one site, **All sites** lists each with its pages, clicks over the last 28 days beside the 28 before,
 opportunities, and how up to date its Search Console figures are.
 
+Notes and pages you published are [marked on the charts](changes.md).
+
 Next: [Find what to work on next](opportunities.md).

@@ -7,6 +7,7 @@ import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
+import { Marked } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { PerformanceChart } from '@/components/site/PerformanceChart'
@@ -159,8 +160,10 @@ function Console({ site }: { site: Site }) {
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
   const what = `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
+  // The days Google may still change come after the period, on the same chart.
+  const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
   return (
-    <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
+    <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
@@ -258,6 +261,6 @@ function Console({ site }: { site: Site }) {
       )}
       {choosing && data && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={data.search} close={() => setChoosing(null)} saved={() => void rows.reload()} />}
       {optimizing && rows.data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={rows.data.cost} paid={rows.data.cost_paid} close={() => setOptimizing(null)} />}
-    </div></Uneven>
+    </div></Marked></Uneven>
   )
 }

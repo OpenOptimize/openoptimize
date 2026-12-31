@@ -5,6 +5,7 @@ import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Legend, LineChart } from '@/components/site/LineChart'
+import { Marked, MarksBar } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { reasonsLine } from '@/components/site/Reasons'
 import { SearchStatus } from '@/components/site/SearchStatus'
@@ -86,8 +87,8 @@ function Figures({ site }: { site: Site }) {
         <SearchStatus search={data.search} />
         {!chart && <Pages site={site} />}
         {chart && data.search.period && (
-          <>
-            <Legend period={data.search.period} before={data.search.before} />
+          <Marked site={site} days={data.search.period}>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><Legend period={data.search.period} before={data.search.before} /><MarksBar className="ml-auto max-sm:-ml-2" /></div>
             <div className="grid gap-4 md:grid-cols-2">
               {ALL.map((m) => (
                 <section key={m} aria-label={MEASURES[m]} className="min-w-0 rounded-[12px] border p-4">
@@ -135,7 +136,7 @@ function Figures({ site }: { site: Site }) {
               {even && movers('Gaining clicks', 'growing', growing)}
               {even && movers('Losing clicks', 'declining', declining)}
             </div>
-          </>
+          </Marked>
         )}
       </div>
       {optimizing && best.data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={best.data.cost} paid={best.data.cost_paid} close={() => setOptimizing(null)} />}

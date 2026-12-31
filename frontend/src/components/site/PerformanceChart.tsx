@@ -5,6 +5,7 @@ import { MEASURES, shown, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange, Numbers } from '@/lib/types'
 import { Change } from './bits'
 import { dateLabels, named, scaleOf, stretches, Tip, useWidth } from './LineChart'
+import { MarkLayer, MarkLines, MarksBar, useMarks } from './Marks'
 
 const COLORS: Record<Measure, string> = { clicks: 'var(--brand)', impressions: 'var(--foreground)', ctr: 'var(--good)', position: 'var(--over)' }
 const TOTAL: Record<Measure, string> = { clicks: 'Total clicks', impressions: 'Total impressions', ctr: 'Average CTR', position: 'Average position' }
@@ -63,13 +64,14 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
       </div>
       <div className="px-4 pb-3 pt-3">
         <Plot measures={drawn} points={all} height={height} />
-        {(compared || changing.length > 0) && (
-          <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
+          {(compared || changing.length > 0) && <>
             <span className="flex items-center gap-2"><Mark color="currentColor" />{named(period)}</span>
             {compared && <span className="flex items-center gap-2"><Mark color="currentColor" dashed />{named(compared)}</span>}
             {changing.length > 0 && <span className="flex items-center gap-2"><svg aria-hidden width="16" height="4" className="flex-none"><line x1="1" x2="16" y1="2" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>May still change</span>}
-          </div>
-        )}
+          </>}
+          <MarksBar className="-mr-2 ml-auto" />
+        </div>
       </div>
     </section>
   )
@@ -93,6 +95,8 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
   const end = points.length - 1
   const step = end > 0 ? (width - left - right) / end : 0
   const x = (n: number) => left + step * n
+  const under = (across: number) => Math.min(end, Math.max(0, Math.round((across - left) / (step || 1))))
+  const marks = useMarks(points, step)
   const y = (part: number) => head + (height - head) * part
   const { thin, labeled } = dateLabels(points.length, width - left - right)
   const tip = at === null ? undefined : points[at]
@@ -105,14 +109,16 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${measures.map((m) => MEASURES[m]).join(', ')}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.`}
+          aria-label={`${measures.map((m) => MEASURES[m]).join(', ')}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
+            if (e.key === 'Enter') marks.press?.(at)
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
             e.preventDefault()
             move(e.key === 'ArrowRight' ? 1 : -1)
           }}
-          onPointerMove={(e) => setAt(Math.min(end, Math.max(0, Math.round((e.nativeEvent.offsetX - left) / (step || 1)))))}
+          onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse') marks.press?.(under(e.nativeEvent.offsetX)) }}
+          onPointerMove={(e) => setAt(under(e.nativeEvent.offsetX))}
         >
           {[0, 0.5, 1].map((part) => <line key={part} x1={left} x2={width - right} y1={y(part)} y2={y(part)} stroke="var(--border)" />)}
           <g fontSize="11" fill="var(--muted-foreground)">
@@ -143,6 +149,7 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
               </g>
             )
           })}
+          <MarkLayer placed={marks.placed} x={x} step={step} foot={height} />
         </svg>
       )}
       {tip && at !== null && (
@@ -161,9 +168,10 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
           </table>
           {tip.changing && <span className="block text-muted-foreground">May still change</span>}
           {tip.part && tip.start !== tip.end && <span className="block text-muted-foreground">Some days are missing</span>}
+          <MarkLines marks={marks.at(at)} point={tip} />
         </Tip>
       )}
-      <span className="sr-only" aria-live="polite">{tip && at !== null ? say(tip, at) : ''}</span>
+      <span className="sr-only" aria-live="polite">{tip && at !== null ? say(tip, at) + marks.say(at) : ''}</span>
     </div>
   )
 }

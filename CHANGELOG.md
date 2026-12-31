@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See what changed on every chart.** Write a note for a day or several, about the whole site or some pages, and it is marked on the site's charts. Pages published or updated on
+  WordPress from here mark themselves, the earlier ones too. **Changes**, under the site's name in the menu, lists them all. See [the guide](docs/guide/changes.md) and decision 0170.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).

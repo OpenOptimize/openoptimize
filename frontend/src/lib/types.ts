@@ -618,3 +618,23 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+/** What kind of change is marked on a chart (decision 0170). */
+export type MarkKind = 'note' | 'send'
+export type NamedPage = { id: string | null; title: string; address: string }
+export type Mark = {
+  kind: MarkKind
+  id: string
+  /** Days as Google counts them. Without an end it is still going on. */
+  start: string
+  end: string | null
+  title: string
+  whole_site: boolean
+  pages: NamedPage[]
+  at: string | null
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+}
+export type MarkList = { marks: Mark[] }
+export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
