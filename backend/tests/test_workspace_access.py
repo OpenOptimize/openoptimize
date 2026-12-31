@@ -397,6 +397,11 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PATCH", "/api/briefs/{brief_id}/targets"): 409,  # nor for this
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
+    # No crawler's visit has come in for the site, and no address is given.
+    ("GET", "/api/sites/{site_id}/crawlers.csv"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/pages"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/missed"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/address"): 400,
 }
 
 

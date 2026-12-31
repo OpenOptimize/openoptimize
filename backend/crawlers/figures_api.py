@@ -389,6 +389,8 @@ def get_address(
     try:
         with query.answering():
             workspace, log = _place(request, site_id)
+            if page is None and not figures.bare(at):
+                raise HttpError(400, "Give an address or a page.")
             address = figures.address_at(log, figures.bare(at)) if log is not None and page is None else None
             if page is None and log is not None:
                 page = figures.page_at(log, figures.bare(at))
