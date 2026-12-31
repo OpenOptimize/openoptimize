@@ -132,7 +132,6 @@ for (const width of [390, 1440]) test(`many are added at once at ${width} px`, a
   await expect(add).toBeDisabled()
   await dialog.getByLabel('Main country for maple.example').selectOption('AU')
   await expectNoPageOverflow(page)
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/several-${width}.png` })
   await add.click()
   await expect(dialog).toContainText('There is already a site called Taken')
   expect(api.siteCreates).toHaveLength(4)

@@ -119,13 +119,14 @@ export function AddSeveral({ properties, markets, onClose, onAdded }: { properti
 function Row({ row, clash, markets, busy, put }: { row: NewRow; clash?: string; markets: Market[]; busy: boolean; put: (change: Partial<NewRow>) => void }) {
   const { about, state } = row
   const address = named(row.property.site_url)
+  const home = about ? named(about.home) : ''
   const open = state === 'ready' && row.on && !clash
   const off = busy || state !== 'ready' || !!clash
   return (
     <li className="grid gap-2 px-3 py-2.5">
       <label className="flex items-center gap-2.5">
         {state === 'added' ? <Check aria-hidden className="size-4 flex-none text-good" /> : <input type="checkbox" className={box} checked={row.on && !clash} disabled={off} onChange={(e) => put({ on: e.target.checked })} />}
-        <span className="min-w-0 flex-1 wrap-anywhere">{about ? about.home.replace(/^https?:\/\//, '').replace(/\/$/, '') : address}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{address}{about && home !== address && <span className="text-muted-foreground"> as {home}</span>}</span>
         <span className="flex-none text-[12.5px] text-muted-foreground">{{ asking: 'Asking…', adding: 'Adding…', added: 'Added', lost: 'No answer', ready: '' }[state]}</span>
       </label>
       {clash && <p className="pl-[26px] text-[12.5px] text-muted-foreground">Same address as {clash}, so it is left out.</p>}
