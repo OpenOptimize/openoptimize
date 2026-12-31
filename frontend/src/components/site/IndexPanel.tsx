@@ -17,6 +17,14 @@ export function IndexPanel({ site, row: listed, over, busy, every, problem, now,
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [listed.id])
   const { data, error, fresh, reload } = useLoad(() => api.get<IndexDetail>(`/sites/${site.id}/google-index/pages/${listed.id}`), [listed.id, listed.checked], every)
+  // Its answer can come after this was last loaded, and one Google refused changes nothing in the list.
+  const again = useRef(reload)
+  again.current = reload
+  const polled = useRef(every)
+  useEffect(() => {
+    if (polled.current !== null && every === null) void again.current()
+    polled.current = every
+  }, [every])
   // The page's own answer is newer than a list it may have left.
   const row = data?.row.id === listed.id ? data.row : listed
   const address = shortAddress(row.address, site.home)

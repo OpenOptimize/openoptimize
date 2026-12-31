@@ -219,16 +219,71 @@ def test_a_check_past_the_end_of_the_day_counts_on_both(owner, fake, site, monke
     ]
 
 
-def test_a_long_check_stands_aside_for_anothers(owner, fake, site, monkeypatch):
+def test_long_checks_take_turns(owner, fake, site, monkeypatch):
     monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
-    monkeypatch.setattr(chosen, "waiting", lambda: len(fake.order) == 1)
+    kept = []
+    real = chosen._stand_aside
+    monkeypatch.setattr(
+        chosen, "_stand_aside", lambda job: (kept.append(IndexDay.objects.count()), real(job))
+    )
     ask(owner, site, add_pages(site, "a", "b"))
+    for name, tails_ in (("Two", "cd"), ("Three", "ef")):
+        other = site_for(owner, f"{WWW}{name.lower()}/", name=name)
+        use(owner, other, WWW)
+        ask(owner, other, add_pages(other, *tails_))
     work()
-    assert fake.order == ["a"]
-    assert owner.get(url(site)).json()["now"]["state"] == "queued"
-    Job.objects.filter(kind=chosen.JOB).update(run_after=timezone.now())
+    assert "".join(fake.order) == "acebdf"
+    # The day is written before each is let go of.
+    assert kept[:3] == [1, 2, 3]
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"], now["total"]) == ("done", 2, 2)
+
+
+def test_what_a_running_check_still_has_to_ask_is_promised(owner, fake, site, monkeypatch):
+    found = []
+    monkeypatch.setattr(
+        chosen, "_keep", lambda *a, real=chosen._keep: (real(*a), found.append(dict(chosen._promised())))
+    )
+    ask(owner, site, add_pages(site, *"abc"))
     work()
-    assert fake.order == ["a", "b"] and owner.get(url(site)).json()["now"]["state"] == "done"
+    assert [sum(f.values()) for f in found] == [2, 1, 0]
+    assert not chosen._promised()
+
+
+def test_unlike_failures_are_not_added_up(owner, fake, site):
+    ask(owner, site, add_pages(site, *"abcdefg"))
+    refused = {
+        "b": refusal(403, "PERMISSION_DENIED"),
+        "c": refusal(403, "PERMISSION_DENIED"),
+        "d": refusal(500),
+    }
+    fake.on_inspect = lambda address: refused.get(address[-1])
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("done", 4)
+
+
+def test_access_lost_part_way_ends_it(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(chosen, "REFUSED_IN_A_ROW", 3)
+    ask(owner, site, add_pages(site, *"abcdefgh"))
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED") if len(fake.order) > 1 else None
+    work()
+    now = owner.get(url(site)).json()["now"]
+    assert (now["state"], now["done"]) == ("failed", 1) and "can't check" in now["error"]
+    # The last was the page it had answered for, asked again.
+    assert len(fake.inspected) == 5
+
+
+def test_an_answer_ends_the_notice_that_there_is_no_access(owner, fake, site):
+    pages = add_pages(site, "a")
+    switch(owner, site)
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED")
+    work()
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "no-access"
+    fake.on_inspect = lambda address: None
+    ask(owner, site, pages)
+    work()
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
 
 
 def test_a_job_waiting_for_a_worker_counts_as_checking(owner, fake, site):
@@ -517,3 +572,11 @@ def test_sitemaps_and_clicks_are_unknown_until_they_are_read(owner, fake, site, 
     assert needs(owner, site)["clicks-no-sitemap"] is None
     assert tails(listed(owner, site, "?need=sitemap-out")) == ["out"]
     assert owner.get(url(site, "/pages?need=luck")).status_code == 422
+
+
+def test_a_page_that_comes_back_to_the_list_is_not_new(owner, fake, site):
+    now = timezone.now()
+    page, _ = add_pages(site, "a", "b", seen=now - timedelta(days=40))
+    known(page)
+    SitePage.objects.filter(page=page).update(listed=now - timedelta(days=20))
+    assert needs(owner, site)["new-out"] == 0

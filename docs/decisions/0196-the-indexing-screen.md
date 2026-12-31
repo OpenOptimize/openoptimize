@@ -24,5 +24,5 @@
 ## Consequences
 
 - All of a site's pages are read each time the list is, as in Pages.
-- With one worker thread, someone's check can wait up to five minutes behind another person's, which then stands aside.
+- With one worker thread, someone's check can wait up to five minutes behind another person's, which then goes behind every other that waits.
 - What Google's own link opens, and whether it lands on the page for every account, needs a real account to prove.

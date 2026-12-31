@@ -145,7 +145,10 @@ def everything(workspace: Workspace, site_id: UUID) -> list[Row]:
     earlier = None in since.values()
     began = min((when for when in since.values() if when), default=None)
     for page_id, when in since.items():
-        rows[page_id].joined = when is not None and (earlier or when - began > timedelta(days=1))
+        # One that left the list and came back is as old as it was, and so is one another site had.
+        back = when is not None and when - rows[page_id].first_seen > timedelta(days=1)
+        later = when is not None and (earlier or when - began > timedelta(days=1))
+        rows[page_id].joined = later and not back
     if search_pages._last_day(workspace, site_id) is not None:
         clicks = checking.clicks_of(workspace, site_id)
         for row in rows.values():

@@ -108,10 +108,10 @@ def start(workspace: Workspace, user_id, site_id: UUID, page_ids: list[UUID]) ->
 
 
 def _promised() -> dict[str, int]:
-    """How many of each property's checks go to what others chose and is still waiting. Like the
+    """How many of each property's checks go to what others chose and still wait for. Like the
     allowance it is counted across workspaces, and says only how many."""
     found: dict[str, int] = defaultdict(int)
-    waits = Job.objects.filter(kind=JOB, status=Job.Status.QUEUED)
+    waits = Job.objects.filter(kind=JOB, status__in=ACTIVE)
     for through in waits.values_list("payload__through", flat=True):
         for key, pages in (through or {}).items():
             found[key] += pages
@@ -143,8 +143,14 @@ def _of_site(workspace, site_id: UUID):
 
 def _asked(job: Job):
     return PageIndex.objects.in_workspace(job.workspace_id).filter(
-        page_id__in=job.payload["pages"], tried__gte=job.created
+        page_id__in=job.payload["pages"], tried__gte=_since(job)
     )
+
+
+def _since(job: Job) -> datetime:
+    """When it was asked for. One that stood aside is in the queue as if made later."""
+    since = job.payload.get("since")
+    return datetime.fromisoformat(since) if since else job.created
 
 
 def _through(workspace, site_id: UUID, wanted: set[UUID]) -> dict[Property, list[checking.Candidate]]:
@@ -197,6 +203,10 @@ def run(job: Job) -> None:
                     _keep(job, site_id, page, asked, answer, allowance.key_of(prop.site_url))
                     kept = kept or isinstance(answer, dict)
                     if time.monotonic() - started > checking.SLICE_SECONDS and waiting():
+                        if kept:
+                            # Before it is let go of, as the day can end while it waits.
+                            checking.keep_day(job, site_id, day)
+                            kept = False
                         _stand_aside(job)
                         return
             except _Trouble as e:
@@ -210,16 +220,23 @@ def run(job: Job) -> None:
 
 
 def _stand_aside(job: Job) -> None:
-    """Let someone else's check go first. This one goes on from where it is, a moment later."""
+    """Let every check that waits go first. This one then goes on from where it is."""
     with jobs.leased(job):
-        later = timezone.now() + timedelta(seconds=5)
+        now = timezone.now()
         rows = Job.objects.in_workspace(job.workspace_id).filter(id=job.id)
-        rows.update(status=Job.Status.QUEUED, run_after=later, locked=None, attempts=0)
+        payload = rows.values_list("payload", flat=True).get()
+        payload["since"] = _since(job).isoformat()
+        # The queue goes by when each was made.
+        rows.update(
+            status=Job.Status.QUEUED, payload=payload, created=now, run_after=now, locked=None, attempts=0
+        )
 
 
 def _answers(workspace: Workspace, site_id: UUID, prop: Property, pages: list[checking.Candidate], alive):
     """Google's answer for each page, and when it was asked. For one it won't answer about, why."""
-    answered, failed, last = False, 0, None
+    # The last page Google answered for, and those in a row it didn't, for the same reason.
+    answered: checking.Candidate | None = None
+    failed, last = 0, None
 
     links = SiteProperty.objects.in_workspace(workspace)
 
@@ -232,30 +249,36 @@ def _answers(workspace: Workspace, site_id: UUID, prop: Property, pages: list[ch
     try:
         source = importing._Google(workspace, prop.id)
         source.check()
-        for page in pages:
 
-            def ask(token: str, page=page) -> dict:
+        def ask_of(page: checking.Candidate) -> dict:
+            def ask(token: str) -> dict:
                 ready()
                 return inspection.inspect(token, prop.site_url, page.address, ready)
 
+            return source.ask(ask)
+
+        for page in pages:
             asked = timezone.now()
             try:
-                answer = source.ask(ask)
+                answer = ask_of(page)
             except console.BadRequest:
                 yield page, asked, checking.BAD_ADDRESS
                 continue
             except (console.NoAccess, google.Unreachable) as e:
                 yield page, asked, checking.NO_ANSWER
-                failed, last = failed + 1, e
+                failed, last = failed + 1 if type(e) is type(last) else 1, e
                 # Google refuses a page outside the property as it does a property that can't be
-                # read. Once it has answered for one, the others were refused for themselves, and
-                # until then the next page may be the one that tells.
+                # read. Until it has answered for one, the next page may be the one that tells.
+                # After that, one it answered for before does.
                 refused = isinstance(e, console.NoAccess)
-                most = REFUSED_IN_A_ROW if refused else checking.IN_A_ROW
-                if failed >= most and not (refused and answered):
-                    raise
+                if failed >= (REFUSED_IN_A_ROW if refused else checking.IN_A_ROW):
+                    if not (refused and answered):
+                        raise
+                    asked = timezone.now()
+                    yield answered, asked, ask_of(answered)
+                    failed = 0
                 continue
-            answered, failed = True, 0
+            answered, failed = page, 0
             yield page, asked, answer
         if last is not None and not answered:
             raise last
@@ -278,7 +301,21 @@ def _keep(
         sites = Site.objects.in_workspace(job.workspace_id).select_for_update(no_key=True)
         if sites.filter(id=site_id).first() is None:
             raise jobs.Gone
+        _count(job, through)
         if isinstance(answer, str):
             checking.refused(job.workspace_id, page.id, page.address, asked, answer, through)
         else:
             checking.keep_answer(job.workspace_id, page.id, page.address, asked, answer)
+            # Google answers, so what was wrong for the checks by themselves no longer is.
+            shares = SiteShare.objects.in_workspace(job.workspace_id).filter(site_id=site_id, key=through)
+            shares.exclude(problem=Problem.NONE).update(problem=Problem.NONE, pauses=0, paused_until=None)
+
+
+def _count(job: Job, through: str) -> None:
+    """One fewer of the property's checks is still to come."""
+    rows = Job.objects.in_workspace(job.workspace_id).filter(id=job.id)
+    payload = rows.values_list("payload", flat=True).get()
+    left = payload.get("through", {})
+    if left.get(through, 0) > 0:
+        left[through] -= 1
+        rows.update(payload=payload)
