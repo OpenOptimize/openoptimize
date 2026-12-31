@@ -39,7 +39,7 @@ from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from changes.models import Note
 from googledata.models import Property
-from portfolio.models import GroupedSite, SiteChoice, SiteGroup, SiteMove
+from portfolio.models import GroupedSite, OverviewLayout, SiteChoice, SiteGroup, SiteMove
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -310,6 +310,7 @@ OWN_LOGIN = {
 }
 # What anyone who sees the workspace may keep for themselves, and nobody else sees.
 EACH_THEIR_OWN = {
+    ("PUT", "/api/overview-layout"),
     ("PUT", "/api/all-sites/{site_id}/choice"),
     ("POST", "/api/site-groups"),
 }
@@ -806,6 +807,7 @@ def test_after_ninety_days_a_removal_is_final(place):
     # A pinned site is nobody else's, so it keeps no login.
     site = Site.objects.create(workspace=place["a"], name="Pinned", home="https://example.com/")
     SiteChoice.objects.create(workspace=place["a"], site=site, user=mel, pinned=True)
+    OverviewLayout.objects.create(workspace=place["a"], user=mel, boxes=[])
     private = SiteGroup.objects.create(workspace=place["a"], name="Mel's", owner=mel)
     GroupedSite.objects.create(workspace=place["a"], group=private, site=site)
     shared = SiteGroup.objects.create(workspace=place["a"], name="Ours", owner=mel, shared=True)

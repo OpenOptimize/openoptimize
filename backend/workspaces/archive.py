@@ -81,7 +81,15 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
-from portfolio.models import CountedDay, GroupedSite, SiteChoice, SiteCount, SiteGroup, SiteMove
+from portfolio.models import (
+    CountedDay,
+    GroupedSite,
+    OverviewLayout,
+    SiteChoice,
+    SiteCount,
+    SiteGroup,
+    SiteMove,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -167,6 +175,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     SiteChoice: "site-choices.json",
+    OverviewLayout: "overview-layouts.json",
     SiteMove: "site-moves.json",
     SiteGroup: "site-groups.json",
     GroupedSite: "grouped-sites.json",
@@ -589,9 +598,10 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ideas.add(_row(row), _named(DismissedIdea))
         ideas.close()
 
-        # How people arranged All sites (decisions 0220 and 0221).
+        # How people arranged All sites and Overview (decisions 0220, 0221 and 0226).
         for model, own in (
             (SiteChoice, {"site__workspace": workspace}),
+            (OverviewLayout, {}),
             (SiteMove, {"old__workspace": workspace, "new__workspace": workspace}),
             (SiteGroup, {}),
             (GroupedSite, {"site__workspace": workspace, "group__workspace": workspace}),

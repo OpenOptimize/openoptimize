@@ -109,3 +109,17 @@ class SiteMove(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["old", "new"], name="portfolio_sitemove_unique")]
+
+
+class OverviewLayout(WorkspaceOwned):
+    """Which boxes one person sees on a site's Overview, and in what order. The same for every site.
+    None until they choose. See docs/decisions/0226."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    # Each box's name and whether it shows, in order. The screen knows what the names are.
+    boxes = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "workspace"], name="portfolio_overview_unique")
+        ]

@@ -6,11 +6,11 @@ import { useIcon } from '@/components/SiteIcon'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { download as save } from '@/lib/export'
-import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, aboutFor, toPng, type Look, type Picture, type PictureLine, type Tone } from '@/lib/picture'
-import { MEASURES, missingSaid, moved, shown, valueOf, type Measure } from '@/lib/sites'
+import { draw, fileName, prepare, readLook, SCALE, SHAPES, spoken, STYLES, titleFor, aboutFor, toPng, type Look, type Picture, type Tone } from '@/lib/picture'
+import { missingSaid, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange, Numbers, SiteSearch } from '@/lib/types'
 import { Uneven } from './bits'
-import { scaleOf } from './LineChart'
+import { apart, searchLine, type ChartLine } from './lines'
 
 /** What a chart of Search Console figures says of itself. The measures drawn come from the chart. */
 /** `old` while the figures are still those of an earlier choice, which `about` no longer describes. */
@@ -23,41 +23,34 @@ type Figures = {
   changing?: number
   period: DayRange
   compared: DayRange | null
+  /** Lines from other sources, beside Search Console's. */
+  others?: ChartLine[]
 }
-const TONES: Record<Measure, Tone> = { clicks: 'brand', impressions: 'foreground', ctr: 'good', position: 'over' }
 
-export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing }: Subject, { measures, now, before, points, changing = 0, period, compared }: Figures, uneven: boolean): Picture {
-  const tone = (m: Measure): Tone => (measures.length === 1 ? 'brand' : TONES[m])
+export function searchPicture({ title, hidden, site, about = [], hiddenAbout, missing }: Subject, { measures, now, before, points, changing = 0, period, compared, others = [] }: Figures, uneven: boolean): Picture {
+  const lines = apart([...measures.map((m) => searchLine(m, now, before, points, uneven)), ...others])
+  const sources = [...new Set(lines.map((l) => l.source))]
+  const named = <T extends { name: string }>(line: T, source: string): T => (sources.length > 1 ? { ...line, name: `${line.name}, ${source}` } : line)
+  // One line is the subject, so it has the brand's color whatever it counts.
+  const toned = <T extends { tone: Tone }>(line: T): T => (lines.length === 1 ? { ...line, tone: 'brand' } : line)
   return {
     title, hidden, site, about, hiddenAbout, period, compared, changing,
-    source: 'Google Search Console',
-    notes: [...(missing ? [missingSaid(missing)] : []), ...notesOn(points, changing, measures)],
+    source: sources.join(', '),
+    notes: [...(missing ? [missingSaid(missing)] : []), ...notesOn(points, changing, measures, others)],
     days: points.map((p) => p.start),
-    figures: measures.map((m) => {
-      const change = before && moved(now, before, m)
-      return {
-        name: MEASURES[m], value: shown(valueOf(now, m), m), tone: tone(m),
-        // As on the screen: more days is not a gain, though a better position still is.
-        change: change ? { by: change.by, up: change.better, better: uneven && (m === 'clicks' || m === 'impressions') ? null : change.better, was: change.was } : null,
-      }
-    }),
-    lines: measures.map((m): PictureLine => {
-      const values = points.map((p) => p.now && valueOf(p.now, m))
-      const was = points.map((p) => p.before && valueOf(p.before, m))
-      const { low, high } = scaleOf([...values, ...was].filter((v): v is number => v !== null), m)
-      const down = m === 'position'
-      return { name: MEASURES[m], tone: tone(m), values, before: was, top: down ? low : high, bottom: down ? high : low, tick: (n) => (m === 'ctr' ? `${n}%` : n.toLocaleString('en-AU')) }
-    }),
+    figures: lines.map((l) => toned(named(l.figure, l.source))),
+    lines: lines.map(({ name, tone, values, before: was, top, bottom, tick, source }) => toned(named({ name, tone, values, before: was, top, bottom, tick }, source))),
   }
 }
 
 /** What the tooltip says on the screen, for a picture that has none. */
-function notesOn(points: ChartPoint[], changing: number, measures: Measure[]): string[] {
+function notesOn(points: ChartPoint[], changing: number, measures: Measure[], others: ChartLine[]): string[] {
   const weekly = points.some((p) => p.start !== p.end)
   const settled = points.slice(0, points.length - changing)
   // A day nobody saw the site has no position. One with nothing beside it in the dates compared is not a gap.
   const gap = settled.some((p) => measures.some((m) => (p.now && valueOf(p.now, m)) === null || (p.before_start !== null && (p.before && valueOf(p.before, m)) === null)))
-  const counts = measures.some((m) => m === 'clicks' || m === 'impressions')
+    || settled.some((p, n) => others.some((l) => l.values[n] === null || (p.before_start !== null && l.before[n] === null)))
+  const counts = others.length > 0 || measures.some((m) => m === 'clicks' || m === 'impressions')
   return [
     ...(weekly ? ['Each point is a week.'] : []),
     ...(gap ? ['Gaps have no figures.'] : []),

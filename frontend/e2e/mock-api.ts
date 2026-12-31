@@ -7,7 +7,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { AllSites, Attention, SiteChoice, SiteGroup } from '../src/lib/types.ts'
+import type { AllSites, Attention, OverviewLayout, SiteChoice, SiteGroup } from '../src/lib/types.ts'
 import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -414,6 +414,7 @@ export class MockApi {
   pageNames: (NamedPage & { id: string })[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
+  overviewLayout: OverviewLayout = { boxes: [] }
   allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, moves: [], counting: false }
   move: MoveReport | null = null
   across: AcrossSites | null = null
@@ -918,6 +919,10 @@ export class MockApi {
       return json(this.opportunities)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/summary$/.test(path)) return json(this.summary)
+    if (path === '/overview-layout') {
+      if (method === 'PUT') this.overviewLayout = request.postDataJSON() as OverviewLayout
+      return json(this.overviewLayout)
+    }
     if (method === 'GET' && path === '/all-sites') {
       this.allSitesAsked.push(Object.fromEntries(url.searchParams))
       const group = url.searchParams.get('group')

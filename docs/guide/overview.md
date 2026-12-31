@@ -8,17 +8,20 @@ one. A site opens on **Overview**.
 
 ## Overview
 
-![A site's Overview: clicks, impressions, CTR and position with a chart each, then pages to work on, top queries, and pages gaining and losing clicks.](./images/site-overview.webp)
+![A site's Overview: clicks, impressions, CTR and position, then pages to work on, top queries, and pages gaining and losing clicks.](./images/site-overview.webp)
 
-- **Clicks**, **impressions**, **CTR** and **position**, each with a chart. The gray line is the dates you compare
-  with. Change either at the top.
+- **Performance**: clicks, impressions, CTR and position on one chart. Select a figure to turn its line on or off. Each line has its own
+  scale, and the dashed line is the dates you compare with. Change either at the top.
 - **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimize** or **Continue** beside each.
   These always cover the last 28 days.
 - **Top queries**: the searches that brought the most clicks.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
   dates of the same length to compare.
 
-Select any title, row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
+**Customize** chooses which boxes show and in what order. It is for you only, and the same on every site. A chart for each figure is there too, turned
+off to begin with. **Reset** goes back to the usual boxes.
+
+Select any row or **See all** to open the screen it came from, on the same dates. The button beside a chart makes
 [a picture of it](share-figures.md#copy-a-chart-as-a-picture) to share.
 
 These figures are for owners and admins, once Search Console is [connected](search-console.md). Without it, and for everyone

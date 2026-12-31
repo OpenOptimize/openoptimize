@@ -198,6 +198,7 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/optimise/cost"): {"pages": ["0" * 32]},
     ("POST", "/api/sites/{site_id}/optimise"): {"pages": ["0" * 32], "agreed": 1},
     ("POST", "/api/sites/{site_id}/scores"): {"agreed": 1},
+    ("PUT", "/api/overview-layout"): {"boxes": [{"name": "queries", "shown": True}]},
     ("POST", "/api/site-groups"): {"name": "A group", "shared": False, "sites": []},
     ("PUT", "/api/site-groups/{group_id}"): {"name": "Mine now", "shared": True, "sites": []},
     ("POST", "/api/site-moves"): {"old": NOBODY, "new": NOBODY, "moved_on": "2026-01-01"},

@@ -769,3 +769,7 @@ export type Mark = {
 }
 export type MarkList = { marks: Mark[] }
 export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
+
+/** A box of a site's Overview, as one person arranged it (decision 0226). No boxes: they haven't. */
+export type OverviewBox = { name: string; shown: boolean }
+export type OverviewLayout = { boxes: OverviewBox[] }

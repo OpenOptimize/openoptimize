@@ -29,7 +29,7 @@ The download is a zip file. It holds:
   `pages.json`), the links on each page (`page-links.json`) and
   what the addresses they name answered (`link-checks.json`), the target
   keywords people chose (`page-keywords.json`), the pages and ideas taken off
-  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), the sites each person pinned or hid in All sites (`site-choices.json`), groups of sites, private ones included
+  Opportunities (`dismissed-pages.json`, `dismissed-ideas.json`), the sites each person pinned or hid in All sites (`site-choices.json`), how each person arranged Overview (`overview-layouts.json`), groups of sites, private ones included
   (`site-groups.json`, `grouped-sites.json`), and pages' content scores
   (`page-scores.json`) with what they were scored against (`keyword-briefs.json`);
 - the websites drafts are sent to, each brief's post there and every send

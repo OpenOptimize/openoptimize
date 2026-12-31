@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changed, clicksNow, movesOf, progress } from '@/lib/moves'
+import { changed, clicksNow, movesOf, progress } from '@/lib/site-moves'
 import type { MoveReport, Site } from '@/lib/types'
 
 const sites = [{ id: 'a', name: 'Old' }, { id: 'b', name: 'New' }] as Site[]

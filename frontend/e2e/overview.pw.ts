@@ -21,9 +21,11 @@ for (const width of [390, 768, 1100, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/sites/s1')
     await expect(page).toHaveURL('/sites/s1/overview')
-    await expect(panel(page, 'Clicks')).toContainText('100')
-    await expect(panel(page, 'Clicks')).toContainText('20')
-    for (const name of ['Clicks', 'Impressions', 'CTR', 'Position']) await expect(panel(page, name).getByRole('img')).toBeVisible()
+    const chart = panel(page, 'Performance')
+    await expect(chart.getByRole('button', { name: /clicks/i }).first()).toContainText('100')
+    await expect(chart.getByRole('button', { name: /clicks/i }).first()).toContainText('20')
+    for (const name of [/clicks/i, /impressions/i, /ctr/i, /position/i]) await expect(chart.getByRole('button', { name }).first()).toBeVisible()
+    await expect(chart.getByRole('img')).toBeVisible()
     await expect(page.getByText(/3 (to 30 )?Nov/).first()).toBeVisible()
     await expect(panel(page, 'Pages to work on').getByRole('button', { name: /^Optimize/ }).first()).toBeVisible()
     await expect(panel(page, 'Top queries').getByRole('row')).toHaveCount(4)
@@ -70,7 +72,7 @@ test('an import shows how far it has got, with the days already in', async ({ pa
   api.performance!.search = { ...SCREEN.search, importing: true, days_done: 40, days_total: 480 }
   await page.goto('/sites/s1/overview')
   await expect(page.getByText('40 of 480 days')).toBeVisible()
-  await expect(panel(page, 'Clicks')).toContainText('100')
+  await expect(panel(page, 'Performance')).toContainText('100')
 })
 
 test('before the first day is in, the import and the pages show', async ({ page, api }) => {
@@ -79,3 +81,42 @@ test('before the first day is in, the import and the pages show', async ({ page,
   await expect(page.getByText('0 of 480 days')).toBeVisible()
   await expect(panel(page, 'Pages found')).toBeVisible()
 })
+
+test('each person chooses which boxes show, and in what order', async ({ page, api }) => {
+  await page.goto('/sites/s1/overview')
+  const boxes = () => page.getByRole('region').evaluateAll((all) => all.map((r) => r.getAttribute('aria-label')))
+  await expect(panel(page, 'Losing clicks')).toBeVisible()
+  expect(await boxes()).toEqual(['Performance', 'Pages to work on', 'Top queries', 'Gaining clicks', 'Losing clicks'])
+  await page.getByRole('button', { name: 'Customize' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Move Performance up' })).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: /Pages to work on/ }).uncheck()
+  await dialog.getByRole('button', { name: 'Move Losing clicks up' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await boxes()).toEqual(['Performance', 'Top queries', 'Losing clicks', 'Gaining clicks'])
+  // Kept for the next visit, where a box that is off asks for nothing.
+  api.opportunitiesAsked = []
+  await page.reload()
+  await expect(panel(page, 'Gaining clicks')).toBeVisible()
+  expect(await boxes()).toEqual(['Performance', 'Top queries', 'Losing clicks', 'Gaining clicks'])
+  expect(api.opportunitiesAsked).toEqual([])
+  await page.getByRole('button', { name: 'Customize' }).click()
+  await dialog.getByRole('button', { name: 'Reset' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(panel(page, 'Pages to work on')).toBeVisible()
+  expect(api.overviewLayout.boxes).toEqual([])
+})
+
+for (const width of [390, 1440]) {
+  test(`a chart for each figure fits at ${width} px`, async ({ page, api }) => {
+    api.overviewLayout = { boxes: [{ name: 'each-figure', shown: true }, { name: 'performance', shown: false }] }
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/overview')
+    for (const name of ['Clicks', 'Impressions', 'CTR', 'Position']) await expect(panel(page, name).getByRole('img')).toBeVisible()
+    await expect(panel(page, 'Performance')).toHaveCount(0)
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Customize' }).click()
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Save' })).toBeInViewport()
+  })
+}
