@@ -1,6 +1,6 @@
 """What needs attention: docs/decisions/0222. Every address and number is made up."""
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 import pytest
 from django.utils import timezone
