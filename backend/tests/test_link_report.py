@@ -94,3 +94,11 @@ def test_a_half_read_site_says_so(linked_site):
     Page.objects.filter(id=by_path("/au/cars").id).update(links_version=None)
     lines = linkreport.left_out(built(linked_site))
     assert lines[0].startswith("Links are known for 2 of 3 pages.")
+
+
+def test_nothing_is_listed_before_any_page_is_read(linked_site):
+    from sites.models import Page
+
+    Page.objects.update(links_version=None)
+    found = built(linked_site)
+    assert shown(found, "none") == [] and found.home is None

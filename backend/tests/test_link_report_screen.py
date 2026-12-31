@@ -23,6 +23,7 @@ def test_it_is_a_report_without_search_console(fixture_site, linked_site):  # no
     assert [r["name"] for r in answer["rows"]] == ["/au/cars"]
     assert "impressions" not in [c["key"] for c in answer["columns"]]
     assert answer["rows"][0]["page"]["address"] == "https://example.com/au/cars"
+    assert answer["on"] == "page"
     broken = client.get(f"{reports}/internal-links", {"settings": json.dumps({"show": "broken"})}).json()
     assert [r["name"] for r in broken["rows"]] == ["/au/cars → /au/gone"]
     assert broken["rows"][0]["values"]["status"] == 404
