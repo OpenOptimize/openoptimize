@@ -44,6 +44,7 @@ from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
+from reports import api as reports_api
 from sites import api as sites_api
 from sites import icons as site_icons
 from sites import scoring
@@ -2564,4 +2565,5 @@ api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
+api.add_router("", reports_api.router)
 api.add_router("/publishing", publishing_api.router)

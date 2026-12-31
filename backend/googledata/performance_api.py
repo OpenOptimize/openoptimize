@@ -304,7 +304,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             rows = [{**row, "address": row["name"]} for row in rows]
         elif given.by == "countries":
             rows = [{**row, "short": two_letters(row["name"])} for row in rows]
-        rows = _with_pages(workspace, site_id, asked, last, rows)
+        rows = with_pages(workspace, site_id, asked, last, rows)
     return {
         **found,
         "by": given.by,
@@ -317,7 +317,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
     }
 
 
-def _with_pages(
+def with_pages(
     workspace: Workspace, site_id: UUID, asked: performance.Asked, last: date, rows: list[dict]
 ) -> list[dict]:
     """Each with the site's own page, where its address is one."""
@@ -342,7 +342,7 @@ def get_query(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], 
             raise HttpError(400, "Google gives no queries for this kind of search.")
         said = performance.one(workspace, site_id, asked, text)
         rows = [{**row, "address": row["name"]} for row in said["pages"]]
-        said["pages"] = _with_pages(workspace, site_id, asked, last, rows)
+        said["pages"] = with_pages(workspace, site_id, asked, last, rows)
     return said
 
 
