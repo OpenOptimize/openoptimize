@@ -796,7 +796,7 @@ def _labels(brief) -> list[list[str]]:
     return [[label["what"] for label in version.labels] for version in history.kept_of(brief)]
 
 
-def test_what_was_sent_is_kept_and_labelled(owner, wp, connected, brief):
+def test_what_was_sent_is_kept_and_labeled(owner, wp, connected, brief):
     write(brief, paragraph("The words that went."))
     _, attempt = sent(owner, brief, connected)
     version = DraftVersion.objects.get()
@@ -831,7 +831,7 @@ def test_the_same_words_sent_again_are_one_version(owner, wp, connected, brief):
     assert _labels(brief) == [["sent"]]
 
 
-def test_words_saved_during_a_send_are_not_the_ones_labelled(owner, wp, connected, brief, monkeypatch):
+def test_words_saved_during_a_send_are_not_the_ones_labeled(owner, wp, connected, brief, monkeypatch):
     write(brief, paragraph("Sent words."))
     upload_all = sending._upload_all
 
@@ -846,7 +846,7 @@ def test_words_saved_during_a_send_are_not_the_ones_labelled(owner, wp, connecte
     assert _labels(brief) == [["sent"]]
 
 
-def test_a_send_cut_off_after_the_post_was_made_is_still_labelled(owner, wp, connected, brief, monkeypatch):
+def test_a_send_cut_off_after_the_post_was_made_is_still_labeled(owner, wp, connected, brief, monkeypatch):
     write(brief, paragraph("Words."))
 
     def stop(sending_, text):

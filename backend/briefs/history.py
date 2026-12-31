@@ -62,7 +62,7 @@ RESTORED = (
     "facts_ticked",
     "facts_missing",
 )
-# What a person ticks to put back, and what each is made of.
+# What a person selects to put back, and what each is made of.
 PARTS = {
     "text": ("doc",),
     "seo_title": ("seo_title",),
@@ -215,7 +215,7 @@ def brief_changed(brief: Brief, version: DraftVersion) -> bool:
 
 def shown_at(version: DraftVersion):
     """When the draft was like this, for the list: when it was last marked, or else when it was saved.
-    Naming a version later doesn't move it, nor does a send that finds its post days afterwards."""
+    Naming a version later doesn't move it, nor does a send that finds its post days afterward."""
     later = (Label.NAMED, Label.SENT)
     marks = [parse_datetime(kept["at"]) for kept in version.labels if kept["what"] not in later]
     return max([version.saved_at or version.created, *marks])

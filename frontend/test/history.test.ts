@@ -46,7 +46,7 @@ describe('what a restore changes', () => {
     const { differ, same } = differences(held, now, false)
     expect(differ.map((d) => d.part)).toEqual(['text', 'featured'])
     expect(differ[0]?.detail).toBe('590 words, now 1,612')
-    expect(sameText(same)).toBe('SEO title, meta description, excerpt, social sharing, ticked facts and slug are the same in both.')
+    expect(sameText(same)).toBe('SEO title, meta description, excerpt, social sharing, marked facts and slug are the same in both.')
   })
 
   it('leaves the slug out once the draft was sent to WordPress', () => {

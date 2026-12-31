@@ -197,7 +197,7 @@ def test_the_api_keeps_one_when_it_takes_over_and_not_one_each_save(desk):
     assert desk.labels == [["before_api"]]
 
 
-def test_an_import_is_labelled_on_the_draft_it_made(desk):
+def test_an_import_is_labeled_on_the_draft_it_made(desk):
     desk.save(BASE, source="import")
     assert desk.labels == [["imported"]]
     assert desk.kept(BASE)
@@ -274,7 +274,7 @@ def test_links_cannot_fill_the_disk_or_use_up_the_teams_protection(desk, setting
     assert desk.kept(["x"])
 
 
-def test_a_links_properties_count_towards_its_room_too(desk, settings):
+def test_a_links_properties_count_toward_its_room_too(desk, settings):
     settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF = 10_000
     link = desk.link()
     for n in range(20):

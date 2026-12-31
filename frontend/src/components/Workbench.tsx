@@ -557,7 +557,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   const [putBackNote, setPutBackNote] = useState<{ kept: string; text: string } | null>(null)
   const cannotRestore = conflict ? 'This draft was changed somewhere else. Reload to get the latest, then restore.' : ''
   const unsavedYet = 'Your latest changes are not saved yet, so nothing was put back. Try again once they are.'
-  // Everything a restore could write over is saved first, the ticks on facts among it.
+  // Everything a restore could write over is saved first, the marks on facts among it.
   const readyToRestore = async (): Promise<string | null> => {
     if (!editor) return unsavedYet
     if (uploadsPending(editor) || choosing.current) return 'An image is still uploading. Restore once it is in place.'

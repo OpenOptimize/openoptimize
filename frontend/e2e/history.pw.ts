@@ -56,7 +56,7 @@ for (const width of [375, 1366]) {
       const ask = page.getByRole('dialog')
       await expect(ask.getByRole('checkbox', { name: 'Draft text' })).toBeChecked()
       await expect(ask.getByRole('checkbox', { name: 'Slug' })).toBeChecked()
-      await expect(ask).toContainText('Meta description, excerpt, featured image, social sharing and ticked facts are the same in both.')
+      await expect(ask).toContainText('Meta description, excerpt, featured image, social sharing and marked facts are the same in both.')
       await ask.getByRole('checkbox', { name: 'SEO title' }).uncheck()
       await expectNoPageOverflow(page)
       await ask.getByRole('button', { name: 'Restore', exact: true }).click()

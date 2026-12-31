@@ -80,7 +80,7 @@ const PARTS: { part: RestorePart; label: string }[] = [
   { part: 'excerpt', label: 'Excerpt' },
   { part: 'featured', label: 'Featured image' },
   { part: 'social', label: 'Social sharing' },
-  { part: 'facts', label: 'Ticked facts' },
+  { part: 'facts', label: 'Marked facts' },
   { part: 'slug', label: 'Slug' },
 ]
 
@@ -112,7 +112,7 @@ function detailOf(then: Held, now: Held, part: RestorePart, sent: boolean): stri
     case 'excerpt': return words(then.props.excerpt)
     case 'featured': return FEATURED[then.props.mode]
     case 'social': return then.props.socialTitle.trim() || then.props.socialDescription.trim() || (then.props.socialImage ? 'A chosen image' : 'Nothing set')
-    case 'facts': return `${count(facts(then))} ticked, now ${count(facts(now))}`
+    case 'facts': return `${count(facts(then))} marked, now ${count(facts(now))}`
     case 'slug': return sent
       ? `${then.slug ? `/${then.slug}` : 'Empty'}. Left out, because this draft was sent to WordPress and a new slug can change the page’s address.`
       : then.slug ? `/${then.slug}` : 'Empty'
@@ -162,6 +162,6 @@ export function changedParts(before: Held, after: Held): { label: string; was: s
     both('Social title', (h) => h.props.socialTitle),
     both('Social description', (h) => h.props.socialDescription),
     both('Social image', social),
-    both('Ticked facts', list),
+    both('Marked facts', list),
   ].filter(({ was, is }) => was !== is)
 }

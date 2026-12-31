@@ -260,9 +260,9 @@ too, with a label.
 - **Name this version** gives the draft, or the version you have open, a name
   to find it by.
 - **Key moments** shows only versions with a name or a label.
-- **Restore…** lists what differs from your draft, with a tick for each. Your
+- **Restore…** lists what differs from your draft, with a checkbox for each. Your
   draft is kept in History first, and a bar then offers **Undo**. If the draft
-  was sent to WordPress, the slug starts unticked, because a new slug can
+  was sent to WordPress, the slug starts cleared, because a new slug can
   change the page's address.
 - To take back one paragraph, open the version and copy it.
 
