@@ -9,7 +9,7 @@ dropped connection followed by a closed tab, and a share link that ended while s
 
 - **A save refused as stale sends its text to be kept as "Sam's unsaved copy".** It is a row in History beside the draft's versions and can be read and restored like them. It never changes the draft.
 - **It was never the draft, so it doesn't count as a version of it.** The ten minutes, the word count and the check for repeats in 0128 all leave it out.
-- **It is checked as a save is,** with the same permission, size and rate limits. Sending the same text again gives the copy already there. A copy from a link counts towards what links can keep on the brief.
+- **It is checked as a save is,** with the same permission, size and rate limits. Sending the same text again gives the copy already there. A copy from a link counts toward what links can keep on the brief.
 - **If the text is the same as the draft,** the save had worked and only its answer was lost. The screen says it is saved.
 - **Nothing on screen claims more than the server confirmed.** Someone who can open History is told it is there. A guest or a link is told the team has it, as they can't open History.
 - **While a save is failing, what isn't saved is also kept in the browser** for a week, for each brief and person, or link. It is offered back when the brief is opened again: to put back when the draft hasn't

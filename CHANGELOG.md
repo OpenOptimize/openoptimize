@@ -19,11 +19,12 @@ A brief keeps the builder version it was built with until you rebuild it.
   Worker, a WordPress plugin or a script that follows your server's log. Each comes with your site's details filled in (decisions 0187 and 0188).
 - **What crawlers ask for can be taken in.** Each site can have an address and secret that a server sends its crawler requests to. People's visits are dropped
   as they arrive, and IP addresses are dropped once a crawler is checked (decisions 0185 and 0186).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
-- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You choose what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,

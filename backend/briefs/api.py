@@ -425,7 +425,8 @@ class VersionFullOut(VersionOut):
 
 
 class VersionNameIn(Schema):
-    name: str = Field(max_length=80)
+    # Postgres refuses a NUL in text.
+    name: str = Field(max_length=80, pattern=r"^[^\x00]*$")
 
 
 class NameDraftIn(VersionNameIn):
