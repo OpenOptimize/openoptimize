@@ -269,7 +269,11 @@ def test_a_page_with_no_whole_month_before_isnt_judged(fixture_site):  # noqa: F
     spread(site, {FLIGHTS: [20, 200]})
     lose(site, {NEWEST - DAY * 40})
     said = get(client, site, FALLS)
-    assert (said["rows"], said["card"]["value"], said["empty"]) == ([], None, "Too little has come in to tell")
+    assert (said["rows"], said["card"]["value"], said["empty"]) == (
+        [],
+        None,
+        "Too little has come in to tell",
+    )
     assert "1 page isn't judged" in said["left_out"][-1]
 
 

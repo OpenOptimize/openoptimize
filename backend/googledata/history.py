@@ -105,7 +105,8 @@ def by_page(
     spelled: dict[UUID | str, dict[str, tuple[int, int]]] = defaultdict(dict)
 
     def read(rows: QuerySet) -> Iterator[tuple[UUID | str, str, int, dict]]:
-        for row in query.summed(rows, [span], "address__key", "address__address", "step").iterator():
+        # Not with `iterator`: Postgres plans a cursor to start soon, and to read it all then takes minutes.
+        for row in query.summed(rows, [span], "address__key", "address__address", "step"):
             key, address, step = row.pop("address__key"), row.pop("address__address"), row.pop("step")
             yield page_of.get(key) or key or address, address, step - 1, row
 
