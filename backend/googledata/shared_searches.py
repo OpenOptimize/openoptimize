@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from django.core.exceptions import EmptyResultSet
 from django.db import connection
 from django.db.models import QuerySet
 
@@ -136,7 +137,13 @@ def _likely(workspace, site_id, rows: QuerySet, least: int, share: float) -> dic
     # A search is stored once for each property, so the one with the most of it has at least this. And with
     # only one, an address with nearly all of it leaves too little for a second page.
     most = 100 - share if properties == 1 else 100
-    sql, params = rows.order_by().values_list("query_id", "address_id", "impressions").query.sql_with_params()
+    try:
+        sql, params = (
+            rows.order_by().values_list("query_id", "address_id", "impressions").query.sql_with_params()
+        )
+    except EmptyResultSet:
+        # Nothing is part of the site, so there is nothing to ask for.
+        return {}
     with connection.cursor() as cursor:
         cursor.execute(_LIKELY.format(rows=sql), [*params, max(1, least / properties), most])
         texts = _texts(workspace, [query_id for (query_id,) in cursor.fetchall()])
