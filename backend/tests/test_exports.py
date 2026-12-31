@@ -4,19 +4,19 @@ import csv
 import io
 import json
 import zipfile
-from datetime import date
+from datetime import UTC, date, datetime, time
 from xml.etree import ElementTree
 
 import pytest
 
 from accounts.models import Workspace
 from googledata import exports, ideas
-from googledata.models import SearchDay, SearchPart
+from googledata.models import Property, SearchDay, SearchPart
 from sharing import tables
 from sharing.tables import Column, Sheet
 from sites.models import DismissedIdea
 
-from .test_performance_screen import BEFORE, D2, GUIDE, fake, own_page, site  # noqa: F401 - fixtures
+from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
@@ -236,6 +236,35 @@ def test_dates_nothing_came_in_for_are_empty_and_not_0(owner, site):  # noqa: F8
         assert (row["Clicks before"], row["Impressions before"]) == ("", ""), (path, more)
     [row] = csv.DictReader(lines(owner, site, "pages.csv", range=f"{BEFORE}_{BEFORE}", compare="none")[:2])
     assert (row["Address"], row["Clicks"], row["Queries"]) == (page.address, "", "")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dates_nothing_came_in_for_are_unknown_on_the_screens_too(owner, site):  # noqa: F811
+    page = own_page(site, GUIDE)
+    # The import that reached these stopped short, and the one after it went back a month only.
+    Property.objects.update(unbroken_since=None)
+    early = datetime.combine(BEFORE + DAY * 3, time(20), UTC)
+    SearchPart.objects.filter(kind="total", day__lte=BEFORE).update(imported=early)
+    gone = sorted(asked_never(site, "web"))
+    unknown, known = f"{gone[0]}_{gone[-1]}", f"{D2 - (gone[-1] - gone[0])}_{D2}"
+    then = {"range": known, "compare": unknown}
+    said = get(owner, site, **then)["chart"]
+    assert (said["absent"], said["before"]) == (False, None) and said["now"]["clicks"]
+    asked = get(owner, site, "/query", text="gutter guard", **then)
+    assert asked["before"] is None and [row["before"] for row in asked["pages"]] == [None, None]
+    [row] = owner.get(f"/api/sites/{site}/pages", then).json()["rows"]
+    assert (row["id"], row["before"]) == (str(page.id), None) and row["now"]["clicks"]
+    # The other way round: nothing is known of the dates themselves.
+    then = {"range": unknown, "compare": known}
+    assert get(owner, site, **then)["chart"]["absent"]
+    for by in ("queries", "pages", "dates"):
+        said = get(owner, site, "/table", by=by, **then)
+        assert said["absent"], by
+        file = ",".join(lines(owner, site, "performance.csv", by=by, **then))
+        assert exports.ABSENT in file and GUIDE not in file and "gutter guard" not in file, by
+    get(owner, site, "/query", 400, text="gutter guard", **then)
+    [row] = owner.get(f"/api/sites/{site}/pages", then).json()["rows"]
+    assert (row["now"], row["queries"]) == (None, None)
 
 
 @pytest.mark.django_db(transaction=True)

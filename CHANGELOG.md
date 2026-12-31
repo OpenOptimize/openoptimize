@@ -20,6 +20,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Export every Sites list to Excel or CSV**: Search Console's five tables, Pages, Opportunities, Content ideas and one page's queries. Every row that matches is there, with the
   dates, the comparison, your filters and what is missing. CSV files now say this under the rows, after an empty line. Text that a spreadsheet would run as a formula
   can't (decision 0231).
+- Dates that Search Console figures never came in for are shown as not known, instead of as 0, on the
+  Search Console, Pages and Opportunities screens and in their files.
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
