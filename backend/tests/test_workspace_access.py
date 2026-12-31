@@ -254,6 +254,9 @@ def _ids(place) -> dict:
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
         ).id,
+        "account_id": WorkspaceConnection.objects.create(
+            workspace=a, subject="1001", email="sam@agency.example", token_sealed="unread", connected=now
+        ).id,
     }
 
 
