@@ -631,3 +631,47 @@ export type PerformanceTable = {
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+
+// --- alerts (decision 0212) ---
+export type AlertSeverity = 'look' | 'watch' | 'good'
+export type AlertStatus = 'open' | 'resolved' | 'dismissed' | 'snoozed'
+/** `unit` is empty, `%`, or `position`, where up is worse. Null for what isn't known. */
+export type AlertFigure = { name: string; now: number | null; before: number | null; unit: string }
+export type AlertRow = {
+  id: string
+  site: string
+  check: string
+  severity: AlertSeverity
+  status: AlertStatus
+  title: string
+  what: string
+  figure: AlertFigure | null
+  /** The day it began in the data, and the newest day it was found in. */
+  began: string | null
+  day: string | null
+  created: string
+  changed: string
+  /** Empty when it changed by itself. */
+  changed_by: string
+  snoozed_until: string | null
+  /** The check no longer finds it. */
+  over: boolean
+  returned: number
+}
+export type AlertList = {
+  rows: AlertRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<AlertStatus, number>
+  checks: Record<string, string>
+  /** For one site: the newest day answered for, and the checks that can't answer yet. */
+  checked: string | null
+  waiting: { title: string; why: string }[]
+}
+export type AlertItem = { kind: 'page' | 'search' | 'other'; name: string; figures: AlertFigure[]; page: SitePageRow | null }
+export type AlertSeries = { name: string; unit: string; points: { day: string; value: number | null }[] }
+export type AlertDetail = AlertRow & { figures: AlertFigure[]; items: AlertItem[]; items_total: number; series: AlertSeries | null; notes: string[]; about: string; check_title: string; cost: number; cost_paid: number }
+export type AlertCount = { site: string; look: number; watch: number; good: number }
+export type AlertLimit = { name: string; title: string; value: number; usual: number; least: number | null; most: number | null; whole: boolean }
+export type AlertCheck = { name: string; title: string; about: string; source: string; on: boolean; limits: AlertLimit[]; unsure: string; day: string | null }
