@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -100,13 +100,15 @@ class Found:
 
 @dataclass(frozen=True)
 class Going:
-    """An alert of the check's that isn't over, as last stored."""
+    """An alert of the check's, as last stored."""
 
     status: Alert.Status
     began: date | None
     # The day of data it was first found in.
     since: date | None
     members: list[str]
+    # Members it had that were over in the last 7 days.
+    left: Collection[str]
     # As stored: the fields of `Item`, and no more than 200 of them.
     items: list[dict]
 
@@ -124,6 +126,8 @@ class Look:
     # What it has found and not yet said is over, by subject, so it can ask for more before it says so.
     # A problem right at its limit would otherwise come and go every day.
     going: Mapping[str, Going] = field(default_factory=dict)
+    # Those over within the last 7 days: found again under the same subject, it is the same alert.
+    ended: Mapping[str, Going] = field(default_factory=dict)
     # Add a subject here when nothing can be said about it today: its alert stays as it is.
     unsure: set[str] = field(default_factory=set)
 

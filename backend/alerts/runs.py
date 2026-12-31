@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
@@ -45,23 +45,38 @@ SOME_UNSURE = "It can't say anything about some of them yet, as figures are miss
 BAD_LIMITS = "The limits saved for this check can't be used. Set them again."
 
 
-def queue(workspace: Workspace, site_ids: Iterable[UUID], source: str, *, brought: bool = True) -> None:
+def queue(
+    workspace: Workspace,
+    site_ids: Iterable[UUID],
+    source: str,
+    *,
+    brought: bool = True,
+    anew: bool = False,
+) -> None:
     """Have the source's checks run for these sites. Call it in the transaction that finishes bringing the
     source up to date, which holds the workspace. With nothing new it costs next to nothing.
 
     When that failed, or is stuck half way, say so with `brought=False`: only the checks of the source
-    itself run then, as the newest day may not be whole."""
+    itself run then, as the newest day may not be whole. With `anew` they answer for a day they already
+    have, as when it has figures it had none of before."""
     for site_id in site_ids:
-        payload = {"site_id": str(site_id), "source": source, "brought": brought}
+        payload = {"site_id": str(site_id), "source": source, "brought": brought, "anew": anew}
         jobs.enqueue(workspace, JOB_KIND, payload)
 
 
 def again(workspace: Workspace, site_id: UUID, sources: Iterable[str] | None = None) -> None:
-    """Have the checks answer anew for the day they already have, as when what the site covers or takes
-    from the source changed. Call it in that transaction, after everything else is locked. Whatever
-    a run under way finds is thrown away."""
+    """Have the checks answer anew, as what the site covers or takes from the source changed. Call it in
+    that transaction, which holds the site, after everything else is locked. Whatever a run under
+    way finds is thrown away."""
     names = set(registry.SOURCES if sources is None else sources)
-    checks = [check.name for check in registry.CHECKS.values() if check.source in names]
+    _clear(workspace, site_id, names)
+    for name in sorted(names):
+        queue(workspace, [site_id], name)
+
+
+def _clear(workspace: Workspace, site_id: UUID, sources: Collection[str]) -> None:
+    """No day is answered for any more. The caller holds the site."""
+    checks = [check.name for check in registry.CHECKS.values() if check.source in sources]
     SiteCheck.objects.bulk_create(
         [SiteCheck(workspace=workspace, site_id=site_id, check_name=name) for name in checks],
         ignore_conflicts=True,
@@ -69,8 +84,6 @@ def again(workspace: Workspace, site_id: UUID, sources: Iterable[str] | None = N
     rows = SiteCheck.objects.in_workspace(workspace).filter(site_id=site_id, check_name__in=checks)
     held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
     rows.filter(id__in=held).update(day=None, ran=timezone.now())
-    for name in sorted(names):
-        queue(workspace, [site_id], name)
 
 
 def run(job: Job) -> None:
@@ -81,6 +94,12 @@ def run(job: Job) -> None:
     site = Site.objects.in_workspace(workspace).filter(id=job.payload.get("site_id")).first()
     if site is None:
         return
+    if job.payload.get("anew"):
+        with jobs.leased(job):
+            if not hold_site(workspace.id, site.id):
+                return
+            _clear(workspace, site.id, [source.name])
+    started = timezone.now()
     day: date | None = None
     waiting = ""
     try:
@@ -95,7 +114,7 @@ def run(job: Job) -> None:
             continue
         jobs.heartbeat(job)
         try:
-            _run(job, workspace, site, check, day, waiting)
+            _run(job, workspace, site, check, day, waiting, started)
         except jobs.LeaseLost:
             raise
         except Exception as e:
@@ -125,8 +144,19 @@ def live(workspace: Workspace, site_id: UUID, name: str) -> QuerySet[Alert]:
     return Alert.objects.in_workspace(workspace).filter(site_id=site_id, check_name=name, over=None)
 
 
-def _run(job: Job, workspace: Workspace, site: Site, check: Check, day: date | None, waiting: str) -> None:
+def _run(
+    job: Job,
+    workspace: Workspace,
+    site: Site,
+    check: Check,
+    day: date | None,
+    waiting: str,
+    started: datetime,
+) -> None:
     row = SiteCheck.objects.in_workspace(workspace).filter(site=site, check_name=check.name).first()
+    if row is not None and row.day is None and row.ran is not None and row.ran > started:
+        # Cleared since the day was read, which queued another run.
+        return
     seen = _state(row)
     answer: _Answer | None = None
     unsure = ""
@@ -192,11 +222,12 @@ def _ask(
         limits = check.settings(**(row.limits if row else {}))
     except ValidationError:
         return None, BAD_LIMITS
-    going = {
-        a.subject: registry.Going(Alert.Status(a.status), a.began, a.since, a.members, a.items)
-        for a in live(workspace, site.id, check.name)
-    }
-    look = registry.Look(workspace, site, day, limits, going)
+    here = Alert.objects.in_workspace(workspace).filter(site=site, check_name=check.name)
+    going = {a.subject: _going(a, day) for a in here.filter(over=None)}
+    # By the last to end, of several for one subject.
+    recent = here.filter(over__gt=timezone.now() - SAME).order_by("over")
+    ended = {a.subject: _going(a, day) for a in recent if a.subject not in going}
+    look = registry.Look(workspace, site, day, limits, going, ended)
     try:
         found = check.run(look)
         by_subject = {subject_of(f.subject): (_content(f), f.began or day) for f in found}
@@ -209,6 +240,16 @@ def _ask(
         # The type only: its message can hold a site's figures or searches.
         log.error("Alert check %s failed for site %s: %s", check.name, site.id, type(e).__name__)
         return None, BROKE
+
+
+def _going(alert: Alert, day: date | None) -> registry.Going:
+    left = _still_left(alert.left, day)
+    status = Alert.Status(alert.status)
+    return registry.Going(status, alert.began, alert.since, alert.members, left, alert.items)
+
+
+def _still_left(left: dict[str, str], day: date | None) -> dict[str, str]:
+    return {k: on for k, on in left.items() if day is None or day - date.fromisoformat(on) <= SAME}
 
 
 def hold_site(workspace_id: UUID, site_id: UUID) -> bool:
@@ -259,6 +300,11 @@ def _write(workspace: Workspace, site: Site, check: Check, answer: _Answer) -> N
             alert = Alert(workspace=workspace, site=site, check_name=check.name, subject=subject, changed=now)
         else:
             _still(alert, now)
+        if answer.day is not None:
+            here = set(content["members"])
+            gone = {k: str(answer.day) for k in alert.members if k not in here}
+            before = {k: on for k, on in _still_left(alert.left, answer.day).items() if k not in here}
+            alert.left = before | gone
         for name, value in content.items():
             setattr(alert, name, value)
         alert.began, alert.since = alert.began or began, alert.since or answer.day

@@ -37,7 +37,7 @@ from briefs.models import Job
 from sites import addresses
 
 from . import connections, console, google, kinds, provisional
-from .figures import SETTLED
+from .figures import FALLEN_BEHIND, SETTLED
 from .models import (
     SOURCE_FIGURES,
     Kind,
@@ -419,13 +419,9 @@ def _import(job: Job) -> None:
         )
         # Last, and as a job of its own, so it can neither fail nor hold up what is final.
         provisional.queue(job.workspace, found.id)
-        users = users_of(job.workspace_id, [found.id])
-        if before is None:
-            # The site's figures had none of this property's until now, whatever day they reached.
-            for site_id in sorted(users):
-                alerts.again(job.workspace, site_id, [SOURCE])
-        else:
-            alerts.queue(job.workspace, users, SOURCE)
+        # The site's days had none of this property's figures until now, or not for a good while.
+        anew = before is None or timezone.now() - before > FALLEN_BEHIND
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, anew=anew)
         jobs.finish(job)
 
 

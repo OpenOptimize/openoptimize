@@ -95,8 +95,8 @@ runs.queue(workspace, site_ids, "bing")
 Call it in the transaction that finishes bringing the source up to date, which must hold the workspace (`hold_workspace`). When that failed or is stuck
 half way, add `brought=False`, and only the checks with `every_look` run. Each check runs once for each new
 day, so calling it when nothing is new is fine. There is no timer. When what a site takes from the source changes,
-such as another property, or a source's first import finishes, call `runs.again(workspace, site_id, ["bing"])` last in that transaction: they answer again
-for the day they already have.
+such as another property, call `runs.again(workspace, site_id, ["bing"])` last in that transaction, which must hold the site: they answer again
+for the day they already have. When a first import finishes, `runs.queue(..., anew=True)` does the same without holding the site.
 
 ## 4. Test it
 

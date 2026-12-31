@@ -18,7 +18,7 @@ from alerts.models import Alert, SiteCheck
 from alerts.registry import LOOK, CannotSay, Figure, Found, Item, Point, What
 from briefs import jobs
 from briefs.models import Job
-from googledata import figures, properties
+from googledata import figures, properties, upkeep
 from googledata.models import Property, SearchDay, SiteProperty
 from sites.models import Site
 
@@ -565,6 +565,29 @@ def test_checks_answer_again_when_the_site_covers_something_else(owner, made, si
     assert len(made.looks) == 2
 
 
+def test_nothing_is_said_while_an_import_is_reading_new_days(site):
+    prop = Property.objects.create(
+        workspace=site.workspace, site_url=WWW, level="workspace", imported_at=timezone.now()
+    )
+    SiteProperty.objects.create(workspace=site.workspace, site=site, property=prop)
+    # It has no figures at all, which is no reason to wait.
+    assert upkeep.newest_day(site.workspace, site.id) is None
+    Property.objects.update(status="waiting", stage="web")
+    with pytest.raises(CannotSay, match="under way"):
+        upkeep.newest_day(site.workspace, site.id)
+    Property.objects.update(status="importing", stage="rest", imported_at=None)
+    with pytest.raises(CannotSay, match="first import"):
+        upkeep.newest_day(site.workspace, site.id)
+
+
+def test_a_finished_first_import_has_the_same_day_answered_anew(made, site):
+    go(site)
+    with held(site):
+        runs.queue(site.workspace, [site.id], "made", anew=True)
+    work()
+    assert len(made.looks) == 2
+
+
 def test_checks_answer_again_when_the_properties_change(owner, fake, site, searched):  # noqa: F811
     fetch(owner, str(site.id))
     work()
@@ -602,3 +625,53 @@ def test_what_begins_in_the_same_week_is_one_alert(made, site):
     assert held() == [(["a"], S.DISMISSED), (["d"], S.OPEN), (["e"], S.OPEN)]
     several("e")
     assert held() == [(["e"], S.OPEN)]
+
+
+def test_one_that_soon_comes_back_goes_to_the_alert_it_was_in(made, site):
+    def several(*keys: str) -> None:
+        made.found = lambda look: [
+            Found("Pages", LOOK, subject=subject, members=held)
+            for subject, held in groups.grouped(look, keys).items()
+        ]
+        go(site)
+        made.day += DAY
+
+    def held() -> list[tuple[list[str], str, bool]]:
+        rows = Alert.objects.order_by("created")
+        return [(sorted(a.members), a.status, a.over is None) for a in rows]
+
+    several("a", "b")
+    mark(site, S.DISMISSED)
+    several("b")
+    several("a", "b")
+    assert held() == [(["a", "b"], S.DISMISSED, True)]
+    # The whole of it, for a day. What is new beside it is still said.
+    several()
+    several("a", "c")
+    assert held() == [(["a"], S.DISMISSED, True), (["c"], S.OPEN, True)]
+    # A good while later it is a new problem.
+    several("c")
+    ago("over", days=8)
+    Alert.objects.filter(subject="2026-06-01").update(left={})
+    Alert.objects.exclude(subject="2026-06-01").update(over=None)
+    made.day += 8 * DAY
+    several("a", "c")
+    assert held()[-1] == (["a"], S.OPEN, True)
+
+
+def test_new_ones_never_land_in_an_alert_that_just_ended_the_same_day(made, site):
+    def finds(*keys: str) -> None:
+        made.found = lambda look: [
+            Found("Pages", LOOK, subject=subject, members=held)
+            for subject, held in groups.grouped(look, keys).items()
+        ]
+
+    finds("a")
+    go(site)
+    mark(site, S.DISMISSED)
+    finds()
+    again(site)
+    finds("b")
+    again(site)
+    assert Alert.objects.get(over=None).members == ["b"]
+    assert Alert.objects.get(over=None).status == S.OPEN

@@ -29,7 +29,7 @@ settings and several emails about one thing.
     If the check says it is over and then it comes back, it opens at once.
   - **Snoozed opens again at the first new data after its date,** if the problem is still there.
 - **What begins together is one alert.** A check that can find hundreds of pages or searches puts those it first finds within 7 days in one alert.
-  Each stays there until it is over. So such a check opens one new alert a week at most, and dismissing one says nothing of pages that come later.
+  Each stays there until it is over, and goes back to it if it returns within 7 days. So such a check opens one new alert a week at most, and dismissing one says nothing of pages that come later.
 - **Unknown is not over.** A check with days missing says it can't say. Then nothing opens and nothing resolves, the reason is kept, and it is asked again at
   the next look. It can say so for one subject alone, and is asked again then too. The same goes for a source whose first import hasn't finished.
 - **A check that breaks stops nothing else.** The log has the check, the site and the kind of error, never its message, which could hold a site's figures.
