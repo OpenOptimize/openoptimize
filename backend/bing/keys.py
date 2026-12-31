@@ -77,11 +77,11 @@ def add(workspace: Workspace, user_id, name: str, key: str) -> BingKey:
     return row
 
 
-def remove(workspace: Workspace, user_id, key_id) -> None:
+def remove(workspace: Workspace, user_id, key_id) -> bool:
     """Forget a key. What it imported is kept, and sites go on with another key that can read them."""
     with transaction.atomic():
         require_manager(workspace, user_id)
-        BingKey.objects.in_workspace(workspace).filter(id=key_id).delete()
+        return bool(BingKey.objects.in_workspace(workspace).filter(id=key_id).delete()[0])
 
 
 def mark_refused(workspace_id, key_id) -> None:
