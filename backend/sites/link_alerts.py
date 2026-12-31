@@ -47,16 +47,32 @@ def _key(address: str) -> str:
     return addresses.page_key(addresses.page_address(address))[0]
 
 
-def _out_of_sight(workspace_id, site: Site) -> tuple[set[str], set[UUID]]:
+def _out_of_sight(workspace_id, site: Site, **where) -> tuple[set[str], set[UUID]]:
     """What the pages that could not be read this time linked to when last read: the addresses, and
     the pages they lead to. Nothing about these is known to have changed."""
     pages = Page.objects.in_workspace(workspace_id).filter(
         id__in=linkgraph.listed(workspace_id, site), mark__in=UNREADABLE
     )
-    links = PageLink.objects.in_workspace(workspace_id).filter(page__in=pages, place="text")
+    links = PageLink.objects.in_workspace(workspace_id).filter(page__in=pages, **where)
     addresses_ = list(links.values_list("address", flat=True).distinct())
     targets = linkgraph.resolve(workspace_id, site, addresses_)
     return {_key(a) for a in targets}, {t.page for t in targets.values() if t.page}
+
+
+def _apart(look: Look, found: dict[str, list[str]], held: set[str]) -> dict[str, list[str]]:
+    """A held alert stays as it is, so what is new and would join it goes in one of its own."""
+    seen = {k for alert in look.going.values() for k in alert.members}
+    new = []
+    for subject in [s for s in found if subject_of(s) in held]:
+        new += [k for k in found.pop(subject) if k not in seen]
+    if new:
+        taken = {*look.going, *look.ended, *found}
+        spare, n = f"new.{look.day}", 1
+        while spare in taken:
+            n += 1
+            spare = f"new.{look.day}.{n}"
+        found[spare] = new
+    return found
 
 
 def broken(look: Look) -> list[Found]:
@@ -69,16 +85,8 @@ def broken(look: Look) -> list[Found]:
     unknown = {_key(a) for a in built.waiting} | _out_of_sight(look.workspace.id, look.site)[0]
     held = {s for s, alert in look.going.items() if (unknown - set(faults)).intersection(alert.members)}
     look.unsure.update(held)
-    seen = {k for alert in look.going.values() for k in alert.members}
-    groups_ = groups.grouped(look, faults)
-    for subject in list(groups_):
-        # A held alert stays as it is, so what is new must not wait inside it.
-        if subject_of(subject) in held and (new := [k for k in groups_[subject] if k not in seen]):
-            groups_[f"new.{look.day}"] = new
     out = []
-    for subject, keys in groups_.items():
-        if subject_of(subject) in held:
-            continue
+    for subject, keys in _apart(look, groups.grouped(look, faults), held).items():
         here = [faults[k] for k in keys]
         items = [
             Item(
@@ -117,10 +125,10 @@ def lost(look: Look) -> list[Found]:
         raise CannotSay("Not every page's links have been read.")
     listing = SitePage.objects.in_workspace(look.workspace).filter(site=look.site, linked_on__isnull=False)
     had = set(listing.values_list("page_id", flat=True))
-    out_of_sight = _out_of_sight(look.workspace.id, look.site)[1]
-    held = {
-        s for s, alert in look.going.items() if {str(p) for p in out_of_sight}.intersection(alert.members)
-    }
+    out_of_sight = _out_of_sight(look.workspace.id, look.site, place="text")[1]
+    # One that has a link again is known not to be lost, whatever else could not be read.
+    unsure = {str(n) for n in out_of_sight if n in built.nodes and not built.nodes[n].in_text}
+    held = {s for s, alert in look.going.items() if unsure.intersection(alert.members)}
     look.unsure.update(held)
     pages = {
         str(n.id): n
@@ -132,9 +140,7 @@ def lost(look: Look) -> list[Found]:
     new = [k for k in pages if k not in seen]
     keys_ = [k for k in pages if k in seen] + (new if len(new) >= look.settings.least else [])
     out = []
-    for subject, keys in groups.grouped(look, keys_).items():
-        if subject_of(subject) in held:
-            continue
+    for subject, keys in _apart(look, groups.grouped(look, keys_), held).items():
         here = [pages[k] for k in keys]
         out.append(
             Found(
