@@ -166,6 +166,18 @@ def export_ideas_to_excel(request: HttpRequest, site_id: UUID, given: Query[List
 
 def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Format) -> HttpResponse:
     said = _listed(request, site_id, given, every=True)
+    notes = exports.left_out(said.search)
+    if periods := said.asked.periods:
+        # They come from the queries, which can lack other days than the pages do.
+        screen = performance.Asked(Source.WEB, periods[:1])
+        try:
+            with query.answering():
+                found = performance.table(
+                    said.workspace, site_id, screen, performance.Listed("queries"), 1, 0
+                )
+        except query.Refused as e:
+            raise HttpError(400, str(e)) from None
+        notes = [n for n in exports.left_out(said.search, found) if n != exports.SOME] + [exports.RARE_IDEAS]
     sheet = tables.Sheet(
         "Content ideas",
         [
@@ -193,7 +205,7 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
             ("List", "Dismissed ideas" if given.dismissed else "Content ideas"),
             ("Search", given.q.strip()),
         ),
-        exports.left_out(said.search),
+        notes,
     )
     return tables.answer(sheet, as_, said.site.name, "content ideas", exports.dated(said.asked.periods))
 

@@ -17,11 +17,11 @@ from uuid import UUID
 from django.db import connection
 from django.db.models import QuerySet
 
-from sites.models import Page, PageScore, PageUrl, Site, SitePage
+from sites.models import Page, PageScore, PageUrl, Site, SitePage, SiteScope
 
 from . import figures, keywords, query, upkeep
 from .models import Kind, Source
-from .properties import BUSY, of_site
+from .properties import BUSY, covers, of_site
 
 Period = tuple[date, date]
 # The last is as long as Google itself keeps figures: 16 months.
@@ -466,12 +466,25 @@ def days_in(periods: list[Period]) -> set[date]:
     return {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
 
 
-def queries_lack(workspace, site_id, periods: list[Period], source: Source) -> set[date]:
-    """The days whose searches by page never came in. A day Google doesn't list had nothing on it."""
+def queries_lack(workspace, site_id, page_id, periods: list[Period], source: Source) -> set[date]:
+    """The days a page's searches never came in. A day Google doesn't list had nothing on it."""
     properties = of_site(workspace, site_id)
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id=page_id)
+    at = [SiteScope(host=host, path=path) for host, path in urls.values_list("host", "path")]
     days = figures.days_of(workspace, properties, source)
     unasked = figures.never_asked(workspace, site_id, properties, source, days, periods)
-    return figures.coverage(workspace, properties, source, Kind.QUERY, periods).missing | unasked
+    absent = figures.absent(workspace, site_id, properties, source, days, periods)
+    # Another property's gaps say nothing of a page it can't hold.
+    gone = {day for a in absent if covers(a.property.site_url, at) for day in a.gone}
+    return figures.coverage(workspace, properties, source, Kind.QUERY, periods).missing | unasked | gone
+
+
+def known(workspace, site_id, periods: list[Period] | None) -> list[bool]:
+    """Whether anything came in for each of the dates. What didn't is unknown, which is not 0."""
+    return [
+        not days_in([period]) <= set(left_out(workspace, site_id, [period])["missing"])
+        for period in periods or []
+    ]
 
 
 def one(

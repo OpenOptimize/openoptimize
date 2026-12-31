@@ -59,6 +59,8 @@ BY_PAGE = (
     "Counted by page: two of the site’s pages in one result are two impressions, so there are more than "
     "in Search Console’s own chart."
 )
+RARE_IDEAS = "Google leaves rare searches out, so none of them are here."
+RARE_ON_PAGE = "Google leaves rare searches out, so these rows add up to less than the page’s total."
 RARE = "Google leaves rare searches out, so these rows add up to less than the site’s total."
 SOME = "Google leaves some figures out of this list, so it can add up to less than the site’s total."
 AI = "These figures are part of the overall ones for this kind of search. Never add the two up."

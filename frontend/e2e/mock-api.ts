@@ -417,6 +417,7 @@ export class MockApi {
   tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
+  pageAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
   briefsAsked: unknown[] = []
   bringIn: string | null = null
@@ -678,7 +679,8 @@ export class MockApi {
       const named = (name: string) => ({ what: 'named' as const, name, by: 'Test', link: false, at: WHEN })
       if (method === 'GET' && !id) {
         const key = url.searchParams.get('key') === 'true'
-        return json({ versions: this.versions.filter((v) => !key || v.labels.length).map(row), more: false, now: { at: WHEN, by: 'Sam', link: false, via: 'app', words: 9, score: 20 }, filled_by: this.linksFilledBy })
+        const before = this.versions.findIndex((v) => v.id === url.searchParams.get('before'))
+        return json({ versions: this.versions.slice(before + 1).filter((v) => !key || v.labels.length).map(row), more: false, now: { at: WHEN, by: 'Sam', link: false, via: 'app', words: 9, score: 20 }, filled_by: this.linksFilledBy })
       }
       if (method === 'POST' && !id) {
         const made: VersionFull = { ...this.versions[0]!, id: 'named', labels: [named(sent.name!)] }
@@ -840,7 +842,10 @@ export class MockApi {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.sitePages)
     }
-    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) {
+      this.pageAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.sitePage)
+    }
     // Until a test gives figures, no property is connected.
     if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
       return json({

@@ -20,6 +20,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
   [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
+- **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
+  first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is

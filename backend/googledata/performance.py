@@ -250,19 +250,22 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
     except query.NotGiven:
         return NO_ROWS
     by = LISTS[listed.by]
+    missing = _missing(said)
+    # Nothing is known of dates that never came in, which is not 0.
+    blank = len(asked.periods) > 1 and sitepages.days_in(asked.periods[1:]) <= missing
     return {
-        "rows": [{"name": row[by], **_beside(row)} for row in said["rows"]],
+        "rows": [{"name": row[by], **_beside(row, blank)} for row in said["rows"]],
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
         "absent": _absent(said),
         "partial": said["partial"],
-        "missing": sorted(_missing(said)),
+        "missing": sorted(missing),
     }
 
 
-def _beside(row: dict) -> dict:
-    return {"now": {m: row[m] for m in query.METRICS}, "before": row["previous"]}
+def _beside(row: dict, blank: bool = False) -> dict:
+    return {"now": {m: row[m] for m in query.METRICS}, "before": None if blank else row["previous"]}
 
 
 def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:

@@ -188,9 +188,15 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
     said = _listed(request, site_id, given)
     periods = said.asked.periods
     compared = periods is not None and len(periods) > 1
+    try:
+        with query.answering():
+            known = [*sitepages.known(said.site.workspace, site_id, periods), False]
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
 
     def cells(row: sitepages.Row) -> list:
-        before = exports.cells(row.found and row.found["previous"], True) if compared else []
+        was = row.found["previous"] if row.found and known[1] else None
+        before = exports.cells(was, True) if compared else []
         return [
             row.title,
             row.address,
@@ -199,7 +205,7 @@ def _export(request: HttpRequest, site_id: UUID, given: ListIn, as_: tables.Form
             " and ".join(REASONS[why] for why in row.why).capitalize(),
             row.potential,
             row.score,
-            *exports.cells(row.found, True),
+            *exports.cells(row.found if known[0] else None, True),
             *before,
         ]
 

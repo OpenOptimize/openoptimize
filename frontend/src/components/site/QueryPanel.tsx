@@ -30,7 +30,7 @@ export function QueryPanel({ site, query, asked, search, measures, about, old, o
           {!error && (!data || !fresh) && <p className="text-muted-foreground">Loading…</p>}
           {data && fresh && !error && (
             <>
-              <PerformanceChart small subject={{ title: query, hidden: 'One query', site, about, old }} measures={measures} now={data.now} before={data.before} points={data.points} period={search.period!} compared={search.before} height={170} />
+              <PerformanceChart small subject={{ title: query, hidden: 'One query', site, about, missing: search.missing, old }} measures={measures} now={data.now} before={data.before} points={data.points} period={search.period!} compared={search.before} height={170} />
               {data.pages.length > 0 && (
                 <section>
                   <h3 className="mb-1 font-medium">Pages shown</h3>
