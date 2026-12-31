@@ -9,18 +9,19 @@ from __future__ import annotations
 
 import logging
 import socket
+import threading
 import time
+from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import timedelta
 from fnmatch import fnmatchcase
 from ipaddress import IPv4Address, IPv6Address
 
-import httpx
 from django.db.models import Q
 from django.utils import timezone
 
-from engine.fetch import Blocked, is_public, read_site_file
+from engine.fetch import is_public, read_site_file
 
 from . import ranges
 from .models import Check, RangeList
@@ -31,8 +32,11 @@ log = logging.getLogger(__name__)
 
 FRESH = timedelta(days=1)
 TRY_AGAIN = timedelta(hours=1)
-# A list that couldn't be read for this long says nothing about who isn't in it.
-STALE = timedelta(days=7)
+# A maker may use an address this soon after putting it in its list. An address that isn't in one
+# read longer before the request than this proves nothing until the list is read again.
+SETTLED = timedelta(hours=1)
+# How long before this install first read a list the list is taken to have been the same.
+SAME_BEFORE = timedelta(days=1)
 # How long a range that has left a list still counts, and how old a request can be for its address
 # not being in the list to mean anything: makers move their crawlers, and publish only today's.
 KEPT = timedelta(days=30)
@@ -42,14 +46,17 @@ DNS_SECONDS = 20
 # For all the lists a batch needs that are due, read side by side.
 LISTS_SECONDS = 45
 DNS_KEPT_SECONDS = 3600
+# How long an address whose name server didn't answer is left alone.
+DNS_REST_SECONDS = 600
 DNS_KEPT = 20_000
 
 type Address = IPv4Address | IPv6Address
 
 _LISTS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="crawler-lists")
-_POOL = ThreadPoolExecutor(max_workers=16, thread_name_prefix="crawler-dns")
+_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix="crawler-dns")
 # What the DNS said lately, in memory only: a crawler asks for many pages from one address.
-_answers: dict[tuple[str, tuple[str, ...]], tuple[float, bool]] = {}
+_answers: dict[tuple[str, tuple[str, ...]], tuple[float, bool | None]] = {}
+_answering = threading.Lock()
 
 
 # --- lists -----------------------------------------------------------------------------------
@@ -60,17 +67,18 @@ def _read(name: str) -> list[str] | None:
     try:
         body, _final, _type = read_site_file(address, limit=LIST_MAX_BYTES)
         return ranges.parse(body, part)
-    except (Blocked, httpx.HTTPError, httpx.InvalidURL, ValueError, OSError) as e:
+    except Exception as e:
+        # Whatever is wrong with one, the others read beside it are still kept.
         log.warning("Could not read the crawler ranges at %s: %s", address, type(e).__name__)
         return None
 
 
-def refresh(names: Iterable[str]) -> None:
+def refresh(names: Iterable[str], fresh: timedelta = FRESH) -> None:
     """Read again any of these lists that is due. One that can't be read keeps what it had."""
     names = set(names)
     now = timezone.now()
     RangeList.objects.bulk_create([RangeList(name=n) for n in sorted(names)], ignore_conflicts=True)
-    due = Q(read_at=None) | Q(read_at__lt=now - FRESH)
+    due = Q(read_at=None) | Q(read_at__lt=now - fresh)
     rested = Q(tried_at=None) | Q(tried_at__lt=now - TRY_AGAIN)
     wanted = RangeList.objects.filter(due, rested, name__in=names).values_list("name", flat=True)
     # Claimed first, so two workers don't both ask.
@@ -85,9 +93,11 @@ def refresh(names: Iterable[str]) -> None:
         if found is None:
             continue
         today, oldest = now.date().isoformat(), (now - KEPT).date().isoformat()
-        before = RangeList.objects.get(name=name).entries
-        entries = {r: seen for r, seen in before.items() if seen >= oldest} | dict.fromkeys(found, today)
-        RangeList.objects.filter(name=name).update(entries=entries, read_at=now)
+        row = RangeList.objects.get(name=name)
+        entries = {r: seen for r, seen in row.entries.items() if seen >= oldest} | dict.fromkeys(found, today)
+        RangeList.objects.filter(name=name).update(
+            entries=entries, read_at=now, first_read_at=row.first_read_at or now
+        )
 
 
 # --- the DNS ---------------------------------------------------------------------------------
@@ -111,8 +121,10 @@ def _named(ip: str, masks: tuple[str, ...]) -> bool | None:
         host = each.lower().rstrip(".")
         if not any(fnmatchcase(host, mask) for mask in masks):
             continue
+        # Only its own kind: asked for both, the resolver says nothing of one that couldn't be found out.
+        kind = socket.AF_INET6 if ranges.plain(ip).version == 6 else socket.AF_INET
         try:
-            back = {ranges.plain(str(info[4][0])) for info in socket.getaddrinfo(host, None)}
+            back = {ranges.plain(str(info[4][0])) for info in socket.getaddrinfo(host, None, kind)}
         except socket.gaierror as e:
             sure = sure and e.errno in _NO_ADDRESS
             continue
@@ -124,33 +136,55 @@ def _named(ip: str, masks: tuple[str, ...]) -> bool | None:
     return False if sure else None
 
 
-def _ask(wanted: set[tuple[str, tuple[str, ...]]]) -> dict[tuple[str, tuple[str, ...]], bool | None]:
+def _remembered(ip: str, masks: tuple[str, ...]) -> bool | None:
+    """Ask, and remember the answer even when it comes too late for the batch that wanted it."""
+    try:
+        said = _named(ip, masks)
+    except Exception as e:
+        log.warning("Could not ask the DNS about a crawler: %s", type(e).__name__)
+        said = None
+    with _answering:
+        if len(_answers) >= DNS_KEPT:
+            _answers.clear()
+        kept = DNS_REST_SECONDS if said is None else DNS_KEPT_SECONDS
+        _answers[ip, masks] = (time.monotonic() + kept, said)
+    return said
+
+
+def forget_answers() -> None:
+    """Drop the addresses whose time is up."""
     now = time.monotonic()
-    found: dict[tuple[str, tuple[str, ...]], bool | None] = {
-        key: held[1] for key in wanted if (held := _answers.get(key)) and held[0] > now
-    }
-    asked = {_POOL.submit(_named, *key): key for key in wanted if key not in found}
+    with _answering:
+        for key in [key for key, (until, _said) in _answers.items() if until <= now]:
+            del _answers[key]
+
+
+def _ask(wanted: Iterable[tuple[str, tuple[str, ...]]]) -> dict[tuple[str, tuple[str, ...]], bool | None]:
+    """In this order, so that it is the last ones there is no time for."""
+    forget_answers()
+    with _answering:
+        found = {key: _answers[key][1] for key in wanted if key in _answers}
+    asked = {_POOL.submit(_remembered, *key): key for key in wanted if key not in found}
     done, late = wait(asked, timeout=DNS_SECONDS)
     for future in late:
         future.cancel()
-    if len(_answers) + len(done) > DNS_KEPT:
-        _answers.clear()
-    for future in done:
-        said = future.result() if future.exception() is None else None
-        found[asked[future]] = said
-        if said is not None:
-            _answers[asked[future]] = (now + DNS_KEPT_SECONDS, said)
-    return found
+    return found | {asked[future]: future.result() for future in done}
 
 
 # --- one batch -------------------------------------------------------------------------------
 
 
-def _lists(names: set[str]) -> tuple[dict[str, Ranges], set[str]]:
-    """What each list has, and which of them are new enough to say who isn't in them."""
-    held = list(RangeList.objects.filter(name__in=names).exclude(read_at=None))
-    since = timezone.now() - STALE
-    return {row.name: Ranges(row.entries) for row in held}, {r.name for r in held if r.read_at >= since}
+class _List(Ranges):
+    """A list as this install holds it, and the times it speaks for."""
+
+    def __init__(self, row: RangeList) -> None:
+        super().__init__(row.entries)
+        self.since = ((row.first_read_at or row.read_at) - SAME_BEFORE).timestamp()
+        self.until = (row.read_at + SETTLED).timestamp()
+
+
+def _lists(names: set[str]) -> dict[str, _List]:
+    return {row.name: _List(row) for row in RangeList.objects.filter(name__in=names).exclude(read_at=None)}
 
 
 def check(requests: list[Request]) -> list[str]:
@@ -164,16 +198,37 @@ def check(requests: list[Request]) -> list[str]:
             asked[key] = ip
     needed = {name for crawler, _ip in asked for name in methods[crawler].lists}
     refresh(needed)
-    held, current = _lists(needed)
+    held = _lists(needed)
     spoken = {crawler: Ranges(m.prefixes) for crawler, m in methods.items() if m.prefixes}
-    seen = {
-        (crawler, text): (crawler in spoken and ip in spoken[crawler])
-        or any(ip in held[name] for name in methods[crawler].lists if name in held)
-        for (crawler, text), ip in asked.items()
+
+    def look() -> dict[tuple[str, str], bool]:
+        return {
+            (crawler, text): (crawler in spoken and ip in spoken[crawler])
+            or any(ip in held[name] for name in methods[crawler].lists if name in held)
+            for (crawler, text), ip in asked.items()
+        }
+
+    seen = look()
+    # Before anyone is called a fake: the list as it is now, if it was read before they came.
+    behind = {
+        name
+        for r in requests
+        if seen.get((r.crawler, r.ip)) is False and methods[r.crawler].complete
+        for name in methods[r.crawler].lists
+        if name in held and r.at > held[name].until
     }
-    names = _ask({(ip, methods[c].names) for (c, ip), hit in seen.items() if not hit and methods[c].names})
-    since = (timezone.now() - KEPT).timestamp()
-    return [_state(r, seen, names, methods, current, since) for r in requests]
+    if behind:
+        refresh(behind, SETTLED)
+        held |= _lists(behind)
+        seen = look()
+    # The busiest first. A crawler asks for many pages, and one of many made-up addresses for few.
+    often = Counter(
+        (r.ip, methods[r.crawler].names) for r in requests if seen.get((r.crawler, r.ip)) is False
+    )
+    names = _ask([key for key, _n in often.most_common() if key[1]])
+    now = timezone.now()
+    since = (now - KEPT).timestamp()
+    return [_state(r, seen, names, methods, held, since, now.timestamp()) for r in requests]
 
 
 def _state(
@@ -181,8 +236,9 @@ def _state(
     seen: dict[tuple[str, str], bool],
     names: dict[tuple[str, tuple[str, ...]], bool | None],
     methods: dict[str, Method],
-    current: set[str],
+    held: dict[str, _List],
     since: float,
+    now: float,
 ) -> str:
     hit = seen.get((r.crawler, r.ip))
     if hit is None:
@@ -192,5 +248,7 @@ def _state(
     if hit or named:
         return Check.VERIFIED
     # Only when everything the maker offers was asked, and says who isn't its crawler as well.
-    sure = method.complete and named is False and current.issuperset(method.lists)
-    return Check.FAILED if sure and r.at >= since else Check.NONE
+    # A clock that is fast is no reason to wait for a later list.
+    at = min(r.at, now)
+    spoke = all(name in held and held[name].since <= at <= held[name].until for name in method.lists)
+    return Check.FAILED if method.complete and named is False and spoke and at >= since else Check.NONE

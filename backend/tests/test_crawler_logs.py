@@ -544,6 +544,23 @@ def failing(monkeypatch):
     monkeypatch.setattr(counting, "_count", count_or_fail)
 
 
+def test_one_busy_site_doesnt_keep_the_others_waiting(owner, log, monkeypatch):
+    other = make_site(owner, name="Second", home="https://example.com/nz/")
+    second = send(owner, "post", f"/api/sites/{other['id']}/crawler-log").json()
+    for n in range(3):
+        post(log, asked(at=NOW + timedelta(seconds=n)).encode())
+    post(second, asked("/nz/flights").encode())
+    monkeypatch.setattr(counting, "TURN_SECONDS", -1)
+    Job.objects.filter(kind=logs.COUNT_JOB).update(run_after=timezone.now())
+    jobs.run_next((logs.COUNT_JOB,))
+    jobs.run_next((logs.COUNT_JOB,))
+    assert not LogBatch.objects.filter(log_id=second["path"].rsplit("/", 1)[-1]).exists()
+    assert LogBatch.objects.exists()
+    monkeypatch.undo()
+    count()
+    assert paths() == {"/au/flights": 3, "/nz/flights": 1}
+
+
 def test_batches_that_cant_be_counted_hold_up_nothing(log, failing):
     for n in range(4):
         post(log, asked("/au/bad", at=NOW + timedelta(seconds=n)).encode())

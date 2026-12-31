@@ -4,6 +4,7 @@ Addresses are from the documentation ranges, which are let through as public her
 import json
 import socket
 from datetime import timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -54,7 +55,7 @@ def web(monkeypatch):
             raise socket.herror(1, "Unknown host")
         return name, [], [ip]
 
-    def forward(host, _port):
+    def forward(host, _port, _kind):
         ip = web.back.get(host)
         if isinstance(ip, Exception):
             raise ip
@@ -118,9 +119,14 @@ def test_a_name_has_to_lead_back_to_the_address(web):
 def test_a_name_server_that_doesnt_answer_proves_nothing(web, trouble):
     web.names[OUT] = trouble
     assert one("yandexbot", OUT) == "none"
+    # Left alone for a while, so one that is slow doesn't slow every batch.
+    assert one("yandexbot", OUT) == "none"
+    assert web.asked == [OUT]
+    checking._answers.clear()
     web.names[OUT] = "a.yandex.ru"
     web.back["a.yandex.ru"] = socket.gaierror(socket.EAI_AGAIN, "later")
     assert one("yandexbot", OUT) == "none"
+    checking._answers.clear()
     web.back["a.yandex.ru"] = OUT
     assert one("yandexbot", OUT) == "verified"
 
@@ -160,6 +166,7 @@ def test_a_list_is_read_again_each_day_and_keeps_what_it_had(web):
     assert len(web.asked) == 2
     row = RangeList.objects.get()
     row.entries[f"{IN}/32"] = "2020-01-01"
+    row.first_read_at = long_ago
     row.read_at = row.tried_at = long_ago
     row.save()
     assert one("gptbot", IN) == "failed"
@@ -188,6 +195,62 @@ def test_a_list_not_read_for_long_no_longer_disproves(web):
     RangeList.objects.update(read_at=timezone.now() - timedelta(days=8), tried_at=None)
     web.down = True
     assert (one("gptbot", IN), one("gptbot", OUT)) == ("verified", "none")
+
+
+def test_a_list_is_read_again_before_anyone_new_is_called_a_fake(web):
+    web.lists[GPT] = [f"{IN}/32"]
+    one("gptbot", IN)
+    before = NOW - timedelta(hours=3)
+    RangeList.objects.update(first_read_at=before, read_at=before, tried_at=before)
+    web.lists[GPT] = [f"{IN}/32", f"{OUT}/32"]
+    assert one("gptbot", OUT) == "verified"
+    assert one("gptbot", "198.51.100.8") == "failed"
+    assert len(web.asked) == 2
+    # And when it can't be read again, nobody is.
+    RangeList.objects.update(read_at=before, tried_at=before)
+    web.down = True
+    assert one("gptbot", "198.51.100.8") == "none"
+
+
+def test_what_a_list_was_before_this_install_read_it_isnt_known(web):
+    web.lists[GPT] = [f"{IN}/32"]
+    assert (one("gptbot", OUT, days=20), one("gptbot", OUT)) == ("none", "failed")
+
+
+def test_one_broken_list_loses_none_of_the_others(web):
+    web.lists[ranges.address_of("claude-user").partition("#")[0]] = b'prefix_sets = "x"'
+    web.lists[GPT] = [f"{IN}/32"]
+    checking.refresh({"claude-user", "gptbot"})
+    assert list(RangeList.objects.exclude(read_at=None).values_list("name", flat=True)) == ["gptbot"]
+
+
+def test_only_the_address_of_its_own_kind_is_asked_for(web, monkeypatch):
+    web.names["2001:db8::9"] = "a.yandex.ru"
+
+    def forward(_host, _port, kind):
+        assert kind == socket.AF_INET6
+        raise socket.gaierror(socket.EAI_AGAIN, "later")
+
+    monkeypatch.setattr(checking.socket, "getaddrinfo", forward)
+    assert one("yandexbot", "2001:db8::9") == "none"
+
+
+def test_an_address_isnt_remembered_past_its_time(web, monkeypatch):
+    one("yandexbot", OUT)
+    assert checking._answers
+    later = checking.time.monotonic() + checking.DNS_KEPT_SECONDS + 1
+    monkeypatch.setattr(checking, "time", SimpleNamespace(monotonic=lambda: later))
+    checking.forget_answers()
+    assert not checking._answers
+
+
+def test_the_busiest_are_asked_first(web, monkeypatch):
+    asked = []
+    monkeypatch.setattr(checking, "_ask", lambda wanted: asked.extend(wanted) or {})
+    at = int(NOW.timestamp())
+    rows = [Request(at, "example.com", "/", "", 200, "yandexbot", None, "x", ip) for ip in (IN, OUT, OUT)]
+    assert checking.check(rows) == ["none"] * 3
+    assert [ip for ip, _names in asked] == [OUT, IN]
 
 
 def test_every_shape_a_list_comes_in():
