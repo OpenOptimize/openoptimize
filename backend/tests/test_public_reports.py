@@ -6,7 +6,7 @@ import pytest
 from django.utils import timezone
 
 from accounts.models import Membership
-from googledata.models import Property
+from googledata.models import Property, SearchDay
 from publicapi.models import ApiToken
 from reports import registry
 from sites.models import Site
@@ -93,7 +93,12 @@ def test_dates_are_chosen_and_never_swapped_for_others(run):
     far = run("rank-tracking", 400, start="2020-01-01", end="2020-01-31")["detail"]
     assert "There are figures from" in far
     # Those partly outside are refused too, and the usual 28 days stop at the first day there is.
-    for asked in ({"start": "2020-01-01"}, {"start": str(start), "end": str(NEWEST + DAY)}):
+    for asked in (
+        {"start": "2020-01-01"},
+        {"end": "2020-01-31"},
+        {"start": str(NEWEST + DAY)},
+        {"start": str(start), "end": str(NEWEST + DAY)},
+    ):
         assert "There are figures from" in run("rank-tracking", 400, **asked)["detail"]
     oldest = NEWEST - DAY * 119
     assert run("rank-tracking", end=str(oldest + DAY * 4))["start"] == str(oldest)
@@ -115,6 +120,13 @@ def test_missing_days_are_said(run):
 def test_what_is_wrong_with_the_figures_is_said(run):
     prop = Property._base_manager.get()
     assert not any("problem" in note or "import" in note for note in run("rank-tracking")["notes"])
+    # With a day missing as well, both are said.
+    SearchDay._base_manager.update(by_page=True)
+    lose({"id": Site._base_manager.get().id}, {NEWEST - DAY * 4})
+    assert CUT_SHORT not in run("rank-tracking")["notes"]
+    SearchDay._base_manager.filter(day=NEWEST - DAY).update(capped=True)
+    notes = run("rank-tracking")["notes"]
+    assert CUT_SHORT in notes and any("hasn't come in" in note for note in notes)
     Property._base_manager.filter(id=prop.id).update(
         status="failed", error="Google said no", first_asked_at=timezone.now()
     )
@@ -129,6 +141,8 @@ def test_what_it_cannot_answer_is_refused(run):
     assert "can't be sorted" in run("low-ctr", 400, sort="nothing")["detail"]
     # `true` isn't 1, as in the app.
     run("low-ctr", 422, settings={"last": True})
+    run("low-ctr", 422, limit=True)
+    run("low-ctr", 422, offset=True)
     # One that was only misspelled would otherwise answer another question.
     run("low-ctr", 422, setting={})
     page = run("pages-by-month", limit=1, offset=1)

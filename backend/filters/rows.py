@@ -1,7 +1,7 @@
 """Filters on rows a screen already holds, such as a report's. See docs/decisions/0159.
 
-A row is asked for its text and its figures by the names in `tree.FIELDS`. Patterns and kinds of query are
-asked of Postgres, as on every other screen (docs/decisions/0160)."""
+A row is asked for its text and its figures by the names in `tree.FIELDS`. What is asked of a query is
+asked of Postgres, so that it means what it does in Search Console's lists (docs/decisions/0160)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from typing import Any
 from django.db import connection
 
 from . import words
-from .pages import _address, _said, matching
+from .pages import _address, matching
+from .sql import counted_words
 from .tree import FIELDS, NUMBER, Group, Part, holds, parts
 
 # As Search Console's lists round them.
@@ -27,31 +28,42 @@ def passing[R](rows: list[R], group: Group, value: Callable[[R, str], Any]) -> l
 
 
 def _test[R](part: Part, rows: list[R], value: Callable[[R, str], Any]) -> Callable[[R], bool]:
-    if part.on == "query_words":
-        return lambda row: part.holds(len(value(row, "query").split()))
+    if part.on in ("query", "query_is", "query_words"):
+        found = _queries(part, {value(row, "query") for row in rows})
+        return lambda row: (value(row, "query") in found) != part.negative
     if FIELDS[part.on][0] == NUMBER:
         return lambda row: part.holds(_rounded(part.on, value(row, part.on)))
-    on = "query" if part.on == "query_is" else part.on
-    if part.on == "query_is":
-        found = _of_kinds({value(row, on) for row in rows}, part.values)
-        passes: Callable[[str], bool] = found.__contains__
-    elif part.test == "matches":
-        passes = matching({value(row, on) for row in rows}, part.values).__contains__
-    else:
-        passes = _address(part) if on == "address" else _said(part)
-    return lambda row: passes(value(row, on)) != part.negative
+    texts = {value(row, part.on) for row in rows}
+    passes = matching(texts, part.values).__contains__ if part.test == "matches" else _address(part)
+    return lambda row: passes(value(row, part.on)) != part.negative
 
 
 def _rounded(on: str, figure: float | None) -> float | None:
     return figure if figure is None or on not in _PLACES else round(figure, _PLACES[on])
 
 
-def _of_kinds(texts: Collection[str], kinds: Collection[str]) -> set[str]:
+def _queries(part: Part, texts: Collection[str]) -> set[str]:
+    """Those the filter is true of before any "not", asked as `sql.query_q` asks it. Python and Postgres don't
+    agree on capitals and spaces in every language."""
+    if part.on == "query_words":
+        pattern = counted_words(part)
+        return _where(texts, "t ~ %s", [] if pattern is None else [pattern])
+    if part.on == "query_is":
+        return _where(texts, "t ~* %s", [words.KINDS[kind] for kind in part.values])
+    if part.test == "matches":
+        return matching(texts, part.values)
+    if part.test in ("is", "in"):
+        return _where(texts, "LOWER(t) = ANY(%s)", [[value.lower() for value in part.values]])
+    before, after = {"contains": ("%", "%"), "starts_with": ("", "%"), "ends_with": ("%", "")}[part.test]
+    like = [before + connection.ops.prep_for_like_query(value) + after for value in part.values]
+    return _where(texts, "UPPER(t) LIKE UPPER(%s)", like)
+
+
+def _where(texts: Collection[str], test: str, given: Collection[Any]) -> set[str]:
+    """Those that pass the test with any of what is given."""
     found: set[str] = set()
     with connection.cursor() as cursor:
-        for kind in kinds:
-            cursor.execute(
-                "SELECT t FROM unnest(%s::text[]) AS t WHERE t ~* %s", [list(texts), words.KINDS[kind]]
-            )
+        for one in given:
+            cursor.execute(f"SELECT t FROM unnest(%s::text[]) AS t WHERE {test}", [list(texts), one])
             found.update(text for (text,) in cursor.fetchall())
     return found

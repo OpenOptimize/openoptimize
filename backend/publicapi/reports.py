@@ -67,8 +67,8 @@ class ReportIn(Strict):
         default="", max_length=100, description="A column's `key`, or `name`. The report's own when left out."
     )
     descending: bool | None = None
-    limit: int = Field(default=50, ge=1, le=1000)
-    offset: int = Field(default=0, ge=0, le=1_000_000_000)
+    limit: StrictInt = Field(default=50, ge=1, le=1000)
+    offset: StrictInt = Field(default=0, ge=0, le=1_000_000_000)
     chart: bool = Field(default=False, description="Give `chart` too, for a report that has one.")
 
 
@@ -216,7 +216,7 @@ def _asked(workspace: Workspace, site_id: UUID, report: Report, payload: ReportI
     end = payload.end or last
     start = payload.start or max(first, end - timedelta(days=DEFAULT_DAYS - 1))
     # The screen would show those it has instead. Here that would answer another question.
-    if start < first or end > last:
+    if any(day and not first <= day <= last for day in (payload.start, payload.end)):
         raise HttpError(400, f"There are figures from {first} to {last} only")
     if start > end:
         raise HttpError(400, "The first day has to be before the last")
@@ -269,6 +269,7 @@ def _warnings(report: Report, asked: Asked, site_id: UUID) -> list[str]:
         said.append(f"One day of {these} hasn't come in: {days[0]}.")
     elif days:
         said.append(f"{len(days)} days of {these} haven't come in, between {days[0]} and {days[-1]}.")
-    if out["partial"] and not days:
+    # Missing days make figures partial by themselves.
+    if out["cut_short"] or (out["partial"] and not days):
         said.append("Google left some pages out, so figures can be too low.")
     return said

@@ -15,7 +15,8 @@ month, or which pages share a search.
   while a filter is on. Counting only some rows would change what is usual for the site, and so which rows are there.
 - **Each report says what it can be filtered by**: the search or the address, and those of clicks, impressions, CTR and position that are its columns.
   A report that says nothing has no Filters button, so one written before this still works.
-- **They mean what they do in Search Console.** They are written and read as in 0160, a test compares the two, and Postgres judges patterns.
+- **They mean what they do in Search Console.** They are written and read as in 0160, a test compares the two, and Postgres
+  judges what is asked of a query, as Python has other rules for some capitals and spaces.
 - **They are in the page's address, and aren't saved with a report.** Saved filters are to be shared by every screen.
 - **The public API has none yet**, as in 0160. Its `search` finds words in a name or address.
 

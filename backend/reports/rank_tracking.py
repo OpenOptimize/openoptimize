@@ -90,7 +90,9 @@ def _found(ask: Ask) -> Found:
     for one, why in wanted.items():
         lacks = len(gone[one]) > most
         none = len(gone[one]) == (now[1] - now[0]).days + 1
-        rows.append(_row(one, why, found[one], now, before, address.get(one.page, ""), lacks, none))
+        rows.append(
+            _row(one, why, found[one], now, before, address.get(one.page, ""), len(gone[one]), lacks, none)
+        )
         if lacks and rows[-1].values["position"] is None:
             unknown.add(rows[-1].id)
     return Found(rows, compared, frozenset(unknown))
@@ -103,6 +105,7 @@ def _row(
     now: Period,
     before: Period | None,
     address: str,
+    gone: int,
     lacks: bool,
     none: bool,
 ) -> Row:
@@ -129,7 +132,7 @@ def _row(
         "query",
         values,
         address,
-        _why(one, why, daily, days, best, worst, was, lacks, none),
+        _why(one, why, daily, days, best, worst, was, gone, lacks, none),
         id=f"{one.page or 'site'} {one.search}",
         follows=Follows(one.page),
     )
@@ -143,6 +146,7 @@ def _why(
     best: date | None,
     worst: date | None,
     was: float | None,
+    gone: int,
     lacks: bool,
     none: bool,
 ) -> str:
@@ -155,8 +159,9 @@ def _why(
     if (best is None or worst is None) and lacks:
         return f"{SOURCES[why]}. Too few of these days have come in to say whether {place.lower()} was seen."
     if best is None or worst is None:
+        when = "the days that have come in" if gone else "these dates"
         return (
-            f"{SOURCES[why]}. {place} wasn't seen for it on these dates. Google leaves out rare searches, so "
+            f"{SOURCES[why]}. {place} wasn't seen for it on {when}. Google leaves out rare searches, so "
             "it may have been shown a few times."
         )
 

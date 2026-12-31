@@ -11,7 +11,8 @@ from googledata import appearances, history
 from googledata.appearances import Shown
 
 from .registry import Answer, Ask, Card, Choice, Column, Number, Report, Row
-from .rows import SEARCHES, add_addresses, narrowed, ordered, paged
+from .rows import SEARCHES as BY_QUERY
+from .rows import add_addresses, narrowed, ordered, paged
 from .words import counted, spelled
 
 BOTH, NEW, LOST = "both", "new", "lost"
@@ -273,7 +274,7 @@ def _left_out(found: Found, show: str, on: str, one: str, many: str) -> list[str
 
 SEARCHES = Report(
     key="new-and-lost-searches",
-    filters=(*SEARCHES, "clicks", "impressions", "position"),
+    filters=(*BY_QUERY, "clicks", "impressions", "position"),
     title="New and lost searches",
     about="Searches your site has started or stopped appearing for",
     order=700,

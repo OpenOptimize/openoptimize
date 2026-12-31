@@ -17,6 +17,7 @@ from .test_filters import (  # noqa: F401 - some are fixtures
 )
 from .test_opportunities import CARS
 from .test_reports import get
+from .test_reports_rank_tracking import follow
 from .test_search_console_pages import FLIGHTS, NEWEST, SITE, hold
 from .test_site_index import fixture_site  # noqa: F401 - a fixture
 from .test_site_pages import site_web  # noqa: F401 - a fixture
@@ -65,10 +66,10 @@ def test_a_filter_finds_what_it_finds_in_search_console(owner, site):  # noqa: F
         assert found == queries(
             client, site, ("query", "contains", "guard"), ("clicks", "at_least", "6"), join=join
         )
-    unknown = passing(
-        [{"name": GUARD, "now": {"clicks": None}}], tree.read(json.dumps(both), tree.CONSOLE), value
-    )
-    assert unknown == []
+    # What isn't known isn't 0, which would be at most 6.
+    few = tree.read(json.dumps(said(("clicks", "at_most", "6"))), tree.CONSOLE)
+    assert passing([{"name": GUARD, "now": {"clicks": None}}], few, value) == []
+    assert passing([{"name": GUARD, "now": {"clicks": 0}}], few, value)
 
 
 @database
@@ -95,21 +96,63 @@ def test_filters_choose_rows_and_leave_the_headline(fixture_site):  # noqa: F811
 
 
 @database
+def test_capitals_and_spaces_of_other_languages_are_as_in_search_console(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site  # noqa: F811
+    texts = ["straße köln", "strasse", "ΟΔΟΣ", "οδοσ", "οδος", "İzmir", "ﬁn", "a\xa0b c", "50% off", "a_b"]
+    hold(site, SITE, {NEWEST - DAY * n: [(FLIGHTS, t, 1, 60, 6.0) for t in texts] for n in range(60)})
+    for part in [
+        *(("query", "contains", word) for word in ("ss", "SS", "ß", "STRASSE", "οδοσ", "i", "fi", "0%", "_")),
+        *(("query", "is", word) for word in ("straße", "STRASSE", "οδος", "ΟΔΟΣ", "izmir", "İZMIR")),
+        ("query", "not_contains", "ss"),
+        ("query", "starts_with", "STRAß"),
+        ("query", "ends_with", "ς"),
+        ("query_words", "at_least", "3"),
+        ("query_words", "at_most", "2"),
+    ]:
+        rows = get(client, site, POSITIONS, filters=json.dumps(said(part)))["rows"]
+        assert {r["name"] for r in rows} == queries(client, site["id"], part), part
+
+
+def every_report(of: dict) -> None:
+    """Something for each report to find."""
+    days = {NEWEST - DAY * n: [(FLIGHTS, "quiet", 0, 1, 1.0)] for n in range(28 * 6)}
+    months = {FLIGHTS: [900, 300, 500, 400, 300, 300], HOTELS: [50, 52, 200, 90, 80, 80], CARS: [100] * 6}
+    for page, found in months.items():
+        for n, clicks in enumerate(found):
+            days[NEWEST - DAY * (1 + 28 * n)].append((page, "found", clicks, clicks * 10, 5.0))
+    for n in range(28):
+        first, second = (FLIGHTS, HOTELS) if n % 2 else (HOTELS, FLIGHTS)
+        days[NEWEST - DAY * n] += [(first, "trips", 0, 30, 8.0), (second, "trips", 0, 10, 9.0)]
+    days[NEWEST] += [*((FLIGHTS, f"flight {n}", 20, 200, 3.0) for n in range(12)), (CARS, "low", 2, 900, 3.0)]
+    days[NEWEST - DAY * 40] += [("https://example.com/au/gone", "lost", 4, 90, 7.0)]
+    hold(of, SITE, days)
+
+
+@database
 def test_each_report_can_be_filtered_by_what_it_offers(fixture_site):  # noqa: F811
     """A figure to filter by is one of its columns, or it would let nothing through."""
     client, site, _, _ = fixture_site  # noqa: F811
-    rows = [(FLIGHTS, "flights", 4, 60, 6.0), (CARS, "cars", 9, 40, 2.0)]
-    hold(site, SITE, {NEWEST - DAY * n: rows for n in range(120)})
+    every_report(site)
+    follow(client, site, "found", "nobody saw this")
     for report in registry.all_():
-        said_ = get(client, site, f"/{report.key}")
-        assert said_["report"]["filters"] == list(report.filters) and report.filters, report.key
-        figures = {on for on in report.filters if tree.FIELDS[on][0] == tree.NUMBER} - {"query_words"}
-        assert figures <= {c["key"] for c in said_["columns"]}, report.key
+        whole = get(client, site, f"/{report.key}")
+        rows = whole["rows"]
+        assert rows and whole["total"] == len(rows), report.key
+        assert whole["report"]["filters"] == list(report.filters) and report.filters, report.key
         for on in report.filters:
-            low = [{"on": on, "operator": "at_least", "value": "0"}]
-            text = [{"on": on, "operator": "not_contains", "value": "nothing has this"}]
-            kind = [{"on": on, "operator": "is_not", "value": "near_me"}]
-            part = {tree.NUMBER: low, tree.TEXT: text, tree.CHOICE: kind}[tree.FIELDS[on][0]]
-            # A search nobody saw has no figures to be within a limit.
-            total = get(client, site, f"/{report.key}", filters=json.dumps(part))["total"]
-            assert total == said_["total"], (report.key, on)
+            kind = tree.FIELDS[on][0]
+            if kind == tree.NUMBER and on != "query_words":
+                assert on in {c["key"] for c in whole["columns"]}, (report.key, on)
+                part = (on, "at_most", "1000000")
+                known = sum(row["values"][on] is not None for row in rows)
+                # The search that nobody saw has no figures, which isn't 0.
+                assert known == len(rows) - (report.key == "rank-tracking"), (report.key, on)
+            else:
+                part = {
+                    tree.NUMBER: (on, "at_least", "1"),
+                    tree.TEXT: (on, "not_contains", "nothing has this"),
+                    tree.CHOICE: (on, "is_not", "near_me"),
+                }[kind]
+                known = len(rows)
+            total = get(client, site, f"/{report.key}", filters=json.dumps(said(part)))["total"]
+            assert total == known, (report.key, on)
