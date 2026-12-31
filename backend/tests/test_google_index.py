@@ -1,0 +1,577 @@
+"""Asking Google about a site's pages in its index: docs/decisions/0195. Every address and number
+is made up. Google is a stand-in on httpx's own transport, answering in the shape its reference gives."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import httpx
+import pytest
+from django.utils import timezone
+
+from accounts.models import Membership, Workspace
+from briefs import jobs, schedules
+from briefs.models import Job, Schedule
+from googledata import console, properties
+from googledata.properties import google_today
+from googleindex import allowance, checking, inspection
+from googleindex.models import Allowance, IndexChange, IndexDay, PageIndex, SiteShare
+from sites.models import Page, Site, SitePage
+
+from .helpers import send
+from .test_google_connection import connect, disconnect
+from .test_search_console import DOMAIN, WWW, FakeConsole, site_for, use
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+HOME = "https://www.example.com/"
+LONG_AGO = datetime(2025, 1, 1, tzinfo=UTC)
+
+
+def answer(verdict="PASS", coverage="Submitted and indexed", **more) -> dict:
+    status = {
+        "sitemap": ["https://www.example.com/sitemap.xml"],
+        "verdict": verdict,
+        "coverageState": coverage,
+        "robotsTxtState": "ALLOWED",
+        "indexingState": "INDEXING_ALLOWED",
+        "lastCrawlTime": "2026-12-01T04:05:06Z",
+        "pageFetchState": "SUCCESSFUL",
+        "googleCanonical": "https://www.example.com/a",
+        "userCanonical": "https://www.example.com/a",
+        "crawledAs": "MOBILE",
+        **more,
+    }
+    return {
+        "inspectionResultLink": "https://search.google.com/search-console/inspect?id=1",
+        "indexStatusResult": status,
+        "mobileUsabilityResult": {"verdict": "VERDICT_UNSPECIFIED"},
+        "richResultsResult": {"verdict": "PASS", "detectedItems": [{"richResultType": "FAQ"}]},
+    }
+
+
+NOT_INDEXED = answer("NEUTRAL", "Crawled - currently not indexed", googleCanonical=None)
+
+
+class FakeIndex(FakeConsole):
+    def __init__(self) -> None:
+        super().__init__()
+        self.answers: dict[str, dict] = {}
+        self.inspected: list[tuple[str, str]] = []
+        self.on_inspect = lambda address: None
+
+    def answer(self, transport, request: httpx.Request) -> httpx.Response:
+        if str(request.url) != inspection.URL:
+            return super().answer(transport, request)
+        if request.headers["authorization"] != "Bearer ya29.sentinel" or not self.live:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        body = json.loads(request.content)
+        assert body["languageCode"] == "en-US"
+        self.inspected.append((body["siteUrl"], body["inspectionUrl"]))
+        refused = self.on_inspect(body["inspectionUrl"])
+        if refused is not None:
+            return refused
+        found = self.answers.get(body["inspectionUrl"], answer())
+        return httpx.Response(200, json={"inspectionResult": found})
+
+    @property
+    def order(self) -> list[str]:
+        return [address.removeprefix(HOME) for _, address in self.inspected]
+
+
+def refusal(code: int, status: str = "", reason: str = "") -> httpx.Response:
+    details = [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": reason}] if reason else []
+    return httpx.Response(code, json={"error": {"code": code, "status": status, "details": details}})
+
+
+@pytest.fixture
+def fake(monkeypatch, settings) -> FakeIndex:
+    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    settings.GOOGLE_CLIENT_SECRET = "client-secret-sentinel-0123456789"
+    settings.CSRF_TRUSTED_ORIGINS = []
+    found = FakeIndex()
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda t, r: found.answer(t, r))
+    monkeypatch.setattr(console.time, "sleep", lambda s: None)
+    return found
+
+
+def add_pages(site: str, *tails: str, seen: datetime = LONG_AGO, home: str = HOME) -> list[Page]:
+    row = Site.objects.get(id=site)
+    made = []
+    for tail in tails:
+        page = Page.objects.create(
+            workspace_id=row.workspace_id, address=home + tail, first_seen=seen, last_seen=seen
+        )
+        SitePage.objects.create(workspace_id=row.workspace_id, site=row, page=page)
+        made.append(page)
+    return made
+
+
+@pytest.fixture
+def site(owner, fake) -> str:
+    connect(owner, fake)
+    fake.add(WWW, {})
+    found = site_for(owner)
+    use(owner, found, WWW)
+    return found
+
+
+def url(site: str, tail: str = "") -> str:
+    return f"/api/sites/{site}/google-index{tail}"
+
+
+def switch(client, site: str, on: bool = True, status: int = 200) -> dict:
+    response = send(client, "put", url(site, "/automatic"), {"on": on})
+    assert response.status_code == status, response.content
+    return response.json()
+
+
+def work() -> None:
+    while jobs.run_next(jobs.INSPECT_KINDS):
+        pass
+
+
+def again(client, site: str) -> dict:
+    """The site's next turn, on another day as Google counts them."""
+    ago = timezone.now() - timedelta(days=1)
+    PageIndex.objects.update(tried=ago)
+    Allowance.objects.update(day=google_today() - timedelta(days=1))
+    SiteShare.objects.update(day=google_today() - timedelta(days=1))
+    turn(site)
+    return client.get(url(site)).json()
+
+
+def turn(site: str) -> None:
+    Schedule.objects.filter(kind=checking.JOB, subject=site).update(due=timezone.now())
+    schedules.tick()
+    work()
+
+
+def clicks(monkeypatch, found: dict[str, int]) -> None:
+    ids = dict(Page.objects.values_list("address", "id"))
+    monkeypatch.setattr(checking, "clicks_of", lambda w, s: {ids[HOME + a]: n for a, n in found.items()})
+
+
+# --- one page -----------------------------------------------------------------------------
+
+
+def test_a_page_is_checked_and_the_whole_answer_kept(owner, fake, site):
+    [page] = add_pages(site, "a")
+    fake.answers[HOME + "a"] = answer(coverage="Submitted and\x00 indexed")
+    switch(owner, site)
+    work()
+    assert fake.inspected == [(WWW, HOME + "a")]
+    row = PageIndex.objects.get(page=page)
+    assert (row.verdict, row.coverage, row.indexed) == ("PASS", "Submitted and indexed", True)
+    assert (row.robots, row.fetch, row.crawled_as, row.rich) == ("ALLOWED", "SUCCESSFUL", "MOBILE", "PASS")
+    assert row.crawled == datetime(2026, 12, 1, 4, 5, 6, tzinfo=UTC)
+    assert row.answer["richResultsResult"]["detectedItems"] == [{"richResultType": "FAQ"}]
+    assert row.checked == row.first_checked == row.changed
+    [change] = IndexChange.objects.filter(page=page)
+    assert change.was_indexed is None and change.indexed
+    day = IndexDay.objects.get(site=site)
+    assert (day.day, day.pages, day.checked, day.indexed) == (google_today(), 1, 1, 1)
+    assert day.reasons == {"Submitted and indexed": 1}
+    said = owner.get(url(site)).json()
+    assert (said["state"], said["pages"], said["checked"], said["indexed"]) == ("on", 1, 1, 1)
+    assert said["properties"][0]["used"] == said["properties"][0]["checked_today"] == 1
+
+
+def test_only_a_change_of_state_makes_a_row(owner, fake, site):
+    [page] = add_pages(site, "a")
+    switch(owner, site)
+    work()
+    # A later crawl alone is no change.
+    fake.answers[HOME + "a"] = answer(lastCrawlTime="2026-12-20T00:00:00Z")
+    again(owner, site)
+    assert IndexChange.objects.count() == 1
+    first = PageIndex.objects.get(page=page)
+    assert first.crawled == datetime(2026, 12, 20, tzinfo=UTC) and first.checked > first.first_checked
+    fake.answers[HOME + "a"] = NOT_INDEXED
+    said = again(owner, site)
+    assert (said["checked"], said["indexed"]) == (1, 0)
+    last = IndexChange.objects.order_by("seen").last()
+    assert (last.was_indexed, last.indexed, last.coverage) == (True, False, "Crawled - currently not indexed")
+    assert last.google_canonical == ""
+
+
+@pytest.mark.parametrize(
+    ("verdict", "coverage", "indexed"),
+    [
+        ("PASS", "Submitted and indexed", True),
+        ("PASS", "Indexed, not submitted in sitemap", True),
+        ("NEUTRAL", "Indexed, though blocked by robots.txt", True),
+        ("NEUTRAL", "Page with redirect", False),
+        ("NEUTRAL", "URL is unknown to Google", False),
+        ("FAIL", "Not found (404)", False),
+        ("NEUTRAL", "Indexing something Google words later", False),
+        ("", "", None),
+    ],
+)
+def test_what_counts_as_indexed(verdict, coverage, indexed):
+    assert inspection.is_indexed(verdict, coverage) is indexed
+
+
+def test_an_answer_that_says_nothing_is_unknown_and_not_left_out():
+    said = inspection.state({"indexStatusResult": {"verdict": "VERDICT_UNSPECIFIED"}})
+    assert said["indexed"] is None and said["verdict"] == ""
+    assert inspection.crawl({"indexStatusResult": {"lastCrawlTime": "1970-01-01T00:00:00Z"}}) == (None, "")
+    assert inspection.crawl({"indexStatusResult": {"lastCrawlTime": "2026-99-01T00:00:00Z"}}) == (None, "")
+
+
+# --- which pages, in what order -----------------------------------------------------------
+
+
+def test_pages_with_clicks_and_new_ones_go_first(owner, fake, site, monkeypatch):
+    add_pages(site, "old", "few", "many")
+    add_pages(site, "new", seen=timezone.now())
+    clicks(monkeypatch, {"few": 2, "many": 90})
+    switch(owner, site)
+    work()
+    assert fake.order == ["many", "few", "new", "old"]
+
+
+def test_the_rest_have_every_other_check_when_a_day_cannot_hold_them_all():
+    now = timezone.now()
+
+    def made(n, clicks, tried=None):
+        return checking.Candidate(UUID(int=n), f"{HOME}{n}", clicks, LONG_AGO, tried)
+
+    old = now - timedelta(days=9)
+    first = [made(1, 5, now - timedelta(days=1)), made(2, 3), made(3, 1, old)]
+    rest = [made(4, 0, old), made(5, 0), made(6, 0, now - timedelta(days=2))]
+    got = [p.id.int for p in checking.in_turn(first + rest, 4, now)]
+    assert got == [2, 5, 3, 4]
+    # Few that go first leave their turns to the rest.
+    assert [p.id.int for p in checking.in_turn([first[0], *rest], 3, now)] == [1, 5, 4]
+    assert checking.in_turn(first + rest, 0, now) == checking.in_turn(first + rest, -3, now) == []
+
+
+def test_a_turn_picks_up_where_the_last_stopped(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b", "c", "d")
+    monkeypatch.setattr(allowance, "BY_ITSELF", 3)
+    switch(owner, site)
+    work()
+    assert fake.order == ["a", "b", "c"]
+    turn(site)
+    assert len(fake.order) == 3
+    again(owner, site)
+    assert fake.order[3] == "d" and len(fake.order) == 6
+
+
+def test_a_page_is_asked_about_once_a_day(owner, fake, site):
+    add_pages(site, "a")
+    switch(owner, site)
+    work()
+    turn(site)
+    assert fake.order == ["a"]
+
+
+def test_a_page_at_a_new_address_is_asked_about_again(owner, fake, site):
+    [page] = add_pages(site, "a")
+    switch(owner, site)
+    work()
+    Page.objects.filter(id=page.id).update(address=HOME + "moved")
+    turn(site)
+    assert fake.order == ["a", "moved"]
+    turn(site)
+    assert fake.order == ["a", "moved"]
+
+
+def test_a_long_turn_lets_other_sites_in(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b", "c")
+    monkeypatch.setattr(checking, "SLICE_SECONDS", -1)
+    switch(owner, site)
+    jobs.run_next(jobs.INSPECT_KINDS)
+    assert fake.order == ["a"]
+    assert Job.objects.filter(kind=checking.JOB, status="queued").count() == 1
+    work()
+    assert fake.order == ["a", "b", "c"]
+
+
+def test_each_page_goes_through_the_narrowest_property_that_has_it(owner, fake, site):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    add_pages(site, "a")
+    add_pages(site, "b", home="https://shop.example.com/")
+    add_pages(site, "c", home="https://notexample.com/")
+    switch(owner, site)
+    work()
+    assert set(fake.inspected) == {(DOMAIN, "https://shop.example.com/b"), (WWW, HOME + "a")}
+    said = owner.get(url(site)).json()
+    assert said["outside"] == 1 and [p["pages"] for p in said["properties"]] == [1, 1]
+
+
+def test_pages_left_out_of_the_site_are_not_asked_about(owner, fake, site):
+    [page] = add_pages(site, "a")
+    Page.objects.filter(id=page.id).update(excluded=True)
+    switch(owner, site)
+    work()
+    assert fake.inspected == [] and not IndexDay.objects.exists()
+
+
+# --- Google's limits ----------------------------------------------------------------------
+
+
+def test_some_of_the_day_is_kept_for_people(owner, fake, site, monkeypatch):
+    add_pages(site, "a", "b")
+    monkeypatch.setattr(allowance, "BY_ITSELF", 1)
+    switch(owner, site)
+    work()
+    assert len(fake.order) == 1
+    assert allowance.take(WWW, 2) == 0
+    with pytest.raises(allowance.UsedUp):
+        allowance.take(WWW, 2)
+
+
+def test_a_full_minute_waits(monkeypatch):
+    monkeypatch.setattr(allowance, "A_MINUTE", 2)
+    now = timezone.now()
+    assert [allowance.take(WWW, 9, now) for _ in range(2)] == [0, 0]
+    assert allowance.take(WWW, 9, now + timedelta(seconds=20)) == pytest.approx(40)
+    assert allowance.take(DOMAIN, 9, now) == 0
+    assert allowance.take(WWW, 9, now + timedelta(seconds=60)) == 0
+    assert allowance.used([WWW, DOMAIN, "sc-domain:other.example"]) == {
+        WWW: 3,
+        DOMAIN: 1,
+        "sc-domain:other.example": 0,
+    }
+
+
+def test_a_try_again_after_no_answer_is_counted_too(owner, fake, site):
+    add_pages(site, "a")
+    said = iter([refusal(503)])
+    fake.on_inspect = lambda address: next(said, None)
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == 2 and Allowance.objects.get().used == 2
+
+
+@pytest.mark.parametrize(
+    ("wanted", "most", "given"),
+    [
+        ({"a": 10, "b": 5000, "c": 5000}, 1800, {"a": 10, "b": 895, "c": 895}),
+        ({"a": 1, "b": 1}, 1800, {"a": 1, "b": 1}),
+        ({"a": 5000}, 1800, {"a": 1800}),
+        ({}, 1800, {}),
+    ],
+)
+def test_sites_share_a_property_evenly_and_leave_what_they_do_not_need(wanted, most, given):
+    assert allowance.split(wanted, most) == given
+
+
+def test_sites_of_one_property_share_its_day(owner, fake, site, monkeypatch):
+    monkeypatch.setattr(allowance, "BY_ITSELF", 4)
+    add_pages(site, *"abcdef")
+    other = site_for(owner, home=HOME + "x/", name="Other")
+    use(owner, other, WWW)
+    add_pages(other, *(f"x/{n}" for n in range(6)))
+    # What the other wants is known before the first has its turn.
+    SiteShare.objects.create(
+        workspace=Workspace.objects.get(),
+        site_id=other,
+        site_url=WWW,
+        key=allowance.key_of(WWW),
+        pages=6,
+        wanted=6,
+        day=google_today(),
+    )
+    switch(owner, site)
+    work()
+    assert fake.order == ["a", "b"]
+    switch(owner, other)
+    work()
+    assert fake.order[2:] == ["x/0", "x/1"]
+    # One no longer checked leaves its part to the other.
+    switch(owner, site, on=False)
+    assert owner.get(url(other)).json()["properties"][0]["share"] == 4
+
+
+@pytest.mark.parametrize(
+    ("first", "rest", "share", "days"),
+    [
+        (0, 0, 1800, 0),
+        (10, 500, 1800, 1),
+        (100, 8500, 1800, 5),
+        (3600, 3600, 1800, 4),
+        (5000, 10, 1800, 3),
+        (1, 1, 0, None),
+    ],
+)
+def test_how_long_a_round_takes(first, rest, share, days):
+    assert allowance.round_days(first, rest, share) == days
+
+
+# --- what can go wrong --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("made", "problem"),
+    [
+        (lambda: refusal(429, "RESOURCE_EXHAUSTED"), "quota"),
+        (lambda: refusal(503), "unreachable"),
+        (lambda: httpx.Response(200, json={"inspectionResult": {}}), "unreachable"),
+        (lambda: refusal(403, "PERMISSION_DENIED"), "no-access"),
+        (lambda: refusal(403, "PERMISSION_DENIED", "SERVICE_DISABLED"), "api-off"),
+    ],
+)
+def test_a_problem_is_said_and_only_a_pause_ends_by_itself(owner, fake, site, made, problem):
+    add_pages(site, "a")
+    fake.on_inspect = lambda address: made()
+    switch(owner, site)
+    work()
+    [through] = owner.get(url(site)).json()["properties"]
+    assert through["problem"] == problem
+    pauses = problem in ("quota", "unreachable")
+    assert bool(through["paused_until"]) == pauses
+    waiting = Job.objects.filter(kind=checking.JOB, status="queued")
+    assert waiting.count() == int(pauses)
+    assert not PageIndex.objects.exists() and not IndexDay.objects.exists()
+    # Put right, the next turn clears it.
+    fake.on_inspect = lambda address: None
+    SiteShare.objects.update(paused_until=None)
+    waiting.update(run_after=timezone.now())
+    turn(site)
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == ""
+    assert PageIndex.objects.get().indexed
+
+
+def test_pauses_get_longer(owner, fake, site):
+    add_pages(site, "a")
+    fake.on_inspect = lambda address: refusal(429)
+    switch(owner, site)
+    work()
+    waits = []
+    for _ in range(3):
+        row = SiteShare.objects.get()
+        waits.append(round((row.paused_until - timezone.now()).total_seconds() / 60))
+        SiteShare.objects.update(paused_until=None)
+        Job.objects.filter(status="queued").update(run_after=timezone.now())
+        work()
+    assert waits == [2, 4, 8]
+
+
+def test_a_paused_property_is_left_alone(owner, fake, site):
+    add_pages(site, "a")
+    fake.on_inspect = lambda address: refusal(429)
+    switch(owner, site)
+    work()
+    Job.objects.filter(status="queued").update(run_after=timezone.now())
+    work()
+    assert len(fake.inspected) == 1
+    assert Job.objects.filter(status="queued", run_after__gt=timezone.now()).count() == 1
+
+
+def test_an_address_google_refuses_holds_up_nothing_else(owner, fake, site):
+    add_pages(site, "a", "b", "c")
+    said = {HOME + "a": refusal(400, "INVALID_ARGUMENT"), HOME + "b": refusal(403, "PERMISSION_DENIED")}
+    fake.on_inspect = said.get
+    switch(owner, site)
+    work()
+    assert fake.order == ["a", "b", "c"]
+    kept = {r.address.removeprefix(HOME): (r.checked is not None, r.error) for r in PageIndex.objects.all()}
+    assert kept == {
+        "a": (False, checking.BAD_ADDRESS),
+        "b": (False, checking.BAD_ADDRESS),
+        "c": (True, ""),
+    }
+    found = owner.get(url(site)).json()
+    assert found["checked"] == 1 and found["properties"][0]["problem"] == ""
+
+
+def test_a_property_that_cannot_be_read_stops_after_a_few(owner, fake, site):
+    add_pages(site, *"abcdef")
+    fake.on_inspect = lambda address: refusal(403, "PERMISSION_DENIED")
+    switch(owner, site)
+    work()
+    assert len(fake.inspected) == checking.DENIED and not PageIndex.objects.exists()
+
+
+def test_disconnecting_stops_it_and_says_so(owner, fake, site):
+    add_pages(site, "a")
+    switch(owner, site)
+    disconnect(owner)
+    work()
+    assert fake.inspected == []
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "connect"
+
+
+def test_a_withdrawn_grant_asks_to_reconnect(owner, fake, site):
+    add_pages(site, "a")
+    switch(owner, site)
+    fake.live.clear()
+    work()
+    assert owner.get(url(site)).json()["properties"][0]["problem"] == "reconnect"
+
+
+# --- the switch ---------------------------------------------------------------------------
+
+
+def test_nothing_is_asked_until_someone_starts_it(owner, fake, site):
+    add_pages(site, "a")
+    said = owner.get(url(site)).json()
+    assert (said["state"], said["next_due"], said["round_days"]) == ("off", None, 1)
+    schedules.tick()
+    work()
+    assert fake.inspected == []
+
+
+def test_turning_it_off_part_way_stops_and_keeps_what_is_known(owner, fake, site):
+    add_pages(site, "a", "b", "c")
+    fake.on_inspect = lambda address: switch(owner, site, on=False) and None if address[-1] == "b" else None
+    switch(owner, site)
+    work()
+    assert fake.order == ["a", "b"]
+    assert PageIndex.objects.count() == 1 and not SiteShare.objects.exists()
+    assert not Job.objects.filter(kind=checking.JOB, status__in=["queued", "failed"]).exists()
+    said = owner.get(url(site)).json()
+    assert (said["state"], said["checked"]) == ("off", 1)
+
+
+def test_starting_twice_queues_one_job(owner, fake, site):
+    switch(owner, site)
+    switch(owner, site)
+    assert Job.objects.filter(kind=checking.JOB).count() == 1
+
+
+def test_a_site_with_no_property_has_nothing_to_ask_through(owner, fake):
+    alone = site_for(owner)
+    assert owner.get(url(alone)).json()["state"] == "connect"
+    assert "property" in switch(owner, alone, status=400)["detail"]
+
+
+@pytest.mark.parametrize("role", ["member", "guest"])
+def test_only_owners_and_admins_see_or_change_it(owner, fake, site, role):
+    Membership.objects.update(role=role)
+    assert owner.get(url(site)).status_code == 403
+    switch(owner, site, status=403)
+
+
+def test_another_workspaces_site_is_not_found(owner, fake, site):
+    other = Workspace.objects.create(organisation=Workspace.objects.get().organisation, name="Other")
+    Site.objects.filter(id=site).update(workspace=other)
+    assert owner.get(url(site)).status_code == 404
+    switch(owner, site, status=404)
+
+
+def test_deleting_the_site_takes_its_days_and_switch_and_leaves_the_pages(owner, fake, site):
+    add_pages(site, "a")
+    switch(owner, site)
+    work()
+    assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    assert not IndexDay.objects.exists() and not SiteShare.objects.exists()
+    assert not Schedule.objects.filter(kind=checking.JOB).exists()
+    assert PageIndex.objects.count() == 1
+
+
+def test_it_has_a_thread_of_its_own():
+    assert set(jobs.INSPECT_KINDS) == {checking.JOB}
+    assert not set(jobs.INSPECT_KINDS) & set(jobs.LONG_KINDS + jobs.SCORE_KINDS)
+
+
+def test_a_google_answer_is_never_logged(owner, fake, site, caplog):
+    add_pages(site, "a")
+    fake.on_inspect = lambda address: refusal(503)
+    switch(owner, site)
+    work()
+    assert "ya29.sentinel" not in caplog.text and properties.google_today()

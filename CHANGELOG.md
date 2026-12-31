@@ -19,6 +19,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
+- **Google can be asked whether each page of a site is in its index**, a few times a day, within what Google allows each Search Console property. Pages with clicks and new pages
+  go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site, which for now takes an API call: the
+  screen comes next. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
 
 ## 1.9.0
 

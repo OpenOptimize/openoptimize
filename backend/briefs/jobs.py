@@ -64,6 +64,8 @@ LONG_KINDS = (
 # Scoring a site's pages builds a brief for each keyword, so many can take hours. A thread of its
 # own, so neither a brief someone is waiting on nor a site read waits behind it.
 SCORE_KINDS = ("score_pages",)
+# Asking Google about each of a site's pages takes a second or two a page, thousands a day.
+INSPECT_KINDS = ("check_google_index",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery

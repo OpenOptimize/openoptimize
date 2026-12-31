@@ -81,6 +81,7 @@ from googledata.models import (
     SourceQueryDay,
     WorkspaceConnection,
 )
+from googleindex.models import IndexChange, IndexDay, PageIndex, SiteShare
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -408,6 +409,19 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         **of_property, source="discover", kind="page", day=when.date(), imported=when, capped=True
     )
     SearchGap.objects.create(**of_property, source="news", kind="query", why="refused")
+    stood = {"workspace": workspace, "page": page, "verdict": "PASS", "indexed": True}
+    PageIndex.objects.create(
+        **stood,
+        address=page.address,
+        tried=when,
+        checked=when,
+        answer={"inspectionResultLink": f"{tag}-link"},
+    )
+    IndexChange.objects.create(**stood, seen=when)
+    IndexDay.objects.create(workspace=workspace, site=site, day=when.date(), pages=1, checked=1, indexed=1)
+    SiteShare.objects.create(
+        workspace=workspace, site=site, site_url=prop.site_url, key=f"{tag}-key", day=when.date()
+    )
     Schedule.objects.create(
         workspace=workspace, kind="check_search_console", subject=of_property["property"].id, due=when
     )

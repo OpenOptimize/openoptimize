@@ -49,6 +49,7 @@ from googledata.models import (
     SiteProperty,
     WorkspaceConnection,
 )
+from googleindex.models import IndexChange, IndexDay, PageIndex, SiteShare
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import (
@@ -91,6 +92,8 @@ LOCK_ORDER = (
     KeywordBrief,
     PageLink,
     PublishConnection,
+    # Only a job that holds the workspace writes the rest of what Google said of its pages.
+    SiteShare,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
@@ -146,6 +149,10 @@ ORDER = (
     SearchAddress,
     SiteProperty,
     Property,
+    SiteShare,
+    IndexDay,
+    IndexChange,
+    PageIndex,
     SitePage,
     PageKeyword,
     DismissedPage,

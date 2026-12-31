@@ -266,6 +266,13 @@ The worker scores the [pages of one site](site-pages.md#score-your-pages) at a t
 a second site waits. To score more at once, set `WORKER_SCORE_THREADS` in `.env`, such
 as `2`, and restart.
 
+## Asking Google about several sites at once
+
+The worker asks Google whether pages are in its index one at a time, about 2,000 an
+hour. With many large sites, set `WORKER_INSPECT_THREADS` in `.env`, such as `2`, and
+restart. Each Search Console property still has at most 2,000 a day, which is Google's
+limit.
+
 ## Load example briefs
 
 A seed file holds briefs and drafts that were built before. Loading one costs
