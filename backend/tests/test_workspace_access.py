@@ -246,11 +246,11 @@ def _ids(place) -> dict:
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
         "page_id": page.id,
-        "account_id": WorkspaceConnection.objects.create(
-            workspace=a, token_sealed="nothing", connected=timezone.now()
-        ).id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
+        ).id,
+        "account_id": WorkspaceConnection.objects.create(
+            workspace=a, subject="1001", email="sam@agency.example", token_sealed="unread", connected=now
         ).id,
     }
 
