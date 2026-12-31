@@ -9,6 +9,7 @@ lock for the log (`turn`).
 from __future__ import annotations
 
 import hmac
+import logging
 import secrets
 import time
 from collections.abc import Callable
@@ -30,12 +31,14 @@ from .models import CrawlerLog, LogBatch, LogUpload
 from .reading import Limits, Unreadable, lines, pieces
 from .taking import Counts, Request, Sieve
 
+log_error = logging.getLogger(__name__)
+
 COUNT_JOB = "count_crawler_requests"
 REMOVE_JOB = "remove_crawler_log"
 # The start of every access token's, so an export or a log line takes it out like any other.
 SECRET_START = "oo_log_"
 # One batch sent to the address.
-SENT = Limits(sent=10_000_000, unpacked=100_000_000, lines=100_000)
+SENT = Limits(sent=10_000_000, unpacked=40_000_000, lines=100_000)
 # How many requests a row of `LogBatch` holds.
 ROWS = 5_000
 # The most rows that can wait to be counted for one log. Past that the worker isn't running, or
@@ -48,6 +51,9 @@ UPLOADS_SHOWN = 10
 # A file is read this far ahead of the worker, and given up on when the worker does nothing for so long.
 FILE_WAITING_MAX = 100
 STUCK_SECONDS = 180
+# How often a file being read says it still is, and how long after the last time it was cut off.
+SAID_EVERY = 30
+CUT_OFF = timedelta(minutes=15)
 
 
 class NotAllowed(Exception):
@@ -60,6 +66,10 @@ class Gone(Exception):
 
 class Behind(Exception):
     """Too much is waiting to be counted already."""
+
+
+class Busy(Exception):
+    """Another file is being read for this site."""
 
 
 def file_limits() -> Limits:
@@ -137,13 +147,19 @@ def opened_by(log_id: UUID, secret: str) -> CrawlerLog | None:
 # --- taking it in ----------------------------------------------------------------------------
 
 
-def _wake(workspace: Workspace, log_id: UUID, wait: timedelta) -> None:
-    """Have what is waiting counted. A job that is still to start does for this as well."""
-    waiting = Job.objects.in_workspace(workspace).filter(
-        kind=COUNT_JOB, status=Job.Status.QUEUED, payload__subject=str(log_id)
-    )
-    if waiting.exists():
-        return
+def wake(workspace: Workspace, log_id: UUID | str, wait: timedelta) -> None:
+    """Have what is waiting counted, in the transaction that adds it. A job that is still to start does
+    for this as well. It is held until then, so it can't start, find nothing and end just before
+    what it was relied on for is there to be seen."""
+    table = Job._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT 1 FROM "{table}" WHERE "{table}"."workspace_id" = %s AND "{table}"."kind" = %s '
+            f'AND "{table}"."status" = %s AND "{table}"."payload"->>\'subject\' = %s LIMIT 1 FOR KEY SHARE',
+            [workspace.id, COUNT_JOB, Job.Status.QUEUED, str(log_id)],
+        )
+        if cursor.fetchone() is not None:
+            return
     job = jobs.enqueue(workspace, COUNT_JOB, {"subject": str(log_id)})
     if wait:
         Job.objects.in_workspace(workspace).filter(id=job.id).update(run_after=timezone.now() + wait)
@@ -190,7 +206,7 @@ def take_batch(log: CrawlerLog, read: Callable[[int], bytes]) -> Counts:
         if not hold_workspace(log.workspace_id):
             raise Gone
         if found:
-            _wake(log.workspace, log.id, SOON)
+            wake(log.workspace, log.id, SOON)
         _hold_log(log)
         _store(log, found, None)
         # Turned off, or given a new secret, since this began: that one no longer opens it.
@@ -222,8 +238,12 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
         log = _held(workspace, user_id, site_id)
         if _waiting(log) >= WAITING_MAX:
             raise Behind
+        # Each holds one of the web server's threads for as long as it takes.
+        reading = LogUpload.objects.in_workspace(workspace).filter(log=log, status=LogUpload.Status.READING)
+        if reading.filter(touched__gt=timezone.now() - CUT_OFF).exists():
+            raise Busy
         # The worker counts what is there each time, and one more turn at the end settles it.
-        _wake(workspace, log.id, SOON)
+        wake(workspace, log.id, SOON)
         upload = LogUpload.objects.create(
             workspace_id=workspace.id, log=log, name=name, touched=timezone.now()
         )
@@ -239,20 +259,21 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
         with transaction.atomic():
             if not hold_workspace(workspace.id):
                 raise Gone
-            _wake(workspace, log.id, timedelta(0))
+            wake(workspace, log.id, timedelta(0))
             _hold_log(log)
             _store(log, found, upload)
             mine.update(touched=timezone.now(), counts=sieve.counts.out(), **more)
 
     held: list[Request] = []
+    said = time.monotonic()
     try:
         for n, line in enumerate(lines(pieces(read, limits), limits), 1):
             request = sieve.take(line)
             if request is not None:
                 held.append(request)
             # Now and then with nothing to show for it too, so a long file is seen to be moving.
-            if len(held) >= ROWS or n % 200_000 == 0:
-                now, held = held, []
+            if len(held) >= ROWS or (n % 500 == 0 and time.monotonic() - said > SAID_EVERY):
+                now, held, said = held, [], time.monotonic()
                 keep(now)
                 _let_it_catch_up(log)
     except Unreadable as e:
@@ -260,6 +281,12 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
     except OSError:
         # The browser went away. Nobody is there to tell, but the list of files still says it.
         error = "The file stopped arriving part way. Add it again: nothing is counted twice."
+    except Gone:
+        raise
+    except Exception:
+        # Ours to fix. The list of files says so, and what was read is kept.
+        log_error.exception("Could not read a log file")
+        error = "Something went wrong reading this file, so the rest was left."
     keep(held, status=LogUpload.Status.COUNTING, error=error)
     upload.refresh_from_db()
     return upload

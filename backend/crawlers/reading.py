@@ -141,8 +141,10 @@ def lines(found: Iterable[bytes], limits: Limits) -> Iterator[bytes | None]:
                 yield counted(None)
             else:
                 line = (held + piece[start:end]).strip()
-                if line:
-                    yield counted(line if len(line) <= LINE_MAX else None)
+                # An empty one takes time to read as well, so it counts towards the limit.
+                line = counted(line if len(line) <= LINE_MAX else None)
+                if line != b"":
+                    yield line
             held = b""
             start = end + 1
         if not skipping:
@@ -184,7 +186,7 @@ _FROM_OUTSIDE = {"eyeball", "orangeToOrange", "unknown"}
 
 def _inner(said: dict) -> bool:
     source = said.get("ClientRequestSource") or said.get("RequestSource")
-    if source:
+    if isinstance(source, str) and source:
         return source not in _FROM_OUTSIDE
     return said.get("WorkerSubrequest") is True or bool(said.get("ParentRayID"))
 

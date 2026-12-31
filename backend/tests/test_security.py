@@ -128,7 +128,10 @@ def routes() -> list[tuple[str, str]]:
 
 
 BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
-PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
+# A site's own secret opens these, and nothing else does (decision 0185). tests/test_crawler_logs.py has
+# what one site's secret can't do to another.
+SITE_SECRET = {("POST", "/api/crawler-logs/{log_id}")}
+PRIVATE = [route for route in routes() if route not in OPEN | SITE_SECRET and route not in BEARER]
 # What each route needs in its body to get past validation and reach the lookup.
 BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/links"): {"address": "https://example.com/", "revision": 0},
@@ -281,6 +284,14 @@ def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, meth
         headers={"Authorization": f"Bearer {secret}"},
     )
     assert response.status_code in (200, 201, 404)
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(SITE_SECRET))
+def test_a_session_or_an_access_token_doesnt_stand_in_for_a_sites_secret(owner, method, path):
+    assert send(owner, method.lower(), fill(path)).status_code == 401
+    _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
+    response = Client().generic(method, fill(path), headers={"Authorization": f"Bearer {secret}"})
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET"])

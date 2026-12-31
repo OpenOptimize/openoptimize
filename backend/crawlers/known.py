@@ -71,7 +71,7 @@ def _order() -> dict[str, tuple[int, str]]:
 
 # A crawler that isn't in the list usually says so itself. Some phones have "bot" in their name.
 _SAYS_SO = re.compile(r"(?:bot|crawler|spider)(?![a-z])")
-_PHONES = re.compile(r"\bcubot\b")
+_PHONES = re.compile(r"(?<![a-z0-9])cubot(?![a-z0-9])")
 
 
 def recognize(agent: str) -> str | None:

@@ -41,6 +41,8 @@ class CrawlerLog(WorkspaceOwned):
     # When the first and the newest of the requests kept were stored.
     first_kept_at = models.DateTimeField(null=True, blank=True)
     kept_at = models.DateTimeField(null=True, blank=True)
+    # Requests that came in and could never be counted, so the figures can say so.
+    lost = models.PositiveBigIntegerField(default=0)
 
     def give(self, secret: str) -> None:
         self.token_hash = linktokens.hash_token(secret)
@@ -88,6 +90,8 @@ class LogBatch(WorkspaceOwned):
     # A list for each request, as `taking.Request` orders it.
     rows = models.JSONField()
     received = models.DateTimeField()
+    # How often counting it has failed. Those that did go last, so they hold up nothing else.
+    tries = models.PositiveSmallIntegerField(default=0)
 
 
 class LogDay(WorkspaceOwned):
@@ -156,7 +160,7 @@ class CrawlerRequest(CrawlerRows):
     at = models.DateTimeField()
     # Empty when the log didn't say. Never 0 for that.
     size = models.BigIntegerField(null=True)
-    # Tells a repeat from a new request: `taking.digest`.
+    # Tells a repeat from a new request: `taking.Sieve`.
     digest = models.UUIDField()
 
     class Meta:

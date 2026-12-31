@@ -27,6 +27,8 @@ sending = Router()
 
 GONE = "That site no longer exists. Reload and try again."
 UNKNOWN = "This address and secret don't match a site here."
+BUSY = "Another file is being read for this site. Add this one when it is done."
+NO_LENGTH = "Send a Content-Length with this, so none of it is missed. Nothing was taken."
 BEHIND = "Too much is waiting to be counted. Check the worker is running, then try again."
 
 
@@ -77,6 +79,8 @@ class LogOut(Schema):
     received: CountsOut | None
     first_kept_at: datetime | None
     kept_at: datetime | None
+    # Requests that came in and could never be counted.
+    lost: int
     uploads: list[UploadOut]
 
 
@@ -110,8 +114,23 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
         "received": log.received if log.received_at else None,
         "first_kept_at": log.first_kept_at,
         "kept_at": log.kept_at,
+        "lost": log.lost,
         "uploads": [_upload(row) for row in logs.uploads(log)] if log.workspace_id else [],
     }
+
+
+def _reader(request: HttpRequest) -> Callable[[int], bytes]:
+    """How to read the body. One sent in chunks has no length, and Django then takes it to be empty:
+    everything in it would be lost, and the sender told it had arrived."""
+    if request.META.get("CONTENT_LENGTH"):
+        return request.read
+    # Set by a server that ends the body itself, as gunicorn does. Read past its end on one that
+    # doesn't and it would wait for ever.
+    if request.META.get("wsgi.input_terminated"):
+        return request.META["wsgi.input"].read
+    if request.headers.get("Transfer-Encoding"):
+        raise HttpError(411, NO_LENGTH)
+    return request.read
 
 
 def _change(request: HttpRequest, site_id: UUID, change: Callable[..., None]) -> dict:
@@ -163,11 +182,13 @@ def add_file(request: HttpRequest, site_id: UUID, name: str = ""):
     except UnicodeError:
         named = ""
     try:
-        upload = logs.take_file(workspace, request.user.pk, site_id, named, request.read)
+        upload = logs.take_file(workspace, request.user.pk, site_id, named, _reader(request))
     except logs.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
     except logs.Gone:
         raise HttpError(404, GONE) from None
+    except logs.Busy:
+        raise HttpError(409, BUSY) from None
     except logs.Behind:
         raise HttpError(503, BEHIND) from None
     return Status(201, _upload(upload))
@@ -188,7 +209,7 @@ def send(request: HttpRequest, log_id: str):
         raise HttpError(401, UNKNOWN)
     limits.by_crawler_log(log.id)
     try:
-        return logs.take_batch(log, request.read).out()
+        return logs.take_batch(log, _reader(request)).out()
     except logs.Gone:
         raise HttpError(401, UNKNOWN) from None
     except logs.Behind:

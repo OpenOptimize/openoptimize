@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from urllib.parse import quote, urlsplit
@@ -30,11 +29,16 @@ from .reading import Line, line_of, moment, split_target, whole
 OLDEST = timedelta(days=3 * 366)
 # Clocks differ a little, and a log can be written ahead of UTC with no zone in it.
 AHEAD = timedelta(days=1)
-SIZE_MAX = 2**50
+# A terabyte. More is a mistake, and would soon be too much for a total to hold.
+SIZE_MAX = 2**40
 # How many of a query's names are kept, and how long each can be.
 QUERY_NAMES = 12
-QUERY_NAME_MAX = 40
-_NAME = re.compile(r"^[A-Za-z0-9_.~%\[\]-]+$")
+QUERY_NAME_MAX = 30
+# Brackets can be spelled out. Nothing else can, as an email address would be: `jo%40example.com`.
+_NAME = re.compile(r"^(?:[A-Za-z0-9_.~\[\]-]|%5[BbDd])+$")
+# How many different requests are remembered to number those that are alike. A log is in order of time,
+# near enough, so those in one second are close together.
+ALIKE_MAX = 50_000
 # What a page can end in. Anything else with an ending is a file: a picture, a script, a feed.
 _PAGE_ENDINGS = {"", ".html", ".htm", ".xhtml", ".shtml", ".php", ".asp", ".aspx", ".jsp", ".jspx", ".cfm"}
 _ENDING = re.compile(r"^\.[a-z0-9]{1,8}$", re.I)
@@ -69,8 +73,8 @@ class Request:
     status: int
     crawler: str
     size: int | None
-    # What tells it from every other request: `_same`.
-    same: str
+    # What tells it from every other request: `Sieve._digest`.
+    digest: str
 
     def row(self) -> list:
         """As a batch stores it: `Request(*row)` gives it back."""
@@ -86,7 +90,9 @@ def is_page(path: str) -> bool:
 def bare_query(query: str) -> str:
     """The names in a query without their values, in order. Values are where names, addresses and
     sign-in codes are, and a crawler can make up as many as it likes."""
-    names = {part.partition("=")[0] for part in re.split("[&;]", query) if part}
+    # A part with no `=` could be either, so it is taken for a value.
+    parts = [part.partition("=") for part in re.split("[&;]", query) if part]
+    names = {name if equals else "" for name, equals, _value in parts}
     kept = sorted(n for n in names if len(n) <= QUERY_NAME_MAX and _NAME.match(n))
     return "&".join(kept[:QUERY_NAMES]) or ("…" if names else "")
 
@@ -106,6 +112,7 @@ class Sieve:
         now = timezone.now()
         self.first, self.last = now - OLDEST, now + AHEAD
         self.counts = Counts()
+        self.alike: dict[UUID, int] = {}
 
     def _covered(self, host: str, path: str) -> bool:
         # The other spelling of the host is the same site, and usually sends people on to it.
@@ -143,7 +150,7 @@ class Sieve:
         host = (host or self.home).lower()
         if (
             has_control(path + query + host)
-            or len(path) + len(query) > ADDRESS_MAX
+            or len(path) + 1 + len(query) > ADDRESS_MAX
             or not query.isprintable()
         ):
             self.counts.unreadable += 1
@@ -163,41 +170,30 @@ class Sieve:
             status,
             crawler,
             whole(line.size, SIZE_MAX),
-            _same(line, at, host, path, query, status),
+            str(self._digest(line, at, host, path, query, status)),
         )
 
+    def _digest(self, line: Line, at: datetime, host: str, path: str, query: str, status: int) -> UUID:
+        """The sender's own name for a request, or everything that is always sent with one. Never the
+        IP address: whoever has the rest could work it out from this. Nor the size, as a server and
+        what sits in front of it count that differently.
 
-# Starts what the sender named itself.
-_NAMED = "id "
+        Two alike in one batch or file are two requests in the same second, not a repeat, so each has its
+        own: read again, the same batch gives the same ones. With a name of its own, one that comes
+        twice is a repeat wherever it is."""
+        if line.id:
+            return _uuid("id", line.id)
+        same = _uuid("fields", int(at.timestamp()), host, path, query, status, line.agent)
+        nth = self.alike.pop(same, 0) + 1
+        self.alike[same] = nth
+        if len(self.alike) > ALIKE_MAX:
+            del self.alike[next(iter(self.alike))]
+        return same if nth == 1 else _uuid(same, nth)
 
 
 def _uuid(*parts: object) -> UUID:
     text = "\n".join(str(part) for part in parts)
     return UUID(bytes=hashlib.sha256(text.encode("utf-8", "replace")).digest()[:16])
-
-
-def _same(line: Line, at: datetime, host: str, path: str, query: str, status: int) -> str:
-    """The sender's own name for a request, or everything that is always sent with one. Never the
-    IP address: whoever has the rest could work it out from this. Nor the size, as a server and
-    what sits in front of it count that differently."""
-    if line.id:
-        return _NAMED + str(_uuid("id", line.id))
-    return str(_uuid("fields", int(at.timestamp()), host, path, query, status, line.agent))
-
-
-def digests(requests: Iterable[Request]) -> list[UUID]:
-    """A digest for each. Two alike in one batch are two requests in the same second, not a repeat,
-    so each has its own: sent again, the same batch gives the same ones. With a name of its own, one
-    that comes twice is a repeat wherever it is."""
-    seen: dict[str, int] = {}
-    found = []
-    for request in requests:
-        if request.same.startswith(_NAMED):
-            found.append(UUID(request.same.removeprefix(_NAMED)))
-            continue
-        nth = seen[request.same] = seen.get(request.same, 0) + 1
-        found.append(UUID(request.same) if nth == 1 else _uuid(request.same, nth))
-    return found
 
 
 def address_digest(host: str, path: str) -> UUID:

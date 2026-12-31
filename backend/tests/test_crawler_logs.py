@@ -2,19 +2,25 @@
 addresses from the ranges kept for documentation."""
 
 import gzip
+import io
+import itertools
 import json
 import re
+import threading
 from datetime import timedelta
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.utils import timezone
 
-from accounts.models import Membership, Organisation, User, Workspace
+from accounts.models import Membership, Organisation, User, Workspace, hold_workspace
+from briefs import jobs
 from briefs.models import Job, SharedRequestCount
-from crawlers import counting, logs, reading
+from crawlers import counting, logs, reading, taking
 from crawlers.models import (
     MANY,
     CrawledAddress,
@@ -26,6 +32,7 @@ from crawlers.models import (
     LogDay,
     LogUpload,
 )
+from crawlers.taking import Request
 from sites.models import Page, PageUrl, Site
 
 from .helpers import send
@@ -134,7 +141,7 @@ def test_no_column_could_hold_an_ip_address_or_a_user_agent():
     assert not {c for c in columns if re.search(r"(^|_)(ip|agent|referr?er|cookie)", c)}
 
 
-def test_an_unknown_size_is_never_nought(log):
+def test_an_unknown_size_is_never_zero(log):
     post(log, text(asked(bytes=None), asked(at=NOW + timedelta(seconds=1), bytes=100)))
     count()
     assert sorted(CrawlerRequest.objects.values_list("size", flat=True), key=str) == [100, None]
@@ -221,6 +228,31 @@ def test_an_address_with_a_nul_in_it_is_kept_as_it_is_spelled(log):
     post(log, text(asked("/au/\x00x"), asked("/au/%00y"), asked("/au/%FF")))
     count()
     assert paths() == {"/au/%00x": 1, "/au/%00y": 1, "/au/%FF": 1}
+
+
+def test_the_longest_address_fits_with_its_query(log):
+    """The question mark takes room too. One over would fail to be stored, again and again."""
+    longest = "/au/" + "x" * 1995
+    said = post(log, text(asked(longest + "?a"), asked(longest), asked("/au/" + "x" * 1994 + "?a"))).json()
+    assert (said["kept"], said["unreadable"]) == (2, 1)
+    count()
+
+
+def test_sizes_too_big_to_be_true_dont_overflow_the_total(log, monkeypatch):
+    post(log, text(*[asked(bytes=2**50, at=NOW + timedelta(seconds=n)) for n in range(3)], asked()))
+    count()
+    assert (CrawlerDay.objects.get().requests, CrawlerDay.objects.get().size) == (4, 5120)
+    assert taking.SIZE_MAX * 4_000_000 < 2**63
+
+
+def test_requests_that_are_alike_all_count_however_they_are_split(owner, site, log, monkeypatch):
+    monkeypatch.setattr(logs, "ROWS", 2)
+    post(log, text(*[asked()] * 5))
+    count()
+    assert paths() == {"/au/flights": 5}
+    add_file(owner, site, text(*[asked()] * 7))
+    count()
+    assert paths() == {"/au/flights": 7}
 
 
 def test_made_up_addresses_stop_taking_room(log, monkeypatch):
@@ -341,6 +373,19 @@ def test_nothing_more_is_taken_when_the_worker_is_far_behind(log, monkeypatch):
     assert post(log, asked().encode()).status_code == 503
 
 
+def test_a_body_sent_in_chunks_isnt_taken_to_be_empty(log):
+    """Django sees no length and reads nothing, and the sender would be told all was well."""
+
+    def chunked(**extra):
+        environ = {"CONTENT_LENGTH": "", "HTTP_TRANSFER_ENCODING": "chunked", **extra}
+        headers = {"Authorization": f"Bearer {log['secret']}"}
+        return Client().post(log["path"], data=b"", content_type="text/plain", headers=headers, **environ)
+
+    assert chunked().status_code == 411
+    body = io.BytesIO(asked().encode())
+    assert chunked(**{"wsgi.input_terminated": True, "wsgi.input": body}).json()["kept"] == 1
+
+
 def test_one_job_counts_everything_that_came_in(log):
     for n in range(5):
         post(log, asked(at=NOW + timedelta(seconds=n)).encode())
@@ -391,6 +436,21 @@ def test_a_file_that_breaks_off_keeps_what_came_and_says_so(owner, site):
     assert CrawlerRequest.objects.count() == 5000 == sum(paths().values())
 
 
+def test_one_file_at_a_time_for_a_site(owner, site):
+    add_file(owner, site, b"")
+    LogUpload.objects.update(status="reading")
+    add_file(owner, site, b"", status=409)
+    LogUpload.objects.update(touched=timezone.now() - timedelta(hours=1))
+    add_file(owner, site, b"")
+
+
+def test_a_fault_of_ours_while_reading_leaves_a_failed_file(owner, site, monkeypatch):
+    whole = taking.whole
+    monkeypatch.setattr(taking, "whole", lambda v, most: 1 / 0 if v == 418 else whole(v, most))
+    said = add_file(owner, site, text(asked(), asked(status=418)))
+    assert "went wrong" in said["error"] and said["counts"]["kept"] == 1
+
+
 def test_a_reader_that_stopped_answering_leaves_a_failed_file(owner, site):
     given = iter([combined().encode() + b"\n"])
 
@@ -439,7 +499,10 @@ def test_single_requests_go_and_totals_stay_and_a_closed_day_takes_no_more(log, 
 
 def test_clearing_out_goes_on_where_it_stopped(log, monkeypatch):
     monkeypatch.setattr(counting, "CLEAR", 2)
-    monkeypatch.setattr(counting, "CLEAR_TIMES", 1)
+    ticks = itertools.count()
+    # Not the clock itself: the test runner reads that too.
+    monkeypatch.setattr(counting, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    monkeypatch.setattr(counting, "CLEAR_SECONDS", 1)  # so each pass has one go
     long_ago = NOW - timedelta(days=100)
     post(log, text(*[asked(f"/au/{n}", at=long_ago) for n in range(5)]))
     count()
@@ -448,21 +511,85 @@ def test_clearing_out_goes_on_where_it_stopped(log, monkeypatch):
     for _ in range(4):
         counting.forget()
         left.append((CrawlerRequest.objects.count(), LogDay.objects.get().state))
-    assert left == [(3, "closed"), (1, "closed"), (0, "closed"), (0, "cleared")]
+    assert left == [(3, "closed"), (1, "closed"), (0, "cleared"), (0, "cleared")]
 
 
-def test_a_failure_part_way_counts_none_of_a_batch(log, monkeypatch):
+def work() -> None:
+    """One go of the worker, whatever comes of it."""
+    Job.objects.filter(kind=logs.COUNT_JOB, status="queued").update(run_after=timezone.now())
+    call_command("runworker", "--once")
+
+
+def test_a_failure_part_way_counts_none_of_a_batch_and_is_tried_again(log, monkeypatch):
     post(log, text(asked(), asked(agent=GPTBOT)))
     adding = counting._add_up
     monkeypatch.setattr(counting, "_add_up", lambda *a: (adding(*a), 1 / 0))
-    Job.objects.filter(kind=logs.COUNT_JOB).update(run_after=timezone.now())
-    call_command("runworker", "--once")
+    work()
     assert not CrawlerRequest.objects.exists() and not CrawlerDay.objects.exists()
+    again = Job.objects.get(kind=logs.COUNT_JOB, status="queued")
+    assert again.run_after > timezone.now() + timedelta(minutes=4)
     monkeypatch.setattr(counting, "_add_up", adding)
-    Job.objects.filter(kind=logs.COUNT_JOB).delete()
-    post(log, text(asked(at=NOW + timedelta(seconds=1))))
+    work()
+    assert sum(paths().values()) == 2
+
+
+def test_a_batch_that_never_can_be_counted_holds_up_nothing_and_is_let_go(owner, site, log, monkeypatch):
+    counted = counting._count
+    monkeypatch.setattr(
+        counting,
+        "_count",
+        lambda log, rows, at: counted(log, rows, at) if rows[0].path != "/au/bad" else 1 / 0,
+    )
+    add_file(owner, site, text(asked("/au/bad"), asked("/au/bad", at=NOW + timedelta(seconds=1))))
+    post(log, asked("/au/good").encode())
+    work()
+    work()
+    assert paths() == {"/au/good": 1}
+    for _ in range(counting.TRIES):
+        work()
+    assert not LogBatch.objects.exists()
+    said = owner.get(f"/api/sites/{site['id']}/crawler-log").json()
+    assert said["lost"] == 2
+    assert (said["uploads"][0]["status"], said["uploads"][0]["error"][:2]) == ("failed", "2 ")
+
+
+def test_the_worker_cant_end_before_what_it_was_relied_on_for_is_there(log):
+    """A batch relies on a job that is waiting to start. The worker takes that job meanwhile."""
+    post(log, asked().encode())
+    Job.objects.filter(kind=logs.COUNT_JOB).update(run_after=timezone.now())
+    seen = []
+
+    def worker() -> None:
+        seen.append(jobs.run_next((logs.COUNT_JOB,)))
+        connection.close()
+
+    workspace = Workspace.objects.get()
+    held = CrawlerLog.objects.get()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        logs.wake(workspace, held.id, timedelta(0))
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(5)
+        assert seen == [False]  # it passes the job by rather than take it
+        row = Request(int(NOW.timestamp()), "example.com", "/au/late", "", 200, "gptbot", None, str(uuid4()))
+        logs._hold_log(held)
+        logs._store(held, [row], None)
     count()
-    assert sum(paths().values()) == 3
+    assert paths() == {"/au/flights": 1, "/au/late": 1}
+
+
+def test_what_was_left_waiting_is_picked_up_by_the_housekeeping(log):
+    post(log, asked().encode())
+    Job.objects.filter(kind=logs.COUNT_JOB).delete()
+    counting.forget()
+    assert not Job.objects.filter(kind=logs.COUNT_JOB).exists()  # it has only just come in
+    LogBatch.objects.update(received=timezone.now() - timedelta(minutes=10))
+    counting.forget()
+    counting.forget()
+    assert Job.objects.filter(kind=logs.COUNT_JOB).count() == 1
+    count()
+    assert paths() == {"/au/flights": 1}
 
 
 def test_a_deleted_site_lets_go_at_once_and_is_cleared_out(owner, site, log, monkeypatch):

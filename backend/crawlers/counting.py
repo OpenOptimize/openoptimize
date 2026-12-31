@@ -8,6 +8,7 @@ without counting anything twice.
 from __future__ import annotations
 
 import re
+import time
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import unquote
@@ -15,14 +16,15 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import F
 from django.utils import timezone
 
-from accounts.models import hold_workspace
+from accounts.models import Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Job
 from sites.models import PageUrl
 
-from .logs import COUNT_JOB, REMOVE_JOB
+from .logs import COUNT_JOB, CUT_OFF, REMOVE_JOB, wake
 from .models import (
     MANY,
     CrawledAddress,
@@ -34,17 +36,20 @@ from .models import (
     LogDay,
     LogUpload,
 )
-from .taking import Request, address_digest, bare_query, digests, is_page
+from .taking import Request, address_digest, bare_query, is_page
 
 # How many addresses one log can have. A real site never gets near it. Something passing itself off
 # as a crawler and asking for made-up ones could, and the rest are counted together.
 ADDRESSES_MAX = 2_000_000
 BATCH = 2_000
 CLEAR = 20_000
-# How many times a pass clears that many, so it never keeps the thread that builds briefs for long.
-CLEAR_TIMES = 5
-# A file whose reader hasn't moved for this long was cut off.
-CUT_OFF = timedelta(minutes=15)
+# How long before a batch that couldn't be counted is tried again, and how many times it is: about an hour.
+RETRY = timedelta(minutes=5)
+TRIES = 12
+# A job counts what comes in within seconds. What still waits after this long has none.
+FORGOTTEN = timedelta(minutes=3)
+# How long one pass of clearing out may take, as other things wait for it.
+CLEAR_SECONDS = 10
 STOPPED = "Reading stopped part way. Add the file again: nothing is counted twice."
 # How long before clearing out a deleted site that failed is tried again.
 AGAIN = timedelta(hours=1)
@@ -56,25 +61,65 @@ def turn(log_id: UUID) -> None:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"crawler log {log_id}"])
 
 
+class _Failed(Exception):
+    def __init__(self, batch_id: int, why: Exception) -> None:
+        self.batch_id, self.why = batch_id, why
+
+
 def run(job: Job) -> None:
-    workspace_id, log_id = job.workspace_id, job.payload.get("subject")
     while True:
-        with jobs.leased(job):
-            turn(log_id)
-            log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).first()
-            batches = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id)
-            batch = batches.order_by("id").first() if log is not None and log.site_id else None
-            if batch is None:
-                _settle(workspace_id, log_id)
-                # One that comes in from here on finds no job waiting, and queues its own.
-                jobs.finish(job)
+        try:
+            if not _count_next(job):
                 return
-            requests = [Request(*row) for row in batch.rows]
-            said = _count(log, requests, batch.received)
+        except _Failed as e:
+            # It goes behind the rest from now on, so one that never can be counted stops nothing else.
+            batches = LogBatch.objects.in_workspace(job.workspace_id).filter(id=e.batch_id)
+            batches.update(tries=F("tries") + 1)
+            raise e.why from None
+        jobs.heartbeat(job)
+
+
+def _count_next(job: Job) -> bool:
+    """Count one batch, or finish the job when there is none."""
+    workspace_id, log_id = job.workspace_id, job.payload.get("subject")
+    with jobs.leased(job):
+        turn(log_id)
+        log = CrawlerLog.objects.in_workspace(workspace_id).filter(id=log_id).first()
+        batches = LogBatch.objects.in_workspace(workspace_id).filter(log_id=log_id)
+        batch = batches.order_by("tries", "id").first() if log is not None and log.site_id else None
+        if batch is None:
+            _settle(workspace_id, log_id)
+            # One that comes in from here on waits for this job's row (`logs.wake`), finds it done and
+            # queues its own.
+            jobs.finish(job)
+            return False
+        if batch.tries >= TRIES:
+            _give_up(log, batch)
+        else:
+            try:
+                with transaction.atomic():
+                    said = _count(log, [Request(*row) for row in batch.rows], batch.received)
+            except Exception as e:
+                raise _Failed(batch.id, e) from e
             if batch.upload_id is not None and any(said.values()):
                 _said(batch, said)
-            batches.filter(id=batch.id).delete()
-        jobs.heartbeat(job)
+        batches.filter(id=batch.id).delete()
+    return True
+
+
+def _give_up(log: CrawlerLog, batch: LogBatch) -> None:
+    """Let go of a batch that can't be counted, and say so wherever its figures are shown."""
+    CrawlerLog.objects.in_workspace(log.workspace_id).filter(id=log.id).update(
+        lost=F("lost") + len(batch.rows)
+    )
+    if batch.upload_id is not None:
+        rows = LogUpload.objects.in_workspace(log.workspace_id).filter(id=batch.upload_id)
+        rows.update(error=f"{len(batch.rows):,} of its requests couldn't be counted.")
+
+
+def run_failed(job: Job) -> None:
+    """Try again in a while. Whatever is waiting is still there."""
+    wake(job.workspace, job.payload.get("subject"), RETRY)
 
 
 def _settle(workspace_id, log_id) -> None:
@@ -105,7 +150,7 @@ def _count(log: CrawlerLog, requests: list[Request], received: datetime) -> dict
     """Count these, and say how many came before or were too late. The caller has its turn."""
     own = {"workspace_id": log.workspace_id, "log_id": log.id}
     days = _open_days(own, {_day(r) for r in requests})
-    named = list(zip(digests(requests), requests, strict=True))
+    named = [(UUID(r.digest), r) for r in requests]
     before = CrawlerRequest.objects.in_workspace(log.workspace_id).filter(
         log=log, digest__in=[digest for digest, _r in named]
     )
@@ -263,31 +308,47 @@ def _add_up(own: dict, made: list[CrawlerRequest]) -> None:
 # --- clearing out ----------------------------------------------------------------------------
 
 
-def _clear_some(model, workspace_id, **which) -> bool:
-    """Delete some of these rows, and say whether there may be more."""
+def _clear_some(model, workspace_id, **which) -> int:
+    """Delete some of these rows, and say how many. Fewer than `CLEAR` means there are no more."""
     rows = model.objects.in_workspace(workspace_id).filter(**which)
     ids = list(rows.order_by("id").values_list("id", flat=True)[:CLEAR])
     if ids:
         gone = model._base_manager.filter(workspace_id=workspace_id, id__in=ids)
         gone._raw_delete(gone.db)
-    return bool(ids)
+    return len(ids)
 
 
 def forget() -> None:
-    """Clear out single requests kept long enough, a bounded number each time. Totals stay. Part of the
-    worker's housekeeping, as is settling files that were cut off and jobs long done."""
-    now = timezone.now()
-    since = now - timedelta(days=settings.CRAWLER_REQUEST_DAYS)
+    """Part of the worker's housekeeping: clear out what was kept long enough, and pick up whatever was
+    left half done."""
+    _clear_days()
+    _settle_cut_off()
+    _wake_forgotten()
+    old = Job.objects.filter(
+        kind=COUNT_JOB,
+        status__in=(Job.Status.DONE, Job.Status.FAILED),
+        finished__lt=timezone.now() - timedelta(days=1),
+    ).order_by("id")
+    with transaction.atomic():
+        ids = list(old.select_for_update(skip_locked=True).values_list("id", flat=True)[:CLEAR])
+        Job.objects.filter(id__in=ids).delete()
+
+
+def _clear_days() -> None:
+    """Clear out single requests kept long enough, for a few seconds each time. Totals stay."""
+    since = timezone.now() - timedelta(days=settings.CRAWLER_REQUEST_DAYS)
     # By when they came in as well: a day in an old log added today is kept as long as any other,
     # so the same log added again next week is still seen to be the same.
     over = LogDay.objects.filter(state=LogDay.State.OPEN, day__lt=since.date(), added__lt=since)
     due = over | LogDay.objects.filter(state=LogDay.State.CLOSED)
-    times = 0
-    for day_id, workspace_id, log_id in list(
-        due.order_by("day").values_list("id", "workspace_id", "log_id")[:500]
-    ):
-        while times < CLEAR_TIMES:
-            times += 1
+    until = time.monotonic() + CLEAR_SECONDS
+    for day_id, workspace_id, log_id in due.order_by("day").values_list("id", "workspace_id", "log_id")[
+        :5_000
+    ]:
+        more = True
+        while more:
+            if time.monotonic() > until:
+                return
             with transaction.atomic():
                 if not hold_workspace(workspace_id, wait=False):
                     break
@@ -298,23 +359,41 @@ def forget() -> None:
                     break  # added to since, or its workspace has gone
                 start = datetime.combine(row.day, datetime.min.time(), UTC)
                 which = {"log_id": log_id, "at__gte": start, "at__lt": start + timedelta(days=1)}
-                more = _clear_some(CrawlerRequest, workspace_id, **which)
+                more = _clear_some(CrawlerRequest, workspace_id, **which) >= CLEAR
                 mine.update(state=LogDay.State.CLOSED if more else LogDay.State.CLEARED)
-            if not more:
-                break
-    cut = LogUpload.objects.filter(status=LogUpload.Status.READING, touched__lt=now - CUT_OFF)
+
+
+def _settle_cut_off() -> None:
+    """Say that a file whose reader died was cut off."""
+    cut = LogUpload.objects.filter(status=LogUpload.Status.READING, touched__lt=timezone.now() - CUT_OFF)
     for upload_id, workspace_id in list(cut.values_list("id", "workspace_id")):
         with transaction.atomic():
             if hold_workspace(workspace_id, wait=False):
                 cut.filter(workspace_id=workspace_id, id=upload_id).update(
                     status=LogUpload.Status.FAILED, error=STOPPED
                 )
-    old = Job.objects.filter(
-        kind=COUNT_JOB, status=Job.Status.DONE, finished__lt=now - timedelta(days=1)
-    ).order_by("id")
-    with transaction.atomic():
-        ids = list(old.select_for_update(skip_locked=True).values_list("id", flat=True)[:CLEAR])
-        Job.objects.filter(id__in=ids).delete()
+
+
+def _wake_forgotten() -> None:
+    """Have what is waiting counted, should its job have been lost."""
+    before = timezone.now() - FORGOTTEN
+    going = {
+        str(subject)
+        for subject in Job.objects.filter(
+            kind=COUNT_JOB, status__in=(Job.Status.QUEUED, Job.Status.RUNNING)
+        ).values_list("payload__subject", flat=True)
+    }
+    batches = LogBatch.objects.filter(received__lt=before)
+    files = LogUpload.objects.filter(status=LogUpload.Status.COUNTING, touched__lt=before)
+    waiting = {
+        row for rows in (batches, files) for row in rows.values_list("workspace_id", "log_id").distinct()
+    }
+    for workspace_id, log_id in waiting:
+        if str(log_id) in going:
+            continue
+        with transaction.atomic():
+            if hold_workspace(workspace_id, wait=False):
+                wake(Workspace.objects.get(id=workspace_id), log_id, timedelta(0))
 
 
 def remove(job: Job) -> None:

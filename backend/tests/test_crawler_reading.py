@@ -120,6 +120,14 @@ def test_a_line_that_isnt_a_request_is_none(raw):
     assert reading.line_of(raw) is None
 
 
+def test_a_value_of_the_wrong_kind_is_no_fault():
+    for wrong in (["x"], {"a": 1}, 5, True):
+        line = reading.line_of(
+            json.dumps({"path": "/", "ClientRequestSource": wrong, "host": wrong}).encode()
+        )
+        assert line is not None and not line.inner
+
+
 def test_escapes_a_server_writes_are_undone():
     line = reading.line_of(combined(r"/a\x22b\xC3\xA9", agent=r"Googlebot \"quoted\" \x22x").encode())
     assert (line.target, line.agent) == ('/a"b%C3%A9', 'Googlebot "quoted" "x')
@@ -162,7 +170,12 @@ def test_a_small_file_that_unpacks_to_a_huge_one_is_stopped():
 
 @pytest.mark.parametrize(
     ("body", "limits"),
-    [(b"a\n" * 60, {"sent": 100}), (b"a\n" * 60, {"unpacked": 100}), (b"a\n" * 60, {"most": 50})],
+    [
+        (b"\n" * 60, {"most": 50}),
+        (b"a\n" * 60, {"sent": 100}),
+        (b"a\n" * 60, {"unpacked": 100}),
+        (b"a\n" * 60, {"most": 50}),
+    ],
 )
 def test_each_limit_stops_it(body, limits):
     with pytest.raises(reading.TooBig):
@@ -199,6 +212,7 @@ def test_a_broken_gzip_says_so():
         ("curl/8.5.0", None),
         # A phone, and words that only have "bot" in them.
         ("Mozilla/5.0 (Linux; Android 13; CUBOT NOTE 50) AppleWebKit/537.36 Chrome/120 Mobile", None),
+        ("Mozilla/5.0 (Linux; Android 8.1; CUBOT_X18_Plus) AppleWebKit/537.36 Chrome/120 Mobile", None),
         ("Mozilla/5.0 (Linux; Android 13; Abbott) Chrome/120", None),
         ("Mozilla/5.0 Robotics/2", None),
     ],
@@ -242,5 +256,7 @@ def test_which_addresses_are_pages(path, page):
 
 def test_a_query_keeps_its_names_and_never_its_values():
     assert taking.bare_query("q=jo%40example.com&page=2&q=b") == "page&q"
-    assert taking.bare_query("jo@example.com") == "…"
+    for value in ("jo@example.com", "jo%40example.com", "8f3a9c1b2d4e5f60718293a4b5c6d7e8", "a%40b=1"):
+        assert taking.bare_query(value) == "…"
+    assert taking.bare_query("f%5Bsize%5D=2&g[]=3") == "f%5Bsize%5D&g[]"
     assert taking.bare_query("") == ""
