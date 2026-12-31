@@ -184,20 +184,25 @@ def get_split(
     workspace, _ = _site(request, site_id)
     with _answering():
         asked, _last = _needed(workspace, site_id, given)
-        if by == "google":
-            return _google(workspace, site_id, asked)
-        own = BrandWords.objects.in_workspace(workspace).filter(site_id=site_id).first()
-        if own is None or not own.words:
-            return {"by": by, "why": "Add what people call this site to tell its branded searches apart."}
-        compiler = Compiler(workspace, site_id)
+        return split(workspace, site_id, by, asked)
 
-        def side(yes: bool) -> query.Narrow:
-            return compiler.counted(Group("all", (Part("branded", "is", ("yes" if yes else "no",)),)))
 
-        found = _sides(workspace, site_id, asked, side)
-        if _absent(found):
-            return {"by": by, "why": NOT_IN}
-        return {"by": by, **found}
+def split(workspace: Workspace, site_id: UUID, by: str, asked: performance.Asked) -> dict:
+    """For the app and the public API alike."""
+    if by == "google":
+        return _google(workspace, site_id, asked)
+    own = BrandWords.objects.in_workspace(workspace).filter(site_id=site_id).first()
+    if own is None or not own.words:
+        return {"by": by, "why": "Add what people call this site to tell its branded searches apart."}
+    compiler = Compiler(workspace, site_id)
+
+    def side(yes: bool) -> query.Narrow:
+        return compiler.counted(Group("all", (Part("branded", "is", ("yes" if yes else "no",)),)))
+
+    found = _sides(workspace, site_id, asked, side)
+    if _absent(found):
+        return {"by": by, "why": NOT_IN}
+    return {"by": by, **found}
 
 
 def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> dict:

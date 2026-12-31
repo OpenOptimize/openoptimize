@@ -18,6 +18,8 @@ from pydantic import ConfigDict, Field
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from filters import tree
+from filters.sql import Compiler
 from googledata import figures, kinds, properties, query
 from googledata.models import Kind, SiteProperty, Source
 from sites.models import Site
@@ -116,6 +118,69 @@ class FilterIn(Strict):
     )
 
 
+On = Literal[
+    "query",
+    "query_is",
+    "query_words",
+    "branded",
+    "query_group",
+    "address",
+    "page_group",
+    "tag",
+    "country",
+    "device",
+]
+Test = Literal[
+    "contains",
+    "not_contains",
+    "starts_with",
+    "not_starts_with",
+    "ends_with",
+    "not_ends_with",
+    "matches",
+    "not_matches",
+    "is",
+    "is_not",
+    "in",
+    "not_in",
+    "at_least",
+    "at_most",
+    "between",
+]
+
+
+class ConditionIn(Strict):
+    on: On = Field(
+        description="`page_group` and `query_group` take an id, or `priority` for every group marked "
+        "as one. `tag` takes a brief tag's id. `branded` takes `yes` or `no`, by the site's own brand words."
+    )
+    operator: Test = Field(
+        description="Text takes all but the last three, `query_words` only those, and the rest `is`, "
+        "`is_not`, `in` and `not_in`."
+    )
+    value: str | float | None = None
+    to: float | None = Field(default=None, description="The higher end of `between`.")
+    values: list[str] | None = Field(
+        default=None, description="In place of `value`: any one of these, or none of them for a `not`."
+    )
+
+
+class AllIn(Strict):
+    all: list[ConditionIn]
+
+
+class AnyIn(Strict):
+    any: list[ConditionIn]
+
+
+class EveryIn(Strict):
+    all: list[ConditionIn | AllIn | AnyIn]
+
+
+class EitherIn(Strict):
+    any: list[ConditionIn | AllIn | AnyIn]
+
+
 class LimitIn(Strict):
     metric: Metric | Change
     at_least: float | None = Field(default=None, allow_inf_nan=False)
@@ -136,6 +201,11 @@ class QueryIn(Strict):
         default=[], max_length=6, description="What to split by. With none, only `matched` is given."
     )
     filters: list[FilterIn] = Field(default=[], max_length=20, description="A row has to pass them all.")
+    where: list[ConditionIn | AllIn | AnyIn] | EveryIn | EitherIn = Field(
+        default=[],
+        description="Conditions joined as in the app, beside `filters`: a list where all must hold, or "
+        '`{"any": [...]}`, with one more level inside. Can ask for groups and the site\'s brand words.',
+    )
     limits: list[LimitIn] = Field(
         default=[], max_length=10, description="Only rows with figures between these."
     )
@@ -325,7 +395,19 @@ def ask(request: HttpRequest, site_id: UUID, payload: QueryIn):
     A split leaves out searches Google won't name, so it adds up to less than the total: `partial`
     says so and `whole` gives the total. Read `notes` before using the figures."""
     workspace, site = _site(request, site_id)
+    try:
+        with query.answering():
+            return _answer(workspace, site, payload)
+    except (query.Refused, tree.Refused) as e:
+        raise HttpError(400, str(e)) from None
+
+
+def _answer(workspace: Workspace, site: Site, payload: QueryIn) -> dict:
     compare = payload.compare
+    where = payload.model_dump(exclude_unset=True).get("where", [])
+    group = tree.from_json(where, frozenset(tree.DIMENSIONS))
+    if group and payload.property_id is not None:
+        raise query.Refused("`where` is about the site. Leave out `property_id`, or use `filters`.")
     asked = query.Question(
         source=payload.source,
         start=payload.start,
@@ -340,8 +422,6 @@ def ask(request: HttpRequest, site_id: UUID, payload: QueryIn):
         offset=payload.offset,
         property_id=payload.property_id,
         newest=payload.newest,
+        narrow=Compiler(workspace, site.id).counted(group),
     )
-    try:
-        return query.ask(workspace, site.id, asked)
-    except query.Refused as e:
-        raise HttpError(400, str(e)) from None
+    return query.ask(workspace, site.id, asked)

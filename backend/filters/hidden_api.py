@@ -10,7 +10,8 @@ from django.http import HttpRequest
 from ninja import Query, Router, Schema
 from ninja.security import django_auth
 
-from googledata import sitepages
+from accounts.models import Workspace
+from googledata import performance, sitepages
 from googledata.performance_api import PerformanceIn, _answering, _needed
 
 from . import hidden
@@ -81,22 +82,27 @@ def get_hidden(request: HttpRequest, site_id: UUID, given: Query[HiddenIn]):
     workspace, _ = _site(request, site_id)
     with _answering():
         asked, _last = _needed(workspace, site_id, given)
-        if why := hidden.why_not(asked):
-            return {"why": why}
-        found = hidden.by_day(workspace, site_id, asked)
-        shown = sitepages.days_in(asked.periods[:1])
-        now = found and hidden.total(found.days, asked.periods[0])
-        if found is None or now is None:
-            if found is None:
-                return {"why": hidden.why_none(asked), "days_asked": len(shown)}
-            why = hidden.why_none(asked, found.missing, found.cut)
-            days = {"days_asked": len(shown), "days_missing": found.missing, "days_cut": found.cut}
-            return {"why": why, **days}
-        before = None
-        # A share of fewer days isn't the same share.
-        if len(asked.periods) > 1 and set(found.days) == sitepages.days_in(asked.periods):
-            before = hidden.total(found.days, asked.periods[1])
-        pages, total, days, pages_why = hidden.by_page(workspace, site_id, asked, given.of)
+        return answer(workspace, site_id, asked, given.of)
+
+
+def answer(workspace: Workspace, site_id: UUID, asked: performance.Asked, of: hidden.Of) -> dict:
+    """For the app and the public API alike."""
+    if why := hidden.why_not(asked):
+        return {"why": why}
+    found = hidden.by_day(workspace, site_id, asked)
+    shown = sitepages.days_in(asked.periods[:1])
+    now = found and hidden.total(found.days, asked.periods[0])
+    if found is None or now is None:
+        if found is None:
+            return {"why": hidden.why_none(asked), "days_asked": len(shown)}
+        why = hidden.why_none(asked, found.missing, found.cut)
+        days = {"days_asked": len(shown), "days_missing": found.missing, "days_cut": found.cut}
+        return {"why": why, **days}
+    before = None
+    # A share of fewer days isn't the same share.
+    if len(asked.periods) > 1 and set(found.days) == sitepages.days_in(asked.periods):
+        before = hidden.total(found.days, asked.periods[1])
+    pages, total, days, pages_why = hidden.by_page(workspace, site_id, asked, of)
     return {
         "now": _out(now),
         "before": _out(before),

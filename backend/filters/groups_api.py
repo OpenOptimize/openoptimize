@@ -391,7 +391,7 @@ def get_figures(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn]
         if dates is None:
             return {"rows": _counted(place, site_id, rows), "search": search}
         asked = _asked(place.workspace, site_id, given.type, dates, given)
-        return {**_with_figures(place, site_id, kind, rows, asked), "search": search}
+        return {**with_figures(place.workspace, site_id, kind, rows, asked), "search": search}
 
 
 def _counted(place, site_id: UUID, rows: list[SiteGroup]) -> list[dict]:
@@ -424,13 +424,15 @@ class _Members:
         return {"id": row.id, "count": len({text for _, text in rows})}, [id_ for id_, _ in rows]
 
 
-def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked: performance.Asked) -> dict:
+def with_figures(
+    workspace: Workspace, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked: performance.Asked
+) -> dict:
     """All of them from one sum by page or by search, so many groups cost little more than one."""
     needs = asked.narrow.needs | {kind}
     question = asked.question(narrow=replace(asked.narrow, needs=needs))
-    said = query.ask(place.workspace, site_id, question)
+    said = query.ask(workspace, site_id, question)
     by = {"page": "address_id", "query": "query_id"}[kind]
-    found = query.rows_of(place.workspace, site_id, question)
+    found = query.rows_of(workspace, site_id, question)
     # Read whole and not through a cursor, which Postgres never works out with more than one process.
     sums: dict[int, tuple] = {}
     names: list[str] = []
@@ -439,7 +441,7 @@ def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked
         names = list(row)
         sums[id_] = tuple(value or 0 for value in row.values())
     missing = {*said["days"]["missing"], *said["days"]["never_imported"]}
-    members = _Members(place.workspace, site_id)
+    members = _Members(workspace, site_id)
     out = []
     for row in rows:
         one, ids = members.said(row)
@@ -451,7 +453,7 @@ def _with_figures(place, site_id: UUID, kind: Kind, rows: list[SiteGroup], asked
             one |= {"now": answer, "before": None if missing else answer["previous"]}
         out.append(one)
     shown = len(missing & sitepages.days_in(asked.periods[:1]))
-    return {"rows": out, "missing": shown, "missing_before": len(missing) - shown}
+    return {"rows": out, "missing": shown, "missing_before": len(missing) - shown, "notes": said["notes"]}
 
 
 @router.get("/sites/{site_id}/groups/{group_id}", response=GroupOut)

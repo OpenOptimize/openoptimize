@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Groups, branded and hidden searches in the API and MCP.** Read a site's groups and how each did, compare branded searches with the rest, and see how much
+  Google hides. Questions to Search Console can name a group and join conditions with "or" (decision 0166).
 - **Get groups suggested.** **Groups** suggests page groups from a site's folders and keyword groups from searches that share words and pages. Look at what
   each finds before you save it (decision 0165).
 - **Follow parts of a site as groups.** A site has a new screen, **Groups**. Group pages by folder, by brief tag or by any rule on their URLs, and searches

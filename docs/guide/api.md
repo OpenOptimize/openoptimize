@@ -76,6 +76,10 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| List its page groups and keyword groups | `GET /api/v1/sites/{id}/groups` |
+| See how each group did | `GET /api/v1/sites/{id}/groups/figures`, as [below](#groups-branded-and-hidden-searches) |
+| Compare branded searches with the rest | `GET /api/v1/sites/{id}/branded` |
+| See how much search Google hides | `GET /api/v1/sites/{id}/hidden-searches` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -470,6 +474,7 @@ has to be made by an owner or admin.
 | `compare` | `previous` for as many days just before, `last_year` for 364 days earlier, or `{"start", "end"}` |
 | `dimensions` | Any of `page`, `query`, `country`, `device`, `appearance`, `brand`, and one of `day`, `week`, `month`, `hour`. With none, you get the total |
 | `filters` | All must hold. `operator` is `equals` (the default), `contains`, `starts_with` or `matches` (a regular expression), or one of those after `not_` |
+| `where` | Conditions joined with "and" or "or", as [below](#ask-about-a-group-or-join-conditions) |
 | `limits` | Only rows with a figure `at_least` or `at_most` so much |
 | `sort`, `descending` | A figure, a change such as `clicks_change`, or a dimension |
 | `limit`, `offset` | Up to 5,000 rows at a time |
@@ -494,6 +499,60 @@ Google doesn't give every combination: hours go with pages and nothing else, for
 with no answer gets a 400 that lists the splits there are. So does one for a split Google refused
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
+
+### Ask about a group, or join conditions
+
+`where` takes the conditions the app's own filters use, beside `filters`. A list means all must hold.
+`{"any": [...]}` means one is enough, and either can hold one more level:
+
+```json
+{
+  "dimensions": ["query"],
+  "where": {
+    "any": [
+      { "on": "page_group", "operator": "is", "value": "5f0c..." },
+      { "all": [
+        { "on": "branded", "operator": "is", "value": "no" },
+        { "on": "query_words", "operator": "at_least", "value": 4 }
+      ] }
+    ]
+  }
+}
+```
+
+| `on` | What it takes |
+| --- | --- |
+| `page_group`, `query_group` | A group's id, or `priority` for every group marked as one |
+| `tag` | The id of a brief tag, for the pages of those briefs |
+| `branded` | `yes` or `no`, by the site's own brand words. `brand` in `filters` is Google's split |
+| `query`, `address` | Text, with `is`, `in`, `contains`, `starts_with`, `ends_with` or `matches`, or a `not_` version |
+| `query_is` | `question`, `buying`, `comparison` or `near_me` |
+| `query_words` | How many words, with `at_least`, `at_most`, or `between` with `to` |
+| `country`, `device` | As in `filters` |
+
+Use `values` in place of `value` for several. For conditions on clicks and other figures, use
+`limits`. `where` is about the site, so it can't go with `property_id`.
+
+## Groups, branded and hidden searches
+
+The figures of a site's [groups](groups.md), its branded searches and the searches Google hides are
+the same ones the app shows. The token has to be made by an owner or admin. Anyone's token can list page
+groups, and keyword groups are left out for the rest.
+
+All three take `source`, `start`, `end`, `compare` (`previous` or `last_year`), `country` and `device`
+in the address, such as `/api/v1/sites/{id}/groups/figures?kind=query&compare=previous`. A field that
+isn't one of them gets a 422 that names it.
+
+| Address | Also takes | Gives |
+| --- | --- | --- |
+| `groups/figures` | `kind`: `page` (the default) or `query` for keyword groups | Each group's figures, and `count`, how many pages or searches are in it on any date |
+| `branded` | `by`: `words` (the default) for the site's own brand words, or `google` | `branded`, `other`, and `neither` for what is on neither side |
+| `hidden-searches` | `of`: `clicks` (the default) or `impressions`, to order the pages by | `total`, `previous` and the 200 `pages` with the most hidden |
+
+**Read `notes` before using them.** They say which days are missing, what can't be compared and what
+Google leaves out. What isn't known is null, with why in `why` or `problem`, and is never 0. When there
+aren't enough days to compare with, nothing is put in their place. For what is in a group, or
+a group over time, query with `where` set to it.
 
 ## Use it from an AI agent (MCP)
 
@@ -529,6 +588,8 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "How did each of our priority page groups do, compared with last month?"
+- "Without searches for our brand, are we growing?"
 
 It is told what the figures leave out, so that it can pass that on.
 
