@@ -203,6 +203,7 @@ def _ids(place) -> dict:
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
     site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    group = SiteGroup.objects.create(workspace=a, name="A group", owner=place["people"]["owner"], shared=True)
     now = timezone.now()
     page = Page.objects.create(workspace=a, address="https://a.example/a", first_seen=now, last_seen=now)
     SitePage.objects.create(workspace=a, site=site, page=page)
@@ -246,6 +247,7 @@ def _ids(place) -> dict:
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
         "site_id": site.id,
+        "group_id": group.id,
         "page_id": page.id,
         "property_id": Property.objects.create(
             workspace=a, site_url="https://a.example/", level="workspace"
@@ -268,6 +270,7 @@ def _unchanged(place, ids) -> None:
     assert Workspace.objects.filter(id=place["a"].id).exists()
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
+    assert SiteGroup.objects.filter(id=ids["group_id"], name="A group").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     connected = PublishConnection.objects.get()
     assert Publication.objects.get().settings["status"] == "draft"
@@ -295,6 +298,11 @@ OWN_LOGIN = {
     ("GET", "/api/my-briefs"),
     ("POST", "/api/session/workspace"),
     ("POST", "/api/leave"),
+}
+# What anyone who sees the workspace may keep for themselves, and nobody else sees.
+EACH_THEIR_OWN = {
+    ("PUT", "/api/all-sites/{site_id}/choice"),
+    ("POST", "/api/site-groups"),
 }
 # Valid bodies, so a refusal comes from the access check rather than from the schema.
 SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
@@ -414,7 +422,10 @@ def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
         assert response.status_code == expected, (response.status_code, response.content[:200])
 
 
-@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN and r not in EACH_THEIR_OWN],
+)
 def test_a_viewer_changes_nothing_through_the_app(place, method, path):
     ids = _ids(place)
     vic = _login("vic@example.com")

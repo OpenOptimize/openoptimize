@@ -27,10 +27,6 @@ class NotAllowed(Exception):
     """They see it, and may not do this to it."""
 
 
-class NoSuchSite(Exception):
-    pass
-
-
 def seen(workspace, user_id):
     """The groups this person sees, by name."""
     rows = SiteGroup.objects.in_workspace(workspace).filter(Q(shared=True) | Q(owner_id=user_id))
@@ -70,16 +66,15 @@ def _hold(workspace, user_id, group_id, manages: bool) -> SiteGroup:
 def save(
     workspace, user_id, group_id, *, name: str, shared: bool, sites: list[UUID], manages: bool, shares: bool
 ) -> SiteGroup:
-    """Make a group (`group_id` None) or change one."""
+    """Make a group (`group_id` None) or change one. A site there is none of is left out: someone may
+    have deleted it since the list being saved was loaded."""
     group = _hold(workspace, user_id, group_id, manages)
     if shared and not group.shared and not shares:
         raise NotAllowed
     if not shared and group.owner_id != user_id:
         # It would vanish for everyone, the person asking included.
         raise NotAllowed
-    wanted = set(sites)
-    if Site.objects.in_workspace(workspace).filter(id__in=wanted).count() != len(wanted):
-        raise NoSuchSite
+    wanted = set(Site.objects.in_workspace(workspace).filter(id__in=sites).values_list("id", flat=True))
     group.name, group.shared = name, shared
     group.save()
     own = GroupedSite.objects.in_workspace(workspace).filter(group=group)
