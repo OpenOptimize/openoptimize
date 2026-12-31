@@ -7,7 +7,7 @@ import pytest
 
 from briefs.models import Brief, Draft
 from sites import inbound
-from sites.models import Site
+from sites.models import Page, Site
 
 from .test_site_index import HTML, by_path, fixture_site, page, read, site_web  # noqa: F401 - fixtures
 from .test_url_import import web  # noqa: F401 - a fixture
@@ -69,3 +69,21 @@ def test_no_site_and_another_workspaces_page(mentioned):
     other = f"/api/sites/{held.id}/pages/{brief.id}/linkers"
     assert client.get(other).status_code == 404
     assert inbound.find(held.workspace, held, by_path("/au/hotels").id).state == "ready"
+
+
+def test_a_draft_is_not_offered_itself_and_unread_links_are_not_offered(mentioned):
+    client, site = mentioned
+    held = Site.objects.get(id=site["id"])
+    brief = Brief.objects.create(
+        workspace_id=held.workspace_id,
+        status=Brief.Status.READY,
+        keyword="cheap flights to bali",
+        site=held,
+        imported_from="https://example.com/au/cars",
+    )
+    Draft.objects.create(workspace_id=held.workspace_id, brief=brief)
+    assert client.get(f"/api/briefs/{brief.id}/linkers").json()["matches"] == []
+    Page.objects.filter(id=by_path("/au/cars").id).update(links_version=None)
+    assert linkers(client, site, "/au/flights")["matches"] == []
+    Page.objects.filter(id=by_path("/au/flights").id).update(mark="noindex")
+    assert linkers(client, site, "/au/flights")["state"] == "not_listed"

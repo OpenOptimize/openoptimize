@@ -636,4 +636,4 @@ export type PageLinkOut = { page: string | null; address: string; title: string;
 export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
-export type Linkers = { state: 'no_site' | 'no_words' | 'ready'; matches: Linker[]; read: number; listed: number }
+export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }

@@ -1051,6 +1051,9 @@ An address inside the site that was not asked for, because the site's rules leav
 
 ## Pages that could link to a page
 
+A title or H1 that other pages have too is not used (the home page keeps the site's name), and one
+word alone is used only as a chosen target keyword. Linked text is matched as whole words.
+
 For a page of a site, or a draft, the scorer lists the pages that already write its name and do not link to it
 (decision [0208](../decisions/0208-pages-that-should-link-here.md), `packages/scorer/src/links/inbound.ts`,
 from scorer `0.12.0`). No AI, and no part of any score.

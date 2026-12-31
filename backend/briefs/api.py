@@ -1001,13 +1001,16 @@ def _linkers(brief: Brief, *, figures: bool) -> dict:
     if site is None:
         return {"state": "no_site", "matches": [], "read": 0, "listed": 0}
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, page_id=brief.page_id)
+    found = None
     if brief.page_id and listed.exists():
         found = inbound.find(workspace, site, brief.page_id)
-    else:
+    # A page not yet linkable (unread or noindex) is looked for by what the draft calls itself.
+    if found is None or found.state == "not_listed":
         draft = brief.draft
         heading = draftdoc.title_of(draft.doc)
         said = {"title": draft.seo_title or heading or brief.keyword, "h1": heading, "keyword": brief.keyword}
-        found = inbound.find(workspace, site, None, said)
+        own = tuple(links._own(brief)) + ((brief.imported_from,) if brief.imported_from else ())
+        found = inbound.find(workspace, site, None, said, own)
     return links_api.linkers(workspace, found, site.id, figures=figures)
 
 

@@ -43,6 +43,26 @@ describe('pages that could link to a page', () => {
     expect(found.map((m) => m.words)).toEqual(['downpipe cleaning'])
   })
 
+  it('offers no name the whole site shares, and no single word nobody chose', () => {
+    const pages = ['/', '/gutters', '/pricing'].map((path) => page(`https://example.com${path}`, 'Acme Roofing'))
+    expect(inboundTarget(pages[1]!, pages)).toBeNull()
+    expect(inboundTarget(pages[0]!, pages)!.phrases.map((p) => p.text)).toEqual(['Acme Roofing'])
+    const blog = page('https://example.com/blog', 'Blog')
+    expect(inboundTarget(blog, [...site, blog])).toBeNull()
+    const chosen = page('https://example.com/pricing', 'Pricing', 'pricing')
+    expect(inboundTarget(chosen, [...site, chosen])!.phrases.map((p) => p.text.toLowerCase())).toEqual(['pricing'])
+  })
+
+  it('reads linked words as whole words, and a short link written twice as closing nothing', () => {
+    const flights = page('https://example.com/flights', 'Cheap flights to Bali')
+    const target = inboundTarget(flights, [flights, ...site])!
+    const found = (anchors: string[], ...paragraphs: string[]) => inboundLinks(target, [{ address: 'https://example.com/a', blocks: text(...paragraphs), anchors }])
+    expect(found(['light'], 'Find cheap flights to Bali today.', 'A light bag.')).toHaveLength(1)
+    expect(found(['Bali'], 'Find cheap flights to Bali today.', 'Bali is warm.')).toHaveLength(1)
+    expect(found(['cheap flights to Bali'], 'We love cheap flights to Bali.', 'Our partner sells cheap flights to Bali.')).toHaveLength(0)
+    expect(found(['flights to Bali'], 'Find cheap flights to Bali today.')).toHaveLength(0)
+  })
+
   it('is the same every time', () => {
     expect(inboundTarget(site[0]!, [...site].reverse())).toEqual(target)
   })

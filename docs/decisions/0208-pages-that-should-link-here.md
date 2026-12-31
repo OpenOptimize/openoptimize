@@ -22,3 +22,7 @@
 
 - The time it takes grows with the number of pages.
 - The words already linked on a page are not offered again, wherever on the page they are.
+
+After review: a title or H1 other pages share, and a one-word name that is not a chosen target keyword,
+are not looked for. A link's words close a place only when written once on the page or when they hold one
+of the names. Only pages whose links are known are offered.
