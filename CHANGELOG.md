@@ -27,6 +27,21 @@ A brief keeps the builder version it was built with until you rebuild it.
   reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
   the `openid` and `userinfo.email` scopes under **Data access** (decision 0140).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
+- **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
+  and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
+  site reads every page in full once. Reports built on this come next (decision 0205).
+- **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
+  A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See
+  [the guide](docs/guide/share-figures.md#copy-a-chart-as-a-picture) and decision 0230.
+- **See what changed on every chart.** Write a note for a day or several, about the whole site or some pages, and it is marked on the site's charts. Pages published or updated on
+  WordPress from here mark themselves, the earlier ones too. **Changes**, under the site's name in the menu, lists them all. See [the guide](docs/guide/changes.md) and decision 0170.
+- **Better filters on Search Console, Pages and Opportunities.** Join filters with "all of these" or "any of these", and put some in a group. Filter by
+  query, URL, country, device or figures, by how text starts or ends, by a pasted list, or by a regular expression like the ones Search Console takes.
+  One press finds questions, long searches, buying words, comparisons, "near me" and positions 4 to 20. On Search Console, filters
+  now change the chart and every list, not only the table. Links to filtered lists from before still open (decision 0160).
+- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
+  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps

@@ -31,7 +31,7 @@ UPLOAD_SECONDS = 120
 # Making a post runs whatever plugins the site has. Better to wait than to have to go looking.
 CREATE_SECONDS = 60
 POST_FIELDS = (
-    "id,link,status,type,slug,generated_slug,date_gmt,modified_gmt,title.raw,author,"
+    "id,link,status,type,slug,generated_slug,permalink_template,date_gmt,modified_gmt,title.raw,author,"
     "meta,aioseo_meta_data,_links"
 )
 # And what is compared to tell whether someone has changed it.
@@ -169,6 +169,16 @@ def _pattern(row: dict) -> Pattern | None:
         terms=slugs("wp:term"),
         author=slugs("author"),
     )
+
+
+def address_when_live(post: Post) -> str:
+    """Where a scheduled post will be. Until then WordPress links to it by number. Empty if it doesn't
+    say."""
+    template = _web_address(post.data.get("permalink_template"))
+    slug = post.data.get("generated_slug") or post.slug
+    if not template or not isinstance(slug, str) or not slug:
+        return ""
+    return _web_address(template.replace("%pagename%", slug).replace("%postname%", slug))
 
 
 def _words(value: Any) -> str:

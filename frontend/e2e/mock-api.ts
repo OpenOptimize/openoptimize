@@ -6,6 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SiteAnalytics, AnalyticsProperty, AnalyticsAvailable, AnalyticsSummary, AnalyticsWarning, KeptAnalytics, WorkspaceAnalytics, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { ChangeList, Mark, MarkKind, MarkList, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -410,6 +411,12 @@ export class MockApi {
   /** The Search Console screen: what is above its table, each list, and one query. */
   opportunities: OpportunityList | null = null
   opportunitiesAsked: Record<string, string>[] = []
+  /** What is marked on the charts and listed under Changes. */
+  marks: Mark[] = []
+  marksFail = false
+  marksAsked: Record<string, string>[] = []
+  /** What the pages found by title or address are. */
+  pageNames: (NamedPage & { id: string })[] = []
   dismissed: { pages: string[]; back: boolean }[] = []
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   ideas: IdeaList | null = null
@@ -426,6 +433,7 @@ export class MockApi {
   tablesAsked: Record<string, string>[] = []
   scoresAsked: { pages: string[] | null; agreed: number }[] = []
   pagesAsked: Record<string, string>[] = []
+  pageAsked: Record<string, string>[] = []
   /** What each new brief was asked for with, and the live page the brief brings in. */
   briefsAsked: unknown[] = []
   bringIn: string | null = null
@@ -884,7 +892,10 @@ export class MockApi {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))
       return json(this.sitePages)
     }
-    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) return json(this.sitePage)
+    if (method === 'GET' && /^\/sites\/[^/]+\/pages\/[^/]+$/.test(path)) {
+      this.pageAsked.push(Object.fromEntries(url.searchParams))
+      return json(this.sitePage)
+    }
     // Until a test gives figures, no property is connected.
     if (method === 'GET' && /^\/sites\/[^/]+\/performance$/.test(path) && !this.performance) {
       return json({
@@ -903,6 +914,34 @@ export class MockApi {
       const type = (asked.type ?? 'web') as Performance['type']
       const ai = type.endsWith('-ai')
       return json({ ...this.performance, type, position: !ai, lists: this.performance.lists.filter((l) => !ai || l !== 'queries') } satisfies Performance)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/marks$/.test(path)) {
+      const asked = Object.fromEntries(url.searchParams)
+      this.marksAsked.push(asked)
+      if (this.marksFail) return json({ detail: 'Something went wrong' }, 500)
+      return json({ marks: this.marks.filter((m) => m.start <= asked.end! && (m.end ?? asked.start!) >= asked.start! && (!asked.page || m.whole_site || m.pages.some((p) => p.id === asked.page))) } satisfies MarkList)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/changes$/.test(path)) {
+      const kind = url.searchParams.get('kind')
+      const rows = this.marks.filter((m) => !kind || m.kind === kind)
+      const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send') }, page: 1, page_size: 50 } satisfies ChangeList)
+    }
+    if (method === 'GET' && /^\/sites\/[^/]+\/page-names$/.test(path)) {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      return json(this.pageNames.filter((p) => `${p.title} ${p.address}`.toLowerCase().includes(q)))
+    }
+    const noted = /^\/sites\/[^/]+\/notes(?:\/([^/]+))?$/.exec(path)
+    if (noted) {
+      const rest = this.marks.filter((m) => m.id !== noted[1])
+      if (method === 'DELETE') {
+        this.marks = rest
+        return route.fulfill({ status: 204 })
+      }
+      const body = request.postDataJSON() as { text: string; start: string; end: string; pages: string[] | null }
+      const note: Mark = { kind: 'note', id: noted[1] ?? `n${this.marks.length + 1}`, start: body.start, end: body.end, title: body.text, whole_site: !body.pages, pages: this.pageNames.filter((p) => body.pages?.includes(p.id)), at: null, by: 'Sam', brief: null, revision: null, score: null }
+      this.marks = [note, ...rest]
+      return json(note, noted[1] ? 200 : 201)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/opportunities$/.test(path) && this.opportunities) {
       this.opportunitiesAsked.push(Object.fromEntries(url.searchParams))
