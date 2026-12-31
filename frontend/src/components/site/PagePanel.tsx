@@ -8,6 +8,7 @@ import type { SearchType, Site, SitePageDetail, SitePageRow, SiteSearch } from '
 import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { SearchPicture } from './ChartPicture'
+import { ExportMenu } from './ExportMenu'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
 import { NextStep, titleOf } from './Optimize'
@@ -75,7 +76,10 @@ export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onSc
                 ))}
               </div>
               {named && <section>
-                <h3 className="mb-1 font-medium">Queries</h3>
+                <div className="mb-1 flex items-center gap-2">
+                  <h3 className="flex-1 font-medium">Queries</h3>
+                  {data.searches.length > 0 && <ExportMenu path={`/sites/${site.id}/pages/${row.id}/searches`} asked={new URLSearchParams({ range: search!.range, ...(type !== 'web' && { type }) })} />}
+                </div>
                 {data.searches.length > 0 ? (
                   <table className="ev-table mt-0!">
                     <thead><tr><th scope="col">Query</th><th scope="col" className="n">Clicks</th><th scope="col" className="n">Impressions</th><th scope="col" className="n">Position</th></tr></thead>

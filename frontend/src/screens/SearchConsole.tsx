@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
+import { ExportMenu } from '@/components/site/ExportMenu'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -202,7 +203,7 @@ function Console({ site }: { site: Site }) {
                     </>
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
-                  <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
+                  <ExportMenu path={`/sites/${site.id}/performance`} asked={listed} className="ml-auto max-sm:ml-0" />
                 </div>
                 {words && <Chips list={filters} set={putFilters} compared={even} />}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}

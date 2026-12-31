@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
+import { ExportMenu } from '@/components/site/ExportMenu'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
@@ -185,6 +186,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                   {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
+                  {data.all > 0 && <ExportMenu path={`/sites/${site.id}/opportunities`} asked={asked} />}
                 </>
               )}
             </div>
