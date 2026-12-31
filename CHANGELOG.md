@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Find missing pages people land on.** **Analytics** has **Pages not found**: addresses your site has no page at, where people came from, which ones an
+  AI tool likely made up, and the closest page you do have. Export them to start a list of redirects. It goes by the page's title, and you can say what
+  yours says (decision 0146).
 - **See visits from AI tools.** **Analytics** has a list of the visits that came from links in ChatGPT, Perplexity, Gemini, Claude, Copilot and other AI
   tools. Press one to see its landing pages and its days, or see them all together. Many such visits arrive with no source, and the screen says so
   (decision 0145).

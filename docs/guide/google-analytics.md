@@ -79,6 +79,26 @@ The real number is higher. Apps and copied links often don't say where a visit c
 from, so Google counts those as Direct. Google puts visits from its own AI Overviews
 and AI Mode in Organic Search, and doesn't say which they are.
 
+## Find missing pages people land on
+
+On **Analytics**, press **Pages not found**. It lists the addresses people opened that your
+site has no page at, the most viewed first, with where they came from.
+
+- **Likely made up by** an AI tool means the tool sent someone to an address your site was
+  never seen to have.
+- **Was a page here** means it used to be one of the site's pages.
+- **Closest page** is the page of yours with the most similar address. Check it, then
+  redirect the old address to it on your website. OpenOptimize doesn't change your site.
+- **Export** downloads both addresses side by side, to start a list of redirects from.
+
+Google Analytics doesn't say that a page was missing, so this goes by the page's title,
+such as "Page not found". If yours says something else:
+
+1. Open an address your site doesn't have, and copy a few words from the browser tab.
+2. Press **Change the wording**, add them on a line of their own and press **Save**.
+
+Google is then asked again for every day, which can take a while.
+
 ## See visits beside search
 
 With Search Console connected too, owners and admins also see these figures there:
