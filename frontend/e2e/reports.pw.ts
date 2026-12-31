@@ -287,3 +287,35 @@ test('searches are followed from a list, or from any search', async ({ page, api
   await expect(page.getByRole('button', { name: 'Following' })).toHaveAttribute('aria-pressed', 'true')
   expect(api.followedSent.at(-1)).toEqual({ searches: [row(1).name], followed: true })
 })
+
+test('a slow stop leaves the next search open', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const other = { ...ranked(null, 3), id: 'site gutter mesh', name: 'gutter mesh' }
+  api.report!.rows = [ranked(null, 2), other]
+  let go = () => {}
+  const held = new Promise<void>((done) => { go = done })
+  await page.route('**/api/sites/s1/followed', async (route) => { await held; await route.fulfill({ status: 204 }) })
+  await page.goto(RANKS)
+  await page.getByRole('button', { name: 'gutter guards', exact: true }).click()
+  await page.getByRole('button', { name: 'Stop following' }).click()
+  await page.getByRole('button', { name: 'gutter mesh', exact: true }).click()
+  const next = page.getByRole('complementary', { name: 'Details for gutter mesh' })
+  const stopped = page.waitForResponse('**/api/sites/s1/followed')
+  go()
+  await stopped
+  await page.waitForLoadState('networkidle')
+  await expect(next).toBeVisible()
+})
+
+test('when it can’t tell whether a search is followed, it says so and can try again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  let broken = true
+  await page.route('**/api/sites/s1/followed?*', (route) => (broken ? route.fulfill({ status: 500, json: { detail: 'It broke' } }) : route.fallback()))
+  await page.goto('/sites/s1/reports/close-to-the-top')
+  await page.getByRole('button', { name: row(1).name, exact: true }).click()
+  const panel = page.getByRole('complementary', { name: `Details for ${row(1).name}` })
+  await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible()
+  broken = false
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel.getByRole('button', { name: 'Follow' })).toBeVisible()
+})
