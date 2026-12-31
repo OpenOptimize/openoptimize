@@ -21,5 +21,5 @@ Two checks, on the alerts registry ([0210](0210-alerts-engine.md)):
 - **Bing figures stopped:** whatever the site's settings already warn of: no key left, a failed
   import or a stuck one.
 
-A day counts once an import has run after it, since the day of the import may not have been
-over. There is no check of crawling yet.
+A day counts once Bing has given totals after it ended in the zone Bing dates its days in
+(US Pacific), since a day still running may be short. There is no check of crawling yet.

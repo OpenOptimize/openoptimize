@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db.models import Max, Sum
 from ninja import Field, Schema
@@ -14,22 +15,31 @@ from ninja import Field, Schema
 from alerts.registry import LOOK, CannotSay, Figure, Found, Look, Point
 
 from . import linking, state
-from .models import TotalDay
+from .models import Answer, TotalDay
 
 SOURCE = "bing"
+# Bing dates its days in this zone, so the day still running there is not the day in UTC.
+ZONE = ZoneInfo("America/Los_Angeles")
 HALF = timedelta(days=14)
 # One already found is over at half the limits, so it doesn't come and go every day.
 EASIER = 0.5
 
 
 def newest(workspace, site_id: UUID) -> date | None:
-    """The newest day of totals before the last import: that day itself may not have been over."""
+    """The newest day of totals that was over when Bing last gave them."""
     row = linking.linked(workspace, site_id)
     if row is None:
         return None
     if row.imported_at is None:
         raise CannotSay("Bing's figures haven't finished importing.")
-    totals = TotalDay.objects.in_workspace(workspace).filter(bing_site=row, day__lt=row.imported_at.date())
+    # Not `imported_at`: an import can finish days after the totals were read.
+    read = (
+        Answer.objects.in_workspace(workspace).filter(bing_site=row, method="GetRankAndTrafficStats").first()
+    )
+    if read is None or read.error:
+        raise CannotSay("Bing gave no totals at the last import.")
+    over = read.asked.astimezone(ZONE).date()
+    totals = TotalDay.objects.in_workspace(workspace).filter(bing_site=row, day__lt=over)
     day = totals.aggregate(d=Max("day"))["d"]
     if day is None:
         raise CannotSay("Bing has given no totals yet.")
