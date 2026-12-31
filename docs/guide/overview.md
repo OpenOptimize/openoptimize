@@ -74,6 +74,17 @@ No page is counted twice in a total. Under the chart it says how many of the sit
 
 CTR is all the clicks over all the impressions. In the position, a site counts by its impressions.
 
+### Across several sites
+
+**Searches and pages across all sites** is above the list, and in a group it covers that group. For owners and admins.
+
+- **Searches** and **Pages** list those whose clicks **fell** or **rose** most, added up over all the sites. Select one to see it site by site, and a site to see its own figures.
+- **Competing** lists searches where your sites are in each other's way: shown at least 100 times in one country, with 20% or more of that for each of two or more sites.
+  Searches where all of them average position 3 or better are left out, as there is nothing to fix.
+
+Under the switches it says how many sites are added up, and which are left out and why. Google leaves out rare searches. Clicks are added up from
+pages, so they can differ a little from a site's own total.
+
 ### When a site moves
 
 If a site moved to a new address, open the menu at the end of its row on All sites and choose **This site moved**. Say which site took over and the day

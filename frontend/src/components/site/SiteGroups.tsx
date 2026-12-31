@@ -1,5 +1,5 @@
 // Groups of sites on All sites: which one is shown, its total, and making or changing one (docs/decisions/0221).
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Layers, Lock, Plus } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,13 +10,13 @@ import { api } from '@/lib/api'
 import { useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { plural, type Measure } from '@/lib/sites'
-import type { AllSites, Site, SiteGroup } from '@/lib/types'
+import type { AllSites, LeftSite, Site, SiteGroup } from '@/lib/types'
 import { primary } from './bits'
 import { PerformanceChart } from './PerformanceChart'
 
 const MEASURES: Measure[] = ['clicks', 'impressions', 'ctr', 'position']
 
-export function PickGroup({ groups, value, set, make }: { groups: SiteGroup[]; value: SiteGroup | null; set: (id: string) => void; make: () => void }) {
+export function PickGroup({ groups, value, set, make }: { groups: SiteGroup[]; value: SiteGroup | null; set: (id: string) => void; make?: () => void }) {
   const [open, setOpen] = useState(false)
   const pick = (then: () => void) => {
     setOpen(false)
@@ -38,31 +38,37 @@ export function PickGroup({ groups, value, set, make }: { groups: SiteGroup[]; v
             {g.id === value?.id ? <Check aria-hidden className="size-3.5" /> : <span className="text-[12.5px] tabular-nums text-muted-foreground"><span className="sr-only">, </span>{g.sites.length}<span className="sr-only"> sites</span></span>}
           </button>
         ))}
-        <button type="button" className={`${row} mt-1 border-t`} onClick={() => pick(make)}><Plus aria-hidden className="size-3.5" />New group</button>
+        {make && <button type="button" className={`${row} mt-1 border-t`} onClick={() => pick(make)}><Plus aria-hidden className="size-3.5" />New group</button>}
       </PopoverContent>
     </Popover>
   )
 }
 
+/** How many of the sites are counted, and which aren't. */
+export function Counted({ counted, left, sites, figures = [], title, children }: { counted: string[]; left: LeftSite[]; sites: Site[]; figures?: AllSites['sites']; title: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const every = counted.length + left.length
+  const name = (id: string) => sites.find((s) => s.id === id)?.name ?? 'A site'
+  return (
+    <div className="text-[12.5px] text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-3">
+        <span title={title}>{left.length ? `${counted.length} of ${plural(every, 'site')} added up` : `${plural(every, 'site')} added up`}{children}</span>
+        {left.length > 0 && <button type="button" aria-expanded={open} className="underline underline-offset-2 hover:text-foreground max-sm:min-h-10" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Which are left out?'}</button>}
+      </p>
+      {open && <ul className="mt-1 space-y-1">{left.map((l) => <li key={l.site_id} className="wrap-anywhere"><span className="font-medium text-foreground">{name(l.site_id)}</span>: {whyLeft(l, name, figures.find((f) => f.id === l.site_id) ?? null)}</li>)}</ul>}
+    </div>
+  )
+}
+
 export function GroupTotal({ total, dates, sites, figures }: { total: NonNullable<AllSites['total']>; dates: AllSites['dates']; sites: Site[]; figures: AllSites['sites'] }) {
   const phone = useNarrow(640)
-  const [open, setOpen] = useState(false)
-  const every = total.counted.length + total.left.length
-  const name = (id: string) => sites.find((s) => s.id === id)?.name ?? 'A site'
-  if (!every) return null
+  if (!total.counted.length && !total.left.length) return null
   return (
     <section aria-label="Total" className="@container space-y-2 pb-2">
       {total.now && dates?.period && <PerformanceChart measures={MEASURES} now={total.now} before={total.before} points={total.points} period={dates.period} compared={dates.before} height={phone ? 150 : 200} small={phone} />}
-      <div className="text-[12.5px] text-muted-foreground">
-        <p className="flex flex-wrap items-center gap-x-3">
-          <span title="Clicks and impressions added up. CTR is all clicks over all impressions, and a site’s position counts by its impressions.">
-            {total.left.length ? `${total.counted.length} of ${plural(every, 'site')} added up` : `${plural(every, 'site')} added up`}
-            {total.partial && '. There could be more: some days are missing or cut short'}
-          </span>
-          {total.left.length > 0 && <button type="button" aria-expanded={open} className="underline underline-offset-2 hover:text-foreground max-sm:min-h-10" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Which are left out?'}</button>}
-        </p>
-        {open && <ul className="mt-1 space-y-1">{total.left.map((l) => <li key={l.site_id} className="wrap-anywhere"><span className="font-medium text-foreground">{name(l.site_id)}</span>: {whyLeft(l, name, figures.find((f) => f.id === l.site_id) ?? null)}</li>)}</ul>}
-      </div>
+      <Counted counted={total.counted} left={total.left} sites={sites} figures={figures} title="Clicks and impressions added up. CTR is all clicks over all impressions, and a site’s position counts by its impressions.">
+        {total.partial && '. There could be more: some days are missing or cut short'}
+      </Counted>
     </section>
   )
 }

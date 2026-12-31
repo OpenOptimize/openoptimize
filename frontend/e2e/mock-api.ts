@@ -2,7 +2,7 @@
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import { ANSWERS, QUOTES } from './ai-answers.ts'
-import type { MoveReport, SiteMove } from '../src/lib/types.ts'
+import type { AcrossSites, MoveReport, SiteMove } from '../src/lib/types.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
@@ -409,6 +409,8 @@ export class MockApi {
   summary: SiteSummary = { pages: 0, scored: 0, search: null, now: null, before: null, opportunities: null }
   allSites: AllSites = { dates: null, sites: [], choices: [], groups: [], total: null, moves: [], counting: false }
   move: MoveReport | null = null
+  across: AcrossSites | null = null
+  acrossAsked: Record<string, string>[] = []
   movesSent: [string, unknown][] = []
   /** Null for one that doesn't load. */
   attention: Attention | null = { problems: [], falls: [], seasonal: [] }
@@ -883,6 +885,14 @@ export class MockApi {
       if (group && !this.allSites.groups.some((g) => g.id === group)) return json({ detail: 'That group is gone.' }, 404)
       const held = this.allSites.groups.find((g) => g.id === group)
       return json({ ...this.allSites, sites: this.allSites.sites.filter((s) => !held || held.sites.includes(s.id)), total: held ? this.allSites.total : null })
+    }
+    if (method === 'GET' && path === '/all-sites/across') {
+      const asked = Object.fromEntries(url.searchParams)
+      this.acrossAsked.push(asked)
+      if (!this.across) return json({ detail: 'That took too long. Choose fewer days, or a group of fewer sites.' }, 400)
+      const competing = asked.what === 'competing'
+      const total = competing ? this.across.shared.length : this.across.moved.length
+      return json({ ...this.across, moved: competing ? [] : this.across.moved, shared: competing ? this.across.shared : [], total })
     }
     if (method === 'GET' && path === '/all-sites/attention') {
       this.attentionAsked += 1

@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See what rose and fell across all your sites**, or a group of them: searches and pages, with each site's part. **Competing** shows searches where two of your sites are in
+  each other's way. See [the guide](docs/guide/overview.md#across-several-sites) and decision 0225.
 - **See how a move to a new address went.** Say which site took over and when, and both are on one chart with their total. Each old page is matched to its new one by redirect or
   address, and those that haven't come across are listed. See [the guide](docs/guide/overview.md#when-a-site-moves) and decision 0224.
 - **Add many sites at once** from the Search Console properties you have connected. Names and main countries are filled in for you to check, and it asks before

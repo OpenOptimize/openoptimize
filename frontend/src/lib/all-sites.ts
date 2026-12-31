@@ -63,6 +63,7 @@ export function whyLeft({ why, by }: LeftSite, name: (id: string) => string, fig
   const others = by.map(name).join(', ')
   if (why === 'inside') return `already counted in ${others}`
   if (why === 'overlaps') return `shares pages with ${others}`
+  if (!figures && why !== 'waiting') return { stopped: 'its figures end before these dates do', started: 'its figures start after these dates do', gaps: 'some days are missing', none: 'no figures for these dates' }[why]
   if (why === 'waiting' || !figures) return figures?.state === 'counting' ? 'still being added up' : 'no figures yet'
   const said = unfairness({ ...figures, unfair: why }) || 'No figures for these dates'
   return said[0]!.toLowerCase() + said.slice(1)

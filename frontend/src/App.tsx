@@ -13,6 +13,7 @@ import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
+import { AcrossSitesScreen } from '@/screens/AcrossSites'
 import { SiteMoveScreen } from '@/screens/SiteMove'
 import { SitePages } from './screens/SitePages'
 import { Settings } from './screens/Settings'
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
       { path: 'links', element: <SharedLinks /> },
       { path: 'how-scores-work', element: <HowScoresWork /> },
       { path: 'sites', element: <AllSites /> },
+      { path: 'across', element: <AcrossSitesScreen /> },
       { path: 'moves/:id', element: <SiteMoveScreen /> },
       { path: 'sites/:id', element: <Navigate to="overview" replace /> },
       { path: 'sites/:id/overview', element: <Overview /> },

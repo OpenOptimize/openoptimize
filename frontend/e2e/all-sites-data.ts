@@ -57,6 +57,20 @@ export function fillAttention(api: MockApi) {
   }
 }
 
+/** Searches that fell across three sites, and one that two of them compete for. */
+export function fillAcross(api: MockApi) {
+  const of = (site_id: string, now: number, before: number, position = 8.4) => ({ site_id, now: numbers(now, now * 30, position), before: numbers(before, before * 30, 9.1) })
+  api.across = {
+    dates: api.allSites.dates, groups: [{ id: 'g1', name: 'Home services', shared: true, can_change: true, mine: true, sites: ['s1', 's2', 's8'] }],
+    moved: [
+      { name: 'gutter cleaning near me', now: 410, before: 760, sites: [of('s2', 90, 420), of('s1', 300, 330), of('s8', 20, 10)] },
+      { name: 'emergency roof repair after a storm in greater springfield', now: 120, before: 205, sites: [of('s2', 120, 205)] },
+    ],
+    shared: [{ name: 'roof inspection', country: 'usa', short: 'US', clicks: 64, impressions: 1920, sites: [of('s2', 40, 0, 6.2), of('s1', 24, 0, 11.8)] }],
+    page: 1, size: 50, total: 2, counted: ['s1', 's2', 's8'], left: [{ site_id: 's4', why: 'started', by: [] }], even: true, top: 3, partial: false, counting: false,
+  }
+}
+
 /** One site that took over from another eight weeks into the chart, with pages in every state. */
 export function fillMove(api: MockApi) {
   const page = (path: string, to: string | null, more: Partial<MovedPage>): MovedPage => ({ old: [`${home('s5')}${path}`], more: 0, to: to === null ? null : `${home('s1')}${to}`, by: to === null ? '' : 'redirect', state: 'across', before: 0, now_old: 0, now_new: 0, ...more })

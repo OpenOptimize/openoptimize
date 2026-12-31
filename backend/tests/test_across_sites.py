@@ -83,7 +83,7 @@ def test_searches_and_pages_are_added_up_over_all_the_sites(owner, google):  # n
     alone = group(owner, one)["id"]
     send(owner, "put", f"/api/all-sites/{one}/choice", {"pinned": False, "hidden": True})
     assert [r["before"] for r in across(owner, group=alone)["moved"]] == [10]
-    assert across(owner, group=alone)["group"] == "Client"
+    assert [g["name"] for g in across(owner)["groups"]] == ["Client"]
     assert across(owner)["counted"] == [two]
     # A day beside two says nothing of a rise or a fall.
     uneven = across(owner, range=f"{BEFORE}_{NOW}")
@@ -127,8 +127,8 @@ def test_two_sites_compete_in_the_same_country_only(owner, google):  # noqa: F81
     )
     counted(owner)
     said = across(owner, what="competing", compare="none")
-    assert [(r["name"], r["country"], r["clicks"], r["impressions"]) for r in said["shared"]] == [
-        ("gutters", "aus", 8, 100)
+    assert [(r["name"], r["short"], r["clicks"], r["impressions"]) for r in said["shared"]] == [
+        ("gutters", "AU", 8, 100)
     ]
     assert [(s["site_id"], s["now"]["position"]) for s in said["shared"][0]["sites"]] == [(one, 8), (two, 12)]
     assert (said["total"], said["top"], said["moved"]) == (1, 1, [])

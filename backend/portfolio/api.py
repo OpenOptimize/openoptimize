@@ -22,6 +22,7 @@ from accounts.api import allowed
 from accounts.models import hold_workspace
 from briefs.models import GROUP_NAME_MAX
 from googledata import query
+from googledata.countries import two_letters
 from googledata.sitepages_api import Compare, NumbersOut, PeriodOut, PointOut, Range
 from googledata.sites_api import GONE
 from sites.models import Site
@@ -299,6 +300,8 @@ class SharedOut(Schema):
     name: str
     # Google's three letters for it.
     country: str
+    # The two letters most lists name it by. Empty when Google names none.
+    short: str
     clicks: int
     impressions: int
     # Those with a real share of it, the one shown most first.
@@ -307,7 +310,7 @@ class SharedOut(Schema):
 
 class AcrossOut(Schema):
     dates: DatesOut | None
-    group: str | None
+    groups: list[GroupOut]
     # The searches or pages that changed, or the searches the sites compete for.
     moved: list[ChangedOut]
     shared: list[SharedOut]
@@ -336,13 +339,12 @@ def across_sites(
     """The searches and pages that changed most in all the sites taken together, or in those of a group,
     and the searches two of them compete for. Sites this person hides are left out, except in a group."""
     place = allowed(request, Action.MANAGE)
-    group = None
-    if asked.group:
-        group = next((g for g in _groups(place, request.user.pk) if g["id"] == asked.group), None)
-        if group is None:
-            raise HttpError(404, NO_GROUP)
+    named = _groups(place, request.user.pk)
+    group = next((g for g in named if g["id"] == asked.group), None)
+    if asked.group and group is None:
+        raise HttpError(404, NO_GROUP)
     try:
-        with query.answering():
+        with query.answering("That took too long. Choose fewer days, or a group of fewer sites."):
             answer = reading.answer(
                 place.workspace, asked.range, asked.compare, set(group["sites"]) if group else None
             )
@@ -362,9 +364,11 @@ def across_sites(
     return {
         **said,
         "dates": _dates(answer),
-        "group": group["name"] if group else None,
+        "groups": named,
         "moved": [] if what == "competing" else rows,
-        "shared": rows if what == "competing" else [],
+        "shared": [{**vars(row), "short": two_letters(row.country)} for row in rows]
+        if what == "competing"
+        else [],
         "page": page,
         "size": across.SIZE,
         "counting": answer.counting,

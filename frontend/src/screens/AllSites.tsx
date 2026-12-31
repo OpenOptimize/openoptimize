@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate } from 'react-router'
-import { Ellipsis, LayoutGrid, Pin, Plus, Rows3, Search } from 'lucide-react'
+import { ChevronRight, Ellipsis, LayoutGrid, Pin, Plus, Rows3, Search } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { SiteMark } from '@/components/SiteIcon'
 import { Blank, Change, Figure, primary, SortBy, Uneven } from '@/components/site/bits'
@@ -139,6 +139,7 @@ function List({ sites }: { sites: Site[] }) {
             {first.error && !text.trim() && <Notice tone="over">What needs attention didn’t load. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void first.reload()}>Try again</button></Notice>}
             {first.data && first.fresh && !text.trim() && <NeedsAttention found={first.data} sites={sites} />}
             {group && data?.total && fresh && <GroupTotal total={data.total} dates={dates} sites={sites} figures={data.sites} />}
+            {manage && dates && sites.length > 1 && !text.trim() && <Link to={`/across${asked.size ? `?${asked}` : ''}`} className="flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground max-sm:min-h-10">Searches and pages across {group ? 'this group' : 'all sites'}<ChevronRight aria-hidden className="size-3.5" /></Link>}
             {dates?.period && !(group && data?.total?.now) && <Legend period={dates.period} before={dates.before} />}
           </div>
           {lines.length === 0 ? <Blank title={text.trim() ? 'No sites match' : group ? 'No sites in this group' : 'Every site is hidden'} />

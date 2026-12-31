@@ -633,6 +633,26 @@ export type AllSites = {
   moves: SiteMove[]
   counting: boolean
 }
+/** What one site has of a search or page seen across several. */
+export type OfSite = { site_id: string; now: Numbers; before: Numbers | null }
+/** Searches or pages of several sites together (decision 0225). */
+export type AcrossSites = {
+  dates: AllSites['dates']
+  groups: SiteGroup[]
+  /** Those whose clicks changed, the most first, each with its sites. */
+  moved: { name: string; now: number; before: number; sites: OfSite[] }[]
+  /** Searches two or more of the sites compete for in a country. */
+  shared: { name: string; country: string; short: string; clicks: number; impressions: number; sites: OfSite[] }[]
+  page: number
+  size: number
+  total: number
+  counted: string[]
+  left: LeftSite[]
+  even: boolean
+  top: number
+  partial: boolean
+  counting: boolean
+}
 /** A site that lost clicks over its own last 28 days (decision 0222). */
 export type SiteFall = {
   site_id: string
