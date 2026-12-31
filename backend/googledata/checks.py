@@ -154,10 +154,14 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
         expected, lowest = before
         last_year, then = week(day - YEAR), usual(began - YEAR)
         seasonal = False
-        if last_year is not None and then is not None and then[0] >= limits.least:
+        if (
+            last_year is not None
+            and then is not None
+            and then[0] >= limits.least
+            and _beyond_chance(then[0] - last_year, then[0])
+        ):
             # No further than last year's own dip explains.
-            share = min(last_year / then[0], 1)
-            seasonal, expected = share < 1, expected * share
+            seasonal, expected = True, expected * last_year / then[0]
         lost = expected - now
         if going:
             if day - began >= SETTLED:
@@ -339,7 +343,11 @@ def pages_losing(look: Look) -> list[Found]:
         grown = next(n for n in reversed(earlier) if clicks[n] * 10 >= clicks[best])
         lowest = min(clicks[n] for n in earlier if n <= grown)
         easier = EASIER if key in going else 1
-        lost = _expected(clicks, best, now, new=easier == 1) - now
+        expected = _expected(clicks, best, now, new=easier == 1)
+        lost = expected - now
+        if easier == 1 and (expected - 4 * each[-1]["clicks"]) * 100 < expected * limits.percent:
+            # On its last week alone it is back, as after some weeks away.
+            continue
         if (
             lost >= limits.least * easier
             and lost * 100 >= (lost + now) * limits.percent * easier
@@ -379,9 +387,15 @@ def _expected(clicks: dict[int, int], best: int, now: int, new: bool) -> float:
         # Google keeps 16 months, so its best isn't held for last year. When it stands about where it did a
         # year ago, it is likely the season. One already said isn't taken back for that.
         if new and same >= 10 and now <= 1.5 * same and not _beyond_chance(same - now, same):
-            return now
+            # Unless it fell further than last year from the months that are held for both.
+            both = [n for n in clicks if 0 < n <= BEST_OF and LAST_YEAR + n in clicks]
+            return max([now, *(_less_dip(clicks[n], same, clicks[LAST_YEAR + n]) for n in both)])
         then = max((clicks[n] for n in clicks if n > LAST_YEAR), default=0)
-    return clicks[best] * same / then if _beyond_chance(then - same, then) and same < then else clicks[best]
+    return _less_dip(clicks[best], same, then)
+
+
+def _less_dip(clicks: int, same: int, then: int) -> float:
+    return clicks * same / then if same < then and _beyond_chance(then - same, then) else clicks
 
 
 def _told_gone(look: Look) -> tuple[set[str], set[str], set[str]]:
