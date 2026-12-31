@@ -149,13 +149,15 @@ def test_a_list_that_may_be_short_says_so(ask, site):
 def test_a_page_google_gave_no_answer_for_is_told_from_one_not_asked_about(ask, site):
     page, _other = add_pages(site, "a", "b")
     own = {"workspace_id": page.workspace_id, "page": page, "address": page.address}
-    PageIndex.objects.create(**own, tried=NOW, error="bad-address")
+    PageIndex.objects.create(**own, tried=NOW, error=checking.BAD_ADDRESS)
     rows = ask(site, "indexing/pages", sort="address", direction="asc")["rows"]
     assert [(r["status"], r["checked"], r["error"]) for r in rows] == [
         ("unknown", None, "bad-address"),
         ("unknown", None, ""),
     ]
     assert rows[0]["tried"] and not rows[1]["tried"]
+    PageIndex.objects.update(error=checking.NO_ANSWER)
+    assert ask(site, "indexing/page", address=page.address)["error"] == "no-answer"
 
 
 def test_core_web_vitals_keep_no_data_apart(ask, site, clicks, monkeypatch):
