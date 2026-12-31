@@ -21,6 +21,12 @@ const LEVEL = Object.entries(LEVELS) as [AlertSeverity, string][]
 const hourName = (hour: number) => `${hour % 12 || 12}:00 ${hour < 12 ? 'am' : 'pm'}`
 const zoneName = (zone: string) => zone.split('/').at(-1)!.replaceAll('_', ' ')
 
+/** What is sent, and when. */
+function sends(p: PlaceIn): string[] {
+  if (!p.levels.length) return [`Weekly summary every ${DAYS[p.weekday]} at ${hourName(p.hour)}, ${zoneName(p.zone)} time`]
+  const which = p.levels.length < LEVEL.length && LEVEL.filter(([l]) => p.levels.includes(l)).map(([, name]) => name).join(', ')
+  return [often(p), which, p.digest && `Weekly summary on ${DAYS[p.weekday]}s`].filter((said) => said !== false)
+}
 const often = (p: PlaceIn) => (p.when === 'now' ? 'Right away' : `${p.when === 'daily' ? 'Daily' : `Every ${DAYS[p.weekday]}`} at ${hourName(p.hour)}, ${zoneName(p.zone)} time`)
 
 export function Places({ site }: { site: Site }) {
@@ -68,7 +74,7 @@ export function Places({ site }: { site: Site }) {
                 <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-50px)]">
                   <h3 className="wrap-anywhere font-medium">{p.title}</h3>
                   <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                    {[p.kind === 'slack' && p.title !== 'Slack' && 'Slack', p.kind === 'webhook' && 'Webhook', often(p), p.levels.length < LEVEL.length && LEVEL.filter(([l]) => p.levels.includes(l)).map(([, name]) => name).join(', '), many && p.all_sites && 'All sites'].filter(Boolean).join(' · ')}
+                    {[p.kind === 'slack' && p.title !== 'Slack' && 'Slack', p.kind === 'webhook' && 'Webhook', ...sends(p), many && p.all_sites && 'All sites'].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 <button role="switch" aria-checked={p.on} aria-label={`Send alerts to ${p.title}`} disabled={busy === p.id} className="toggle mt-1.5 sm:order-last" onClick={() => void turn(p)} />
@@ -90,12 +96,12 @@ export function Places({ site }: { site: Site }) {
   )
 }
 
-const sendable = ({ all_sites, kind, person, webhook, name, levels, on, when, hour, weekday, zone }: PlaceIn): PlaceIn => ({ all_sites, kind, person, webhook, name, levels, on, when, hour, weekday, zone })
+const sendable = ({ all_sites, kind, person, webhook, name, levels, on, when, hour, weekday, zone, digest }: PlaceIn): PlaceIn => ({ all_sites, kind, person, webhook, name, levels, on, when, hour, weekday, zone, digest })
 
 function PlaceDialog({ site, many, known, place, close }: { site: Site; many: boolean; known: AlertPlaces; place: AlertPlace | null; close: (changed: boolean) => void }) {
   const [form, setForm] = useState<PlaceIn>(() => (place ? sendable(place) : {
     all_sites: false, kind: known.mail ? 'email' : 'slack', person: known.people[0]?.id ?? null, webhook: known.webhooks[0]?.id ?? null, name: '', levels: LEVEL.map(([l]) => l), on: true,
-    when: 'daily', hour: 8, weekday: 0, zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    when: 'daily', hour: 8, weekday: 0, zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', digest: false,
   }))
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
@@ -125,7 +131,10 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
   // Someone who can no longer see alerts, or a webhook turned off, still shows as what is chosen.
   const people = known.people.some((p) => p.id === person) ? known.people : [{ id: person, email: place?.title ?? '' }, ...known.people]
   const hooks = !hook || known.webhooks.some((w) => w.id === hook) ? known.webhooks : [{ id: hook, url: place?.title ?? '' }, ...known.webhooks]
-  const can = form.levels.length > 0 && (form.kind !== 'webhook' || !!hook) && (form.kind !== 'email' || known.mail)
+  const alerts = form.levels.length > 0
+  const can = (alerts || form.digest) && (form.kind !== 'webhook' || !!hook) && (form.kind !== 'email' || known.mail)
+  const day = <Pick label="Day" value={String(form.weekday)} set={(d) => put({ weekday: Number(d) })} options={DAYS.map((d, n) => [String(n), d])} />
+  const hour = <><Pick label="Hour" value={String(form.hour)} set={(h) => put({ hour: Number(h) })} options={Array.from({ length: 24 }, (_, h) => [String(h), hourName(h)])} /><span className="text-[12.5px] text-muted-foreground">{zoneName(form.zone)} time</span></>
   const choose = (kind: PlaceIn['kind']) => put({ kind, person: kind === 'email' ? person : null, webhook: kind === 'webhook' ? hook || null : null })
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close(false) }}>
@@ -153,23 +162,39 @@ function PlaceDialog({ site, many, known, place, close }: { site: Site; many: bo
               ? <Pick label="Webhook" value={hook} set={(id) => put({ webhook: id })} options={hooks.map((w) => [w.id, w.url])} className="w-full" />
               : <Notice>There are no webhooks yet. Add one in <Link to="/settings/api" className="underline underline-offset-2">API and webhooks</Link>.</Notice>)}
           </div>
-          <fieldset className="space-y-2">
-            <legend className="mb-2 font-medium">When</legend>
-            <div className="flex flex-wrap items-center gap-2">
-              <Pick label="How often" value={form.when} set={(w) => put({ when: w as PlaceIn['when'] })} options={WHEN} />
-              {form.when === 'weekly' && <Pick label="Day" value={String(form.weekday)} set={(d) => put({ weekday: Number(d) })} options={DAYS.map((d, n) => [String(n), d])} />}
-              {form.when !== 'now' && <><Pick label="Hour" value={String(form.hour)} set={(h) => put({ hour: Number(h) })} options={Array.from({ length: 24 }, (_, h) => [String(h), hourName(h)])} /><span className="text-[12.5px] text-muted-foreground">{zoneName(form.zone)} time</span></>}
-            </div>
-            <p className="text-[12.5px] text-muted-foreground">{form.when === 'now' ? 'Alerts found together come as one message.' : 'One message with everything new. Nothing is sent when nothing is.'}</p>
-          </fieldset>
           <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
-            <legend className="mb-2 font-medium">Which</legend>
+            <legend className="mb-2 font-medium">Alerts</legend>
             {LEVEL.map(([level, name]) => (
               <label key={level} className="flex min-h-6 items-center gap-2 max-sm:min-h-10">
                 <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={form.levels.includes(level)} onChange={() => put({ levels: LEVEL.map(([l]) => l).filter((l) => (l === level ? !form.levels.includes(l) : form.levels.includes(l))) })} />
                 {name}
               </label>
             ))}
+          </fieldset>
+          {alerts && (
+            <fieldset className="space-y-2">
+              <legend className="mb-2 font-medium">When</legend>
+              <div className="flex flex-wrap items-center gap-2">
+                <Pick label="How often" value={form.when} set={(w) => put({ when: w as PlaceIn['when'] })} options={WHEN} />
+                {form.when === 'weekly' && day}
+                {form.when !== 'now' && hour}
+              </div>
+              <p className="text-[12.5px] text-muted-foreground">{form.when === 'now' ? 'Alerts found together come as one message.' : 'One message with everything new. Nothing is sent when nothing is.'}</p>
+            </fieldset>
+          )}
+          <fieldset className="space-y-2">
+            <legend className="sr-only">Weekly summary</legend>
+            <label className="flex min-h-6 items-center gap-2 font-medium max-sm:min-h-10">
+              <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={form.digest} onChange={() => put({ digest: !form.digest })} />
+              Weekly summary
+            </label>
+            <p className="text-[12.5px] text-muted-foreground">Clicks against the week before, what rose and fell, open alerts, and what was published.{form.digest && alerts && form.when === 'weekly' && ' It comes at the same time.'}</p>
+            {form.digest && !(alerts && form.when === 'weekly') && (
+              <div className="flex flex-wrap items-center gap-2">
+                {day}
+                {alerts && form.when === 'daily' ? <span className="text-[12.5px] text-muted-foreground">at {hourName(form.hour)}, {zoneName(form.zone)} time</span> : hour}
+              </div>
+            )}
           </fieldset>
           {many && (
             <Pick label="Sites" value={form.all_sites ? 'all' : 'one'} set={(v) => put({ all_sites: v === 'all' })} options={[['one', `Only ${site.name}`], ['all', 'All sites, and those added later']]} className="w-full" />

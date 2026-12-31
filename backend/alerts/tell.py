@@ -35,12 +35,14 @@ from publicapi import webhooks
 from publicapi.models import Webhook
 from sites.models import Site
 
-from . import changes, news, wording
+from . import changes, digest, news, wording
 from .models import Destination, Untold
 
 log = logging.getLogger(__name__)
 
 EVENT = "alerts.changed"
+DIGEST_EVENT = "summary.ready"
+DIGEST_KIND = "tell_digest"
 # Waits between tries, in seconds, as for webhooks.
 WAITS = webhooks.BACKOFF
 LONGEST_WAIT = 24 * 3600
@@ -82,6 +84,9 @@ def save(
     to.kind = given["kind"]
     to.name = wording.one_line(given["name"])
     to.levels = [level for level in wording.LEVELS if level in given["levels"]]
+    to.digest = given["digest"]
+    if not to.levels and not to.digest:
+        raise changes.Refused("Choose which alerts to send, or a weekly summary.")
     to.on, to.when, to.hour, to.weekday = given["on"], given["when"], given["hour"], given["weekday"]
     try:
         ZoneInfo(given["zone"])
@@ -92,7 +97,7 @@ def save(
     to.by, to.base, to.problem, to.tries = user, base[:300], "", 0
     now = timezone.now()
     if place_id is None or not was_on or before != (to.when, to.hour, to.weekday, to.zone):
-        to.due = next_due(to, now)
+        to.due, to.digest_due = next_due(to, now), _next(to, now, to.weekday)
     to.save()
     waiting = Untold.objects.in_workspace(workspace).filter(destination=to)
     if not to.on:
@@ -154,24 +159,32 @@ def next_due(to: Destination, now: datetime) -> datetime | None:
     """The next time its clock shows its hour, on its day for a weekly one."""
     if to.when == Destination.When.NOW:
         return None
+    return _next(to, now, to.weekday if to.when == Destination.When.WEEKLY else None)
+
+
+def _next(to: Destination, now: datetime, weekday: int | None) -> datetime:
     zone = ZoneInfo(to.zone)
     today = now.astimezone(zone).date()
     for ahead in range(9):
         day = today + timedelta(days=ahead)
         at = datetime(day.year, day.month, day.day, to.hour, tzinfo=zone).astimezone(now.tzinfo)
-        if at > now and (to.when == Destination.When.DAILY or day.weekday() == to.weekday):
+        if at > now and (weekday is None or day.weekday() == weekday):
             return at
     raise AssertionError("a week has every day in it")
 
 
 def tick() -> None:
     """Queue what is due. One of the worker's housekeeping tasks."""
-    due = Destination.objects.filter(on=True, due__lte=timezone.now())
-    for row_id, workspace_id in list(due.order_by("due").values_list("id", "workspace_id")):
+    due = Destination.objects.filter(_due(timezone.now()), on=True)
+    for row_id, workspace_id in list(due.order_by("due", "id").values_list("id", "workspace_id")):
         try:
             _turn(row_id, workspace_id)
         except Exception as e:
             log.error("Could not queue alerts for destination %s: %s", row_id, type(e).__name__)
+
+
+def _due(now: datetime) -> Q:
+    return Q(due__lte=now) | Q(digest=True, digest_due__lte=now)
 
 
 def _turn(row_id: UUID, workspace_id: UUID) -> None:
@@ -181,12 +194,18 @@ def _turn(row_id: UUID, workspace_id: UUID) -> None:
             return
         rows = Destination.objects.in_workspace(workspace_id).filter(id=row_id)
         now = timezone.now()
-        to = rows.filter(on=True, due__lte=now).select_for_update(skip_locked=True, no_key=True).first()
+        to = rows.filter(_due(now), on=True).select_for_update(skip_locked=True, no_key=True).first()
         if to is None:
+            return
+        workspace = Workspace(id=workspace_id)
+        if to.digest and to.digest_due and to.digest_due <= now:
+            rows.update(digest_due=_next(to, now, to.weekday))
+            jobs.enqueue(workspace, DIGEST_KIND, {"destination": str(to.id), "tries": 0})
+        if to.due is None or to.due > now:
             return
         rows.update(due=next_due(to, now))
         if Untold.objects.in_workspace(workspace_id).filter(destination=to).exists():
-            news.queue(Workspace(id=workspace_id), to.id, now)
+            news.queue(workspace, to.id, now)
 
 
 # --- sending -----------------------------------------------------------------------------
@@ -233,6 +252,45 @@ def _gather(to: Destination) -> _Claimed:
     kept = [r for r in kept if r.news == Untold.News.NEW or r.alert.over is not None]
     message = wording.news(to, kept, base_of(to)) if kept else None
     return _Claimed(to, message, [r.id for r in rows])
+
+
+def run_digest(job: Job) -> None:
+    """Work out one place's weekly summary and send it."""
+    rows = Destination.objects.in_workspace(job.workspace_id).select_related("person", "webhook", "workspace")
+    to = rows.filter(id=job.payload.get("destination"), on=True, digest=True).first()
+    if to is None:
+        return
+    message, failed = None, None
+    try:
+        if why := stopped(to):
+            raise Failed(why, again=False)
+        sites = Site.objects.in_workspace(to.workspace)
+        if to.site_id is not None:
+            sites = sites.filter(id=to.site_id)
+        order = list(sites.order_by("name", "id"))
+        message = digest.message(to, order, base_of(to), timezone.now(), lambda: jobs.heartbeat(job))
+        if message is None:
+            return
+        jobs.heartbeat(job)
+        send(to, message)
+    except Failed as e:
+        failed = e
+    with jobs.leased(job):
+        now_is = Destination.objects.in_workspace(to.workspace).filter(id=to.id)
+        if now_is.select_for_update(no_key=True).first() is None:
+            return
+        if failed is None:
+            if to.kind == Destination.Kind.WEBHOOK:
+                webhooks.queue_event(to.workspace, DIGEST_EVENT, None, only=to.webhook, more=message.body)
+            now_is.update(sent=timezone.now(), problem="")
+            return
+        now_is.update(problem=str(failed)[:300])
+        tries = job.payload.get("tries", 0)
+        if failed.again and tries < len(WAITS):
+            wait = min(max(WAITS[tries], failed.wait), LONGEST_WAIT)
+            again = jobs.enqueue(to.workspace, DIGEST_KIND, job.payload | {"tries": tries + 1})
+            at = timezone.now() + timedelta(seconds=wait)
+            Job.objects.in_workspace(to.workspace).filter(id=again.id).update(run_after=at)
 
 
 def base_of(to: Destination) -> str:

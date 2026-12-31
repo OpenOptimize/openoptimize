@@ -71,4 +71,12 @@ Under **Where alerts go** in **Settings**, choose **Add**.
 Choose right away, daily or weekly, and which levels to send. Everything new comes in one message, which also says when an alert is over. **Test** sends a message now. If one can't be
 sent, the reason shows here, and the alerts go with the next message.
 
+### Weekly summary
+
+Tick **Weekly summary** for clicks and impressions against the week before, the pages and searches that rose or fell, open alerts, and what you sent to your website. It can come
+beside alerts or alone: tick no alerts for that.
+
+It covers the last seven days Google has finished with, and the dates are in the message. If a day is missing, it says so and doesn't compare. Pages and searches are listed only when their clicks
+moved by more than chance.
+
 To stop, follow the link at the end of any message and turn it off.

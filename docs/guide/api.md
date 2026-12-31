@@ -394,6 +394,32 @@ one used only for alerts can have none. There is no `brief`:
 `news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
 `good` (Good news). A test from that screen has `"test": true` and no alerts.
 
+With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
+
+```json
+{
+  "event": "summary.ready",
+  "sites": [
+    {
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "week": {
+        "start": "2026-12-08", "end": "2026-12-14",
+        "clicks": {"now": 245, "before": 210}, "impressions": {"now": 9100, "before": 8800},
+        "days_missing": {"now": 0, "before": 0},
+        "pages": {"rose": [{"name": "...", "clicks": {"now": 210, "before": 70}}], "fell": []},
+        "searches": {"rose": [], "fell": []}
+      },
+      "note": "", "open_alerts": 1, "alerts": [{"...": "..."}],
+      "posts": [{"what": "Published", "title": "...", "link": "..."}]
+    }
+  ],
+  "...": "..."
+}
+```
+
+A figure is `null` when a day of its week is missing, and so are `pages` and `searches`: that isn't 0. With
+no week at all, `week` is `null` and `note` says why. Each list has up to five.
+
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request
 share a total deadline of 10 seconds. Other HTTP statuses, connection errors

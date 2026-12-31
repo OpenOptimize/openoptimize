@@ -11,5 +11,6 @@ class AlertsConfig(AppConfig):
 
         jobs.HANDLERS[runs.JOB_KIND] = runs.run
         jobs.HANDLERS[news.JOB_KIND] = tell.run
+        jobs.HANDLERS[tell.DIGEST_KIND] = tell.run_digest
         if tell.tick not in jobs.HOUSEKEEPING:
             jobs.HOUSEKEEPING.append(tell.tick)

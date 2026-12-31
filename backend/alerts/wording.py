@@ -24,14 +24,17 @@ class Line:
 
     label: str
     title: str
-    what: str
-    url: str
+    what: str = ""
+    url: str = ""
 
 
 @dataclass(frozen=True)
 class Part:
     heading: str
     lines: list[Line]
+    # A short list, a line for each.
+    tight: bool = False
+    more_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,8 @@ class Message:
     intro: str = ""
     more: int = 0
     more_url: str = ""
+    # What they are, when they aren't alerts.
+    more_of: str = ""
     body: dict = field(default_factory=dict)
 
 
@@ -55,8 +60,13 @@ def alerts_url(base: str, site_id: UUID, more: str = "") -> str:
     return f"{base}/sites/{site_id}/alerts{more}"
 
 
-def footer(to: Destination, site: Site) -> str:
-    whose = f"alerts for {site.name}" if to.site_id else "alerts for all sites"
+def rank(severity: str) -> int:
+    """The most serious first."""
+    return _ORDER.get(severity, 9)
+
+
+def footer(to: Destination, site: Site, what: str = "alerts for") -> str:
+    whose = f"{what} {site.name if to.site_id else 'all sites'}"
     return f"OpenOptimize sends {one_line(whose)} here. To stop or change this, open Where alerts go:"
 
 
@@ -69,7 +79,7 @@ def news(to: Destination, rows: list[Untold], base: str) -> Message:
     S = Untold.News
     order = sorted(
         rows,
-        key=lambda r: (r.news == S.OVER, _ORDER.get(r.alert.severity, 9), r.alert.created, str(r.alert_id)),
+        key=lambda r: (r.news == S.OVER, rank(r.alert.severity), r.alert.created, str(r.alert_id)),
     )
     new = [r for r in order if r.news == S.NEW]
     sites = {r.alert.site_id: r.alert.site for r in order}
@@ -139,14 +149,28 @@ def _body(row: Untold, base: str) -> dict:
     }
 
 
+def _labeled(line: Line) -> str:
+    return f"{line.label}: {line.title}" if line.label else line.title
+
+
+def _more(message: Message) -> str:
+    return f"{message.more} more{f' {message.more_of}' if message.more_of else ''}"
+
+
 def as_email(message: Message) -> str:
     blocks = [message.intro] if message.intro else []
     for part in message.parts:
-        blocks.append(f"{part.heading}\n{'-' * min(len(part.heading), 60)}")
+        top = f"{part.heading}\n{'-' * min(len(part.heading), 60)}"
+        if part.tight:
+            lines = [f"{_labeled(x)}{f': {x.url}' if x.url else ''}" for x in part.lines]
+            more = [f"See more: {part.more_url}"] if part.more_url else []
+            blocks.append("\n".join([top, *lines, *more]))
+            continue
+        blocks.append(top)
         for line in part.lines:
-            blocks.append("\n".join(x for x in (f"{line.label}: {line.title}", line.what, line.url) if x))
+            blocks.append("\n".join(x for x in (_labeled(line), line.what, line.url) if x))
     if message.more:
-        blocks.append(f"And {message.more} more:\n{message.more_url}")
+        blocks.append(f"And {_more(message)}:\n{message.more_url}")
     blocks.append(f"-- \n{message.footer}\n{message.stop_url}")
     return "\n\n".join(blocks) + "\n"
 
@@ -157,17 +181,26 @@ def plain(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _head(line: Line) -> str:
+    title = f"<{plain(line.url)}|{plain(line.title)}>" if line.url else plain(line.title)
+    return f"{plain(line.label)}: {title}" if line.label else title
+
+
 def as_slack(message: Message) -> dict:
     blocks = [f"*{plain(message.subject)}*"]
     if message.intro:
         blocks.append(plain(message.intro))
     for part in message.parts:
+        if part.tight:
+            more = [f"<{part.more_url}|See more>"] if part.more_url else []
+            blocks.append("\n".join([f"*{plain(part.heading)}*", *map(_head, part.lines), *more]))
+            continue
         if len(message.parts) > 1:
             blocks.append(f"*{plain(part.heading)}*")
         for line in part.lines:
-            head = f"{plain(line.label)}: <{line.url}|{plain(line.title)}>"
+            head = _head(line)
             blocks.append(f"{head}\n{plain(line.what)}" if line.what else head)
     if message.more:
-        blocks.append(f"<{message.more_url}|And {message.more} more>")
+        blocks.append(f"<{message.more_url}|And {_more(message)}>")
     blocks.append(f"{plain(message.footer)} <{message.stop_url}|settings>")
     return {"text": "\n\n".join(blocks)}

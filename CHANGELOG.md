@@ -22,6 +22,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   often it would have told you in the last 90 days (decision 0213).
 - **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
   are kept encrypted (decision 0214).
+- **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).

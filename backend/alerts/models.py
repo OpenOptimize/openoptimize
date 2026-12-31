@@ -159,6 +159,10 @@ class Destination(WorkspaceOwned):
     zone = models.CharField(max_length=64, default="UTC")
     due = models.DateTimeField(null=True, blank=True)
 
+    # A summary of each week as well, or alone with no levels: on that day, at that hour.
+    digest = models.BooleanField(default=False)
+    digest_due = models.DateTimeField(null=True, blank=True)
+
     # Who last saved it. Nothing is sent once they may no longer see alerts.
     by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     # The address they had this app open at, for links in what is sent.

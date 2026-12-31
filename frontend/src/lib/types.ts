@@ -716,6 +716,8 @@ export type PlaceIn = {
   /** From Monday as 0. */
   weekday: number
   zone: string
+  /** A summary of each week, on that day at that hour. */
+  digest: boolean
 }
 export type AlertPlace = PlaceIn & {
   id: string

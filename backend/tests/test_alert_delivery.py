@@ -507,7 +507,7 @@ def test_deleting_a_site_takes_its_places_and_leaves_those_for_all(made, site, o
 
 def test_levels_and_zone_are_checked(site, owner):
     add(owner, site, 400, zone="Mars/Olympus")
-    add(owner, site, 422, levels=[])
+    add(owner, site, 400, levels=[])
     add(owner, site, 422, hour=24)
     with pytest.raises(changes.Gone), held(site):
         tell.remove(Workspace.objects.get(), site.id, site.id)

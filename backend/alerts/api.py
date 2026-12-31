@@ -597,6 +597,7 @@ class DestinationOut(Schema):
     hour: int
     weekday: int
     zone: str
+    digest: bool
     sent: datetime | None
     # Why nothing goes there now, or why the last message didn't.
     problem: str
@@ -628,12 +629,15 @@ class DestinationIn(Schema):
     # A Slack address. Left out when changing one, it keeps the one it has.
     address: str = Field("", max_length=600)
     name: str = Field("", max_length=OWN_NAME_MAX)
-    levels: list[Literal["look", "watch", "good"]] = Field(min_length=1)
+    # None of them, for a weekly summary alone.
+    levels: list[Literal["look", "watch", "good"]]
     on: bool = True
     when: Literal["now", "daily", "weekly"] = "now"
     hour: int = Field(8, ge=0, le=23)
     weekday: int = Field(0, ge=0, le=6)
     zone: str = Field("UTC", max_length=64)
+    # A summary of each week, on that day at that hour.
+    digest: bool = False
 
 
 class TestedOut(Schema):
@@ -652,7 +656,7 @@ def _destination(to: Destination) -> dict[str, Any]:
         title = to.webhook.url if to.webhook else ""
     else:
         title = to.name or "Slack"
-    kept = ("id", "kind", "name", "levels", "on", "when", "hour", "weekday", "zone", "sent")
+    kept = ("id", "kind", "name", "levels", "on", "when", "hour", "weekday", "zone", "digest", "sent")
     return {name: getattr(to, name) for name in kept} | {
         "all_sites": to.site_id is None,
         "person": to.person_id,

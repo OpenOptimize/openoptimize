@@ -62,11 +62,11 @@ export const TRIED: OwnTried = {
 
 const place = (more: Partial<AlertPlace>): AlertPlace => ({
   id: 'place-1', all_sites: false, kind: 'email', person: 'p1', webhook: null, name: '', title: 'sam@example.com', levels: ['look', 'watch', 'good'], on: true,
-  when: 'daily', hour: 8, weekday: 0, zone: 'America/New_York', sent: '2026-12-01T13:00:00Z', problem: '', ...more,
+  when: 'daily', hour: 8, weekday: 0, zone: 'America/New_York', digest: false, sent: '2026-12-01T13:00:00Z', problem: '', ...more,
 })
 export const PLACES: AlertPlace[] = [
   place({}),
-  place({ id: 'place-2', kind: 'slack', person: null, all_sites: true, name: '#seo', title: '#seo', levels: ['look'], when: 'now', sent: null, problem: 'Slack refused it (404). The address may have been removed there. Paste a new one.' }),
+  place({ id: 'place-2', kind: 'slack', person: null, all_sites: true, name: '#seo', title: '#seo', levels: ['look'], when: 'now', digest: true, sent: null, problem: 'Slack refused it (404). The address may have been removed there. Paste a new one.' }),
 ]
 
 export function fill(api: MockApi, ...more: string[]) {
