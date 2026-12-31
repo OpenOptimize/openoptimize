@@ -22,11 +22,18 @@ A brief keeps the builder version it was built with until you rebuild it.
   often it would have told you in the last 90 days (decision 0213).
 - **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
   are kept encrypted (decision 0214).
+- **Alerts for sites, being built.** Each time a site's Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer
+  shown, pages rising, searches that left or reached the top 10, and figures that stopped coming in. The screens to see them come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decisions 0210 and 0211).
+- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
+  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decision 0210).
+- **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
-- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You choose what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,

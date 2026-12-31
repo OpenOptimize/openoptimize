@@ -112,7 +112,7 @@ test('someone who may no longer write is told once, and can copy what they typed
   await page.goto(`/briefs/${BRIEF_ID}`)
   api.refuseSaves = { status: 403, detail: 'You can view this brief but not change it' }
   await type(page, ' My words.')
-  const shut = page.getByRole('alert').filter({ hasText: 'can’t be saved here any more' })
+  const shut = page.getByRole('alert').filter({ hasText: 'can’t be saved here anymore' })
   await expect(shut.getByRole('button', { name: 'Copy it' })).toBeVisible({ timeout: 5000 })
   const sent = api.writes.length
   await page.waitForTimeout(5500)
@@ -130,7 +130,7 @@ test('a shared link keeps its writing for the team, or in the browser once the l
   api.refuseSaves = { status: 404, detail: 'This link is no longer active' }
   await page.reload()
   await type(page, ' More words.')
-  await expect(page.getByRole('alert').filter({ hasText: 'can’t be saved here any more' })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole('alert').filter({ hasText: 'can’t be saved here anymore' })).toBeVisible({ timeout: 5000 })
   await page.waitForTimeout(700)
   api.missing = true
   page.on('dialog', (d) => void d.accept())
@@ -222,3 +222,46 @@ test('a clash met only on the way out is kept before anyone is asked', async ({ 
   expect(JSON.stringify(api.unsaved[0]!.doc)).toContain('My words.')
   expect(asked).toEqual([])
 })
+
+test('signing out after the session has ended leaves nothing in the browser', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  api.failSaves = true
+  await type(page, ' My words.')
+  await expect.poll(() => inBrowser(page), { timeout: 5000 }).toContain('My words.')
+  await page.route('**/api/logout', (route) => route.fulfill({ status: 401, json: { detail: 'Unauthorized' } }))
+  const asked: string[] = []
+  page.on('dialog', (d) => { asked.push(d.message()); void d.accept() })
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect.poll(() => inBrowser(page)).toBe('')
+  expect(asked.filter((m) => m.includes('still signed in'))).toEqual([])
+})
+
+for (const leave of [true, false]) {
+  test(`reloading with the instructions unsaved too keeps the draft's words when ${leave ? 'leaving' : 'staying'}`, async ({ page, api }) => {
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await expect(draft(page)).toBeVisible()
+    api.refuseInstructions = { status: 503, detail: 'Down' }
+    const instructions = page.getByRole('textbox', { name: 'Instructions' })
+    if (!(await instructions.isVisible())) await page.getByRole('button', { name: /instructions/i }).first().click()
+    await instructions.click()
+    await page.keyboard.type('For the writer')
+    api.refuseSaves = STALE
+    api.unsavedAnswer = null
+    await type(page, ' My words.')
+    await expect(clash(page)).toContainText('kept in this browser only', { timeout: 6000 })
+    await expect.poll(() => inBrowser(page)).toContain('For the writer')
+    const asked = page.waitForEvent('dialog').then((d) => (leave ? d.accept() : d.dismiss()))
+    await clash(page).getByRole('button', { name: 'Reload the latest' }).click({ noWaitAfter: true })
+    await asked
+    if (leave) await expect(kept(page)).toBeVisible()
+    else {
+      await instructions.click()
+      await page.keyboard.type(' and more')
+      await expect.poll(() => inBrowser(page), { timeout: 5000 }).toContain('and more')
+    }
+    expect(await inBrowser(page)).toContain('My words.')
+  })
+}
