@@ -268,7 +268,7 @@ def test_a_sign_in_stored_after_the_delete_opens_the_other_workspace(owner, two_
     # signed out (decision 0051).
     assert late.get("/api/session").json()["workspace"]["id"] == str(two_workspaces["b"].id)
     assert late.get("/api/briefs").status_code == 200
-    # Signing in again afterwards works: the account is still B's.
+    # Signing in again afterward works: the account is still B's.
     assert _sign_in(shared.email).get("/api/briefs").status_code == 200
 
 

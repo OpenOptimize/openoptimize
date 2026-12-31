@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimiseCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -261,7 +261,7 @@ export class MockApi {
   targetScoreDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
-  /** The draft's ticked facts, as the server keeps them between reloads. */
+  /** The draft's marked facts, as the server keeps them between reloads. */
   ticked: string[] = []
   /** The facts the writer says the check got wrong. */
   unticked: string[] = []
@@ -361,7 +361,7 @@ export class MockApi {
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
-    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organisation', organisation: null, workspace: null,
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', organisation: null, workspace: null,
   }
   /** What Google says when asked whether each connection still works. */
   googleCheck: GoogleConnection['problem'] = ''
@@ -384,8 +384,8 @@ export class MockApi {
   ideasAsked: Record<string, string>[] = []
   /** What was sent about ideas, and where. */
   ideasSent: [string, unknown][] = []
-  optimised: { pages: string[]; agreed: number; writer?: string }[] = []
-  optimiseCost: OptimiseCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
+  optimized: { pages: string[]; agreed: number; writer?: string }[] = []
+  optimizeCost: OptimizeCost = { to_build: 2, have_brief: 0, without_keyword: 0, cost: 0.06 }
   guestPeople = 0
   performance: Performance | null = null
   performanceTables: Partial<Record<PerformanceList, PerformanceTable>> = {}
@@ -809,7 +809,7 @@ export class MockApi {
       this.ideasAsked.push(Object.fromEntries(url.searchParams))
       return json(this.ideas)
     }
-    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/ideas\/cost$/.test(path)) return json({ to_build: 2, have_brief: 1, cost: 0.05 } satisfies OptimizeCost)
     if (method === 'POST' && /^\/sites\/[^/]+\/ideas\//.test(path)) {
       this.ideasSent.push([path.split('/').at(-1)!, request.postDataJSON()])
       return path.endsWith('dismiss') ? route.fulfill({ status: 204 }) : json({ built: 2 }, 202)
@@ -818,10 +818,10 @@ export class MockApi {
       this.dismissed.push(request.postDataJSON())
       return route.fulfill({ status: 204 })
     }
-    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimiseCost)
+    if (method === 'POST' && /^\/sites\/[^/]+\/optimise\/cost$/.test(path)) return json(this.optimizeCost)
     if (method === 'POST' && /^\/sites\/[^/]+\/optimise$/.test(path)) {
-      this.optimised.push(request.postDataJSON())
-      return json({ built: this.optimiseCost.to_build, given: 0 }, 202)
+      this.optimized.push(request.postDataJSON())
+      return json({ built: this.optimizeCost.to_build, given: 0 }, 202)
     }
     if (method === 'POST' && /^\/sites\/[^/]+\/scores/.test(path)) {
       const { pages = null, agreed } = request.postDataJSON() as { pages?: string[] | null; agreed?: number }

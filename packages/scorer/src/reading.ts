@@ -26,7 +26,7 @@ const LEADING = /^[\p{Ps}\p{Pi}\p{Pf}\p{Pd}"'¿¡]$|^[^\S\n\r\u2028\u2029]$/u
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
 const SPACE = /^[^\S\n\r\u2028\u2029]$/u
 /**
- * Sentence marks and double quotes are not words, though the tokeniser keeps a
+ * Sentence marks and double quotes are not words, though the tokenizer keeps a
  * full-width stop, an ellipsis or a curly quote as one. Apostrophes stay: they
  * join a word ("isn’t").
  */

@@ -58,7 +58,7 @@ same search once per server.
   take it. Just before a provider is called, every shared lock the caller
   holds is checked to still be its own and to have been rewritten in the
   last nine minutes. A server that froze long enough to lose its lock, or to
-  come close to losing it before a paid call could end, buys nothing. A lock write whose reply was lost is recognised
+  come close to losing it before a paid call could end, buys nothing. A lock write whose reply was lost is recognized
   as the server's own by the random token it holds.
 - **The spend tally is one small object per paid call** under `spend/`,
   because storage cannot append to a file.

@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, ApiError } from '@/lib/api'
 import { usd } from '@/lib/format'
 import { plural } from '@/lib/sites'
-import type { OptimiseCost, Person } from '@/lib/types'
+import type { OptimizeCost, Person } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Pick, primary } from './bits'
 
@@ -14,7 +14,7 @@ import { Pick, primary } from './bits'
  * yet. With `writers`, the briefs are given to one of them, those the pages have already included.
  */
 export function BatchDialog({ body, cost, start: to, page = true, writers, close, started }: { body: object; cost: string; start: string; page?: boolean; writers?: Person[]; close: () => void; started: () => void }) {
-  const { data, error, reload } = useLoad(() => api.post<OptimiseCost>(cost, body), [cost])
+  const { data, error, reload } = useLoad(() => api.post<OptimizeCost>(cost, body), [cost])
   const thing = page ? 'page' : 'idea'
   const [writer, setWriter] = useState(writers?.[0]?.id ?? '')
   const [busy, setBusy] = useState(false)

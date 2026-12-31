@@ -24,7 +24,7 @@ first 90 seconds.
 - **"Backend and brief builder" is now a last job that reads the results.**
   Branch protection requires that name. It always runs, and passes only when every
   part and the backend lint, migration and browser checks succeeded. A failed,
-  cancelled or skipped part fails it.
+  canceled or skipped part fails it.
 - **Docker Hub is the fallback for the Postgres image.** Amazon's registry
   (decision [0035](0035-official-images-from-amazon-mirror.md)) had already refused
   this check nine times with "Data limit exceeded", and more jobs mean more

@@ -11,7 +11,7 @@ or a reset becomes the owner. A public demo has no safe way to avoid the race.
 ## Decision
 
 - **`manage.py create_owner --email <email>`** makes the first owner, their
-  organisation and workspace. It calls `create_first_owner`, the function the
+  organization and workspace. It calls `create_first_owner`, the function the
   browser setup uses, so both paths take the same lock, make the same rows and
   agree on who is first.
 - **The password never travels as an argument.** It is asked for twice at a

@@ -144,7 +144,7 @@ def test_days_no_import_reached_are_missing_too(fixture_site):  # noqa: F811
         ([("address", "not_contains", "hotel"), ("clicks", "at_least", "1")], ["/au/flights"]),
         ([("clicks_change", "at_most", "-1")], ["/au/hotels"]),
         ([("position", "between", "4", "6")], ["/au/flights"]),
-        # As it is shown, in per cent.
+        # As it is shown, in percent.
         ([("ctr", "at_least", "9.9")], ["/au/flights"]),
         ([("queries", "at_most", "0")], ["/au/cars", "/au/hotels"]),
         ([("step", "is", "continue")], ["/au/cars"]),
@@ -313,7 +313,7 @@ def test_another_workspaces_site_and_figures_stay_there(fixture_site):  # noqa: 
     assert client.get(f"/api/sites/{site['id']}/pages/{uuid4()}").status_code == 404
 
 
-def test_optimise_makes_a_brief_for_the_page_and_brings_it_in(fixture_site, monkeypatch):  # noqa: F811
+def test_optimize_makes_a_brief_for_the_page_and_brings_it_in(fixture_site, monkeypatch):  # noqa: F811
     client, site, _, _ = fixture_site
     page = by_path("/au/flights")
     asked = {"keyword": "cheap flights", "site": site["id"], "page": str(page.id)}

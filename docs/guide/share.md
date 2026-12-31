@@ -13,7 +13,7 @@ computer or network, serve OpenOptimize over https first. See
 
 1. Open the brief and choose **Share**.
 2. Under **Who is it for?**, enter a name so you can tell links apart.
-3. Choose **Can write** or **View only**. With **Can write**, tick **Can also
+3. Choose **Can write** or **View only**. With **Can write**, select **Can also
    change the instructions** if the writer should be able to edit your
    instructions as well as the draft.
 4. Choose **Create link**, then **Copy link** and send it.
@@ -21,7 +21,7 @@ computer or network, serve OpenOptimize over https first. See
 You can make as many links as you like for one brief. The dialog lists them,
 showing the access and whether each has been opened.
 
-![The Share with a writer dialog: a name field, Can write and View only, a Can also change the instructions tick box, one link with Copy link and End, and Guests with a login below.](./images/share-dialog.webp)
+![The Share with a writer dialog: a name field, Can write and View only, a Can also change the instructions checkbox, one link with Copy link and End, and Guests with a login below.](./images/share-dialog.webp)
 
 - **Can write.** The person can edit the draft, upload images and sees the
   score update.

@@ -7,7 +7,7 @@ description. Briefs built earlier keep the weights described here.
 ## Context
 
 The structure part of the score was "checks passed divided by checks". With
-four checks and structure at 10 per cent of the score, the keyword in the
+four checks and structure at 10 percent of the score, the keyword in the
 title was worth 2.5 points, the same as the subheading count. The title is
 the strongest on-page placement for a query, and a draft with no title
 scored almost the same as one with a good title.

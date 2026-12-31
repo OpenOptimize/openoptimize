@@ -56,7 +56,7 @@ def _later(after: float, do: Callable[[], None]) -> threading.Timer:
 
 
 def _watch(why: str, config, after: float, even_debugging: bool = False) -> threading.Timer:
-    """End the run in `after` seconds, unless the timer returned is cancelled first. As
+    """End the run in `after` seconds, unless the timer returned is canceled first. As
     pytest-timeout does, leave someone in a debugger alone."""
 
     def end() -> None:

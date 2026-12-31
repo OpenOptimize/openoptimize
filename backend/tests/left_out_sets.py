@@ -67,7 +67,7 @@ SOLAR_URLS = [
     "https://sunbright.example/cleaning",
     *(f"https://solar{i}.example/p" for i in range(1, len(SOLAR_BODIES))),
 ]
-# What the made-up Google recognises in them.
+# What the made-up Google recognizes in them.
 SOLAR_KNOWN = {
     "inverter": ("CONSUMER_GOOD", False),
     "lichen": ("OTHER", False),

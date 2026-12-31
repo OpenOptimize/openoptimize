@@ -1,11 +1,11 @@
-# 3. Organisation and workspace IDs from day one
+# 3. Organization and workspace IDs from day one
 
 Status: accepted, 2026-12-12
 
 ## Context
 
 The first release has one workspace. Later editions add several workspaces
-per organisation. Adding a tenant key to every table after the fact means a
+per organization. Adding a tenant key to every table after the fact means a
 risky migration and a review of every query.
 
 ## Decision

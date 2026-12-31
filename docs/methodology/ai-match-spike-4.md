@@ -12,7 +12,7 @@ the writer can overrule, made by a small, cheap model that an ordinary self-host
 
 ## The pass mark, set before testing
 
-This section, the [labelling rule](ai-match-labels-2.md) and the five new keywords were committed before any model was
+This section, the [labeling rule](ai-match-labels-2.md) and the five new keywords were committed before any model was
 run for this spike and before any new fact or page was fetched.
 
 A model passes only if all of these hold on the new keywords, **on all drafts and on published pages alone**:
@@ -90,7 +90,7 @@ It is a pass, but not a wide one.
   87% / 90%. **By Codex's labels alone it gets 71% / 88% and fails**, as does every small model here.
 - **Disputed labels were settled by a majority of three readings:** mine by the rule, Codex's second look, and a fresh
   Claude agent that was not told who had said what. The fresh agent agreed with mine on 35 of 43 and with Codex on 14. The
-  majority changed six of mine. Two of the three readers were Claude models, so this leans towards Claude's reading.
+  majority changed six of mine. Two of the three readers were Claude models, so this leans toward Claude's reading.
   `set4/settling-held-out.json` has every vote. This was done before any model was run on the new keywords.
 - **Five keywords are few.** This shows Gemini passing on these five, and is weaker evidence about the next one. Taken one
   at a time, hair washing fails on all its drafts (76% right), and three of the five fail on pages alone. Drawing the five
@@ -219,7 +219,7 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
   time. It still left two of the 320 unanswered, counted as missing. It would fail with both right.
 - Spent: US$2.83 of the US$3 allowed. Facts and pages for the new keywords US$0.21, choosing settings US$2.12, the final
   check twice US$0.50.
-- **Licences:** Gemma 4 and Qwen 3.5 are Apache-2.0.
+- **Licenses:** Gemma 4 and Qwen 3.5 are Apache-2.0.
 - **After the check,** a review found three bugs in the scripts: a range such as "1-3" was read as its two ends, a repeat
   request could run over the length limit, and part of a run could be marked a pass. With them fixed, the saved answers were
   read again at no cost, and no tick changed.

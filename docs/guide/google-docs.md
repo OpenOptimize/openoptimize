@@ -31,7 +31,7 @@ Then attach them to a Google Doc:
 1. Open the Google Doc and choose **Extensions → Apps Script**.
 2. Rename the Apps Script project from `Untitled project` to `OpenOptimize` so
    it appears under that name in the Google Docs menu.
-3. Open **Project Settings** (the gear icon) and tick **Show "appsscript.json"
+3. Open **Project Settings** (the gear icon) and select **Show "appsscript.json"
    manifest file in editor**.
 4. In the **Editor** tab:
    - Replace `Code.gs` with `packages/google-docs/dist/Code.gs`.
@@ -98,7 +98,7 @@ to switch between light and dark themes.
   sidebar. Choose it whenever you want to save the Google Doc's current draft
   back to OpenOptimize.
 - Images stay inside Google Docs rather than being uploaded into OpenOptimize.
-  They count towards your live score in the sidebar, and the sync message notes
+  They count toward your live score in the sidebar, and the sync message notes
   how many images remain in Google Docs.
 - When you choose **Sync to OpenOptimize**, the sidebar reads the Google Doc
   again at that moment and sends exactly that. It never sends the copy it

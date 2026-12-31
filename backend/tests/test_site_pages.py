@@ -226,7 +226,7 @@ def test_an_index_listing_more_sitemaps_than_a_run_reads_is_cut_and_marked(site_
     assert found.sitemaps_read == 3 and not found.complete
 
 
-def test_files_that_fail_count_towards_the_limit(site_web, monkeypatch):
+def test_files_that_fail_count_toward_the_limit(site_web, monkeypatch):
     _, requests, replies = site_web
     monkeypatch.setattr(sitemaps, "MAX_FILES", 3)
     for n in range(10):
@@ -398,7 +398,7 @@ def test_robots_txt_a_site_ignores_does_not_stop_it_unlisting(place, site_web, m
     assert shown["page_count"] == 1 and finding.PARTIAL not in shown["find_problems"]
 
 
-def test_an_index_counts_one_child_spelt_two_ways_once(site_web, monkeypatch):
+def test_an_index_counts_one_child_spelled_two_ways_once(site_web, monkeypatch):
     _, _, replies = site_web
     monkeypatch.setattr(sitemaps, "MAX_FILES", 3)
     replies["/sitemap.xml"] = httpx.Response(

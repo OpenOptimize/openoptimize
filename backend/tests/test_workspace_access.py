@@ -1,7 +1,7 @@
 """Access per workspace, with owner, admin, member, viewer and guest roles (decision 0051).
 
-The setting: one organisation with two workspaces, A and B, and a second organisation
-with its own workspace. One login (a guest) belongs to both organisations.
+The setting: one organization with two workspaces, A and B, and a second organization
+with its own workspace. One login (a guest) belongs to both organizations.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def _owner_again(place) -> Client:
 
 
 def _person(email: str, organisation: Organisation, role: str = "member", **access_rows) -> User:
-    """A login in this organisation. `access_rows` maps a workspace to a role there."""
+    """A login in this organization. `access_rows` maps a workspace to a role there."""
     user = User.objects.filter(email=email).first() or User.objects.create_user(email, PASSWORD, name=email)
     membership = Membership.objects.create(user=user, organisation=organisation, role=role)
     for workspace, workspace_role in access_rows.values():
@@ -95,8 +95,8 @@ def _assign(brief: Brief, user: User) -> None:
 
 @pytest.fixture
 def place(client):
-    """The organisation the first owner set up, a second workspace in it, someone in
-    each role, and a second organisation that shares a guest with the first."""
+    """The organization the first owner set up, a second workspace in it, someone in
+    each role, and a second organization that shares a guest with the first."""
     assert send(client, "post", "/api/setup", OWNER).status_code == 200
     a = Workspace.objects.get(name="My workspace")
     org = a.organisation
@@ -140,7 +140,7 @@ def test_each_role_is_what_its_rows_say(place):
         "guest",
         None,
     ]
-    # Owners and admins reach every workspace of their organisation without a row.
+    # Owners and admins reach every workspace of their organization without a row.
     assert [access.role_in(p[k].pk, b) for k in ("owner", "admin", "member", "viewer", "guest")] == [
         "owner",
         "admin",
@@ -168,7 +168,7 @@ def test_the_session_never_lands_in_a_workspace_without_access(place):
     }
 
 
-def test_an_owner_switches_between_workspaces_of_their_organisation(place):
+def test_an_owner_switches_between_workspaces_of_their_organization(place):
     owner = place["owner"]
     switched = send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
     assert switched.json()["workspace"] == {"id": str(place["b"].id), "name": "Workspace B", "role": "owner"}
@@ -311,8 +311,8 @@ def _body(place, method: str, path: str):
 
 
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r not in OWN_LOGIN])
-def test_a_login_in_the_organisation_without_access_to_a_workspace_reaches_nothing(place, method, path):
-    """The test that fails if a route asks whether someone is in the organisation, instead
+def test_a_login_in_the_organization_without_access_to_a_workspace_reaches_nothing(place, method, path):
+    """The test that fails if a route asks whether someone is in the organization, instead
     of asking `access` about the workspace: Nora is in it, with no workspace."""
     ids = _ids(place)
     nora = _login("nora@example.com")
@@ -498,7 +498,7 @@ def test_a_viewer_reads_the_page_properties_and_the_refusal_names_each_field_it_
     assert after["slug"] == "" and after["properties"]["excerpt"] == ""
 
 
-def test_a_guest_lists_their_briefs_in_every_organisation_and_opens_each(place):
+def test_a_guest_lists_their_briefs_in_every_organization_and_opens_each(place):
     gus = _login("gus@example.com")
     mine = gus.get("/api/my-briefs").json()
     assert {(b["keyword"], b["workspace"], b["organisation"]) for b in mine} == {
@@ -635,7 +635,7 @@ def test_the_people_list_shows_each_persons_role_in_this_workspace(place):
 # --- reset links ------------------------------------------------------------
 
 
-def test_no_reset_link_for_a_login_that_also_belongs_to_another_organisation(place):
+def test_no_reset_link_for_a_login_that_also_belongs_to_another_organization(place):
     owner = place["owner"]
     gus = place["people"]["guest"]
     refused = send(owner, "post", f"/api/people/{gus.id}/reset-link")
@@ -650,7 +650,7 @@ def test_no_reset_link_for_a_login_that_also_belongs_to_another_organisation(pla
     assert ResetLink.objects.filter(user=gus, created_by=None).count() == 1
 
 
-def test_a_reset_link_made_in_the_app_stops_working_if_the_login_joins_another_organisation(place):
+def test_a_reset_link_made_in_the_app_stops_working_if_the_login_joins_another_organization(place):
     owner = place["owner"]
     mel = place["people"]["member"]
     token = send(owner, "post", f"/api/people/{mel.id}/reset-link").json()["token"]
@@ -666,8 +666,8 @@ def test_a_reset_link_made_in_the_app_stops_working_if_the_login_joins_another_o
     assert User.objects.get(id=mel.id).check_password(PASSWORD)
 
 
-def test_making_a_reset_link_ends_only_this_organisations_links(place):
-    """The same login, with a link from another organisation (as one made there before
+def test_making_a_reset_link_ends_only_this_organizations_links(place):
+    """The same login, with a link from another organization (as one made there before
     they left it would be)."""
     mel = place["people"]["member"]
     other = ResetLink.objects.create(
@@ -747,7 +747,7 @@ def test_an_admin_cannot_restore_an_owner(place):
     assert send(mel, "post", f"/api/people/{ada.id}/restore").status_code == 403
 
 
-def test_someone_removed_in_one_organisation_keeps_the_other(place):
+def test_someone_removed_in_one_organization_keeps_the_other(place):
     owner = place["owner"]
     gus = place["people"]["guest"]
     session = _login("gus@example.com")
@@ -800,7 +800,7 @@ def test_an_invite_to_an_existing_login_asks_them_to_sign_in(place):
         "name": "Elsewhere",
         "role": "viewer",
     }
-    # Still a member of the first organisation, and the password is untouched.
+    # Still a member of the first organization, and the password is untouched.
     assert access.role_in(place["people"]["member"].pk, place["a"]) == "member"
     assert User.objects.get(email="mel@example.com").check_password(PASSWORD)
 
@@ -821,7 +821,7 @@ def test_an_invite_gives_a_workspace_role(place):
 def test_someone_already_here_cannot_be_invited_again(place):
     owner = place["owner"]
     assert send(owner, "post", "/api/invites", {"email": "vic@example.com"}).status_code == 409
-    # In the organisation but not this workspace: an invite gives them this one.
+    # In the organization but not this workspace: an invite gives them this one.
     send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
     token = send(owner, "post", "/api/invites", {"email": "vic@example.com", "role": "member"}).json()[
         "token"
@@ -1011,7 +1011,7 @@ NAMES = {"Membership", "WorkspaceAccess", "BriefAssignment", "memberships", "wor
 
 def test_only_the_access_function_decides_who_may_do_what():
     """A route, job, export or webhook that read memberships itself could let in someone
-    who is in the organisation but not the workspace. Only these modules may."""
+    who is in the organization but not the workspace. Only these modules may."""
     offenders = []
     for path in sorted(BACKEND.glob("*/**/*.py")):
         relative = path.relative_to(BACKEND).as_posix()
@@ -1657,7 +1657,7 @@ def test_an_admin_invite_accepted_while_a_sibling_workspace_is_deleted_takes_tur
     real = people_api._promote
 
     def deleted_meanwhile(target, role):
-        # Every workspace of the organisation is held: deleting one waits for the accept.
+        # Every workspace of the organization is held: deleting one waits for the accept.
         named = {"workspace": str(place["a"].id), "name": "My workspace"}
         deletion["thread"], deletion["result"] = _in_thread(
             lambda: send(deleting, "post", "/api/workspace/delete", named)
@@ -1717,7 +1717,7 @@ def test_deleting_a_workspace_leaves_people_who_work_only_in_another_signed_in(p
     assert bea.get("/api/session").json()["user"]["id"] == str(b_only.id)
     # Mel worked only in the deleted workspace: her sessions end.
     assert mel.get("/api/session").json()["user"] is None
-    # Gus is also a guest in another organisation, and the owner who deleted it has B.
+    # Gus is also a guest in another organization, and the owner who deleted it has B.
     assert gus.get("/api/session").json()["workspace"]["id"] == str(place["elsewhere"].id)
     assert place["owner"].get("/api/session").json()["workspace"]["id"] == str(place["b"].id)
 
@@ -1887,7 +1887,7 @@ def test_accepting_an_admin_invite_clears_rows_a_later_demotion_would_bring_back
     # Made a viewer of B later: nothing of A comes back.
     assert send(owner, "patch", f"/api/people/{gus.id}", {"role": "viewer"}).status_code == 200
     assert access.role_in(gus.pk, place["a"]) is None
-    # Their guest place in the other organisation is not this organisation's to clear.
+    # Their guest place in the other organization is not this organization's to clear.
     assert access.role_in(gus.pk, place["elsewhere"]) == "guest"
 
 

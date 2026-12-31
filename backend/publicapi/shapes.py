@@ -86,7 +86,7 @@ def full(brief: Brief, host: str = "") -> dict:
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),
         "targets": targets_out(brief.data),
-        # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
+        # The facts AI answers repeat, and which the writer marked on the draft. A checklist, not a score.
         "facts": facts.facts_out(
             brief.data,
             [] if draft is None else draft.facts_ticked,
@@ -105,13 +105,19 @@ def full(brief: Brief, host: str = "") -> dict:
 
 CONFLICTS = {
     Why.CHANGED: "The post was changed in WordPress after it was last sent. Nothing was sent.",
-    Why.UNSURE: "The post may have been changed in WordPress. Nothing was sent.",
+    Why.UNSURE: "The post in WordPress may have been changed after it was last sent. Nothing was sent.",
     Why.TRASHED: "The post is in the Trash in WordPress. Nothing was sent.",
     Why.DELETED: "The post is no longer in WordPress. Nothing was sent.",
     Why.LIVE: "The post is live in WordPress, so updating it changes the page at once. Nothing was sent.",
     Why.EXISTS: "A post this draft may be meant for is already in WordPress. Nothing was sent.",
     Why.UNCHECKED: "OpenOptimize couldn't check whether this is already in WordPress. Nothing was sent.",
 }
+
+
+def _detail(why: str, row: Publication) -> str:
+    if why == Why.UNSURE and row.linked and row.sent_at is None:
+        return "This is the first update of a post that was already in WordPress. Nothing was sent."
+    return CONFLICTS[why]
 
 
 def _conflict(row: Publication) -> dict | None:
@@ -140,7 +146,7 @@ def _conflict(row: Publication) -> dict | None:
     updates = any(not choice.get("as_new") for choice in choices) and why != Why.UNCHECKED
     return {
         "why": why,
-        "detail": CONFLICTS[why],
+        "detail": _detail(why, row),
         "link": row.asks.get("link", ""),
         "keeps_versions": row.asks.get("keeps_versions", False),
         "found": found and {name: found[name] for name in ("id", "type", "title", "status", "slug", "by")},
@@ -193,7 +199,7 @@ def attempt_out(row: PublishAttempt) -> dict:
         "status": status,
         "post_status": row.post_status,
         "link": row.post_link,
-        "error": CONFLICTS[row.asked] if row.asked else row.error,
+        "error": _detail(row.asked, row.publication) if row.asked else row.error,
         "left_out": row.left_out,
         "created": row.created,
         "finished": row.finished,
@@ -240,5 +246,5 @@ def publication_event(attempt: PublishAttempt) -> dict:
         "status": "" if gone else status,
         "link": "" if gone else row.post_link or "",
         "left_out": attempt.left_out,
-        "error": CONFLICTS[attempt.asked] if attempt.asked else attempt.error,
+        "error": _detail(attempt.asked, row) if attempt.asked else attempt.error,
     }

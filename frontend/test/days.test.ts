@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beside, daysFrom, lengthOf, monthOf, plusDays, spelt, weeksOf } from '../src/lib/days'
+import { beside, daysFrom, lengthOf, monthOf, plusDays, spelled, weeksOf } from '../src/lib/days'
 
 describe('days', () => {
   it('counts across months, years and daylight saving', () => {
@@ -17,7 +17,7 @@ describe('days', () => {
   })
   it('reads two days, and not the name of a range', () => {
     const range = { start: '2026-11-03', end: '2026-11-30' }
-    expect(daysFrom(spelt(range))).toEqual(range)
+    expect(daysFrom(spelled(range))).toEqual(range)
     expect(daysFrom('last_month')).toBeNull()
   })
   it('finds the dates beside, only with every day held', () => {

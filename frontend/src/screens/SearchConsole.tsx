@@ -7,7 +7,7 @@ import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
-import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
+import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { PerformanceChart } from '@/components/site/PerformanceChart'
 import { QueryPanel } from '@/components/site/QueryPanel'
@@ -44,7 +44,7 @@ function Console({ site }: { site: Site }) {
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
-  const [optimising, setOptimising] = useState<SitePageRow | null>(null)
+  const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
   const [choosing, setChoosing] = useState<SitePageRow | null>(null)
   const changing = useRef(change)
   changing.current = change
@@ -142,7 +142,7 @@ function Console({ site }: { site: Site }) {
       </>
     )
   }
-  const step = (row: PerformanceRow) => row.page && <NextStep row={row.page} title={by === 'queries' ? `the page for ${row.name}` : titled(row)} onOptimise={() => setOptimising(row.page)} />
+  const step = (row: PerformanceRow) => row.page && <NextStep row={row.page} title={by === 'queries' ? `the page for ${row.name}` : titled(row)} onOptimize={() => setOptimizing(row.page)} />
   const sorter = (key: Sort, label: string, right = false) => (
     <th key={key} scope="col" aria-sort={sort === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`}>
       <button className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground ${sort === key ? 'text-foreground' : ''}`} onClick={() => change({ sort: key, direction: sort === key ? (direction === 'asc' ? 'desc' : 'asc') : first(key) })}>
@@ -252,12 +252,12 @@ function Console({ site }: { site: Site }) {
             </div>
             {found && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
-          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} over={over} onOptimise={setOptimising} close={close} />}
-          {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimise={() => setOptimising(open.page)} onKeyword={() => setChoosing(open.page)} />}
+          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} over={over} onOptimize={setOptimizing} close={close} />}
+          {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
         </div>
       )}
       {choosing && data && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={data.search} close={() => setChoosing(null)} saved={() => void rows.reload()} />}
-      {optimising && rows.data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={rows.data.cost} paid={rows.data.cost_paid} close={() => setOptimising(null)} />}
+      {optimizing && rows.data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={rows.data.cost} paid={rows.data.cost_paid} close={() => setOptimizing(null)} />}
     </div></Uneven>
   )
 }

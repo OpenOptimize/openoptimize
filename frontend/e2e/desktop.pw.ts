@@ -25,7 +25,7 @@ for (const size of DESKTOPS) {
         expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
         // And the list itself is not wider than the card that holds it.
         await expectControlsUnclipped(list)
-        // The menu shows its labels, not the icon rail: a labelled link is far wider than an icon.
+        // The menu shows its labels, not the icon rail: a labeled link is far wider than an icon.
         const menuLink = page.getByRole('navigation', { name: 'Content' }).getByRole('link', { name: 'Briefs', exact: true })
         expect((await box(menuLink)).width).toBeGreaterThanOrEqual(150)
         await expect(menuLink.getByText('Briefs', { exact: true })).toBeVisible()

@@ -77,7 +77,7 @@ tasks framework if its database backend had settled. On 26 December 2026 it hasn
 
 - **The workspace's, not a person's.** An owner or admin started the first import or
   turned the switch on, for the workspace. What lets it read is the Google
-  connection, which belongs to the workspace or organisation and also outlives whoever
+  connection, which belongs to the workspace or organization and also outlives whoever
   made it (0070).
 - **So it carries on when that person leaves or is demoted.** Any owner or admin can
   see it, turn it off, take the property off or disconnect Google, and each of those

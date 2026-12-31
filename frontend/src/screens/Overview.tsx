@@ -5,7 +5,7 @@ import { Blank, Change, primary, SiteHead, Uneven } from '@/components/site/bits
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
 import { Legend, LineChart } from '@/components/site/LineChart'
-import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
+import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { reasonsLine } from '@/components/site/Reasons'
 import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
@@ -35,7 +35,7 @@ function Frame({ site, side, children }: { site: Site; side?: ReactNode; childre
 
 function Figures({ site }: { site: Site }) {
   const [params, change] = useAddress()
-  const [optimising, setOptimising] = useState<Opportunity | null>(null)
+  const [optimizing, setOptimizing] = useState<Opportunity | null>(null)
   const asked = new URLSearchParams()
   for (const key of ['range', 'compare']) if (params.get(key)) asked.set(key, params.get(key)!)
   const dates = asked.toString()
@@ -110,7 +110,7 @@ function Figures({ site }: { site: Site }) {
                             <span className="block truncate font-medium group-hover:underline">{title}</span>
                             <span className="block truncate text-[12.5px] text-muted-foreground">{reasonsLine(row.why)}</span>
                           </Link>
-                          <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
+                          <NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} />
                         </li>
                       )
                     })}
@@ -138,7 +138,7 @@ function Figures({ site }: { site: Site }) {
           </>
         )}
       </div>
-      {optimising && best.data && <OptimiseDialog site={site} row={optimising} title={titleOf(optimising, shortAddress(optimising.address, site.home))} cost={best.data.cost} paid={best.data.cost_paid} close={() => setOptimising(null)} />}
+      {optimizing && best.data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={best.data.cost} paid={best.data.cost_paid} close={() => setOptimizing(null)} />}
     </Frame></Uneven>
   )
 }

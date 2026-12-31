@@ -11,5 +11,5 @@
 - [ ] Linked to an issue
 - [ ] Commits are signed off (`git commit -s`)
 - [ ] Tests cover the change
-- [ ] Docs or a decision record updated if behaviour or a convention changed
-- [ ] No new dependency with a licence that is not compatible with MIT
+- [ ] Docs or a decision record updated if behavior or a convention changed
+- [ ] No new dependency with a license that is not compatible with MIT

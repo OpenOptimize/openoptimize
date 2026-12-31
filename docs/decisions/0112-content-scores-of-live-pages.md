@@ -16,7 +16,7 @@ each page would fill Briefs with work nobody asked for.
   it can be.
 - **A page's own brief comes first**, if it has a finished one for the same keyword, with any terms people changed. The
   page's score then matches its editor.
-- **Optimising a page starts from the kept one** instead of building again, unless the person asks for more
+- **Optimizing a page starts from the kept one** instead of building again, unless the person asks for more
   keywords or picks the ranking pages. It costs nothing, so the budget isn't asked.
 - **The server turns the page into the editor's document itself** (`engine/draftdoc.py`), as there is no browser to do
   it. It reads the HTML with html5lib, which follows the same rules as browsers. It works out no score: that is

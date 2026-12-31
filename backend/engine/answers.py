@@ -78,7 +78,7 @@ class AnswerError(RuntimeError):
         self.cost = cost
         self.lasting = lasting
         self.maybe_charged = maybe_charged
-        # A busy moment that cost nothing: worth asking again straight away.
+        # A busy moment that cost nothing: worth asking again right away.
         self.passing = passing and not (cost > 0 or lasting or maybe_charged)
 
 
@@ -304,7 +304,7 @@ def _buy(job: _Job) -> _Outcome:
     # Raises when the build should stop (the brief was deleted, or the build
     # failed), so nothing more is paid for. Not caught: it ends the asking.
     job.before_paying()
-    # Noted before paying, so that if nothing can be saved afterwards (a full
+    # Noted before paying, so that if nothing can be saved afterward (a full
     # disk, a crash) the next build still knows it was asked.
     try:
         cache.put(FAILED, job.key, {"error": PENDING, "cost": 0}, max_age=FAILURE_KEPT_FOR)
@@ -546,7 +546,7 @@ def _is_source(before: str, after: str) -> bool:
     The websites put a source right against what it backs, or after its full
     stop. "Compare rooms on [Booking.com](...)" names the site, and keeps it.
     """
-    # The full stop of "1." ends no sentence.
+    # The period of "1." ends no sentence.
     before = _LIST_MARK.sub("", re.sub(r"^\s*#+\s+", "", before))
     # Bold and quotes that open just before the link belong to it.
     text = before.rstrip("*_\"'“‘")
@@ -577,7 +577,7 @@ def _without_sources(line: str) -> str:
 
 
 # ChatGPT's page can end with a form about the reader: a question in bold or as a
-# heading, then its options, ticked or not ("- [x] 3 to 4 people"). More parts can
+# heading, then its options, checked or not ("- [x] 3 to 4 people"). More parts can
 # follow with only a label ("**Roof height**"), or the form can start with one.
 _QUESTION = re.compile(r"\s*(?:#+\s.*\?\W*|\*\*.*\?\s*\*\*\s*)")
 _BOLD_LABEL = re.compile(r"\s*\*\*[^*]+\*\*\s*")
@@ -589,7 +589,7 @@ _NEXT_PART = re.compile(r"\s*(?:#|\*\*|[-=*_]{3,}\s*$)")
 
 
 def _is_option(line: str) -> bool:
-    # An option is a few words with no full stop. One with a source is a claim.
+    # An option is a few words with no period. One with a source is a claim.
     if len(line.split()) > 12 or "](" in line:
         return False
     if _TICK_BOX.match(line):
@@ -608,7 +608,7 @@ def _is_form(label: str, below: list[str], in_form: bool) -> bool:
         return True
     if not _BOLD_LABEL.fullmatch(label):
         return False
-    # A checklist has tick boxes too, but none ticked for the reader.
+    # A checklist has checkboxes too, but none checked for the reader.
     ticked = [bool(re.search(r"\[[xX]\]", line)) for line in options if _TICK_BOX.match(line)]
     if in_form and not any(re.search(r"[$€£¥]", line) for line in options):
         return True  # with prices it is the answer again: "Typical costs"
@@ -637,7 +637,7 @@ def _without_forms(lines: list[str]) -> list[str]:
 # Gemini writes a measure as LaTeX, "$25\text{ m}^2$", which its page shows as 25 m².
 # A dollar sign before a number opens a price, and one after "AU" is a currency's:
 # neither closes a formula.
-_MATHS = re.compile(r"(?<!\\)(\$\$?)(?=\S)((?:\\.|[^$\\]){1,200})(?<=\S)(?<!AU)(?<!US)(?<!NZ)(?<!CA)\1(?!\d)")
+_MATH = re.compile(r"(?<!\\)(\$\$?)(?=\S)((?:\\.|[^$\\]){1,200})(?<=\S)(?<!AU)(?<!US)(?<!NZ)(?<!CA)\1(?!\d)")
 _SYMBOLS = {
     "times": "×", "approx": "≈", "sim": "~", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥", "pm": "±",
     "circ": "°", "div": "÷", "rightarrow": "→", "to": "→", "cdot": "·", "quad": " ",
@@ -651,11 +651,11 @@ def _power(m: re.Match[str]) -> str:
     return "²" if "2" in m.groups() else "³"
 
 
-def _as_shown(maths: re.Match[str]) -> str:
-    text = maths.group(2)
+def _as_shown(formula: re.Match[str]) -> str:
+    text = formula.group(2)
     sum_ = re.fullmatch(r"[\w\s.,+=*/-]*[+=][\w\s.,+=*/-]*", text)
     if re.search(r"\s", text) and not sum_ and not re.search(r"\\[a-z]|\^", text):
-        return maths.group(0)  # two prices in a sentence, not a formula
+        return formula.group(0)  # two prices in a sentence, not a formula
     text = re.sub(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}", r"\1", text)
     text = re.sub(r"(?<=\d)(?=\\[dt]?frac)", " ", text)
     text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", text)
@@ -692,7 +692,7 @@ def _answer_only(text: str, cited: dict[str, dict] | None = None) -> str:
                 title = "" if _SITE_LINK.fullmatch(f"[{name}]({url})") else _plain(name)
                 _citations([{"title": title, "url": _ESCAPED.sub(r"\1", url)}], cited)
         if left is not None:
-            kept.append(_POWER.sub(_power, _MATHS.sub(_as_shown, left)))
+            kept.append(_POWER.sub(_power, _MATH.sub(_as_shown, left)))
     return "\n".join(kept).strip()
 
 
@@ -809,7 +809,7 @@ MAX_WORDS = 40
 # Two sentences say the same thing when their content words, less the
 # keyword's, overlap this much (Dice coefficient).
 SAME_FACT = 0.5
-# Abbreviations whose full stop never ends a sentence. "etc." often does, so it
+# Abbreviations whose period never ends a sentence. "etc." often does, so it
 # is not here; "no.", "approx." and "st." are guarded only where they abbreviate
 # (see _ABBREVIATION).
 _ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "dr.", "mr.", "mrs.", "u.s.")
@@ -843,7 +843,7 @@ _NAMED_TWICE = re.compile(r"(.{4,120})\[\1\](?=\()")
 _LINK = re.compile(r"\[([^\[\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
 _URL = re.compile(r"https?://\S+")
-# A decimal stays one number: "1.5 litres" is not "1" and "5".
+# A decimal stays one number: "1.5 liters" is not "1" and "5".
 # A currency and a percentage stay with their number: "$250" is not "€250".
 # A minus sign stays too, but not the dash of a range ("3-4").
 _WORD = re.compile(r"(?<![a-z0-9])-?[$€£¥]?\d+(?:[.,]\d+)*%?|[a-z0-9]+(?:'[a-z]+)?")
@@ -881,7 +881,7 @@ _ABBREVIATION = re.compile(
     # Only as a word of its own: "st." must not match the end of "first." or "1st.".
     r"(?<![A-Za-z0-9])(?:"
     + "|".join(re.escape(a) for a in _ABBREVIATIONS)
-    # "No. 5", "approx. 20 litres" and "St Kilda" as "St. Kilda", but "Say no. Then".
+    # "No. 5", "approx. 20 liters" and "St Kilda" as "St. Kilda", but "Say no. Then".
     + r"|(?:no|approx)\.(?=\s+\d)|st\.(?=\s+[A-Z][a-z])"
     + ")",
     re.I,
@@ -890,7 +890,7 @@ _ABBREVIATION = re.compile(
 
 def _sentences(text: str) -> list[str]:
     """Sentences, split after . ! or ? and a capital, with common abbreviations left whole."""
-    # The full stops in an abbreviation are hidden while splitting, as written.
+    # The periods in an abbreviation are hidden while splitting, as written.
     guarded = _ABBREVIATION.sub(lambda m: m.group(0).replace(".", "\x00"), text)
     parts = re.split(r"(?<=[.!?])\s+(?=[\"“(A-Z0-9])", guarded)
     out = []
@@ -1094,7 +1094,7 @@ _BARE_LABELS = frozenset(
 
 
 def _amount(text: str) -> bool:
-    # "3M tape" and "5G network" are names: metres and grams have a small letter.
+    # "3M tape" and "5G network" are names: meters and grams have a small letter.
     return (
         _AMOUNT_ALONE.match(text) is not None
         and len(text.split()) <= MAX_AMOUNT_WORDS
@@ -1122,7 +1122,7 @@ def _cells(row: str) -> list[str]:
 
 
 def _table_row(row: list[str], heads: list[str]) -> list[str]:
-    """The amounts a table's row gives, each as a labelled line: "Small potatoes:
+    """The amounts a table's row gives, each as a labeled line: "Small potatoes:
     35 minutes". A wider table's column is named too. Cells of prose are left out:
     without their column they seldom read as a sentence."""
     while len(row) > len(heads) and not row[-1]:
@@ -1152,7 +1152,7 @@ def _table_row(row: list[str], heads: list[str]) -> list[str]:
 
 
 def _amount_heading(text: str) -> str:
-    """A heading that gives an amount, as a labelled line: "35 minutes – Small
+    """A heading that gives an amount, as a labeled line: "35 minutes – Small
     potatoes" says "Small potatoes: 35 minutes". "" for any other heading."""
     text = re.sub(r"^\W*\d{1,2}\\?[.)]\s+", "", text).strip(" :")
     # "35 – 40 minutes – Small": the dash inside the amount does not split it.
@@ -1237,7 +1237,7 @@ def _lines(text: str) -> list[_Line]:
         lead_in = says and (text.rstrip("*_ ").endswith(":") or _OPENS_EXAMPLE.match(text) is not None)
         if (
             not raw.strip()
-            # A quote, but not "> 5 litres", which is a bound.
+            # A quote, but not "> 5 liters", which is a bound.
             or re.match(r"\s*>(?!=?\s*-?[$€£¥]?\d)", raw)
             or re.fullmatch(r"\s*[-=*_]{3,}\s*", raw)
         ):
@@ -1481,7 +1481,7 @@ def _names_itself(said: str, thing: str) -> bool:
 
 
 def _nameless(label: str, said: str) -> bool:
-    """Whether a labelled remark means nothing without the thing's name: "Best
+    """Whether a labeled remark means nothing without the thing's name: "Best
     for: sole traders", but not "Why it matters: Primer helps paint stick"."""
     if _PRICE_LABEL.fullmatch(label):
         return False
@@ -1572,14 +1572,14 @@ def _read(text: str) -> list[_Claim]:
             thing = remark = ""
             if not about:
                 said = s[label.end() :] if label else s
-                labelled = label is not None and (
+                labeled = label is not None and (
                     _REMARK_LABEL.fullmatch(label.group(1)) or _PRICE_LABEL.fullmatch(label.group(1))
                 )
                 # Prose that opens with a number ("Two thin coats last longer") is
                 # a sentence, and what is under an amount describes the amount.
                 # A price is only something else said of the product.
                 loose = label is None and (line.item or not _STARTS_WITH_AMOUNT.match(s))
-                if labelled or (loose and not line.timed and _remark(s)):
+                if labeled or (loose and not line.timed and _remark(s)):
                     thing = _thing(line.parents, shared)
                     if thing and _names_itself(said, thing):
                         thing = ""
@@ -1769,7 +1769,7 @@ def _stands(claim: _Claim) -> bool:
     label = _LABEL.match(claim.text)
     said = claim.text[label.end() :] if label else claim.text
     amount = any(_number(w) for w in _WORD.findall(_FRACTION.sub(_decimal, said.lower())))
-    # A bare list entry ("Weight of the chicken"), unless it gives a labelled
+    # A bare list entry ("Weight of the chicken"), unless it gives a labeled
     # amount ("Recoat time: 2 to 4 hours").
     if not _has_verb(said) and not (label and (amount or _has_verb(label.group(1)))):
         return False
@@ -1888,7 +1888,7 @@ _NEGATED = "~not"
 def _negation(found: list[str], i: int) -> bool:
     w = found[i]
     if w == "no" and i + 1 < len(found) and found[i + 1] in {"more", "less", "fewer"}:
-        return False  # "no more than 5 litres" is a bound, like "at most"
+        return False  # "no more than 5 liters" is a bound, like "at most"
     return w in _NEGATIONS or w.endswith("n't")
 
 
@@ -1975,8 +1975,8 @@ def _joined(found: list[str], i: int) -> str:
 
 def _quantity_marks(found: list[str]) -> set[str]:
     """Each quantity with what it counts ("#2:week"), and the words that follow
-    ("@2:week=deck"): "2 weeks" is not "2 months", and "5 litres for the deck"
-    is not "5 litres for the fence"."""
+    ("@2:week=deck"): "2 weeks" is not "2 months", and "5 liters for the deck"
+    is not "5 liters for the fence"."""
     marks: set[str] = set()
     first = True
     for i, word in enumerate(found):
@@ -1984,7 +1984,7 @@ def _quantity_marks(found: list[str]) -> set[str]:
         if n is None:
             continue
         # And what has the first amount, from the words before it: "the deck
-        # needs 5 litres" is not "the fence needs 5 litres". A later amount's
+        # needs 5 liters" is not "the fence needs 5 liters". A later amount's
         # words before it are the earlier amount's words after it.
         before = []
         if first:
@@ -1993,8 +1993,8 @@ def _quantity_marks(found: list[str]) -> set[str]:
             ][-2:]
             first = False
         n = _bound(found[:i]) + n
-        # Up to the next amount: in "5 litres to the deck and 10 litres to the
-        # fence", the deck is the 5 litres' and the fence the 10's.
+        # Up to the next amount: in "5 liters to the deck and 10 liters to the
+        # fence", the deck is the 5 liters' and the fence the 10's.
         rest = []
         for w in found[i + 1 : i + 10]:
             if _number(w) is not None:
@@ -2011,7 +2011,7 @@ def _quantity_marks(found: list[str]) -> set[str]:
         after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
         if after or before:
             # Which side each word is on is kept: "sand the deck, then 5
-            # litres on the fence" is not "sand the fence, then 5 litres on
+            # liters on the fence" is not "sand the fence, then 5 liters on
             # the deck".
             marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after))) + "|" + ",".join(sorted(set(before))))
     return marks
@@ -2084,13 +2084,13 @@ class _Words(frozenset[str]):
 
     @cached_property
     def name(self) -> frozenset[str]:
-        """What a labelled amount is for, less its brackets and the keyword's words."""
+        """What a labeled amount is for, less its brackets and the keyword's words."""
         return _named(self.text) - self.skip
 
     @cached_property
     def aside(self) -> frozenset[str]:
-        """What a labelled amount's brackets say: "labour" in "Tiling (labour): $900"
-        and in "Tiling: $900 (labour)"."""
+        """What a labeled amount's brackets say: "labor" in "Tiling (labor): $900"
+        and in "Tiling: $900 (labor)"."""
         inside = " ".join(_BRACKETS.findall(self.text)) if self.name else ""
         found = {
             w
@@ -2150,7 +2150,7 @@ def _negated(found: list[str]) -> set[str]:
             # The action and what it is done to or with: "do not mix bleach
             # with vinegar" is not "do not mix bleach with ammonia".
             after = [_stem(x) for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS]
-            # In order: "replace copper with aluminium" is not the reverse.
+            # In order: "replace copper with aluminum" is not the reverse.
             out.add("!" + ",".join(dict.fromkeys(after[:3])))
     return out
 
@@ -2164,7 +2164,7 @@ def _bindings(words: frozenset[str]) -> dict[str, tuple[set[str], set[str]]]:
     out: dict[str, tuple[set[str], set[str]]] = {}
     for w in words:
         if w.startswith("@"):
-            # A quantity given twice ("5 litres for the deck and 5 litres
+            # A quantity given twice ("5 liters for the deck and 5 liters
             # for the fence") keeps the words after each.
             quantity, sides = w[1:].split("=", 1)
             after, before = sides.split("|", 1)
@@ -2179,9 +2179,9 @@ def _bound_apart(a: tuple[set[str], set[str]], b: tuple[set[str], set[str]]) -> 
     wa, wb = a[0] | a[1], b[0] | b[1]
     if wa and wb and wa - wb and wb - wa:
         return True
-    # The same words on swapped sides: "the deck ... 5 litres ... the fence"
-    # and "the fence ... 5 litres ... the deck". One word on either side
-    # ("the deck needs 5 litres", "5 litres for the deck") is the same.
+    # The same words on swapped sides: "the deck ... 5 liters ... the fence"
+    # and "the fence ... 5 liters ... the deck". One word on either side
+    # ("the deck needs 5 liters", "5 liters for the deck") is the same.
     crossed, back = a[1] & b[0], a[0] & b[1]
     return bool(crossed and back and crossed != back)
 
@@ -2242,7 +2242,7 @@ def _about_apart(a: frozenset[str], b: frozenset[str]) -> bool:
     is not: the same hours for oil-based and for water-based paint."""
     ta, tb = _things(a), _things(b)
     if ta or tb:
-        # A model is not its neighbour in the range, so every word counts.
+        # A model is not its neighbor in the range, so every word counts.
         if ta and tb:
             return not (ta <= tb or tb <= ta)
         named, said = (ta, _all_words(b)) if ta else (tb, _all_words(a))
@@ -2321,7 +2321,7 @@ def _other_case(a: _Words, b: _Words) -> bool:
     return any(x != y and any(x) and any(y) for x, y in zip(a.cases, b.cases, strict=True))
 
 
-# One spelling for each unit of two words, so "square metres" is not "square feet",
+# One spelling for each unit of two words, so "square meters" is not "square feet",
 # and "$5k" is $5,000.
 _AREA = re.compile(r"\b(square|sq\.?|cubic)\s?(met(?:re|er)s?|m|feet|foot|ft)\b|\bsqm\b")
 _SHORT = re.compile(r"([$€£¥]\s?)(\d+(?:\.\d+)?)([km])\b")
@@ -2411,14 +2411,14 @@ def _naming(text: str, skip: frozenset[str]) -> frozenset[str]:
 
 def _other_aside(a: _Words, b: _Words) -> bool:
     """Whether two labels' brackets each say something the other claim does not:
-    "(labour)" and "(materials)"."""
+    "(labor)" and "(materials)"."""
     return bool(a.aside and b.aside and a.aside - b.every and b.aside - a.every)
 
 
 def _other_thing(a: _Words, b: _Words) -> bool:
     """Whether two claims' amounts are for different things: a deck and a fence.
 
-    Two labelled amounts must each name what the other is about, in its label or
+    Two labeled amounts must each name what the other is about, in its label or
     after it. In sentences, the words an amount is tied to must not differ on
     both sides."""
     if a.per[0] != b.per[0] or (a.per[1] and b.per[1] and a.per[1] != b.per[1]):

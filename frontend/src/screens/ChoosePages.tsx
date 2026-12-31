@@ -11,7 +11,7 @@ import { useTitle } from '@/lib/page'
 
 const MIN = 3
 
-/** Between the search and the build: tick which results the brief reads. */
+/** Between the search and the build: select which results the brief reads. */
 export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; onChosen: (brief: BriefFull) => void; onDelete: () => void }) {
   const [picked, setPicked] = useState(() => new Set(brief.found.filter((f) => f.ticked ?? f.suggested).map((f) => f.url)))
   // Related searches picked to also cover, not searched yet.
@@ -51,7 +51,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
       <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10 max-sm:px-4 max-sm:pb-10 max-sm:pt-5">
         <Link to="/briefs" className="-ml-2 inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft className="size-4" />Briefs</Link>
         <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">{brief.keyword}</h1>
-        <p className="mt-1 text-muted-foreground">Tick the pages to read. The usual picks are already ticked.</p>
+        <p className="mt-1 text-muted-foreground">Select the pages to read. The usual picks are already selected.</p>
 
         {brief.error && !error && <div className="mt-4"><Notice tone="over">{brief.error}</Notice></div>}
         <RelatedSearches related={brief.related ?? []} picked={more} onPick={setMore} busy={busy} typing={typing} onSearch={() => void send('also', { also: more })} />

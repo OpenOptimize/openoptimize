@@ -72,7 +72,7 @@ time, so one answer per engine is not enough to tell the two apart.
     a question followed only by short options ("How many people live in your home?", "3 to 4
     people") is left out, and so are a label over tick boxes with one already ticked and the parts of
     the form after it. A real question whose answers are all short and
-    have neither a full stop nor a source would be lost with them. A table's rows are kept with the
+    have neither a period nor a source would be lost with them. A table's rows are kept with the
     answer but still make no facts ([issue 366](https://github.com/OpenOptimize/openoptimize/issues/366)). The reply has no field for
     searching, so an answer counts as searched when it comes with sources,
     results or search queries.
@@ -173,7 +173,7 @@ time, so one answer per engine is not enough to tell the two apart.
   with "+" or "%" cached before they were escaped are searched again once.
   When a search fails, the build reports that failure, not a search it
   stopped as a result. A search waiting on the check that its brief is
-  still wanted checks again afterwards that no other search has failed.
+  still wanted checks again afterward that no other search has failed.
   The link converter is noted before paying in the same way. A build that
   finds another build's note waits for that build under the lock, so it
   gets the answer once it is saved. A search reply that can't be read is
@@ -204,22 +204,22 @@ time, so one answer per engine is not enough to tell the two apart.
   group in which any sentence gives a different quantity. A number in words
   and in digits ("twice", "2 times") is the same quantity; "2 or 3" and
   "3 or 4" are not. A quantity is compared with what it counts and the words
-  after it: "2 weeks" is not "2 months", and "5 litres for the deck" is not
-  "5 litres for the fence", nor "for the wooden deck" "for the wooden
+  after it: "2 weeks" is not "2 months", and "5 liters for the deck" is not
+  "5 liters for the fence", nor "for the wooden deck" "for the wooden
   fence": each amount is tied to the words after it, up to the next amount,
-  so "5 litres to the deck and 10 to the fence" is not the same sentence
+  so "5 liters to the deck and 10 to the fence" is not the same sentence
   with the amounts swapped. The first amount is also tied to the two words
-  before it, so "the deck needs 5 litres" is not "the fence needs 5
-  litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
+  before it, so "the deck needs 5 liters" is not "the fence needs 5
+  liters". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
   A range ("between 2 and 4", "2 to 4", "2–4") is not a choice of two ("2 or 4").
   "≥ 20" reads as "at least 20", "< 5" as "less than 5", and so on, and
   "no more than" as "at most". "m²" and "m³" are different units. When the
   same answers say two close claims, each is a fact. Engines are asked the
   keyword as typed, case and all.
   An amount's words before and after it are kept apart, so "sand the deck,
-  then 5 litres on the fence" is not the same as the deck and fence swapped.
+  then 5 liters on the fence" is not the same as the deck and fence swapped.
   The words a "not" applies to keep their order: "do not replace copper
-  with aluminium" is not "do not replace aluminium with copper". "At least 5", "more
+  with aluminum" is not "do not replace aluminum with copper". "At least 5", "more
   than 5", "at most 5" and "less than 5" are all different. A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, nor one whose "not" is about something
@@ -278,8 +278,8 @@ time, so one answer per engine is not enough to tell the two apart.
     meaning depends on words further on can be misread.
   - Opposites are a fixed list of common pairs. Others ("wet" and "dry") are
     not known.
-  - Units are compared as words, so "5 litres" and "5000 millilitres" are
-    different amounts, and "5 L" and "5 litres" are too.
+  - Units are compared as words, so "5 liters" and "5000 milliliters" are
+    different amounts, and "5 L" and "5 liters" are too.
   - Two sentences that say the same thing in quite different words are not
     matched, and two that share their words but differ in meaning in a way
     none of the rules catches can be.

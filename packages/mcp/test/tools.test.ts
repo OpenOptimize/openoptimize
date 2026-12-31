@@ -102,10 +102,10 @@ describe('the tools', () => {
     expect(text(await call('get_brief', { id: 'b1' }))).not.toContain('Set for this brief')
   })
 
-  it('get_brief lists the facts AI answers repeat with the writer\'s ticks, never as a score', async () => {
+  it('get_brief lists the facts AI answers repeat with the writer\'s marks, never as a score', async () => {
     const { call } = await connect([{ body: brief }, { body: { ...brief, facts: [] } }])
     const r = await call('get_brief', { id: 'b1' })
-    expect(text(r)).toContain('1 of 2 ticked by the writer as covered; not part of the content score')
+    expect(text(r)).toContain('1 of 2 marked as covered by the writer; not part of the content score')
     expect(text(r)).toContain('- [x] Brush your dog before bathing. (ChatGPT, AI Overview; 3 answers)')
     expect(text(r)).toContain('- [ ] Use a dog shampoo, not a human one. (Perplexity, Claude; 2 answers)')
     expect(r.structuredContent).toMatchObject({ facts: [{ text: 'Brush your dog before bathing.', ticked: true, answers: 3 }, { ticked: false }] })
@@ -548,7 +548,7 @@ describe('WordPress', () => {
     expect(said).not.toContain('did not confirm')
   })
 
-  it('says a send carries on when its result can not be read', async () => {
+  it('says a send continues when its result can not be read', async () => {
     const { call } = await connect([{ status: 202, body: attempt('sending') }, { status: 502, body: { detail: 'Bad gateway' } }])
     const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
     expect(r.isError).toBe(true)

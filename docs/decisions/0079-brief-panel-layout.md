@@ -7,7 +7,7 @@
 Decision 0057 put the target keywords behind a **Keywords** choice in the
 switch above the terms. A writer had to change the list to see the phrases the
 page is written for. Google's language data (decision 0078) then added a second
-thing to show: which terms Google also recognises, and what it says about them.
+thing to show: which terms Google also recognizes, and what it says about them.
 A third and fourth choice in one switch would not fit a 1366 × 768 window on
 one line, and would mix two questions: which terms to show, and whether to
 show only what is left to do.
@@ -32,14 +32,14 @@ show only what is left to do.
   separate switch that works on whichever tab is open and stays on when the
   tab changes. "N of M covered" counts every coverage term whatever is shown.
   A brief with no Google data has no tabs, only the switch.
-- **NLP means "Google also recognises this term"**, not "Google chose it". A
+- **NLP means "Google also recognizes this term"**, not "Google chose it". A
   term in the NLP tab went through the same checks as any other.
 - **A term's view** is titled "Term". It gives Used, Target, Pages and Weight,
   then what to do next and what it is worth, then Google's figures where there
   are any, then the ranking pages with uses and salience per page, then what
   makes up the weight. **Leave out** sits at the bottom.
-- **"View all entities"**, on the NLP tab, lists every word Google recognised
-  on two or more pages, and any term it recognised on one, sortable by name, pages or
+- **"View all entities"**, on the NLP tab, lists every word Google recognized
+  on two or more pages, and any term it recognized on one, sortable by name, pages or
   salience. A word that is not a term says why in a few words (everyday word,
   place name, a ranking site's name, part of another term, on too few
   pages). It can be added as a term from its own view, which rebuilds the
@@ -49,7 +49,7 @@ show only what is left to do.
   from, and each view opens at its top. A term you left out is listed as
   "Left out by you", and a target keyword opens as a target keyword.
 - **Salience is a share of a page**, shown as a whole percent, "<1%" under one
-  per cent and "–" where Google did not find the word. The figure for a term
+  percent and "–" where Google did not find the word. The figure for a term
   is the average over the pages read, as the builder saves it.
 - **No matching in the frontend.** Which term a word belongs to, and why a
   word was left out, come from the brief as the builder saved them. The

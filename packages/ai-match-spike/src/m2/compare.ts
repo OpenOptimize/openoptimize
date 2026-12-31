@@ -21,7 +21,7 @@ import { judgeInput, sha, type JudgeEntry } from './judge-prep.ts'
 import { quantities, splitSentences } from './text.ts'
 
 // Each is the top setting of its family in m2-tune.txt (ties go to the first in grid order).
-/** Words only: normalised and stemmed, weighted by rarity in the draft. */
+/** Words only: normalized and stemmed, weighted by rarity in the draft. */
 export const WORDS: LexicalOptions = { ...LEXICAL, cover: 0.4, numbers: 'none', opposites: false, polarity: false }
 /** Words, plus amounts that must agree, opposites and "not". */
 export const WORDS_AMOUNTS: LexicalOptions = { ...LEXICAL, cover: 0.35, coverWithNumbers: 0.2, numbers: 'all', opposites: true, polarity: true }

@@ -156,7 +156,7 @@ function Excerpt({ value, editable, onChange }: { value: string; editable: boole
     <section className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <label htmlFor={`${ids}-excerpt`} className={label}>Excerpt</label>
-        {/* A plain count: the excerpt is not scored, so it has no range and no colour. */}
+        {/* A plain count: the excerpt is not scored, so it has no range and no color. */}
         <span id={`${ids}-count`} className="ml-auto text-[12.5px] text-muted-foreground tabular-nums">{have.toLocaleString('en-AU')} characters</span>
       </div>
       <textarea id={`${ids}-excerpt`} aria-describedby={`${ids}-count`} rows={4} className={`${field} resize-y leading-normal`} value={value} maxLength={EXCERPT_MAX} disabled={!editable} placeholder="A short summary for archive pages and feeds" onChange={(e) => onChange(e.target.value)} />

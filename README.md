@@ -215,7 +215,7 @@ full walkthrough.
 
 ### Before you put it on the internet
 
-- Create the first account straight away: whoever reaches a new install
+- Create the first account right away: whoever reaches a new install
   first becomes its owner.
 - Serve it over https — using the `tunnel` profile above or your own reverse
   proxy — and set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
@@ -256,7 +256,7 @@ optionally [Firecrawl](https://firecrawl.dev) for pages that cannot be read
 with a plain request, and [Google's Natural Language service](https://cloud.google.com/natural-language)
 for words to add to a brief. You supply your own keys; see `.env.example`.
 
-## Licence
+## License
 
 MIT, except the [`ee/`](ee) directory, which is reserved for commercially
 licensed features and is currently empty. See [LICENSE](LICENSE).

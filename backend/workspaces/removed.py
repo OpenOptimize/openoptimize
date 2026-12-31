@@ -2,7 +2,7 @@
 
 Removing someone suspends their membership. After SUSPENDED_DAYS it is deleted with
 their access rows and guest assignments, and so is their login, unless something else
-still uses it: another organisation, or a row that names them, such as a brief they
+still uses it: another organization, or a row that names them, such as a brief they
 wrote. A login kept for its name stays switched off.
 """
 
@@ -34,7 +34,7 @@ def purge_suspended() -> int:
 
 @transaction.atomic
 def _purge(organisation_id, cutoff) -> int:
-    # Decision 0040, rule 1: the organisation's workspaces in id order, its memberships,
+    # Decision 0040, rule 1: the organization's workspaces in id order, its memberships,
     # the logins in id order, then the workspace rows.
     workspaces = list(
         Workspace.objects.filter(organisation_id=organisation_id).order_by("id").values_list("id", flat=True)

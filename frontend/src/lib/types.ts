@@ -172,7 +172,7 @@ export type WorkspaceExport = {
 export type WorkspaceExports = { workspace: string; workspace_id: string; exports: WorkspaceExport[]; hours: number }
 
 export type User = { id: string; email: string; name: string }
-/** Owner and admin reach every workspace of the organisation; the rest only those given to them. */
+/** Owner and admin reach every workspace of the organization; the rest only those given to them. */
 export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'guest'
 export type Workspace = { id: string; name: string; role: Role }
 export type Session = { setup_needed: boolean; user: User | null; workspace: Workspace | null }
@@ -194,7 +194,7 @@ export type People = {
 }
 /** A guest of the workspace, and whether this brief is given to them. */
 export type Guest = { id: string; name: string; email: string; assigned: boolean }
-/** A brief given to this login as a guest, in any organisation. */
+/** A brief given to this login as a guest, in any organization. */
 export type MyBrief = { id: string; keyword: string; title: string; status: BriefStatus; workspace_id: string; workspace: string; organisation: string; updated: string }
 export type InvitePreview = { email: string; workspace: string; role: Role; has_login: boolean; signed_in: boolean }
 /** A new invite or reset link. The token is shown once; the server keeps only its hash. */
@@ -552,7 +552,7 @@ export type Idea = {
 }
 export type IdeaList = { rows: Idea[]; total: number; all: number; dismissed: number; pages: number; page: number; page_size: number; cost: number; search: SiteSearch }
 /** What a brief for each of some pages or ideas could cost at most. */
-export type OptimiseCost = { to_build: number; have_brief: number; without_keyword?: number; cost: number }
+export type OptimizeCost = { to_build: number; have_brief: number; without_keyword?: number; cost: number }
 /** A day or a week of figures, beside the one it is compared with. */
 export type ChartPoint = DayRange & {
   now: Numbers | null

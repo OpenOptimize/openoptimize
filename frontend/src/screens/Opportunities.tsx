@@ -7,7 +7,7 @@ import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/
 import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
-import { NextStep, OptimiseDialog, titleOf } from '@/components/site/Optimise'
+import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { REASONS, reasonsLine, WhyWork } from '@/components/site/Reasons'
 import { Score, ScoreDialog, ScoreStatus } from '@/components/site/Scoring'
@@ -39,7 +39,7 @@ function Lists({ site }: { site: Site }) {
   // Each list has its own search, order and page.
   const tabs = (
     <span className="seg mr-1" role="group" aria-label="List">
-      {([[false, 'Pages to optimise'], [true, 'Content ideas']] as const).map(([v, label]) => <button key={label} aria-pressed={ideas === v} className="max-sm:h-9!" onClick={() => setParams(v ? { tab: 'ideas' } : {})}>{label}</button>)}
+      {([[false, 'Pages to optimize'], [true, 'Content ideas']] as const).map(([v, label]) => <button key={label} aria-pressed={ideas === v} className="max-sm:h-9!" onClick={() => setParams(v ? { tab: 'ideas' } : {})}>{label}</button>)}
     </span>
   )
   return ideas ? <Ideas site={site} tabs={tabs} /> : <Best site={site} tabs={tabs} />
@@ -51,7 +51,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [text, setText] = useState(get('q'))
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
-  const [optimising, setOptimising] = useState<Opportunity | null>(null)
+  const [optimizing, setOptimizing] = useState<Opportunity | null>(null)
   const [choosing, setChoosing] = useState<Opportunity | null>(null)
   const [scoring, setScoring] = useState<Opportunity | null>(null)
   const [titles, flipTitles] = useTitles()
@@ -168,7 +168,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
               {ticked.size > 0 ? (
                 <>
                   <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected</b>
-                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch('build')}>Optimise</button>}
+                  {!away && <button className={primary} disabled={busy} onClick={() => setBatch('build')}>Optimize</button>}
                   {!away && writers.length > 0 && <button className="btn max-sm:h-10" disabled={busy} onClick={() => setBatch('assign')}>Assign</button>}
                   <button className="btn max-sm:h-10" disabled={busy} onClick={() => void move(away)}>{away ? 'Bring back' : 'Dismiss'}</button>
                   <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Set())}><X className="size-4" /></button>
@@ -216,7 +216,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                           <div className="mt-1 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>
                           {(row.score !== null || row.score_error) && <div className="mt-1"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></div>}
                         </div>
-                        <NextStep row={row} title={title} onOptimise={() => setOptimising(row)} />
+                        <NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} />
                       </li>
                     )
                   })}
@@ -243,7 +243,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                               {!apart && <div className="mt-0.5 text-[12.5px]"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></div>}
                             </td>
                             {apart && <td className="px-3 py-2"><Keyword row={row} title={title} pick={() => setChoosing(row)} /></td>}
-                            {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimise={() => setOptimising(row)} /></td>}
+                            {!beside && <td className="px-3 py-2.5 align-middle"><NextStep row={row} title={title} onOptimize={() => setOptimizing(row)} /></td>}
                             {columns.map(([c]) => c === 'why' ? <td key={c} className="px-3 py-2.5">{row.why.map((w) => <span key={w} className="block">{REASONS[w]}</span>)}</td>
                               : c === 'score' ? <td key={c} className="px-3 py-2.5"><Score row={row} title={title} ask={() => setScoring(row)} busy={running} /></td> : (
                                 <td key={c} className="px-3 py-2.5 text-right tabular-nums">{c === 'potential' ? (row.estimate ? count(row.estimate.clicks) : '–') : <Figure now={row.now!} before={row.before} of={c} />}</td>
@@ -256,7 +256,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                 </div>
               )}
             </div>
-            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimise={() => setOptimising(open)} onKeyword={() => setChoosing(open)} onScore={running ? undefined : () => setScoring(open)} why={<WhyWork row={open} rate={data.rate} />} />}
+            {open && <PagePanel site={site} row={open} search={search} over={over} close={close} onOptimize={() => setOptimizing(open)} onKeyword={() => setChoosing(open)} onScore={running ? undefined : () => setScoring(open)} why={<WhyWork row={open} rate={data.rate} />} />}
           </div>
           <Foot total={data.total} page={data.page} size={data.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />
         </>
@@ -264,7 +264,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
       {choosing && <KeywordDialog site={site} row={choosing} title={names(choosing).title} search={search} close={() => setChoosing(null)} saved={() => void reload()} />}
       {scoring && <ScoreDialog site={site} pages={[scoring.id]} pick={() => setChoosing(scoring)} close={() => setScoring(null)} started={() => void reload()} />}
       {batch && <BatchDialog body={{ pages: [...ticked] }} cost={`/sites/${site.id}/optimise/cost`} start={`/sites/${site.id}/optimise`} writers={batch === 'assign' ? writers : undefined} close={() => setBatch(null)} started={() => { setTicked(new Set()); void reload() }} />}
-      {optimising && data && <OptimiseDialog site={site} row={optimising} title={names(optimising).title} cost={data.cost} paid={data.cost_paid} close={() => setOptimising(null)} />}
+      {optimizing && data && <OptimizeDialog site={site} row={optimizing} title={names(optimizing).title} cost={data.cost} paid={data.cost_paid} close={() => setOptimizing(null)} />}
     </div>
   )
 }

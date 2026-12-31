@@ -117,8 +117,8 @@ NO_ACCESS = (
     "connect an account that has it."
 )
 REFUSED = "Google didn't accept the request for this property's figures."
-UNREACHABLE = "Google didn't answer. Import again later: it carries on from where it stopped."
-FAILED = "The import stopped before it finished. Import again: it carries on from where it stopped."
+UNREACHABLE = "Google didn't answer. Import again later: it continues from where it stopped."
+FAILED = "The import stopped before it finished. Import again: it continues from where it stopped."
 
 
 class _HandedOver(Exception):
@@ -295,7 +295,7 @@ class _Run:
         # Whether it has got anywhere yet: written something, or found what can't be had.
         self.moved = False
         # What Google gave no answer for, as source, kind and day, tried again once the rest is
-        # in. The jobs that carry on from this one are told, or each would start with it.
+        # in. The jobs that continue from this one are told, or each would start with it.
         self.later: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("later", [])}
         # The same for what it refused, which this import doesn't ask for again.
         self.refused: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("refused", [])}
@@ -336,7 +336,7 @@ class _Run:
         )
 
     def without(self, source: str, kind: str, day: date | None, *, refused: bool) -> None:
-        """Go on without this, and tell the jobs that carry on."""
+        """Go on without this, and tell the jobs that continue."""
         what = self.refused if refused else self.later
         what.add((source, kind, day.isoformat() if day else ""))
         self.job.payload["refused" if refused else "later"] = sorted(what)
@@ -365,7 +365,7 @@ class _Run:
         )
 
     def begin(self, stage: str, left: int) -> None:
-        """Say how far this stage is, carrying on the count of an earlier job. By what is left,
+        """Say how far this stage is, continuing the count of an earlier job. By what is left,
         as a day can be left again when only part of it could be had."""
         total = max(self.found.days_total, left) if self.found.stage == stage else left
         _update(self.job, stage=stage, days_done=total - left, days_total=total, error="")
@@ -911,7 +911,7 @@ def _column(name: str, said: list[str], own: dict) -> tuple[str, list]:
 
 
 def _again(job: Job, when: datetime, **fields) -> None:
-    """End this job and queue one that carries on. A new job, so the attempts a crash uses up
+    """End this job and queue one that continues. A new job, so the attempts a crash uses up
     are counted afresh."""
     with jobs.leased(job):
         if not _mine(job).update(**fields):
@@ -923,7 +923,7 @@ def _again(job: Job, when: datetime, **fields) -> None:
 
 
 def _pause(job: Job, *, missed: bool = False) -> None:
-    """Carry on later: when Google's quota is used up, however often, or when Google gave no
+    """Continue later: when Google's quota is used up, however often, or when Google gave no
     answer, for so many times in a row."""
     found = _mine(job).values("pauses", "misses").first()
     if found is None:

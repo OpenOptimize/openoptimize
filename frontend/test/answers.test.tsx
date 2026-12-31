@@ -28,7 +28,7 @@ describe('comparing addresses', () => {
   it('keeps the order of a parameter given twice', () => {
     expect(same('https://site.example/a?id=2&id=1', 'https://site.example/a?id=1&id=2')).toBe(false)
   })
-  it('matches an address the search results spelt again', () => {
+  it('matches an address the search results spelled again', () => {
     expect(same('https://site.example/s?q=roof%20repair&x', 'https://site.example/s?q=roof+repair&x=')).toBe(true)
     expect(same('https://site.example/s?q=a%2Bb', 'https://site.example/s?q=a+b')).toBe(false)
     expect(shownAddress('https://www.site.example/s?q=roof%20repair&utm_source=x#a')).toBe('site.example/s?q=roof%20repair')

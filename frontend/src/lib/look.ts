@@ -35,7 +35,7 @@ export function applyLook(look: Look = readLook()): void {
   document.documentElement.dataset.page = look.page
   if (watching) return
   watching = true
-  // Follows the device live. Reads the saved choice each time, so a later change is honoured.
+  // Follows the device live. Reads the saved choice each time, so a later change is honored.
   window.matchMedia(DEVICE_DARK).addEventListener('change', () => applyLook(current ?? readLook()))
 }
 

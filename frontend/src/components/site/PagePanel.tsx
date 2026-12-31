@@ -9,11 +9,11 @@ import { useLoad } from '@/lib/useLoad'
 import { Change } from './bits'
 import { Keyword } from './Keyword'
 import { Legend, LineChart } from './LineChart'
-import { NextStep, titleOf } from './Optimise'
+import { NextStep, titleOf } from './Optimize'
 import { Score } from './Scoring'
 import { AllowGuide } from './TurnedAway'
 
-export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimise: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
+export function PagePanel({ site, row, search, over, onOptimize, onKeyword, onScore, type = 'web', named = true, why, close }: { site: Site; row: SitePageRow; search: SiteSearch | null; over: boolean; onOptimize: () => void; onKeyword: () => void; onScore?: () => void; type?: SearchType; named?: boolean; why?: ReactNode; close: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
   useEffect(() => closer.current?.focus({ preventScroll: true }), [row.id])
   const has = !!search?.period && !!row.now && row.now.impressions + (row.before?.impressions ?? 0) > 0
@@ -41,7 +41,7 @@ export function PagePanel({ site, row, search, over, onOptimise, onKeyword, onSc
         <div className="space-y-6 px-5 pb-6">
           <div className="flex items-end gap-4">
             <div className="min-w-0 flex-1"><h3 className="text-[12.5px] text-muted-foreground">Target keyword</h3><Keyword row={row} title={title} pick={onKeyword} /></div>
-            <NextStep row={row} title={title} onOptimise={onOptimise} wide />
+            <NextStep row={row} title={title} onOptimize={onOptimize} wide />
           </div>
           <div className="flex items-end gap-4">
             <div className="min-w-0 flex-1"><h3 className="mb-1 text-[12.5px] text-muted-foreground">Content score</h3><Score row={row} dated /></div>

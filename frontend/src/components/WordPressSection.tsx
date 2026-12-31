@@ -21,7 +21,7 @@ const ago = (iso: string) => { const text = agoFrom(iso); return text === 'Just 
 
 const NEEDS_RECONNECTING = 'This site needs reconnecting before anything can be sent to it. An owner or admin can do that in Settings → Integrations.'
 
-/** Categories or tags, picked from the site's own list. A new one is made in WordPress straight away. */
+/** Categories or tags, picked from the site's own list. A new one is made in WordPress right away. */
 function Terms({ to, kind, value, canAdd, onChange, adding, onAdd }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void; adding: boolean; onAdd: (name: string) => void }) {
   const ids = useId()
   const [text, setText] = useState('')

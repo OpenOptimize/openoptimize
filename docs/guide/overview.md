@@ -10,9 +10,9 @@ one. A site opens on **Overview**.
 
 ![A site's Overview: clicks, impressions, CTR and position with a chart each, then pages to work on, top queries, and pages gaining and losing clicks.](./images/site-overview.webp)
 
-- **Clicks**, **impressions**, **CTR** and **position**, each with a chart. The grey line is the dates you compare
+- **Clicks**, **impressions**, **CTR** and **position**, each with a chart. The gray line is the dates you compare
   with. Change either at the top.
-- **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimise** or **Continue** beside each.
+- **Pages to work on**: the first five from [Opportunities](opportunities.md), with **Optimize** or **Continue** beside each.
   These always cover the last 28 days.
 - **Top queries**: the searches that brought the most clicks.
 - **Gaining clicks** and **Losing clicks**: the pages that changed most since the dates before. They need
