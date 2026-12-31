@@ -16,7 +16,7 @@ in full looks the same: a total with fewer named searches than it should have. C
 - **Only days with both halves in full are measured.** A day with either one missing, or for which Google gave only the top
   rows, is left out of both, breaks the line, and is counted under the chart with its reason.
 - **Both halves are counted the same way.** The site's own total is set against its own queries, and a day that has only one is left out. Where that leaves no
-  day, both are counted by page, and the screen says so. They are never mixed, because a search that shows two pages counts once one way and twice the other.
+  day, or another property of the site has a day its own lacks, both are counted by page, and the screen says so. They are never mixed, because a search that shows two pages counts once one way and twice the other.
 - **The page list is always counted by page**, so its figures can add up to more than the site's.
 - **The named searches come from the split by query and country**, the fullest one that is kept.
 - **A filter on queries gives no answer, and says why:** it only finds searches with a name. A country or a device works for the site's own

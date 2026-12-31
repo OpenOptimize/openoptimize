@@ -12,7 +12,7 @@ const hiddenOf = (amount: HiddenAmount, of: Of) => amount[`hidden_${of}`]
 const share = (amount: HiddenAmount | null, of: Of) => (amount && amount[of] > 0 ? (hiddenOf(amount, of) / amount[of]) * 100 : null)
 const said = (n: number | null) => (n === null ? '–' : n > 0 && n < 1 ? 'under 1%' : n < 100 && n > 99 ? 'over 99%' : `${Math.round(n)}%`)
 
-export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; /** Goes up as an import brings days in. */ fed: number; show: (address: string) => void }) {
+export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; /** Goes up as an import brings days in. */ fed: number; /** Not while filters it would replace are on their way. */ show?: (address: string) => void }) {
   const [of, setOf] = useState<Of>('clicks')
   const { data, error, fresh, reload } = useLoad(() => api.get<HiddenSearches>(`/sites/${site.id}/performance/hidden?${asked}&of=${of}`), [asked, of, fed])
   const now = data?.now ?? null
@@ -48,7 +48,7 @@ export function Hidden({ site, asked, show, fed }: { site: Site; asked: string; 
                           <thead><tr><th scope="col">Page</th><th scope="col" className="n w-24">Hidden</th><th scope="col" className="n w-20">Share</th></tr></thead>
                           <tbody>{data.pages.map((p) => (
                             <tr key={p.address}>
-                              <td><button className="block w-full truncate text-left hover:underline" title={p.address} onClick={() => show(p.address)}>{shortAddress(p.address, site.home)}</button></td>
+                              <td><button className="block w-full truncate text-left hover:underline" title={p.address} disabled={!show} onClick={() => show?.(p.address)}>{shortAddress(p.address, site.home)}</button></td>
                               <td className="n">{count(hiddenOf(p, of))}</td>
                               <td className="n">{said(share(p, of))}</td>
                             </tr>

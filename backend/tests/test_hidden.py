@@ -7,7 +7,11 @@ import pytest
 from googledata.models import SearchDay, SearchPart
 
 from .test_google_connection import connect
-from .test_search_console import D1, D2, D3, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_search_console import D1, D2, D3, DOMAIN, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_site_index import fixture_site  # noqa: F401 - a fixture
+from .test_site_pages import site_web  # noqa: F401 - a fixture
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import _login, place  # noqa: F401 - a fixture
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -102,3 +106,31 @@ def test_a_country_and_filters(owner, site):
     assert get(owner, site, range=SPAN, filters=page)["now"]["hidden_clicks"] == 12
     said = get(owner, site, range=SPAN, filters=page, country="aus")
     assert said["now"] is None and "For pages" in said["why"]
+
+
+def test_a_day_only_another_property_has_is_not_a_quiet_one(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    days = {D1: [*NAMED, RARE], D2: [*NAMED, RARE], D3: [*NAMED, RARE]}
+    fake.add(WWW, days)
+    fake.add(DOMAIN, days)
+    made = site_for(owner)
+    use(owner, made, WWW, DOMAIN)
+    fetch(owner, made, 3)
+    dates = {"range": f"{D3}_{D3}", "compare": f"{D1}_{D2}"}
+    www = {"property__site_url": WWW, "day": D1}
+    for model in (SearchPart, SearchDay):
+        assert model.objects.filter(**www).delete()[0]
+    said = get(owner, made, **dates)
+    assert said["now"]["hidden_clicks"] == 4 and said["before"] is None
+
+
+def test_pages_say_when_google_gave_only_the_top_rows(owner, site):
+    SearchDay.objects.update(capped=True)
+    said = get(owner, site, range=SPAN)
+    assert said["now"]["hidden_clicks"] == 12 and "only its top rows" in said["pages_why"]
+
+
+def test_only_owners_and_admins_see_it(place, fixture_site):  # noqa: F811
+    _, made, _, _ = fixture_site
+    for who in ("mel", "vic", "gus"):
+        get(_login(f"{who}@example.com"), made["id"], 403)

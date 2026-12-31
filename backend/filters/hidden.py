@@ -60,14 +60,14 @@ def why_not(asked: performance.Asked) -> str:
     return ""
 
 
-def why_none(asked: performance.Asked, found: Measured | None) -> str:
+def why_none(asked: performance.Asked, missing: int | None = None, cut: int = 0) -> str:
     """Why no day of these could be measured."""
-    if found is None and _split(asked):
+    if missing is None and _split(asked):
         return (
             "For pages, Google leaves hidden searches out when a country or a device is chosen. "
             "Clear those to see them."
         )
-    if found and found.cut and not found.missing:
+    if cut and not missing:
         return (
             "Google gave only its top rows for these days. How many of the others are hidden can't be told."
         )
@@ -90,13 +90,15 @@ def by_day(workspace, site_id: UUID, asked: performance.Asked) -> Measured | Non
     return Measured({day: _amount(totals.get(day), names.get(day)) for day in held}, missing, cut, paged)
 
 
-def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple[list[dict], int, int]:
-    """The pages with the most hidden, how many have any, and the days they are measured on."""
+def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple[list[dict], int, int, str]:
+    """The pages with the most hidden, how many have any, the days measured, and why there are none."""
     narrow = replace(asked.narrow, needs=asked.narrow.needs | {"page"})
     pair = _pair(workspace, site_id, replace(asked, periods=asked.periods[:1], narrow=narrow))
     if pair is None:
-        return [], 0, 0
-    whole, named, held, *_ = pair
+        return [], 0, 0, why_none(asked)
+    whole, named, held, missing, cut, _ = pair
+    if not held:
+        return [], 0, 0, why_none(asked, missing, cut)
 
     def sums(rows) -> dict[str, dict]:
         rows = rows.filter(day__in=held).order_by().values("address__address")
@@ -107,7 +109,7 @@ def by_page(workspace, site_id: UUID, asked: performance.Asked, of: Of) -> tuple
     found = [(address, _amount(row, names.get(address))) for address, row in sums(whole).items()]
     found = [(address, amount) for address, amount in found if amount.hidden(of)]
     found.sort(key=lambda pair: (-pair[1].hidden(of), pair[0]))
-    return [{"address": a, "amount": n} for a, n in found[:PAGES_SHOWN]], len(found), len(held)
+    return [{"address": a, "amount": n} for a, n in found[:PAGES_SHOWN]], len(found), len(held), ""
 
 
 def points(days: dict[date, Amount], period: Period) -> list[tuple[date, date, Amount | None]]:
@@ -135,13 +137,16 @@ def _pair(workspace, site_id: UUID, asked: performance.Asked):
     are counted. Nor can the days compared with take the answer away."""
     alone = replace(asked, periods=asked.periods[:1])
     shown = sitepages.days_in(alone.periods)
-    ways = [_whole_property(workspace, site_id, asked)] if "page" not in asked.narrow.needs else []
-    ways = [way for way in ways if way]
-    if not _split(asked):
-        ways.append(None)
     first = None
-    for way in ways:
+    for by_page in (False, True):
+        if ("page" in asked.narrow.needs and not by_page) or (_split(asked) and by_page):
+            continue
         for given in (asked, alone) if len(asked.periods) > 1 else (asked,):
+            # Chosen anew for each: one that is whole for the days shown can lack one of those before,
+            # which would then look like a day without a search.
+            way = None if by_page else _whole_property(workspace, site_id, given)
+            if way is None and not by_page:
+                continue
             pair = _counted(workspace, site_id, given, way)
             if pair and pair[2] & shown:
                 return pair
@@ -151,7 +156,7 @@ def _pair(workspace, site_id: UUID, asked: performance.Asked):
 
 def _whole_property(workspace, site_id: UUID, asked: performance.Asked) -> UUID | None:
     """The property that covers exactly what the site does, if one does."""
-    found = figures.kind_figures(workspace, site_id, asked.source, Kind.TOTAL, None, asked.periods[:1])
+    found = figures.kind_figures(workspace, site_id, asked.source, Kind.TOTAL, None, asked.periods)
     return found.property_id if found else None
 
 
