@@ -14,6 +14,10 @@ Several charts show a site's figures and more are coming, so each can't have its
 - **A note is stored. A send is not stored a second time.** Sends are read from the publishing record each time, so those from before this exist too, and marking one can never make
   a send fail. A send counts when WordPress has it live: a draft, a send that failed, a scheduled post before its time or one sent again before then, and a send to an address outside the site
   are left out. Deleting a brief takes its sends off the charts, as it takes them from the publishing record.
+- **The publishing record keeps three things more for this.** What the post was before an update tells "Published" from "Updated", even for a post someone put live by hand. For a
+  scheduled post, when it goes live and the address it will have: WordPress links to one only by its number (`/?p=14`), which is no page's address. Older sends go by the time that was asked
+  for and the link WordPress has given since, and may miss one where neither is known.
+- **People who only read are told a page went live and when, not who sent it or its score.** A brief's own history tells them no more.
 - **A note is about addresses, not page rows.** A page that moves takes its notes with it, and undoing the move gives them back. A note on a page the site no longer lists stays, under its address.
 - **Days are Google's.** Its figures for a day are for that day in California, so a send at 9 am in Sydney is marked on the day before there. A mark placed by the reader's own
   clock would sit beside the wrong figures. "Today" for a new note is that day too. People choose the days of a note and can change them.

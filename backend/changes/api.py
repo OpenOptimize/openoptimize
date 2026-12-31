@@ -108,22 +108,25 @@ def list_marks(
     page: UUID | None = None,
 ):
     """For a chart of these days: of the site, or of one of its pages. Either end can be left open."""
-    workspace = allowed(request, Action.SEE_ALL).workspace
-    asked = marks.Asked(workspace, _site(workspace, site_id), start, end)
-    return {"marks": marks.shown(workspace, marks.find(asked, page_id=page))}
+    place = allowed(request, Action.SEE_ALL)
+    asked = marks.Asked(place.workspace, _site(place.workspace, site_id), start, end)
+    found = marks.find(asked, page_id=page)
+    return {"marks": marks.shown(place.workspace, found, sends_whole=place.allows(Action.CHANGE))}
 
 
 @router.get("/sites/{site_id}/changes", response=ChangesOut)
 def list_changes(request: HttpRequest, site_id: UUID, kind: str = "", page: int = 1):
     """Everything known to have changed, the newest first."""
-    workspace = allowed(request, Action.SEE_ALL).workspace
+    place = allowed(request, Action.SEE_ALL)
+    workspace = place.workspace
     found = marks.find(marks.Asked(workspace, _site(workspace, site_id)))
     kinds = {name: sum(mark.kind == name for mark in found) for name in marks.SOURCES}
     if kind:
         found = [mark for mark in found if mark.kind == kind]
     page = min(max(page, 1), max(1, -(-len(found) // PAGE_SIZE)))
+    rows = found[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     return {
-        "rows": marks.shown(workspace, found[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]),
+        "rows": marks.shown(workspace, rows, sends_whole=place.allows(Action.CHANGE)),
         "total": len(found),
         "kinds": kinds,
         "page": page,
@@ -136,10 +139,13 @@ def page_names(request: HttpRequest, site_id: UUID, q: str = ""):
     """The site's pages by title or address, a few at a time, for choosing some."""
     workspace = allowed(request, Action.SEE_ALL).workspace
     listed = SitePage.objects.in_workspace(workspace).filter(site=_site(workspace, site_id))
-    rows = Page.objects.in_workspace(workspace).filter(id__in=listed.values("page_id"))
+    rows = Page.objects.in_workspace(workspace).filter(id__in=listed.values("page_id"), excluded=False)
     if words := q.replace("\x00", "").strip():
-        rows = rows.filter(Q(title__icontains=words) | Q(address__icontains=words))
-    return list(rows.order_by("address").values("id", "title", "address")[:NAMES_SHOWN])
+        rows = rows.filter(Q(title__icontains=words) | Q(h1__icontains=words) | Q(address__icontains=words))
+    return [
+        {"id": page.id, "title": marks.name_of(page), "address": page.address}
+        for page in rows.order_by("address").only("id", "title", "h1", "address")[:NAMES_SHOWN]
+    ]
 
 
 # --- notes --------------------------------------------------------------------------------

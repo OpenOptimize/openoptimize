@@ -264,6 +264,46 @@ def test_a_scheduled_page_is_marked_when_it_went_live(post):
     assert len(changes(client, site)["rows"]) == 1
 
 
+def test_a_scheduled_page_is_marked_at_the_address_it_went_live_on(post):
+    client, site, make = post
+    flights = by_path("/au/flights")
+    plain = "https://example.com/?p=7"
+    # WordPress links to a scheduled post by its number.
+    left = {"post_due": at(20), "post_address": flights.address}
+    make(("create", "future", at(2), left), link=plain)
+    [told_now] = marks(client, site, page=str(flights.id))
+    assert (told_now["start"], told_now["pages"][0]["id"]) == ("2026-11-20", str(flights.id))
+    # From before that was kept, by the link it was given since.
+    PublishAttempt.objects.update(post_due=None, post_address="", sent={"date_gmt": at(20).isoformat()})
+    Publication.objects.update(post_id=7, post_link=flights.address)
+    assert len(marks(client, site, page=str(flights.id))) == 1
+
+
+def test_a_page_already_scheduled_keeps_its_time_when_sent_again(post):
+    client, site, make = post
+    due = {"sent": {"date_gmt": at(20).isoformat(), "score": None, "revision": 1}}
+    make(("create", "future", at(2), due), ("update", "future", at(4)))
+    assert told(marks(client, site)) == [("2026-11-20", "Published")]
+
+
+def test_published_or_updated_goes_by_what_the_page_was(post):
+    client, site, make = post
+    # A draft already in WordPress, published from here.
+    make(("update", "publish", at(5), {"post_was": "draft"}))
+    # A draft from here, published by hand there, then updated from here.
+    make(("create", "draft", at(2)), ("update", "publish", at(9), {"post_was": "publish"}))
+    assert told(marks(client, site)) == [("2026-11-05", "Published"), ("2026-11-09", "Updated")]
+
+
+def test_someone_who_only_reads_is_not_told_who_sent_it(post, place):  # noqa: F811
+    client, site, make = post
+    make(("create", "publish", at(5)))
+    vic = _login("vic@example.com")
+    assert marks(client, site)[0]["score"] == 71.5
+    for [seen] in (marks(vic, site), changes(vic, site)["rows"]):
+        assert (seen["by"], seen["score"], seen["revision"]) == ("", None, None)
+
+
 # --- the list -------------------------------------------------------------------------------
 
 
@@ -288,3 +328,8 @@ def test_pages_can_be_looked_for_by_title_or_address(fixture_site):  # noqa: F81
     assert len(client.get(path).json()) == 3
     assert [p["address"] for p in client.get(path, {"q": "VAN"}).json()] == ["https://example.com/au/cars"]
     assert [p["title"] for p in client.get(path, {"q": "/au/cars"}).json()] == ["Hire a van"]
+    Page.objects.filter(id=by_path("/au/cars").id).update(title="", h1="Our vans")
+    assert [p["title"] for p in client.get(path, {"q": "our van"}).json()] == ["Our vans"]
+    # Left out of the Pages list, so it isn't offered here.
+    Page.objects.filter(id=by_path("/au/cars").id).update(excluded=True)
+    assert client.get(path, {"q": "van"}).json() == []

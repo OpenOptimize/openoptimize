@@ -1,6 +1,6 @@
 // What changed and when, on any chart of a site's figures (decision 0170). Put a chart inside
 // <Marked> and it shows them. A chart outside one is drawn as if there were none.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Plus } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -14,26 +14,34 @@ import { NoteDialog } from './NoteDialog'
 
 const KEPT = 'openoptimize.marks-hidden'
 
+// Shared by every chart on the page: a page's panel is open over the site's own chart.
+let off: MarkKind[] | null = null
+const watching = new Set<() => void>()
+const watch = (tell: () => void) => { watching.add(tell); return () => void watching.delete(tell) }
 /** The kinds someone turned off, in this browser. */
-function useHidden(): [MarkKind[], (kind: MarkKind) => void] {
-  const [hidden, setHidden] = useState<MarkKind[]>(() => {
-    try {
-      const kept = (localStorage.getItem(KEPT) ?? '').split(',')
-      return MARK_KINDS.map(({ kind }) => kind).filter((kind) => kept.includes(kind))
-    } catch {
-      return []
-    }
-  })
-  return [hidden, (kind) => {
-    const next = hidden.includes(kind) ? hidden.filter((k) => k !== kind) : [...hidden, kind]
-    setHidden(next)
-    try {
-      localStorage.setItem(KEPT, next.join(','))
-    } catch {
-      // Not kept for next time. It still holds until the page is left.
-    }
-  }]
+function kindsOff() {
+  if (off) return off
+  try {
+    const kept = (localStorage.getItem(KEPT) ?? '').split(',')
+    off = MARK_KINDS.map(({ kind }) => kind).filter((kind) => kept.includes(kind))
+  } catch {
+    off = []
+  }
+  return off
 }
+function flip(kind: MarkKind) {
+  const was = kindsOff()
+  off = was.includes(kind) ? was.filter((k) => k !== kind) : [...was, kind]
+  try {
+    localStorage.setItem(KEPT, off.join(','))
+  } catch {
+    // Not kept for next time. It still holds until the page is left.
+  }
+  watching.forEach((tell) => tell())
+}
+
+/** Everything on the page that shows a site's marks, to load them again when one is written. */
+const loaders = new Map<() => void, string>()
 
 type Shared = {
   site: Site
@@ -42,7 +50,6 @@ type Shared = {
   failed: boolean
   retry: () => void
   hidden: MarkKind[]
-  flip: (kind: MarkKind) => void
   /** Opens the note form for these days. Left out for those who can't write one. */
   add?: (days: DayRange) => void
 }
@@ -51,17 +58,22 @@ const Shown = createContext<Shared | null>(null)
 /** Loads the marks once for every chart inside. They come second: a chart never waits for them or fails with them. */
 export function Marked({ site, days, page, children }: { site: Site; days: DayRange | null; page?: NamedPage & { id: string }; children: ReactNode }) {
   const can = useCan()
-  const [hidden, flip] = useHidden()
+  const hidden = useSyncExternalStore(watch, kindsOff)
   const [adding, setAdding] = useState<DayRange | null>(null)
   const { data, error, reload } = useLoad(
     () => (days ? api.get<MarkList>(`/sites/${site.id}/marks?${new URLSearchParams({ start: days.start, end: days.end, ...(page && { page: page.id }) })}`) : Promise.resolve(null)),
     [site.id, days?.start, days?.end, page?.id],
   )
+  useEffect(() => {
+    const again = () => void reload()
+    loaders.set(again, site.id)
+    return () => void loaders.delete(again)
+  }, [site.id, reload])
   const all = data?.marks ?? []
   return (
-    <Shown value={{ site, all, marks: all.filter((m) => !hidden.includes(m.kind)), failed: !!error, retry: () => void reload(), hidden, flip, add: can('change') ? setAdding : undefined }}>
+    <Shown value={{ site, all, marks: all.filter((m) => !hidden.includes(m.kind)), failed: !!error, retry: () => void reload(), hidden, add: can('change') ? setAdding : undefined }}>
       {children}
-      {adding && <NoteDialog site={site} days={adding} pages={page && [page]} saved={() => void reload()} close={() => setAdding(null)} />}
+      {adding && <NoteDialog site={site} days={adding} pages={page && [page]} saved={() => loaders.forEach((of, again) => { if (of === site.id) again() })} close={() => setAdding(null)} />}
     </Shown>
   )
 }
@@ -76,7 +88,7 @@ export function useMarks(points: DayRange[], step: number) {
     placed,
     at,
     /** For a screen reader, after the figures. */
-    say: (n: number) => at(n).map((m) => `. ${named(m)}${days(m)}: ${m.title}`).join(''),
+    say: (n: number) => at(n).map((m) => `. ${named(m)}${days(m)}: ${m.title}${about(m)}`).join(''),
     hint: add ? ' Press Enter to add a note.' : '',
     /** For the chart itself: a press on a day, or Enter on the one being read, starts a note there. */
     press: add && ((n: number | null) => {
@@ -88,6 +100,9 @@ export function useMarks(points: DayRange[], step: number) {
 
 const days = (m: Mark) => ` ${m.end === null ? `since ${daysName(m.start, m.start)}` : daysName(m.start, m.end)}`
 const named = (m: Mark) => ({ note: 'Note', send: 'Sent' })[m.kind]
+
+/** Which pages it is about. Nothing for one about the whole site. */
+const about = (m: Mark) => (m.pages.length > 1 ? `, on ${count(m.pages.length)} pages` : m.pages[0] ? `, on ${m.pages[0].title || m.pages[0].address}` : '')
 
 /** A shape for each kind, so none depends on telling colors apart. */
 export function Shape({ kind, x = 5, y = 5 }: { kind: MarkKind; x?: number; y?: number }) {
@@ -121,7 +136,7 @@ export function MarkLines({ marks, point }: { marks: Mark[]; point: DayRange }) 
       {marks.slice(0, LINES).map((m) => (
         <li key={`${m.kind}${m.id}`} className="flex gap-2">
           <span className="flex h-[1.5em] items-center"><Icon kind={m.kind} /></span>
-          <span className="min-w-0"><span className="line-clamp-2 wrap-anywhere">{m.title}{m.kind === 'send' && m.pages[0] && `: ${m.pages[0].title || m.pages[0].address}`}</span>{(m.start !== point.start || m.end !== point.end) && <span className="block text-muted-foreground">{days(m)}</span>}</span>
+          <span className="min-w-0"><span className="line-clamp-2 wrap-anywhere">{m.title}{about(m)}</span>{(m.start !== point.start || m.end !== point.end) && <span className="block text-muted-foreground">{days(m)}</span>}</span>
         </li>
       ))}
       {marks.length > LINES && <li className="text-muted-foreground">And {count(marks.length - LINES)} more</li>}
@@ -133,7 +148,7 @@ export function MarkLines({ marks, point }: { marks: Mark[]; point: DayRange }) 
 export function MarksBar({ className = '' }: { className?: string }) {
   const shown = useContext(Shown)
   if (!shown) return null
-  const { site, all, failed, retry, hidden, flip, add } = shown
+  const { site, all, failed, retry, hidden, add } = shown
   const today = googleToday()
   return (
     <div className={`flex items-center gap-1 ${className}`}>

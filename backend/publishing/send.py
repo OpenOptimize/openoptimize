@@ -1055,9 +1055,11 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     began = attempt.update_began or posts.since(client.clock)
     with jobs.leased(sending.job):
         # Written down before it is asked for, as for a new post.
-        if not attempts.update(sent=sent, update_began=began):
+        # A try after a lost answer finds the post as the first try left it, so the first one's stands.
+        was = attempt.post_was or before.status
+        if not attempts.update(sent=sent, update_began=began, post_was=was):
             raise jobs.Gone
-    attempt.sent, attempt.update_began = sent, began
+    attempt.sent, attempt.update_began, attempt.post_was = sent, began, was
     refused = None
     with jobs.leased(sending.job):
         _ready_for(sending, ends)
@@ -1310,8 +1312,7 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         create_began=None,
         response_code=post.code,
         post_id=post.id,
-        post_link=post.link,
-        post_status=post.status,
+        **_as_left_there(post),
     )
     if not changed:
         raise jobs.Gone
@@ -1328,6 +1329,17 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
 
 def _by_rank_math(sent: dict) -> bool:
     return sent["seo"]["plugin"] == SeoPlugin.RANK_MATH
+
+
+def _as_left_there(post: Post) -> dict:
+    """How the send left the post, for the history."""
+    waits = post.status == SCHEDULED
+    return {
+        "post_link": post.link,
+        "post_status": post.status,
+        "post_due": post.date if waits else None,
+        "post_address": posts.address_when_live(post) if waits else "",
+    }
 
 
 def as_reported(post: Post) -> dict:
@@ -1395,8 +1407,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
         attempts.update(
             finished=timezone.now(),
             left_out=left_out,
-            post_link=made.link,
-            post_status=made.status,
+            **_as_left_there(made),
             error="",
         )
         _settled(attempts)

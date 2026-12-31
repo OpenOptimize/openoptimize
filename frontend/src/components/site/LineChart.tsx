@@ -96,7 +96,11 @@ export function LineChart({ points, of, height = 120 }: { points: ChartPoint[]; 
           aria-label={`${MEASURES[of]}, ${named({ start: points[0]!.start, end: points[end]!.end })}. Use the arrow keys to read each point.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') marks.press?.(at)
+            if (e.key === 'Enter' && marks.press) {
+              // Or the same press puts a new line in the note that opens.
+              e.preventDefault()
+              marks.press(at)
+            }
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
             e.preventDefault()
             move(e.key === 'ArrowRight' ? 1 : -1)
