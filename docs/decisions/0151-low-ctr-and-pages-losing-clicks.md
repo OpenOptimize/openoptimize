@@ -20,7 +20,7 @@ it has a problem.
 - **It needs 10 searches at a position**, each shown at least as often as the site's limit (100 to begin with). Without them that position has
   no usual CTR, and its searches aren't listed.
 - **A search is listed when it gets half the usual clicks or fewer, and at least 10 would be usual.** With fewer expected, getting 5 or fewer is
-  often chance.
+  often chance. When no search could be judged at all, the report says so instead of saying none is low.
 - **It never says the page is at fault.** Search Console doesn't report what else was on the results page. The row and the report both say
   that an AI Overview or ads could be the reason.
 
@@ -34,7 +34,10 @@ it has a problem.
 - **A page is seasonal when it is no lower than at this time last year**, 13 months of 28 days ago, by the same percentage. Those are
   left out and counted, and a setting lists them. A page with less than half of today's clicks last year had only begun, so that isn't
   taken as a season.
-- **A day that hasn't come in is left out of every month**, so a gap is never a fall.
+  A page that hasn't been well above today at any time in the last year didn't come and go with a season, so it isn't seasonal either.
+- **A gap is never a fall.** A day of the last month that hasn't come in is left out of every month. An earlier month with a day missing is
+  passed over, for its best and for last year. With fewer than 21 of the last 28 days in, a page isn't judged, and the report says how many
+  there are. One of a site's properties can be behind the others, so this is decided for each property's own pages.
 - **Its dates aren't chosen**, as it looks at everything stored. A report says so in the registry.
 
 None of this chooses a brief's terms or changes a score.

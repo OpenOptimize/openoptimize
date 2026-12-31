@@ -6,7 +6,6 @@ A month here is 28 days, back from the newest day, so that each has as many of e
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -34,14 +33,35 @@ def months(first: date, last: date) -> list[Period]:
     return [(end - timedelta(days=DAYS - 1), end) for end in ends]
 
 
-def missing(workspace, site_id, periods: list[Period]) -> set[date]:
+@dataclass(frozen=True)
+class Gaps:
     """The days whose figures by page never came in. Any other day with nothing was a quiet one."""
+
+    # Of the whole site.
+    everywhere: frozenset[date]
+    # Of the addresses in each property that has less than the others.
+    within: dict[str, frozenset[date]]
+
+    def of(self, address: str) -> frozenset[date]:
+        own = [days for site_url, days in self.within.items() if figures.holds(site_url, address)]
+        return self.everywhere.union(*own)
+
+    def __bool__(self) -> bool:
+        return bool(self.everywhere or self.within)
+
+
+def gaps(workspace, site_id, periods: list[Period]) -> Gaps:
     properties = of_site(workspace, site_id)
     days = figures.days_of(workspace, properties, Source.WEB)
-    gone = figures.coverage(workspace, properties, Source.WEB, Kind.PAGE_TOTAL, periods).missing
+    within: dict[str, set[date]] = defaultdict(set)
+    for prop in properties:
+        within[prop.site_url] |= figures.coverage(
+            workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods
+        ).missing
     for lack in figures.absent(workspace, site_id, properties, Source.WEB, days, periods):
-        gone |= set(lack.gone)
-    return gone | figures.never_asked(workspace, site_id, properties, Source.WEB, days, periods)
+        within[lack.property.site_url] |= set(lack.gone)
+    never = figures.never_asked(workspace, site_id, properties, Source.WEB, days, periods)
+    return Gaps(frozenset(never), {url: frozenset(gone) for url, gone in within.items() if gone})
 
 
 @dataclass
@@ -58,9 +78,10 @@ class History:
         return self.figures[n]["clicks"]
 
 
-def by_page(workspace, site_id, periods: list[Period], without: Collection[date] = ()) -> list[History]:
+def by_page(workspace, site_id, periods: list[Period], without: Gaps | None = None) -> list[History]:
     """Every page Google showed, in periods that follow on from each other. One known by several
-    addresses has the figures of them all, under the address with the most clicks."""
+    addresses has the figures of them all, under the address with the most clicks. `without` leaves
+    days out, some of them for one property's addresses alone."""
     if not periods:
         return []
     ordered = sorted(periods)
@@ -70,7 +91,9 @@ def by_page(workspace, site_id, periods: list[Period], without: Collection[date]
         step=Func(F("day"), starts, function="width_bucket", output_field=IntegerField())
     )
     if without:
-        found = found.exclude(day__in=without)
+        found = found.exclude(day__in=without.everywhere)
+        for site_url, days in without.within.items():
+            found = found.exclude(figures.held_by(site_url), day__in=days)
     page_of = dict(PageUrl.objects.in_workspace(workspace).values_list("key", "page_id"))
     sums: dict[UUID | str, dict[int, dict]] = defaultdict(lambda: defaultdict(dict))
     spelled: dict[UUID | str, dict[str, tuple[int, int]]] = defaultdict(dict)

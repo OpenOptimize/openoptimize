@@ -3,12 +3,14 @@
 from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
 from googledata import clickrate, history, opportunities
-from reports import losing_clicks
+from googledata.models import Kind, PageDay, SearchDay, SearchPart, Source
+from reports import registry
 from reports.losing_clicks import is_beyond_chance, is_seasonal
 from sites.limits import Limits
-from sites.models import PageUrl
+from sites.models import PageUrl, Site, SiteScope
 
 from .test_reports import database, get
 from .test_search_console_pages import FLIGHTS, NEWEST, SITE, hold
@@ -70,6 +72,23 @@ def test_a_small_site_has_no_usual_ctr(fixture_site):  # noqa: F811
     said = get(client, site, LOW)
     assert (said["rows"], said["card"]["value"]) == ([], None)
     assert "Too few searches" in said["card"]["sentence"] and "Too little data" in said["empty"]
+
+
+@database
+@pytest.mark.parametrize(("position", "ctr"), [(15.0, 20), (8.0, 4)])
+def test_no_search_could_be_judged(fixture_site, position, ctr):  # noqa: F811
+    """It is only known too far down, or for searches too few click on anyway. Neither is a clean bill."""
+    client, site, _, _ = fixture_site
+    usual = [(FLIGHTS, f"flight {n}", ctr, 200, position) for n in range(10)]
+    hold(site, SITE, {NEWEST: [*usual, (HOTELS, "low", 0, 400, 2.0)]})
+    said = get(client, site, LOW)
+    assert (said["card"]["value"], said["rows"]) == (None, [])
+
+
+@pytest.mark.parametrize("limits", [Limits(close_impressions=1), Limits(losing_percent=0.5)])
+def test_a_sites_own_limits_can_always_be_used(limits):
+    for report in registry.all_():
+        assert report.read(report.usual(limits), limits) == report.usual(limits)
 
 
 # --- falls, with no database -----------------------------------------------------------------
@@ -169,14 +188,73 @@ def test_seasonal_dips_are_left_out_and_counted(fixture_site):  # noqa: F811
     assert "looks seasonal" in shown["rows"][0]["why"] and "seasonal" not in shown["card"]["sentence"]
 
 
+def lose(site: dict, days: set) -> None:
+    """Google gave a total for these days, and the figures by page never came."""
+    row = Site.objects.get(id=site["id"])
+    prop = SearchDay._base_manager.filter(workspace=row.workspace).first().property
+    PageDay._base_manager.filter(property=prop, day__in=days).delete()
+    SearchDay._base_manager.filter(property=prop, day__in=days).delete()
+    own = {"workspace": row.workspace, "property": prop, "source": Source.WEB, "kind": Kind.TOTAL}
+    SearchPart.objects.bulk_create([SearchPart(**own, day=day, imported=timezone.now()) for day in days])
+
+
 @database
-def test_a_missing_day_is_not_a_fall(fixture_site, monkeypatch):  # noqa: F811
+def test_a_missing_day_is_not_a_fall(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [100, 100, 100]})
+    lose(site, {NEWEST - DAY})
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"]) == ([], 0)
+    assert "Up to 1 day of the last 28 haven't come in" in said["left_out"][-1]
+
+
+@database
+def test_too_few_days_are_in_to_tell(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     spread(site, {FLIGHTS: [0, 100, 100]})
-    assert [r["name"] for r in get(client, site, FALLS)["rows"]] == [FLIGHTS]
-    # The day its clicks come on never came in this month, so it is left out of the others too.
-    monkeypatch.setattr(losing_clicks.history, "missing", lambda *_: {NEWEST - DAY})
-    assert get(client, site, FALLS)["rows"] == []
+    lose(site, {NEWEST - DAY * n for n in range(1, 11)})
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"], said["empty"]) == (
+        [],
+        None,
+        "Too little has come in to tell",
+    )
+    assert said["card"] == get(client, site, f"{FALLS}/card")
+
+
+@database
+def test_a_gap_last_year_isnt_a_season(fixture_site):  # noqa: F811
+    """Without those days last year looks as low as now, and it wasn't."""
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [50, *[200] * 13]})
+    lose(site, {NEWEST - DAY - MONTH * 13})
+    (row,) = get(client, site, FALLS)["rows"]
+    assert (row["values"]["last_year"], row["values"]["lost"]) == (None, 150)
+    assert "isn't known in full" in row["why"]
+
+
+@database
+def test_a_gap_in_one_property_is_only_its_pages(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "flights", 2 if n < 28 else 10, 50, 5.0)] for n in range(84)}
+    hold(site, f"{SITE}au/", days)
+    row = Site.objects.get(id=site["id"])
+    SiteScope.objects.create(workspace=row.workspace, site=row, host="example.com", path="/nz")
+    # It stopped coming in 40 days ago.
+    other = "https://example.com/nz/hotels"
+    hold(site, f"{SITE}nz/", {NEWEST - DAY * n: [(other, "hotels", 10, 50, 5.0)] for n in range(40, 84)})
+    said = get(client, site, FALLS)
+    assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [(FLIGHTS, 224)]
+    assert "in the last 28 days" in said["rows"][0]["why"]
+    assert "1 page isn't judged" in said["left_out"][-1]
+
+
+@database
+def test_a_fall_from_before_last_year_isnt_a_season(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    spread(site, {FLIGHTS: [50] * 14 + [400] * 3})
+    (row,) = get(client, site, FALLS)["rows"]
+    assert row["values"]["lost"] == 350 and "seasonal" not in row["why"]
 
 
 @database

@@ -32,13 +32,15 @@ class Number:
     help: str = ""
 
     def usual(self, limits: Limits) -> float:
-        return self.default(limits) if callable(self.default) else self.default
+        """A site's own limit can be outside what the setting takes, and the nearest it takes is used."""
+        said = self.default(limits) if callable(self.default) else self.default
+        return min(max(said, self.least), self.most)
 
     def read(self, value: Any) -> float:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise Refused(f"{self.label} has to be a number")
         if not self.least <= value <= self.most:
-            raise Refused(f"{self.label} has to be from {self.least:g} to {self.most:g}")
+            raise Refused(f"{self.label} has to be from {self.least:,.10g} to {self.most:,.10g}")
         if self.whole and value != int(value):
             raise Refused(f"{self.label} has to be a whole number")
         return int(value) if self.whole else value
