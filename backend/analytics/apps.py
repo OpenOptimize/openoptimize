@@ -10,8 +10,9 @@ class AnalyticsConfig(AppConfig):
         from googledata import importing as search_importing
         from googledata import properties as search_properties
 
-        from . import importing, properties, upkeep
+        from . import checks, importing, properties, upkeep
 
+        checks.register()
         jobs.HANDLERS[properties.IMPORT_JOB] = importing.run
         jobs.FAILURE_HANDLERS[properties.IMPORT_JOB] = importing.failed
         jobs.HANDLERS[properties.CHECK_JOB] = upkeep.run

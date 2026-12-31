@@ -19,6 +19,7 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs, schedules
 from googledata import connections, google
 from googledata.models import Connection
@@ -43,6 +44,8 @@ from .models import AnalyticsGap, AnalyticsPart, AnalyticsProperty, SiteAnalytic
 __all__ = ["BeingDeleted", "Changed", "Gone", "NotConfirmed", "NotReadable"]
 
 IMPORT_JOB = "import_analytics"
+# What the checks for alerts know Google Analytics by (docs/decisions/0210).
+SOURCE = "analytics"
 # The schedule that has it come round, and what deletes the history of one.
 CHECK_JOB = "check_analytics"
 REMOVE_JOB = "remove_analytics"
@@ -68,6 +71,12 @@ def in_use(workspace) -> list[AnalyticsProperty]:
     links = SiteAnalytics.objects.in_workspace(workspace)
     rows = AnalyticsProperty.objects.in_workspace(workspace).filter(id__in=links.values("property_id"))
     return list(rows.order_by("name", "number"))
+
+
+def users_of(workspace, ids) -> list[UUID]:
+    """The sites that use any of these properties."""
+    links = SiteAnalytics.objects.in_workspace(workspace).filter(property__in=ids)
+    return sorted(set(links.values_list("site_id", flat=True)), key=str)
 
 
 def user_counts(workspace, ids) -> dict[UUID, int]:
@@ -270,6 +279,8 @@ def choose(workspace: Workspace, user_id, site_id, wanted: list[str], seen: list
         _unlink(
             workspace, [linked[p.id] for p in rows.values() if p.id in linked and p.number not in numbers]
         )
+        if numbers != set(now):
+            alerts.again(workspace, site.id, [SOURCE])
 
 
 def _unlink(workspace: Workspace, link_ids: list) -> None:

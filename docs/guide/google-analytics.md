@@ -129,6 +129,18 @@ window. If other sites use the property, it changes there too.
 If new days stop coming in, the site's row in **Settings → Sites** says why and
 what to do.
 
+## Get alerts
+
+Each time new days come in, OpenOptimize looks for:
+
+- **visits that fell** well below a usual week;
+- **key events that fell** in the same way;
+- **Google Analytics that stopped counting**, such as when the website lost its Google tag;
+- **figures that stopped coming in**, such as when the Google sign-in ended.
+
+Google needs up to two days to count a day, so a problem shows about three or four days after
+it starts. Falls that could be chance, and ones that come every year, are left out.
+
 ## What is counted
 
 - **Sessions** are visits. A visit belongs to the page it began on, its landing
@@ -200,3 +212,8 @@ same project in the [Google Cloud console](https://console.cloud.google.com/):
    `https://www.googleapis.com/auth/analytics.readonly`.
 
 You don't need new keys or to restart anything. It's free.
+
+## Use the figures somewhere else
+
+You can read the same figures through the [API](api.md#read-google-analytics), or have an AI
+agent read them with the [MCP server](api.md#use-it-from-an-ai-agent-mcp).

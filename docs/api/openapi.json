@@ -378,6 +378,224 @@
         "title": "AiWeights",
         "type": "object"
       },
+      "AnalyticsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "descending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descending"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest finished day when left out.",
+            "title": "End"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "only": {
+            "anyOf": [
+              {
+                "enum": [
+                  "channel",
+                  "source",
+                  "ai",
+                  "country",
+                  "device",
+                  "event"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count only the visits of one row of a list: `value` says which.",
+            "title": "Only"
+          },
+          "page": {
+            "default": "",
+            "description": "Count only visits that began on this page's address.",
+            "maxLength": 2048,
+            "title": "Page",
+            "type": "string"
+          },
+          "q": {
+            "default": "",
+            "description": "Only rows whose name has all of these words.",
+            "maxLength": 500,
+            "title": "Q",
+            "type": "string"
+          },
+          "sort": {
+            "default": "",
+            "enum": [
+              "",
+              "name",
+              "sessions",
+              "new_people",
+              "engagement",
+              "key_events",
+              "revenue"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          },
+          "value": {
+            "default": "",
+            "description": "Its name, as the list gives it. For `ai`, leave it out for every AI tool together.",
+            "maxLength": 500,
+            "title": "Value",
+            "type": "string"
+          },
+          "what": {
+            "default": "dates",
+            "description": "What to split visits by.",
+            "enum": [
+              "dates",
+              "channels",
+              "sources",
+              "ai",
+              "pages",
+              "countries",
+              "devices",
+              "events"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "title": "AnalyticsIn",
+        "type": "object"
+      },
+      "AnalyticsOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "notes": {
+            "description": "What the figures leave out. Read them before using the figures.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/VisitRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/VisitFigures",
+            "description": "All visits that match `only` and `page`, not the sum of `rows`."
+          },
+          "total_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisitFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "currency",
+          "total",
+          "total_before",
+          "total_rows",
+          "notes",
+          "rows"
+        ],
+        "title": "AnalyticsOut",
+        "type": "object"
+      },
       "AttemptOut": {
         "properties": {
           "action": {
@@ -1042,6 +1260,25 @@
         "title": "BudgetStandingOut",
         "type": "object"
       },
+      "CameFrom": {
+        "properties": {
+          "source": {
+            "description": "A host and path, or an AI tool. Empty when Google doesn't know.",
+            "title": "Source",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "views"
+        ],
+        "title": "CameFrom",
+        "type": "object"
+      },
       "ChangeOut": {
         "properties": {
           "clicks": {
@@ -1392,6 +1629,75 @@
           "sources"
         ],
         "title": "DataOut",
+        "type": "object"
+      },
+      "DatesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "last_year"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "title": "Compare"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest finished day when left out.",
+            "title": "End"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "q": {
+            "default": "",
+            "description": "Only rows whose name has all of these words.",
+            "maxLength": 500,
+            "title": "Q",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "28 days up to `end` when left out.",
+            "title": "Start"
+          }
+        },
+        "title": "DatesIn",
         "type": "object"
       },
       "DaysOut": {
@@ -2445,6 +2751,143 @@
           "markets"
         ],
         "title": "MetaOut",
+        "type": "object"
+      },
+      "MissingOut": {
+        "properties": {
+          "compared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeriodOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MissingRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "titles": {
+            "description": "A page counts as not found when its title has one of these.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Titles",
+            "type": "array"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "compared_with",
+          "titles",
+          "total_rows",
+          "notes",
+          "rows"
+        ],
+        "title": "MissingOut",
+        "type": "object"
+      },
+      "MissingRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "ai_tools": {
+            "items": {
+              "$ref": "#/components/schemas/CameFrom"
+            },
+            "title": "Ai Tools",
+            "type": "array"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "came_from": {
+            "description": "The five that led most people there.",
+            "items": {
+              "$ref": "#/components/schemas/CameFrom"
+            },
+            "title": "Came From",
+            "type": "array"
+          },
+          "closest_page": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The site's page with the most similar address, to check.",
+            "title": "Closest Page"
+          },
+          "likely_made_up": {
+            "description": "An AI tool led here, and the site never had such a page.",
+            "title": "Likely Made Up",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "views": {
+            "title": "Views",
+            "type": "integer"
+          },
+          "was_a_page": {
+            "title": "Was A Page",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "title",
+          "views",
+          "before",
+          "came_from",
+          "ai_tools",
+          "likely_made_up",
+          "was_a_page",
+          "closest_page"
+        ],
+        "title": "MissingRow",
         "type": "object"
       },
       "MoreKeywordsIn": {
@@ -4366,6 +4809,120 @@
         "title": "TokenRef",
         "type": "object"
       },
+      "VisitFigures": {
+        "properties": {
+          "engagement": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of sessions Google calls engaged, from 0 to 1.",
+            "title": "Engagement"
+          },
+          "key_events": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Google can share one between visits.",
+            "title": "Key Events"
+          },
+          "new_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New People"
+          },
+          "revenue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when any of it is unknown, never 0 for that.",
+            "title": "Revenue"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visits. Null for a list of key events.",
+            "title": "Sessions"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds the site was in front of someone, for each session.",
+            "title": "Time"
+          }
+        },
+        "required": [
+          "sessions",
+          "new_people",
+          "engagement",
+          "time",
+          "key_events",
+          "revenue"
+        ],
+        "title": "VisitFigures",
+        "type": "object"
+      },
+      "VisitRow": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisitFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "A day, a country in two letters, a page's address, or as Google names it.",
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "$ref": "#/components/schemas/VisitFigures"
+          }
+        },
+        "required": [
+          "name",
+          "now",
+          "before"
+        ],
+        "title": "VisitRow",
+        "type": "object"
+      },
       "WasNowOut": {
         "properties": {
           "now": {
@@ -5548,6 +6105,379 @@
           }
         ],
         "summary": "List the workspace's sites"
+      }
+    },
+    "/api/v1/sites/{site_id}/analytics": {
+      "get": {
+        "description": "Visits that began on the site's pages, split one way at a time, and compared if you like. It only\nreads what has been imported, so it never calls Google.\n\nThese are visits from everywhere, not only from search. Read `notes` before using the figures.",
+        "operationId": "publicapi_analyticsdata_analytics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest finished day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest finished day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Only rows whose name has all of these words.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Only rows whose name has all of these words.",
+              "maxLength": 500,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What to split visits by.",
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "default": "dates",
+              "description": "What to split visits by.",
+              "enum": [
+                "dates",
+                "channels",
+                "sources",
+                "ai",
+                "pages",
+                "countries",
+                "devices",
+                "events"
+              ],
+              "title": "What",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Count only the visits of one row of a list: `value` says which.",
+            "in": "query",
+            "name": "only",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "channel",
+                    "source",
+                    "ai",
+                    "country",
+                    "device",
+                    "event"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Count only the visits of one row of a list: `value` says which.",
+              "title": "Only"
+            }
+          },
+          {
+            "description": "Its name, as the list gives it. For `ai`, leave it out for every AI tool together.",
+            "in": "query",
+            "name": "value",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Its name, as the list gives it. For `ai`, leave it out for every AI tool together.",
+              "maxLength": 500,
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Count only visits that began on this page's address.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Count only visits that began on this page's address.",
+              "maxLength": 2048,
+              "title": "Page",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "",
+                "name",
+                "sessions",
+                "new_people",
+                "engagement",
+                "key_events",
+                "revenue"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Descending"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read a site's Google Analytics figures"
+      }
+    },
+    "/api/v1/sites/{site_id}/analytics/not-found": {
+      "get": {
+        "description": "Addresses people opened that the site has no page at, told by the page's title, the most viewed\nfirst. From what has been imported from Google Analytics.",
+        "operationId": "publicapi_analyticsdata_not_found",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "28 days up to `end` when left out.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "28 days up to `end` when left out.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "The newest finished day when left out.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest finished day when left out.",
+              "title": "End"
+            }
+          },
+          {
+            "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "previous",
+                    "last_year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`previous` is the same number of days just before, `last_year` 364 days earlier.",
+              "title": "Compare"
+            }
+          },
+          {
+            "description": "Only rows whose name has all of these words.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Only rows whose name has all of these words.",
+              "maxLength": 500,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the missing pages people land on"
       }
     },
     "/api/v1/sites/{site_id}/search-console": {

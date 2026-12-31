@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Read Google Analytics through the API and MCP server.** Visits by date, channel, source, AI tool, landing page, country, device or key event, and
+  missing pages people land on, with what the figures leave out (decision 0148).
+- **Alerts can look at Google Analytics.** Visits or key events that fell, tracking that stopped, and figures that stopped coming in (decision 0147).
 - **Find missing pages people land on.** **Analytics** has **Pages not found**: addresses your site has no page at, where people came from, which ones an
   AI tool likely made up, and the closest page you do have. Export them to start a list of redirects. It goes by the page's title, and you can say what
   yours says (decision 0146).

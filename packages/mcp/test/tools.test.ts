@@ -57,7 +57,7 @@ describe('the tools', () => {
   it('lists every tool', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['add_link', 'choose_pages', 'cover_related_searches', 'create_brief', 'find_declining_pages', 'find_search_opportunities', 'get_ai_score', 'get_brief', 'get_draft', 'get_links', 'get_search_console_data', 'list_briefs', 'list_sites', 'list_wordpress_connections', 'query_search_console', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'skip_link', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['add_link', 'choose_pages', 'cover_related_searches', 'create_brief', 'find_declining_pages', 'find_missing_pages', 'find_search_opportunities', 'get_ai_score', 'get_analytics_data', 'get_brief', 'get_draft', 'get_links', 'get_search_console_data', 'list_briefs', 'list_sites', 'list_wordpress_connections', 'query_search_console', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'skip_link', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })

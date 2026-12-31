@@ -173,6 +173,7 @@ def coverage(workspace, site_id, kind: Kind, periods: list[Period]) -> dict:
         "missing": [day for day in gaps if day >= begins],
         # One property is in and another isn't.
         "short": len(short),
+        "partly": short,
         **{flag: len(days) for flag, days in flags.items()},
     }
 

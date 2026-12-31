@@ -25,6 +25,7 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs
 from briefs.models import Job
 from googledata import connections, console, google
@@ -52,7 +53,7 @@ from .models import (
     Kind,
     NotFoundDay,
 )
-from .properties import BUSY, IMPORT_JOB, Status
+from .properties import BUSY, IMPORT_JOB, SOURCE, Status, users_of
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +83,8 @@ HOUR = timedelta(hours=1)
 # before or may only be having trouble, and a month when it never has.
 GAP_SHORT = timedelta(days=1)
 GAP_LONG = timedelta(days=30)
+# After this long without an import, days that alerts were already asked about can have come in.
+BEHIND = timedelta(days=3)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google Analytics is not connected any more. Connect it again, then import."
@@ -232,7 +235,10 @@ def run(job: Job) -> None:
 
 def failed(job: Job) -> None:
     error = (job.result or {}).get("error") or FAILED
-    _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None)
+    found = _mine(job).values_list("id", flat=True).first()
+    if found and _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None):
+        # Whatever keeps figures from coming in can be a check's to say.
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found]), SOURCE, brought=False)
 
 
 def _pass_on(job: Job) -> bool:
@@ -408,7 +414,10 @@ def _import(job: Job) -> None:
         _quiet(share, listed, today)
         _read(share, listed, today, zone)
     with _holding(job):
+        before = _mine(job).values_list("imported_at", flat=True).first()
         _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
+        anew = before is None or timezone.now() - before > BEHIND
+        alerts.queue(job.workspace, users_of(job.workspace_id, [found.id]), SOURCE, anew=anew)
         jobs.finish(job)
 
 
