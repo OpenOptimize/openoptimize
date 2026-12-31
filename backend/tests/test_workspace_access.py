@@ -37,7 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from filters.models import BrandWords, KeptFilter, SavedFilter
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -241,6 +241,9 @@ def _ids(place) -> dict:
     )
     return {
         "by": "words",
+        "group_id": SiteGroup.objects.create(
+            workspace=a, site=site, kind="page", name="Theirs", rules=filters
+        ).id,
         "filter_id": saved.id,
         "kept_id": KeptFilter.objects.create(workspace=a, site=site, digest="0", conditions=filters).id,
         "version_id": version.id,
@@ -287,6 +290,7 @@ def _unchanged(place, ids) -> None:
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert not BrandWords.objects.exists()
+    assert [(g.id, g.name) for g in SiteGroup.objects.all()] == [(ids["group_id"], "Theirs")]
     saved = SavedFilter.objects.get()
     assert (saved.id, saved.conditions[0]["value"]) == (ids["filter_id"], "b")
     version = DraftVersion.objects.get()

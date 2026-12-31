@@ -330,7 +330,7 @@ def _texts(found):
 
 
 @router.get("/sites/{site_id}/groups/figures", response=AllFiguresOut)
-def get_figures(request: HttpRequest, site_id: UUID, kind: Kind, given: Query[PerformanceIn]):
+def get_figures(request: HttpRequest, site_id: UUID, given: Query[PerformanceIn], kind: Kind = "page"):
     """How each group of a kind did. One that can't be worked out says why, and the rest still show."""
     place = _place(request, site_id)
     rows = list(_seen(place, site_id).filter(kind=kind).order_by("-priority", "name"))
