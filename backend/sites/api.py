@@ -30,6 +30,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from alerts.models import Alert, SiteCheck
 from briefs.models import Brief
 from engine.serp import LOCATIONS
 from googledata import properties as search_console
@@ -567,6 +568,11 @@ def delete_site(request: HttpRequest, site_id: UUID):
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.
         briefs.filter(id__in=held).update(site=None)
+        for model in (SiteCheck, Alert):
+            rows = model.objects.in_workspace(workspace).filter(site=site)
+            held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
+            gone = model._base_manager.filter(workspace=workspace, id__in=held)
+            gone._raw_delete(gone.db)
         # Not through Django's cascade, which would follow the foreign key into any workspace.
         gone = Site._base_manager.filter(workspace=workspace, id=site.id)
         gone._raw_delete(gone.db)

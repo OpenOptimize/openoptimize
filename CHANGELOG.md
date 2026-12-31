@@ -14,6 +14,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Groundwork for alerts.** Each time a site's Search Console figures come in, checks can now look for problems and good news, and keep an
+  alert for as long as each lasts. There are no checks yet, so there is nothing to see: they come next. A worker thread is kept for them, which
+  `WORKER_ALERT_THREADS` changes (decision 0210).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).

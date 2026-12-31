@@ -403,6 +403,18 @@ def days_of(workspace, properties: list[Property], source: Source) -> dict[UUID,
     return found
 
 
+def whole_until(workspace, site_id) -> date | None:
+    """The newest day of web search that every one of the site's properties has reached. One that has
+    fallen far behind the others has stopped, and doesn't hold the rest back."""
+    held = days_of(workspace, of_site(workspace, site_id), Source.WEB)
+    newest = [max(days) for days in held.values() if days]
+    if not newest:
+        return None
+    return min(day for day in newest if day >= max(newest) - FALLEN_BEHIND)
+
+
+# How far behind a site's other properties one can be and still be coming.
+FALLEN_BEHIND = timedelta(days=10)
 # Google has made a day final by this many days later: two or three, and now and then more.
 SETTLED = 5
 

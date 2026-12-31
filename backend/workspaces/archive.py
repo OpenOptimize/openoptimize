@@ -29,6 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
+from alerts.models import Alert, SiteCheck
 from briefs.models import (
     Brief,
     BriefTag,
@@ -162,6 +163,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    SiteCheck: "alert-checks.json",
+    Alert: "alerts.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -602,6 +605,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
+        # What the site's checks found, and which of them are on (decision 0210).
+        for model in (SiteCheck, Alert):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            rows = model.objects.in_workspace(workspace).filter(site__workspace=workspace)
+            for row in rows.order_by("site_id", "id").iterator(chunk_size=200):
+                listed.add(_row(row), _named(model, "check_name"))
+            listed.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (

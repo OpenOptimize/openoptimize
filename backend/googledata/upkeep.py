@@ -18,12 +18,23 @@ from django.db.models import Max
 from django.utils import timezone
 
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs
 from briefs.models import Job, Schedule
 
 from . import connections, google
 from .models import Kind, Property, SearchDay, SearchPart, SiteProperty
-from .properties import BUSY, CHECK_JOB, MONTHS_MAX, Status, begin, first_day, google_today
+from .properties import (
+    BUSY,
+    CHECK_JOB,
+    MONTHS_MAX,
+    SOURCE,
+    Status,
+    begin,
+    first_day,
+    google_today,
+    users_of,
+)
 
 EVERY = timedelta(hours=6)
 # How long without a finished import before it is said.
@@ -74,6 +85,9 @@ def run(job: Job) -> None:
         if found is not None and found.status not in BUSY and _wanted(workspace_id, found):
             oldest = first_day(google_today(), MONTHS_MAX)
             begin(job.workspace, found, max(found.since or oldest, oldest), None)
+        elif found is not None and _wanted(workspace_id, found):
+            # One under way queues these when it ends, and one that is stuck never does.
+            alerts.queue(job.workspace, users_of(workspace_id, [found.id]), SOURCE)
         jobs.finish(job)
 
 
