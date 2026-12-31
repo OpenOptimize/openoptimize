@@ -28,10 +28,10 @@ days already in and how many are left.
 
 With more than one site, **All sites** puts them side by side: clicks, impressions, CTR and position, how each has changed, and a
 small chart of clicks. Show them as a table or as cards, and sort by **Clicks**, **Biggest fall** or **Name**. The biggest fall is the
-most clicks lost, not the largest percent.
+most clicks lost, not the largest percent. It needs dates of the same length to compare.
 
 Every site is shown for the same dates, which end on the newest day that at least half of your sites have. Select a site to
-open its Overview on those dates.
+open its Overview on those dates. One without all of them opens on its own newest days instead.
 
 A change is only shown when every day of both dates is there. Otherwise the site says why:
 

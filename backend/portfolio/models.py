@@ -45,7 +45,7 @@ class CountedDay(WorkspaceOwned):
     # Whether the property has the day, and whether it says all there is to say of the site then.
     held = models.BooleanField(default=True)
     fits = models.BooleanField(default=True)
-    # False when some or all of the day never came in, so nought here says nothing.
+    # False when some or all of the day never came in, so zero here says nothing.
     known = models.BooleanField(default=True)
     # False when Google gave less than there was.
     whole = models.BooleanField(default=True)

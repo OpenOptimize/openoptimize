@@ -33,6 +33,7 @@ from accounts.access import Action
 from accounts.models import Workspace
 from briefs import jobs, schedules
 from briefs.models import Job
+from portfolio.models import CountedDay
 from sites import addresses
 
 from . import connections, console, google, kinds, provisional
@@ -1121,6 +1122,8 @@ def remove(job: Job) -> None:
             elif not any(_delete_some(m, workspace_id, row.id) for m in (SearchQuery, SearchAddress)):
                 _delete(SearchGap, workspace_id, property_id=row.id)
                 schedules.drop(workspace_id, CHECK_JOB, row.id)
+                # Counted from what is now gone, for a site that no longer uses it.
+                _delete(CountedDay, workspace_id, property_id=row.id)
                 _delete(Property, workspace_id, id=row.id)
                 jobs.finish(job)
                 return

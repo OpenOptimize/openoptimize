@@ -38,6 +38,7 @@ from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
 from googledata.models import Property
+from portfolio.models import SiteChoice
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -779,6 +780,9 @@ def test_after_ninety_days_a_removal_is_final(place):
     mel, vic = place["people"]["member"], place["people"]["viewer"]
     # Vic wrote a brief, so her login stays to keep her name on it.
     _brief(place["a"], "vic's", by=vic)
+    # A pinned site is nobody else's, so it keeps no login.
+    site = Site.objects.create(workspace=place["a"], name="Pinned", home="https://example.com/")
+    SiteChoice.objects.create(workspace=place["a"], site=site, user=mel, pinned=True)
     for person in (mel, vic):
         send(owner, "delete", f"/api/people/{person.id}")
     Membership.objects.filter(user__in=[mel, vic]).update(suspended=timezone.now() - timedelta(days=91))

@@ -3,7 +3,7 @@ import { stretches } from './LineChart'
 
 const [WIDE, HIGH, EDGE] = [100, 32, 2]
 
-/** Clicks over the dates shown, from nought, over the dates compared with. A missing day breaks the line. */
+/** Clicks over the dates shown, from zero, over the dates compared with. A missing day breaks the line. */
 export function Spark({ now, before, className = '' }: { now: (number | null)[]; before: (number | null)[]; className?: string }) {
   const known = [...now, ...before].filter((v): v is number => v !== null)
   if (!now.some((v) => v !== null)) return null

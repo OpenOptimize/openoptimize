@@ -74,7 +74,7 @@ class AllSitesOut(Schema):
     # Those with a Search Console property.
     sites: list[SiteFiguresOut]
     choices: list[ChoiceOut]
-    # Whether some are still being added up, so more is on its way.
+    # Whether some are still to be added up, for the first time or again, so more is on its way.
     counting: bool
 
 

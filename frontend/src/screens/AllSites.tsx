@@ -62,13 +62,12 @@ function List({ sites }: { sites: Site[] }) {
   const [showHidden, setShowHidden] = useState(false)
   const [failed, setFailed] = useState('')
   const text = params.get('q') ?? ''
-  const sort: SortSites = manage ? SORTS.find(([s]) => s === params.get('sort'))?.[0] ?? 'clicks' : 'name'
   const asked = new URLSearchParams()
   for (const key of ['range', 'compare']) if (params.get(key)) asked.set(key, params.get(key)!)
 
   const [every, setEvery] = useState<number | null>(null)
   const { data, error, fresh, reload, change: put } = useLoad(() => api.get<Answer>(`/all-sites?${asked}`), [asked.toString(), sites.length], every)
-  const next = data?.counting ? 3000 : data?.sites.some((s) => s.importing) ? 10_000 : null
+  const next = data?.sites.some((s) => s.state === 'counting') ? 3000 : data?.counting || data?.sites.some((s) => s.importing) ? 10_000 : null
   if (next !== every) setEvery(next)
 
   const choose = async (site: Site, choice: Omit<SiteChoice, 'site_id'>) => {
@@ -82,6 +81,10 @@ function List({ sites }: { sites: Site[] }) {
   }
 
   const dates = data?.dates ?? null
+  const even = evenly(dates)
+  // A week beside a month would be a fall for nearly every site.
+  const sorts = SORTS.filter(([s]) => s !== 'fall' || !dates || even)
+  const sort: SortSites = manage ? sorts.find(([s]) => s === params.get('sort'))?.[0] ?? 'clicks' : 'name'
   const all = linesOf(sites, data?.sites ?? [], data?.choices ?? [])
   const hidden = all.filter((l) => l.hidden).length
   // Looking for one by name finds it even when it is hidden.
@@ -106,7 +109,7 @@ function List({ sites }: { sites: Site[] }) {
         </label>
         {manage && (
           <>
-            <SortBy value={sort} set={(s) => change({ sort: s === 'clicks' ? '' : s })} options={SORTS} />
+            <SortBy value={sort} set={(s) => change({ sort: s === 'clicks' ? '' : s })} options={sorts} />
             <span role="group" aria-label="Show as" className="seg ml-auto">
               {([['table', 'Table', Rows3], ['cards', 'Cards', LayoutGrid]] as const).map(([v, label, Icon]) => (
                 <button key={v} type="button" aria-label={label} title={label} aria-pressed={cards === (v === 'cards')} className="grid place-items-center max-sm:h-9!" onClick={() => switchTo(v)}><Icon className="size-4" /></button>
@@ -116,7 +119,7 @@ function List({ sites }: { sites: Site[] }) {
         )}
       </div>
       <div className={`min-h-0 flex-1 overflow-y-auto pb-4 ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
-        <Uneven value={!!dates?.before && !evenly(dates)}>
+        <Uneven value={!!dates?.before && !even}>
           <div className="space-y-3 px-6 empty:hidden max-sm:px-4">
             {(error || failed) && <Notice tone="over">{failed || error!.message}{error && !failed && <button className="ml-3 font-medium underline underline-offset-2" onClick={() => void reload()}>Try again</button>}</Notice>}
             {dates?.period && <Legend period={dates.period} before={dates.before} />}

@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from accounts.models import Workspace
@@ -39,6 +39,8 @@ VERSION = 1
 LATELY = timedelta(minutes=2)
 # How long before a site already counted is counted again for new days, while someone looks on.
 PAUSE = timedelta(minutes=1)
+# How long after a count failed before the next, or an open screen would queue one every few seconds.
+AFTER_FAILING = timedelta(minutes=10)
 BATCH = 1000
 SUMS = ("clicks", "impressions", "placed", "weighted")
 _FIELDS = (*SUMS, "held", "fits", "known", "whole", "mark")
@@ -93,7 +95,9 @@ def nudge(workspace: Workspace, *, patient: bool = False) -> bool:
     if not waiting(workspace, patient=patient):
         return False
     under_way = Job.objects.in_workspace(workspace).filter(
-        kind=COUNT_JOB, status__in=(Job.Status.QUEUED, Job.Status.RUNNING)
+        Q(status__in=(Job.Status.QUEUED, Job.Status.RUNNING))
+        | Q(status=Job.Status.FAILED, finished__gt=timezone.now() - AFTER_FAILING),
+        kind=COUNT_JOB,
     )
     # Two at once would only do the same work twice.
     if not under_way.exists():

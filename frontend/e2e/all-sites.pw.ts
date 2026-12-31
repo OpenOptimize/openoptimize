@@ -93,3 +93,11 @@ test('figures still being added up arrive by themselves', async ({ page, api }) 
   api.allSites = ready
   await expect(page.getByText('12,480')).toBeVisible({ timeout: 8000 })
 })
+
+test('a week beside a month is not offered as a fall', async ({ page, api }) => {
+  api.allSites.dates!.before = { start: '2026-06-01', end: '2026-10-31' }
+  await page.goto('/sites?sort=fall')
+  await expect(names(page).first()).toHaveText('Maple Dental')
+  await expect(page.getByLabel('Sort by')).toHaveValue('clicks')
+  await expect(page.getByRole('option', { name: 'Biggest fall' })).toHaveCount(0)
+})

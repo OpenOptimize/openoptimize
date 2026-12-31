@@ -21,10 +21,12 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D2,
     D3,
     WWW,
+    erase,
     fake,
     fetch,
     site_for,
     use,
+    work,
 )
 from .test_workspace_access import _login, place  # noqa: F401 - a fixture
 
@@ -165,7 +167,7 @@ def test_a_change_is_only_given_with_every_day_of_both_known(owner, google):
         None,
         "started",
     )
-    # Its imports stop: the last days are unknown, not nought.
+    # Its imports stop: the last days are unknown, not zero.
     for kept in (SearchDay, SearchPart):
         kept.objects.filter(property__site_url=OTHER, day__gt=D3 - DAY * 3).delete()
     other = Property.objects.get(site_url=OTHER)
@@ -189,7 +191,7 @@ def test_the_screen_ends_where_at_least_half_of_the_sites_do():
     assert reading.ends([D3, D3 - DAY * 40, D3 - DAY * 50, D3 - DAY * 60]) == D3
 
 
-def test_a_quiet_day_is_nought_once_google_was_asked_and_unknown_until_then(owner, google):
+def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner, google):
     google.add(WWW, {day: [row(f"{WWW}a", 2, 20, 2.0)] for day in (D1, D2, D3)})
     google.add(OTHER, {D1: [row(f"{OTHER}a", 5, 50, 2.0)]})
     one, two = site_for(owner), site_for(owner, OTHER, name="Other")
@@ -198,6 +200,12 @@ def test_a_quiet_day_is_nought_once_google_was_asked_and_unknown_until_then(owne
     fetch(owner, one)
     fetch(owner, two)
     days = f"{D1}_{D3}"
+    # The last day isn't five days old, and Google may only be late with it.
+    said = of(counted(owner, range=days, compare="none"), two)
+    assert (said["clicks"], said["partial"]) == ([5, 0, None], True)
+    said = of(get(owner, range=f"{D2}_{D3}", compare=f"{D1 - DAY}_{D1}"), two)
+    assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
+    Property.objects.update(imported_at=timezone.now() + DAY)
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"], said["unfair"]) == ([5, 0, 0], False, "")
     Property.objects.filter(site_url=OTHER).update(imported_at=timezone.now() - timedelta(days=5))
@@ -207,6 +215,80 @@ def test_a_quiet_day_is_nought_once_google_was_asked_and_unknown_until_then(owne
     assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
     said = of(get(owner, range=f"{D1}_{D2}", compare=f"{D1}_{D1}"), two)
     assert (said["now"]["clicks"], said["before"], said["unfair"]) == (5, None, "stopped")
+
+
+def test_dates_compared_with_that_come_after_its_last_day_are_no_gain(owner, google):
+    google.add(WWW, {D3 - DAY * n: [row(f"{WWW}a", 2, 20, 2.0)] for n in range(20)})
+    google.add(OTHER, {D3 - DAY * n: [row(f"{OTHER}a", 5, 50, 2.0)] for n in range(10, 20)})
+    one, two = site_for(owner), site_for(owner, OTHER, name="Other")
+    use(owner, one, WWW)
+    use(owner, two, OTHER)
+    fetch(owner, one, 2)
+    fetch(owner, two, 2)
+    Property.objects.filter(site_url=OTHER).update(imported_at=timezone.now() - DAY * 12)
+    older = f"{D3 - DAY * 12}_{D3 - DAY * 11}"
+    said = of(counted(owner, range=older, compare=f"{D2}_{D3}"), two)
+    assert (said["now"]["clicks"], said["before"], said["unfair"]) == (10, None, "stopped")
+
+
+def test_the_screen_keeps_asking_until_the_newest_days_are_counted(owner, google):
+    google.add(WWW, {})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    counted(owner)
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    fetch(owner, site)
+    said = get(owner)
+    assert (said["counting"], of(said, site)["state"]) == (True, "counting")
+    said = counted(owner)
+    assert (of(said, site)["state"], of(said, site)["now"]["clicks"]) == ("ready", 3)
+
+
+def test_a_count_that_fails_is_not_queued_again_at_once(owner, google, monkeypatch):
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+
+    def fail(*_):
+        raise RuntimeError("no")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(counting, "_count", fail)
+        for _ in range(3):
+            get(owner)
+            count()
+    failed = jobs.Job.objects.filter(kind=counting.COUNT_JOB, status="failed")
+    assert failed.count() == 1
+    failed.update(finished=timezone.now() - timedelta(hours=1))
+    assert of(counted(owner), site)["now"]["clicks"] == 3
+
+
+def test_a_site_that_was_counted_pinned_and_hidden_can_be_deleted(owner, google):
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    counted(owner)
+    send(owner, "put", f"/api/all-sites/{site}/choice", {"pinned": True, "hidden": False})
+    assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    assert (
+        not CountedDay.objects.exists() and not SiteCount.objects.exists() and not SiteChoice.objects.exists()
+    )
+
+
+def test_kept_history_can_be_deleted_before_its_site_is_counted_again(owner, google):
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    counted(owner)
+    assert CountedDay.objects.filter(property__isnull=False).exists()
+    use(owner, site)
+    erase(owner)
+    work()
+    assert not Property.objects.exists()
+    assert not CountedDay.objects.filter(property__isnull=False).exists()
 
 
 def test_pinning_and_hiding_are_each_persons_own_and_figures_are_for_admins(place):  # noqa: F811

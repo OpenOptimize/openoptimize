@@ -10,6 +10,7 @@ from uuid import UUID
 from django.db.models import Count, DateField, F, Func, IntegerField, Q, Sum, Value
 
 from googledata import query, sitepages, upkeep
+from googledata.figures import SETTLED
 from googledata.models import Property, SiteProperty
 from googledata.properties import BUSY, GOOGLE_ZONE, narrowness
 from googledata.sitepages import Period
@@ -18,8 +19,6 @@ from . import counting
 from .models import CountedDay, SiteCount
 
 SUMS = counting.SUMS
-# Google makes a day final about two days later. One nobody has asked for since isn't known to be quiet.
-FINAL = 2
 
 
 @dataclass
@@ -98,20 +97,21 @@ def _standing(workspace) -> tuple[dict[UUID, Row], bool]:
     of: dict[UUID, list[Property]] = defaultdict(list)
     for site_id, property_id in links:
         of[site_id].append(own[property_id])
-    rows, waits = {}, False
+    rows, late = {}, set(counting.waiting(workspace))
     for site_id, held in of.items():
         held.sort(key=lambda p: narrowness(p.site_url), reverse=True)
         busy = [p for p in held if p.status in BUSY]
         count = counts.get(site_id)
         current = count is not None and count.shape == shapes[site_id]
         done = current and count is not None and count.last is not None
-        # Days that are in and not added up yet are neither missing nor nought.
-        unread = not current and any(p.imported_at or p.stage for p in held)
-        waits = waits or unread
-        # A property never imported leaves nothing known past the last day with figures.
+        # Days that are in and not added up yet are neither missing nor zero.
+        unread = (not current or (not done and site_id in late)) and any(
+            p.imported_at or p.stage for p in held
+        )
+        # One never imported leaves nothing known past the last day with figures.
         asked = [p.imported_at.astimezone(GOOGLE_ZONE).date() for p in held if p.imported_at]
         last = count.last if done and count else None
-        reach = min(asked) - timedelta(days=FINAL) if len(asked) == len(held) else None
+        reach = min(asked) - timedelta(days=SETTLED) if len(asked) == len(held) else None
         rows[site_id] = Row(
             site_id,
             "ready" if done else "counting" if unread else "importing" if busy else "waiting",
@@ -123,7 +123,7 @@ def _standing(workspace) -> tuple[dict[UUID, Row], bool]:
             last=last,
             reach=max(last, reach) if last and reach else last,
         )
-    return rows, waits
+    return rows, bool(late & set(of))
 
 
 # --- the figures --------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def _judge(row: Row, said: dict, periods: list[Period]) -> None:
     row.now = {m: all_[m] for m in query.METRICS}
     if before is None:
         return
-    if row.reach < end:
+    if row.reach < max(last for _first, last in periods):
         row.unfair = "stopped"
     elif row.first > min(period[0] for period in periods):
         row.unfair = "started"
