@@ -31,7 +31,8 @@ export function inboundTarget(page: SitePage, site: SitePage[]): LinkTarget | nu
   const others = site.filter((p) => ![...keysOf([p.address, ...(p.aliases ?? [])])].some((k) => mine.has(k)))
   const titled = (p: SitePage) => (p.profile?.anchors ?? []).filter((a) => a.sources.some((s) => s === 'title' || s === 'h1')).map((a) => a.text)
   // A title or H1 other pages have too is the site's, not this page's. The home page keeps the site's name.
-  const home = isHome(addressKey(page.address) ?? page.address)
+  // A draft stands at a made-up address with no path, which is not a home page.
+  const home = !page.address.startsWith('https://draft.invalid/') && isHome(addressKey(page.address) ?? page.address)
   const elsewhere = new Set(home ? [] : others.flatMap(titled).map(keyOf))
   const chosen = page.keyword && !page.keyword.suggested ? keyOf(page.keyword.text) : null
   // One word alone is too weak a name, unless a person chose it as the target keyword.

@@ -53,6 +53,11 @@ describe('pages that could link to a page', () => {
     expect(inboundTarget(chosen, [...site, chosen])!.phrases.map((p) => p.text.toLowerCase())).toEqual(['pricing'])
   })
 
+  it('does not let a draft take the name every page of the site has', () => {
+    const pages = ['/gutters', '/pricing'].map((path) => page(`https://example.com${path}`, 'Acme Roofing'))
+    expect(inboundTarget(page('https://draft.invalid/', 'Acme Roofing'), pages)).toBeNull()
+  })
+
   it('reads linked words as whole words, and a short link written twice as closing nothing', () => {
     const flights = page('https://example.com/flights', 'Cheap flights to Bali')
     const target = inboundTarget(flights, [flights, ...site])!
