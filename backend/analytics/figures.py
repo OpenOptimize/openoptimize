@@ -40,7 +40,13 @@ def scopes_of(workspace, site_id) -> list[SiteScope]:
     return list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
 
 
-def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsProperty], span: Span) -> QuerySet:
+def hosts_of(scopes: list[SiteScope]) -> set[str]:
+    return {scope.host for scope in scopes if scope.kind == SiteScope.Kind.INCLUDE}
+
+
+def _once(
+    rows: QuerySet, model: Placed, workspace, found: list[AnalyticsProperty], hosts: set[str], span: Span
+) -> QuerySet:
     """Two properties can count the same website. A host's day is then taken from the one that
     counted the most visits on it, so a site that moved from one to the other has both. One whose
     figures of this kind aren't in for the day never hides another's."""
@@ -52,7 +58,7 @@ def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsPropert
     parts = AnalyticsPart.objects.in_workspace(workspace).filter(**within)
     came = set(parts.filter(kind=kind).values_list("property_id", "day"))
     visits: dict[tuple[str, date], dict[UUID, int]] = defaultdict(dict)
-    by_host = HostDay.objects.in_workspace(workspace).filter(**within)
+    by_host = HostDay.objects.in_workspace(workspace).filter(host__in=hosts, **within)
     for property_id, host, day, sessions in by_host.values_list("property_id", "host", "day", "sessions"):
         if (property_id, day) in came:
             visits[host, day][property_id] = sessions
@@ -60,7 +66,9 @@ def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsPropert
     whole = set(parts.filter(kind=Kind.HOST, held_back=False).values_list("property_id", "day"))
     unsure = {day for _property_id, day in came - whole}
     if unsure:
-        pages = model.objects.in_workspace(workspace).filter(property__in=found, day__in=unsure)
+        pages = model.objects.in_workspace(workspace).filter(
+            property__in=found, day__in=unsure, place__host__in=hosts
+        )
         for property_id, host, day in pages.values_list("property_id", "place__host", "day").distinct():
             visits[host, day].setdefault(property_id, 0)
     lost: dict[tuple[UUID, str], list[date]] = defaultdict(list)
@@ -72,31 +80,35 @@ def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsPropert
     alike: dict[tuple[UUID, tuple[date, ...]], list[str]] = defaultdict(list)
     for (property_id, host), days in lost.items():
         alike[property_id, tuple(sorted(days))].append(host)
-    for (property_id, days), hosts in alike.items():
-        rows = rows.exclude(property=property_id, place__host__in=hosts, day__in=days)
+    for (property_id, days), others in alike.items():
+        rows = rows.exclude(property=property_id, place__host__in=others, day__in=days)
     return rows
 
 
-def of(model: Placed, workspace, found: list[AnalyticsProperty], where: Q, span: Span) -> QuerySet:
-    """The properties' figures of one kind on the pages `where` picks, each counted once."""
+def of(
+    model: Placed, workspace, found: list[AnalyticsProperty], where: Q, hosts: set[str], span: Span
+) -> QuerySet:
+    """The properties' figures of one kind on the pages `where` picks, all on these hosts, each counted
+    once."""
     # The foreign key doesn't hold a figure's page to its workspace: this does.
     rows = model.objects.in_workspace(workspace).filter(
         where, property__in=found, place__workspace=workspace, day__gte=span[0], day__lte=span[1]
     )
-    return _once(rows, model, workspace, found, span)
+    return _once(rows, model, workspace, found, hosts, span)
 
 
 def site_days(model: Placed, workspace, site_id, span: Span) -> QuerySet:
     """The site's figures of one kind: those on pages inside its scopes."""
-    where = in_scopes(scopes_of(workspace, site_id), at="place__")
-    return of(model, workspace, of_site(workspace, site_id), where, span)
+    scopes = scopes_of(workspace, site_id)
+    where = in_scopes(scopes, at="place__")
+    return of(model, workspace, of_site(workspace, site_id), where, hosts_of(scopes), span)
 
 
 def nowhere(model: Placed, workspace, site_id, span: Span) -> QuerySet:
     """Figures on the site's hosts for which Google names no page, so no site can count them."""
-    hosts = {s.host for s in scopes_of(workspace, site_id) if s.kind == SiteScope.Kind.INCLUDE}
+    hosts = hosts_of(scopes_of(workspace, site_id))
     where = Q(place__host__in=hosts, place__path="")
-    return of(model, workspace, of_site(workspace, site_id), where, span)
+    return of(model, workspace, of_site(workspace, site_id), where, hosts, span)
 
 
 def add_up(rows: QuerySet) -> dict:
