@@ -429,6 +429,18 @@ def test_a_last_answer_with_far_less_is_asked_for_again(owner, fake, site):
     assert not fake.kinds_asked(ago(12))
 
 
+def test_an_answer_as_full_as_before_ends_the_doubt(owner, fake, site):
+    fake.add(days={ago(1): [visit()], ago(30): [visit(sessions=9)]})
+    use(owner, site, NUMBER)
+    work()
+    AnalyticsPart.objects.filter(day=ago(30)).update(fewer=1, revenue_hidden=True)
+    fake.blind = set(fake.live)
+    for _ in range(2):
+        fake.asked.clear()
+        again(owner, site)
+    assert not fake.kinds_asked(ago(30))
+
+
 def test_nothing_at_all_never_wipes_a_settled_day(owner, fake, site):
     fake.add(days={ago(1): [visit()], ago(30): [visit(sessions=9)]})
     use(owner, site, NUMBER)
@@ -519,6 +531,8 @@ def test_days_google_may_have_held_back_are_asked_for(owner, fake, site):
     use(owner, site, NUMBER)
     work()
     assert fake.kinds_asked(ago(20))
+    # The newest may only not be counted yet, so they stay unknown.
+    assert not fake.kinds_asked(ago(2))
 
 
 def test_no_answer_at_all_waits_and_then_gives_up(owner, fake, site):
@@ -690,6 +704,17 @@ def test_two_properties_count_once_without_figures_by_host(owner, fake, site):
     work()
     assert not HostDay.objects.exists()
     assert owner.get(path(site, "/summary")).json()["sessions"] == 9 + 9 + 4
+
+
+def test_a_site_one_property_left_is_not_hidden_without_figures_by_host(owner, fake, site):
+    fake.on_report = lambda body: error(400, "INVALID_ARGUMENT") if dims(body) == {"hostName"} else None
+    shop = visit("/", host="shop.example.com", sessions=50)
+    fake.add("1", {ago(1): [shop], ago(2): [shop, visit(sessions=3)]})
+    fake.add("2", {ago(1): [visit(sessions=9)]})
+    use(owner, site, "1")
+    use(owner, site, "1", "2")
+    work()
+    assert owner.get(path(site, "/summary")).json()["sessions"] == 9 + 3
 
 
 def test_one_with_more_visits_but_no_pages_yet_hides_nothing(owner, fake, site):

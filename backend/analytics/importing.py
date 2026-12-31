@@ -416,8 +416,10 @@ def _days(share: _Run, today: date) -> set[date]:
         raise google.Unreachable from None
     days = {day for day in days if first <= day <= last}
     if answer.held_back and days:
-        # Google left something out, so a day that isn't there may still have had visits.
-        return {min(days) + timedelta(days=n) for n in range((last - min(days)).days + 1)}
+        # Google left something out, so a day that isn't there may still have had visits. The newest
+        # may only not be counted yet.
+        older = (min(days) + timedelta(days=n) for n in range((today - min(days)).days - RECENT))
+        return days | set(older)
     return days
 
 
@@ -579,7 +581,7 @@ def _write(share: _Run, kind: Kind, day: date, answer: reports.Answer, zone: tzi
             was_settled = settled(day, held.imported, zone)
             less = adds_up < held.adds_up * FAR_LESS
             if (less and (was_settled or held.fewer + 1 < FEWER_MAX)) or (was_settled and hidden):
-                parts.update(asked=now, fewer=held.fewer + less)
+                parts.update(asked=now, fewer=held.fewer + 1 if less else 0)
                 _mine(job).update(blind=share.found.blind, pauses=0, misses=0)
                 return
             _delete(spec.model, workspace_id, property_id=found.id, day=day)
