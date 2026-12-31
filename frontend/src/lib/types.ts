@@ -657,6 +657,8 @@ export type IndexChecking = {
   indexed: number
   /** Pages in none of the site's properties. */
   outside: number
+  /** Pages in a property that Google hasn’t answered for yet. */
+  waiting: number
   round_days: number | null
   has_figures: boolean
   properties: IndexThrough[]
@@ -681,6 +683,8 @@ export type IndexRow = {
   rich_types: string[]
   dropped: string | null
   needs: IndexNeed[]
+  /** The property whose allowance it uses. Empty when it can't be checked. */
+  site_url: string
 }
 export type IndexList = {
   rows: IndexRow[]
@@ -690,11 +694,38 @@ export type IndexList = {
   counts: { indexed: number; not_indexed: number; unknown: number }
   reasons: IndexReason[]
   /** No number where it can't be said. */
-  needs: { need: IndexNeed; pages: number | null }[]
+  /** `pages` is null when it can't be said, and `least` when there may be more. `figures`: what is missing is Search Console's figures. */
+  needs: { need: IndexNeed; pages: number | null; least: boolean; figures: boolean }[]
+  /** The address of the sitemap the list is narrowed to. */
+  sitemap: string
   days: { day: string; pages: number; checked: number; indexed: number }[]
 }
-export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexSitemap = {
+  id: string
+  address: string
+  /** The index it is in. */
+  within: string | null
+  index: boolean
+  kind: string
+  pending: boolean
+  submitted: string | null
+  downloaded: string | null
+  warnings: number
+  errors: number
+  google_pages: number | null
+  /** When its file was last read here, why it couldn't be the last time, and what it held. */
+  read: string | null
+  error: string
+  holds: number | null
+  indexed: number | null
+  not_indexed: number | null
+  unknown: number | null
+  link: string
+}
+export type IndexSitemaps = { connected: boolean; reading: boolean; checked: string | null; problem: IndexProblem; sitemaps: IndexSitemap[] }
+export type IndexChange = { seen: string; address: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
 export type IndexDetail = {
+  row: IndexRow
   meaning: string
   robots: string
   indexing: string

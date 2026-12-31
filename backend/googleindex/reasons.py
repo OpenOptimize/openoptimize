@@ -117,6 +117,10 @@ _MEANINGS: tuple[tuple[tuple[str, ...], str], ...] = (
 )
 
 
+def redirects(coverage: str) -> bool:
+    return _bare(coverage) == _bare("Page with redirect")
+
+
 def _bare(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", text.casefold())
 

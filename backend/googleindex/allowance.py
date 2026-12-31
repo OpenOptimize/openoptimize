@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from math import ceil
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from googledata.properties import google_today
@@ -70,7 +71,9 @@ def take(site_url: str, most: int, now: datetime | None = None) -> float:
 
 def pause(site_url: str, until: datetime) -> None:
     """Leave the property alone, whichever site's checks are next."""
-    Allowance.objects.filter(key=key_of(site_url)).update(paused_until=until)
+    rows = Allowance.objects.filter(key=key_of(site_url))
+    # Never a shorter one than another site was told.
+    rows.filter(Q(paused_until=None) | Q(paused_until__lt=until)).update(paused_until=until)
 
 
 def used(site_urls: list[str]) -> dict[str, int]:

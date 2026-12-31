@@ -344,6 +344,11 @@ def members(workspace: Workspace, site_id: UUID) -> dict[UUID, set[UUID]]:
     return found
 
 
+def address_of(workspace: Workspace, site_id: UUID, sitemap_id: UUID) -> str:
+    rows = Sitemap.objects.in_workspace(workspace).filter(site_id=site_id, id=sitemap_id)
+    return rows.values_list("address", flat=True).first() or ""
+
+
 def standing(workspace: Workspace, site_id: UUID) -> dict:
     """Each sitemap with how Google got on with it, and how the site's pages in it stand."""
     rows = list(Sitemap.objects.in_workspace(workspace).filter(site_id=site_id).order_by("address", "id"))

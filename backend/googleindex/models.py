@@ -64,6 +64,8 @@ class PageIndex(IndexState):
     # When it was last asked, and why that gave no answer, if it didn't.
     tried = models.DateTimeField()
     error = models.CharField(max_length=300, blank=True, default="")
+    # The hash of the property that gave no answer: another may.
+    through = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["page"], name="googleindex_pageindex_unique")]
@@ -75,6 +77,8 @@ class IndexChange(IndexState):
 
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+", db_index=False)
     seen = models.DateTimeField()
+    # The address it is about, as a page's own can change.
+    address = models.CharField(max_length=ADDRESS_MAX)
     # Whether it was indexed before. Empty for the first, or when that wasn't known.
     was_indexed = models.BooleanField(null=True)
 

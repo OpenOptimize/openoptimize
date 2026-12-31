@@ -218,7 +218,8 @@ def run(job: Job) -> None:
     complete = found.complete and not robots_missed
     if not complete:
         problems.insert(0, PARTIAL)
-    mapped = sitemap_keys(found) if found.sitemaps_read else None
+    # Pasted pages alone have no sitemap to be in. One that can't be read just now is another matter.
+    mapped = sitemap_keys(found) if given or not pasted else None
     while True:
         # Pages with clicks in Search Console belong on the list too, in a sitemap or not.
         using = search_properties.using(search_properties.of_site(workspace_id, site.id))

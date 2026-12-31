@@ -30,7 +30,7 @@ export const NEEDS: Record<IndexNeed, [string, string]> = {
   'sitemap-out': ['In the sitemap, not indexed', 'Your sitemap asks for these to be found, but Google doesn’t have them. Fix what keeps them out, or take them out of the sitemap.'],
   'other-address': ['Google picked another address', 'Google shows a different address from the one the page names as its main one. Pages that name that address themselves aren’t counted.'],
   'clicks-no-sitemap': ['Clicks, but not in the sitemap', 'People reach these from search, but your sitemap leaves them out. Clicks are the last 28 days with figures.'],
-  stale: ['Not crawled for 90 days', 'Google last read these more than 90 days ago, so it hasn’t seen anything changed since. Links from your other pages help it come back.'],
+  stale: ['Not crawled for 90 days', 'When last checked, Google hadn’t read these for 90 days, so it hadn’t seen anything changed since. Links from your other pages help it come back.'],
 }
 
 /** How long going through every page takes, or why it can't be said. */
@@ -46,5 +46,12 @@ export function roundOf(c: IndexChecking): string {
 export const roundWhy = (c: IndexChecking) =>
   `Google allows ${count(c.properties[0]?.limit ?? 2000)} checks a day for each Search Console property, shared by every site that uses it. 200 of them are kept for Check now. Pages with clicks and new pages go first.`
 
-/** Checks left today for pages chosen by hand. The property with the most, as each page has its own. */
-export const leftToday = (c: IndexChecking) => c.properties.reduce((n, p) => n + Math.max(0, p.limit - p.used), 0)
+/** Checks left today for a property's pages. */
+export const leftFor = (c: IndexChecking, site_url: string) => c.properties.filter((p) => p.site_url === site_url).reduce((n, p) => n + Math.max(0, p.limit - p.used), 0)
+
+/** Checks left for the chosen pages' properties, the one with the fewest first to run out, and whether they all fit. */
+export function leftToday(c: IndexChecking, chosen: string[]): { left: number; fits: boolean } {
+  const urls = [...new Set(chosen)]
+  const left = urls.map((u) => leftFor(c, u))
+  return { left: Math.min(...left), fits: urls.every((u, n) => chosen.filter((x) => x === u).length <= left[n]!) }
+}

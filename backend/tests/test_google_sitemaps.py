@@ -128,6 +128,7 @@ def test_a_sitemap_says_how_its_pages_stand(owner, fake, site, web):
     assert row["submitted"][:10] == "2026-11-01" and row["downloaded"][:10] == "2026-12-20"
     assert row["link"].startswith("https://search.google.com/search-console/sitemaps?resource_id=")
     listed = owner.get(url(site, f"/pages?sitemap={row['id']}&status=not-indexed")).json()
+    assert listed["sitemap"] == row["address"]
     assert [r["address"] for r in listed["rows"]] == [HOME + "b"]
     assert owner.get(url(site, f"/pages?sitemap={a.id}")).json()["total"] == 0
 

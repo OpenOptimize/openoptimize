@@ -1,5 +1,5 @@
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { fill } from './indexing-data.ts'
+import { fill, SITEMAPS } from './indexing-data.ts'
 
 // The Indexing screen (decision 0196). Every figure is made up.
 
@@ -53,8 +53,9 @@ test('what needs attention is counted, explained and narrows the list', async ({
   await expect(needs.getByRole('button', { name: /^Not crawled/ })).toHaveCount(0)
   await expect(needs.getByRole('button', { name: /^Clicks, but/ })).toBeDisabled()
   await needs.getByRole('button', { name: 'About Clicks, but not in the sitemap' }).click()
-  await expect(page.getByText('It needs the site’s sitemap and Search Console figures.')).toBeVisible()
+  await expect(page.getByText('It needs Search Console figures, and none have come in yet.')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(needs.getByRole('button', { name: /^In the sitemap/ })).toHaveText(/21\+/)
   await needs.getByRole('button', { name: /^Dropped out/ }).click()
   await expect.poll(() => api.indexAsked.at(-1)).toEqual({ need: 'dropped' })
   await expect(page.getByText('Dropped out 12 Dec').locator('visible=true')).toBeVisible()
@@ -96,6 +97,37 @@ test('with none left today, nothing can be checked now', async ({ page, api }) =
   await expect(page.getByRole('button', { name: 'Check now' })).toBeDisabled()
 })
 
+test('choosing pages starts again when the list is narrowed', async ({ page, api }) => {
+  api.indexing!.list.rows[4]!.site_url = ''
+  await open(page)
+  await expect(page.getByRole('checkbox', { name: /gutter-guide-5/ })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'Select every page listed' }).check()
+  await expect(page.getByText('5 selected')).toBeVisible()
+  await page.getByRole('region', { name: 'What Google says' }).getByRole('button', { name: /^Crawled/ }).click()
+  await expect(page.getByText('5 selected')).toHaveCount(0)
+})
+
+test('a panel says why its page wasn’t checked, and stays when the page leaves the list', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  api.indexing!.checking.now = { state: 'failed', total: 1, done: 0, error: 'Google isn’t answering. Try again soon.' }
+  await open(page)
+  await page.getByRole('button', { name: /part 3/ }).click()
+  const panel = page.getByRole('complementary', { name: /part 3/ })
+  await expect(panel.getByText('Google isn’t answering.')).toBeVisible()
+  api.indexing!.list.rows = api.indexing!.list.rows.filter((r) => r.id !== 'page-3')
+  api.indexing!.detail.row.reason = 'Submitted and indexed'
+  await panel.getByRole('button', { name: 'Check now' }).click()
+  await expect(panel.getByText('Submitted and indexed').first()).toBeVisible({ timeout: 9000 })
+})
+
+test('it keeps up with checks that start by themselves', async ({ page, api }) => {
+  Object.assign(api.indexing!.checking, { checking: true, indexed: 1 })
+  await open(page)
+  await expect(page.getByRole('region', { name: 'Indexed pages' }).getByText('1', { exact: true })).toBeVisible()
+  api.indexing!.checking.indexed = 77
+  await expect(page.getByRole('region', { name: 'Indexed pages' }).getByText('77', { exact: true })).toBeVisible({ timeout: 9000 })
+})
+
 test('it starts and stops', async ({ page, api }) => {
   Object.assign(api.indexing!.checking, { state: 'off', checked: 0, indexed: 0, round_days: 4 })
   await open(page)
@@ -117,4 +149,34 @@ test('without a property it leads to connecting one', async ({ page, api }) => {
   Object.assign(api.indexing!.checking, { state: 'connect', checked: 0, indexed: 0, properties: [] })
   await open(page)
   await expect(page.getByRole('link', { name: 'Connect Search Console' })).toHaveAttribute('href', '/settings/sites')
+})
+
+for (const width of [1440, 390]) {
+  test(`sitemaps, how Google got on with each, and the pages in one at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page)
+    await page.getByRole('button', { name: 'Sitemaps', exact: true }).click()
+    await expect(page.getByText('We couldn’t read it. The address answered with error 404.')).toBeVisible()
+    await expect(page.getByRole('link', { name: '1 error' })).toHaveAttribute('href', /search-console\/sitemaps/)
+    await expect(page.getByText('Google found 14')).toBeVisible()
+    await expect(page.getByRole('link', { name: '2 not in Pages' })).toBeVisible()
+    // What is in an index comes right after it.
+    const order = await page.getByRole('link', { name: /\.xml$/ }).allTextContents()
+    expect(order).toEqual(['/old.xml', '/sitemap.xml', '/guides.xml', '/news.xml', '/shop.xml'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    api.indexing!.list.sitemap = 'https://www.example.com/guides.xml'
+    await page.getByRole('button', { name: 'Show 22 pages not indexed in /guides.xml' }).click()
+    await expect(page.getByRole('button', { name: /not only those in/ })).toHaveText('In /guides.xml')
+    expect(api.indexAsked.at(-1)).toMatchObject({ sitemap: 'guides', status: 'not-indexed' })
+  })
+}
+
+test('sitemaps are read again, and there may be none', async ({ page, api }) => {
+  api.indexing!.sitemaps.sitemaps = []
+  await page.goto('/sites/s1/indexing?view=sitemaps')
+  await expect(page.getByText('Search Console has no sitemaps for this site')).toBeVisible()
+  await page.getByRole('button', { name: 'Read sitemaps' }).click()
+  await expect(page.getByRole('button', { name: 'Reading…' })).toBeDisabled()
+  Object.assign(api.indexing!.sitemaps, { reading: false, sitemaps: structuredClone(SITEMAPS.sitemaps) })
+  await expect(page.getByRole('button', { name: 'Read again' })).toBeVisible({ timeout: 9000 })
 })

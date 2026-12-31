@@ -32,9 +32,22 @@ happened.
 - **In the sitemap, not indexed:** your sitemap lists it, but Google doesn't have it.
 - **Google picked another address:** Google shows a different address from the one the page names as its main one.
 - **Clicks, but not in the sitemap:** people reach it from search, but your sitemap leaves it out.
-- **Not crawled for 90 days:** Google hasn't read it since, so it hasn't seen any changes.
+- **Not crawled for 90 days:** when we last asked, Google hadn't read it for that long, so it hadn't seen any changes.
 
-A dash means it can't be counted yet. Use **Find pages** in **Pages** to read the sitemap again. A line with no pages isn't shown.
+A dash means it can't be counted yet. A **+** means there may be more. To read the sitemap again, open **Pages**, then **More**, then **Find new pages**. A line with no pages isn't shown.
+
+## Sitemaps
+
+Press **Sitemaps** at the top to see every sitemap Search Console knows of, with those in an index under it.
+
+- **Errors** are Google's own. Select them to see what they are in Search Console.
+- **Pages listed** is how many addresses the file held when we last read it. Google's own count is under it when it differs.
+- **Indexed**, **Not indexed** and **Not checked** are the site's pages in that sitemap, by what Google last said of each. Select a number to see
+  the pages. Google no longer gives these itself, so we work them out.
+- **Not in Pages** counts addresses in the file that aren't in this site's list of pages.
+
+They are read once a day while checking is on, or when you press **Read again**. A dash means the file couldn't be read yet, and the line says why. Only
+XML sitemaps are read. To add or remove a sitemap, use Search Console.
 
 ## Check a page now
 

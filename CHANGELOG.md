@@ -21,8 +21,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
   export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
-- **Google can be asked whether each page of a site is in its index**, a few times a day, within what Google allows each Search Console property. Pages with clicks and new pages
+- **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
   go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Indexing lists the sitemaps Search Console knows of**, with Google's errors and warnings, and how many of the pages in each are indexed. Each file is read once
+  a day while checking is on (decision 0198).
 - **Indexing shows what needs attention**: pages that dropped out of Google's index, new ones not in it after 14 days, pages in the sitemap that aren't indexed or
   with clicks but not in it, pages Google picked another address for, and pages not crawled for 90 days. A site's sitemap is noted the next time its pages are found.
 - **Indexing**, a new screen under a site: how many pages Google has indexed over time, its reasons for the rest with what each means, and every page with its last crawl,
