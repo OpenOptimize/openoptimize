@@ -44,12 +44,12 @@ def find(
     if page_id is not None and wanted is None:
         return Found("not_listed", coverage=coverage)
     # An imported or published draft is on the site already, and its name is not shared with itself.
-    theirs = {key for address in own if (key := _key(address))} if page_id is None else set()
-    others = [p for p in pages if _key(p["address"]) not in theirs] if theirs else pages
+    theirs = _theirs(pages, own)
+    others = [p for p in pages if p["address"] not in theirs] if page_id is None else pages
     target = scorer.inbound_target(wanted, others) if wanted else None
     if target is None:
         return Found("no_words", coverage=coverage)
-    sources = _sources(workspace, site, page_id, own)
+    sources = _sources(workspace, site, page_id, (*own, *theirs))
     matches: list[dict] = []
     for ids in batched(sources, BATCH, strict=False):
         read = _read(workspace, ids)
@@ -82,6 +82,17 @@ def _named(workspace, pages: list[dict], page_id: UUID | None, draft: dict | Non
     if draft.get("keyword"):
         out["keyword"] = {"text": draft["keyword"]}
     return out
+
+
+def _theirs(pages: list[dict], own: tuple[str, ...]) -> set[str]:
+    """The listed pages that are the draft's own, however its address is spelled or if it has
+    moved since. The scorer passes over more differences than the index does."""
+    if not own:
+        return set()
+    spelled = [(p["address"], a) for p in pages for a in (p["address"], *p.get("aliases", []))]
+    keys = scorer.address_keys([*own, *(a for _, a in spelled)])
+    mine = set(keys[: len(own)]) - {None}
+    return {address for (address, _), key in zip(spelled, keys[len(own) :], strict=True) if key in mine}
 
 
 def _sources(workspace, site: Site, page_id: UUID | None, own: tuple[str, ...]) -> list[UUID]:
