@@ -106,7 +106,7 @@ def chart(workspace, row: BingSite, periods: list[Period]) -> Chart:
         now=of(*periods[0])[0],
         before=of(*periods[1])[0] if even else None,
         points=points,
-        uneven=len(periods) > 1 and not even,
+        uneven=len(periods) > 1 and not even and any(inside),
         missing=missing,
         grain=grain,
     )
@@ -193,8 +193,9 @@ def arranged(found: Listed, show: str, sort: str, descending: bool | None) -> li
     )
 
 
-def pages_of(workspace, site_id, addresses: list[str]) -> dict[str, str]:
-    """Which of the site's own pages each address Bing gave is, by id."""
+def pages_of(workspace, site_id, addresses: list[str]) -> dict[str, dict]:
+    """Which of the site's own pages each address Bing gave is: its id, and the address the site
+    has for it, which is what the Pages screen searches."""
     keys = dict(
         BingPage.objects.in_workspace(workspace)
         .filter(address__in=addresses)
@@ -203,9 +204,16 @@ def pages_of(workspace, site_id, addresses: list[str]) -> dict[str, str]:
     )
     urls = PageUrl.objects.in_workspace(workspace).filter(key__in=set(keys.values()))
     page_of = dict(urls.values_list("key", "page_id"))
-    own = SitePage.objects.in_workspace(workspace).filter(site_id=site_id, page__in=page_of.values())
-    held = set(own.values_list("page_id", flat=True))
-    return {a: str(page_of[k]) for a, k in keys.items() if page_of.get(k) in held}
+    # The Pages screen leaves excluded pages out, so there is nothing to open for one.
+    own = SitePage.objects.in_workspace(workspace).filter(
+        site_id=site_id, page__in=page_of.values(), page__excluded=False
+    )
+    held = dict(own.values_list("page_id", "page__address"))
+    return {
+        a: {"page_id": str(page_of[k]), "page_address": held[page_of[k]]}
+        for a, k in keys.items()
+        if page_of.get(k) in held
+    }
 
 
 # --- one search or one page ---------------------------------------------------------------
@@ -234,7 +242,10 @@ def one(workspace, row: BingSite, by: str, name: str, periods: list[Period]) -> 
     # One search's days, which Bing gives only for its top ones, are finer than the list's.
     if by == "queries":
         daily = QueryTrafficDay.objects.in_workspace(workspace).filter(bing_site=row, query=thing)
-        traffic = {d: numbers(c, i) for d, c, i in daily.values_list("day", "clicks", "impressions")}
+        traffic = {
+            d: numbers(c, i)
+            for d, c, i in daily.filter(_within(periods[0])).values_list("day", "clicks", "impressions")
+        }
         by_day = traffic or by_day
     points = [
         sitepages.Point(day, day, by_day[day], part=False)
@@ -246,4 +257,9 @@ def one(workspace, row: BingSite, by: str, name: str, periods: list[Period]) -> 
     rows = [{"name": n, "now": v} for n, v in inside.items()]
     rows.sort(key=lambda r: (-r["now"]["clicks"], -r["now"]["impressions"], r["name"]))
     totals = _summed(own.filter(_within(periods[0])), field)
-    return One(points, next(iter(totals.values()), None), rows[:INSIDE])
+    now = next(iter(totals.values()), None)
+    # A short range can hold days and none of the list's dates. The days are then what is known.
+    if now is None and points:
+        held = [by_day[p.start] for p in points]
+        now = numbers(sum(v["clicks"] for v in held), sum(v["impressions"] for v in held))
+    return One(points, now, rows[:INSIDE])

@@ -67,6 +67,7 @@ class ListedOut(Schema):
     before: NumbersOut | None
     # The site's own page, when the address is one.
     page_id: str | None = None
+    page_address: str | None = None
 
 
 class TableOut(Schema):
@@ -82,11 +83,13 @@ class InsideOut(Schema):
     name: str
     now: NumbersOut
     page_id: str | None = None
+    page_address: str | None = None
 
 
 class OneOut(Schema):
     name: str
-    page_id: str | None
+    page_id: str | None = None
+    page_address: str | None = None
     now: NumbersOut | None
     points: list[PointOut]
     rows: list[InsideOut]
@@ -182,7 +185,7 @@ def table(request: HttpRequest, site_id: UUID, given: Query[ListedIn], page: int
     shown = rows[(page - 1) * screen.PAGE_SIZE : page * screen.PAGE_SIZE]
     if given.by == "pages":
         own = screen.pages_of(workspace, site.id, [r["name"] for r in shown])
-        shown = [{**r, "page_id": own.get(r["name"])} for r in shown]
+        shown = [{**r, **own.get(r["name"], {})} for r in shown]
     return {
         "by": given.by,
         "rows": shown,
@@ -212,10 +215,10 @@ def one(
     own = screen.pages_of(workspace, site.id, addresses)
     return {
         "name": name,
-        "page_id": own.get(name) if by == "pages" else None,
+        **(own.get(name, {}) if by == "pages" else {}),
         "now": found.now,
         "points": found.points,
-        "rows": [{**r, "page_id": own.get(r["name"]) if by == "queries" else None} for r in found.rows],
+        "rows": [{**r, **(own.get(r["name"], {}) if by == "queries" else {})} for r in found.rows],
     }
 
 

@@ -510,3 +510,13 @@ def test_a_site_without_bing_says_how_it_stands(owner, fake):
     site = make_site(owner, home=HOME)["id"]
     assert screen(owner, site).json()["search"]["state"] == "connect"
     assert screen(owner, site, "/table").status_code == 404
+
+
+def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
+    site = connected(owner)
+    work()
+    old = date.today() - timedelta(days=200)
+    QueryTrafficDay.objects.update(day=old)
+    one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
+    assert one["points"], "the list's own figures"
+    assert all(p["start"] > old.isoformat() for p in one["points"])
