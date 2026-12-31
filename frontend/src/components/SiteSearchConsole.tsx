@@ -9,7 +9,7 @@ import { EraseHistory, KeepOrDelete, span } from '@/components/SearchHistory'
 import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleLevel, SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
+import type { SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -29,7 +29,7 @@ const at = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'sh
 const named = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `${siteUrl.slice(10)} (whole domain)` : siteUrl)
 
 const PROBLEMS: Record<string, string> = {
-  reconnect: 'Google no longer accepts the connection. Reconnect it in Settings → Integrations, then come back.',
+  reconnect: 'Google no longer accepts one of the connected accounts. Reconnect it in Settings → Integrations to see all its properties.',
   keys: 'Google refused this install’s keys. Check them against the guide.',
   'api-off': 'The Search Console API isn’t turned on in this install’s Google project. The guide says how.',
   unreachable: 'Google didn’t answer. Try again in a minute.',
@@ -191,22 +191,22 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   onSaved: (erase: string[]) => void
 }) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
-  const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
+  const [picked, setPicked] = useState(() => new Set(chosen.map((p) => p.site_url)))
   // As it stood when this opened, which is what the selections started from.
   const [seen] = useState(chosen)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const offered = data?.properties ?? []
   // One chosen earlier stays on the list when Google can't be asked, so saving never drops it unseen.
-  const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ level: p.level, site_url: p.site_url, covers: true }))
+  const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ site_url: p.site_url, covers: true }))
   const rows = [...kept.map((p) => ({ ...p, history: null })), ...offered]
   // What only this site uses, and would be left with no site.
   const left = chosen.flatMap((p) => (!picked.has(p.site_url) && p.shared === 0 && p.history ? [{ id: p.id, name: named(p.site_url), history: p.history }] : []))
   const [erase, setErase] = useState(false)
 
-  const flip = (siteUrl: string, level: GoogleLevel) => setPicked((prev) => {
-    const next = new Map(prev)
-    if (!next.delete(siteUrl)) next.set(siteUrl, level)
+  const flip = (siteUrl: string) => setPicked((prev) => {
+    const next = new Set(prev)
+    if (!next.delete(siteUrl)) next.add(siteUrl)
     return next
   })
   const save = async () => {
@@ -214,9 +214,8 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
     setProblem('')
     try {
       await change(() => api.put<State>(`/sites/${siteId}/search-console`, {
-        // Through the account that can read it now, which may not be the one it was first chosen with.
-        properties: [...picked].map(([site_url, level]) => ({ site_url, level: offered.find((o) => o.site_url === site_url)?.level ?? level })),
-        seen: seen.map((p) => ({ id: p.id, level: p.level })),
+        properties: [...picked].map((site_url) => ({ site_url })),
+        seen: seen.map((p) => p.id),
       }))
       onSaved(erase ? left.map((p) => p.id) : [])
     } catch (e) {
@@ -231,10 +230,10 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
         Select every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
-      {data && Object.values(data.problems).map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
+      {data && [...new Set(data.problems.map((p) => p.problem))].map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
       {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}
-      {data && rows.length === 0 && Object.keys(data.problems).length === 0 && (
-        <p className="py-3 text-muted-foreground">The connected Google account has no properties. Add the site in Search Console, or connect an account that can see it.</p>
+      {data && rows.length === 0 && data.problems.length === 0 && (
+        <p className="py-3 text-muted-foreground">No connected Google account has any properties. Add the site in Search Console, or connect an account that can see it.</p>
       )}
       {(data || error) && rows.length > 0 && (
         <fieldset>
@@ -242,7 +241,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
           <div className="box max-h-[40vh] divide-y overflow-y-auto">
             {rows.map((p) => (
               <label key={p.site_url} className="flex items-start gap-2.5 px-3 py-2.5">
-                <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url, picked.get(p.site_url) ?? p.level)} />
+                <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url)} />
                 <span className="min-w-0 wrap-anywhere">
                   {named(p.site_url)}
                   {p.history && <span className="block text-[12.5px] text-muted-foreground">History kept: {span(p.history)}</span>}

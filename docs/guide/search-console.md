@@ -4,8 +4,9 @@ description: Connect a Google account so OpenOptimize can read your Search Conso
 ---
 
 OpenOptimize can read a Google account's Search Console data. It asks for
-read-only access to Search Console and nothing else: it can't change
-anything there, and can't see your email, files or Google Analytics.
+read-only access to Search Console and the account's email address, and nothing
+else: it can't change anything there, and can't read your email, files or Google
+Analytics.
 
 Connect an account first, then choose which properties each of your sites uses
 and import their figures.
@@ -16,7 +17,7 @@ You need to be an owner or admin. If the screen says the install has no Google
 keys, someone has to [add them](#add-google-keys-to-your-install) first.
 
 1. Open **Settings → Integrations** and find **Google Search Console**.
-2. Press **Connect Google** and choose who can use it: every workspace in the
+2. Press **Connect Search Console** and choose who can use it: every workspace in the
    organization, or this workspace only. Use the second for a client who shares
    their own Google account.
 3. Choose a Google account that can already see your sites in Search Console,
@@ -26,14 +27,28 @@ If Google says it **hasn't verified this app**, that is about the keys your own
 install uses, not about your data. If you or your team made them, choose
 **Advanced**, then go on to the app.
 
-Google doesn't tell OpenOptimize which account you chose, so the screen shows
-who connected and when.
+The screen shows each account's address, who connected it and when. One
+connected before OpenOptimize asked for the address says **Google account** until
+you reconnect it.
 
-Under it is every property the account can read, with the sites that use each
+Under them is every property the accounts can read, with the sites that use each
 one. **Create site** beside a property nobody uses opens the form for a new site,
 filled in from the property.
 
 ![Integrations in Settings: Google Search Console connected, a list of its properties with the site that uses each or a Create site button, and a connected WordPress site below.](./images/integrations.webp)
+
+### Connect more than one account
+
+Press **Add account** to connect another. Use this when different people can see
+different sites, or so imports carry on when someone leaves.
+
+- A property that several accounts can read is listed once and imported once. You
+  don't choose which account reads it.
+- If an account stops working or can't see a property any more, another that can
+  takes over by itself. Finished days are kept.
+- An account that comes back doesn't take its properties back.
+- If no account is left that can read a property, it says **Not updating**. Its
+  history is kept, and imports carry on once you connect an account that can.
 
 ## Import figures for a site
 
@@ -77,8 +92,8 @@ further.
 - **Import new days automatically** in the window turns it off or on for one property. If
   several sites use the property, it changes for all of them.
 - **Stop** ends only the import under way. The next one still runs, within about six hours.
-- It uses the workspace's Google connection, so it continues when the person who
-  started it leaves. Any owner or admin can turn it off.
+- It uses the connected Google accounts, whoever started it, so it continues when that
+  person leaves. Any owner or admin can turn it off.
 - An automatic import gives way to anyone's own import or page reading waiting for its
   turn. It never holds up a brief.
 - After an upgrade from a version without this, it is on for every property you had
@@ -92,7 +107,7 @@ the next try:
 | What it says | What to do |
 | --- | --- |
 | Google isn't connected | [Connect Google](#connect-google) again |
-| Google no longer accepts the connection | Press [Reconnect](#when-it-says-reconnect) |
+| Google no longer accepts the connection | Press [Reconnect](#when-it-says-reconnect), or [add another account](#connect-more-than-one-account) that can see the property |
 | The account can't read this property | Give the account access in Search Console, or connect one that has it |
 | The install has no Google keys, or Google refused them | Whoever runs the install [checks the keys](#add-google-keys-to-your-install) |
 | Google has given no final figures for a long time | Nothing is wrong here: see whether Search Console itself shows newer days. A day that is only a little late is never reported |
@@ -232,8 +247,9 @@ again.
 
 ## When it says Reconnect
 
-Google has stopped accepting the connection. Press **Reconnect** and allow the
-access again. It happens when:
+Google has stopped accepting that account. Press **Reconnect**, choose the same
+account and allow the access again. If someone has left, press **Remove** instead,
+once another account covers their properties. It happens when:
 
 - the Google client is in **testing**, where every connection ends after 7 days
   (see [below](#testing-or-in-production));
@@ -244,13 +260,15 @@ access again. It happens when:
 
 ## Disconnect
 
-Press **Disconnect**. OpenOptimize deletes its access and tells Google to end
-it. If Google can't be reached, the screen says so: remove OpenOptimize from
+Press **Disconnect** beside the account. The screen first says which account takes
+over each property, or that new figures will stop. OpenOptimize then deletes its
+access and tells Google to end it. If Google can't be reached, the screen says so: remove OpenOptimize from
 [your Google account](https://myaccount.google.com/connections) yourself.
 
-Google ends access for the whole account at once. If the same Google account is
-connected at both levels, or in another workspace on the install, those
-connections stop too and need reconnecting.
+Google can end access for the whole account at once. So if the same Google account
+may be connected somewhere else on the install, OpenOptimize only deletes its own
+access and leaves the rest working. To end all of it, remove OpenOptimize from
+your Google account.
 
 Deleting a workspace deletes its connection from OpenOptimize without telling
 Google. Disconnect first if you want the access ended there as well.
@@ -270,8 +288,9 @@ screens around now and then, so a name may differ slightly.
    press **Enable**.
 4. Open **Google Auth Platform** and fill in the app name and contact email.
    For **Audience**, see the next section.
-5. Under **Data access**, add the scope
-   `https://www.googleapis.com/auth/webmasters.readonly`.
+5. Under **Data access**, add the scopes
+   `https://www.googleapis.com/auth/webmasters.readonly`, `openid` and
+   `.../auth/userinfo.email`.
 6. Under **Clients**, create a client of type **Web application**. Paste the
    redirect address into **Authorized redirect URIs**, exactly as copied.
 7. Copy the client ID and client secret right away: Google shows the secret

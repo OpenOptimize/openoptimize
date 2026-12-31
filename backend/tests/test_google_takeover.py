@@ -1,4 +1,4 @@
-"""One Google account taking over from another: docs/decisions/0129. Each account here sees only
+"""One Google account taking over from another: docs/decisions/0130. Each account here sees only
 its own properties, and its grant ends by itself."""
 
 import httpx
@@ -8,6 +8,7 @@ from accounts.models import Workspace
 from googledata import connections, console, google, importing, properties, upkeep
 from googledata.models import PageDay, Property, WorkspaceConnection
 
+from .helpers import send
 from .test_google_accounts import ADA, SAM, as_
 from .test_google_connection import accounts, connect, disconnect
 from .test_search_console import AU, D1, D2, D3, WWW, FakeConsole, error, fetch, site_for, use
@@ -234,3 +235,62 @@ def test_one_from_before_accounts_were_remembered_goes_by_its_level(owner, fake,
     assert set(fake.read_by) == {"3003"}
     assert Property.objects.get().level == "organisation" and Property.objects.get().account is not None
     assert Property.objects.get().status == properties.Status.DONE
+
+
+# --- choosing, and what a disconnect would do -----------------------------------------------
+
+
+def about(owner, who: dict) -> dict:
+    return owner.get(f"/api/google/accounts/{named(owner, who)['id']}/after").json()
+
+
+def test_each_property_is_listed_once_and_one_account_failing_hides_only_its_own(owner, fake):
+    join(owner, fake, SAM, WWW)
+    join(owner, fake, ADA, WWW, AU)
+    fake.add(WWW, {D1: [ROW]})
+    fake.add(AU, {D1: [ROW]})
+    found = owner.get("/api/search-console/properties").json()
+    assert [p["site_url"] for p in found["properties"]] == [WWW, AU] and found["problems"] == []
+    fake.end(SAM)
+    found = owner.get("/api/search-console/properties").json()
+    assert [p["site_url"] for p in found["properties"]] == [WWW, AU]
+    assert found["problems"] == [{"email": "sam@agency.example", "problem": "reconnect"}]
+    site = site_for(owner)
+    use(owner, site, WWW, AU)
+    assert set(Property.objects.values_list("account", flat=True)) == {of(ADA).id}
+
+
+def test_a_new_site_is_described_by_whichever_account_can_read_it(owner, fake):
+    join(owner, fake, SAM, AU)
+    join(owner, fake, ADA, WWW)
+    fake.add(WWW, {D1: [ROW]})
+    said = send(owner, "post", "/api/search-console/about", {"site_url": WWW}).json()
+    assert said["country"] == "AU"
+
+
+def test_before_a_disconnect_it_says_who_takes_over(owner, fake, site):
+    assert about(owner, SAM) == {
+        "stays": False,
+        "properties": [{"name": WWW, "taken_by": "ada@client.example", "sure": True}],
+    }
+    assert about(owner, ADA) == {"stays": False, "properties": []}
+    fake.can[ADA["sub"]] = set()
+    assert about(owner, SAM)["properties"] == [{"name": WWW, "taken_by": None, "sure": True}]
+    connect(owner, fake, product="analytics")
+    assert about(owner, ADA)["stays"] is True
+
+
+def test_an_account_that_cannot_be_asked_may_take_over(owner, fake, site, monkeypatch):
+    def away(token):
+        raise google.Unreachable
+
+    monkeypatch.setattr(console, "properties", away)
+    expected = [{"name": WWW, "taken_by": "ada@client.example", "sure": False}]
+    assert about(owner, SAM)["properties"] == expected
+
+
+def test_nothing_is_said_about_an_account_of_another_workspace(owner, fake, site):
+    theirs = named(owner, SAM)["id"]
+    second = Workspace.objects.create(organisation=Workspace.objects.get().organisation, name="Second")
+    send(owner, "post", "/api/session/workspace", {"workspace": str(second.id)})
+    assert owner.get(f"/api/google/accounts/{theirs}/after").status_code == 404

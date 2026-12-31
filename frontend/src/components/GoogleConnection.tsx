@@ -1,6 +1,6 @@
-// The Google account an organization or one workspace reads Search Console with (decision
-// 0070). Owners and admins connect and disconnect it. The server holds the token and never
-// sends it here: this screen knows who connected, when, and whether Google still accepts it.
+// The Google accounts an organization or one workspace reads Search Console with (decisions 0070
+// and 0130). Owners and admins connect and disconnect them. The server holds the tokens and never
+// sends them here: this screen knows whose they are, and whether Google still accepts them.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Link2, Plus, Unlink } from 'lucide-react'
@@ -8,7 +8,7 @@ import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GUIDE } from '@/components/Shell'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleConnection as Connection, GoogleLevel, GoogleStatus, WorkspaceProperties } from '@/lib/types'
+import type { GoogleAccount, GoogleAfter, GoogleLevel, GoogleStatus, WorkspaceProperties } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -24,10 +24,11 @@ type Said = { tone: 'low' | 'over'; text: string; remove?: boolean }
 
 /** What each way of coming back from Google means. The server only ever sends one of these. */
 const OUTCOMES: Record<string, Said> = {
-  connected: { tone: 'low', text: 'Google is connected.' },
+  connected: { tone: 'low', text: 'The Google account is connected.' },
+  another: { tone: 'low', text: 'That was a different Google account, so it was added. The one you were reconnecting hasn’t changed.' },
   denied: { tone: 'over', text: 'Not connected: access was refused on Google’s screen.' },
   scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for Search Console, and it was left unchecked. Try again and check it.' },
-  expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If Google isn’t shown as connected below, try again.' },
+  expired: { tone: 'over', text: 'That connection attempt had expired or was already used. If the account isn’t listed below, try again.' },
   moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },
   replaced: { tone: 'over', text: 'Not changed: someone else connected or disconnected Google while you were there. What stands now is below.' },
@@ -39,10 +40,13 @@ const OUTCOMES: Record<string, Said> = {
 const levelName = (level: GoogleLevel, status: GoogleStatus) =>
   level === 'organisation' ? `Every workspace in ${status.organisation_name}` : 'This workspace only'
 
-function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: GoogleLevel[]; onClose: () => void }) {
-  const [level, setLevel] = useState<GoogleLevel>(free[0])
-  // As it stood when this opened: a check that ends meanwhile may bring in someone else’s connection.
-  const [seen] = useState(status)
+/** What to call an account: its address, unless it was connected before that was asked for. */
+const accountName = (a: GoogleAccount) => a.email || 'Google account'
+const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/** Adds an account, or renews `again`. */
+function ConnectDialog({ status, again, onClose }: { status: GoogleStatus; again: GoogleAccount | null; onClose: () => void }) {
+  const [level, setLevel] = useState<GoogleLevel>('organisation')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const name = useId()
@@ -56,7 +60,9 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
     setBusy(true)
     setError('')
     try {
-      const { url } = await api.post<{ url: string }>('/google/connect', { level, revision: seen[level]?.revision ?? '' })
+      const { url } = await api.post<{ url: string }>('/google/connect', {
+        product: 'search_console', level: again?.level ?? level, ...(again && { account: again.id, revision: again.revision }),
+      })
       window.location.assign(url)
     } catch (e) {
       setError(failed(e))
@@ -67,22 +73,26 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle className="text-[16px] font-semibold">Connect Google</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold wrap-anywhere">{again ? `Reconnect ${accountName(again)}` : 'Connect Google Search Console'}</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            Google asks you to choose an account and let OpenOptimize see your Search Console data. Pick an account that can already see your sites there. OpenOptimize can read it and can’t change anything.
+            {again
+              ? 'Choose the same account on Google’s screen.'
+              : 'Google asks you to choose an account and let OpenOptimize read its Search Console data and see its email address. It can’t change anything.'}
           </DialogDescription>
         </DialogHeader>
-        <fieldset>
-          <legend className="mb-1.5 font-medium">Who can use it</legend>
-          <div className="box divide-y">
-            {free.map((l) => (
-              <label key={l} className="flex items-start gap-2.5 px-3 py-2.5">
-                <input type="radio" name={name} className="mt-0.5 size-4 flex-none accent-(--brand)" checked={level === l} onChange={() => setLevel(l)} />
-                <span className="min-w-0 wrap-anywhere">{levelName(l, status)}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {!again && (
+          <fieldset>
+            <legend className="mb-1.5 font-medium">Who can use it</legend>
+            <div className="box divide-y">
+              {LEVELS.map((l) => (
+                <label key={l} className="flex items-start gap-2.5 px-3 py-2.5">
+                  <input type="radio" name={name} className="mt-0.5 size-4 flex-none accent-(--brand)" checked={level === l} onChange={() => setLevel(l)} />
+                  <span className="min-w-0 wrap-anywhere">{levelName(l, status)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <p className="text-[12.5px] text-muted-foreground">
           Google may say it hasn’t verified the app. <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">What that means</a>
         </p>
@@ -96,14 +106,34 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
   )
 }
 
-function DisconnectDialog({ level, revision, status, onClose, onDone }: { level: GoogleLevel; revision: string; status: GoogleStatus; onClose: () => void; onDone: (s: GoogleStatus & { revoked: boolean }) => void }) {
+/** Who reads each property once the account is gone, in as few sentences as it takes. */
+function afterwards(properties: GoogleAfter['properties']): string[] {
+  const groups = new Map<string, { by: string | null; sure: boolean; names: string[] }>()
+  for (const p of properties) {
+    const key = JSON.stringify([p.taken_by, p.sure])
+    const group = groups.get(key) ?? { by: p.taken_by, sure: p.sure, names: [] }
+    group.names.push(p.name)
+    groups.set(key, group)
+  }
+  return [...groups.values()].map(({ by, sure, names }) => {
+    if (by === null) return `No other account can see ${listed(names)}, so new figures stop. History is kept.`
+    const who = by || 'Another connected account'
+    return sure ? `${who} will take over ${listed(names)}.` : `${who} may take over ${listed(names)}, but Google couldn’t be asked just now. History is kept either way.`
+  })
+}
+
+type Ended = GoogleStatus & { ended: 'ended' | 'shared' | 'untold' }
+
+function DisconnectDialog({ account, status, onClose, onDone }: { account: GoogleAccount; status: GoogleStatus; onClose: () => void; onDone: (s: Ended) => void }) {
+  const after = useLoad(() => api.get<GoogleAfter>(`/google/accounts/${account.id}/after`), [account.id])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const verb = account.problem === 'reconnect' ? 'Remove' : 'Disconnect'
   const go = async () => {
     setBusy(true)
     setError('')
     try {
-      onDone(await api.post<GoogleStatus & { revoked: boolean }>('/google/disconnect', { level, revision }))
+      onDone(await api.post<Ended>('/google/disconnect', { account: account.id, revision: account.revision }))
     } catch (e) {
       setError(failed(e))
       setBusy(false)
@@ -113,19 +143,22 @@ function DisconnectDialog({ level, revision, status, onClose, onDone }: { level:
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle className="text-[16px] font-semibold">Disconnect Google?</DialogTitle>
-          <DialogDescription className="text-[13.5px]">
-            {level === 'organisation' ? `Workspaces in ${status.organisation_name} stop` : 'This workspace stops'} getting new Search Console figures through it. Figures already imported are kept. The access is given back to Google and deleted here.
-          </DialogDescription>
+          <DialogTitle className="text-[16px] font-semibold wrap-anywhere">{verb} {accountName(account)}?</DialogTitle>
+          <DialogDescription className="sr-only">What happens to the properties it reads</DialogDescription>
         </DialogHeader>
-        <p className="text-muted-foreground">
-          Google ends access for the whole account at once. If the same Google account is connected anywhere else on this install, that connection stops too and has to be reconnected.
-        </p>
+        <div className="grid gap-2 text-muted-foreground wrap-anywhere" aria-live="polite">
+          {!after.data && !after.error && <p>Checking which accounts can take over…</p>}
+          {after.error && <p>Couldn’t check whether another account can take over. History is kept.</p>}
+          {after.data && after.data.properties.length === 0 && <p>No site in this workspace needs this account. History is kept.</p>}
+          {after.data && afterwards(after.data.properties).map((text) => <p key={text}>{text}</p>)}
+          {account.level === 'organisation' && <p>Other workspaces in {status.organisation_name} lose this account too.</p>}
+          {after.data?.stays && <p>This Google account may be connected elsewhere here too. That stays connected.</p>}
+        </div>
         {error && <Notice tone="over">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className={danger} disabled={busy} onClick={() => void go()}>
-            <Unlink className="size-3.5" /> {busy ? 'Disconnecting…' : 'Disconnect'}
+          <button type="button" className={danger} disabled={busy || (!after.data && !after.error)} onClick={() => void go()}>
+            <Unlink className="size-3.5" /> {busy ? 'One moment…' : verb}
           </button>
         </div>
       </DialogContent>
@@ -133,41 +166,43 @@ function DisconnectDialog({ level, revision, status, onClose, onDone }: { level:
   )
 }
 
-function Row({ level, status, connection, onReconnect, onDisconnect }: {
-  level: GoogleLevel
+function Row({ account, status, covered, onReconnect, onDisconnect }: {
+  account: GoogleAccount
   status: GoogleStatus
-  connection: Connection
+  /** Whether every property in use is still read by another account. */
+  covered: boolean
   onReconnect: () => void
   onDisconnect: () => void
 }) {
-  const label = levelName(level, status)
+  const label = accountName(account)
+  const lost = account.problem === 'reconnect'
   return (
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="font-medium wrap-anywhere">{label}</div>
         <p className="text-[12.5px] text-muted-foreground wrap-anywhere">
-          Connected{connection.connected_by ? ` by ${connection.connected_by}` : ''} on {day(connection.connected)}
+          {levelName(account.level, status)} · Connected{account.connected_by ? ` by ${account.connected_by}` : ''} on {day(account.connected)}
         </p>
-        {connection.problem === 'reconnect' && (
+        {lost && (
           <p className="text-[12.5px] text-(--over-fg)">
-            Google no longer accepts this connection. Reconnect it to get new figures.{' '}
+            Google no longer accepts this account. {covered ? 'Your other accounts can read every property in use.' : 'Reconnect it to get new figures.'}{' '}
             <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">Why this happens</a>
           </p>
         )}
-        {connection.problem === 'keys' && (
+        {account.problem === 'keys' && (
           <p className="text-[12.5px] text-(--over-fg)">
             Google refused this install’s keys. <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">Check them against the guide</a>
           </p>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {connection.problem === 'reconnect' && status.configured && (
-          <button type="button" className={primary} onClick={onReconnect} aria-label={`Reconnect: ${label}`}>
+        {lost && status.configured && (
+          <button type="button" className={primary} onClick={onReconnect} aria-label={`Reconnect ${label}`}>
             <Link2 className="size-3.5" /> Reconnect
           </button>
         )}
-        <button type="button" className="btn flex items-center gap-1.5" onClick={onDisconnect} aria-label={`Disconnect: ${label}`}>
-          <Unlink className="size-3.5" /> Disconnect
+        <button type="button" className="btn flex items-center gap-1.5" onClick={onDisconnect} aria-label={`${lost ? 'Remove' : 'Disconnect'} ${label}`}>
+          <Unlink className="size-3.5" /> {lost ? 'Remove' : 'Disconnect'}
         </button>
       </div>
     </div>
@@ -175,20 +210,19 @@ function Row({ level, status, connection, onReconnect, onDisconnect }: {
 }
 
 const PROBLEMS: Record<string, string> = {
-  reconnect: 'Google no longer accepts the connection, so its properties can’t be listed. Reconnect it above.',
-  keys: 'Google refused this install’s keys, so its properties can’t be listed.',
-  'api-off': 'The Search Console API is off for this install’s keys, so its properties can’t be listed.',
-  unreachable: 'Google didn’t answer, so its properties can’t be listed just now.',
+  keys: 'Google refused this install’s keys, so properties can’t be listed.',
+  'api-off': 'The Search Console API is off for this install’s keys, so properties can’t be listed.',
+  unreachable: 'Google didn’t answer, so some properties can’t be listed just now.',
 }
 
 /** Each property the connected accounts can read, and the sites that take their figures from it. */
-function Properties() {
-  const { data, error, loading, reload } = useLoad(() => api.get<WorkspaceProperties>('/search-console/properties'), [])
+function Properties({ accounts, data, error, loading, reload }: { accounts: GoogleAccount[] } & Pick<ReturnType<typeof useLoad<WorkspaceProperties | null>>, 'data' | 'error' | 'loading' | 'reload'>) {
   if (!data) {
     if (loading) return <p className="mt-4 text-muted-foreground">Asking Google for its properties…</p>
     return error && <div className="mt-4"><Notice tone="over">{error.message}</Notice></div>
   }
-  const problems = [...new Set(Object.values(data.problems))]
+  // What an account's own row already says isn't said again.
+  const problems = [...new Set(data.problems.map((p) => p.problem))].filter((p) => p !== 'reconnect' && !accounts.some((a) => a.problem === p))
   return (
     <div className="mt-4 grid gap-3">
       {problems.map((p) => (
@@ -197,8 +231,8 @@ function Properties() {
           {p === 'unreachable' && <> <button type="button" className={link} disabled={loading} onClick={() => void reload()}>Try again</button></>}
         </Notice>
       ))}
-      {data.properties.length === 0 && problems.length === 0 && (
-        <div className="box px-4 py-5 text-muted-foreground max-sm:px-3.5">The connected account has no Search Console properties.</div>
+      {data.properties.length === 0 && data.problems.length === 0 && (
+        <div className="box px-4 py-5 text-muted-foreground max-sm:px-3.5">{accounts.length > 1 ? 'The connected accounts have' : 'The connected account has'} no Search Console properties.</div>
       )}
       {data.properties.length > 0 && (
         <table className="box block text-left sm:table sm:w-full sm:table-fixed">
@@ -214,7 +248,11 @@ function Properties() {
               const name = p.site_url.replace(/^sc-domain:/, '')
               return (
                 <tr key={p.site_url} className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:px-3.5 max-sm:py-2.5">
-                  <th scope="row" className="px-4 py-2.5 font-medium wrap-anywhere max-sm:w-full max-sm:p-0">{name}</th>
+                  <th scope="row" className="px-4 py-2.5 font-medium wrap-anywhere max-sm:w-full max-sm:p-0">
+                    {name}
+                    {/* Unless it only couldn't be asked just now. */}
+                    {!p.readable && p.sites.length > 0 && data.problems.every((x) => x.problem === 'reconnect') && <span className="block text-[12.5px] font-normal text-(--over-fg)">Not updating</span>}
+                  </th>
                   <td className="px-2 py-2.5 wrap-anywhere max-sm:min-w-0 max-sm:flex-1 max-sm:p-0">
                     {p.sites.length > 0 ? p.sites.map((s) => s.name).join(', ') : <span className="text-muted-foreground">No site</span>}
                   </td>
@@ -237,8 +275,8 @@ export function GoogleConnection() {
   const { data, error, loading, set } = useLoad(() => api.get<GoogleStatus>('/google'), [])
   const [params, setParams] = useSearchParams()
   const [said, setSaid] = useState<Said | null>(null)
-  const [connecting, setConnecting] = useState<GoogleLevel[] | null>(null)
-  const [disconnecting, setDisconnecting] = useState<{ level: GoogleLevel; revision: string } | null>(null)
+  const [connecting, setConnecting] = useState<{ again: GoogleAccount | null } | null>(null)
+  const [disconnecting, setDisconnecting] = useState<GoogleAccount | null>(null)
   // Counts disconnects: an answer to a check sent before one says what is no longer so.
   const disconnects = useRef(0)
   const heading = useId()
@@ -248,10 +286,10 @@ export function GoogleConnection() {
   useEffect(() => {
     if (outcome === null) return
     setSaid(OUTCOMES[outcome] ?? null)
-    setParams((p) => { p.delete('google'); return p }, { replace: true })
+    setParams((p) => { p.delete('google'); p.delete('product'); return p }, { replace: true })
   }, [outcome, setParams])
 
-  // Ask Google whether each connection still works, once it is known there is one to ask about.
+  // Ask Google whether each account still works, once it is known there is one to ask about.
   const check = useCallback(async () => {
     const before = disconnects.current
     try {
@@ -261,26 +299,30 @@ export function GoogleConnection() {
       // What was last known stays on the screen.
     }
   }, [set])
-  const connected = Boolean(data?.configured && (data.organisation || data.workspace))
+  const accounts = (data?.accounts ?? []).filter((a) => a.product === 'search_console')
+  const connected = Boolean(data?.configured && accounts.length > 0)
   useEffect(() => {
     if (connected) void check()
   }, [connected, check])
 
-  const free = data ? LEVELS.filter((l) => !data[l]) : []
-  const held = data ? LEVELS.filter((l) => data[l]) : []
+  // Asked again when what is connected changes.
+  const which = connected ? accounts.map((a) => a.revision).join() : ''
+  const properties = useLoad(() => (which ? api.get<WorkspaceProperties>('/search-console/properties') : Promise.resolve(null)), [which])
+  const used = properties.data?.properties.filter((p) => p.sites.length > 0) ?? []
+  const covered = accounts.some((a) => a.problem !== 'reconnect') && properties.data !== null && used.every((p) => p.readable)
 
   return (
-    <section aria-labelledby={heading} >
+    <section aria-labelledby={heading}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-[320px]">
           <h2 id={heading} className="text-[15px] font-semibold">Google Search Console</h2>
           <p className="mt-1 text-muted-foreground">
-            Connect a Google account that can see your sites. OpenOptimize can only read, not change anything.
+            The searches that show your sites in Google, with clicks, impressions and position.
           </p>
         </div>
-        {data?.configured && free.length > 0 && (
-          <button type="button" className={primary} onClick={() => setConnecting(free)}>
-            <Link2 className="size-3.5" /> Connect Google
+        {data?.configured && (
+          <button type="button" className={accounts.length > 0 ? 'btn flex items-center gap-1.5' : primary} onClick={() => setConnecting({ again: null })}>
+            {accounts.length > 0 ? <><Plus className="size-3.5" /> Add account</> : <><Link2 className="size-3.5" /> Connect Search Console</>}
           </button>
         )}
       </div>
@@ -305,37 +347,31 @@ export function GoogleConnection() {
           </p>
         </div>
       )}
-      {data?.configured && held.length === 0 && (
+      {data?.configured && accounts.length === 0 && (
         <div className="box mt-4 px-4 py-5 text-muted-foreground max-sm:px-3.5">No Google account is connected yet.</div>
       )}
-      {data && held.length > 0 && (
+      {data && accounts.length > 0 && (
         <div className="box mt-4 divide-y">
-          {held.map((level) => {
-            const connection = data[level]
-            return connection && (
-              <Row key={level} level={level} status={data} connection={connection} onReconnect={() => setConnecting([level])} onDisconnect={() => setDisconnecting({ level, revision: connection.revision })} />
-            )
-          })}
+          {accounts.map((a) => (
+            <Row key={a.id} account={a} status={data} covered={covered} onReconnect={() => setConnecting({ again: a })} onDisconnect={() => setDisconnecting(a)} />
+          ))}
         </div>
       )}
-      {/* Asked again when what is connected changes. */}
-      {data?.configured && held.length > 0 && <Properties key={held.map((l) => data[l]?.revision).join()} />}
-      {data && connecting && <ConnectDialog status={data} free={connecting} onClose={() => setConnecting(null)} />}
+      {connected && <Properties accounts={accounts} {...properties} />}
+      {data && connecting && <ConnectDialog status={data} again={connecting.again} onClose={() => setConnecting(null)} />}
       {data && disconnecting && (
         <DisconnectDialog
-          level={disconnecting.level}
-          revision={disconnecting.revision}
+          account={disconnecting}
           status={data}
           onClose={() => setDisconnecting(null)}
-          onDone={({ revoked, ...now }) => {
+          onDone={({ ended, ...now }) => {
             disconnects.current += 1
+            const gone = `${accountName(disconnecting)} is ${disconnecting.problem === 'reconnect' ? 'removed' : 'disconnected'}`
             setDisconnecting(null)
             set(now)
-            setSaid(revoked
-              ? { tone: 'low', text: 'Google is disconnected.' }
-              : { tone: 'over', text: 'Disconnected here, but Google couldn’t be told. Remove OpenOptimize there too.', remove: true })
-            // The same Google account may have been connected at the other level, and that ended too.
-            if (now.configured && (now.organisation || now.workspace)) void check()
+            setSaid(ended === 'untold'
+              ? { tone: 'over', text: `${gone} here, but Google couldn’t be told. Remove OpenOptimize there too.`, remove: true }
+              : { tone: 'low', text: `${gone}.` })
           }}
         />
       )}

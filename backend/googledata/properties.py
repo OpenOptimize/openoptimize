@@ -29,7 +29,7 @@ from sites.models import Site, SiteScope
 
 from . import connections, console, google, kinds
 from .connections import NotAllowed
-from .models import Kind, Property, SearchAddress, SearchDay, SearchGap, SearchPart, SiteProperty
+from .models import Connection, Kind, Property, SearchAddress, SearchDay, SearchGap, SearchPart, SiteProperty
 
 IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
@@ -220,7 +220,6 @@ def kept(workspace) -> list[dict]:
     return [
         {
             "id": p.id,
-            "level": p.level,
             "site_url": p.site_url,
             "name": name_of(p.site_url),
             "deleting": p.deleting is not None,
@@ -300,63 +299,87 @@ def parts(workspace, ids) -> dict:
     return {p: [rows[k] for k in order if k in rows] for p, rows in found.items()}
 
 
-def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str]]:
-    """The properties each connected account can read, those that cover the site first, and
-    what is wrong with a connection that couldn't be asked. Asks Google. What is kept for a
+def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], list[dict]]:
+    """The properties the connected accounts can read, those that cover the site first, and
+    what is wrong with each account that couldn't be asked. Asks Google. What is kept for a
     property no site uses is there too, whether or not an account can still read it."""
-    found, problems, _asked = _ask_google(workspace, user_id, site_id)
-    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    site = _site(workspace, site_id)
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
+    asked, problems = _readable(workspace, user_id)
+
+    def rank(site_url: str) -> tuple:
+        kind, length, _name = narrowness(site_url)
+        return not covers(site_url, scopes), -kind, -length, site_url
+
     rest = {p["site_url"]: p for p in kept(workspace) if not p["deleting"]}
-    for p in found:
-        p["history"] = rest.pop(p["site_url"], None)
-    extra = [
-        {"level": p["level"], "site_url": url, "covers": covers(url, scopes), "history": p}
-        for url, p in rest.items()
+    found = [
+        {"site_url": url, "covers": covers(url, scopes), "history": rest.pop(url, None)}
+        for url in sorted(asked, key=rank)
     ]
+    extra = [{"site_url": url, "covers": covers(url, scopes), "history": p} for url, p in rest.items()]
     return extra + found, problems
 
 
-def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
-    """What `available` gives, and which grant was asked at each level."""
-    site = _site(workspace, site_id)
-    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
-    found, problems, asked = _readable(workspace, user_id)
-    for p in found:
-        p["covers"] = covers(p["site_url"], scopes)
-
-    def rank(p: dict) -> tuple:
-        kind, length, _name = narrowness(p["site_url"])
-        return not p["covers"], -kind, -length, p["site_url"]
-
-    return sorted(found, key=rank), problems, asked
-
-
-def _readable(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
-    """Every property the connected accounts can read, what is wrong with a connection that
-    couldn't be asked, and which grant was asked at each level. Asks Google."""
-    found: dict[str, dict] = {}
-    problems: dict[str, str] = {}
-    asked: dict[str, str] = {}
-    # The workspace's own account wins a property both can read: it was connected for this.
-    for level in (connections.WORKSPACE, connections.ORGANISATION):
-        row = connections.find(level, workspace)
-        if row is None:
-            continue
-        asked[level] = connections.revision(row)
+def _lists(workspace: Workspace, rows: list[Connection]) -> tuple[dict[UUID, list[str]], list[dict]]:
+    """What each of these accounts can read, and what is wrong with each that couldn't be asked.
+    Asks Google."""
+    lists: dict[UUID, list[str]] = {}
+    problems = []
+    for row in rows:
         try:
-            for site_url, _permission in console.properties(connections.access_token(row, workspace)):
-                found.setdefault(site_url, {"level": level, "site_url": site_url})
+            read = console.properties(connections.access_token(row, workspace))
+            lists[row.id] = [site_url for site_url, _permission in read]
+            continue
         except (google.Withdrawn, console.TokenRefused):
-            problems[level] = "reconnect"
+            problem = "reconnect"
         except google.KeysRefused:
-            problems[level] = "keys"
+            problem = "keys"
         except console.ApiOff:
-            problems[level] = "api-off"
+            problem = "api-off"
         except google.GoogleError:
-            problems[level] = "unreachable"
+            problem = "unreachable"
+        problems.append({"email": row.email, "problem": problem})
+    return lists, problems
 
+
+def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], list[dict]]:
+    """Every property the connected accounts can read, with the first account that said so, and
+    what is wrong with each that couldn't be asked. Asks Google."""
+    rows = connections.accounts(google.SEARCH_CONSOLE, workspace)
+    lists, problems = _lists(workspace, rows)
     still_allowed(workspace, user_id)
-    return list(found.values()), problems, asked
+    found: dict[str, Connection] = {}
+    for row in rows:
+        for site_url in lists.get(row.id, []):
+            found.setdefault(site_url, row)
+    return found, problems
+
+
+def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
+    """What becomes of each property read with this account once it is gone: the account that
+    takes it over, or none, and whether Google said just now that it can. Asks Google."""
+    rows = connections.accounts(row.product, workspace)
+    mine = [
+        p
+        for p in in_use(workspace)
+        if row.product == google.SEARCH_CONSOLE and connections.pick(rows, p.level, p.account) == row
+    ]
+    others = [r for r in rows if r.id != row.id and r.problem != connections.Problem.RECONNECT]
+    lists, _problems = _lists(workspace, others) if mine else ({}, [])
+    still_allowed(workspace, user_id)
+    said = []
+    for p in sorted(mine, key=lambda p: name_of(p.site_url)):
+        sure = next((r for r in others if p.site_url in lists.get(r.id, [])), None)
+        # One that couldn't be asked may still do it.
+        next_one = sure or next((r for r in others if r.id not in lists), None)
+        said.append(
+            {
+                "name": name_of(p.site_url),
+                "taken_by": next_one.email if next_one else None,
+                "sure": sure is not None or next_one is None,
+            }
+        )
+    return said
 
 
 def still_allowed(workspace: Workspace, user_id) -> None:
@@ -366,17 +389,15 @@ def still_allowed(workspace: Workspace, user_id) -> None:
         raise NotAllowed
 
 
-def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], dict[str, str]]:
+def everywhere(workspace: Workspace, user_id) -> tuple[list[dict], list[dict]]:
     """Every property the connected accounts can read and every one a site uses, each with those
-    sites, and what is wrong with a connection that couldn't be asked. Asks Google."""
-    found, problems, _asked = _readable(workspace, user_id)
-    rows = {p["site_url"]: {**p, "readable": True, "sites": []} for p in found}
+    sites, and what is wrong with each account that couldn't be asked. Asks Google."""
+    found, problems = _readable(workspace, user_id)
+    rows: dict[str, dict] = {url: {"site_url": url, "readable": True, "sites": []} for url in found}
     links = SiteProperty.objects.in_workspace(workspace).select_related("property", "site")
     for link in links.order_by("site__name", "site_id"):
-        p = link.property
-        row = rows.setdefault(
-            p.site_url, {"level": p.level, "site_url": p.site_url, "readable": False, "sites": []}
-        )
+        url = link.property.site_url
+        row = rows.setdefault(url, {"site_url": url, "readable": False, "sites": []})
         row["sites"].append({"id": link.site_id, "name": link.site.name})
     # Those in use first, then by name, so a domain and its sections sit together.
     return sorted(rows.values(), key=lambda p: (not p["sites"], name_of(p["site_url"]))), problems
@@ -410,72 +431,60 @@ def _linked(workspace: Workspace, site: Site) -> dict:
     return dict(rows.select_for_update().order_by("id").values_list("property_id", "id"))
 
 
-def choose(
-    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[tuple[uuid.UUID, str]]
-) -> None:
-    """Make these the site's properties, each a level and an address as Google names it, in
-    place of the ones the person saw (`seen`, each an id and its level). One the site doesn't
-    have yet has to be readable now by the account it names, unless its history was kept here:
-    that is the workspace's already."""
-    names = {site_url: level for level, site_url in wanted}
-    have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
-    here = {p["site_url"]: p["level"] for p in kept(workspace) if not p["deleting"]}
-    again = {url for url, level in names.items() if have.get(url) != level and here.get(url) == level}
-    checked = {level for url, level in names.items() if have.get(url) != level and url not in again}
-    asked: dict[str, str] = {}
-    if checked:
-        found, _problems, asked = _ask_google(workspace, user_id, site_id)
-        readable = {p["site_url"]: p["level"] for p in found}
-        for site_url, level in names.items():
-            if site_url in again or have.get(site_url) == level:
-                continue
-            if readable.get(site_url) != level:
-                raise NotReadable
-    _put(workspace, user_id, site_id, names, seen, have, again, checked, asked)
+def choose(workspace: Workspace, user_id, site_id, wanted: list[str], seen: list[UUID]) -> None:
+    """Make these the site's properties, each as Google names it, in place of the ones the person
+    saw. One the site doesn't have yet has to be readable now by a connected account, unless its
+    history was kept here: that is the workspace's already."""
+    names = set(wanted)
+    have = {p.site_url for p in of_site(workspace, _site(workspace, site_id).id)}
+    here = {p["site_url"] for p in kept(workspace) if not p["deleting"]}
+    again = (names - have) & here
+    asked: dict[str, Connection] = {}
+    if new := names - have - again:
+        found, _problems = _readable(workspace, user_id)
+        if not new <= set(found):
+            raise NotReadable
+        asked = {site_url: found[site_url] for site_url in new}
+    _put(workspace, user_id, site_id, names, seen, have, again, asked)
 
 
-def readable(workspace: Workspace, user_id, level: str, site_url: str) -> dict[str, str] | None:
-    """Before sites are made with this property: which grants said it can be read, for `give`.
+def readable(workspace: Workspace, user_id, site_url: str) -> dict[str, Connection] | None:
+    """Before sites are made with this property: the account that can read it, for `give`.
     None when its history was kept here, which nobody has to be asked about."""
-    if any((p["site_url"], p["level"]) == (site_url, level) for p in kept(workspace) if not p["deleting"]):
+    if any(p["site_url"] == site_url for p in kept(workspace) if not p["deleting"]):
         return None
-    found, _problems, asked = _readable(workspace, user_id)
-    if not any((p["site_url"], p["level"]) == (site_url, level) for p in found):
+    found, _problems = _readable(workspace, user_id)
+    if site_url not in found:
         raise NotReadable
-    return {level: asked[level]}
+    return {site_url: found[site_url]}
 
 
-def give(
-    workspace: Workspace, user_id, site_id, level: str, site_url: str, asked: dict[str, str] | None
-) -> None:
+def give(workspace: Workspace, user_id, site_id, site_url: str, asked: dict[str, Connection] | None) -> None:
     """Make this the one property of a site made in the same transaction, on the word of `readable`."""
     again = {site_url} if asked is None else set()
-    _put(workspace, user_id, site_id, {site_url: level}, [], {}, again, set(asked or ()), asked or {})
+    _put(workspace, user_id, site_id, {site_url}, [], set(), again, asked or {})
 
 
 def _put(
     workspace: Workspace,
     user_id,
     site_id,
-    names: dict[str, str],
-    seen: list[tuple[uuid.UUID, str]],
-    have: dict[str, str],
+    names: set[str],
+    seen: list[UUID],
+    have: set[str],
     again: set[str],
-    checked: set[str],
-    asked: dict[str, str],
+    asked: dict[str, Connection],
 ) -> None:
     """Write what `choose` or `give` worked out. `have` is what the site was thought to have,
-    `again` what was kept here, and `asked` the grants that Google answered for (`checked`)."""
+    `again` what was kept here, and `asked` the account that Google said can read each other one."""
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         linked = _linked(workspace, site)
         rows_now = of_site(workspace, site.id)
-        now = {p.site_url: p.level for p in rows_now}
+        now = {p.site_url for p in rows_now}
         # Leaving one out stops its imports, so never one someone else chose meanwhile. And
         # one taken as already the site's, so not checked with Google, has to be so still.
-        if {(p.id, p.level) for p in rows_now} != set(seen) or any(
-            have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
-        ):
+        if {p.id for p in rows_now} != set(seen) or (names & have) - now:
             raise Changed
         rows = {
             p.site_url: p
@@ -486,36 +495,35 @@ def _put(
         }
         # What Google said was about that grant, not one that has replaced it. Asked once the
         # properties are held, as an import can keep this waiting for them.
-        for level in checked:
-            row = connections.find(level, workspace)
-            if row is None or connections.revision(row) != asked.get(level):
+        for account in {row.id: row for row in asked.values()}.values():
+            current = connections.get(workspace, account.id)
+            if current is None or connections.revision(current) != connections.revision(account):
                 raise Changed
         going = [p.id for p in rows.values() if p.deleting is not None]
         # Its addresses go last. Until then it is the property that was shown to whoever deleted
         # it, and what they confirmed must not reach figures imported since.
         named = SearchAddress.objects.in_workspace(workspace).filter(property_id__in=going)
         held = {*history(workspace, going), *named.values_list("property_id", flat=True).distinct()}
-        for site_url, level in names.items():
+        for site_url in sorted(names):
             row = rows.get(site_url)
             if row is not None and row.id in held:
                 raise BeingDeleted
-            if site_url in again and (row is None or row.level != level):
-                raise Changed
             if row is not None and row.deleting is not None:
                 # There was nothing in it, so there is nothing to wait for.
                 Property.objects.in_workspace(workspace).filter(id=row.id).update(deleting=None)
             if row is None:
-                row = Property.objects.create(workspace=workspace, site_url=site_url, level=level)
-            elif row.level != level:
-                Property.objects.in_workspace(workspace).filter(id=row.id).update(level=level)
-                # What Google refused the other account says nothing about this one.
-                gaps = SearchGap.objects.in_workspace(workspace).filter(property_id=row.id)
-                gaps._raw_delete(gaps.db)
+                account = asked.get(site_url)
+                # Kept here when it was looked up, and deleted since.
+                if account is None:
+                    raise Changed
+                row = Property.objects.create(
+                    workspace=workspace, site_url=site_url, level=account.level, account=account.id
+                )
             if row.id not in linked:
                 SiteProperty.objects.create(workspace=workspace, site=site, property=row)
         dropped = [p.id for p in rows.values() if p.id in linked and p.site_url not in names]
         _unlink(workspace, [linked[p] for p in dropped], dropped)
-        if set(names) != set(now):
+        if names != now:
             queue_join(workspace, [site.id])
 
 

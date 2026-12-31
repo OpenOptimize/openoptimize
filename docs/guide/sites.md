@@ -17,7 +17,7 @@ what each one is about. A site can take figures from
 Press **Add site**, in the menu or in **Settings → Sites**. Once you have a site,
 it's under the site's name in the menu. Start one of two ways:
 
-- **From Search Console.** Choose a property your connected Google account can
+- **From Search Console.** Choose a property a connected Google account can
   read. Its address, name and main country are filled in for you to check. If
   the property has a folder for each country, such as `/au/` and `/nz/`, you are
   offered a site for each. Its figures for the past 16 months start coming in.

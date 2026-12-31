@@ -1,5 +1,5 @@
 """The Google accounts an organization or a workspace reads Search Console and Google Analytics
-with. See docs/decisions/0070 and 0129.
+with. See docs/decisions/0070 and 0130.
 
 A connection is Google's refresh token and nothing else that is secret. The token is kept
 sealed (`token_sealed`) and is unsealed in one place, `connections._token`.

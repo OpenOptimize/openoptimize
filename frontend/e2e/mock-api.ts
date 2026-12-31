@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleAccount, GoogleAfter, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -379,14 +379,16 @@ export class MockApi {
   siteEdits: Record<string, unknown>[] = []
   /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
   google: GoogleStatus = {
-    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', organisation: null, workspace: null,
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organization', accounts: [],
   }
   /** What Google says when asked whether each connection still works. */
-  googleCheck: GoogleConnection['problem'] = ''
+  googleCheck: GoogleAccount['problem'] = ''
   aboutProperty: AboutProperty = { home: 'https://www.example.com/', name: 'Example', country: 'AU', folders: [] }
-  workspaceProperties: WorkspaceProperties = { properties: [], problems: {} }
-  /** Whether Google could be told a connection ended. */
-  googleRevoked = true
+  workspaceProperties: WorkspaceProperties = { properties: [], problems: [] }
+  /** Whether Google was told a connection ended. */
+  googleEnded: 'ended' | 'shared' | 'untold' = 'ended'
+  /** What disconnecting any account would do. */
+  googleAfter: GoogleAfter = { stays: false, properties: [] }
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
   /** What a site's Pages screen shows, whatever is asked, and each thing asked. */
@@ -428,7 +430,7 @@ export class MockApi {
   searchJoining = false
   searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
   searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
-  searchAvailable: SearchProperties = { properties: [], problems: {} }
+  searchAvailable: SearchProperties = { properties: [], problems: [] }
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** Where the site puts posts, or nothing when it can't be told. */
@@ -779,7 +781,7 @@ export class MockApi {
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
     if (method === 'GET' && path === '/google') return json(this.google)
     if (method === 'POST' && path === '/google/check') {
-      for (const row of [this.google.organisation, this.google.workspace]) if (row) row.problem = this.googleCheck
+      for (const row of this.google.accounts) row.problem = this.googleCheck
       return json(this.google)
     }
     if (method === 'POST' && path === '/google/connect') {
@@ -787,9 +789,11 @@ export class MockApi {
       return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?test_level=${level}` })
     }
     if (method === 'POST' && path === '/google/disconnect') {
-      this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
-      return json({ ...this.google, revoked: this.googleRevoked })
+      const { account } = request.postDataJSON() as { account: string }
+      this.google = { ...this.google, accounts: this.google.accounts.filter((a) => a.id !== account) }
+      return json({ ...this.google, ended: this.googleEnded })
     }
+    if (method === 'GET' && /^\/google\/accounts\/[^/]+\/after$/.test(path)) return json(this.googleAfter)
     if (method === 'GET' && path === '/search-console/properties') return json(this.workspaceProperties)
     if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     if (method === 'GET' && path === '/search-console/kept') return json(this.searchKept)
@@ -811,7 +815,7 @@ export class MockApi {
       if (tail === '/available') return json(this.searchAvailable)
       const rows = (this.searchConsole[id] ??= [])
       if (method === 'PUT') {
-        const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
+        const { properties } = request.postDataJSON() as { properties: { site_url: string }[] }
         rows.filter((r) => r.history && r.shared === 0 && !properties.some((p) => p.site_url === r.site_url)).forEach((r) => this.keep(r))
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
           ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], automatic: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0, short: 0, partial: 0, provisional: null, history: null,
@@ -823,7 +827,7 @@ export class MockApi {
         rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { automatic: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
       }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+      return json({ connected: this.google.accounts.length > 0, joining: this.searchJoining, refreshing: false, kept: this.searchKept.length > 0, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {
       this.pagesAsked.push(Object.fromEntries(url.searchParams))

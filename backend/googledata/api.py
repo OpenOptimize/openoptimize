@@ -1,4 +1,4 @@
-"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070 and 0129."""
+"""Connecting Google in Settings, for owners and admins. See docs/decisions/0070 and 0130."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import User, Workspace
 
-from . import connections, google
+from . import connections, google, properties
 from .models import ConnectAttempt, Connection
 
 router = Router(auth=django_auth)
@@ -281,6 +281,35 @@ def _finish(request: HttpRequest, attempt: ConnectAttempt) -> str:
     except connections.Replaced:
         return "replaced"
     return "connected" if as_asked else "another"
+
+
+class AfterProperty(Schema):
+    name: str
+    # The address of the account that takes it over: empty when that isn't known, null when no
+    # account is left.
+    taken_by: str | None
+    # False when that account couldn't be asked whether it can read the property.
+    sure: bool
+
+
+class AfterOut(Schema):
+    # Whether the access stays at Google, as something else here may be using that account.
+    stays: bool
+    properties: list[AfterProperty]
+
+
+@router.get("/google/accounts/{account_id}/after", response=AfterOut)
+def after(request: HttpRequest, account_id: UUID):
+    """What disconnecting this account would do in this workspace. Asks Google."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    row = connections.get(workspace, account_id)
+    if row is None:
+        raise HttpError(404, ALREADY_GONE)
+    try:
+        found = properties.after(workspace, request.user.pk, row)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    return {"stays": connections.elsewhere(row), "properties": found}
 
 
 @router.post("/google/disconnect", response=DisconnectOut)

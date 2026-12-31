@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections import Counter
 from collections.abc import Iterable
@@ -71,12 +72,12 @@ def _home(site_url: str) -> str:
     return f"https://{domain}/" if domain else site_url
 
 
-def describe(workspace: Workspace, user_id, level: str, site_url: str) -> dict:
+def describe(workspace: Workspace, user_id, site_url: str) -> dict:
     """What a property says about a site made from it: its address, main country and any
     country folders. Asks Google, and says less when Google doesn't answer."""
     home = _home(site_url)
     try:
-        by_country, by_page = _ask(workspace, level, site_url)
+        by_country, by_page = _ask(workspace, site_url)
     except google.GoogleError:
         by_country, by_page = [], []
     properties.still_allowed(workspace, user_id)
@@ -117,23 +118,22 @@ def _most_first(rows: Iterable[console.Row]) -> list[console.Row]:
     return sorted(rows, key=lambda r: (-r.clicks, -r.impressions, r.keys))
 
 
-def _ask(workspace: Workspace, level: str, site_url: str) -> tuple[list[console.Row], list[console.Row]]:
-    row = connections.find(level, workspace)
-    if row is None:
-        raise google.Withdrawn
-    token = connections.access_token(row, workspace)
+def _ask(workspace: Workspace, site_url: str) -> tuple[list[console.Row], list[console.Row]]:
+    """By country and by page, from the first account that can read the property."""
     until = properties.google_today()
-    return tuple(
-        console.top_rows(token, site_url, until - LOOK_BACK, until, dimension)
-        for dimension in ("country", "page")
-    )
+    for row in connections.accounts(google.SEARCH_CONSOLE, workspace):
+        with contextlib.suppress(google.Withdrawn, console.TokenRefused, console.NoAccess):
+            token = connections.access_token(row, workspace)
+            return tuple(
+                console.top_rows(token, site_url, until - LOOK_BACK, until, dimension)
+                for dimension in ("country", "page")
+            )
+    raise google.Withdrawn
 
 
-def adopt(
-    workspace: Workspace, user_id, sites: list[Site], level: str, site_url: str, asked: dict | None
-) -> None:
+def adopt(workspace: Workspace, user_id, sites: list[Site], site_url: str, asked: dict | None) -> None:
     """Give new sites this property and import everything Google has for it. Inside the
     transaction that made them, so there is never a site without the figures asked for."""
     for site in sites:
-        properties.give(workspace, user_id, site.id, level, site_url, asked)
+        properties.give(workspace, user_id, site.id, site_url, asked)
     properties.start(workspace, user_id, sites[0].id, properties.MONTHS_MAX)

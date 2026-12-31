@@ -181,9 +181,9 @@ def path(site: str, tail: str = "") -> str:
 
 
 def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
-    wanted = [{"level": "workspace", "site_url": s} for s in site_urls]
+    wanted = [{"site_url": s} for s in site_urls]
     shown = client.get(path(site)).json()["properties"]
-    seen = [{"id": p["id"], "level": p["level"]} for p in shown]
+    seen = [p["id"] for p in shown]
     response = send(client, "put", path(site), {"properties": wanted, "seen": seen})
     assert response.status_code == status, response.content
     return response.json()
@@ -881,9 +881,9 @@ def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     fake.add(DOMAIN, {})
     site = site_for(owner)
     use(owner, site, WWW)
-    first = {"id": str(Property.objects.get().id), "level": "workspace"}
+    first = str(Property.objects.get().id)
     use(owner, site, WWW, DOMAIN)
-    mine = [{"level": "workspace", "site_url": WWW}]
+    mine = [{"site_url": WWW}]
     stale = send(owner, "put", path(site), {"properties": mine, "seen": [first]})
     assert stale.status_code == 409 and SiteProperty.objects.count() == 2
     assert not Job.objects.filter(kind=properties.REMOVE_JOB).exists()
@@ -894,15 +894,15 @@ def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     assert send(owner, "put", path(site), {"properties": [], "seen": [first]}).status_code == 409
 
 
-def test_a_list_seen_before_the_property_moved_to_another_connection_is_refused(owner, fake):
+def test_a_property_another_account_took_over_meanwhile_can_still_be_taken_off(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {})
     site = site_for(owner)
     use(owner, site, WWW)
-    seen = [{"id": str(Property.objects.get().id), "level": "workspace"}]
+    seen = [str(Property.objects.get().id)]
     Property.objects.update(level="organisation")
-    assert send(owner, "put", path(site), {"properties": [], "seen": seen}).status_code == 409
-    assert SiteProperty.objects.exists()
+    assert send(owner, "put", path(site), {"properties": [], "seen": seen}).status_code == 200
+    assert not SiteProperty.objects.exists()
 
 
 def test_google_is_not_asked_again_once_the_import_may_not_go_on(monkeypatch):
@@ -950,10 +950,10 @@ def test_a_property_dropped_while_it_was_chosen_again_is_checked_with_google(own
                 SiteProperty.objects.all().delete()
         return found
 
-    mine = [{"level": "workspace", "site_url": WWW}]
+    mine = [{"site_url": WWW}]
     for drop in (False, True):
         use(owner, site, WWW)
-        seen = [] if drop else [{"id": str(Property.objects.get().id), "level": "workspace"}]
+        seen = [] if drop else [str(Property.objects.get().id)]
         with monkeypatch.context() as patched:
             patched.setattr(properties, "of_site", then_dropped)
             answer = send(owner, "put", path(site), {"properties": mine, "seen": seen})
@@ -1044,14 +1044,16 @@ def test_only_properties_the_account_can_read_are_offered_and_accepted(owner, fa
         (DOMAIN, True),
         ("https://other.example/", False),
     ]
-    assert found["problems"] == {}
+    assert found["problems"] == []
     use(owner, site, "https://unverified.example/", status=400)
     use(owner, site, "https://elsewhere.example/", status=400)
     assert not Property.objects.exists()
     use(owner, site, AU)
     # One the site has already isn't asked about again, so it can stay while Google is away.
     fake.live.clear()
-    assert owner.get(path(site, "/available")).json()["problems"] == {"workspace": "reconnect"}
+    assert owner.get(path(site, "/available")).json()["problems"] == [
+        {"email": "sam@agency.example", "problem": "reconnect"}
+    ]
     assert len(use(owner, site, AU)["properties"]) == 1
 
 

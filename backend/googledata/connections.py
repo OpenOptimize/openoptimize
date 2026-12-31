@@ -1,4 +1,4 @@
-"""Making, using and ending a Google connection. See docs/decisions/0070 and 0129.
+"""Making, using and ending a Google connection. See docs/decisions/0070 and 0130.
 
 Locks follow docs/decisions/0040: the workspace, the person's membership, then the
 connection. One advisory lock for the install makes changes take turns, since the same Google
@@ -38,7 +38,6 @@ from .models import (
 
 log = logging.getLogger(__name__)
 
-LEVELS = (ORGANISATION, WORKSPACE)
 PRODUCTS = tuple(google.SCOPES)
 Problem = Connection.Problem
 Ended = Literal["ended", "shared", "untold"]
@@ -68,12 +67,14 @@ class AlreadyGone(Exception):
     """There is no connection to end. Whether Google was told isn't known here."""
 
 
-def _rows(product: str, level: str, workspace: Workspace):
+def _level(level: str, workspace: Workspace):
     if level == ORGANISATION:
-        rows = OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
-    else:
-        rows = WorkspaceConnection.objects.in_workspace(workspace)
-    return rows.filter(product=product)
+        return OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
+    return WorkspaceConnection.objects.in_workspace(workspace)
+
+
+def _rows(product: str, level: str, workspace: Workspace):
+    return _level(level, workspace).filter(product=product)
 
 
 def accounts(product: str, workspace: Workspace) -> list[Connection]:
@@ -86,16 +87,12 @@ def accounts(product: str, workspace: Workspace) -> list[Connection]:
     ]
 
 
-def get(workspace: Workspace, account_id: uuid.UUID) -> Connection | None:
-    """The account by its id, if this workspace can use it."""
-    return next(
-        (row for product in PRODUCTS for row in accounts(product, workspace) if row.id == account_id), None
-    )
-
-
-def find(level: str, workspace: Workspace) -> Connection | None:
-    """The first account that reads Search Console at this level, if there is one."""
-    return next((row for row in accounts(google.SEARCH_CONSOLE, workspace) if row.level == level), None)
+def get(workspace: Workspace, account_id: uuid.UUID, level: str = "") -> Connection | None:
+    """The account by its id, if this workspace can use it. Quicker with its level."""
+    for at in [level] if level else [WORKSPACE, ORGANISATION]:
+        if row := _level(at, workspace).filter(id=account_id).first():
+            return row
+    return None
 
 
 def pick(
@@ -265,7 +262,7 @@ def revision(row: Connection) -> str:
     return hashlib.sha256(row.token_sealed.encode()).hexdigest()[:32]
 
 
-def _elsewhere(row: Connection) -> bool:
+def elsewhere(row: Connection) -> bool:
     """Whether anything else on the install may be reading with the same Google account: another
     product, workspace or organization. One without a name could be any account."""
     for model in (OrganisationConnection, WorkspaceConnection):
@@ -294,7 +291,7 @@ def disconnect(workspace: Workspace, user_id, account_id: uuid.UUID, seen: str) 
             raise Busy if _being_ended() else AlreadyGone
         if revision(row) != seen:
             raise Replaced
-        shared = _elsewhere(row)
+        shared = elsewhere(row)
         _rows(row.product, row.level, workspace).filter(id=row.id).delete()
         if shared:
             return "shared"

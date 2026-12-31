@@ -221,7 +221,7 @@ def run(job: Job) -> None:
 
 def _pass_on(job: Job) -> bool:
     """Go on with another account that may read the property, as this one can't any more. False
-    when every account has been tried (docs/decisions/0129)."""
+    when every account has been tried (docs/decisions/0130)."""
     found = _mine(job).first()
     tried = [*job.payload.get("tried", []), job.payload.get("account", "")]
     if found is None or _reader(found, tried) is None:
@@ -232,8 +232,15 @@ def _pass_on(job: Job) -> bool:
     return True
 
 
-def _reader(found: Property, tried: Collection[str] = ()) -> connections.Connection | None:
-    workspace = Workspace.objects.select_related("organisation").get(id=found.workspace_id)
+def _reader(
+    found: Property, tried: Collection[str] = (), workspace: Workspace | None = None
+) -> connections.Connection | None:
+    workspace = workspace or Workspace.objects.select_related("organisation").get(id=found.workspace_id)
+    # Looked up around every question to Google, so the usual one is asked for by itself first.
+    if found.account is not None and str(found.account) not in tried:
+        usual = connections.get(workspace, found.account, found.level)
+        if usual is not None and usual.problem != connections.Problem.RECONNECT:
+            return usual
     rows = connections.accounts(google.SEARCH_CONSOLE, workspace)
     return connections.pick(rows, found.level, found.account, tried)
 
@@ -254,7 +261,7 @@ class _Google:
         found = Property.objects.in_workspace(self.workspace).filter(id=self.property_id).first()
         if found is None:
             raise _Stopped
-        return _check_connected(found, self.tried)
+        return _check_connected(found, self.tried, self.workspace)
 
     def same(self) -> None:
         """One job reads through one connection, so no day or refusal mixes two accounts."""
@@ -293,8 +300,10 @@ class _Google:
         raise google.Withdrawn
 
 
-def _check_connected(found: Property, tried: Collection[str] = ()) -> connections.Connection:
-    row = _reader(found, tried)
+def _check_connected(
+    found: Property, tried: Collection[str] = (), workspace: Workspace | None = None
+) -> connections.Connection:
+    row = _reader(found, tried, workspace)
     if row is None:
         raise jobs.JobFailed(NOT_CONNECTED)
     return row

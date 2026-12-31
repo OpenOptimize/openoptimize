@@ -14,6 +14,11 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Connect several Google accounts for Search Console.** If one stops working, or can't see a property any more, another that can
+  takes over by itself, so imports carry on when someone leaves. Settings → Integrations shows each account's address, and
+  says who takes over before you disconnect one. Accounts you have connected keep working, and show their address once you
+  reconnect them. OpenOptimize now also asks Google for the account's email address, so if you made your own Google keys, add
+  the `openid` and `userinfo.email` scopes under **Data access** (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
   kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
