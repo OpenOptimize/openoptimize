@@ -174,8 +174,8 @@ def resolve(workspace_id, site: Site, linked_to: Iterable[str]) -> dict[str, Tar
 
 
 def _there(check: LinkCheck) -> bool:
-    """Whether nothing is known against the address itself being the page."""
-    return not check.redirected and (check.status is None or 200 <= check.status < 300)
+    """Whether nothing says the address itself is not the page: a refusal may only refuse us."""
+    return not check.redirected and check.status not in GONE
 
 
 def _loosely(workspace_id, site: Site, unknown: list[str]) -> dict[str, UUID]:
