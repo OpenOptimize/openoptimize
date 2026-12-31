@@ -44,8 +44,8 @@ from googledata import joining
 from googledata import pages as search_pages
 from usage import budget, record
 
-from . import addresses, finding
-from .models import Page, PageLink, PageUrl, Site, SitePage, SiteScope
+from . import addresses, finding, linkgraph
+from .models import LinkCheck, Page, PageLink, PageUrl, Site, SitePage, SiteScope
 
 log = logging.getLogger(__name__)
 
@@ -651,6 +651,9 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             page.save()
             links = out.links
             counts["index_read" if not mark else "index_excluded"] = 1
+            if mark in linkgraph.ANSWERED:
+                # This read replaces whatever a link check said of the address, so it can't come back.
+                LinkCheck.objects.in_workspace(workspace_id).filter(address=page.address).delete()
         if new_other is not None:
             # The site lists the page this one leads to, so the site's run reads it too.
             listed, created = SitePage.objects.in_workspace(workspace_id).get_or_create(
