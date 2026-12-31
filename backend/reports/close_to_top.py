@@ -9,7 +9,8 @@ from googledata.clickrate import GOAL
 from googledata.models import Source
 
 from .registry import Answer, Ask, Card, Column, Number, Offer, Report, Row
-from .rows import matching, ordered, paged
+from .rows import add_addresses, matching, ordered, paged
+from .words import counted
 
 KEY = "close-to-the-top"
 # Fewer impressions than this and an average position says little about where a search comes.
@@ -35,8 +36,6 @@ SETTINGS = (
 def _check(said: dict[str, Any]) -> str:
     if said["first"] > said["last"]:
         return "The first position can't be below the last"
-    if said["goal"] >= said["first"]:
-        return "The position to reach has to be above the first position"
     return ""
 
 
@@ -69,12 +68,11 @@ def _rate(ask: Ask) -> float | None:
     return clickrate.clicked_at(ask.workspace, ask.site.id, ask.periods[0], ask.settings["goal"])
 
 
-def _extra(row: dict, rate: float | None) -> int | None:
-    return None if rate is None else clickrate.more_clicks(row["clicks"], row["impressions"], rate)
-
-
-def _searches(count: int) -> str:
-    return "1 search" if count == 1 else f"{count:,} searches"
+def _extra(row: dict, rate: float | None, goal: int) -> int | None:
+    """None for one that is there already, as nothing is known of what more it could get."""
+    if rate is None or row["position"] <= goal:
+        return None
+    return clickrate.more_clicks(row["clicks"], row["impressions"], rate)
 
 
 def _card(ask: Ask, found: list[dict], rate: float | None) -> Card:
@@ -84,11 +82,13 @@ def _card(ask: Ask, found: list[dict], rate: float | None) -> Card:
     if rate is None:
         few = "There is too little data to estimate the clicks they could bring."
         return Card(len(found), "search" if len(found) == 1 else "searches", few)
-    extra = sum(_extra(row, rate) or 0 for row in found)
-    start, end = ask.periods[0]
-    label = f"more {'click' if extra == 1 else 'clicks'} in {(end - start).days + 1} days"
-    which = "If this 1 search" if len(found) == 1 else f"If all {len(found):,} searches"
-    return Card(extra, label, f"{which} reached position {goal}. An estimate.")
+    below = [extra for row in found if (extra := _extra(row, rate, goal)) is not None]
+    if not below:
+        there = f"{'It is' if len(found) == 1 else 'All are'} at position {goal} or higher already."
+        return Card(len(found), "search" if len(found) == 1 else "searches", there)
+    which = "If this 1 search" if len(below) == 1 else f"If all {len(below):,} searches"
+    label = f"more {'click' if sum(below) == 1 else 'clicks'} in {counted(ask.days, 'day')}"
+    return Card(sum(below), label, f"{which} reached position {goal}. An estimate.")
 
 
 def card(ask: Ask) -> Card:
@@ -104,22 +104,27 @@ def work(ask: Ask) -> Answer:
         Row(
             row["query"],
             "query",
-            {**{m: row[m] for m in query.METRICS}, "extra": _extra(row, rate)},
+            {**{m: row[m] for m in query.METRICS}, "extra": _extra(row, rate, goal)},
         )
         for row in found
     ]
+    # A search can be looked for by its page too, so those are needed first.
+    if listing.search:
+        add_addresses(ask, rows)
     match = matching(rows, listing.search)
-    sort = listing.sort or ("extra" if rate is not None else "impressions")
-    down = listing.descending if listing.descending is not None else sort not in ("name", "position")
+    # Its own order when there is nothing to sort that column by on these dates.
+    known = listing.sort and (listing.sort != "extra" or rate is not None)
+    sort = listing.sort if known else ("extra" if rate is not None else "impressions")
+    down = listing.descending if known else None
+    down = down if down is not None else sort not in ("name", "position")
     shown = paged(ordered(match, sort, down, ties="impressions"), listing)
-    asked = performance.Asked(Source.WEB, ask.periods[:1])
-    best = performance.page_for(ask.workspace, ask.site.id, asked, [row.name for row in shown])
+    if not listing.search:
+        add_addresses(ask, shown)
     for row in shown:
-        row.address = best.get(row.name, "")
         row.why = _why(row.values, rate, goal)
     offer = None
     if not found and least > FEWEST and (more := len(_found(ask, FEWEST))):
-        label = f"Show the {_searches(more)} with at least {FEWEST} impressions"
+        label = f"Show the {counted(more, 'search', 'searches')} with at least {FEWEST} impressions"
         offer = Offer(label, {**ask.settings, "impressions": FEWEST})
     extra = [Column("extra", "Extra clicks", help=f"An estimate, if it reached position {goal}")]
     return Answer(
@@ -137,27 +142,27 @@ def work(ask: Ask) -> Answer:
         descending=down,
         how=_how(ask, rate),
         left_out=_left_out(ask),
-        empty=f"No searches at these positions with at least {least:,} impressions",
+        empty=f"No searches at these positions with at least {counted(least, 'impression')}",
         offer=offer,
     )
 
 
 def _why(values: dict[str, Any], rate: float | None, goal: int) -> str:
     shown, clicks = values["impressions"], values["clicks"]
-    at = f"Position {values['position']:.1f}, with {shown:,} impression{'' if shown == 1 else 's'}."
+    at = f"Position {values['position']:.1f}, with {counted(shown, 'impression')}."
     if rate is None:
         return f"{at} There is too little data to estimate the clicks it could bring."
-    then = round(shown * rate)
-    return (
-        f"{at} At position {goal}, {shown:,} × {rate:.1%} is about {then:,} clicks. It gets {clicks:,} now."
-    )
+    if values["extra"] is None:
+        return f"{at} It is at position {goal} or higher already, so there is no estimate."
+    then = counted(round(shown * rate), "click")
+    return f"{at} At position {goal}, {shown:,} × {rate:.1%} is about {then}. It gets {clicks:,} now."
 
 
 def _how(ask: Ask, rate: float | None) -> list[str]:
     said, goal = ask.settings, ask.settings["goal"]
     how = [
         f"Searches with an average position from {said['first']:g} to {said['last']:g}, shown at least "
-        f"{said['impressions']:,} times.",
+        f"{counted(said['impressions'], 'time')}.",
     ]
     if rate is None:
         return [
@@ -180,11 +185,8 @@ def _left_out(ask: Ask) -> list[str]:
     all_, named = said["whole"]["clicks"], said["matched"]["clicks"]
     out = ["Searches with an operator such as site: are left out."]
     if all_ > named:
-        clicks = "click" if all_ == 1 else "clicks"
-        out.insert(
-            0,
-            f"Google doesn't say what was searched for {all_ - named:,} of {all_:,} {clicks} on these dates.",
-        )
+        of = f"{all_ - named:,} of {counted(all_, 'click')}"
+        out.insert(0, f"Google doesn't say what was searched for {of} on these dates.")
     return out
 
 

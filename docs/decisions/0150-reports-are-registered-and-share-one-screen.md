@@ -24,7 +24,8 @@ answers: many of them, from several parts of the app, that all look and behave a
   both call the same code for the rule, for the site's own CTR and for the clicks it could bring. The positions and the fewest impressions start
   as the site's own limits, so changing them in the site's settings changes both.
 - **The position to reach is a setting, and 3 to begin with**, as in Opportunities. The CTR there is the site's own, with the same least
-  figures: 1,000 impressions and 20 clicks. Without them nothing is estimated and the list goes by impressions.
+  figures: 1,000 impressions and 20 clicks. Without them nothing is estimated and the list goes by impressions. A search
+  already at that position or higher has no estimate.
 - **The floor of 100 impressions isn't lowered for a small site without saying so.** When no search meets it, the report says so and
   offers the searches with at least 10, if there are any.
 - **Searches with an operator, such as `site:`, are left out.** They are someone looking at the site, not for it.

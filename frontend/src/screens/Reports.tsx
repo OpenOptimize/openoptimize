@@ -1,5 +1,5 @@
 // Every report on the site's figures, each with what it found in one line. See decision 0150.
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Blank, primary, SiteHead } from '@/components/site/bits'
@@ -22,7 +22,12 @@ export function Reports() {
 }
 
 function All({ site }: { site: Site }) {
-  const { data, error, reload } = useLoad(() => api.get<ReportList>(`/sites/${site.id}/reports`), [site.id])
+  const [moving, setMoving] = useState(false)
+  const { data, error, reload } = useLoad(() => api.get<ReportList>(`/sites/${site.id}/reports`), [site.id], moving ? 10_000 : null)
+  const importing = data?.search?.importing ?? false
+  if (importing !== moving) setMoving(importing)
+  // Changes when more has come in, which is when the cards have something new to say.
+  const held = `${data?.search?.first} ${data?.search?.last} ${data?.search?.days_done}`
   const turn = useRef(queue(AT_ONCE)).current
   // One that needs no figures from Google can be made without them.
   const ready = !!data?.search?.period
@@ -44,13 +49,13 @@ function All({ site }: { site: Site }) {
           {saved.length > 0 && (
             <section aria-labelledby="saved-reports">
               <h2 id="saved-reports" className="mb-3 text-[15px] font-semibold">Saved</h2>
-              <Grid>{saved.map((s) => <Card key={s.id} site={site} turn={turn} report={s.report} title={s.name} about={`${data.reports.find((r) => r.key === s.report)!.title}${s.range === '28' ? '' : `, ${(RANGES[s.range] ?? 'custom dates').toLowerCase()}`}`} to={savedTo(site.id, s)} asked={{ range: s.range, settings: JSON.stringify(s.settings) }} />)}</Grid>
+              <Grid>{saved.map((s) => <Card key={s.id} held={held} site={site} turn={turn} report={s.report} title={s.name} about={`${data.reports.find((r) => r.key === s.report)!.title}${s.range === '28' ? '' : `, ${(RANGES[s.range] ?? 'custom dates').toLowerCase()}`}`} to={savedTo(site.id, s)} asked={{ range: s.range, settings: JSON.stringify(s.settings) }} />)}</Grid>
             </section>
           )}
           {reports.length > 0 && (
             <section aria-labelledby={saved.length > 0 ? 'all-reports' : undefined} aria-label={saved.length > 0 ? undefined : 'All reports'}>
               {saved.length > 0 && <h2 id="all-reports" className="mb-3 text-[15px] font-semibold">All reports</h2>}
-              <Grid>{reports.map((r) => <Card key={r.key} site={site} turn={turn} report={r.key} title={r.title} about={r.about} to={`/sites/${site.id}/reports/${r.key}`} asked={{}} />)}</Grid>
+              <Grid>{reports.map((r) => <Card key={r.key} held={held} site={site} turn={turn} report={r.key} title={r.title} about={r.about} to={`/sites/${site.id}/reports/${r.key}`} asked={{}} />)}</Grid>
             </section>
           )}
         </div>
@@ -61,9 +66,9 @@ function All({ site }: { site: Site }) {
 
 const Grid = ({ children }: { children: React.ReactNode }) => <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">{children}</ul>
 
-function Card({ site, turn, report, title, about, to, asked }: { site: Site; turn: Turn; report: string; title: string; about: string; to: string; asked: Record<string, string> }) {
+function Card({ held, site, turn, report, title, about, to, asked }: { held: string; site: Site; turn: Turn; report: string; title: string; about: string; to: string; asked: Record<string, string> }) {
   const query = new URLSearchParams(asked).toString()
-  const { data, error } = useLoad(() => turn(() => api.get<ReportCard>(`/sites/${site.id}/reports/${report}/card?${query}`)), [report, query])
+  const { data, error } = useLoad(() => turn(() => api.get<ReportCard>(`/sites/${site.id}/reports/${report}/card?${query}`)), [report, query, held])
   return (
     // The whole card opens the report, and its title is what a screen reader hears as the link.
     <li className="relative flex min-w-0 flex-col rounded-[12px] border p-4 hover:bg-muted">

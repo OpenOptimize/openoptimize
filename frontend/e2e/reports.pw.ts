@@ -55,6 +55,8 @@ test('settings are changed, and only what differs is kept in the address', async
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect.poll(() => api.reportsAsked.at(-1)).toEqual({ settings: '{"last":10}' })
   await expect(settings).toContainText('1 changed')
+  // Someone using a keyboard is still where they were.
+  await expect(settings).toBeFocused()
   await settings.click()
   await expect(page.getByLabel('To position')).toHaveValue('10')
   await page.getByRole('button', { name: 'Reset' }).click()
@@ -87,6 +89,23 @@ test('a report is saved under a name, renamed and deleted', async ({ page, api }
   await page.getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByRole('heading', { name: 'Close to the top' })).toBeVisible()
   expect(api.reports!.saved).toEqual([])
+})
+
+test('nothing is saved while the figures are still for what was asked before', async ({ page }) => {
+  await page.goto(ONE)
+  await expect(page.getByRole('button', { name: row(1).name, exact: true })).toBeVisible()
+  let go = () => {}
+  const held = new Promise<void>((r) => { go = r })
+  await page.route('**/reports/close-to-the-top?*', async (route) => { await held; await route.fallback() })
+  await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+  await page.getByLabel('To position').fill('10')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByLabel('Name').fill('First page')
+  const save = page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  go()
+  await expect(save).toBeEnabled()
 })
 
 test('it says how it was worked out and what it leaves out', async ({ page }) => {

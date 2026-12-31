@@ -14,13 +14,23 @@ export function figure(value: number | string | null | undefined, kind: ReportKi
   return count(value)
 }
 
-/** Which way a column is first sorted: figures from the most, and names, dates and positions from the first. */
+/** Which way a column is first sorted: names and positions from the first, and figures and dates from the most and the newest. */
 export const firstWay = (kind: ReportKind | undefined) => (kind === undefined || kind === 'position' || kind === 'text' ? 'asc' : 'desc')
 
 /** Only what differs from the usual, so an address stays short and follows the site's own limits. */
 export function changed(settings: Settings, offered: ReportSetting[]): string {
   const own = offered.filter((s) => settings[s.name] !== undefined && settings[s.name] !== s.default)
   return own.length ? JSON.stringify(Object.fromEntries(own.map((s) => [s.name, settings[s.name]]))) : ''
+}
+
+/** What the address asks for, which is ahead of the answer while it loads and stays when it is refused. */
+export function inAddress(said: string, offered: ReportSetting[]): Settings {
+  let own: unknown
+  try {
+    own = JSON.parse(said || '{}')
+  } catch { /* The server says what is wrong with it. */ }
+  const given = (typeof own === 'object' && own ? own : {}) as Settings
+  return Object.fromEntries(offered.map((s) => [s.name, given[s.name] ?? s.default]))
 }
 
 /** A saved report, opened with all it was saved with. */

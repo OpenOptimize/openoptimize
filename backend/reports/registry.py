@@ -77,7 +77,8 @@ class Listing:
     """What the table is set to. A report with few rows can leave it to `rows.listed`."""
 
     search: str = ""
-    # A column's key, `name`, or empty for the report's own order.
+    # A column's key, `name`, or empty for the report's own order. A report with nothing to sort by it on
+    # these dates uses its own order, and says so in the answer.
     sort: str = ""
     descending: bool | None = None
     limit: int = 50
@@ -93,9 +94,16 @@ class Ask:
     # The dates asked for, then the ones compared with when the report compares. Empty when the site has no
     # Search Console figures, which only a report without `needs_search` is ever asked.
     periods: list[Period] = field(default_factory=list)
-    # The newest day held.
+    # The oldest and the newest day held.
+    first: date | None = None
     last: date | None = None
     listing: Listing = field(default_factory=Listing)
+
+    @property
+    def days(self) -> int:
+        """How many days the dates cover, without those from before there were any figures."""
+        start, end = self.periods[0]
+        return (end - max(start, self.first or start)).days + 1
 
 
 Kind = Literal["count", "change", "position", "percent", "text", "date"]

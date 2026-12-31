@@ -15,7 +15,7 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
 import { useAddress, useNarrow } from '@/lib/page'
-import { changed, figure, firstWay } from '@/lib/reports'
+import { changed, figure, firstWay, inAddress } from '@/lib/reports'
 import { useCan } from '@/lib/session'
 import { shortAddress } from '@/lib/sites'
 import type { ReportAnswer, ReportColumn, ReportList, ReportRow, SettingValue, Site, SitePageRow } from '@/lib/types'
@@ -125,9 +125,9 @@ function One({ site, report }: { site: Site; report: string }) {
                 <Search aria-hidden className="size-3.5 flex-none" />
                 <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search this report" aria-label="Search this report" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
               </label>
-              <ReportSettings key={JSON.stringify(data.settings)} offered={data.report.settings} settings={data.settings} set={set} />
+              <ReportSettings offered={data.report.settings} settings={inAddress(get('settings'), data.report.settings)} set={set} />
               {list && data.rows.length > 0 && <SortBy value={sort} set={(s) => change({ sort: s, direction: firstWay(columns.find((c) => c.key === s)?.kind) })} options={[...columns.map((c): [string, string] => [c.key, c.label]), ['name', named]]} />}
-              <SaveReport key={saved?.id} site={site.id} answer={data} saved={saved} done={(s) => { change({ saved: s.id }); void kept.reload() }} gone={() => change({ saved: '' })} />
+              <SaveReport site={site.id} answer={data} fresh={fresh} saved={saved} done={(s) => { change({ saved: s.id, page: get('page') }); void kept.reload() }} gone={() => change({ saved: '', page: get('page') })} />
               <HowWorked how={data.how} leftOut={data.left_out} />
             </div>
           </div>

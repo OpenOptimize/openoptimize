@@ -239,8 +239,8 @@ def list_reports(request: HttpRequest, site_id: UUID):
 
 
 def _ask(asked: Asked, site: Site, settings: dict[str, Any], listing: Listing) -> Ask:
-    last = asked.stand.last if asked.stand else None
-    return Ask(asked.workspace, site, settings, asked.periods or [], last, listing)
+    first, last = (asked.stand.first, asked.stand.last) if asked.stand else (None, None)
+    return Ask(asked.workspace, site, settings, asked.periods or [], first, last, listing)
 
 
 @router.get("/sites/{site_id}/reports/{key}/card", response=CardOut)
@@ -312,7 +312,7 @@ def _answer(
         return report.work(_ask(asked, site, settings, listing))
 
     answer = of(page)
-    if given.sort and given.sort not in ("name", *(c.key for c in answer.columns)):
+    if answer.sort not in ("name", *(c.key for c in answer.columns)):
         raise HttpError(400, "This report can't be sorted by that.")
     pages = max(1, -(-answer.total // PAGE_SIZE))
     return (answer, page) if page <= pages else (of(pages), pages)
@@ -356,7 +356,8 @@ def _begin(request: HttpRequest, place: Place, site_id: UUID, action: Action) ->
 
 
 def _write(row: SavedReport, payload: SaveIn, settings: dict[str, Any]) -> None:
-    name = " ".join(payload.name.split())
+    # Postgres can't hold a NUL.
+    name = " ".join(payload.name.replace("\0", " ").split())
     if not name:
         raise HttpError(400, "Give it a name")
     row.name, row.range, row.settings = name, payload.range, settings

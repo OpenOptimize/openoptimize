@@ -72,16 +72,19 @@ export function HowWorked({ how, leftOut }: { how: string[]; leftOut: string[] }
   )
 }
 
+type Saving = { site: string; answer: ReportAnswer; /** False while the answer is for something else than what is asked now. */ fresh: boolean; saved: SavedReport | null; done: (saved: SavedReport) => void; gone: () => void }
+
 /** `saved` is the one that is open, if it is one. */
-export function SaveReport({ site, answer, saved, done, gone }: { site: string; answer: ReportAnswer; saved: SavedReport | null; done: (saved: SavedReport) => void; gone: () => void }) {
+export function SaveReport({ site, answer, fresh, saved, done, gone }: Saving) {
+  const same = !!saved && saved.range === (answer.search?.range || '28') && answer.report.settings.every((s) => saved.settings[s.name] === answer.settings[s.name])
   return (
-    <Opens label={saved ? 'Saved' : 'Save'} icon={<Bookmark aria-hidden className={`size-3.5 ${saved ? 'fill-current' : ''}`} />}>
-      {(close) => <SaveForm site={site} answer={answer} saved={saved} done={(s) => { close(); done(s) }} gone={() => { close(); gone() }} />}
+    <Opens label={saved ? 'Saved' : 'Save'} note={saved && fresh && !same ? 'changed since' : undefined} icon={<Bookmark aria-hidden className={`size-3.5 ${saved ? 'fill-current' : ''}`} />}>
+      {(close) => <SaveForm site={site} answer={answer} fresh={fresh} saved={saved} done={(s) => { close(); done(s) }} gone={() => { close(); gone() }} />}
     </Opens>
   )
 }
 
-function SaveForm({ site, answer, saved, done, gone }: { site: string; answer: ReportAnswer; saved: SavedReport | null; done: (saved: SavedReport) => void; gone: () => void }) {
+function SaveForm({ site, answer, fresh, saved, done, gone }: Saving) {
   const [name, setName] = useState(saved?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -100,14 +103,14 @@ function SaveForm({ site, answer, saved, done, gone }: { site: string; answer: R
   const change = () => run(async () => done(await api.put<SavedReport>(`/sites/${site}/saved-reports/${saved!.id}`, body)))
   const remove = () => run(async () => { await api.delete(`/sites/${site}/saved-reports/${saved!.id}`); gone() })
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (body.name && !busy) void (saved ? change() : add()) }}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (body.name && !busy && fresh) void (saved ? change() : add()) }}>
       <label className="grid gap-1.5"><span className="font-medium">Name</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} disabled={busy} className={field} /></label>
       <p className="text-[12.5px] text-muted-foreground">Keeps these settings and dates, for everyone who can see this report.</p>
       {error && <Notice tone="over">{error}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
         {saved && <button type="button" className="btn mr-auto max-sm:h-10!" disabled={busy} onClick={() => void remove()}>Delete</button>}
-        {saved && <button type="button" className="btn max-sm:h-10!" disabled={busy || !body.name || body.name === saved.name} onClick={() => void add()}>Save as new</button>}
-        <button className={primary} disabled={busy || !body.name}>Save</button>
+        {saved && <button type="button" className="btn max-sm:h-10!" disabled={busy || !fresh || !body.name || body.name === saved.name} onClick={() => void add()}>Save as new</button>}
+        <button className={primary} disabled={busy || !fresh || !body.name}>Save</button>
       </div>
     </form>
   )
