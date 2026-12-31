@@ -51,7 +51,9 @@ def of(workspace_id, site: Site, page_id: UUID) -> dict:
     for row in going.values():
         row["title"] = named[row["page"]][1] if row["page"] in named else ""
     listed = Page.objects.in_workspace(workspace_id).filter(id__in=linkgraph.listed(workspace_id, site))
-    known = listed.filter(id=page_id, mark__in=linkgraph.STANDING, links_version=pagefacts.LINKS_VERSION).exists()
+    known = listed.filter(
+        id=page_id, mark__in=linkgraph.STANDING, links_version=pagefacts.LINKS_VERSION
+    ).exists()
 
     def order(row: dict) -> tuple:
         return (not row["in_text"], row["title"].casefold(), row["address"])
