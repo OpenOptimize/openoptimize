@@ -10,6 +10,8 @@ import { useLoad } from '@/lib/useLoad'
 import { primary } from './bits'
 
 const field = 'h-9 w-full min-w-0 rounded-lg border bg-background px-3 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring max-sm:h-10'
+/** The most the server gives at once. */
+const NAMES_SHOWN = 20
 type Known = NamedPage & { id: string }
 const known = (pages: NamedPage[]) => pages.filter((p): p is Known => p.id !== null)
 
@@ -130,7 +132,7 @@ export function PagePicker({ site, chosen, set }: { site: Site; chosen: Known[];
               {p.title && <span className="block truncate text-[12.5px] text-muted-foreground">{shortAddress(p.address, site.home)}</span>}
             </button></li>
           ))}
-          {offered.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">{error ? error.message : !data ? 'Loading…' : data.length ? 'Type more to find others' : 'No pages match'}</li>}
+          {offered.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">{error ? error.message : !data ? 'Loading…' : data.length >= NAMES_SHOWN ? 'Type more to find others' : 'No other pages match'}</li>}
         </ul>
       </div>
     </div>

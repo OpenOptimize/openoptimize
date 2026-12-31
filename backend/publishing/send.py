@@ -1055,9 +1055,11 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     began = attempt.update_began or posts.since(client.clock)
     with jobs.leased(sending.job):
         # Written down before it is asked for, as for a new post.
-        if not attempts.update(sent=sent, update_began=began):
+        # A try after a lost answer finds the post as the first try left it, so the first one's stands.
+        was = attempt.post_was or before.status
+        if not attempts.update(sent=sent, update_began=began, post_was=was):
             raise jobs.Gone
-    attempt.sent, attempt.update_began = sent, began
+    attempt.sent, attempt.update_began, attempt.post_was = sent, began, was
     refused = None
     with jobs.leased(sending.job):
         _ready_for(sending, ends)
@@ -1310,7 +1312,6 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         create_began=None,
         response_code=post.code,
         post_id=post.id,
-        post_was=before.status if before else "",
         **_as_left_there(post),
     )
     if not changed:

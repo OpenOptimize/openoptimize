@@ -470,6 +470,8 @@ def test_publishing_a_draft_isnt_asked_about_because_an_answer_was_lost(owner, w
     wp.fails("POST", r"wp/v2/posts/\d+", LOST, after=True)
     publication, attempt = again(owner, brief, connected)
     assert (attempt.asked, attempt.error, publication.post_status) == ("", "", "publish")
+    # What it was before the first try, not as that left it.
+    assert (attempt.tries, attempt.post_was) == (2, "draft")
 
 
 # --- where it will be --------------------------------------------------------------------------
