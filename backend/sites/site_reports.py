@@ -90,10 +90,15 @@ def work(ask: Ask) -> Answer:
         down = (which, sort) not in _UPWARD
     match = matching(rows, listing.search)
     total = len(match)
+    in_order = ordered(match, sort, down, ties="impressions")
+    # A page with no path to it at all is the farthest, and would otherwise come last.
+    if which == "deep" and sort == "depth" and down:
+        in_order.sort(key=lambda r: r.values.get("depth") is not None)
     return Answer(
         card=_card(built, which, len(rows)),
         columns=[Column(c.key, c.label, c.kind, c.help) for c in columns],
-        rows=paged(ordered(match, sort, down, ties="impressions"), listing),
+        rows=paged(in_order, listing),
+        on="page",
         total=total,
         sort=sort,
         descending=down,

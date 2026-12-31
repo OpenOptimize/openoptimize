@@ -683,6 +683,8 @@ export type ReportAnswer = {
   page_size: number
   sort: string
   direction: 'asc' | 'desc'
+  /** What its rows are. */
+  on: 'query' | 'page'
   how: string[]
   left_out: string[]
   empty: string

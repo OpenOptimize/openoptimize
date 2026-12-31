@@ -10,6 +10,8 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from engine import pagefacts
+
 from . import addresses, linkgraph
 from .models import Page, Site
 
@@ -73,7 +75,7 @@ def build(workspace_id, site: Site) -> Built:
             p["address"],
             " ".join((p["title"] or p["h1"]).split()),
             live=p["mark"] == "" and p["read_at"] is not None,
-            read=p["links_version"] is not None,
+            read=p["links_version"] == pagefacts.LINKS_VERSION and p["mark"] in linkgraph.STANDING,
         )
         for p in pages.values(*fields).iterator(chunk_size=2000)
     }
@@ -81,6 +83,7 @@ def build(workspace_id, site: Site) -> Built:
     broken: dict[str, Fault] = {}
     redirected: dict[str, Fault] = {}
     unchecked = {address for address, t in targets.items() if not t.checked}
+    worded: set[tuple[UUID, UUID, str]] = set()
     for link in linkgraph.links(workspace_id, site):
         target = targets.get(link.address)
         source = nodes.get(link.source)
@@ -89,9 +92,11 @@ def build(workspace_id, site: Site) -> Built:
         in_text = link.place == "text"
         if target.broken or target.redirected:
             found = broken if target.broken else redirected
-            fault = found.get(link.address)
+            # Two spellings of one address on a page are one link to fix.
+            key = addresses.page_key(addresses.page_address(link.address))[0]
+            fault = found.get(key)
             if fault is None:
-                fault = found[link.address] = Fault(link.address, target.status, target.final)
+                fault = found[key] = Fault(link.address, target.status, target.final)
             fault.sources.add(source.id)
             if in_text:
                 fault.in_text.add(source.id)
@@ -106,7 +111,8 @@ def build(workspace_id, site: Site) -> Built:
             page.in_text.add(source.id)
             source.out_text.add(page.id)
             # What the text says to the reader: a menu's labels would drown it out.
-            if link.anchor:
+            if link.anchor and (page.id, source.id, link.anchor) not in worded:
+                worded.add((page.id, source.id, link.anchor))
                 page.words[link.anchor] += 1
     home = _home(workspace_id, site, nodes)
     if home:
@@ -205,7 +211,8 @@ def show(built: Built, figures: dict[UUID, dict] | None, which: str, few: int = 
     def first(node: Node) -> tuple:
         return (-(seen(node.id, "impressions") or 0), len(node.in_text), node.address)
 
-    live = sorted((n for n in built.nodes.values() if n.live), key=first)
+    # With no page read, "nothing links here" would be a guess about every page.
+    live = sorted((n for n in built.nodes.values() if n.live and built.coverage.read), key=first)
     if which in ("broken", "redirected"):
         return _faults(built, which, worth, said, first)
     rows: list[Row] = []
