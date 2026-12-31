@@ -43,24 +43,27 @@ describe('what a restore changes', () => {
 
   it('lists only what differs', () => {
     const now = { ...held, doc: { type: 'doc', content: [] }, words: 1612, props: { ...NO_PROPERTIES, alt: 'x' } }
-    const { differ, same } = differences(held, now, false)
+    const { differ, same } = differences(held, now, 'no')
     expect(differ.map((d) => d.part)).toEqual(['text', 'featured'])
     expect(differ[0]?.detail).toBe('590 words, now 1,612')
     expect(sameText(same)).toBe('SEO title, meta description, excerpt, social sharing, marked facts and slug are the same in both.')
   })
 
-  it('leaves the slug out once the draft was sent to WordPress', () => {
+  it('leaves the slug out once the draft is in WordPress, or may be', () => {
     const now = { ...held, slug: 'new' }
-    expect(differences(held, now, false).differ).toEqual([{ part: 'slug', label: 'Slug', detail: '/old', on: true }])
-    const [slug] = differences(held, now, true).differ
-    expect(slug?.on).toBe(false)
-    expect(slug?.detail).toMatch(/^\/old\. Left out/)
+    expect(differences(held, now, 'no').differ).toEqual([{ part: 'slug', label: 'Slug', detail: '/old', on: true }])
+    for (const [there, why] of [['yes', 'is in WordPress'], ['unknown', 'couldn’t check']] as const) {
+      const [slug] = differences(held, now, there).differ
+      expect(slug?.on).toBe(false)
+      expect(slug?.detail).toMatch(/^\/old\. Left out/)
+      expect(slug?.detail).toContain(why)
+    }
   })
 
   it('compares facts and image ids however they are written', () => {
     const chosen = { ...NO_PROPERTIES, mode: 'chosen' as const, image: 'AB' }
     const now = { ...held, props: { ...chosen, image: 'ab' }, ticked: ['b', 'a'] }
-    expect(differences({ ...held, props: chosen, ticked: ['a', 'b'] }, now, false).differ).toEqual([])
+    expect(differences({ ...held, props: chosen, ticked: ['a', 'b'] }, now, 'no').differ).toEqual([])
   })
 })
 

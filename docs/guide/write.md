@@ -262,8 +262,8 @@ too, with a label.
 - **Key moments** shows only versions with a name or a label.
 - **Restore…** lists what differs from your draft, with a checkbox for each. Your
   draft is kept in History first, and a bar then offers **Undo**. If the draft
-  was sent to WordPress, the slug starts cleared, because a new slug can
-  change the page's address.
+  is in WordPress, or OpenOptimize can't check, the slug starts cleared,
+  because a new slug can change the page's address.
 - To take back one paragraph, open the version and copy it.
 
 Owners, admins and members see History. Viewers, guests and people with a

@@ -285,6 +285,25 @@ def test_a_links_properties_count_toward_its_room_too(desk, settings):
     assert 2 <= len(desk.versions) < 10
 
 
+def test_the_list_never_loads_what_links_kept(desk, settings, django_assert_max_num_queries):
+    link = desk.link()
+    for n in range(3):
+        desk.save_link(link, [f"w{n}x{m}" for m in range(40)])
+    settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF = 1
+    draft = desk.draft
+    brief = draft.brief
+    with django_assert_max_num_queries(5) as asked:
+        assert history.link_filling(brief, draft) is not None
+    assert not [q["sql"] for q in asked.captured_queries if '"doc"' in q["sql"]]
+
+
+def test_a_name_postgres_cannot_hold_is_refused(desk):
+    desk.save(BASE)
+    body = {"name": "a\x00b", "revision": desk.draft.revision}
+    answer = send(desk.owner, "post", f"/api/briefs/{desk.id}/versions", body)
+    assert answer.status_code == 422, answer.content
+
+
 def test_a_draft_of_nothing_but_symbols_is_not_blank(desk):
     desk.save(["\U0001f331 \u2192 \U0001fab4"])
     desk.age(minutes=11)

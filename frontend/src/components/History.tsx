@@ -4,7 +4,7 @@ import type { Editor, JSONContent } from '@tiptap/react'
 import { ArrowLeft, ChevronDown, ChevronRight, Cloud, Copy, FileText, Flag, Globe, RotateCcw, Send, Tag, X, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { changesOf, showChanges, summaryOf, textRuns } from '@/lib/changes'
-import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held } from '@/lib/history'
+import { byDay, changedParts, differences, labelText, nameOf, personOf, sameText, scoreText, timeOf, whenOf, type Difference, type Held, type InWordPress } from '@/lib/history'
 import type { ImageAddresses } from '@/lib/image-address'
 import { propertiesOf } from '@/lib/properties'
 import type { Restored, RestorePart, SavedBy, VersionFull, VersionLabel, VersionList, VersionRow } from '@/lib/types'
@@ -455,17 +455,16 @@ export const heldOf = (version: VersionFull, doc: JSONContent): Held => ({
 })
 
 /** Asks what to put back. `now` is the draft as it was once saved, when this opened. */
-export function RestoreDialog({ version, then, now, sent, onRestore, onClose }: {
+export function RestoreDialog({ version, then, now, inWordPress, onRestore, onClose }: {
   version: VersionFull
   then: Held
   now: Held
-  /** The draft has been sent to WordPress. */
-  sent: boolean
+  inWordPress: InWordPress
   /** Gives back what went wrong, or null once it is done. */
   onRestore: (parts: RestorePart[]) => Promise<string | null>
   onClose: () => void
 }) {
-  const [{ differ, same }] = useState(() => differences(then, now, sent))
+  const [{ differ, same }] = useState(() => differences(then, now, inWordPress))
   const [on, setOn] = useState<ReadonlySet<RestorePart>>(() => new Set(differ.filter((d) => d.on).map((d) => d.part)))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)

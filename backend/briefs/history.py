@@ -224,7 +224,7 @@ def shown_at(version: DraftVersion):
 def link_filling(brief: Brief, draft: Draft) -> str | None:
     """Once links have used up their room on the brief, the label of the one that used most."""
     rows = kept_of(brief).filter(saved_link__isnull=False).order_by()
-    if link_bytes(draft) + _size(draft) <= settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF or not rows:
+    if link_bytes(draft) + _size(draft) <= settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF or not rows.exists():
         return None
     most = rows.values("saved_link").annotate(total=Sum("size")).order_by("-total", "saved_link").first()
     return kept_of(brief).filter(saved_link=most["saved_link"]).values_list("saved_by_name", flat=True)[0]

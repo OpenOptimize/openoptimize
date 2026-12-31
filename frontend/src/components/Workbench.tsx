@@ -593,7 +593,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       const done = await autosave.replace(async (revision) => (back = await history.restore(id, parts, revision)))
       if (!done.ok || !back) {
         stale = done.ok === false && done.status === 409
-        return stale ? cannotRestoreStale : (done.ok === false && done.error) || 'That could not be put back. Nothing was changed. Try again.'
+        return stale ? cannotRestoreStale : (done.ok === false && done.error) || 'That could not be put back. Try again.'
       }
       const got: Restored = back
       const next = { doc: got.doc, meta: { title: got.seo_title, description: got.description }, slug: got.slug ?? '', props: propertiesOf(got.properties) }
@@ -838,7 +838,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       {past.picked && <VersionPage state={past} brief={brief} keyword={keyword} addresses={addresses} draftNow={draftNow} cannot={cannotRestore} wrong={restoreError} takesFocus={narrow} onBack={past.leave} onRestore={(version, reader) => void askRestore(version, reader)} />}
       {restoring && past.picked && (
         <RestoreDialog
-          key={restoring.version.id} {...restoring} sent={sendState.info.publications.some((p) => p.post !== null || p.sent_at !== null || p.sending)} onClose={() => setRestoring(null)}
+          key={restoring.version.id} {...restoring} inWordPress={!sendState.known ? 'unknown' : sendState.info.publications.some((p) => p.post !== null || p.sent_at !== null || p.sending) ? 'yes' : 'no'} onClose={() => setRestoring(null)}
           onRestore={async (parts) => {
             const wrong = await restore(restoring.version.id, parts, ({ kept }) => ({ kept, text: `The version from ${whenOf(restoring.version.at).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())} is back in your draft.` }))
             if (wrong === null) { setRestoring(null); closeHistory() }
@@ -891,7 +891,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         </div>
         <DoneNote state={doneState} />
         <SendNote state={sendState} quiet={confirming !== ''} onChoose={(connection) => { sendState.clear(); sendState.pick(connection); setConfirming('asked') }} />
-        <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming !== ''} asked={confirming === 'asked'} onOpenChange={(open) => { if (!open) setConfirming('') }} onChange={() => { setConfirming(''); pickSide('properties'); show(true) }} />
+        <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming !== ''} asked={confirming === 'asked'} onOpenChange={(open) => { if (!open) setConfirming('') }} onChange={() => { setConfirming(''); past.close(); pickSide('properties'); show(true) }} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" findPages={linking.control?.data?.state === 'ready' ? linking.control.find : undefined} />}
@@ -915,8 +915,9 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
               {clash?.how === 'kept' && clash.id && history
                 ? <button className="btn bg-(--page-bg) text-foreground" onClick={() => { setDrawer(false); void past.openAt(clash.id!) }}>See what differs</button>
                 : clash && clash.how !== 'saved' && clash.how !== 'sending' && copyMineButton}
-              {/* Kept in the browser it is offered back, so the browser need not ask about losing it. */}
-              <button className="btn bg-(--page-bg) text-foreground" disabled={clash?.how === 'sending'} onClick={() => { if (clash?.how === 'here') autosave.discard(); window.location.reload() }}>Reload the latest</button>
+              {/* Kept in the browser it is offered back, so the browser need not ask about losing it. Not while the
+                  instructions are unsaved too: leaving keeps both again, and a discarded draft would drop out. */}
+              <button className="btn bg-(--page-bg) text-foreground" disabled={clash?.how === 'sending'} onClick={() => { if (clash?.how === 'here' && !writerSave.losing()) autosave.discard(); window.location.reload() }}>Reload the latest</button>
             </span>
           </div>
         )}
