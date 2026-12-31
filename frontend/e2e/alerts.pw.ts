@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { day, fill } from './alerts-data.ts'
+import { alert, day, fill } from './alerts-data.ts'
 
 // Alerts for one site and for all of them (decision 0212). Every figure is made up.
 
@@ -244,4 +244,11 @@ test('the chart of an alert shows what else changed, and takes a note', async ({
   await page.keyboard.press('Escape')
   await expect(note).toBeHidden()
   await expect(chart).toBeVisible()
+})
+
+test('an alert for a site added since still has its chart', async ({ page, api }) => {
+  api.alerts = [alert(7, { site: 'added-since', title: 'Clicks fell 50%' })]
+  await open(page, `?open=${api.alerts[0]!.id}`)
+  await expect(panel(page).getByRole('img', { name: /^Clicks each day/ })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Marks' })).toBeHidden()
 })

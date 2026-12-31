@@ -8,7 +8,7 @@ import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { count, dayName, shortAddress } from '@/lib/sites'
-import type { AlertDetail, AlertItem, Site, SitePageRow } from '@/lib/types'
+import type { AlertDetail, AlertItem, AlertSeries, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { Actions, beganOn, Level, Moved, when, type Mark } from './bits'
 import { AlertChart } from './Chart'
@@ -53,14 +53,7 @@ export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark,
                   {alert.figures.filter((f) => f.before !== null).map((f) => <div key={f.name}><dt className="text-[12.5px] text-muted-foreground">{f.name}</dt><dd className="text-[15px] font-semibold text-muted-foreground"><Moved of={f} /></dd></div>)}
                 </dl>
               )}
-              {alert.series && site && (
-                <Marked site={site} days={alert.series.points.length ? { start: alert.series.points[0]!.day, end: alert.series.points.at(-1)!.day } : null}>
-                  <section aria-label={alert.series.name}>
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"><h3 className="text-[12.5px] text-muted-foreground">{alert.series.name} each day</h3><MarksBar className="-mr-2 max-sm:-ml-2" /></div>
-                    <AlertChart series={alert.series} began={beganOn(alert)} />
-                  </section>
-                </Marked>
-              )}
+              {alert.series && <Series series={alert.series} began={beganOn(alert)} site={site} />}
               {alert.items.length > 0 && <Behind key={alert.id} alert={alert} site={site} />}
               <p className="text-[12.5px] text-muted-foreground">
                 {alert.day && !alert.over && <>Last found in the figures for {dayName(alert.day, true)}. </>}
@@ -72,6 +65,18 @@ export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark,
       </aside>
     </>
   )
+}
+
+/** Its figure by day, with what else changed. A site added since the list of them loaded has no marks here yet. */
+function Series({ series, began, site }: { series: AlertSeries; began: string | null; site: Site | undefined }) {
+  const chart = (
+    <section aria-label={series.name}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"><h3 className="text-[12.5px] text-muted-foreground">{series.name} each day</h3><MarksBar className="-mr-2 max-sm:-ml-2" /></div>
+      <AlertChart series={series} began={began} />
+    </section>
+  )
+  const [first, last] = [series.points[0], series.points.at(-1)]
+  return site ? <Marked site={site} days={first && last ? { start: first.day, end: last.day } : null}>{chart}</Marked> : chart
 }
 
 /** How it was worked out, and what it leaves out. */
