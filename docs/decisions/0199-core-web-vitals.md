@@ -22,7 +22,7 @@ figures. They need a Google API key.
 - **At most 75 requests a minute for the whole install,** counted in one row before each is made. Our minute and Google's start at different moments, so two of ours can fall in one of Google's.
 - **It has a worker thread of its own** (`WORKER_VITALS_THREADS`), as it mostly waits. After five minutes a site makes way for another. Pages with most clicks go first.
 - **When Google says its quota is used up, it waits 15 minutes and goes on.** A refused key or an API that is off stops it at once and is said, with a way to try again. Five
-  addresses in a row without an answer stop it until the next day.
+  addresses in a row without an answer, or none at all, stop it until the next day. Trying again asks about those at once.
 - **Passing is [Google's rule](https://developers.google.com/speed/docs/insights/v5/about):** LCP, INP and CLS are all [good](https://web.dev/articles/vitals) at the 75th percentile. Without INP the other two decide. Without
   LCP or CLS it can't be told, which is **Not enough data** and not a failure.
 - **No figures is an answer of its own.** "No data", "Not enough data" and "Not checked yet" are kept apart from each other and from failing, in the table and in the shares. The site's
@@ -35,6 +35,6 @@ figures. They need a Google API key.
 ## Consequences
 
 - 1,000 pages take about half an hour a week, and 10,000 about four and a half hours.
-- A change shows slowly: each figure covers 28 days, and it is up to a week old.
+- A change shows slowly: each figure covers 28 days, and those can have ended ten days ago.
 - What makes a page slow isn't here. The page links to Google's PageSpeed Insights.
 - Only a real key can prove that this API takes the key in the header, the exact answer for a key limited to other APIs, and how soon after Monday a week is really out.

@@ -134,14 +134,22 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             time.sleep(min(wait, 10))
             jobs.heartbeat(job)
 
-    failed = 0
+    failed, answered = 0, False
+
+    def answer() -> None:
+        """Google answers again, so what was in the way isn't said for the rest of the round."""
+        nonlocal failed, answered
+        failed = 0
+        if not answered and _problem(job.workspace_id, site.id):
+            _note(job, site.id, Problem.NONE)
+        answered = True
+
     problem, later = Problem.NONE, None
     for n, target in enumerate(targets(workspace, site, timezone.now())):
         # Never before the first, or two waiting sites would only make way for each other.
         if n and time.monotonic() - started > SLICE_SECONDS and _another_waits():
             _note(job, site.id, Problem.NONE)
             stand_aside(job)
-            return
         asked = timezone.now()
         try:
             found = crux.ask(target.asks(), target.form, before)
@@ -156,6 +164,7 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             break
         except crux.BadAddress:
             _keep(job, site.id, target, asked, None, BAD_ADDRESS)
+            answer()
             continue
         except crux.Unreachable:
             _keep(job, site.id, target, asked, None, NO_ANSWER)
@@ -164,8 +173,11 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
                 problem = Problem.UNREACHABLE
                 break
             continue
-        failed = 0
         _keep(job, site.id, target, asked, found)
+        answer()
+    if failed and not answered and not problem:
+        # Too few were due to be sure of an outage, but nothing came back at all.
+        problem = Problem.UNREACHABLE
     _note(job, site.id, problem)
     if later is not None:
         with jobs.leased(job):
@@ -185,11 +197,12 @@ def _another_waits() -> bool:
 
 def _take() -> float:
     """Count a request before it is made. 0 when it may go now, or how many seconds to wait."""
-    now = timezone.now()
     with transaction.atomic():
-        Pace.objects.get_or_create(id=1, defaults={"minute": now})
+        Pace.objects.get_or_create(id=1, defaults={"minute": timezone.now()})
         row = Pace.objects.select_for_update().get(id=1)
-        if not timedelta(0) <= now - row.minute < MINUTE:
+        # After any wait for the row, and another server's clock can be a little ahead.
+        now = timezone.now()
+        if not -MINUTE < now - row.minute < MINUTE:
             row.minute, row.in_minute = now, 0
         if row.in_minute >= A_MINUTE:
             return (row.minute + MINUTE - now).total_seconds()
@@ -282,6 +295,7 @@ def switch(workspace: Workspace, user_id, site_id: UUID, on: bool) -> None:
             raise NoKey
         schedules.switch(workspace, JOB, site_id, on)
         if on:
+            _afresh(workspace, site_id)
             _start(workspace, site_id)
 
 
@@ -292,7 +306,23 @@ def again(workspace: Workspace, user_id, site_id: UUID) -> None:
         if not crux.ready():
             raise NoKey
         if is_on(workspace, site_id):
+            _afresh(workspace, site_id)
             _start(workspace, site_id)
+
+
+def _afresh(workspace: Workspace, site_id: UUID) -> None:
+    """Someone says it should work now: ask again about what got no answer, without the usual wait."""
+    VitalsCheck.objects.in_workspace(workspace).filter(site_id=site_id).update(problem=Problem.NONE)
+    listed = google_index.listed(workspace, site_id).values("id")
+    long_ago = timezone.now() - EVERY
+    own = {"error": NO_ANSWER, "tried__gt": long_ago}
+    SiteVitals.objects.in_workspace(workspace).filter(site_id=site_id, **own).update(tried=long_ago)
+    PageVitals.objects.in_workspace(workspace).filter(page_id__in=listed, **own).update(tried=long_ago)
+
+
+def _problem(workspace_id: UUID, site_id: UUID) -> str:
+    row = VitalsCheck.objects.in_workspace(workspace_id).filter(site_id=site_id).first()
+    return row.problem if row else ""
 
 
 def _start(workspace: Workspace, site_id: UUID) -> None:

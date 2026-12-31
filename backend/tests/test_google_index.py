@@ -8,6 +8,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import Membership, Workspace
@@ -707,6 +708,41 @@ def test_a_refused_property_is_asked_through_again(owner, fake, site, again):
     fake.on_inspect = lambda a: None
     work()
     assert HOME + "a" in [address for _, address in fake.inspected]
+
+
+def test_a_turn_that_comes_while_one_works_starts_afresh(owner, fake, site):
+    fake.add(DOMAIN, {})
+    use(owner, site, WWW, DOMAIN)
+    add_pages(site, "a")
+    add_pages(site, "v", home="https://blog.example.com/")
+    switch(owner, site)
+    began = Schedule.objects.get(kind=checking.JOB).due
+
+    def refuse(address: str) -> httpx.Response:
+        if address.startswith(HOME):
+            return refusal(403, "PERMISSION_DENIED")
+        # The next turn comes round, and another worker leaves it to this one.
+        Schedule.objects.filter(kind=checking.JOB).update(due=began + checking.EVERY)
+        return refusal(429)
+
+    fake.on_inspect = refuse
+    work()
+    waiting = Job.objects.get(kind=checking.JOB, status="queued")
+    assert datetime.fromisoformat(waiting.payload["over_until"]) == began
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_late_refusal_never_covers_a_newer_answer(owner, site, moved):
+    [page] = add_pages(site, "a")
+    before = timezone.now()
+    own = (page.workspace_id, page.id)
+    with transaction.atomic():
+        assert jobs.hold_workspace(page.workspace_id)
+        at = page.address + "-new" if moved else page.address
+        checking.keep_answer(*own, at, before + timedelta(seconds=5), {})
+        checking.refused(*own, page.address, before, checking.NO_ANSWER, "")
+    row = PageIndex.objects.get()
+    assert (row.address, row.error, row.tried) == (at, "", before + timedelta(seconds=5))
 
 
 def test_not_being_let_in_is_blamed_on_no_page(owner, fake, site):

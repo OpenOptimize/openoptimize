@@ -132,13 +132,14 @@ export function Figures({ of, height }: { of: Vitals; height: number }) {
   return (
     <>
       <p className="flex items-center"><b className={`text-[15px] font-semibold ${tone(of.state)}`}>{name}</b><Explain of={name}>{meaning}</Explain></p>
-      {of.error === 'bad-address' && of.state === 'unknown' && <p className="text-muted-foreground">Google doesn’t take this address.</p>}
+      {of.error === 'bad-address' && of.state === 'none' && <p className="text-muted-foreground">Google doesn’t take this address.</p>}
+      {of.error === 'no-answer' && <p className="text-muted-foreground">Google didn’t answer the last time. It is asked again tomorrow.</p>}
       {of.last_day && of.first_day && <p className="text-[12.5px] text-muted-foreground">{daysName(of.first_day, of.last_day)}</p>}
-      {of.last_day && <div className="mt-3"><Three of={of} picked={metric} pick={setMetric} /></div>}
+      {of.last_day && of.state !== 'none' && <div className="mt-3"><Three of={of} picked={metric} pick={setMetric} /></div>}
       {of.history.length > 1 && (
         <div className="mt-4">
-          {!of.last_day && <h4 className="mb-2">When Google last had figures</h4>}
-          {!of.last_day && <div className="seg mb-3" role="group" aria-label="Figure">{METRIC_KEYS.map((m) => <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)}>{METRICS[m].name}</button>)}</div>}
+          {of.state === 'none' && <h4 className="mb-2">When Google last had figures</h4>}
+          {of.state === 'none' && <div className="seg mb-3" role="group" aria-label="Figure">{METRIC_KEYS.map((m) => <button key={m} aria-pressed={metric === m} onClick={() => setMetric(m)}>{METRICS[m].name}</button>)}</div>}
           <VitalsChart weeks={of.history} metric={metric} height={height} />
         </div>
       )}

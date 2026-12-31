@@ -12,7 +12,7 @@ export const STATES: Record<VitalsState, [string, string]> = {
   passes: ['Passes', 'LCP, INP and CLS are all good for at least three in four visits. INP isn’t needed when Google has none.'],
   fails: ['Doesn’t pass', 'At least one of the three isn’t good.'],
   unsure: ['Not enough data', 'Google has some figures, but not both LCP and CLS, so it can’t be told.'],
-  none: ['No data', 'Too few people using Chrome visited for Google to give figures. It doesn’t mean the page is slow or fast.'],
+  none: ['No data', 'Google has no figures, usually because too few people using Chrome visited. It doesn’t mean the page is slow or fast.'],
   unknown: ['Not checked yet', 'Google hasn’t answered for these yet.'],
 }
 export const STATE_KEYS = Object.keys(STATES) as VitalsState[]

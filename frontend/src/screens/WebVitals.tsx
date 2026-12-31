@@ -35,6 +35,7 @@ function Screen({ site }: { site: Site }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [reading, setReading] = useState(false)
+  const [paused, setPaused] = useState(false)
   const changing = useRef(change)
   changing.current = change
   const q = get('q')
@@ -46,7 +47,8 @@ function Screen({ site }: { site: Site }) {
   const asked = new URLSearchParams({ form })
   for (const key of ['q', 'state', 'sort', 'direction', 'page']) if (get(key)) asked.set(key, get(key))
   const base = `/sites/${site.id}/web-vitals`
-  const every = reading ? 5000 : null
+  // A pause ends by itself, some minutes on.
+  const every = reading ? 5000 : paused ? 60_000 : null
   const standing = useLoad(() => api.get<VitalsStanding>(base), [], every)
   const pages = useLoad(() => api.get<VitalsList>(`${base}/pages?${asked}`), [asked.toString()], every)
   const state = standing.data
@@ -61,6 +63,8 @@ function Screen({ site }: { site: Site }) {
       return now
     })
   }, [now])
+
+  useEffect(() => setPaused(state?.problem === 'quota'), [state?.problem])
 
   const list = useNarrow(1000)
   const over = useNarrow(1280)
@@ -168,7 +172,7 @@ function Screen({ site }: { site: Site }) {
                             {row.title && <span className="block truncate text-[12.5px] text-muted-foreground">{address}</span>}
                             <span className={`mt-0.5 block font-medium ${tone(row.state)}`}>{STATES[row.state][0]}</span>
                             <span className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] tabular-nums text-muted-foreground">
-                              {METRIC_KEYS.map((m) => row[m] !== null && <span key={m} className="inline-flex items-center gap-1.5">{dot(row.ratings[m])}{METRICS[m].name} {figure(m, row[m])}</span>)}
+                              {METRIC_KEYS.map((m) => row[m] !== null && <span key={m} className="inline-flex items-center gap-1.5">{dot(row.ratings[m])}{METRICS[m].name} {figure(m, row[m])}{row.ratings[m] && <span className="sr-only">, {RATINGS[row.ratings[m]][0]}</span>}</span>)}
                               {row.clicks !== null && <span>{plural(row.clicks, 'click')}</span>}
                             </span>
                           </button>

@@ -345,6 +345,38 @@ def test_a_problem_with_the_key_stops_it_at_once(owner, fake, site, refused, pro
     assert not Job.objects.filter(status=Job.Status.QUEUED, kind=reading.JOB).exists()
 
 
+def test_trying_again_asks_about_what_got_no_answer_and_says_it_works(owner, fake, site):
+    add_pages(site, "a", "b")
+    down = refusal(503)
+    fake.held = dict.fromkeys([ORIGIN, HOME + "a", HOME + "b"], down)
+    switch(owner, site)
+    work()
+    assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 5)
+    fake.held = {}
+    assert send(owner, "post", url(site, "/again"), {}).json()["problem"] == ""
+    work()
+    assert len(fake.asked) == 11
+    assert shown(owner, url(site))["shares"]["phone"]["pages"]["none"] == 2
+
+
+def test_a_problem_is_no_longer_said_once_google_answers(owner, fake, site):
+    add_pages(site, "a")
+    fake.held = {ORIGIN: refusal(403, "API_KEY_INVALID")}
+    switch(owner, site)
+    work()
+    during = []
+    fake.held = {HOME + "a": lambda: during.append(shown(owner, url(site))["problem"])}
+    turn(site)
+    assert during == ["", ""]
+
+
+def test_an_outage_is_said_when_little_was_due(owner, fake, site):
+    fake.held = {ORIGIN: refusal(503)}
+    switch(owner, site)
+    work()
+    assert (shown(owner, url(site))["problem"], len(fake.asked)) == ("unreachable", 2)
+
+
 def test_a_pause_goes_on_by_itself(owner, fake, site):
     add_pages(site, "a")
     fake.held = {HOME + "a": refusal(429)}
@@ -367,6 +399,7 @@ def test_an_outage_stops_it_after_a_few_and_one_bad_page_doesnt(owner, fake, sit
     work()
     assert len(fake.asked) == 18 and shown(owner, url(site))["problem"] == ""
     assert shown(owner, url(site, f"/pages/{pages[0].id}"))["phone"]["error"] == "bad-address"
+    assert shown(owner, url(site))["shares"]["phone"]["pages"]["unknown"] == 1
     # Only the one that got no answer is tried again, the next day.
     PageVitals.objects.update(tried=timezone.now() - timedelta(hours=13))
     monday = reading.released(timezone.now())
