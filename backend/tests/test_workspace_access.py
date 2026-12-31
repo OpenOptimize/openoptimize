@@ -37,7 +37,7 @@ from accounts.models import (
 from briefs import api as briefs_api
 from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, DraftVersion, Folder, Job, ShareLink, Tag, Upload
-from changes.models import Note, PageVersion
+from changes.models import Note, PageVersion, SeoTest, SeoTestPage
 from googledata.models import Property
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -243,6 +243,8 @@ def _ids(place) -> dict:
         since=week_ago,
         changed=["title"],
     )
+    test = SeoTest.objects.create(workspace=a, site=site, name="A test", changed=now.date(), weeks=4)
+    SeoTestPage.objects.create(workspace=a, test=test, key="a.example/a", address=page.address)
     version = DraftVersion.objects.create(
         workspace=a,
         brief=brief,
@@ -260,6 +262,7 @@ def _ids(place) -> dict:
         "attempt_id": attempt.id,
         "note_id": note.id,
         "change_id": change.id,
+        "test_id": test.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -303,6 +306,7 @@ def _unchanged(place, ids) -> None:
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert [(note.id, note.text) for note in Note.objects.all()] == [(ids["note_id"], "A note")]
     assert PageVersion.objects.count() == 2
+    assert [test.id for test in SeoTest.objects.all()] == [ids["test_id"]]
     version = DraftVersion.objects.get()
     assert (version.id, version.labels) == (ids["version_id"], [])
     assert not Budget.objects.exists()
@@ -338,12 +342,6 @@ OWN_BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
-    ("POST", "/api/sites/{site_id}/seo-tests"): {
-        "name": "x",
-        "weeks": 4,
-        "changed": "2026-11-10",
-        "pages": ["00000000-0000-4000-8000-000000000000"],
-    },
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }
@@ -361,6 +359,9 @@ def _body(place, method: str, path: str):
         return chosen | ({"status": "pending"} if (method, path) == FILE else {})
     if (method, path) == ("PUT", "/api/usage/budget"):
         return {"workspace": str(place["a"].id), "usd": 5}
+    if (method, path) == ("POST", "/api/sites/{site_id}/seo-tests"):
+        page = Page.objects.get(workspace=place["a"], address="https://a.example/a")
+        return {"name": "x", "weeks": 4, "changed": "2026-11-10", "pages": [str(page.id)]}
     return OWN_BODIES.get((method, path))
 
 
