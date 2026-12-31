@@ -151,7 +151,7 @@ function Console({ site }: { site: Site }) {
 
   const filtered = every(used(filters.group, even))
   const narrowed = !!q || !!get('band') || (even && !!get('show')) || filtered.length > 0
-  const cut = !!get('country') || !!get('device')
+  const cut = !!get('country') || (lists.includes('devices') && !!get('device'))
   // Google gives each split apart, and a filter can need one of its own.
   const splits = cut || filtered.length > 0
   const countries: Choice[] = (data?.countries ?? []).map(([code, short]) => [code, country(short)])
