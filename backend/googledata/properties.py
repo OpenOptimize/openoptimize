@@ -23,6 +23,7 @@ from django.utils import timezone
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
+from alerts import runs as alerts
 from briefs import jobs, schedules
 from briefs.models import Job
 from sites.models import Site, SiteScope
@@ -35,6 +36,8 @@ IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
 JOIN_JOB = "join_search_console"
 CHECK_JOB = "check_search_console"
+# What the checks for alerts know Search Console by (docs/decisions/0210).
+SOURCE = "search"
 # How long a copy of days Google may still change is good for. They are looked for every six
 # hours, so a few times can fail.
 STALE = timedelta(days=2)
@@ -555,6 +558,7 @@ def _put(
         _unlink(workspace, [linked[p] for p in dropped], dropped)
         if names != now:
             queue_join(workspace, [site.id])
+            alerts.again(workspace, site.id, [SOURCE])
 
 
 def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:

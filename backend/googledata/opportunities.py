@@ -12,7 +12,7 @@ from django.db.models import Sum
 
 from sites.limits import Limits
 
-from .sitepages import Period, Row, _of_queries, figures_by_page
+from .sitepages import Period, Row, figures_by_page, of_queries
 
 LOSING, CLOSE = "losing", "close"
 # Where a page is taken to be able to come, for the clicks that could bring.
@@ -84,7 +84,7 @@ def _lost(workspace, site_id, periods: list[Period], missing: Collection[date]) 
 
 
 def clicked_at_goal(workspace, site_id, period: Period) -> float | None:
-    rows = _of_queries(workspace, site_id, period).order_by()
+    rows = of_queries(workspace, site_id, period).order_by()
     near = rows.filter(position__gte=GOAL - 0.5, position__lt=GOAL + 0.5)
     sums = near.aggregate(clicks=Sum("clicks"), impressions=Sum("impressions"))
     clicks, shown = sums["clicks"] or 0, sums["impressions"] or 0

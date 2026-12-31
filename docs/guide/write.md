@@ -248,7 +248,8 @@ Next: [Paste and export](paste-and-export.md).
 Press **Saved** at the top of the page to open **History**. Earlier versions
 are kept by themselves: every ten minutes as you write, when someone else
 starts writing, and whenever a save would lose about two sentences or an
-image. An import and marking the draft done are kept too, with a label.
+image. An import, marking the draft done and sending it to WordPress are kept
+too, with a label.
 
 - Press a version to read it. Its score is worked out again with today's
   brief, and it says so when that differs from the score at the time.
@@ -259,10 +260,10 @@ image. An import and marking the draft done are kept too, with a label.
 - **Name this version** gives the draft, or the version you have open, a name
   to find it by.
 - **Key moments** shows only versions with a name or a label.
-- **Restore…** lists what differs from your draft, with a tick for each. Your
+- **Restore…** lists what differs from your draft, with a checkbox for each. Your
   draft is kept in History first, and a bar then offers **Undo**. If the draft
-  was sent to WordPress, the slug starts unticked, because a new slug can
-  change the page's address.
+  is in WordPress, or OpenOptimize can't check, the slug starts cleared,
+  because a new slug can change the page's address.
 - To take back one paragraph, open the version and copy it.
 
 Owners, admins and members see History. Viewers, guests and people with a
