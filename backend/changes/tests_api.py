@@ -125,7 +125,7 @@ def _page(page: Page) -> dict:
     return {"id": page.id, "title": marks.name_of(page), "address": page.address}
 
 
-def _shown(workspace, rows: list[SeoTest]) -> list[dict]:
+def shown(workspace, rows: list[SeoTest]) -> list[dict]:
     if not rows:
         return []
     asked = marks.Asked(workspace, rows[0].site)
@@ -156,7 +156,7 @@ def list_tests(request: HttpRequest, site_id: UUID, page: int = 1, at: UUID | No
     page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
     rows = rows.select_related("site").order_by("-changed", "-created", "id")
     return {
-        "rows": _shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
+        "rows": shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -195,13 +195,16 @@ def start_test(request: HttpRequest, site_id: UUID, payload: TestIn):
             raise HttpError(400, PAGE_GONE) from None
         except IntegrityError:
             raise HttpError(409, ONE_ALREADY) from None
-        return Status(201, _shown(workspace, [test])[0])
+        return Status(201, shown(workspace, [test])[0])
 
 
 @router.get("/sites/{site_id}/seo-tests/{test_id}", response=ResultOut)
 def test_result(request: HttpRequest, site_id: UUID, test_id: UUID):
     """What it found, worked out from the figures there are now."""
-    workspace = allowed(request, Action.MANAGE).workspace
+    return result(allowed(request, Action.MANAGE).workspace, site_id, test_id)
+
+
+def result(workspace, site_id: UUID, test_id: UUID) -> dict:
     own = SeoTest.objects.in_workspace(workspace).filter(site_id=site_id, id=test_id)
     test = own.select_related("site").first()
     if test is None:

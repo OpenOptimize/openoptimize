@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **The API and AI agents can read what changed on a site.** Notes, sent pages, Google's updates, page changes, SEO tests and moved pages, each with what to know before using it. There are seven new
+  endpoints under `/api/v1/sites/{id}/` and seven new tools for agents. See [the guide](docs/guide/api.md#read-what-changed) and decision 0175.
 - **A page that moves keeps its history.** When a page redirects to a new address, or you say it moved, the old and new addresses are one page everywhere figures are shown. **Changes → Moved pages** lists them, joins one or
   a pasted list, and undoes any of them, redirects from before this too. Two you separate stay apart, whatever the redirect says (decision 0174).
 - **Test what a change does.** Pick the pages you changed and the day, and **Changes → SEO tests** compares their clicks before and after with similar pages on your site that didn't change. It gives a range, not one

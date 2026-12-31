@@ -8,6 +8,7 @@ from datetime import datetime
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from ninja import Router, Schema
 from ninja.errors import HttpError
@@ -96,7 +97,7 @@ class RereadingIn(Schema):
     on: bool
 
 
-def _rows(workspace: Workspace, versions: list[PageVersion]) -> list[dict]:
+def shown(workspace: Workspace, versions: list[PageVersion]) -> list[dict]:
     """Each under the page it is now."""
     leads = moves.leads(workspace, was={v.page_id for v in versions})
     pages = Page.objects.in_workspace(workspace).filter(id__in=leads.values())
@@ -111,6 +112,20 @@ def _row(version: PageVersion, page: Page) -> dict:
     }
 
 
+def found(workspace: Workspace, site: Site, page_id: UUID | None, what: str) -> QuerySet[PageVersion]:
+    """The newest first: of the site, or of one of its pages and those joined to it."""
+    rows = pagelog.of_site(workspace, site)
+    if page_id is not None:
+        rows = rows.filter(page_id__in=[page_id, *moves.leads(workspace, now=[page_id])])
+    if what:
+        rows = rows.filter(changed__contains=[what])
+    return (
+        rows.order_by("-found", "-id")
+        .select_related("page")
+        .defer("text", "links", "headings", "page__text", "page__profile", "page__headings")
+    )
+
+
 @router.get("/sites/{site_id}/page-changes", response=PageChangesOut)
 def list_page_changes(
     request: HttpRequest, site_id: UUID, page_id: UUID | None = None, what: str = "", page: int = 1
@@ -118,20 +133,11 @@ def list_page_changes(
     """The newest first: of the site, or of one of its pages."""
     workspace = allowed(request, Action.SEE_ALL).workspace
     site = _site(workspace, site_id)
-    rows = pagelog.of_site(workspace, site)
-    if page_id is not None:
-        rows = rows.filter(page_id__in=[page_id, *moves.leads(workspace, now=[page_id])])
-    if what:
-        rows = rows.filter(changed__contains=[what])
+    rows = found(workspace, site, page_id, what)
     total = rows.count()
     page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
-    shown = (
-        rows.order_by("-found", "-id")
-        .select_related("page")
-        .defer("text", "links", "headings", "page__text", "page__profile", "page__headings")
-    )
     return {
-        "rows": _rows(workspace, list(shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
+        "rows": shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -143,14 +149,18 @@ def list_page_changes(
 def page_change(request: HttpRequest, site_id: UUID, change_id: UUID):
     """What the page said before and after. The app works out the difference, as it does for drafts."""
     workspace = allowed(request, Action.SEE_ALL).workspace
-    rows = pagelog.of_site(workspace, _site(workspace, site_id))
+    return change(workspace, _site(workspace, site_id), change_id)
+
+
+def change(workspace: Workspace, site: Site, change_id: UUID) -> dict:
+    rows = pagelog.of_site(workspace, site)
     version = rows.select_related("page").filter(id=change_id).first()
     if version is None:
         raise HttpError(404, CHANGE_GONE)
     was = pagelog.before(pagelog.earlier(version))
     if was is None:
         raise HttpError(404, CHANGE_GONE)
-    return _rows(workspace, [version])[0] | {
+    return shown(workspace, [version])[0] | {
         "was": was,
         "now": {name: getattr(version, name) for name in SaidOut.model_fields},
     }

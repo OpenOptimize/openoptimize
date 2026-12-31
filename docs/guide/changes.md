@@ -181,6 +181,11 @@ They stay apart even if one still redirects to the other. **Join again** puts th
 
 Owners and admins can join and separate pages.
 
+## Read it from elsewhere
+
+The [API](api.md#read-what-changed) and an [AI agent](api.md#use-it-from-an-ai-agent-mcp) can read everything on this
+screen. Notes, tests and joined pages are only made in the app.
+
 ## Choose what shows
 
 Press **Marks** under a chart to turn a kind on or off. It applies to every chart,

@@ -76,6 +76,13 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| List what changed on a site | `GET /api/v1/sites/{id}/changes`, as [below](#read-what-changed) |
+| List how its pages changed | `GET /api/v1/sites/{id}/page-changes` |
+| Read what a page said before and after | `GET /api/v1/sites/{id}/page-changes/{change}` |
+| See what Google's search updates did | `GET /api/v1/sites/{id}/search-updates` |
+| List its SEO tests | `GET /api/v1/sites/{id}/seo-tests` |
+| Read what one found | `GET /api/v1/sites/{id}/seo-tests/{test}` |
+| List pages that moved | `GET /api/v1/sites/{id}/moves` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -495,13 +502,36 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Read what changed
+
+Everything on the [Changes](changes.md) screen can be read, but not written.
+
+| Ask | To have only |
+| --- | --- |
+| `kind` | These kinds of change: `note`, `send`, `update`, `page`, `test` or `move`. Repeat it for several. For `changes` |
+| `start`, `end` | Changes in these days. For `changes` |
+| `address` | What is about this page, by any address it had. For `changes`, `page-changes` and `moves`. `changes` also has what is about the whole site |
+| `what` | Page changes to one thing, such as `title`, `text` or `redirect`. For `page-changes` |
+| `page`, `page_size` | One page of a list, up to 200 at a time |
+
+- `notes` says in words what to know before using an answer, such as that a site's
+  pages aren't being read again. Read them first.
+- An empty value and `null` are different. `null` is something that isn't known.
+- For a test or an update, `state` is the answer: `up`, `down` or `none` for no clear change. Any other says why it can't tell,
+  such as `early` or `few` clicks.
+- A test gives a range, from `low` to `high`. `0.1` is a tenth more clicks than there would have been. Use both ends.
+
+The tests' results and the updates come from Search Console figures, so they need a token made by someone who is an owner
+or admin now.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, with a token. It is in
+WordPress site, answer questions from your Search Console figures, and say what changed on
+a site and what it did, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -529,6 +559,8 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "What changed on our site before clicks fell in November?"
+- "Did the new titles work?"
 
 It is told what the figures leave out, so that it can pass that on.
 

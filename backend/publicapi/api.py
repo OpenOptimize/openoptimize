@@ -74,6 +74,7 @@ from usage import budget
 from usage.api import CostOut, brief_cost
 
 from . import webhooks
+from .changes import router as changes_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
 from .searchdata import router as search_router
 from .shapes import attempt_out, bearer_properties, full, publication_out, summary
@@ -104,10 +105,10 @@ v1 = NinjaAPI(
     title="OpenOptimize API",
     version="1",
     description=(
-        "Create briefs, read them, score drafts against them, send drafts to WordPress and query the "
-        "Search Console figures of your sites. Every request carries an access token made by a "
-        "workspace owner or admin. A token acts inside its workspace only, and can do only what the "
-        "person who made it can do there now."
+        "Create briefs, read them, score drafts against them, send drafts to WordPress, query the Search "
+        "Console figures of your sites and read what changed on them. Every request carries an access "
+        "token made by a workspace owner or admin. A token acts inside its workspace only, and can do "
+        "only what the person who made it can do there now."
     ),
     auth=TokenAuth(),
     urls_namespace="api_v1",
@@ -115,6 +116,7 @@ v1 = NinjaAPI(
     openapi_url="/openapi.json",
 )
 v1.add_router("", search_router)
+v1.add_router("", changes_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,

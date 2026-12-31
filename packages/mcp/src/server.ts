@@ -9,6 +9,7 @@ import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnect
 import { registerLinks } from './links.ts'
 import { markdownToBlocks } from './markdown.ts'
 import { fail, guarded, ok } from './results.ts'
+import { registerChanges } from './changes.ts'
 import { registerSearchConsole } from './searchConsole.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -444,6 +445,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
 
   registerLinks(server, api)
   registerSearchConsole(server, api)
+  registerChanges(server, api)
 
   return server
 }

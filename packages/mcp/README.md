@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server for OpenOptimize. It lets an
 AI agent (Claude Code, Claude Desktop or any other MCP client) list and build
-briefs, score drafts and query your Search Console figures through the public API, using an API token.
+briefs, score drafts, query your Search Console figures and read what changed on your sites through the public API, using an API token.
 
 It talks to your OpenOptimize over HTTP and does no scoring itself: drafts are
 scored on the server by `packages/scorer`, the same as in the editor.
@@ -76,10 +76,17 @@ editing. Use the full path to `node` if the client cannot find it.
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
+| `list_site_changes` | What changed on a site (`site_id`), newest first: notes, pages sent to WordPress, Google's updates, page changes, SEO tests and pages that moved. Optional `kinds`, `start`, `end`, `address`, `page` and `page_size`. |
+| `list_page_changes` | What was different each time a page was read. Optional `address`, `what`, `page` and `page_size`. |
+| `get_page_change` | What a page said before and after one of those (`change_id`). |
+| `get_search_updates` | Google's search updates, and whether the site's clicks changed by more than they ordinarily do. |
+| `list_seo_tests` | A site's SEO tests, and whether each can be read yet. |
+| `get_seo_test` | What one found (`test_id`): a likely range for the effect on clicks, or why it can't tell. |
+| `list_moved_pages` | Old addresses and the page each is now. Optional `address`, `page` and `page_size`. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console tools refuse a field they don't know, and name it.
+The Search Console and change tools refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

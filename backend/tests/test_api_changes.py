@@ -1,0 +1,140 @@
+"""What changed on a site, through the public API (docs/decisions/0175). Every page and figure is
+made up. Nothing is fetched."""
+
+from datetime import timedelta
+
+import pytest
+
+from accounts.models import Membership, Workspace
+from changes.models import UpdateFeed
+from changes.pagelog import FIELDS
+from publicapi.changes import What
+from publicapi.models import ApiToken
+
+from .helpers import send
+from .test_moves import join, moves, undo
+from .test_page_log import ok
+from .test_search_console import D3, fake  # noqa: F401 - a fixture
+from .test_seo_tests import CHANGED, figured, start  # noqa: F401 - a fixture
+from .test_site_index import (  # noqa: F401 - fixtures
+    CARS,
+    fixture_site,
+    read,
+    site_web,
+    web,
+)
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+def agent(client):
+    """Read as an agent does: with a token and no session."""
+    workspace = Workspace.objects.get()
+    maker = Membership.objects.get(organisation=workspace.organisation).user
+    _token, secret = ApiToken.issue(workspace, "agent", maker)
+
+    def get(site: str, what: str, status: int = 200, **query):
+        head = {"Authorization": f"Bearer {secret}"}
+        said = client.get(f"/api/v1/sites/{site}/{what}", query, headers=head)
+        assert said.status_code == status, said.content
+        return said.json()
+
+    return get
+
+
+def note(client, site: str, text: str, day: str, **more) -> None:
+    said = send(client, "post", f"/api/sites/{site}/notes", {"text": text, "start": day, **more})
+    assert said.status_code == 201, said.content
+
+
+def test_every_field_of_the_page_log_has_a_name_here():
+    assert set(What.__args__) == set(FIELDS)
+
+
+def test_changes_are_listed_by_kind_day_and_page(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site, get = made["id"], agent(client)
+    assert "None of this site's pages have been read" in get(site, "changes")["notes"][0]
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    note(client, site, "New menu", "2026-11-01")
+    found = client.get(f"/api/sites/{site}/page-names", {"q": "/au/hotels"}).json()
+    note(client, site, "New prices", "2026-11-03", pages=[found[0]["id"]])
+
+    said = get(site, "changes")
+    assert said["total"] == 3 and {row["kind"] for row in said["items"]} == {"note", "page"}
+    assert "some time between" in said["notes"][0]
+    only = get(site, "changes", kind=["note"], page_size=1, page=2)
+    assert [row["title"] for row in only["items"]] == ["New menu"]
+    assert only["total"] == 2 and only["notes"] == []
+    assert only["items"][0]["whole_site"] is True and only["items"][0]["pages"] == []
+    late = get(site, "changes", kind=["note"], start="2026-11-02", end="2026-11-30")
+    assert [row["title"] for row in late["items"]] == ["New prices"]
+    assert late["items"][0]["pages"][0]["address"] == "https://example.com/au/hotels"
+    # About the page, and about the whole site.
+    about = get(site, "changes", kind=["note"], address="/au/flights")
+    assert [row["title"] for row in about["items"]] == ["New menu"]
+    get(site, "changes", 404, address="/au/nowhere")
+    get(site, "changes", 422, kind=["nonsense"])
+    get(site, "changes", 422, start="26-1-1")
+
+
+def test_a_page_change_says_what_was_there_and_what_is(fixture_site):  # noqa: F811
+    client, made, _, replies = fixture_site
+    site, get = made["id"], agent(client)
+    read(client, made)
+    replies["/au/flights"] = ok(CARS)
+    read(client, made)
+    [row] = get(site, "page-changes", address="https://example.com/au/flights")["items"]
+    assert "title" in row["changed"] and row["since"] < row["found"]
+    assert get(site, "page-changes", what="title")["total"] == 1
+    assert get(site, "page-changes", what="canonical")["total"] == 0
+    whole = get(site, f"page-changes/{row['id']}")
+    assert whole["was"]["title"] != whole["now"]["title"] and whole["now"]["text"]
+    get(site, f"page-changes/{made['id']}", 404)
+
+
+def test_a_page_that_moved_answers_to_both_addresses(fixture_site):  # noqa: F811
+    client, made, _, _ = fixture_site
+    site, get = made["id"], agent(client)
+    read(client, made)
+    join(client, site, ("/au/flights", "/au/hotels"), day="2026-11-05")
+    for address in ("/au/flights", "/au/hotels"):
+        [row] = get(site, "moves", address=address)["items"]
+        assert row["old"].endswith("/au/flights") and row["page"]["address"].endswith("/au/hotels")
+        assert (row["how"], row["day"], row["apart"]) == ("person", "2026-11-05", False)
+    undo(client, site, moves(client, site)[0])
+    assert get(site, "moves")["items"][0]["apart"] is True
+    assert get(site, "moves", address="/au/flights")["items"] == []
+
+
+def test_a_test_and_the_updates_come_with_what_to_know(figured, settings):  # noqa: F811
+    owner, site, pages = figured
+    get = agent(owner)
+    test = start(owner, site, pages=[str(pages[0].id)])
+    [row] = get(site, "seo-tests")["items"]
+    assert row["id"] == test["id"] and row["over"] and row["changed"] == CHANGED.isoformat()
+    found = get(site, f"seo-tests/{test['id']}")
+    assert found["state"] == "up" and 0 < found["low"] < found["high"]
+    assert found["pages"][0]["page"]["address"] == pages[0].address
+    assert "one test in twenty" in found["notes"][0].lower() and "8 of the similar" in found["notes"][1]
+    early = start(owner, site, pages=[str(pages[0].id)], changed=(D3 - timedelta(days=2)).isoformat())
+    assert get(site, f"seo-tests/{early['id']}")["state"] == "early"
+
+    settings.SEARCH_UPDATES = True
+    UpdateFeed.objects.all().delete()
+    assert "hasn't been read yet" in get(site, "search-updates")["notes"][1]
+    settings.SEARCH_UPDATES = False
+    assert "doesn't read" in get(site, "search-updates")["notes"][1]
+
+
+def test_a_token_sees_no_more_than_its_maker_does_now(figured):  # noqa: F811
+    owner, site, pages = figured
+    get = agent(owner)
+    test = start(owner, site, pages=[str(pages[0].id)])
+    Membership.objects.update(role=Membership.Role.MEMBER)
+    assert get(site, "changes")["total"] == 1 == get(site, "seo-tests")["total"]
+    # Worked out from Search Console figures.
+    get(site, f"seo-tests/{test['id']}", 403)
+    get(site, "search-updates", 403)

@@ -76,7 +76,7 @@ class JoinedOut(Schema):
     problems: list[ProblemOut]
 
 
-def _shown(workspace: Workspace, rows: list[Move]) -> list[dict]:
+def shown(workspace: Workspace, rows: list[Move]) -> list[dict]:
     found = [marks.Mark("move", str(m.id), date.min, None, "", pages={m.new_key: m.new}) for m in rows]
     pages = marks.shown(workspace, found)
     return [
@@ -100,7 +100,7 @@ def list_moves(request: HttpRequest, site_id: UUID, page_id: UUID | None = None,
     page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
     rows = rows.select_related("author").order_by("-created", "old_key", "id")
     return {
-        "rows": _shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
+        "rows": shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -164,7 +164,7 @@ def take_apart(request: HttpRequest, site_id: UUID, move_id: UUID):
             moves.part(workspace, move)
         except moves.Refused as e:
             raise HttpError(409, str(e)) from None
-        return _shown(workspace, [move])[0]
+        return shown(workspace, [move])[0]
 
 
 @router.post("/sites/{site_id}/moves/{move_id}/together", response=MoveOut)
@@ -184,4 +184,4 @@ def join_again(request: HttpRequest, site_id: UUID, move_id: UUID):
             )
         except moves.Refused as e:
             raise HttpError(409, str(e)) from None
-        return _shown(workspace, [move])[0]
+        return shown(workspace, [move])[0]
