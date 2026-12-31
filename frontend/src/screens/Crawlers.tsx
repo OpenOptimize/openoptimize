@@ -46,7 +46,11 @@ function Checked({ checks, fakes }: { checks: CrawlerRow['checks']; fakes: () =>
 
 function Screen({ site }: { site: Site }) {
   const [params, change] = useAddress()
-  const get = (key: string) => params.get(key) ?? ''
+  const get = (key: string) => {
+    const said = params.get(key) ?? ''
+    // This list is only ever about AI, and so is all that is shown with it.
+    return key === 'kind' && params.get('list') === 'ai' && !said.startsWith('ai') ? 'ai' : said
+  }
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState(get('q'))
   const changing = useRef(change)
@@ -96,8 +100,9 @@ function Screen({ site }: { site: Site }) {
     const row = lists.current, chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (!row || !chosen) return
     const at = chosen.getBoundingClientRect(), all = row.getBoundingClientRect()
-    if (at.left < all.left) row.scrollLeft += at.left - all.left
-    else if (at.right > all.right) row.scrollLeft += at.right - all.right
+    // With room for the ring around the one in focus.
+    if (at.left < all.left + 4) row.scrollLeft += at.left - all.left - 4
+    else if (at.right > all.right - 4) row.scrollLeft += at.right - all.right + 4
   }, [list, ready])
   const open = get('open')
   const [openTitle, setOpenTitle] = useState('')
@@ -212,7 +217,7 @@ function Screen({ site }: { site: Site }) {
     if (ai) {
       if (!ai.rows.length) return ai.steps && !(ai.steps.read + ai.steps.asked + ai.steps.never) ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted('No pages match')
       // One it wasn't always given says how often it asked.
-      const asks = (r: AiReads['rows'][number]) => r.asks > r.reads && `asked ${count(r.asks)} times`
+      const asks = (r: AiReads['rows'][number]) => r.asks > r.reads && `asked ${plural(r.asks, 'time')}`
       return narrow ? <ul className="divide-y">{ai.rows.map((r) => line(r.page, name(r.page, r.address, r.title), [r.step === 'read' ? `read ${plural(r.reads, 'time')}` : STEPS[r.step], asks(r), who(r), r.status !== null && <Answer key="s" status={r.status} />, r.last && `last ${momentName(r.last)} UTC`]))}</ul> : drawn(beside ? [170] : [170, 220, 170, 80], <>{heading('address')}{heading('reads')}{!beside && plain('Crawlers', false)}{!beside && heading('last', true)}{!beside && plain('Answer')}</>,
           ai.rows.map((r) => (
             <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}>
@@ -228,6 +233,8 @@ function Screen({ site }: { site: Site }) {
         missed.rows.map((r) => <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}><td>{name(r.page, r.address, r.title)}</td><td className="text-right text-muted-foreground">{last(r.last)}</td></tr>))
   }
 
+  // Whose requests are counted, as the filters have it.
+  const given = get('check') === 'failed' ? 'Requests that weren’t from the AI crawler they named were given' : get('crawler') || get('kind') !== 'ai' ? 'The crawlers chosen were given' : get('check') === 'all' ? 'AI crawlers, and others using their names, were given' : 'AI crawlers were given'
   const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/${list === 'ai' ? 'crawlers/ai.csv?' : `crawlers.csv?by=${list}&`}${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
   const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add data</button>
   const shown = pages ?? missed ?? ai
@@ -259,7 +266,7 @@ function Screen({ site }: { site: Site }) {
                 </div>
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}><CrawlerChart now={data.chart.now} before={data.chart.before} points={data.chart.points} height={phone ? 180 : 230} kind={loaded.data?.crawler ? data.known.find((c) => c.id === loaded.data?.crawler)?.kind : loaded.data?.kind} /></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div ref={lists} className="max-w-full overflow-x-auto"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
+                  <div ref={lists} className="-m-1 max-w-[calc(100%+8px)] overflow-x-auto p-1"><span role="group" aria-label="List" className="seg">{(Object.keys(LISTS) as List[]).map((l) => <button key={l} aria-pressed={list === l} className="max-sm:h-9!" onClick={() => go(l)}>{LISTS[l]}</button>)}</span></div>
                   {!searched && save}
                 </div>
                 {searched && <div className="flex min-h-8 flex-wrap items-center gap-2">
@@ -274,8 +281,8 @@ function Screen({ site }: { site: Site }) {
                 </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
-                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
-                {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
+                {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">{given} {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. That doesn’t show whether a page was used in an answer.</p>}
+                {searched && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals{(list === 'ai' || list === 'missed') && ', so a page here may have been asked for'}.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
                 {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}
                 {data.lost > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(data.lost, 'request')} came in and couldn’t be counted.</p>}

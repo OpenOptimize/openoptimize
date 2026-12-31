@@ -65,6 +65,9 @@ def test_it_is_only_ever_about_ai(owner, read):
     assert get(owner, at, kind="search")["steps"]["read"] == 1
     assert get(owner, at, kind="ai-answers")["steps"] == {"read": 1, "asked": 0, "never": 3}
     assert get(owner, at, check="failed")["steps"] == {"read": 1, "asked": 0, "never": 3}
+    for more in ({}, {"kind": "ai"}, {"kind": "search"}):
+        said = owner.get(f"/api/sites/{at['id']}/crawlers/ai", {"crawler": "googlebot", **more})
+        assert said.status_code == 400 and "isn't an AI crawler" in said.json()["detail"]
 
 
 def test_the_list_is_narrowed_and_the_steps_stay_whole(owner, read):
