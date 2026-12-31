@@ -32,6 +32,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from analytics import api as analytics_api
 from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -2627,6 +2628,7 @@ api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
+api.add_router("", analytics_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
 api.add_router("", performance_api.router)

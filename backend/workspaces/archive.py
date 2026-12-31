@@ -29,6 +29,23 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
+from analytics.models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    HostDay,
+    KeyEventDay,
+    LandingChannelDay,
+    LandingCountryDay,
+    LandingDay,
+    LandingDeviceDay,
+    LandingSourceDay,
+    PageViewDay,
+    SiteAnalytics,
+    TotalDay,
+)
 from briefs.models import (
     Brief,
     BriefTag,
@@ -152,6 +169,21 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     BrandQueryDay: "search-brand-query-days.json",
     HourTotal: "search-hour-totals.json",
     HourPage: "search-hour-page-days.json",
+    AnalyticsProperty: "analytics-properties.json",
+    SiteAnalytics: "analytics-site-properties.json",
+    AnalyticsPart: "analytics-parts.json",
+    AnalyticsGap: "analytics-gaps.json",
+    AnalyticsPlace: "analytics-places.json",
+    AnalyticsSource: "analytics-sources.json",
+    TotalDay: "analytics-total-days.json",
+    HostDay: "analytics-host-days.json",
+    LandingDay: "analytics-landing-days.json",
+    LandingChannelDay: "analytics-landing-channel-days.json",
+    LandingSourceDay: "analytics-landing-source-days.json",
+    LandingCountryDay: "analytics-landing-country-days.json",
+    LandingDeviceDay: "analytics-landing-device-days.json",
+    PageViewDay: "analytics-page-days.json",
+    KeyEventDay: "analytics-key-event-days.json",
     Schedule: "schedules.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
@@ -633,22 +665,39 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (BrandQueryDay, ("property", "query"), ("brand",)),
             (HourTotal, ("property",), ()),
             (HourPage, ("property", "address"), ()),
+            # The same from Google Analytics (decision 0141).
+            (AnalyticsProperty, (), ("run", "account", "blind")),
+            (SiteAnalytics, ("site", "property"), ()),
+            (AnalyticsPart, ("property",), ()),
+            (AnalyticsGap, ("property",), ()),
+            (AnalyticsPlace, ("property",), ("digest",)),
+            (AnalyticsSource, ("property",), ("digest",)),
+            (TotalDay, ("property",), ()),
+            (HostDay, ("property",), ()),
+            (LandingDay, ("property", "place"), ()),
+            (LandingChannelDay, ("property", "place"), ()),
+            (LandingSourceDay, ("property", "place", "source"), ()),
+            (LandingCountryDay, ("property", "place"), ("country",)),
+            (LandingDeviceDay, ("property", "place"), ("device",)),
+            (PageViewDay, ("property", "place"), ()),
+            (KeyEventDay, ("property", "place"), ()),
             (Schedule, (), ("kind",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             own = {f"{tie}__workspace": workspace for tie in ties}
             # Someone has asked for these to be deleted, by name, and that is under way (0086).
-            if model is Property:
+            if model in (Property, AnalyticsProperty):
                 own["deleting"] = None
             elif "property" in ties:
                 own["property__deleting"] = None
             rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
             if model is Schedule:
-                going = Property.objects.in_workspace(workspace).filter(deleting__isnull=False)
-                rows = rows.exclude(subject__in=list(going.values_list("id", flat=True)))
+                for one in (Property, AnalyticsProperty):
+                    going = one.objects.in_workspace(workspace).filter(deleting__isnull=False)
+                    rows = rows.exclude(subject__in=list(going.values_list("id", flat=True)))
             for row in rows.iterator(chunk_size=2000):
                 # Which grant Google said it to is no use anywhere else.
-                listed.add(_row(row, ("grant",)), _named(model, *fixed))
+                listed.add(_row(row, ("grant", "blind")), _named(model, *fixed))
             listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.
@@ -742,6 +791,11 @@ search-*.json      What was imported from Search Console. Figures name their add
                    two sources together: they split the same clicks in different ways.
 schedules.json     What is done again and again by itself, such as looking for new
                    days of one of the search-properties.json, and when it is next due.
+analytics-*.json   What was imported from Google Analytics. Figures name their page and
+                   source by number: analytics-places.json and analytics-sources.json say
+                   what each is. analytics-parts.json lists each kind of each day held, and
+                   what Google left out of it. Each file is the same visits split in another
+                   way, so never add two up. An empty revenue is one that isn't known.
 publish-connections.json  The websites drafts are sent to, without their passwords.
 publications.json         Each brief's post on each of those websites.
 publish-attempts.json     Every send: who, when, what was sent and what came back.

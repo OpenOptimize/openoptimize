@@ -31,6 +31,23 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
+from analytics.models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    HostDay,
+    KeyEventDay,
+    LandingChannelDay,
+    LandingCountryDay,
+    LandingDay,
+    LandingDeviceDay,
+    LandingSourceDay,
+    PageViewDay,
+    SiteAnalytics,
+    TotalDay,
+)
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -443,6 +460,37 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     BrandQueryDay.objects.create(**split, query=query, brand="branded")
     HourTotal.objects.create(**split, hour=when)
     HourPage.objects.create(**split, address=address, hour=when)
+    visited = AnalyticsProperty.objects.create(
+        workspace=workspace, number="123456789", name=f"{tag} visits", status="done", blind=["a grant"]
+    )
+    SiteAnalytics.objects.create(workspace=workspace, site=site, property=visited)
+    of_visited = {"workspace": workspace, "property": visited}
+    AnalyticsPart.objects.create(
+        **of_visited, kind="landing", day=when.date(), imported=when, asked=when, revenue_hidden=True
+    )
+    AnalyticsGap.objects.create(**of_visited, kind="landing-source", why="refused", until=when)
+    place = AnalyticsPlace.objects.create(
+        **of_visited, digest=f"{tag}-place", said_host=f"{tag}.example", said_path="/visited"
+    )
+    source = AnalyticsSource.objects.create(
+        **of_visited, digest=f"{tag}-source", source=f"{tag} newsletter", medium="email"
+    )
+    # An account that isn't shown revenue: unknown, so null in the archive too.
+    visits = {
+        "sessions": 5, "engaged": 4, "seconds": 90, "new_people": 3, "key_events": 0.5, "revenue": None,
+    }  # fmt: skip
+    visits = {**of_visited, "day": when.date(), **visits}
+    TotalDay.objects.create(**visits, people=5, active=4, views=9, scrolled=2)
+    HostDay.objects.create(**visits, people=5, active=4, views=9, scrolled=2, host=f"{tag}.example")
+    LandingDay.objects.create(**visits, place=place)
+    LandingChannelDay.objects.create(**visits, place=place, channel="Email")
+    LandingSourceDay.objects.create(**visits, place=place, source=source)
+    LandingCountryDay.objects.create(**visits, place=place, country="AU")
+    LandingDeviceDay.objects.create(**visits, place=place, device="mobile")
+    PageViewDay.objects.create(
+        **of_visited, day=when.date(), place=place, views=9, people=5, seconds=90, scrolled=2, key_events=1
+    )
+    KeyEventDay.objects.create(**of_visited, day=when.date(), place=place, event="sign_up", key_events=1)
     return {
         "brief": brief,
         "upload": upload,

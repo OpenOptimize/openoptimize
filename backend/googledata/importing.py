@@ -91,6 +91,10 @@ GAP_LONG = timedelta(days=30)
 # How near the oldest day Google keeps a day has to be to be looked for again once it is read.
 EDGE = timedelta(days=3)
 BATCH = 2000
+# Long jobs that nobody waits for, and imports, which somebody waits for only when it says who. Other
+# apps add their own.
+UNWAITED = {CHECK_JOB, JOIN_JOB, PROVISIONAL_JOB}
+IMPORTS = {IMPORT_JOB}
 # A day's pages add up to the property's own total or a little more. This much less, and by at
 # least so many, means Google left some out.
 SHORT = 0.9
@@ -164,13 +168,13 @@ def _by_itself(job: Job) -> bool:
     return "requested_by" not in job.payload
 
 
-def _someone_waits() -> bool:
+def someone_waits() -> bool:
     """Whether the thread for long jobs has any that somebody asked for. The queue is every
     workspace's. Joining figures to pages is quick, and follows an automatic import too."""
     ready = Job.objects.filter(
         kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
-    ).exclude(kind__in=(CHECK_JOB, JOIN_JOB, PROVISIONAL_JOB))
-    return ready.filter(~Q(kind=IMPORT_JOB) | Q(payload__requested_by__isnull=False)).exists()
+    ).exclude(kind__in=UNWAITED)
+    return ready.filter(~Q(kind__in=IMPORTS) | Q(payload__requested_by__isnull=False)).exists()
 
 
 def _check_person(job: Job) -> None:
@@ -414,7 +418,7 @@ class _Run:
         """Hand over once this job has had its time. Never before it has got somewhere, or slow
         answers about which days there are could use up every job's time."""
         # An automatic import gives way at once to what somebody is waiting for.
-        if _by_itself(self.job) and _someone_waits():
+        if _by_itself(self.job) and someone_waits():
             self.hand_over(ASIDE)
         if self.moved and time.monotonic() - self.started > SLICE_SECONDS:
             self.hand_over()

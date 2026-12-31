@@ -10,7 +10,7 @@ from __future__ import annotations
 import calendar
 import uuid
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -320,15 +320,20 @@ def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], list[
     return extra + found, problems
 
 
-def _lists(workspace: Workspace, rows: list[Connection]) -> tuple[dict[UUID, list[str]], list[dict]]:
-    """What each of these accounts can read, and what is wrong with each that couldn't be asked.
+def _named(token: str) -> list[str]:
+    return [site_url for site_url, _permission in console.properties(token)]
+
+
+def lists_of[T](
+    workspace: Workspace, rows: list[Connection], read: Callable[[str], list[T]]
+) -> tuple[dict[UUID, list[T]], list[dict]]:
+    """What each of these accounts can `read`, and what is wrong with each that couldn't be asked.
     Asks Google."""
-    lists: dict[UUID, list[str]] = {}
+    lists: dict[UUID, list[T]] = {}
     problems = []
     for row in rows:
         try:
-            read = console.properties(connections.access_token(row, workspace))
-            lists[row.id] = [site_url for site_url, _permission in read]
+            lists[row.id] = read(connections.access_token(row, workspace))
             continue
         except (google.Withdrawn, console.TokenRefused):
             problem = "reconnect"
@@ -346,7 +351,7 @@ def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], lis
     """Every property the connected accounts can read, with the first account that said so, and
     what is wrong with each that couldn't be asked. Asks Google."""
     rows = connections.accounts(google.SEARCH_CONSOLE, workspace)
-    lists, problems = _lists(workspace, rows)
+    lists, problems = lists_of(workspace, rows, _named)
     still_allowed(workspace, user_id)
     found: dict[str, Connection] = {}
     for row in rows:
@@ -356,29 +361,50 @@ def _readable(workspace: Workspace, user_id) -> tuple[dict[str, Connection], lis
 
 
 def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
-    """What becomes of each property read with this account once it is gone: the account that
-    takes it over, or none, and whether Google said just now that it can. Asks Google."""
+    """What becomes of each property read with this account once it is gone. Asks Google."""
+    if row.product in AFTER:
+        return AFTER[row.product](workspace, user_id, row)
+    used = [(p, p.site_url, name_of(p.site_url)) for p in in_use(workspace)]
+    return taken_over(workspace, user_id, row, used, _named)
+
+
+# The same for a product another app reads, by product.
+AFTER: dict[str, Callable[[Workspace, UUID, Connection], list[dict]]] = {}
+
+
+def taken_over(
+    workspace: Workspace,
+    user_id,
+    row: Connection,
+    used: list[tuple],
+    read: Callable[[str], list[str]],
+    last: Callable[..., bool] = lambda p, r: False,
+) -> list[dict]:
+    """For each property in use, as itself, what an account calls it and its name: the account that
+    takes it over from this one, or none, and whether Google said just now that it can. `read` gives
+    what an account can read, and `last` whether one is only turned to when no other can."""
     rows = connections.accounts(row.product, workspace)
 
-    def reads(p: Property) -> UUID | None:
+    def reads(p) -> UUID | None:
         """The account it was last read with, working or not, or the one that comes next."""
         if any(r.id == p.account for r in rows):
             return p.account
         first = connections.pick(rows, p.level, p.account)
         return first.id if first else None
 
-    mine = [p for p in in_use(workspace) if row.product == google.SEARCH_CONSOLE and reads(p) == row.id]
+    mine = [found for found in used if reads(found[0]) == row.id]
     others = [r for r in rows if r.id != row.id and r.problem != connections.Problem.RECONNECT]
-    lists, _problems = _lists(workspace, others) if mine else ({}, [])
+    lists, _problems = lists_of(workspace, others, read) if mine else ({}, [])
     still_allowed(workspace, user_id)
     said = []
-    for p in sorted(mine, key=lambda p: name_of(p.site_url)):
-        sure = next((r for r in others if p.site_url in lists.get(r.id, [])), None)
+    for p, key, name in sorted(mine, key=lambda found: found[2]):
+        in_turn = sorted(others, key=lambda r: last(p, r))
+        sure = next((r for r in in_turn if key in lists.get(r.id, [])), None)
         # One that couldn't be asked may still do it.
-        next_one = sure or next((r for r in others if r.id not in lists), None)
+        next_one = sure or next((r for r in in_turn if r.id not in lists), None)
         said.append(
             {
-                "name": name_of(p.site_url),
+                "name": name,
                 "taken_by": next_one.email if next_one else None,
                 "sure": sure is not None or next_one is None,
             }
