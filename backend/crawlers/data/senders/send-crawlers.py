@@ -226,13 +226,16 @@ def read(file, state, at, tries):
             try:
                 answer = send(lines, tries)
             except TooBig:
+                if name and mark(file) != name:
+                    return False
                 if len(lines) > 1:
                     most = min(most, sum(map(len, lines))) // 2
                     file.seek(start)
                     continue
                 print("A line was too big to send, and is left out.", file=sys.stderr, flush=True)
                 answer = {}
-            if answer is None:
+            # Emptied while it was being sent, its lines are now in a copy. The next look finds them there.
+            if answer is None or (name and mark(file) != name):
                 return False
             print(f"Sent {len(lines)} lines: {answer.get('kept', 0)} kept", flush=True)
         if end != start:
@@ -270,13 +273,17 @@ def once(path, state, from_start, tries=AGAIN):
                 )
             since, at = os.stat(state).st_mtime_ns, 0
             left = [f for f in before if os.fstat(f.fileno()).st_mtime_ns > since] + [newest]
-        for file in left:
-            # One with no lines has no mark to keep a place by.
-            if (file is newest or mark(file)) and not read(file, state, at, tries):
-                return False
-            at = 0
-            if file is not newest and age(file) < QUIET:
-                return True
+        # One with no lines has no mark to keep a place by. The marks are taken before anything is sent, as
+        # what the newest holds now can be in another file by then.
+        left = [(file, mark(file)) for file in left if file is newest or mark(file)]
+        file = left[0][0]
+        if not read(file, state, at, tries):
+            return False
+        if file is newest or age(file) < QUIET or not left[1][1]:
+            return True
+        save(state, left[1][1], 0)
+    # The next, from how the logs are now.
+    return once(path, state, from_start, tries)
     return True
 
 

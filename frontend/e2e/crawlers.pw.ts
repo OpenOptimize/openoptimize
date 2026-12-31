@@ -266,6 +266,19 @@ test('an address that was never there is shown with the closest page, which open
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/unknown.csv?')
 })
 
+test('the AI list is about AI however it is linked to, and says whose requests it counts', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/crawlers?list=ai')
+  await expect(page.getByText('AI crawlers were given', { exact: false })).toBeVisible()
+  await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai' })
+  await expect(page.getByRole('combobox', { name: 'Crawler' }).getByRole('option', { name: 'Googlebot' })).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Check' }).selectOption('failed')
+  await expect(page.getByText('Requests that weren’t from the AI crawler they named were given', { exact: false })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Check' }).selectOption('')
+  await page.getByRole('combobox', { name: 'Kind' }).selectOption('ai-answers')
+  await expect(page.getByText('The crawlers chosen were given', { exact: false })).toBeVisible()
+})
+
 test('on a phone the chosen list is in sight, whether it is picked or linked to', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sites/s1/crawlers?list=ai&kind=ai')
