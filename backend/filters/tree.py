@@ -40,7 +40,10 @@ FIELDS: dict[str, tuple[str, str]] = {
     "query_is": (CHOICE, "Kind of query"),
     "query_words": (NUMBER, "Words in the query"),
     "branded": (CHOICE, "Branded"),
+    "query_group": (CHOICE, "Keyword group"),
     "address": (TEXT, "URL"),
+    "page_group": (CHOICE, "Page group"),
+    "tag": (CHOICE, "Brief tag"),
     "title": (TEXT, "Title"),
     "keyword": (TEXT, "Target keyword"),
     "country": (CHOICE, "Country"),
@@ -64,7 +67,10 @@ DIMENSIONS = {
     "query_is": "query",
     "query_words": "query",
     "branded": "query",
+    "query_group": "query",
     "address": "page",
+    "page_group": "page",
+    "tag": "page",
     "country": "country",
     "device": "device",
 }
@@ -81,6 +87,11 @@ FIGURES = (
 # pages can't: each page has all of its own figures there.
 CONSOLE = frozenset({*DIMENSIONS, *FIGURES})
 PAGES = frozenset(FIELDS) - {"country", "device"}
+# What a group's own rules can use: never another group, or two could each wait for the other.
+RULES = {
+    "page": frozenset({"address", "tag"}),
+    "query": frozenset({"query", "query_is", "query_words", "branded"}),
+}
 
 
 class Refused(Exception):
@@ -234,7 +245,7 @@ def _part(found: dict) -> Part:
     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
         raise Refused(UNREADABLE)
     # Spaces in a pattern mean something.
-    cleaned = [_clean(v) if operator.endswith("matches") else _clean(v).strip() for v in values]
+    cleaned = [clean(v) if operator.endswith("matches") else clean(v).strip() for v in values]
     values = tuple(dict.fromkeys(v for v in cleaned if v))
     if not values:
         raise Refused(f"The filter on {_small(name)} is empty.")
@@ -282,16 +293,16 @@ def tidy(text: str) -> Any:
             raise Refused("A number in these filters is too large.")
         return value
 
-    def clean(found: Any) -> Any:
+    def each(found: Any) -> Any:
         if isinstance(found, dict):
-            return {_clean(key): clean(value) for key, value in found.items()}
+            return {clean(key): each(value) for key, value in found.items()}
         if isinstance(found, list):
-            return [clean(value) for value in found]
-        return _clean(found) if isinstance(found, str) else found
+            return [each(value) for value in found]
+        return clean(found) if isinstance(found, str) else found
 
-    return clean(json.loads(text, parse_float=number, parse_constant=number))
+    return each(json.loads(text, parse_float=number, parse_constant=number))
 
 
-def _clean(value: str) -> str:
+def clean(value: str) -> str:
     """As an import stores it: Postgres can't hold the rest."""
     return value.replace("\x00", "").encode("utf-8", "replace").decode()

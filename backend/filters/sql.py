@@ -18,8 +18,8 @@ from googledata.models import SearchAddress, SearchQuery
 from googledata.properties import of_site
 from googledata.query import Narrow
 
-from . import brands, patterns, words
-from .models import BrandWords
+from . import brands, groups, patterns, words
+from .models import BrandWords, SiteGroup
 from .places import ascii_path, spelled
 from .tree import DIMENSIONS, FIELDS, NONE, Group, Part, Refused, parts
 
@@ -98,14 +98,41 @@ class Compiler:
         if on == {"query"}:
             return Q(query__in=self._ids(SearchQuery, self._q(item, self._query)))
         if on == {"page"}:
-            return Q(address__in=self._ids(SearchAddress, self._q(item, lambda p: address_q(p))))
+            return Q(address__in=self._ids(SearchAddress, self._q(item, self._page)))
         return self._q(item, self._row)
 
     def _ids(self, model, where: Q) -> QuerySet:
         rows = model.objects.in_workspace(self.workspace).filter(property__in=self._properties())
         return rows.filter(where).values("id")
 
+    @property
+    def places(self) -> groups.Places:
+        if "places" not in self._known:
+            self._known["places"] = groups.Places(self.workspace, self.site_id)
+        return self._known["places"]
+
+    def _page(self, part: Part, at: str = "") -> Q:
+        if part.on in groups.GROUPED:
+            return among(f"{at}id", self.places.passing(part).addresses)
+        return address_q(part, at)
+
+    def in_group(self, row: SiteGroup, at: str = "") -> Q:
+        """The searches in a keyword group, saved or not."""
+        rules = groups.rules_of(row)
+        # A group without rules has only what was added, and not everything.
+        found = self._q(rules, lambda part: self._query(part, at)) if rules else NEVER
+        if row.added:
+            found |= Q((f"{at}query__lower__in", [text.lower() for text in row.added]))
+        if row.removed:
+            found &= ~Q((f"{at}query__lower__in", [text.lower() for text in row.removed]))
+        return found
+
     def _query(self, part: Part, at: str = "") -> Q:
+        if part.on == "query_group":
+            found = NEVER
+            for row in groups.named(self.workspace, self.site_id, part):
+                found |= self.in_group(row, at)
+            return _signed(part, found)
         if part.on != "branded":
             return query_q(part, at)
         if "branded" not in self._known:
@@ -131,7 +158,7 @@ class Compiler:
         if part.dimension == "query":
             return self._query(part, "query__")
         if part.dimension == "page":
-            return address_q(part, "address__")
+            return self._page(part, "address__")
         return _signed(part, Q((f"{part.on}__in", part.values)))
 
     def _shown(self, part: Part) -> Q:
@@ -145,9 +172,9 @@ class Compiler:
             return found
         if part.dimension == "page":
             # A list of pages is grouped by the address alone.
-            matching = self._ids(SearchAddress, address_q(part)).values("address")
+            matching = self._ids(SearchAddress, self._page(part)).values("address")
             return Q(address__address__in=matching)
-        if part.on == "branded":
+        if part.on in ("branded", "query_group"):
             # Nor is one of queries by anything but the text.
             matching = self._ids(SearchQuery, self._query(part)).values("query")
             return Q(query__query__in=matching)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 
 from briefs.models import WorkspaceOwned
 from sites.models import Site
@@ -57,3 +58,30 @@ class BrandWords(WorkspaceOwned):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["site"], name="filters_brandwords_unique")]
+
+
+class SiteGroup(WorkspaceOwned):
+    """Pages or searches looked at together, by rules, by hand or both. Who is in it is never kept: it
+    is worked out when asked for, so it is always up to date (docs/decisions/0164)."""
+
+    class Kind(models.TextChoices):
+        PAGE = "page"
+        QUERY = "query"
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    name = models.CharField(max_length=NAME_MAX)
+    # As `filters.tree` reads them. Empty for one chosen by hand alone.
+    rules = models.JSONField(default=list, blank=True)
+    # Addresses or searches as text, in whatever the rules say. A search's row in the database is
+    # another one for each property, and comes and goes with it.
+    added = models.JSONField(default=list, blank=True)
+    removed = models.JSONField(default=list, blank=True)
+    priority = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint("site", "kind", Lower("name"), name="filters_sitegroup_name"),
+        ]

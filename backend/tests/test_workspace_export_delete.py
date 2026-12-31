@@ -45,7 +45,7 @@ from briefs.models import (
     Tag,
     Upload,
 )
-from filters.models import BrandWords, KeptFilter, SavedFilter
+from filters.models import BrandWords, KeptFilter, SavedFilter, SiteGroup
 from googledata import connections
 from googledata.models import (
     AppearanceDay,
@@ -176,6 +176,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     SavedFilter.objects.create(**own, name=f"{tag} filter", made_by=author, shared=True)
     KeptFilter.objects.create(**own, digest=tag)
     BrandWords.objects.create(workspace=workspace, site=site, words=[tag])
+    SiteGroup.objects.create(workspace=workspace, site=site, kind="page", name=f"{tag} group", rules=said)
     PageScore.objects.create(
         workspace=workspace, site=site, page=page, keyword=f"{tag} keyword", score=61, tried=timezone.now()
     )
