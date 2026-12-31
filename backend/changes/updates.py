@@ -113,7 +113,7 @@ class Update:
 _LINK = re.compile(r"<[^>]*>")
 _RELEASED = re.compile(r"(?<!be )\breleased\b", re.I)
 _RELEASED_ON = re.compile(r"\breleased\b[^.,]*?\bon ([A-Z][a-z]+ \d{1,2}, \d{4})", re.I)
-_ANNOUNCED = re.compile(r"\bpre-?announced\b|\bscheduled to be released\b", re.I)
+_ANNOUNCED = re.compile(r"\bpre-?announced\b|\b(?:to|will) be released\b", re.I)
 _COMPLETE = re.compile(r"\brollout (?:was|is) complete\b", re.I)
 
 

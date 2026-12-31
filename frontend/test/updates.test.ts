@@ -14,7 +14,7 @@ describe('what an update did, in words', () => {
     expect(said('down', 0.07)).toEqual({ text: 'Worse than usual', why: 'Clicks +7%' })
     expect(said('up', -0.02)).toEqual({ text: 'Better than usual', why: 'Clicks −2%' })
     expect(said('down', 0.001)).toEqual({ text: 'Worse than usual', why: 'Clicks didn’t change' })
-    expect(said('none', -0.3).tone).toBeUndefined()
+    expect(verdict({ state: 'none', change: -0.05, ordinary: { low: -0.12, high: 0.14, count: 41 } } as SearchUpdate)).toEqual({ text: 'No clear change', why: 'Clicks −5%. Ordinary here is −12% to +14%' })
     expect(said('short', -0.3).text).toBe('Too little data')
     expect(said('few', null).text).toBe('Too little data')
   })

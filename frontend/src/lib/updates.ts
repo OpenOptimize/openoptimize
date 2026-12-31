@@ -26,7 +26,7 @@ export function verdict(u: SearchUpdate): Said {
     case 'missing': return { text: 'Can’t say', why: 'There aren’t figures for all four weeks either side' }
     case 'few': return { text: 'Too little data', why: 'Too few clicks to compare' }
     case 'short': return { text: 'Too little data', why: `Clicks ${by}. Not enough history to say if that’s unusual` }
-    case 'none': return { text: 'No clear change', why: by === 'no change' ? undefined : `Clicks ${by}. This site has moved about this much before` }
+    case 'none': return { text: 'No clear change', why: by === 'no change' ? undefined : `Clicks ${by}${u.ordinary ? `. Ordinary here is ${between(u.ordinary)}` : ''}` }
     // Above or below what is ordinary here, which on a site that is growing or shrinking fast isn't the
     // same as more or fewer clicks than before.
     case 'up': return by.startsWith('+') ? { text: `Clicks up ${by.slice(1)}`, tone: 'good' } : { text: 'Better than usual', why: beside(by) }
