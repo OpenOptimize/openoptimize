@@ -14,7 +14,7 @@ export const RETRY_AFTER = 5000
 
 /** The server read the save and said no, so sending it again changes nothing. */
 const refusedOutright = (status: number) => status === 400 || status === 413 || status === 422 || notAllowed(status)
-/** This person or link can't write here any more, or what they wrote in has gone. */
+/** This person or link can't write here anymore, or what they wrote in has gone. */
 const notAllowed = (status: number) => status === 403 || status === 404
 
 export class Autosave<T = JSONContent> {
