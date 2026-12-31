@@ -1,0 +1,34 @@
+# 0163: Searches Google counts and doesn't name
+
+**Status:** accepted (2026-12-31). Builds on [0093](0093-every-split-search-console-gives.md),
+[0117](0117-search-console-answers-are-never-quietly-wrong.md) and [0160](0160-filters-every-site-screen-shares.md). Refs #437.
+
+## Context
+
+Google counts rare searches in its totals but leaves them out of every list of queries. A site can have a large part of
+its clicks behind them. Anyone reading a list of queries needs to know how much of the whole it covers. A day we never imported
+in full looks the same: a total with fewer named searches than it should have. Calling that "hidden" would be wrong.
+
+## Decision
+
+- **Hidden is the total less the searches Google named**, for clicks and for impressions, each as a share of the total. It has no position or
+  CTR, because nothing is known of those searches but how many there were.
+- **Only days with both halves in full are measured.** A day with either one missing, or for which Google gave only the top
+  rows, is left out of both, breaks the line, and is counted under the chart with its reason.
+- **Both halves are counted the same way.** The site's own total is set against its own queries. Where a day has one and not the other, both are
+  counted by page. They are never mixed, because a search that shows two pages counts once one way and twice the other.
+- **The page list is always counted by page**, so its figures can add up to more than the site's.
+- **The named searches come from the split by query and country**, the fullest one that is kept.
+- **A country, a device or a filter on queries gives no answer, and says why.** Google leaves hidden searches out of the total as
+  soon as one is chosen, and the share would come out near zero. A filter on pages works.
+- **It is compared with the period before only when every day of both is measured.**
+- **The screen says what the share means in numbers**: how much of the total the lists of queries cover. It gives no grade, because no level
+  of hidden searches is right or wrong.
+- **It is worked out when asked for.** Nothing new is stored.
+
+## Consequences
+
+- If Google names slightly more than its own total, hidden is 0 and not less.
+- A page's hidden searches can't be named here either. Pressing a page opens it, with the searches Google does name.
+- Splitting the named searches by country can itself lose a few rare ones, so the share can be slightly higher than with
+  queries alone. Only a real account can show by how much.

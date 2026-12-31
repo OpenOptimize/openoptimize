@@ -620,6 +620,22 @@ export type BrandSplit = {
   missing: number
   why: string
 }
+export type HiddenAmount = { clicks: number; impressions: number; hidden_clicks: number; hidden_impressions: number }
+/** Searches Google counts and doesn't name (decision 0163). Without `now`, `why` says why. */
+export type HiddenSearches = {
+  now: HiddenAmount | null
+  /** Only when every day of both periods is measured. */
+  before: HiddenAmount | null
+  points: { start: string; end: string; now: HiddenAmount | null }[]
+  pages: (HiddenAmount & { address: string })[]
+  pages_total: number
+  days: number
+  days_asked: number
+  days_missing: number
+  days_cut: number
+  pages_days: number
+  why: string
+}
 /** `filters` is as the address writes them. */
 export type SavedFilter = { id: string; name: string; filters: string; shared: boolean; mine: boolean; can_change: boolean }
 export type PerformanceRow = {

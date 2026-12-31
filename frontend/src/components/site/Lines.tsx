@@ -12,7 +12,7 @@ export function Key({ color, children }: { color: string; children: string }) {
   return <span className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-3.5 flex-none rounded-full" style={{ background: color }} />{children}</span>
 }
 
-export function Lines({ lines, days, of, height = 150, format = (v) => shown(v, of) }: { lines: Line[]; days: DayRange[]; of: Measure; height?: number; format?: (value: number | null) => string }) {
+export function Lines({ lines, days, of, height = 150, label = MEASURES[of], format = (v) => shown(v, of) }: { lines: Line[]; days: DayRange[]; of: Measure; height?: number; label?: string; format?: (value: number | null) => string }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const { low, high } = scaleOf(lines.flatMap((l) => l.values).filter((v): v is number => v !== null), of)
@@ -33,7 +33,7 @@ export function Lines({ lines, days, of, height = 150, format = (v) => shown(v, 
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${MEASURES[of]}: ${lines.map((l) => l.name).join(', ')}. ${named({ start: days[0]!.start, end: days[end]!.end })}. Use the arrow keys to read each point.`}
+          aria-label={`${label}: ${lines.map((l) => l.name).join(', ')}. ${named({ start: days[0]!.start, end: days[end]!.end })}. Use the arrow keys to read each point.`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return

@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, BrandWords, BrandSplit, BrandPreview, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SavedFilter, BrandWords, BrandSplit, BrandPreview, HiddenSearches, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -402,6 +402,7 @@ export class MockApi {
   opportunities: OpportunityList | null = null
   savedFilters: SavedFilter[] = []
   brandWords: BrandWords = { words: [], never: [], suggested: ['Example'] }
+  hiddenSearches: HiddenSearches | null = null
   brandSplits: Partial<Record<'words' | 'google', BrandSplit>> = {}
   brandPreview: BrandPreview = { first: null, last: null, total: 0, clicks: 0, rows: [] }
   /** Long filters by id, as an address names them. */
@@ -867,6 +868,7 @@ export class MockApi {
       return json(this.brandWords)
     }
     if (path.endsWith('/brand-words/preview')) return json(this.brandPreview)
+    if (path.endsWith('/performance/hidden') && this.hiddenSearches) return json(this.hiddenSearches)
     const way = /\/performance\/brand\/(words|google)$/.exec(path)?.[1] as 'words' | 'google' | undefined
     if (way) return json(way === 'words' && !this.brandWords.words.length ? { by: way, branded: null, other: null, neither: null, since: null, missing: 0, why: 'Add what people call this site to tell its branded searches apart.' } satisfies BrandSplit : this.brandSplits[way])
     if (method === 'GET' && /^\/sites\/[^/]+\/pages$/.test(path)) {

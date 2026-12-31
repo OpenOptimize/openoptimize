@@ -5,6 +5,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Branded } from '@/components/site/Branded'
+import { Hidden } from '@/components/site/Hidden'
 import { Dates } from '@/components/site/Dates'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
@@ -75,7 +76,10 @@ function Console({ site }: { site: Site }) {
   const measures: Measure[] = data?.position === false ? ['clicks', 'impressions', 'ctr'] : ['clicks', 'impressions', 'ctr', 'position']
   const named = lists.includes('queries')
   const branded = named && get('by') === 'branded'
-  const words = !branded && (by === 'queries' || by === 'pages')
+  const hiding = named && get('by') === 'hidden'
+  // These two are not lists of rows.
+  const apart = branded || hiding
+  const words = !apart && (by === 'queries' || by === 'pages')
   const even = evenly(data?.search)
   const table = new URLSearchParams(top)
   table.set('type', type)
@@ -88,7 +92,7 @@ function Console({ site }: { site: Site }) {
   for (const key of ['sort', 'direction']) if (get(key)) table.set(key, get(key))
   const listed = table.toString()
   if (get('page')) table.set('page', get('page'))
-  const rows = useLoad(() => (chart && !branded ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${table}`) : Promise.resolve(null)), [table.toString(), !!chart, branded, data?.search.days_done])
+  const rows = useLoad(() => (chart && !apart ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${table}`) : Promise.resolve(null)), [table.toString(), !!chart, apart, data?.search.days_done])
 
   const list = useNarrow(1000)
   const over = useNarrow(1280)
@@ -115,7 +119,7 @@ function Console({ site }: { site: Site }) {
     setText('')
     filters.reset()
   }
-  const split = (next: PerformanceList | 'branded', more: Record<string, string> = {}) => {
+  const split = (next: PerformanceList | 'branded' | 'hidden', more: Record<string, string> = {}) => {
     setText('')
     change({ ...own, by: next, sort: '', direction: '', open: '', ...more })
   }
@@ -126,6 +130,10 @@ function Console({ site }: { site: Site }) {
     const rest = group.join === 'all' ? group.items.filter((x) => isGroup(x) || x.on !== 'branded') : [group]
     filters.set({ join: 'all', items: [...rest, make('branded', 'is', value)] })
     split('queries')
+  }
+  const openPage = (address: string) => {
+    split('pages', { q: address, open: address })
+    setText(address)
   }
   const titled = (row: PerformanceRow): string => {
     if (by === 'countries') return country(row.short)
@@ -169,7 +177,7 @@ function Console({ site }: { site: Site }) {
   // Whether the list is of all the chart counts, so that what it comes to less by is what Google leaves out.
   const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })
   const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
-  const note = branded || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
+  const note = apart || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
   const about = !chart || chart.absent ? [] : [
     chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
@@ -207,9 +215,9 @@ function Console({ site }: { site: Site }) {
                     : <PerformanceChart measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!branded && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}</span>
+                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('hidden')}>Hidden</button>}</span>
                 </div>
-                {!branded && <div className="flex min-h-8 flex-wrap items-center gap-2">
+                {!apart && <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (
                     <>
                       <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
@@ -226,7 +234,7 @@ function Console({ site }: { site: Site }) {
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
-              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
+              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} /> : hiding ? <Hidden site={site} asked={shared} show={openPage} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -270,7 +278,7 @@ function Console({ site }: { site: Site }) {
                     )}
               </div>}
             </div>
-            {found && !branded && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
+            {found && !apart && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
           {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} over={over} onOptimize={setOptimizing} close={close} />}
           {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}

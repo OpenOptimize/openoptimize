@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **See how much Google hides.** Search Console has a **Hidden** list: the share of clicks and impressions from searches Google counts but doesn't name,
+  over time and by page. Days that aren't fully imported are left out and never counted as hidden (decision 0163).
 - **Tell branded searches from the rest.** Search Console has a **Branded** list. Add the names people use for a site, see which searches they find
   before you save, and compare your split with Google's own. Misspellings of longer names count too. **Branded** and **Not branded** are filters on Search
   Console, Pages and Opportunities (decision 0162).

@@ -40,7 +40,7 @@ from engine.serp import LOCATIONS
 from engine.targets import problem_with, set_targets, targets_of
 from engine.terms import clean_also
 from filters import api as filters_api
-from filters import brands_api
+from filters import brands_api, hidden_api
 from googledata import adding_api, ideas_api, opportunities_api, overview_api, performance_api, sitepages_api
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
@@ -2633,6 +2633,7 @@ api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
 api.add_router("", filters_api.router)
 api.add_router("", brands_api.router)
+api.add_router("", hidden_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
