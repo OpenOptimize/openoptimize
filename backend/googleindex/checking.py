@@ -277,8 +277,8 @@ def run(job: Job) -> None:
         again = turn.take()
     except _Over:
         return
-    if again is None or again > timezone.now():
-        # Not between two parts of one turn.
+    if again is None or (turn.told and again > timezone.now()):
+        # Not between two parts of one turn, nor after each pause that brought nothing.
         checks.look_again(job, site_id)
     if again is not None:
         _again(job, again, turn.over, due)

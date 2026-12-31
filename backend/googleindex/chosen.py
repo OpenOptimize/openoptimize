@@ -183,7 +183,7 @@ def run(job: Job) -> None:
     alive()
     done = set(_asked(job).values_list("page_id", flat=True))
     left = {UUID(p) for p in job.payload["pages"]} - done
-    day, kept = google_today(), bool(done)
+    day, kept, told = google_today(), bool(done), bool(done)
     found = _through(workspace, site_id, left)
     # By property, with those found before it last stood aside.
     trouble: dict[str, str] = dict(job.payload.get("trouble", {}))
@@ -206,6 +206,7 @@ def run(job: Job) -> None:
                         day, kept = google_today(), False
                     _keep(job, site_id, page, asked, answer, key)
                     kept = kept or isinstance(answer, dict)
+                    told = told or kept
                     unasked.discard(page.id)
                     # Not after its last page: what they add up to is yet to be said.
                     if unasked and time.monotonic() - started > checking.SLICE_SECONDS and waiting():
@@ -220,6 +221,7 @@ def run(job: Job) -> None:
     finally:
         if kept:
             checking.keep_day(job, site_id, day)
+        if told:
             checks.look_again(job, site_id)
     if trouble:
         raise jobs.JobFailed(next(iter(trouble.values())))

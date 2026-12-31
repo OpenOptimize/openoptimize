@@ -27,7 +27,7 @@ SETTLED = timedelta(days=56)
 # A smaller move in Cumulative Layout Shift than this is nothing, however big a part of it that is.
 CLS_LEAST = 0.02
 NAMES, UNITS = {"lcp": "LCP", "inp": "INP", "cls": "CLS"}, {"lcp": " (ms)", "inp": " (ms)", "cls": ""}
-ON = {Form.PHONE: "phones", Form.DESKTOP: "desktops"}
+ON = {Form.PHONE: "phones", Form.DESKTOP: "computers"}
 PASSING = "LCP passes up to 2,500 ms, INP up to 200 ms and CLS up to 0.1."
 LATE = "Each week's figures are for the 28 days up to it, so a change shows slowly, and so does a fix."
 
@@ -66,12 +66,11 @@ def newest(workspace: Workspace, site_id: UUID) -> date | None:
 def _fell(known: Measured | None, look: Look, percent: float, going: bool) -> _Fell | None:
     """How it stopped passing. One found before goes on until it passes again, even when Google has no
     figures for it for a while. A new one has to have got worse by `percent`."""
-    weeks = [w for w in known.history if _state(w) != "none"] if known is not None else []
+    # A week Google gave too little for says nothing either way.
+    weeks = [w for w in known.history if _state(w) in ("passes", "fails")] if known is not None else []
     if not weeks or _state(weeks[-1]) == "passes":
         return None
-    if not going and (
-        known.last_day is None or str(known.last_day) != weeks[-1]["day"] or _state(weeks[-1]) != "fails"
-    ):
+    if not going and str(known.last_day) != weeks[-1]["day"]:
         return None
     passed = next((n for n in reversed(range(len(weeks))) if _state(weeks[n]) == "passes"), None)
     if passed is None:
@@ -80,16 +79,16 @@ def _fell(known: Measured | None, look: Look, percent: float, going: bool) -> _F
     began = date.fromisoformat(weeks[passed + 1]["day"])
     if look.day - began >= SETTLED:
         return None
+    failing = [m for m in crux.METRICS if crux.rating(m, now[m]) not in ("", "good")]
+    # By how much of what it was, or nothing where that isn't known.
     worse = {
-        m: (now[m] - before[m]) / max(before[m], crux.LIMITS[m][0] / 10)
-        for m in crux.METRICS
-        if crux.rating(m, now[m]) not in ("", "good") and before[m] is not None
+        m: 0.0 if before[m] is None else (now[m] - before[m]) / max(before[m], crux.LIMITS[m][0] / 10)
+        for m in failing
     }
-    if not worse:
-        return None
-    metric = max(worse, key=lambda m: worse[m])
-    small = worse[metric] * 100 < percent or (metric == "cls" and now["cls"] - before["cls"] < CLS_LEAST)
-    return None if small and not going else _Fell(began, before, now, metric)
+    if "cls" in worse and now["cls"] - (before["cls"] or 0) < CLS_LEAST:
+        worse["cls"] = 0.0
+    metric = max(failing, key=lambda m: worse[m])
+    return None if worse[metric] * 100 < percent and not going else _Fell(began, before, now, metric)
 
 
 def _state(week: dict) -> str:
@@ -105,12 +104,19 @@ def _figures(fell: _Fell, on: str = "") -> list[Figure]:
         Figure(f"{NAMES[m]}{on}{when}{UNITS[m]}", week[m])
         for m in failing
         for when, week in (("", fell.now), (" before", fell.before))
+        if week[m] is not None
     ]
 
 
 def _change(fell: _Fell) -> str:
     before, now, unit = fell.before[fell.metric], fell.now[fell.metric], UNITS[fell.metric].strip(" ()")
-    said = [f"{value:,.2f}" if fell.metric == "cls" else f"{value:,.0f} {unit}" for value in (before, now)]
+    said = [
+        f"{value:,.2f}" if fell.metric == "cls" else f"{value:,.0f} {unit}"
+        for value in (before, now)
+        if value is not None
+    ]
+    if before is None:
+        return f"{NAMES[fell.metric]} is {said[0]}."
     return f"{NAMES[fell.metric]} went from {said[0]} to {said[1]}."
 
 
@@ -206,7 +212,7 @@ def add() -> None:
         Worse,
         site_worse,
         source=reading.ALERTS,
-        about="The whole site passed on phones or desktops, and no longer does. It is over when it "
+        about="The whole site passed on phones or computers, and no longer does. It is over when it "
         "passes again, or after eight weeks.",
     )
     registry.register(

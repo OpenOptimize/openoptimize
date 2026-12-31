@@ -21,6 +21,7 @@ from alerts.groups import grouped
 from alerts.registry import LOOK, WATCH, CannotSay, Figure, Found, Item, Look, Point, What
 from briefs import jobs
 from briefs.models import Job
+from googledata.properties import GOOGLE_ZONE, of_site
 
 from . import checking, listing
 from .models import IndexDay
@@ -37,9 +38,9 @@ REASONS_NAMED = 3
 
 
 def newest(workspace: Workspace, site_id: UUID) -> date | None:
-    """The last day any page was checked. None while checking is off, as nothing would say that an
-    alert is over."""
-    if not checking.is_on(workspace, site_id):
+    """The last day any page was checked. None while checking is off or has nothing to ask through, as
+    nothing would say that an alert is over."""
+    if not checking.is_on(workspace, site_id) or not of_site(workspace, site_id):
         return None
     days = IndexDay.objects.in_workspace(workspace).filter(site_id=site_id)
     day = days.aggregate(day=Max("day"))["day"]
@@ -80,17 +81,23 @@ def _groups(
     look: Look,
     wrong: Callable[[listing.Row], bool],
     began: Callable[[listing.Row], datetime],
+    lasts: Callable[[listing.Row, date | None], bool],
     say: Callable[[int], tuple[str, str]],
     least: int,
     notes: list[str],
 ) -> list[Found]:
     """One alert for the pages that began in the same week, those with the most clicks first."""
-    members = {key for alert in look.going.values() for key in alert.members}
+    since = {key: alert.began for alert in look.going.values() for key in alert.members}
+
+    def unsaid(row: listing.Row) -> bool:
+        """Google last said nothing clear of it, so it is still as it was, for as long as that can last."""
+        asked = row.known is not None and row.known.checked is not None
+        return asked and row.status == "unknown" and str(row.id) in since and lasts(row, since[str(row.id)])
+
     rows = {
         str(row.id): row
         for row in listing.everything(look.workspace, look.site.id)
-        # One Google last said nothing clear of is still as it was.
-        if wrong(row) or (str(row.id) in members and row.known is not None and row.status == "unknown")
+        if wrong(row) or unsaid(row)
     }
     found = []
     for subject, keys in grouped(look, rows).items():
@@ -113,7 +120,7 @@ def _groups(
                 items=[_item(row) for row in those],
                 members=[str(row.id) for row in those],
                 notes=[note for note in [_reasons(those), *notes] if note],
-                began=min(began(row) for row in those).date(),
+                began=min(began(row) for row in those).astimezone(GOOGLE_ZONE).date(),
             )
         )
     return found
@@ -137,6 +144,7 @@ def dropped(look: Look) -> list[Found]:
         look,
         lambda row: "dropped" in row.needs and row.dropped is not None and now - row.dropped < SETTLED,
         lambda row: row.dropped or now,
+        lambda row, since: since is not None and look.day - since < SETTLED,
         say,
         look.settings.pages,
         ["The day is when we noticed. It can have happened since the check before."],
@@ -171,6 +179,7 @@ def new_out(look: Look) -> list[Found]:
         look,
         wrong,
         lambda row: row.first_seen + given,
+        lambda row, since: now - row.first_seen < listing.NEW_UNTIL,
         say,
         look.settings.pages,
         ["Pages found on the day the site was added are left out, as they may be old."],
@@ -202,10 +211,12 @@ def coverage(look: Look) -> list[Found]:
     if last.pages < limits.pages:
         return []
     now = _share(last)
+    if last.checked < limits.pages:
+        raise CannotSay(f"Google has answered for fewer than {limits.pages:,} pages.")
     if now is None:
         raise CannotSay(f"Google has answered for fewer than {KNOWN}% of the pages.")
     under = min(limits.percent + CLEAR, 100) if look.was("") else limits.percent
-    if last.checked < limits.pages or now >= under:
+    if now >= under:
         return []
     shares = {day: _share(row) for day, row in by_day.items()}
     began = look.day
@@ -221,8 +232,8 @@ def coverage(look: Look) -> list[Found]:
         Found(
             title=f"Only {_percent(now)} of pages are in Google",
             severity=LOOK,
-            what=f"Google has {last.indexed:,} of the {last.checked:,} pages it answered for. Your limit is "
-            f"{limits.percent:g}%.",
+            what=f"Google answered for {_count(last.checked)} and has {last.indexed:,} of them. "
+            f"Your limit is {limits.percent:g}%.",
             figures=[
                 Figure("Indexed", round(now, 1), unit="%"),
                 Figure("Not indexed", last.checked - last.indexed),
@@ -236,6 +247,7 @@ def coverage(look: Look) -> list[Found]:
                 for note in [
                     _reasons(out),
                     _left_out(last.pages - last.checked),
+                    f"It is over at {min(limits.percent + CLEAR, 100):g}%.",
                     "Some pages are meant to be left out, such as those that lead to another. "
                     "Set the limit to suit.",
                 ]

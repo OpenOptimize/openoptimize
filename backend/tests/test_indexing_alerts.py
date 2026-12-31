@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from alerts.models import Alert, SiteCheck
 from briefs import jobs
-from googledata.properties import google_today
+from googledata.models import SiteProperty
+from googledata.properties import GOOGLE_ZONE, google_today
 from googleindex import checking, checks
 from googleindex.models import IndexChange, IndexDay, PageIndex
 from sites.models import Page, SitePage
@@ -114,6 +115,10 @@ def test_an_answer_that_says_nothing_leaves_the_alert(owner, fake, site):
     fake.answers[HOME + "a"] = answer("VERDICT_UNSPECIFIED", "")
     next_turn(owner, site)
     assert PageIndex.objects.get().indexed is None and open_("indexing.dropped")
+    # But for no longer than one that says it is out.
+    Alert.objects.update(began=google_today() - checks.SETTLED)
+    next_turn(owner, site)
+    assert not open_("indexing.dropped")
 
 
 def test_turning_checking_off_ends_its_alerts(owner, fake, site):
@@ -154,7 +159,7 @@ def test_new_pages_get_two_weeks(owner, fake, site, age, said):
     assert bool(found) == said
     if said:
         assert found[0].title == "1 new page not in Google"
-        assert found[0].began == (page.first_seen + timedelta(days=14)).date()
+        assert found[0].began == (page.first_seen + timedelta(days=14)).astimezone(GOOGLE_ZONE).date()
         fake.answers.clear()
         next_turn(owner, site)
         assert not open_("indexing.new-out")
@@ -205,6 +210,19 @@ def test_a_small_site_or_one_hardly_checked_gets_none(owner, fake, site, monkeyp
     assert not look_at(site, monkeypatch, 100, 79, 0)
     assert "fewer than 80%" in SiteCheck.objects.get(check_name="indexing.coverage").unsure
     assert look_at(site, monkeypatch, 100, 80, 0)
+    # One answer fewer than the limit isn't an end to it.
+    assert look_at(site, monkeypatch, 20, 19, 0)
+
+
+def test_a_site_with_nothing_left_to_ask_through_has_no_alerts(owner, fake, site, monkeypatch):
+    add_pages(site, "a")
+    switch(owner, site)
+    work()
+    assert look_at(site, monkeypatch, 100, 100, 0)
+    SiteProperty.objects.all().delete()
+    turn(site)
+    look()
+    assert not open_("indexing.coverage")
 
 
 # --- Core Web Vitals ----------------------------------------------------------------------
@@ -239,11 +257,16 @@ def test_a_site_that_no_longer_passes_is_said_until_it_does(owner, chrome, site)
     assert alert.title == "Core Web Vitals no longer pass on phones"
     assert alert.what.endswith("LCP went from 1,800 ms to 4,600 ms.")
     assert alert.began == LAST - timedelta(weeks=1) and alert.day == LAST
-    # Google having too few visits to say isn't good news.
-    chrome.held.clear()
-    next_week(site)
-    assert open_("web-vitals.site-worse")
-    chrome.held[vitals.ORIGIN, "phone"] = vitals.answer(SLOW, PASSES, last=LAST + timedelta(weeks=1))
+    # Google having too few visits to say isn't good news, and nor is another figure that fails.
+    for weeks in (
+        [PASSES, SLOW, {"inp": 120, "cls": "0.05"}],
+        [{**PASSES, "inp": None}, SLOW, {**PASSES, "inp": 600}],
+        None,
+    ):
+        chrome.held[vitals.ORIGIN, "phone"] = weeks and vitals.answer(*weeks, last=LAST + timedelta(weeks=1))
+        next_week(site)
+        assert open_("web-vitals.site-worse")
+    chrome.held[vitals.ORIGIN, "phone"] = vitals.answer(SLOW, PASSES, last=LAST + timedelta(weeks=2))
     next_week(site)
     assert not open_("web-vitals.site-worse")
 
@@ -261,6 +284,8 @@ def test_a_site_that_no_longer_passes_is_said_until_it_does(owner, chrome, site)
         ([{**PASSES, "cls": "0.00"}, {**PASSES, "cls": "0.13"}], True),
         # It had no figure before, so nobody knows that it got worse.
         ([{"lcp": 1800, "cls": "0.05"}, {**PASSES, "inp": 600}], False),
+        # A small move of one figure doesn't hide a big one of another.
+        ([{**PASSES, "lcp": 2450, "cls": "0.09"}, {**PASSES, "lcp": 2800, "cls": "0.105"}], True),
         # Since longer than eight weeks.
         ([PASSES, *[SLOW] * 9], False),
         ([PASSES, *[SLOW] * 8], True),
@@ -287,8 +312,8 @@ def test_pages_that_got_slower_share_an_alert(owner, chrome, site, monkeypatch):
     assert [i["name"] for i in alert.items] == [HOME + "b", HOME + "a"]
     assert alert.title == "2 pages no longer pass Core Web Vitals"
     assert [(f["name"], f["now"]) for f in alert.items[0]["figures"]] == [
-        ("LCP on desktops (ms)", 4600),
-        ("LCP on desktops before (ms)", 1800),
+        ("LCP on computers (ms)", 4600),
+        ("LCP on computers before (ms)", 1800),
         ("LCP on phones (ms)", 4600),
         ("LCP on phones before (ms)", 1800),
     ]
@@ -308,4 +333,5 @@ def test_a_round_cut_short_says_nothing(owner, chrome, site):
     vitals.switch(owner, site)
     vitals.work()
     look()
-    assert not Alert.objects.exists() and not SiteCheck.objects.exists()
+    assert not Alert.objects.exists()
+    assert not SiteCheck.objects.filter(check_name__startswith="web-vitals").exists()

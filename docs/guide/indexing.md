@@ -54,8 +54,8 @@ XML sitemaps are read. To add or remove a sitemap, use Search Console.
 While checking is on, an alert tells you when:
 
 - pages **dropped out of Google**. It is over when they are back, or after eight weeks.
-- **new pages** aren't indexed after 14 days.
-- **too few pages** are indexed: under half of those Google answered for. If your site has many addresses that lead to others, lower this limit.
+- **new pages** aren't indexed after 14 days. It is over when they are, or 90 days after they were found.
+- **too few pages** are indexed: under half of those Google answered for. If your site has many addresses that lead to others, lower this limit. It needs 20 pages with an answer, and an answer for 80% of your pages.
 
 Pages from the same week share one alert. You can change each limit, or turn a check off, for each site. Turning checking off ends its alerts.
 

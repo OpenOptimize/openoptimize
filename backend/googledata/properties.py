@@ -520,7 +520,8 @@ def _put(
         _unlink(workspace, [linked[p] for p in dropped], dropped)
         if set(names) != set(now):
             queue_join(workspace, [site.id])
-            alerts.again(workspace, site.id, [SOURCE])
+            # Google is asked about pages through these too.
+            alerts.again(workspace, site.id, [SOURCE, "indexing"])
 
 
 def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
