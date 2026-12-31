@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
 from django.conf import settings
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from engine import fetch
@@ -40,6 +41,10 @@ FEED_MAX_BYTES = 2_000_000
 NAME_MAX = 200
 # As far back as Search Console goes, for a site with no figures yet.
 KEPT_BY_GOOGLE = timedelta(days=487)
+# An update announced this long ago that never began was called off, or Google stopped saying.
+ANNOUNCED_FOR = timedelta(days=90)
+# A date in California and one in UTC.
+A_DAY_OUT = timedelta(days=1)
 
 # The feed goes back about a year. These are from the dashboard's own pages, on Pacific days, for
 # an install set up later or one that doesn't read the feed. The feed's own row comes first.
@@ -106,8 +111,8 @@ class Update:
 # --- reading what Google says ---------------------------------------------------------------
 
 _LINK = re.compile(r"<[^>]*>")
-_RELEASED = re.compile(r"\s*Released\b", re.I)
-_RELEASED_ON = re.compile(r"\s*Released\b[^.]*?\bon ([A-Z][a-z]+ \d{1,2}, \d{4})")
+_RELEASED = re.compile(r"(?<!be )\breleased\b", re.I)
+_RELEASED_ON = re.compile(r"\breleased\b[^.,]*?\bon ([A-Z][a-z]+ \d{1,2}, \d{4})", re.I)
 _ANNOUNCED = re.compile(r"\bpre-?announced\b|\bscheduled to be released\b", re.I)
 _COMPLETE = re.compile(r"\brollout (?:was|is) complete\b", re.I)
 
@@ -123,13 +128,25 @@ def _started(incident: dict[str, Any]) -> date | None:
     early = complete = False
     for notice in sorted(incident.get("updates") or [], key=lambda n: datetime.fromisoformat(n["when"])):
         text = _LINK.sub("", notice["text"])
-        if on := _RELEASED_ON.match(text):
-            return datetime.strptime(on[1], "%B %d, %Y").date()
-        if _RELEASED.match(text):
-            return _day(notice["when"] if early else incident["begin"])
-        early = early or bool(_ANNOUNCED.search(text))
-        complete = complete or bool(_COMPLETE.search(text))
-    return None if early and not complete else _day(incident["begin"])
+        if announcing := bool(_ANNOUNCED.search(text)):
+            early = True
+        elif _RELEASED.search(text):
+            begin, posted = _day(incident["begin"]), _day(notice["when"])
+            on = _said_day(text)
+            # A date that can't be right is a slip of the pen, so the day it was posted stands in.
+            if on and begin - A_DAY_OUT <= on <= posted:
+                return on
+            return posted if early else begin
+        complete = complete or (not announcing and bool(_COMPLETE.search(text)))
+    return None if early and not complete and not incident.get("end") else _day(incident["begin"])
+
+
+def _said_day(text: str) -> date | None:
+    if on := _RELEASED_ON.search(text):
+        for month in ("%B", "%b"):
+            with suppress(ValueError):
+                return datetime.strptime(on[1], f"{month} %d, %Y").date()
+    return None
 
 
 def parse(body: bytes) -> list[Update]:
@@ -137,7 +154,7 @@ def parse(body: bytes) -> list[Update]:
     listed = json.loads(body)
     if not isinstance(listed, list):
         raise ValueError("The feed is not a list")
-    found = []
+    found: dict[str, Update] = {}
     for incident in listed:
         try:
             products = {p["id"] for p in incident["affected_products"]}
@@ -146,16 +163,16 @@ def parse(body: bytes) -> list[Update]:
             start = _started(incident)
             end = _day(incident["end"]) if start and incident.get("end") else None
             uid, name = str(incident["id"]), " ".join(str(incident["external_desc"]).split())[:NAME_MAX]
+            name.encode()  # Half a character can't be saved.
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", uid) or not name or "\x00" in name:
                 raise ValueError("no usable id or name")
-            found.append(
-                Update(
-                    uid, name, start, max(start, end) if start and end else None, _day(incident["created"])
-                )
+            # By id, as the same one twice can't be saved at once.
+            found[uid] = Update(
+                uid, name, start, max(start, end) if start and end else None, _day(incident["created"])
             )
         except (KeyError, TypeError, ValueError, OverflowError) as e:
             log.warning("Left out one of Google's search updates: %s", type(e).__name__)
-    return found
+    return list(found.values())
 
 
 def read() -> bool:
@@ -174,19 +191,23 @@ def read() -> bool:
             FEED, accept="application/json", limit=FEED_MAX_BYTES, seconds=SECONDS
         )
         found = parse(body)
-    except (httpx.HTTPError, fetch.Blocked, ValueError) as e:
+        _save(found)
+    except (httpx.HTTPError, fetch.Blocked, ValueError, RecursionError, DatabaseError) as e:
         log.warning("Could not read Google's search updates: %s", type(e).__name__)
         UpdateFeed.objects.filter(id=1).update(failed=True)
         return False
-    # Never deleted: one that has dropped off the end of the feed still happened.
+    UpdateFeed.objects.filter(id=1).update(due=now + EVERY, read=now, failed=False)
+    return True
+
+
+def _save(found: list[Update]) -> None:
+    """None is ever deleted: one that has dropped off the end of the feed still happened."""
     GoogleUpdate.objects.bulk_create(
         [GoogleUpdate(id=u.id, name=u.name, start=u.start, end=u.end, announced=u.announced) for u in found],
         update_conflicts=True,
         unique_fields=["id"],
         update_fields=["name", "start", "end", "announced"],
     )
-    UpdateFeed.objects.filter(id=1).update(due=now + EVERY, read=now, failed=False)
-    return True
 
 
 # --- what is known --------------------------------------------------------------------------
@@ -196,7 +217,9 @@ def known() -> list[Update]:
     """Every update, the newest first. One only announced comes before all that have begun."""
     held = {u.id: Update(u.id, u.name, u.start, u.end, u.announced) for u in GoogleUpdate.objects.all()}
     for uid, name, start, end in KNOWN:
-        held.setdefault(uid, Update(uid, name, start, end))
+        # One last read while it was rolling out, on an install that then stopped reading.
+        if uid not in held or held[uid].end is None:
+            held[uid] = Update(uid, name, start, end)
     return sorted(
         held.values(), key=lambda u: (u.start or date.max, u.announced or date.min, u.id), reverse=True
     )
@@ -206,7 +229,12 @@ def of_site(workspace, site_id) -> list[Update]:
     """Those since the site's figures begin. One from before says nothing about anything shown."""
     first = sitepages.standing(workspace, site_id).first
     since = first or datetime.now(GOOGLE_ZONE).date() - KEPT_BY_GOOGLE
-    return [u for u in known() if u.end is None or u.end >= since]
+    lately = timezone.now().date() - ANNOUNCED_FOR
+    return [
+        u
+        for u in known()
+        if (u.end is None or u.end >= since) and (u.start or u.announced is None or u.announced >= lately)
+    ]
 
 
 def marks(asked: Asked) -> list[Mark]:

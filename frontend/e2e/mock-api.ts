@@ -405,7 +405,7 @@ export class MockApi {
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
   marksFail = false
-  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false }
+  searchUpdates: SearchUpdates = { updates: [], read: null, failed: false, on: true }
   marksAsked: Record<string, string>[] = []
   /** What the pages found by title or address are. */
   pageNames: (NamedPage & { id: string })[] = []

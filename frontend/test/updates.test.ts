@@ -10,6 +10,10 @@ describe('what an update did, in words', () => {
   it('only calls it a change when the server did', () => {
     const said = (state: SearchUpdate['state'], change: number | null) => verdict({ state, change, ready: null } as SearchUpdate)
     expect(said('down', -0.3)).toEqual({ text: 'Clicks down 30%', tone: 'over' })
+    // Below what is ordinary on a growing site can still be more clicks than before.
+    expect(said('down', 0.07)).toEqual({ text: 'Worse than usual', why: 'Clicks +7%' })
+    expect(said('up', -0.02)).toEqual({ text: 'Better than usual', why: 'Clicks −2%' })
+    expect(said('down', 0.001)).toEqual({ text: 'Worse than usual', why: 'Clicks didn’t change' })
     expect(said('none', -0.3).tone).toBeUndefined()
     expect(said('short', -0.3).text).toBe('Too little data')
     expect(said('few', null).text).toBe('Too little data')

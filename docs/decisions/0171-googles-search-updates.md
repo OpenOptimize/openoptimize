@@ -26,17 +26,18 @@ tool that calls each move an effect is wrong more often than it is right.
 
 Everything is in `changes/compare.py`, and uses only sums and sorting.
 
-1. **Take whole weeks before the first day and after the last**, up to four of each and as many as there are, so both sides have the same weekdays. The days of the rollout are in neither.
+1. **Take the four whole weeks before the first day and after the last**, so both sides have the same weekdays. The days of the rollout are in neither. It waits for all four: an answer from fewer
+   came and went as each week arrived.
 2. **Work out the change in clicks.** A day with no figures makes it unknown. It is never counted as 0.
 3. **Make the same comparison at every other time there are figures for**, a week apart, leaving out any that would have this update between or inside its two sides. That is what this site's clicks
    ordinarily do between such weeks.
 4. **Widen that range by a quarter.** It is a change only if it falls outside.
 
-It says so when it can't tell: **too early** before a whole week after the end is final, **too little data** with fewer than 100 clicks in all or fewer than 30 ordinary comparisons, and
-**no clear change** inside the range. For 30 comparisons a two-week update needs about ten months of figures. With fewer, the clicks are shown with no verdict.
+It says so when it can't tell: **too early** before all four weeks after the end are final, **too little data** with fewer than 100 clicks in all or fewer than 30 ordinary comparisons, and
+**no clear change** inside the range. For 30 comparisons a two-week update needs 10 to 12 months of figures, the most when it is in the middle of them. With fewer, the clicks are shown with no verdict.
 
 This needs no assumption about how clicks are spread, and the reader can check it. It was tried on made-up sites of about 170 clicks a day, 200 for each line, with an update of two weeks whose true
-effect was known. "Drifting" sites wander by about 2% a day for no reason, which is hard on any method.
+effect was known and which ended four weeks before the last day. "Drifting" sites wander by about 2% a day for no reason, which is hard on any method.
 
 | Site and days of figures | Nothing happened, called a change | 10% fewer, found | 20% fewer, found | 30% fewer, found |
 | --- | --- | --- | --- | --- |
@@ -60,6 +61,11 @@ Without the extra quarter, and with 20 comparisons, nothing at all was called a 
 
 - With about ten updates a year, expect one false "up" or "down" every year or two on a steady site, and more on one that drifts.
 - It can't tell an update from something else that began in the same weeks: a holiday, a redesign. The marks on the chart are there for that, and the report says so.
-- A season that turns quickly looks like a change. Four weeks a side keeps that small.
+- A season that turns quickly looks like a change until there has been one before to compare with. On made-up sites with a yearly swing of 30% nothing was called a change 26% of the time with ten months of
+  figures, and almost never with sixteen. A holiday dip of 40% after a December update was called a change every time with eleven months, and 2% of the time with sixteen.
+- One big rise or fall, from an earlier update or a holiday, widens what is ordinary for as long as it is in the figures. A made-up site that had really lost 30% before was told "no clear change" of a real loss of
+  20%. So those words come with "this site has moved about this much before", never "nothing happened".
+- "Up" and "down" are measured from what is ordinary, not from nought. When a growing site grows less than usual it says "worse than usual" and gives the rise.
 - A small effect on a small site is not found, and "no clear change" doesn't mean there was none.
-- What Google writes is read by its words ("Released", "Preannounced"). If it words one another way, `begin` is used. The feed's real wording was checked on 31 December 2026.
+- What Google writes is read by its words ("released", "Preannounced"). If it words one another way, `begin` is used, or the day of the notice for one that was announced first. A date in the words that can't be
+  right isn't used. One announced and not begun after 90 days is no longer listed. The feed's real wording was checked on 31 December 2026.

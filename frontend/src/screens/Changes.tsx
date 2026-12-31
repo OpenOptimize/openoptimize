@@ -34,7 +34,7 @@ function List({ site }: { site: Site }) {
   const all = data ? Object.values(data.kinds).reduce((a, b) => a + b, 0) : 0
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Changes" count={data ? count(data.total) : undefined}>{all > 0 && add}</SiteHead>
+      <SiteHead site={site} title="Changes" count={data && kind !== 'update' ? count(data.total) : undefined}>{all > 0 && add}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -46,7 +46,7 @@ function List({ site }: { site: Site }) {
             {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
             <div className="mb-2 max-w-full overflow-x-auto">
               <span role="group" aria-label="Show" className="seg">
-                {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} className="max-sm:h-9!" onClick={() => change({ kind: value, open: '' })}>{label}</button>)}
+                {([['', 'All'], ...MARK_KINDS.map((k) => [k.kind, k.label])] as [string, string][]).map(([value, label]) => <button key={value} aria-pressed={kind === value} className="max-sm:h-9!" onClick={() => change({ kind: value, open: '', page: '' })}>{label}</button>)}
               </span>
             </div>
             {kind === 'update' && can('manage') ? <Updates site={site} open={params.get('open') ?? ''} set={(open) => change({ open })} /> : <><ul className={`divide-y ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>
