@@ -15,7 +15,7 @@ from uuid import UUID
 from django.contrib.postgres.fields import ArrayField
 from django.db.models import DateField, F, Func, IntegerField, QuerySet, Value
 
-from sites.models import Page, PageUrl
+from sites.models import Page, PageUrl, SiteScope
 
 from . import figures, query
 from .models import Kind, Source
@@ -38,32 +38,46 @@ def months(first: date, last: date) -> list[Period]:
 class Gaps:
     """The days whose figures by page never came in. Any other day with nothing was a quiet one."""
 
-    # Of the whole site.
-    everywhere: frozenset[date]
-    # Of each property, with none for one that has them all.
+    # Of each property, by its address.
     within: dict[str, frozenset[date]]
+    _known: dict[tuple[str, ...], frozenset[date]] = field(default_factory=dict)
 
     def of(self, addresses: Iterable[str]) -> frozenset[date]:
         """The days that at least one of a page's addresses has no figures for."""
-        return self.everywhere.union(*(self._of(address) for address in addresses))
+        found = [self._of(address) for address in addresses]
+        return found[0].union(*found[1:]) if len(found) > 1 else found[0]
 
     def _of(self, address: str) -> frozenset[date]:
         # Any property that holds the address can have the day.
-        own = [days for site_url, days in self.within.items() if figures.holds(site_url, address)]
-        return frozenset.intersection(*own) if own else frozenset()
+        own = tuple(site_url for site_url in self.within if figures.holds(site_url, address))
+        if own not in self._known:
+            days = [self.within[site_url] for site_url in own]
+            self._known[own] = frozenset.intersection(*days) if days else frozenset()
+        return self._known[own]
 
 
 def gaps(workspace, site_id, periods: list[Period]) -> Gaps:
+    """Each property is asked about by itself. What another has makes up for it, but only for the
+    addresses that one holds and on the days it does have."""
     properties = of_site(workspace, site_id)
     days = figures.days_of(workspace, properties, Source.WEB)
-    within = {
-        prop.site_url: figures.coverage(workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods).missing
-        for prop in properties
-    }
-    for lack in figures.absent(workspace, site_id, properties, Source.WEB, days, periods):
-        within[lack.property.site_url] |= set(lack.gone)
-    never = figures.never_asked(workspace, site_id, properties, Source.WEB, days, periods)
-    return Gaps(frozenset(never), {url: frozenset(gone) for url, gone in within.items()})
+    within = {}
+    for prop in properties:
+        gone = figures.coverage(workspace, [prop], Source.WEB, Kind.PAGE_TOTAL, periods).missing
+        own = {prop.id: days[prop.id]}
+        never = figures.never_asked(workspace, site_id, [prop], Source.WEB, own, periods)
+        within[prop.site_url] = frozenset(gone | never)
+    return Gaps(within)
+
+
+def most_missing(workspace, site_id, period: Period) -> int:
+    """How many of the period's days are missing for the part of the site that lacks the most."""
+    lacking = gaps(workspace, site_id, [period])
+    scopes = SiteScope.objects.in_workspace(workspace).filter(site_id=site_id, kind=SiteScope.Kind.INCLUDE)
+    places = [f"https://{scope.host}{scope.path}" for scope in scopes]
+    # A property for a part of one of them can have less than the rest.
+    parts = [url for url in lacking.within if any(url.startswith(place) for place in places)]
+    return max((len(lacking.of([place])) for place in (*places, *parts)), default=0)
 
 
 @dataclass
