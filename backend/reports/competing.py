@@ -75,6 +75,10 @@ def judge(one: Shared) -> str:
     return "turns"
 
 
+def _days_gone(one: Shared) -> str:
+    return "1 day hasn't" if len(one.gone) == 1 else f"{len(one.gone):,} days haven't"
+
+
 def _too_many_gone(one: Shared) -> bool:
     """A page that isn't in for much of the time would only seem to come and go."""
     return len(one.gone) > MISSING_MOST * (one.days + len(one.gone))
@@ -164,8 +168,7 @@ def _why(judged: Judged) -> str:
             "top": f"All of them average position {TOP} or higher, so the site has more than one of the "
             "best places. That is harmless.",
             "country": "Each is shown mostly in its own countries, as it should be. That is harmless.",
-            "few": f"{counted(len(one.gone), 'day')} haven't come in for one of them, so who leads can't be "
-            "told."
+            "few": f"{_days_gone(one)} come in for one of them, so who leads can't be told."
             if _too_many_gone(one)
             else f"{lead}. That is too few days to tell whether they take turns.",
             "settled": f"{lead}, so Google has settled on it. That is harmless, unless it is the wrong page."
