@@ -185,6 +185,7 @@ It's for owners and admins.
 
 - **The chart** shows total clicks, total impressions, average CTR and average position. Select one to turn its line
   on or off. The dates you compare with are dashed in the same color. Point at the chart, or select it and use the arrow keys, to read a day.
+  What changed on the site is [marked along its foot](changes.md).
 - **A dotted end** is days Google may still change. They aren't in any total, and are never compared.
 - **A gap** is a day with no figures. Longer periods are drawn by the week.
 - **Search type** is in Google's words. A type is listed once your site has had any figures for it. **Generative AI** sits

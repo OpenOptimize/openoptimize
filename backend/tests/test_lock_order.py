@@ -86,6 +86,8 @@ ORDER = [
     "sites_sitepage",
     "sites_pagelink",
     "sites_linkcheck",
+    "changes_note",
+    "changes_notepage",
     "publishing_publishconnection",
     "googledata_siteproperty",
     "googledata_property",
