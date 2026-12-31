@@ -183,6 +183,7 @@ def _fell(metric: str) -> Callable[[Look], list[Found]]:
                 figures=[Figure(f"{name} in a week", now, round(before[0]))],
                 items=_fallen_pages(look, week_now, week_before, metric),
                 series=_series({d: by_day.get(d, 0) for d in days_in([period])}, unknown, day),
+                series_name=name,
                 notes=notes,
                 began=began,
             )
@@ -265,6 +266,7 @@ def _page_alerts(
                     ),
                 ],
                 series=_series({d: f[metric] for d, f in daily.items()}, unknown, look.day),
+                series_name=metric.capitalize(),
                 **say(len(ids), ids),
             )
         )
