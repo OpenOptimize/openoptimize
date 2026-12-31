@@ -9,6 +9,7 @@ import { Hidden } from '@/components/site/Hidden'
 import { Dates } from '@/components/site/Dates'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
+import { Marked } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
 import { PerformanceChart } from '@/components/site/PerformanceChart'
@@ -17,11 +18,11 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
-import { byFigures, every, isGroup, make, used, type Choice, type Field } from '@/lib/filters'
+import { byFigures, describe, every, isGroup, make, NONE, ofChart, used, type Choice, type Field } from '@/lib/filters'
 import { countryName } from '@/lib/keywords'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
-import { count, dayName, MEASURES, plural, shortAddress, shown, valueOf, type Measure } from '@/lib/sites'
+import { count, dayName, MEASURES, plural, shortAddress, shown, TYPES, valueOf, type Measure } from '@/lib/sites'
 import type { Performance, PerformanceList, PerformanceRow, PerformanceTable, Site, SitePageRow } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -171,7 +172,7 @@ function Console({ site }: { site: Site }) {
 
   const filtered = every(used(filters.group, even))
   const narrowed = !!q || !!get('band') || (even && !!get('show')) || filtered.length > 0
-  const cut = !!get('country') || !!get('device')
+  const cut = !!get('country') || (lists.includes('devices') && !!get('device'))
   // Google gives each split apart, and a filter can need one of its own.
   const splits = cut || filtered.length > 0
   const countries: Choice[] = (data?.countries ?? []).map(([code, short]) => [code, country(short)])
@@ -186,11 +187,20 @@ function Console({ site }: { site: Site }) {
     chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
     byFigures(used(filters.group, even)) && 'Filters on figures change the list, not the chart.',
   ].filter((said) => typeof said === 'string')
+  /** What a picture says the figures are narrowed to. With the site hidden, words typed into a filter could still name it. */
+  const chosen = [type !== 'web' && TYPES[type].name, get('country') && country(data?.countries.find(([code]) => code === get('country'))?.[1] ?? ''), lists.includes('devices') && DEVICES.find(([d]) => d === get('device'))?.[1]].filter((a): a is string => !!a)
+  // Those that can't be used are still shown above, and the figures don't follow them.
+  const drawn = filters.problem ? NONE : ofChart(used(filters.group, even))
+  const given = { ...filters.given, country: countries }
+  const pictured = drawn.items.length ? [...chosen, describe(drawn, given)] : chosen
+  const hiddenPictured = drawn.items.length ? [...chosen, every(drawn).some((f) => f.on !== 'country' && f.on !== 'device') ? 'Filtered' : describe(drawn, given)] : chosen
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
   const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
+  // The days Google may still change come after the period, on the same chart.
+  const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
   return (
-    <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
+    <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Search Console">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
@@ -215,7 +225,7 @@ function Console({ site }: { site: Site }) {
                 {about.map((said) => <p key={said} className="text-[12.5px] text-muted-foreground">{said}</p>)}
                 <div className={fresh ? '' : 'opacity-60'} aria-busy={!fresh}>
                   {chart.absent ? <Notice>{waiting(filtered.length ? 'Totals for these filters are' : 'Totals for this country and device are')}.</Notice>
-                    : <PerformanceChart measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
+                    : <PerformanceChart subject={{ title: 'Google Search performance', site, about: pictured, hiddenAbout: hiddenPictured, missing: data.search.missing, old: !fresh || filters.waiting }} measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
                   <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!apart && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}{named && <button aria-pressed={hiding} className="max-sm:h-9!" onClick={() => split('hidden')}>Hidden</button>}</span>
@@ -283,12 +293,12 @@ function Console({ site }: { site: Site }) {
             </div>
             {found && !apart && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
-          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} over={over} onOptimize={setOptimizing} close={close} />}
+          {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} about={pictured} hiddenAbout={hiddenPictured} old={!fresh || filters.waiting} over={over} onOptimize={setOptimizing} close={close} />}
           {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}
         </div>
       )}
       {choosing && data && <KeywordDialog site={site} row={choosing} title={titleOf(choosing, shortAddress(choosing.address, site.home))} search={data.search} close={() => setChoosing(null)} saved={() => void rows.reload()} />}
       {optimizing && rows.data && <OptimizeDialog site={site} row={optimizing} title={titleOf(optimizing, shortAddress(optimizing.address, site.home))} cost={rows.data.cost} paid={rows.data.cost_paid} close={() => setOptimizing(null)} />}
-    </div></Uneven>
+    </div></Marked></Uneven>
   )
 }

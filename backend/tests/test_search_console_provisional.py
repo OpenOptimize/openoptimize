@@ -187,7 +187,9 @@ def test_a_refresh_that_fails_takes_nothing_from_the_import(owner, fake, site, a
     next_look()
     row = owner.get(path(site)).json()["properties"][0]
     assert (row["status"], row["error"]) == ("done", "")
-    assert not Job.objects.filter(status__in=("failed", "queued", "running")).exists()
+    left = Job.objects.filter(status__in=("failed", "queued", "running"))
+    # The checks for alerts wait for a worker thread of their own.
+    assert not left.exclude(kind__in=jobs.ALERT_KINDS).exists()
     assert set(ProvisionalPage.objects.values_list("id", flat=True)) == before
 
 

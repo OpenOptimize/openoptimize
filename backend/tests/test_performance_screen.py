@@ -128,6 +128,8 @@ def test_a_country_and_a_device_change_the_chart_and_the_table(owner, site, ask)
     assert (said["chart"]["now"]["clicks"], said["chart"]["before"]["clicks"]) == (2, 5)
     # Every country is still there to choose.
     assert said["countries"] == [["aus", "AU"], ["nzl", "NZ"]]
+    # The one chosen too, with nothing on these dates.
+    assert ["fra", "FR"] in get(owner, site, country="fra")["countries"]
     assert names(get(owner, site, "/table", country="nzl")) == ["leaf blower"]
     assert names(get(owner, site, "/table", country="nzl", by="pages")) == [GUIDE]
     [row] = get(owner, site, "/table", device="desktop", by="countries")["rows"]

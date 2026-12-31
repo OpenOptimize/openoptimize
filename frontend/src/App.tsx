@@ -12,6 +12,7 @@ import { Groups } from './screens/Groups'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
+import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
 import { SitePages } from './screens/SitePages'
@@ -55,6 +56,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/groups', element: <Groups /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
+      { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },

@@ -277,6 +277,11 @@ class PublishAttempt(WorkspaceOwned):
     post_id = models.BigIntegerField(null=True, blank=True)
     post_link = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
     post_status = models.CharField(max_length=20, blank=True, default="")
+    # What the post was before an update. Empty for a new one, and for sends from before this was kept.
+    post_was = models.CharField(max_length=20, blank=True, default="")
+    # Of one left scheduled: when it goes live, and the address it has then.
+    post_due = models.DateTimeField(null=True, blank=True)
+    post_address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
     error = models.CharField(max_length=500, blank=True, default="")
     # Why it stopped to ask the person, having written nothing. See `send.Ask`.
     asked = models.CharField(max_length=10, blank=True, default="")

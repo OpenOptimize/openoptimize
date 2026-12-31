@@ -130,7 +130,7 @@ def test_nobody_else_can_reach_a_version(desk):
     other = Reader(desk.owner)
     assert desk.owner.get(f"{other.at}/{version}").status_code == 404
     assert other.restore(version).status_code == 404
-    # Nor by someone from outside the organisation.
+    # Nor by someone from outside the organization.
     client = Client()
     client.force_login(User.objects.create_user("out@example.com", "a long enough passphrase"))
     assert client.get(desk.at).status_code in (401, 403, 404)

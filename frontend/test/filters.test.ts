@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from 'vitest'
-import { byFigures, describe, make, NONE, read, tooLong, used, write, type Group } from '@/lib/filters'
+import { byFigures, describe, make, NONE, ofChart, read, tooLong, used, write, type Group } from '@/lib/filters'
 
 const guard = make('query', 'contains', 'guard')
 const busy = make('clicks', 'at_least', '10')
@@ -38,5 +38,12 @@ suite('filters in words', () => {
   })
   it('knows which a chart can’t follow', () => {
     expect([byFigures({ join: 'all', items: [guard] }), byFigures({ join: 'all', items: [guard, { join: 'any', items: [busy] }] })]).toEqual([false, true])
+  })
+  it('says a chart follows only what the server lets it', () => {
+    const either: Group = { join: 'any', items: [busy, guard] }
+    expect(ofChart({ join: 'all', items: [busy, guard, either, { join: 'any', items: [guard, list] }] }))
+      .toEqual({ join: 'all', items: [guard, { join: 'any', items: [guard, list] }] })
+    expect(ofChart(either).items).toEqual([])
+    expect(ofChart({ join: 'any', items: [guard, list] }).items).toHaveLength(2)
   })
 })

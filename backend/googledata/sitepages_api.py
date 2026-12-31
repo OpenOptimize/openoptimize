@@ -179,6 +179,7 @@ class PointOut(Schema):
     before_start: date | None
     before_end: date | None
     part: bool
+    part_before: bool
 
 
 class SearchedOut(NumbersOut):
