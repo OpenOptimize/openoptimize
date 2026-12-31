@@ -6,13 +6,32 @@ import { Logo } from '@/components/Shell'
 import { SiteIcons } from '@/components/SiteIcon'
 import { askAgain, BuildState, CHOOSING, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
+import { copyRich } from '@/lib/clipboard'
 import { useFocusFrame, useFocusing, useFocusMode } from '@/lib/focus'
 import { linkAddresses } from '@/lib/image-address'
+import { asLines, keptText, keptWriting, linkKeeper } from '@/lib/kept-writing'
 import { Centered } from '@/lib/session'
 import type { JSONContent } from '@tiptap/react'
-import type { DoneInfo, DraftBody, Saved, SharedBrief } from '@/lib/types'
+import type { DoneInfo, DraftBody, Saved, SharedBrief, UnsavedKept } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
+
+/** A link that has ended may have left writing in this browser that never reached the brief. */
+function EndedLink({ token }: { token: string }) {
+  const [kept] = useState(() => { const { userId, briefId } = linkKeeper(token); return keptWriting(userId, briefId) })
+  const [copied, setCopied] = useState<boolean | null>(null)
+  return (
+    <span className="grid justify-items-center gap-3">
+      This link is no longer active. Ask the person who sent it for a new one.
+      {kept && (
+        <>
+          <span>This browser still has writing from here that was not saved.</span>
+          <button className="btn" onClick={() => { const text = keptText(kept); void copyRich(asLines(text), text).then(setCopied) }}>{copied ? 'Copied' : copied === false ? 'Couldn’t copy. Try again' : 'Copy it'}</button>
+        </>
+      )}
+    </span>
+  )
+}
 
 /** What a writer sees from a shared link: one brief and its draft, nothing else. */
 export function Shared() {
@@ -35,6 +54,8 @@ export function Shared() {
     learn(saved.images)
     return saved
   }, [token, learn])
+  const keepUnsaved = useCallback((draft: DraftBody, revision: number) => api.post<UnsavedKept>(`/shared/${token}/draft/unsaved`, { ...draft, revision }), [token])
+  const keepAs = useMemo(() => linkKeeper(token), [token])
   const saveWriterBrief = useCallback(async (doc: JSONContent, revision: number) => {
     const saved = await api.put<{ revision: number; images?: Record<string, string> | null }>(`/shared/${token}/writer-brief`, { doc, revision })
     learn(saved.images)
@@ -74,10 +95,10 @@ export function Shared() {
         </header>
       )}
       <main data-frame-main className={`min-h-0 flex-1 ${focusing ? 'p-2' : 'px-2 pb-2'}`}>
-        {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
+        {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? <EndedLink token={token} /> : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress={data.status === 'choosing' ? CHOOSING : data.progress} error="This brief is not ready. Ask the person who sent it to check it." />
-          : <SiteIcons key={token} from={`/shared/${token}/site-icons`}><Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief, readAs: token.slice(0, 8) }} chooseFacts={chooseFacts} ignoreFacts={ignoreFacts} linkPages={linkPages} ai={{ weights: data.ai_weights, pages: data.ai_pages }} done={data.can_edit ? { set: setDone } : undefined} /></SiteIcons>}
+          : <SiteIcons key={token} from={`/shared/${token}/site-icons`}><Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} keepUnsaved={keepUnsaved} keepAs={keepAs} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief, readAs: token.slice(0, 8) }} chooseFacts={chooseFacts} ignoreFacts={ignoreFacts} linkPages={linkPages} ai={{ weights: data.ai_weights, pages: data.ai_pages }} done={data.can_edit ? { set: setDone } : undefined} /></SiteIcons>}
       </main>
     </div>
   )

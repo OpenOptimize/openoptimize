@@ -1417,6 +1417,10 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     back = {"parts": ["text", "facts"], "revision": held.revision}
     assert send(owner, "post", f"{one}/restore", back).status_code == 200
 
+    # What a refused save held, kept beside the draft.
+    late = {"doc": DOC, "revision": 0, "seo_title": "Late"}
+    assert send(owner, "post", f"/api/briefs/{brief_id}/draft/unsaved", late).status_code == 200
+
     # Sites: two made, one edited and made the default, a brief given one, a copy that keeps it.
     site_body = {
         "name": "Acme AU",

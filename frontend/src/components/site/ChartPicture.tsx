@@ -30,7 +30,7 @@ export function searchPicture({ title, hidden, site, about = [] }: Subject, { me
   return {
     title, hidden, site, about, period, compared, changing,
     source: 'Google Search Console',
-    notes: notesOn(points, changing),
+    notes: notesOn(points, changing, measures),
     days: points.map((p) => p.start),
     figures: measures.map((m) => {
       const change = before && moved(now, before, m)
@@ -51,13 +51,17 @@ export function searchPicture({ title, hidden, site, about = [] }: Subject, { me
 }
 
 /** What the tooltip says on the screen, for a picture that has none. */
-function notesOn(points: ChartPoint[], changing: number): string[] {
+function notesOn(points: ChartPoint[], changing: number, measures: Measure[]): string[] {
   const weekly = points.some((p) => p.start !== p.end)
   const settled = points.slice(0, points.length - changing)
+  // A day nobody saw the site has no position. One with nothing beside it in the dates compared is not a gap.
+  const gap = settled.some((p) => measures.some((m) => (p.now && valueOf(p.now, m)) === null || (p.before_start !== null && (p.before && valueOf(p.before, m)) === null)))
+  const counts = measures.some((m) => m === 'clicks' || m === 'impressions')
   return [
     ...(weekly ? ['Each point is a week.'] : []),
-    ...(settled.some((p) => !p.now) ? ['Gaps have no figures.'] : []),
-    ...(settled.some((p) => p.part && p.start !== p.end) ? ['Some weeks lack days and are low.'] : []),
+    ...(gap ? ['Gaps have no figures.'] : []),
+    // The first can be a week of one day.
+    ...(weekly && settled.some((p) => p.part) ? [counts ? 'Some weeks lack days, so counts are low.' : 'Some weeks lack days.'] : []),
   ]
 }
 
