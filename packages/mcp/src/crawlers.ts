@@ -76,13 +76,13 @@ function line(row: CrawledRow): string {
     row.last && `last asked for ${row.last.includes('T') ? minute(row.last) : row.last}`,
     row.closest !== undefined && (row.closest ? `closest page ${row.closest.address}` : 'no page is close'),
   ]
-  return `- ${row.address}${row.title ? ` "${row.title}"` : ''}: ${said.filter(Boolean).join(', ') || 'never asked for'}`
+  return `- ${row.address}${row.title ? ` "${row.title}"` : ''}: ${said.filter(Boolean).join(', ') || 'no such request in this log'}`
 }
 
 const NAMES: Record<CrawlerList, string> = {
   pages: 'Pages crawlers asked for',
   ai: 'How far each page got with AI crawlers',
-  'not-visited': 'Pages in the sitemaps no crawler asked for',
+  'not-visited': 'Pages in the sitemaps with no request like the ones asked about',
   'not-found': 'Addresses crawlers asked for that were never there',
 }
 
@@ -102,7 +102,7 @@ export function formatRows(which: CrawlerList, a: CrawlerRows, offset = 0): stri
 
 export function formatPage(a: CrawledPage): string {
   const lines = heading(`Crawlers on ${a.address}`, a)
-  lines.push(`Requests: ${a.requests === null ? 'not known' : count(a.requests)}${a.failed ? `, and ${count(a.failed)} by someone else using a crawler’s name` : ''}. ${a.last_ever ? `The last of all was ${minute(a.last_ever)}` : 'No crawler has ever asked for it'}.`)
+  lines.push(`Requests: ${a.requests === null ? 'not known' : count(a.requests)}${a.failed ? `, and ${count(a.failed)} by someone else using a crawler’s name` : ''}. ${a.last_ever ? `The last of all was ${minute(a.last_ever)}` : 'This log has no request for it by a crawler'}.`)
   lines.push(...a.crawlers.map((c) => `- ${c.name} (${c.kind}): ${count(c.requests)} requests, last ${minute(c.last)}, answered ${c.status}`))
   if (a.latest.length) lines.push('', 'Newest single requests:', ...a.latest.map((r) => `- ${minute(r.at)}: ${r.crawler}, answered ${r.status}, ${r.check === 'failed' ? 'someone else' : r.check === 'verified' ? 'verified' : 'can’t be checked'}`))
   return lines.join('\n')
@@ -143,7 +143,7 @@ export function registerCrawlers(server: McpServer, api: OpenOptimizeApi): void 
         crawler,
         check,
         files: files.describe('For pages and not-found only. Pictures, scripts and the like too'),
-        q: z.string().optional().describe('Words the address has to have, each of them'),
+        q: z.string().optional().describe('Words the address has to have, each of them. For ai and not-visited, or the title'),
         status: z.string().regex(/^([1-5]|[1-9]\d\d|errors)$/).optional().describe('For pages only. A code (404), its first digit (5), or errors for 400 and up'),
         step: z.enum(['read', 'asked', 'never']).optional().describe('For ai only. `asked` is asked for and never given'),
         visited: z.boolean().optional().describe('For ai only, and with Google Analytics. true for pages someone came to from an AI tool, false for those nobody did'),

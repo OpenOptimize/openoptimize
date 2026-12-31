@@ -169,7 +169,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -1652,6 +1652,7 @@
             "type": "boolean"
           },
           "last": {
+            "description": "The last request, or with `status`, the last one answered so.",
             "format": "date-time",
             "title": "Last",
             "type": "string"
@@ -1672,7 +1673,7 @@
             "type": "integer"
           },
           "status": {
-            "description": "The answer to the last request.",
+            "description": "The answer to that request.",
             "title": "Status",
             "type": "integer"
           },
@@ -1786,7 +1787,7 @@
                 "type": "null"
               }
             ],
-            "description": "The last request of all, in these dates or not.",
+            "description": "The last request, in these dates or not. Null when this log has none, or only by someone else using a crawler's name.",
             "title": "Last Ever"
           },
           "latest": {
@@ -1963,7 +1964,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -2199,7 +2200,7 @@
           },
           "checks": {
             "$ref": "#/components/schemas/CrawlerChecksOut",
-            "description": "Of every request in its name, whatever `check` is."
+            "description": "Of the requests in its name, whatever `check` is. Files count only with `files`."
           },
           "errors": {
             "description": "Those answered with 400 or over.",
@@ -3737,6 +3738,7 @@
             "type": "array"
           },
           "last": {
+            "description": "The last one answered with 404 or 410.",
             "format": "date-time",
             "title": "Last",
             "type": "string"
@@ -5809,7 +5811,7 @@
           },
           "q": {
             "default": "",
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "title": "Q",
             "type": "string"
           },
@@ -7630,13 +7632,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them.",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
@@ -7932,13 +7934,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them.",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
@@ -8430,13 +8432,13 @@
             }
           },
           {
-            "description": "Words the address has to have, each of them.",
+            "description": "Words the address has to have, each of them. For `ai`, or the title.",
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
-              "description": "Words the address has to have, each of them.",
+              "description": "Words the address has to have, each of them. For `ai`, or the title.",
               "title": "Q",
               "type": "string"
             }
