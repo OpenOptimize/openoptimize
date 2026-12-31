@@ -10,7 +10,7 @@ from filters.models import SiteGroup
 from sites.models import Page, PageUrl
 
 from .helpers import send
-from .test_search_console_pages import FLIGHTS
+from .test_search_console_pages import FLIGHTS, SITE, hold
 from .test_site_index import fixture_site  # noqa: F401 - a fixture
 from .test_site_pages import site_web  # noqa: F401 - a fixture
 from .test_site_pages_screen import DAY, HOTELS, NEWEST, fill, paths
@@ -123,7 +123,7 @@ def test_new_pages_and_searches_are_in_it_at_once(filled):
     page = rule(
         "page_group", "is", make(client, site, "page", "All", rules=rule("address", "starts_with", "/au/"))
     )
-    fill(site, 56, {NEWEST: [("https://example.com/au/ferries", "cheap ferries", 5, 50, 3.0)]})
+    hold(site, SITE, {NEWEST + DAY: [("https://example.com/au/ferries", "cheap ferries", 5, 50, 3.0)]})
     assert "cheap ferries" in table(client, site, "queries", query)
     assert "https://example.com/au/ferries" in table(client, site, "pages", page)
 
@@ -159,8 +159,7 @@ def test_a_tag_finds_the_pages_of_its_briefs(filled):
     for filters in (rule("page_group", "is", group), rule("tag", "is", str(tag.id))):
         assert paths(get(client, site, "pages", filters=filters)) == ["/au/hotels"]
         assert set(table(client, site, "pages", filters)) == {HOTELS}
-    BriefTag.objects.all().delete()
-    tag.delete()
+    assert send(client, "delete", f"/api/tags/{tag.id}").status_code == 204
     assert (
         "tag was deleted"
         in get(client, site, "pages", 400, filters=rule("page_group", "is", group))["detail"]
@@ -241,8 +240,8 @@ def test_who_sees_and_changes_them(place, filled):  # noqa: F811
     owner, site = filled
     page = make(owner, site, "page", "Flights", rules=rule("address", "contains", "flights"))
     query = make(owner, site, "query", "Cheap", rules=rule("query", "contains", "cheap"))
-    for role, may in (("member", True), ("viewer", False)):
-        client = place[role]
+    for who, may in (("mel", True), ("vic", False)):
+        client = _login(f"{who}@example.com")
         assert [g["name"] for g in ask(client, "get", site)["groups"]] == ["Flights"]
         said = ask(client, "get", site, "/figures", {"kind": "page"})
         assert (said["figures"], said["rows"][0]["count"], said["rows"][0]["now"]) == (False, 1, None)
@@ -251,4 +250,4 @@ def test_who_sees_and_changes_them(place, filled):  # noqa: F811
         ask(client, "patch", site, f"/{page}", {"priority": True}, 200 if may else 403)
         make(client, site, "query", "Mine", 403, added=["a"])
         ask(client, "post", site, "/preview", {"kind": "query", "added": ["a"]}, 403)
-    ask(place["member"], "delete", site, f"/{page}", status=204)
+    ask(_login("mel@example.com"), "delete", site, f"/{page}", status=204)
