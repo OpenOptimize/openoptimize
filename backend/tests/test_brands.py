@@ -1,0 +1,229 @@
+"""Branded searches told apart by a site's own words: docs/decisions/0162. Every name and number here
+is made up."""
+
+import json
+from time import monotonic
+
+import pytest
+
+from filters import brands
+from filters.models import BrandWords
+
+from .helpers import send
+from .test_google_connection import connect
+from .test_search_console import D2, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_search_console_pages import FLIGHTS
+from .test_site_index import fixture_site  # noqa: F401 - a fixture
+from .test_site_pages import site_web  # noqa: F401 - a fixture
+from .test_site_pages_screen import HOTELS, NEWEST, fill, paths
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import _login, place  # noqa: F401 - a fixture
+
+GUIDE, SHOP = f"{WWW}guide", f"{WWW}shop"
+ROWS = [
+    # Address, query, country, clicks, impressions, position, device.
+    (GUIDE, "northwind gutters", "aus", 6, 60, 1.2, "MOBILE", ()),
+    (GUIDE, "nortwhind", "aus", 3, 20, 1.0, "DESKTOP", ()),
+    (SHOP, "northwind sucks", "aus", 1, 10, 4.0, "MOBILE", ()),
+    (SHOP, "buy gutters", "nzl", 5, 100, 9.0, "MOBILE", ()),
+    # One Google won't name.
+    (SHOP, None, "aus", 4, 40, 2.0, "MOBILE", ()),
+]
+
+
+# --- the rule -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("brand", "query", "branded"),
+    [
+        ("Northwind", "northwind gutters", True),
+        ("Northwind", "is NORTHWIND any good", True),
+        # One letter wrong, missing, added or swapped.
+        ("Northwind", "narthwind", True),
+        ("Northwind", "northwnd", True),
+        ("Northwind", "northwinds", True),
+        ("Northwind", "norrthwind", True),
+        ("Northwind", "nortwhind", True),
+        # Two, or the first.
+        ("Northwind", "narthwnd", False),
+        ("Northwind", "sorthwind", False),
+        # Not inside another word.
+        ("Northwind", "northwindow", False),
+        ("Acme", "acne cream", False),
+        ("Acme", "acme", True),
+        ("Example Flights", "exampleflights", True),
+        ("Example Flights", "example-flights sale", True),
+        ("Example Flights", "exmaple flight", True),
+        ("Example Flights", "cheap flights", False),
+        ("H&M", "h & m jackets", True),
+        ("H&M", "hm jackets", True),
+        ("日本", "新日本語", True),
+        ("a.b*", "a b", True),
+        ("a.b*", "axb", False),
+        ("Café Ünder", "café under", False),
+    ],
+)
+def test_what_counts_as_the_brand(brand, query, branded):
+    assert brands.matched([(1, query)], [brand], []) == ([1] if branded else [])
+
+
+def test_some_can_never_count():
+    queries = [(1, "apple pie"), (2, "apple phone"), (3, "applle phone")]
+    assert brands.matched(queries, ["Apple"], ["apple pie"]) == [2, 3]
+    assert brands.matched(queries, [], []) == brands.matched(queries, ["-"], []) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "home", "words"),
+    [
+        ("Example Flights Pty Ltd", "https://www.example-flights.com.au/", ["Example Flights"]),
+        ("example.com", "https://example.com/", ["example"]),
+        ("Acme", "https://shop.northwind.co.uk/", ["Acme", "northwind"]),
+        ("", "https://localhost/", []),
+    ],
+)
+def test_words_are_suggested_from_the_name_and_address(name, home, words):
+    assert brands.suggested(name, home) == words
+
+
+def test_the_longest_list_is_quick():
+    words = [f"{chr(97 + n % 26) * 3}{n:03}{'longbrandname' * 2} {'another' * 4}"[:80] for n in range(100)]
+    queries = [(n, f"a search for something {n} " + "a" * 60) for n in range(2_000)]
+    began = monotonic()
+    assert brands.matched(queries, words, words) == []
+    assert monotonic() - began < 20
+
+
+# --- on a site ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def site(owner, fake) -> str:  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D2: ROWS})
+    fake.brands = {"northwind gutters": "BRANDED", "northwind sucks": "BRANDED"}
+    made = site_for(owner)
+    use(owner, made, WWW)
+    fetch(owner, made, 3)
+    return made
+
+
+def get(client, site: str, tail: str, status: int = 200, **asked) -> dict:
+    said = client.get(f"/api/sites/{site}/{tail}", asked)
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def put(client, site: str, words, never=(), status: int = 200) -> dict:
+    said = send(client, "put", f"/api/sites/{site}/brand-words", {"words": words, "never": list(never)})
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def branded(value: str = "yes", operator: str = "is") -> str:
+    return json.dumps([{"on": "branded", "operator": operator, "value": value}])
+
+
+def queries(client, site: str, filters: str) -> set[str]:
+    return {row["name"] for row in get(client, site, "performance/table", filters=filters)["rows"]}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_nothing_is_branded_until_someone_says_what_is(owner, site):
+    said = get(owner, site, "brand-words")
+    assert said["words"] == [] and said["suggested"]
+    assert get(owner, site, "performance/brand/words")["branded"] is None
+    refused = get(owner, site, "performance", 400, filters=branded())
+    assert "brand words first" in refused["detail"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_change_to_the_words_counts_at_once(owner, site):
+    assert put(owner, site, [" Northwind ", "north wind", ""])["words"] == ["Northwind"]
+    ours = {"northwind gutters", "nortwhind", "northwind sucks"}
+    assert queries(owner, site, branded()) == queries(owner, site, branded("no", "is_not")) == ours
+    assert queries(owner, site, branded("no")) == {"buy gutters"}
+    put(owner, site, ["Northwind"], ["northwind sucks"])
+    assert queries(owner, site, branded("no")) == {"buy gutters", "northwind sucks"}
+    chart = get(owner, site, "performance", filters=branded())["chart"]
+    assert (chart["now"]["clicks"], chart["rare_left_out"]) == (9, True)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_what_words_would_find_is_shown_before_they_are_saved(owner, site):
+    at = f"/api/sites/{site}/brand-words/preview"
+    said = send(owner, "post", at, {"words": ["Northwind"], "never": ["sucks"]}).json()
+    assert [(r["query"], r["misspelled"]) for r in said["rows"]] == [
+        ("northwind gutters", False),
+        ("nortwhind", True),
+    ]
+    assert (said["total"], said["clicks"], said["last"]) == (2, 9, str(D2))
+    assert not BrandWords.objects.exists()
+    assert send(owner, "post", at, {"words": []}).json()["rows"] == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_both_ways_of_telling_them_apart(owner, site):
+    put(owner, site, ["Northwind"])
+    mine = get(owner, site, "performance/brand/words")
+    assert (mine["branded"]["now"]["clicks"], mine["other"]["now"]["clicks"]) == (10, 5)
+    # The one Google wouldn't name.
+    assert mine["neither"] == {"clicks": 4, "impressions": 40}
+    google = get(owner, site, "performance/brand/google")
+    # Google counts the rare one, and doesn't know the misspelling here.
+    assert (google["branded"]["now"]["clicks"], google["other"]["now"]["clicks"]) == (7, 12)
+    assert google["neither"] == {"clicks": 0, "impressions": 0}
+    assert google["since"] == "2026-02-21"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_google_says_why_it_has_none(owner, site):
+    put(owner, site, ["Northwind"])
+    only = json.dumps([{"on": "query", "operator": "contains", "value": "gutters"}])
+    said = get(owner, site, "performance/brand/google", filters=only)
+    assert (said["branded"]["now"]["clicks"], said["other"]["now"]["clicks"]) == (6, 5)
+    assert said["neither"] is None
+    said = get(owner, site, "performance/brand/google", filters=only, country="aus")
+    assert said["branded"] is None and "these filters" in said["why"]
+    mine = get(owner, site, "performance/brand/words", filters=only)
+    assert (mine["branded"]["now"]["clicks"], mine["other"]["now"]["clicks"]) == (6, 5)
+    # Of the named ones alone, so there is nothing to say of the rest.
+    assert mine["neither"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_google_has_none_for_a_site_with_too_few_searches(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    fake.add(WWW, {D2: ROWS})
+    made = site_for(owner)
+    use(owner, made, WWW)
+    fetch(owner, made, 3)
+    said = get(owner, made, "performance/brand/google")
+    assert said["branded"] is None and "enough searches" in said["why"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_page_is_branded_when_a_branded_search_showed_it(fixture_site):  # noqa: F811
+    owner, made, _, _ = fixture_site
+    site = made["id"]
+    fill(made, 28, {NEWEST: [(FLIGHTS, "northwind", 6, 60, 2.0), (HOTELS, "cheap hotels", 3, 30, 5.0)]})
+    assert "brand words first" in get(owner, site, "pages", 400, filters=branded())["detail"]
+    put(owner, site, ["Northwind"])
+    assert paths(get(owner, site, "pages", filters=branded())) == ["/au/flights"]
+    assert "/au/hotels" in paths(get(owner, site, "pages", filters=branded("no")))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_only_owners_and_admins_see_and_set_them(place, fixture_site):  # noqa: F811
+    owner, made, _, _ = fixture_site
+    site = made["id"]
+    put(owner, site, ["Northwind"])
+    for who in ("mel", "vic", "gus"):
+        them = _login(f"{who}@example.com")
+        put(them, site, ["Mine"], status=403)
+        for tail in ("brand-words", "performance/brand/words", "performance/brand/google"):
+            get(them, site, tail, 403)
+    assert get(owner, site, "brand-words")["words"] == ["Northwind"]
+    put(owner, site, ["x" * 81], status=422)
+    put(owner, site, ["x"] * 101, status=422)

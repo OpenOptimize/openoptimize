@@ -30,7 +30,7 @@ from sites.models import Site
 
 from . import brands
 from .models import BrandWords
-from .sql import Compiler
+from .sql import Compiler, among
 from .tree import Group, Part
 
 router = Router(auth=django_auth)
@@ -142,7 +142,7 @@ def preview(request: HttpRequest, site_id: UUID, payload: WordsIn):
     [first, last] = sitepages.dates(stand.first, stand.last, "28", "none").periods[0]
     every = SearchQuery.objects.in_workspace(workspace).filter(property__in=of_site(workspace, site_id))
     ids = brands.matched(every.values_list("id", "query").iterator(), payload.words, payload.never)
-    narrow = query.Narrow(needs=frozenset({"query"}), rows=Q(query__in=ids))
+    narrow = query.Narrow(needs=frozenset({"query"}), rows=among("query", ids))
     with _answering():
         said = query.ask(
             workspace,
@@ -198,8 +198,9 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
         if asked.source not in kinds.SOURCES or kinds.Kind.BRAND not in kinds.SOURCES[asked.source].kinds:
             return {**said, "why": "Google doesn't tell them apart for this kind of search."}
         return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
-    if found["branded"]["absent"] or found["missing"] == len(sitepages.days_in(asked.periods[:1])):
-        return {**said, "why": "Google hasn't told them apart on these dates. It needs enough searches."}
+    none = not any(found[side]["now"]["impressions"] for side in ("branded", "other"))
+    if found["branded"]["absent"] or (none and found["missing"]):
+        return {**said, "why": "Google hasn't told any apart on these dates. It needs enough searches."}
     return {**said, **found}
 
 
@@ -234,7 +235,7 @@ def _neither(workspace: Workspace, site_id: UUID, asked: performance.Asked, *sid
         # Then the total is of named searches alone.
         return None
     whole = performance.chart(workspace, site_id, asked)
-    if whole["absent"] or whole["partial"] or any(s["counted"] != whole["counted"] for s in sides):
+    if any(s["absent"] or s["partial"] or s["counted"] != whole["counted"] for s in (whole, *sides)):
         return None
     left = {m: whole[m] - sum(s["now"][m] for s in sides) for m in ("clicks", "impressions")}
     return left if min(left.values()) >= 0 else None

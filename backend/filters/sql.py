@@ -110,7 +110,7 @@ class Compiler:
             return query_q(part, at)
         if "branded" not in self._known:
             self._known["branded"] = self._branded()
-        found = Q((f"{at}id__in", RawSQL("SELECT unnest(%s::bigint[])", (self._known["branded"],))))
+        found = among(f"{at}id", self._known["branded"])
         return found if ("yes" in part.values) != part.negative else ~found
 
     def _branded(self) -> list[int]:
@@ -155,6 +155,11 @@ class Compiler:
             q = self._q(each, of)
             found = found & q if item.join == "all" else found | q
         return found
+
+
+def among(field: str, ids: list[int]) -> Q:
+    """As one value however many there are: Postgres takes no more than 65,535."""
+    return Q((f"{field}__in", RawSQL("SELECT unnest(%s::bigint[])", (ids,))))
 
 
 def _edge(on: str, limit: float, *, up: bool) -> float:
