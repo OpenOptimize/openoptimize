@@ -193,6 +193,11 @@ test('on a phone, a refusal is shown where the button is', async ({ page, api })
   await row(page, 'Clicks fell 34%').click()
   await panel(page).getByRole('button', { name: 'Resolve' }).click()
   await expect(panel(page).getByText('The server is busy.')).toBeVisible()
+  // It says nothing of the next one.
+  await panel(page).getByRole('button', { name: 'Close' }).click()
+  await row(page, '3 pages losing clicks').click()
+  await expect(panel(page).getByRole('button', { name: 'Resolve' })).toBeVisible()
+  await expect(page.getByText('The server is busy.')).toHaveCount(0)
 })
 
 test('turning a check off keeps what was typed and not saved', async ({ page }) => {
@@ -210,4 +215,13 @@ test('a link to an alert still opens it when there is one site, and a bad filter
   await expect(page).toHaveURL(/\/sites\/s1\/alerts\?/)
   await expect(panel(page)).toContainText('Clicks fell 34%')
   await expect(row(page, 'Clicks fell 34%')).toBeVisible()
+})
+
+test('a filter that did not load can be tried again', async ({ page }) => {
+  await open(page)
+  await expect(row(page, 'Clicks fell 34%')).toBeVisible()
+  await page.route(/\/api\/alerts\?.*dismissed/, (route) => route.abort(), { times: 1 })
+  await page.getByLabel('Status').selectOption('dismissed')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(row(page, '1 page losing clicks')).toBeVisible()
 })

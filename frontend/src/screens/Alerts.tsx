@@ -63,7 +63,7 @@ export function AllAlerts() {
 function List({ sites, site }: { sites: Site[]; site?: Site }) {
   const [params, change] = useAddress()
   // Anyone can write anything in the address, so only what there is counts.
-  const real: Record<string, (value: string) => boolean> = { severity: (v) => v in LEVELS, page: (v) => /^[1-9]\d{0,6}$/.test(v), site: (v) => sites.some((s) => s.id === v) }
+  const real: Record<string, (value: string) => boolean> = { severity: (v) => Object.hasOwn(LEVELS, v), page: (v) => /^[1-9]\d{0,6}$/.test(v), site: (v) => sites.some((s) => s.id === v) }
   const get = (key: string) => {
     const value = params.get(key) ?? ''
     return real[key]?.(value) === false ? '' : value
@@ -90,6 +90,8 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
   }
   // What is ticked is what is on screen: another page or filter starts with none.
   useEffect(() => setTicked(new Set()), [asked.toString(), fresh])
+  // What went wrong was with what was on screen then.
+  useEffect(() => setProblem(''), [asked.toString(), open])
   const turn = (next: Record<string, string>) => {
     setTicked(new Set())
     change({ ...next, open: '', page: '' })
@@ -117,7 +119,7 @@ function List({ sites, site }: { sites: Site[]; site?: Site }) {
   return (
     <>
       <div className="flex-none space-y-3 px-6 pb-3 max-sm:px-4">
-        {(error || problem) && <Notice tone="over">{problem || error!.message}</Notice>}
+        {(error || problem) && <Notice tone="over">{problem || error!.message}{!problem && <button className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button>}</Notice>}
         <div className="flex min-h-8 flex-wrap items-center gap-2">
           {ticked.size > 0 ? (
             <>
