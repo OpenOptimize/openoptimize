@@ -114,12 +114,13 @@ test('a newest day that isn’t in breaks the dotted line', async ({ page, api }
 })
 
 test('beside a page, a list that isn’t in is never shown as nought', async ({ page, api }) => {
-  Object.assign(api.pageVisits!, { sources: [], lacks: [{ by: 'sources', absent: true, missing: 28 }, { by: 'channels', absent: false, missing: 2 }] })
+  Object.assign(api.pageVisits!, { sources: [], lacks: [{ by: 'sources', absent: true, missing: 28 }, { by: 'channels', absent: false, missing: 2 }, { by: 'events', absent: false, missing: 3 }], events: [] })
   await page.goto('/sites/s1/analytics?by=pages')
   await page.getByRole('button', { name: /^How to look after your gutters, part 1/ }).first().click()
   const panel = page.getByRole('complementary')
   await expect(panel.getByText('Google hasn’t given these for these dates.')).toBeVisible()
   await expect(panel.getByText('2 days are missing, so these can be too low.')).toBeVisible()
+  await expect(panel.getByText('None on the days that are in. 3 days are missing.')).toBeVisible()
 })
 
 test('a list Google won’t give says so', async ({ page, api }) => {
