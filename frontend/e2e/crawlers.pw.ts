@@ -14,7 +14,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await expect(page.getByRole('region', { name: 'Requests by kind' }).getByRole('img')).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Googlebot', exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
-    for (const [list, shown] of [['Pages', 'How to look after your gutters, part 1'], ['Status codes', '404 Not found'], ['Not visited', 'How to look after your gutters, part 8'], ['Read by AI', 'How to look after your gutters, part 9']]) {
+    for (const [list, shown] of [['Pages', 'How to look after your gutters, part 1'], ['Status codes', '404 Not found'], ['Not visited', 'How to look after your gutters, part 8'], ['Read by AI', 'How to look after your gutters, part 9'], ['Not found', '/gutter-care-part-1/']]) {
       await page.getByRole('group', { name: 'List' }).getByRole('button', { name: list }).click()
       await expect(page.getByRole('button', { name: shown, exact: true })).toBeVisible()
       await expectNoPageOverflow(page)
@@ -252,4 +252,15 @@ test('how far each page got with AI is a list of its own, about AI crawlers alon
   await expect.poll(() => api.crawledAsked.ai.at(-1)).toEqual({ kind: 'ai', step: 'never' })
   await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/ai.csv?kind=ai&step=never')
   await expect(page.getByRole('combobox', { name: 'Kind' }).getByRole('option')).toHaveText(['AI, both kinds', 'AI answers', 'AI training'])
+})
+
+test('an address that was never there is shown with the closest page, which opens', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/sites/s1/crawlers?list=unknown')
+  await expect(page.getByRole('row', { name: /nothing-like-it/ })).toContainText('None is close')
+  await page.getByRole('row', { name: /gutter-care/ }).getByRole('button', { name: own(1).title }).click()
+  await expect.poll(() => api.crawledAsked.one.at(-1)).toEqual({ page: 'page-1' })
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('row', { name: /gutter-care/ }).getByRole('button', { name: own(1).title })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/api/sites/s1/crawlers/unknown.csv?')
 })

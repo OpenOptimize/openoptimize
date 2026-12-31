@@ -7,6 +7,7 @@ import csv
 import io
 from collections.abc import Iterable
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -24,7 +25,7 @@ from sites import scoring
 from sites.models import Site
 from usage import budget
 
-from . import aipath, figures, logs
+from . import aipath, figures, logs, notfound
 from .api import GONE
 from .known import Kind, everyone
 from .models import CrawlerLog, CrawlerRequest
@@ -518,6 +519,106 @@ def export_ai(request: HttpRequest, site_id: UUID, given: Query[AiIn]):
         [*head, "Last request", "Last status code"],
         ([r.title, r.address, r.step, r.reads, r.asks, len(r.by), _time(r.last), r.status] for r in rows),
     )
+
+
+class UnknownIn(AskedIn):
+    q: str = ""
+    sort: Literal["requests", "last", "crawlers", "address"] = "requests"
+    direction: Literal["", "asc", "desc"] = ""
+
+    @property
+    def down(self) -> bool:
+        return (self.direction or ("asc" if self.sort == "address" else "desc")) == "desc"
+
+    def ordered(self) -> dict[str, Any]:
+        return {"search": self.q, "sort": self.sort, "down": self.down}
+
+
+class ClosestOut(Schema):
+    page: UUID
+    address: str
+    title: str
+
+
+class UnknownOut(Schema):
+    # Host and path, as it is asked for.
+    at: str
+    address: str
+    now: int
+    before: int | None
+    crawlers: list[NamedOut]
+    of: int
+    last: datetime
+    status: int
+    # The site's page whose address is nearest, or None when none is near.
+    closest: ClosestOut | None
+
+
+class UnknownAddressesOut(Schema):
+    rows: list[UnknownOut]
+    total: int
+    page: int
+    page_size: int
+
+
+@router.get("/sites/{site_id}/crawlers/unknown", response=UnknownAddressesOut)
+def list_unknown(request: HttpRequest, site_id: UUID, given: Query[UnknownIn], page: int = 1):
+    """The addresses crawlers asked for that the site never had, with the closest page it has."""
+    asked = given.asked()
+    try:
+        with query.answering():
+            log, chosen, _any = _needed(request, site_id, given)
+            only = partial(notfound.never_there, log)
+            rows, total, page = figures.pages(
+                log, asked, chosen.periods, **given.ordered(), only=only, size=PAGE_SIZE, page=page
+            )
+            closest = notfound.Closest(log) if rows else None
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    out = []
+    for row in rows:
+        at = f"{row.address.host}{row.address.path}"
+        out.append(
+            {
+                "at": at,
+                "address": row.url,
+                "now": row.now,
+                "before": row.before,
+                "crawlers": [_named(c) for c in row.crawlers],
+                "of": row.of,
+                "last": row.last,
+                "status": row.status,
+                "closest": _closest(closest.to(at)) if closest else None,
+            }
+        )
+    return {"rows": out, "total": total, "page": page, "page_size": PAGE_SIZE}
+
+
+def _closest(page: notfound.Page | None) -> dict[str, Any] | None:
+    return {"page": page.id, "address": page.address, "title": page.title} if page else None
+
+
+@router.get("/sites/{site_id}/crawlers/unknown.csv", response={200: None})
+def export_unknown(request: HttpRequest, site_id: UUID, given: Query[UnknownIn]):
+    """The same list, whole. Times are in UTC."""
+    asked = given.asked()
+    try:
+        with query.answering():
+            log, chosen, _any = _needed(request, site_id, given)
+            only = partial(notfound.never_there, log)
+            rows = figures.every_page(log, asked, chosen.periods, **given.ordered(), only=only)
+            closest = notfound.Closest(log)
+            near = ((r, closest.to(r.address.removeprefix("https://"))) for r in rows)
+            return _csv(
+                "addresses-not-found",
+                ["Address", "Requests", "Crawlers", "Last request", "Status code", "Closest page"],
+                (
+                    [r.address, r.now, r.of, _time(r.last), r.status, page.address if page else ""]
+                    for r, page in near
+                ),
+            )
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
 
 
 def _latest(log: CrawlerLog, ids: list[int]) -> list[dict[str, Any]]:

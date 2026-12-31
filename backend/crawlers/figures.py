@@ -7,7 +7,7 @@ nought: nothing tells a quiet day from one whose log never came.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -25,6 +25,8 @@ from .models import Check, CrawledAddress, CrawlerDay, CrawlerLog, CrawlerPageDa
 from .taking import address_digest
 
 Period = tuple[date, date]
+# Leaves out some of the totals by address.
+Only = Callable[[QuerySet], QuerySet]
 # More days than this are drawn by the week.
 POINTS_MAX = 92
 # A log that holds the address of a proxy in front of the site fails nearly every check. Fewer than
@@ -340,13 +342,15 @@ def every_page(
     status: str = "",
     sort: str = "requests",
     down: bool = True,
+    only: Only | None = None,
 ) -> Iterable[Line]:
     """All of them, for an export. There can be hundreds of thousands, so they are one question, with the
     last answer worked out in it: the time and the status as one number, and the highest of those."""
     at = Cast(Extract("last_at", "epoch") * 1_000_000, BigIntegerField())
     both = ExpressionWrapper(at * 1000 + F("status"), output_field=BigIntegerField())
     mark = Max(both, filter=_within(periods[0]))
-    rows = _summed(_asked_for(log, asked, periods, search, status), periods, sort, down).annotate(mark=mark)
+    rows = _asked_for(log, asked, periods, search, status)
+    rows = _summed(only(rows) if only else rows, periods, sort, down).annotate(mark=mark)
     titles = _titles(log)
     compared = len(periods) > 1
     for row in rows.values_list("spelled", "n0", "n1" if compared else "n0", "of", "last", "mark"):
@@ -372,10 +376,12 @@ def pages(
     down: bool = True,
     size: int,
     page: int = 1,
+    only: Only | None = None,
 ) -> tuple[list[Row], int, int]:
     """The addresses asked for in these dates, how many there are, and which page of them this is:
     the last, when there are fewer than it was asked for."""
     rows = _asked_for(log, asked, periods, search, status)
+    rows = only(rows) if only else rows
     summed = _summed(rows, periods, sort, down)
     total = summed.count()
     page = min(max(page, 1), max(1, -(-total // size)))

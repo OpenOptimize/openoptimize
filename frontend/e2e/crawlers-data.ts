@@ -47,5 +47,11 @@ export function fill(api: MockApi) {
       { page: 'page-9', address: own(9).address, title: own(9).title, step: 'never', reads: 0, asks: 0, crawlers: [], of: 0, last: null, status: null },
     ],
   }
+  api.unknownAddresses = {
+    total: 2, page: 1, page_size: 50, rows: [
+      { at: 'www.example.com/gutter-care-part-1/', address: 'https://www.example.com/gutter-care-part-1/', now: 9, before: 0, crawlers: [GPT], of: 1, last: '2026-11-30T09:05:00Z', status: 404, closest: { page: 'page-1', address: own(1).address, title: own(1).title } },
+      { at: 'www.example.com/shop/nothing-like-it/', address: 'https://www.example.com/shop/nothing-like-it/', now: 2, before: 0, crawlers: [GPT], of: 1, last: '2026-11-29T09:05:00Z', status: 410, closest: null },
+    ],
+  }
   api.oneCrawled = { address: own(1).address, row: own(1), search: SCREEN.search, cost: 0.03, cost_paid: 0.005, history: HISTORY }
 }

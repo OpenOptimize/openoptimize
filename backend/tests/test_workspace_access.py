@@ -403,6 +403,8 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/crawlers/pages"): 400,
     ("GET", "/api/sites/{site_id}/crawlers/missed"): 400,
     ("GET", "/api/sites/{site_id}/crawlers/ai"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/unknown"): 400,
+    ("GET", "/api/sites/{site_id}/crawlers/unknown.csv"): 400,
     ("GET", "/api/sites/{site_id}/crawlers/ai.csv"): 400,
     ("GET", "/api/sites/{site_id}/crawlers/address"): 400,
     # The site has no address to send to yet.

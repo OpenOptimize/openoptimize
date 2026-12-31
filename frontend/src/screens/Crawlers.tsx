@@ -15,10 +15,10 @@ import { answerName, asSearch, gaps, kindName, KINDS, kindsOf, momentName } from
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, plural, shortAddress } from '@/lib/sites'
-import type { AiReads, AiStep, Crawled, CrawledAddresses, CrawlerRow, MissedPages, Site } from '@/lib/types'
+import type { AiReads, AiStep, Crawled, CrawledAddresses, CrawlerRow, MissedPages, Site, UnknownAddresses } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not visited', ai: 'Read by AI' } as const
+const LISTS = { crawlers: 'Crawlers', pages: 'Pages', statuses: 'Status codes', missed: 'Not visited', ai: 'Read by AI', unknown: 'Not found' } as const
 const STEPS: Record<AiStep, string> = { read: 'Read', asked: 'Asked for, not given', never: 'Not asked for' }
 type List = keyof typeof LISTS
 type Sort = 'requests' | 'reads' | 'last' | 'crawlers' | 'address'
@@ -71,19 +71,20 @@ function Screen({ site }: { site: Site }) {
   const sort = sorts.find((s) => s === get('sort')) ?? sorts[0]!
   const direction = get('direction') || (sort === 'address' ? 'asc' : 'desc')
   const table = new URLSearchParams(top)
-  const searched = list === 'pages' || list === 'missed' || list === 'ai'
-  if (searched) for (const key of { pages: ['q', 'status', 'sort', 'direction'], missed: ['q'], ai: ['q', 'step', 'sort', 'direction'] }[list]) if (get(key)) table.set(key, get(key))
+  const searched = list === 'pages' || list === 'missed' || list === 'ai' || list === 'unknown'
+  if (searched) for (const key of { pages: ['q', 'status', 'sort', 'direction'], missed: ['q'], ai: ['q', 'step', 'sort', 'direction'], unknown: ['q', 'sort', 'direction'] }[list]) if (get(key)) table.set(key, get(key))
   const listed = table.toString()
   if (get('page')) table.set('page', get('page'))
   const ready = data?.state === 'ready'
-  const rows = useLoad<{ list: List; pages?: CrawledAddresses; missed?: MissedPages; ai?: AiReads } | null>(async () => {
+  const rows = useLoad<{ list: List; pages?: CrawledAddresses; missed?: MissedPages; ai?: AiReads; unknown?: UnknownAddresses } | null>(async () => {
     if (!ready || !searched) return null
+    if (list === 'unknown') return { list, unknown: await api.get<UnknownAddresses>(`/sites/${site.id}/crawlers/unknown?${table}`) }
     if (list === 'ai') return { list, ai: await api.get<AiReads>(`/sites/${site.id}/crawlers/ai?${table}`) }
     if (list === 'pages') return { list, pages: await api.get<CrawledAddresses>(`/sites/${site.id}/crawlers/pages?${table}`) }
     return { list, missed: await api.get<MissedPages>(`/sites/${site.id}/crawlers/missed?${table}`) }
   }, [table.toString(), list, ready, data?.kept_at, data?.counting])
   const found = rows.data?.list === list ? rows.data : null
-  const pages = found?.pages, missed = found?.missed, ai = found?.ai
+  const pages = found?.pages, missed = found?.missed, ai = found?.ai, unknown = found?.unknown
 
   const narrow = useNarrow(1000)
   const over = useNarrow(1280)
@@ -199,6 +200,17 @@ function Screen({ site }: { site: Site }) {
             </tr>
           )))
     }
+    if (unknown) {
+      if (!unknown.rows.length) return noted(narrowed ? 'No addresses match' : 'No crawler asked for a page that was never there')
+      const near = (r: UnknownAddresses['rows'][number]) => r.closest && <button className="block max-w-full truncate text-left hover:underline" title={r.closest.address} aria-expanded={open === r.closest.page} onClick={(e) => show(r.closest!.page, nameOf(r.closest!.address, r.closest!.title), e.currentTarget)}>{nameOf(r.closest.address, r.closest.title)}</button>
+      return narrow ? <ul className="divide-y">{unknown.rows.map((r) => line(r.at, name(`at:${r.at}`, r.address, ''), [plural(r.now, 'request'), r.before !== null && `was ${count(r.before)}`, who(r), <Answer key="s" status={r.status} />, `last ${momentName(r.last)} UTC`, r.closest && <span key="c" className="flex min-w-0 gap-1">closest: {near(r)}</span>]))}</ul> : drawn(beside ? [220, 100] : [220, 100, 200, 170], <>{heading('address')}{plain('Closest page', false)}{heading('requests', true)}{!beside && heading('crawlers')}{!beside && heading('last', true)}</>,
+          unknown.rows.map((r) => (
+            <tr key={r.at} className={open === `at:${r.at}` ? 'bg-muted' : 'hover:bg-muted'}>
+              <td>{name(`at:${r.at}`, r.address, '')}</td><td>{near(r) ?? <span className="text-muted-foreground">None is close</span>}</td><td className="text-right">{count(r.now)}<Was n={r.before} /></td>
+              {!beside && <td title={who(r)}><span className="line-clamp-2">{who(r)}</span></td>}{!beside && <td className="text-right">{momentName(r.last)}</td>}
+            </tr>
+          )))
+    }
     if (ai) {
       if (!ai.rows.length) return ai.steps && !(ai.steps.read + ai.steps.asked + ai.steps.never) ? <Blank title="This site has no pages yet"><Link to="/settings/sites" className="btn">Find its pages</Link></Blank> : noted('No pages match')
       // One it wasn't always given says how often it asked.
@@ -218,9 +230,9 @@ function Screen({ site }: { site: Site }) {
         missed.rows.map((r) => <tr key={r.page} className={open === r.page ? 'bg-muted' : 'hover:bg-muted'}><td>{name(r.page, r.address, r.title)}</td><td className="text-right text-muted-foreground">{last(r.last)}</td></tr>))
   }
 
-  const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/${list === 'ai' ? 'crawlers/ai.csv?' : `crawlers.csv?by=${list}&`}${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
+  const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/${list === 'ai' || list === 'unknown' ? `crawlers/${list}.csv?` : `crawlers.csv?by=${list}&`}${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
   const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add data</button>
-  const shown = pages ?? missed ?? ai
+  const shown = pages ?? missed ?? ai ?? unknown
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <SiteHead site={site} title="Crawlers">{data?.dates && <>{add}<Dates search={asSearch(data.dates)} asked={params} change={(next) => change({ ...next, open: '' })} /></>}</SiteHead>
@@ -259,12 +271,13 @@ function Screen({ site }: { site: Site }) {
                     </label>
                   {list === 'pages' && <Pick label="Status code" value={get('status')} set={(v) => change({ status: v })} options={[['', 'Any answer'], ['2', '2xx, OK'], ['3', '3xx, sent elsewhere'], ['errors', 'Any error'], ['4', '4xx, refused or missing'], ['5', '5xx, server error'], ...(/^\d{3}$/.test(get('status')) ? [[get('status'), `${get('status')}, ${answerName(Number(get('status')))}`] as [string, string]] : [])]} />}
                   {list === 'ai' && <Pick label="Step" value={get('step')} set={(v) => change({ step: v, open: '' })} options={[['', `All pages${ai?.steps ? `, ${count(ai.steps.read + ai.steps.asked + ai.steps.never)}` : ''}`], ...(Object.keys(STEPS) as AiStep[]).map((s): [string, string] => [s, `${STEPS[s]}${ai?.steps ? `, ${count(ai.steps[s])}` : ''}`])]} />}
-                  {(list === 'pages' || list === 'ai') && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={sorts.map((s) => [s, SORTS[s]])} />}
+                  {(list === 'pages' || list === 'ai' || list === 'unknown') && narrow && <SortBy value={sort} set={(s) => change({ sort: s, direction: '' })} options={sorts.map((s) => [s, SORTS[s]])} />}
                   {save}
                 </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {list === 'missed' && !!missed?.all && missed.total > 0 && <p className="text-[12.5px] text-muted-foreground">{count(missed.total)} of {plural(missed.all, 'page')} not asked for on these dates{get('kind') || get('crawler') ? ' by the crawlers chosen' : ''}.</p>}
                 {ai?.steps && ai.total > 0 && <p className="text-[12.5px] text-muted-foreground">AI crawlers were given {count(ai.steps.read)} of {plural(ai.steps.read + ai.steps.asked + ai.steps.never, 'page')} on these dates. An AI tool can only use a page it was given.</p>}
+                {!!unknown?.total && <p className="text-[12.5px] text-muted-foreground">Addresses that never worked in this log and aren’t in the site’s sitemaps. Send one on to its closest page if that is what was meant.</p>}
                 {list === 'pages' && reading && reading.elsewhere > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(reading.elsewhere, 'request')} for more addresses than can be listed {reading.elsewhere === 1 ? 'is' : 'are'} only in the totals.</p>}
                 {data.counting && <p role="status" className="text-[12.5px] text-muted-foreground">Still counting a log file. These figures go up until it’s done.</p>}
                 {data.dates && gaps(data.dates) && <p className="text-[12.5px] text-muted-foreground">{gaps(data.dates)}</p>}

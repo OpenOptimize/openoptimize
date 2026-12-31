@@ -1,0 +1,104 @@
+"""Addresses crawlers asked for that were never there: docs/decisions/0190. Every log here is made up."""
+
+from __future__ import annotations
+
+import csv
+import io
+
+import pytest
+
+from crawlers.models import CrawlerLog
+from crawlers.notfound import Closest, words
+
+from .test_crawler_logs import add_file, count, site  # noqa: F401 - fixtures
+from .test_crawler_reading import GPTBOT, asked, text
+from .test_crawlers_screen import FAKE, ago, checked, pages  # noqa: F401 - fixtures
+
+pytestmark = pytest.mark.django_db(transaction=True)
+OWN = ("/au/guides/how-much-does-gutter-cleaning-cost", "/au/guides", "/au/guides/part-2", "/au/roofs-2026")
+
+
+@pytest.fixture
+def looked_for(owner, site):  # noqa: F811
+    lines = [
+        asked("/au/guides/gutter-cleaning-cost", GPTBOT, ago(2), status=404),
+        asked("/au/guides/gutter-cleaning-cost", at=ago(3), status=404),
+        asked("/au/nothing-like-it", GPTBOT, ago(3), status=410),
+        # Was there once, long before these dates, and sent crawlers on from another.
+        asked("/au/gone", at=ago(2), status=404),
+        asked("/au/gone", at=ago(50), status=200),
+        asked("/au/moved", at=ago(2), status=404),
+        asked("/au/moved", at=ago(50), status=301),
+        # A page of the site that isn't answering, one refused, a picture, and a fake.
+        asked("/au/guides/part-2", at=ago(2), status=404),
+        asked("/au/secret", at=ago(2), status=403),
+        asked("/au/a.png", at=ago(2), status=404),
+        asked("/au/probe", at=ago(2), status=404, ip=FAKE),
+    ]
+    add_file(owner, site, text(*lines))
+    count()
+    pages(site, *OWN)
+    return site
+
+
+def get(client, at: dict, **asks) -> dict:
+    said = client.get(f"/api/sites/{at['id']}/crawlers/unknown", asks)
+    assert said.status_code == 200, said.content
+    return said.json()
+
+
+def test_only_addresses_that_were_never_there_are_listed(owner, looked_for):
+    said = get(owner, looked_for)
+    assert [(r["at"], r["now"], r["of"], r["status"]) for r in said["rows"]] == [
+        ("example.com/au/guides/gutter-cleaning-cost", 2, 2, 404),
+        ("example.com/au/nothing-like-it", 1, 1, 410),
+    ]
+    assert said["rows"][0]["closest"]["address"] == f"https://example.com{OWN[0]}"
+    assert said["rows"][1]["closest"] is None
+
+
+def test_the_list_is_narrowed_like_the_others(owner, looked_for):
+    assert [r["now"] for r in get(owner, looked_for, kind="ai")["rows"]] == [1, 1]
+    assert get(owner, looked_for, q="nothing")["total"] == 1
+    assert [r["at"] for r in get(owner, looked_for, check="failed")["rows"]] == ["example.com/au/probe"]
+    assert get(owner, looked_for, files="true")["total"] == 3
+
+
+@pytest.mark.parametrize(
+    ("asked_for", "closest"),
+    [
+        ("/au/guides/gutter-cleaning-costs.html", OWN[0]),
+        ("/blog/Gutter_Cleaning_Cost/", OWN[0]),
+        ("/au/guides/gutter-cleaning-cost/index.php", OWN[0]),
+        ("/au/roofs-2025", OWN[3]),  # only the year is another
+        ("/au/guides/part-3", None),  # another part isn't nearly this one
+        ("/au/guides/unheard-of", None),  # only the folder is the same
+        ("/au/gutter", None),  # one word of many
+        ("/", None),
+        ("/%E4%BD%A0/%00", None),
+    ],
+)
+def test_the_closest_page_is_found_by_a_fixed_rule(owner, looked_for, asked_for, closest):
+    log = CrawlerLog.objects.get(site_id=looked_for["id"])
+    found = Closest(log).to(f"example.com{asked_for}")
+    assert (found.address if found else None) == (closest and f"https://example.com{closest}")
+
+
+def test_alike_pages_go_by_the_folder_then_the_shorter(owner, looked_for):
+    pages(looked_for, "/au/tips/brush-kit", "/au/shop/brush-kit", "/au/brush-kit-sale")
+    find = Closest(CrawlerLog.objects.get(site_id=looked_for["id"])).to
+    assert find("example.com/au/tips/brush-kits").address == "https://example.com/au/tips/brush-kit"
+    assert find("example.com/x/brush-kits").address == "https://example.com/au/shop/brush-kit"
+
+
+def test_words_are_whole_and_plain():
+    assert words("How-to_Clean%20Gutters-2026.html") == {"clean", "gutter"}
+
+
+def test_it_can_be_taken_away(owner, looked_for):
+    said = owner.get(f"/api/sites/{looked_for['id']}/crawlers/unknown.csv")
+    rows = list(csv.DictReader(io.StringIO(said.content.decode("utf-8-sig"))))
+    assert [(r["Requests"], r["Closest page"]) for r in rows] == [
+        ("2", f"https://example.com{OWN[0]}"),
+        ("1", ""),
+    ]
