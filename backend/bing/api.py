@@ -200,9 +200,11 @@ def add_key(request: HttpRequest, payload: KeyIn):
 def remove_key(request: HttpRequest, key_id: UUID):
     workspace = _manage(request)
     try:
-        keys.remove(workspace, request.user.pk, key_id)
+        removed = keys.remove(workspace, request.user.pk, key_id)
     except keys.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    if not removed:
+        raise HttpError(404, "Key not found")
     return _keys(workspace)
 
 
