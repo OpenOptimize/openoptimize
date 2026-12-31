@@ -578,7 +578,9 @@ export type ChartPoint = DayRange & {
   before: Numbers | null
   before_start: string | null
   before_end: string | null
+  /** Some of its days are missing, and of the one it is beside. */
   part: boolean
+  part_before?: boolean
 }
 /** A kind of Google search, as Google keeps them apart (decision 0113). `-ai` is a part of the one it is named for. */
 export type SearchType = 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'
@@ -601,6 +603,8 @@ export type Performance = {
     counted: string
     /** Google gives this split apart, and it isn't in. */
     absent: boolean
+    /** A filter needs queries by name, and Google names only some. */
+    rare_left_out: boolean
   } | null
 }
 export type PerformanceRow = {
@@ -687,3 +691,23 @@ export type LogCounts = { lines: number; kept: number; people: number; inner: nu
 export type LogFile = { id: string; name: string; status: 'reading' | 'counting' | 'done' | 'failed'; error: string; counts: LogCounts; found: { new: number; repeats: number; late: number; lost: number }; started: string }
 /** `address` is the whole of it, and `public` whether something outside this network could get there. */
 export type CrawlerLog = { on: boolean; path: string; address: string; public: boolean; secret: string; received_at: string | null; received: LogCounts | null; first_kept_at: string | null; kept_at: string | null; lost: number; uploads: LogFile[] }
+/** What kind of change is marked on a chart (decision 0170). */
+export type MarkKind = 'note' | 'send'
+export type NamedPage = { id: string | null; title: string; address: string }
+export type Mark = {
+  kind: MarkKind
+  id: string
+  /** Days as Google counts them. Without an end it is still going on. */
+  start: string
+  end: string | null
+  title: string
+  whole_site: boolean
+  pages: NamedPage[]
+  at: string | null
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+}
+export type MarkList = { marks: Mark[] }
+export type ChangeList = { rows: Mark[]; total: number; kinds: Record<MarkKind, number>; page: number; page_size: number }
