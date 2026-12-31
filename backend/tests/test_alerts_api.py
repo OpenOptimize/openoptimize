@@ -160,7 +160,7 @@ def test_each_check_has_its_own_settings_for_a_site(made, site, owner):
         "title": "Fell by at least (%)",
         "value": 20.0,
         "usual": 20.0,
-        "least": 0,
+        "least": None,
         "most": 100,
         "whole": False,
     }

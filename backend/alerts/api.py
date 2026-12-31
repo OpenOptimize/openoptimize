@@ -225,8 +225,6 @@ def list_alerts(request: HttpRequest, given: Query[ListIn]):
     shown = rows.select_related("changed_by").defer("items", "series", "members", "left", "notes")
     named = {f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)}
     shown = shown.annotate(**named, kind=KT("items__0__kind"))
-        **{f"name_{n}": KT(f"items__{n}__name") for n in range(NAMED)}, kind=KT("items__0__kind")
-    )
     names = every.order_by().values_list("check_name", flat=True).distinct()
     checked, waiting = _standing(workspace, given.site)
     return {
