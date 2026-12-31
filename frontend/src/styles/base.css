@@ -227,3 +227,14 @@ html[data-focus] [data-frame-main] { padding: 8px; }
   [data-part] svg[role='img'] { width: 100%; height: auto; }
   [data-part] div:has(> svg[role='img']) { min-height: 0 !important; }
 }
+
+/* A workspace's own color on what it shares, in the shade that can be read on each theme. */
+.branded, [data-preview='dark'] .branded { --brand: var(--accent-on-dark); }
+:root[data-theme='light'] .branded, [data-preview='light'] .branded { --brand: var(--accent-on-light); }
+:root[data-theme='light'] [data-preview='dark'] .branded { --brand: var(--accent-on-dark); }
+/* A logo of the panel's own tone gets the other one behind it. */
+:root:not([data-theme='light']) .brand-logo[data-logo='dark'] { padding: 4px 6px; border-radius: 6px; background: #fff; }
+:root[data-theme='light'] .brand-logo[data-logo='light'] { padding: 4px 6px; border-radius: 6px; background: #111; }
+:root [data-preview='light'] .brand-logo[data-logo='dark'], :root [data-preview='dark'] .brand-logo[data-logo='light'] { padding: 0; background: none; }
+:root [data-preview='dark'] .brand-logo[data-logo='dark'] { padding: 4px 6px; border-radius: 6px; background: #fff; }
+:root [data-preview='light'] .brand-logo[data-logo='light'] { padding: 4px 6px; border-radius: 6px; background: #111; }

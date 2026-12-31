@@ -150,6 +150,7 @@ BODIES = {
         "skipped": True,
     },
     ("POST", "/api/sites/{site_id}/links"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},
+    ("PUT", "/api/brand"): {"name": "mine now"},
     ("PUT", "/api/site-reports/{site_report_id}"): REPORT,
     ("POST", "/api/sites/{site_id}/site-reports"): REPORT,
     ("PUT", "/api/site-links/{site_link_id}"): {"shows": {"screens": ["chart"], "measures": ["clicks"]}},

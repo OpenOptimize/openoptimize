@@ -5,7 +5,7 @@ import { ANSWERS, QUOTES } from './ai-answers.ts'
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
-import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, SiteLink, SiteLinks, LinkEmail, SiteReport, SiteReports, ReportSeen, ReportSetup, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
+import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, SharedChart, SharedTable, SharedView, Brand, SiteLink, SiteLinks, LinkEmail, SiteReport, SiteReports, ReportSeen, ReportSetup, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -415,6 +415,7 @@ export class MockApi {
   /** Links to a site's figures, what one can show, and each thing sent about them (decision 0232). */
   siteLinks: SiteLinks = { links: [], types: [], countries: [] }
   siteReports: SiteReports = { reports: [], sections: [], types: [], countries: [] }
+  brand: Brand = { name: '', accent: '', logo: '', logo_light: false }
   /** Why links can't be emailed from here, or nothing. */
   cannotEmail = ''
   stopped: string[] = []
@@ -780,6 +781,10 @@ export class MockApi {
       return json(made, 201)
     }
     if (method === 'GET' && path === '/links') return json(this.links)
+    if (path === '/brand') {
+      if (method === 'PUT') this.brand = { ...this.brand, ...(route.request().postDataJSON() as Partial<Brand>) }
+      return json(this.brand)
+    }
     if (path === '/site-links/email') return json({ why_not: this.cannotEmail })
     if (path === '/stop-emails') {
       const { token } = route.request().postDataJSON() as { token: string }
@@ -824,7 +829,7 @@ export class MockApi {
         return route.fulfill({ status: 204 })
       }
       this.viewAsked.push([id ?? what ?? '', Object.fromEntries(url.searchParams)])
-      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
+      if (this.viewPassword) return what ? json({ detail: 'This link needs its password.' }, 403) : json({ locked: true, brand: null, report: false, site: '', home: '', screens: [], measures: [], type: '', country: '', device: '', only: [], period: null, before: null, dates: null, mark: true })
       if (what === 'site-icons') return json({ icons: {}, waiting: false })
       if (what === 'report') return this.reportSeen ? json(this.reportSeen) : json({ detail: 'This link doesn’t show that.' }, 404)
       if (what === 'screens') return this.viewScreens[id!] ? json(this.viewScreens[id!]) : json({ detail: 'This link doesn’t show that.' }, 404)

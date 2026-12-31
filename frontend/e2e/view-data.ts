@@ -30,7 +30,7 @@ export function fill(api: MockApi) {
   }
   const { period, before } = SCREEN.search
   api.view = {
-    locked: false, report: false, site: 'Example', home: 'https://www.example.com/', measures: ['clicks', 'impressions', 'ctr', 'position'], type: 'web', country: '', device: '', only: [], period, before, dates: null, mark: true,
+    locked: false, brand: null, report: false, site: 'Example', home: 'https://www.example.com/', measures: ['clicks', 'impressions', 'ctr', 'position'], type: 'web', country: '', device: '', only: [], period, before, dates: null, mark: true,
     screens: [{ id: 'chart', name: 'Totals and chart', kind: 'chart' }, { id: 'queries', name: 'Queries', kind: 'table' }, { id: 'pages', name: 'Pages', kind: 'table' }],
   }
   const chart = SCREEN.chart!
@@ -69,7 +69,7 @@ export function fillReports(api: MockApi) {
   const part = (kind: string, draws: string, heading: string, answer: unknown, list = '', text = '') => ({ kind, draws, list, heading, text, answer })
   const queries = api.viewScreens.queries as SharedTable, pages = api.viewScreens.pages as SharedTable
   api.reportSeen = {
-    title: 'November in search', site, home, measures, type, country, device, only, period, before, mark, kept: '2026-12-01T01:00:00Z',
+    title: 'November in search', site, home, measures, type, country, device, only, period, before, mark, brand: null, kept: '2026-12-01T01:00:00Z',
     sections: [
       part('totals', 'totals', 'Headline figures', { now: chart.now, before: chart.before, absent: false, notes: [] } satisfies SharedTotals),
       part('notes', 'notes', 'What happened', null, '', NOTE),

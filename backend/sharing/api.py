@@ -18,10 +18,9 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import AwareDatetime
 
-from accounts import access
 from accounts.access import Action
-from accounts.api import allowed, refusal
-from accounts.models import Workspace, hold_workspace
+from accounts.api import allowed
+from accounts.models import Workspace
 from briefs import limits
 from googledata import performance, query
 from googledata.countries import two_letters
@@ -29,7 +28,9 @@ from sites import api as sites_api
 from sites import icons
 from sites.models import Site
 
-from . import emails, gate, reports
+from . import brand, emails, gate, reports
+from .brand import BrandOut
+from .holding import held
 from .models import LinkEmail, SiteLink, SiteReport
 from .screens import SCREENS, AskedIn, shown
 from .shows import About, OnlyOut, Shows, kept, told, view
@@ -191,14 +192,6 @@ def offered(workspace: Workspace, site_id: UUID, links: list[SiteLink]) -> dict:
     return {"types": kinds, "countries": [(code, two_letters(code)) for code in countries]}
 
 
-def held(request: HttpRequest, workspace: Workspace) -> None:
-    """The workspace first, as every write (decision 0040), then whether they still may."""
-    if not hold_workspace(workspace.id):
-        raise HttpError(404, "Workspace not found")
-    if not access.held_can(request.user.pk, Action.MANAGE, workspace):
-        raise HttpError(403, refusal(Action.MANAGE))
-
-
 def _checked(payload: SiteLinkIn) -> dict:
     if payload.ends and payload.ends <= timezone.now():
         raise HttpError(400, "Choose an end date that is still to come.")
@@ -328,6 +321,7 @@ class ViewOut(Schema):
     before: PeriodOut | None = None
     dates: DatesOut | None = None
     mark: bool = True
+    brand: BrandOut | None = None
 
 
 class PasswordIn(Schema):
@@ -411,6 +405,7 @@ def open_link(request: HttpRequest, token: str, asked: Query[AskedIn]):
         if dates and shows.choose_dates
         else None,
         "mark": shows.mark,
+        "brand": brand.of(link.workspace),
     }
 
 
@@ -450,4 +445,4 @@ def open_report(request: HttpRequest, token: str):
         said = reports.said(link.report)
     if said is None:
         raise HttpError(404, gate.GONE)
-    return said
+    return said | {"brand": brand.of(link.workspace)}

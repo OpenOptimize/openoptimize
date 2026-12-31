@@ -61,6 +61,15 @@ This needs [email set up](./people.md) on your install. The form says so if it i
 
 All of a site's reports are under **Share**, then **Built reports**. Deleting one ends its links.
 
+## Add your own name, logo and color
+
+In **Settings**, select **Branding**. What you set is shown at the top of every link to a site's figures and every report, the ones you already sent too. Owners and admins can change it.
+
+- **Logo**: a PNG, JPEG or WebP under 1 MB. One with no background looks best. A dark logo gets a white tile behind it on the dark theme, and a light one a dark tile on the light theme.
+- **Color**: used for the line under your name and for clicks in charts. If it is too faint to read, a darker or lighter shade is used there.
+
+A link with a password doesn't say whose it is until the password is given. "Made with OpenOptimize" has its own switch on each link and report.
+
 ## Copy a chart as a picture
 
 Every chart of a site's figures has a picture button beside it, on Overview, Search Console, and the panels for one page

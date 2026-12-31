@@ -45,6 +45,7 @@ from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sharing import api as sharing_api
+from sharing import brand as sharing_brand
 from sharing import reports_api as sharing_reports
 from sites import api as sites_api
 from sites import icons as site_icons
@@ -2644,6 +2645,7 @@ api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
 api.add_router("", sharing_api.router)
 api.add_router("", sharing_reports.router)
+api.add_router("", sharing_brand.router)
 api.add_router("", sharing_api.stopping)
 api.add_router("/view", sharing_api.visitors)
 api.add_router("/publishing", publishing_api.router)

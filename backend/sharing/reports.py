@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from accounts.models import Workspace
 from googledata.countries import two_letters
 
+from .brand import BrandOut
 from .models import SiteReport
 from .sections import LISTS, NO_CHANGE, SECTIONS, SECTIONS_MOST, Section
 from .shows import About, OnlyOut, Shows, View, told, view
@@ -61,6 +62,8 @@ class SeenOut(Schema):
     # When its figures were worked out, for one that keeps them.
     kept: datetime | None
     mark: bool
+    # The workspace's, as it is now: it isn't a figure, so it isn't kept with them.
+    brand: BrandOut | None = None
     sections: list[PartOut]
 
 

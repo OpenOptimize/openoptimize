@@ -339,13 +339,16 @@ export type SiteReports = {
 }
 /** A part of a report as it is read: `draws` says what shape `answer` has. */
 export type ReportPart = { kind: string; draws: string; list: string; heading: string; text: string; answer: unknown }
-export type ReportSeen = Pick<SharedView, 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before' | 'mark'> & { title: string; kept: string | null; sections: ReportPart[] }
+export type Brand = { name: string; accent: string; logo: string; logo_light: boolean }
+export type ReportSeen = Pick<SharedView, 'brand' | 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before' | 'mark'> & { title: string; kept: string | null; sections: ReportPart[] }
 export type SharedTotals = { now: SomeNumbers | null; before: SomeNumbers | null; absent: boolean; notes: string[] }
 export type SharedPublished = { rows: { title: string; address: string; day: string; updated: boolean }[]; total: number; notes: string[] }
 /** Only the figures the link shows are there. */
 export type SomeNumbers = Partial<Numbers>
 export type SharedView = {
   locked: boolean
+  /** Whose link it is, as they set it. */
+  brand: Brand | null
   /** A link to a report, which is asked for apart. */
   report: boolean
   site: string

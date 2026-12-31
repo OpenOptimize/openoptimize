@@ -5,6 +5,7 @@ import { useParams } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Logo } from '@/components/Shell'
 import { SiteIcons, SiteMark } from '@/components/SiteIcon'
+import { Branded, BrandHead } from '@/components/view/Brand'
 import { Report } from '@/components/report/Report'
 import { primary, Uneven } from '@/components/site/bits'
 import { Dates } from '@/components/site/Dates'
@@ -55,7 +56,8 @@ function Opened({ from }: { from: string }) {
   }
   return (
     <SiteIcons from={`${from}/site-icons`}>
-      <Page mark={data.mark}>
+      <Page mark={data.mark}><Branded brand={data.brand}>
+        <BrandHead brand={data.brand} />
         <Uneven value={!!data.before && !evenly({ period: data.period, before: data.before } as SiteSearch)}>
           <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <SiteMark site={{ name: data.site, home: data.home }} size={36} />
@@ -81,7 +83,7 @@ function Opened({ from }: { from: string }) {
             </>
           )}
         </Uneven>
-      </Page>
+      </Branded></Page>
     </SiteIcons>
   )
 }

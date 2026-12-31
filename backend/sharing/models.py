@@ -81,3 +81,17 @@ class LinkEmail(WorkspaceOwned):
     sent_at = models.DateTimeField(null=True, blank=True)
     # Why the last one wasn't sent, for the people here.
     trouble = models.CharField(max_length=200, blank=True)
+
+
+class Brand(WorkspaceOwned):
+    """The workspace's name, logo and color on what it shares. See docs/decisions/0235."""
+
+    name = models.CharField(max_length=60, blank=True)
+    # As #rrggbb.
+    accent = models.CharField(max_length=7, blank=True)
+    # A small PNG, as a data address.
+    logo = models.TextField(blank=True)
+    logo_light = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace"], name="one_brand_a_workspace")]

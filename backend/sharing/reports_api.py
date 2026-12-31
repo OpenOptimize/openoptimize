@@ -22,8 +22,9 @@ from googledata.models import Source
 from sites import api as sites_api
 from sites.models import Site
 
-from . import reports
-from .api import NO_REPORT, NO_SITE, held, offered, refuse_figures, telling
+from . import brand, reports
+from .api import NO_REPORT, NO_SITE, offered, refuse_figures, telling
+from .holding import held
 from .models import SiteLink, SiteReport
 from .sections import SECTIONS, Section
 from .shows import About
@@ -148,6 +149,7 @@ def get_report(request: HttpRequest, site_report_id: UUID):
     report = _one(workspace, site_report_id)
     with telling():
         seen = reports.said(report)
+    seen = seen and seen | {"brand": brand.of(workspace)}
     return {"report": _out(report, _links(workspace, [report.id])[report.id]), "seen": seen}
 
 

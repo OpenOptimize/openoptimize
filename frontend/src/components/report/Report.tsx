@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import { Notice } from '@/components/Head'
 import { SiteMark } from '@/components/SiteIcon'
 import { Change, Figure, Uneven } from '@/components/site/bits'
+import { Branded, BrandHead } from '@/components/view/Brand'
 import { Notes, PageName, RowName } from '@/components/view/bits'
 import { Drawn } from '@/components/view/Chart'
 import { narrowedTo } from '@/components/view/narrowed'
@@ -24,7 +25,8 @@ export function Report({ said }: { said: ReportSeen }) {
   const about = narrowedTo(said)
   return (
     <Uneven value={!!said.before && !evenly({ period: said.period, before: said.before } as SiteSearch)}>
-      <article className="space-y-7">
+      <Branded brand={said.brand}><article className="space-y-7">
+        <BrandHead brand={said.brand} />
         <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b pb-5">
           <SiteMark site={{ name: said.site, home: said.home }} size={40} />
           <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-56px)]">
@@ -49,7 +51,7 @@ export function Report({ said }: { said: ReportSeen }) {
           )
         })}
         {said.kept && <p className="text-[12.5px] text-muted-foreground">Figures as they were on {dayName(dayHere(said.kept), true)}.</p>}
-      </article>
+      </article></Branded>
     </Uneven>
   )
 }
