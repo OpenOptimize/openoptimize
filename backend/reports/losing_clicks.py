@@ -98,12 +98,13 @@ def _found(ask: Ask) -> Found:
     if len(months) < 2:
         return Found([], 0, months, 0)
     gaps = history.gaps(ask.workspace, ask.site.id, months)
-    read: dict[frozenset[str], Read] = {}
+    read: dict[frozenset[date], Read] = {}
 
     def of(addresses: frozenset[str]) -> Read:
-        if addresses not in read:
-            read[addresses] = _read(gaps.of(addresses), months)
-        return read[addresses]
+        gone = gaps.of(addresses)
+        if gone not in read:
+            read[gone] = _read(gone, months)
+        return read[gone]
 
     pages = history.by_page(ask.workspace, ask.site.id, months, lambda addresses: of(addresses).left_out)
     least = opportunities.least_lost(sum(p.clicks(1) for p in pages), limits.of(ask.site))

@@ -38,7 +38,8 @@ it has a problem.
 - **A gap is never a fall.** A day of the last month that hasn't come in is left out of every month. An earlier month with a day missing is
   passed over, for its best and for last year. With fewer than 21 of the last 28 days in, or no whole month before, a page isn't judged, and
   the card and the report say how many there are. One of a site's properties can be behind the others, so this is decided for each page: a
-  day is missing when none of the properties with one of its addresses has it.
+  day is missing when no property that covers one of its addresses has that day. A day a property was asked about and had nothing on is a
+  quiet one, not a gap.
 - **Its dates aren't chosen**, as it looks at everything stored. A report says so in the registry.
 
 None of this chooses a brief's terms or changes a score.

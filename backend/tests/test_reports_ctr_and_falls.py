@@ -264,6 +264,34 @@ def test_what_one_property_lacks_another_can_have(fixture_site, broad, behind): 
 
 
 @database
+def test_a_day_no_property_has_is_missing_whoever_stopped(fixture_site):  # noqa: F811
+    """One stopped, which the other makes up for, but for the days that one never got the pages of."""
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(FLIGHTS, "flights", 10, 50, 5.0)] for n in range(112)}
+    hold(site, SITE, days)
+    lose(site, {NEWEST - DAY * n for n in range(3, 10)})
+    hold(site, f"{SITE}au/", {day: rows for day, rows in days.items() if day <= NEWEST - DAY * 40})
+    said = get(client, site, FALLS)
+    assert (said["rows"], said["card"]["value"]) == ([], 0)
+    assert "Up to 7 of the last 28 days haven't come in" in said["left_out"][-1]
+
+
+@database
+def test_a_quiet_day_is_not_missing_because_another_property_stopped(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    row = Site.objects.get(id=site["id"])
+    SiteScope.objects.create(workspace=row.workspace, site=row, host="example.com", path="/nz")
+    days = {NEWEST - DAY * n: [(FLIGHTS, "flights", 2 if n < 28 else 10, 50, 5.0)] for n in range(112)}
+    quiet = {NEWEST - DAY * n for n in (5, 33, 61, 89)}
+    hold(site, f"{SITE}au/", {day: rows for day, rows in days.items() if day not in quiet})
+    old = {NEWEST - DAY * n: [("https://example.com/nz/hotels", "x", 5, 50, 5.0)] for n in range(100, 112)}
+    hold(site, f"{SITE}nz/", old)
+    said = get(client, site, FALLS)
+    assert [(r["name"], r["values"]["lost"]) for r in said["rows"]] == [(FLIGHTS, 216)]
+    assert "1 page isn't judged" in said["left_out"][-1]
+
+
+@database
 def test_a_page_with_no_whole_month_before_isnt_judged(fixture_site):  # noqa: F811
     client, site, _, _ = fixture_site
     spread(site, {FLIGHTS: [20, 200]})
