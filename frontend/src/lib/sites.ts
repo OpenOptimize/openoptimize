@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
-import type { Numbers, SearchType, Site, Sites } from './types'
+import type { Numbers, SearchType, Site, Sites, SiteSearch } from './types'
 
 // The workspace's sites, held once: the menu, the site screens and Settings all show them, and one
 // added in Settings is in the menu at once. The menu asks for them; the rest only read.
@@ -131,3 +131,7 @@ export const dayName = (iso: string, year = false) => dayOnly(iso, year)
 /** "3 Mar to 30 Mar 2026", or one day. */
 export const daysName = (start: string, end: string) =>
   start === end ? dayName(end, true) : `${dayName(start, start.slice(0, 4) !== end.slice(0, 4))} to ${dayName(end, true)}`
+
+/** The days whose figures never came in, and what that does to the rest. */
+export const missingSaid = ({ days, first, last }: NonNullable<SiteSearch['missing']>) =>
+  `${days === 1 ? `${daysName(first, last)} is missing` : `${plural(days, 'day')} between ${daysName(first, last).replace(' to ', ' and ')} are missing`}, so figures can be too low.`

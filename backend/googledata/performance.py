@@ -7,6 +7,7 @@ turns what is on the screen into questions.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
@@ -44,6 +45,8 @@ class Asked:
     periods: list[Period]
     country: str = ""
     device: str = ""
+    # Which of Google's rows count, in the chart and every list (docs/decisions/0160).
+    narrow: query.Narrow = field(default_factory=query.Narrow)
     # They end on the newest final day, so the days after it can follow on.
     to_the_last: bool = True
 
@@ -63,6 +66,7 @@ class Asked:
             end=self.periods[0][1],
             compare=self.periods[1] if len(self.periods) > 1 else None,
             filters=[*filters, *more.pop("filters", [])],
+            narrow=more.pop("narrow", self.narrow),
             **more,
         )
 
@@ -76,8 +80,9 @@ class Listed:
     band: str = ""
     # `growing` or `declining` in clicks, or everything.
     show: str = ""
-    filters: list[query.Filter] = field(default_factory=list)
-    limits: list[query.Limit] = field(default_factory=list)
+    # Which of its rows are shown, by their figures, and the same for a list the database doesn't make.
+    narrow: query.Narrow = field(default_factory=query.Narrow)
+    passes: Callable[[dict, dict | None], bool] = lambda _now, _before: True
     # Left out: the most clicks, the biggest change, or the newest day.
     sort: str = ""
     descending: bool | None = None
@@ -146,16 +151,27 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         said = query.ask(workspace, site_id, asked.question())
     except query.NotGiven:
         nothing = {"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None}
-        return {**nothing, "counted": "", "points": [], "changing": [], "missing": [], **NOT_GIVEN}
+        return {
+            **nothing,
+            "counted": "",
+            "points": [],
+            "changing": [],
+            "missing": [],
+            "rare_left_out": False,
+            **NOT_GIVEN,
+        }
     held = _held(workspace, site_id, asked, said)
     rows = query.rows_of(workspace, site_id, asked.question())
+    # A filter can need a split that rare searches are left out of, which is no fault of the days.
+    of = said["whole"] if asked.narrow.needs else said
     return {
         **said["matched"],
         "counted": said["counted"],
         "points": sitepages.points(rows, asked.periods, held),
         "changing": changing(workspace, site_id, asked, said["counted"]),
         "missing": sorted(_missing(said)),
-        "partial": said["partial"] or bool(said["days"]["cut_short"]),
+        "partial": of["partial"] or bool(said["days"]["cut_short"]),
+        "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
         # None of it is in yet: Google gives this split apart from the rest.
         "absent": _absent(said),
     }
@@ -183,6 +199,7 @@ def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
         not asked.to_the_last
         or asked.country
         or asked.device
+        or asked.narrow.needs
         or (last - first).days + 1 > sitepages.POINTS_MAX
     ):
         return []
@@ -202,7 +219,7 @@ def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
 
 def countries(workspace, site_id, asked: Asked) -> list[str]:
     """Those to choose from, most shown first, whatever else is chosen."""
-    asked = replace(asked, country="", device="", periods=asked.periods[:1])
+    asked = replace(asked, country="", device="", narrow=query.Narrow(), periods=asked.periods[:1])
     question = asked.question(by=["country"], sort="impressions", limit=EVERY)
     return [row["country"] for row in _given(workspace, site_id, question)]
 
@@ -220,9 +237,8 @@ def _given(workspace, site_id, question: query.Question) -> list[dict]:
 
 def _question(asked: Asked, listed: Listed, *, banded: bool = True, **more: Any) -> query.Question:
     by = LISTS[listed.by]
-    filters = list(listed.filters)
-    # One by a change is kept for when there is a fair one again.
-    limits = [limit for limit in listed.limits if asked.even or not limit.metric.endswith("_change")]
+    filters: list[query.Filter] = []
+    limits: list[query.Limit] = []
     if listed.search and listed.by in ("queries", "pages"):
         filters += [query.Filter(by, "contains", [word]) for word in listed.search.split()]
     if banded and listed.band:
@@ -237,7 +253,9 @@ def _question(asked: Asked, listed: Listed, *, banded: bool = True, **more: Any)
         if not sort:
             sort, down = "clicks_change", growing
     sort = by if sort == "name" else sort
-    return asked.question(by=[by], filters=filters, limits=limits, sort=sort, descending=down, **more)
+    narrow = replace(asked.narrow, shown=listed.narrow.shown, metrics=listed.narrow.metrics)
+    more.update(filters=filters, limits=limits, narrow=narrow)
+    return asked.question(by=[by], sort=sort, descending=down, **more)
 
 
 def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: int) -> dict:
@@ -272,6 +290,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
     rows = query.rows_of(workspace, site_id, asked.question())
     held = _held(workspace, site_id, asked, said)
     days = [p for p in sitepages.points(rows, asked.periods, held, daily=True) if p.now is not None]
+    days = [p for p in days if listed.passes(p.now, p.before)]
     down = listed.descending is not False
 
     def worth(p: sitepages.Point) -> Any:
@@ -285,7 +304,7 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
             for p in have[offset : offset + limit]
         ],
         "total": len(have),
-        "clicks": said["matched"]["clicks"],
+        "clicks": sum(p.now["clicks"] for p in have),
         "counted": said["counted"],
         "absent": _absent(said),
         "partial": said["partial"],

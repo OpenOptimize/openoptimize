@@ -11,6 +11,7 @@ import { SharedLinks } from './screens/SharedLinks'
 import { HowScoresWork } from './screens/HowScoresWork'
 import { AllSites } from './screens/AllSites'
 import { Opportunities } from './screens/Opportunities'
+import { Changes } from './screens/Changes'
 import { Overview } from './screens/Overview'
 import { SearchConsole } from './screens/SearchConsole'
 import { Analytics } from './screens/Analytics'
@@ -54,6 +55,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/overview', element: <Overview /> },
       { path: 'sites/:id/opportunities', element: <Opportunities /> },
       { path: 'sites/:id/pages', element: <SitePages /> },
+      { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'sites/:id/analytics', element: <Analytics /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
