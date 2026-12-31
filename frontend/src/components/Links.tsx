@@ -506,7 +506,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
         </ul>
       ))}
       </>}
-      {l.linkers && <Linkers load={l.linkers} home={home} draft />}
+      {l.linkers && <Linkers key={data.site?.id} load={l.linkers} home={home} draft />}
     </>,
   )
 }

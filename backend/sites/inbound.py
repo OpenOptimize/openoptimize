@@ -12,10 +12,10 @@ from itertools import batched
 from uuid import UUID
 
 from briefs import links as brief_links
-from engine import scorer
+from engine import pagefacts, scorer
 
-from . import linkgraph
-from .models import Page, PageLink, Site
+from . import addresses, linkgraph
+from .models import Page, PageLink, PageUrl, Site
 
 # Pages whose text goes to the scorer in one call.
 BATCH = 500
@@ -25,23 +25,28 @@ UNPUBLISHED = "https://draft.invalid/"
 
 @dataclass(frozen=True)
 class Found:
-    # `no_words` when nothing the page is called is its own to be linked by, or `ready`.
+    # `no_words` when nothing the page is called is its own to be linked by, `not_listed` for a
+    # page that can't be linked to as it stands (not read, noindex or left out), or `ready`.
     state: str
     # Each a page id, address, title, the phrase, where it came from, the words and sentence.
     matches: list[dict] = field(default_factory=list)
     coverage: linkgraph.Coverage = linkgraph.Coverage(0, 0)
 
 
-def find(workspace, site: Site, page_id: UUID | None, draft: dict | None = None) -> Found:
+def find(
+    workspace, site: Site, page_id: UUID | None, draft: dict | None = None, own: tuple[str, ...] = ()
+) -> Found:
     """For the site's page `page_id`, or for `draft`: a title, a keyword and, when it has one, a
-    heading. `page_id` wins when both are given."""
+    heading. `page_id` wins when both are given. `own` is every address the draft itself has."""
     coverage = linkgraph.coverage(workspace.id, site)
     pages = brief_links.pages_of(workspace, site)
     wanted = _named(workspace, pages, page_id, draft)
+    if page_id is not None and wanted is None:
+        return Found("not_listed", coverage=coverage)
     target = scorer.inbound_target(wanted, pages) if wanted else None
     if target is None:
         return Found("no_words", coverage=coverage)
-    sources = _sources(workspace, site, page_id)
+    sources = _sources(workspace, site, page_id, own)
     matches: list[dict] = []
     for ids in batched(sources, BATCH, strict=False):
         read = _read(workspace, ids)
@@ -76,22 +81,38 @@ def _named(workspace, pages: list[dict], page_id: UUID | None, draft: dict | Non
     return out
 
 
-def _sources(workspace, site: Site, page_id: UUID | None) -> list[UUID]:
+def _sources(workspace, site: Site, page_id: UUID | None, own: tuple[str, ...]) -> list[UUID]:
     """The pages that could take a link: standing, read, not the page itself, and with no link to
     it in their text already."""
     pages = Page.objects.in_workspace(workspace).filter(
-        id__in=linkgraph.listed(workspace.id, site), mark="", read_at__isnull=False
+        id__in=linkgraph.listed(workspace.id, site),
+        mark="",
+        read_at__isnull=False,
+        # Read before links were kept, so whether it links here is not known.
+        links_version=pagefacts.LINKS_VERSION,
     )
     ids = list(pages.exclude(text="").order_by("id").values_list("id", flat=True))
-    if page_id is None:
+    keys = {key for address in own if (key := _key(address))}
+    mine = set(PageUrl.objects.in_workspace(workspace).filter(key__in=keys).values_list("page_id", flat=True))
+    if page_id is not None:
+        mine.add(page_id)
+    if not mine and not keys:
         return ids
-    linking = set()
     targets = linkgraph.resolve(workspace.id, site, linkgraph.linked(workspace.id, site))
-    to_it = {address for address, target in targets.items() if target.page == page_id}
-    for link in linkgraph.links(workspace.id, site):
-        if link.place == "text" and link.address in to_it:
-            linking.add(link.source)
-    return [id_ for id_ in ids if id_ != page_id and id_ not in linking]
+    to_it = {a for a, t in targets.items() if t.page in mine or _key(a) in keys}
+    linking = {
+        link.source
+        for link in linkgraph.links(workspace.id, site)
+        if link.place == "text" and link.address in to_it
+    }
+    return [id_ for id_ in ids if id_ not in mine and id_ not in linking]
+
+
+def _key(address: str) -> str | None:
+    try:
+        return addresses.page_key(addresses.page_address(address))[0]
+    except addresses.Refused:
+        return None
 
 
 def _read(workspace, ids) -> list[tuple[UUID, dict]]:

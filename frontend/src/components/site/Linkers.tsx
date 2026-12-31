@@ -22,6 +22,7 @@ export function Linkers({ load, home, draft = false }: { load: () => Promise<Fou
       {!open ? null : error ? <Notice tone="over">{error.message}<button type="button" className="ml-2 font-semibold underline underline-offset-2" onClick={() => void reload()}>Try again</button></Notice>
         : !data || !fresh ? <p className="mt-2 text-muted-foreground" role="status">Looking through the pages…</p>
         : data.state === 'no_words' ? <p className="mt-2 text-muted-foreground">There is no title or keyword to look for yet.</p>
+        : data.state === 'not_listed' ? <p className="mt-2 text-muted-foreground">This page can’t be linked to as it stands: it hasn’t been read, or it’s left out of search.</p>
         : data.state === 'ready' && (
           <>
             {data.read < data.listed && <p className="mt-2 text-[12.5px] text-muted-foreground">Looked at {data.read} of {data.listed} pages, the ones read so far.</p>}

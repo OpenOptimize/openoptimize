@@ -147,7 +147,7 @@ export function BriefEditor() {
     load: () => api.get<LinksData>(`/briefs/${id}/link-targets`),
     skip: (address, skipped) => api.put<{ skipped: string[] }>(`/briefs/${id}/draft/links-skipped`, { address, skipped }),
     find: (words, any) => api.get<FoundPages>(`/briefs/${id}/link-pages?q=${encodeURIComponent(words)}${any ? '&any_word=true' : ''}`),
-    linkers: () => api.get<Linkers>(`/briefs/${id}/linkers`),
+    linkers: can('see_all') ? () => api.get<Linkers>(`/briefs/${id}/linkers`) : undefined,
     pagesAt: reads ? (site) => `/sites/${site}/pages` : undefined,
   }), [id, reads, siteId, chosen])
   const { sites } = useSites()
