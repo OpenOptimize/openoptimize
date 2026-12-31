@@ -278,3 +278,47 @@ def test_steady_says_how_many_months_it_went_by(fixture_site):  # noqa: F811
     lose(site, {NEWEST - MONTH * n for n in (2, 3, 4)})
     said = get(client, site, STEADY)
     assert "Level for 3 months." in said["card"]["sentence"] and "over 3 months" in said["rows"][0]["why"]
+
+
+@database
+@pytest.mark.parametrize("path", [SEARCHES, PAGES])
+def test_what_isnt_shown_every_day_can_begin_in_a_gap_too(fixture_site, path):  # noqa: F811
+    """Whichever day it happens to be shown on after the gap."""
+    client, site, _, _ = fixture_site
+    days = {NEWEST - DAY * n: [(CARS, "always", 1, 20, 5.0)] for n in range(84)}
+    for n in range(34, 0, -3):
+        days[NEWEST - DAY * n] += [(HOTELS, "every third day", 1, 10, 5.0)]
+    # Shown as often, but not until the gap is long past.
+    for n in range(12, 0, -3):
+        days[NEWEST - DAY * n] += [(FLIGHTS, "new", 1, 10, 5.0)]
+    hold(site, SITE, days)
+    gone = {NEWEST - DAY * n for n in range(28, 35)}
+    lose(site, gone)
+    for table in (QueryDay, OwnQueryDay):
+        table._base_manager.filter(day__in=gone).delete()
+    said = get(client, site, path)
+    assert [r["name"] for r in said["rows"]] == [FLIGHTS if path == PAGES else "new"]
+    assert "1 page can't" in said["card"]["sentence"] or "1 search can't" in said["card"]["sentence"]
+    # It could only have been new.
+    lost = get(client, site, path, settings={"show": "lost"})
+    assert "can't be judged" not in lost["card"]["sentence"]
+
+
+@database
+def test_a_search_split_between_properties_is_counted_whole(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    row = Site.objects.get(id=site["id"])
+    SiteScope.objects.create(workspace=row.workspace, site=row, host="example.com", path="/nz")
+    other = "https://example.com/nz/hotels"
+    quiet = {NEWEST - DAY * n: [(FLIGHTS, "always", 1, 20, 5.0)] for n in range(56)}
+    quiet[NEWEST - DAY] += [(FLIGHTS, "split", 1, 6, 5.0), (FLIGHTS, "too few", 1, 5, 5.0)]
+    quiet[NEWEST - DAY] += [(FLIGHTS, "in both there", 1, 30, 5.0)]
+    hold(site, f"{SITE}au/", quiet)
+    rest = {
+        NEWEST - DAY * n: [(other, "always", 1, 20, 5.0), (other, "in both there", 1, 1, 5.0)]
+        for n in range(56)
+    }
+    rest[NEWEST - DAY] += [(other, "split", 1, 5, 5.0), (other, "too few", 1, 4, 5.0)]
+    hold(site, f"{SITE}nz/", rest)
+    said = get(client, site, SEARCHES)
+    assert [(r["name"], r["values"]["impressions"]) for r in said["rows"]] == [("split", 11)]

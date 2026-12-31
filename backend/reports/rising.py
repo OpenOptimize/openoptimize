@@ -35,6 +35,8 @@ class Risen:
     months: list[int]
     # Whether it rose at this time last year too. None when that isn't known.
     last_year: bool | None
+    # Whether one of those months has a day missing, so that what was usual can be more.
+    partly: bool = False
 
 
 @dataclass
@@ -77,7 +79,7 @@ def _found(ask: Ask) -> Found:
         last_year = None
         if len(whole) > YEAR and whole[YEAR] and any(whole[YEAR + 1 : YEAR + 1 + BEFORE]):
             last_year = risen(page, whole, 0, percent, YEAR) is not None
-        found.listed.append(Risen(page, known.days, *now, last_year))
+        found.listed.append(Risen(page, known.days, *now, last_year, not all(whole[n] for n in now[1])))
     return found
 
 
@@ -122,7 +124,8 @@ def _row(risen: Risen, months: list[Period]) -> Row:
     before = _before(risen.months, months)
     why = f"It got {counted(now, 'click')} in {monthly.lately(risen.days)}. "
     if risen.usual:
-        why += f"It {'averaged' if len(risen.months) > 1 else 'got'} {risen.usual:,.0f} {before}."
+        least = "at least " if risen.partly else ""
+        why += f"It {'averaged' if len(risen.months) > 1 else 'got'} {least}{risen.usual:,.0f} {before}."
     else:
         why += f"It had none {before}."
     was, is_ = page.figures[1]["position"], values["position"]
