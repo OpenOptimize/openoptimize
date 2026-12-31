@@ -14,7 +14,7 @@ from googledata.models import BrandDay, BrandPageDay, BrandQueryDay, Property, S
 
 from .helpers import send
 from .test_google_connection import connect
-from .test_search_console import D2, D3, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_search_console import D1, D2, D3, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
 from .test_search_console_pages import FLIGHTS
 from .test_site_index import fixture_site  # noqa: F401 - a fixture
 from .test_site_pages import site_web  # noqa: F401 - a fixture
@@ -347,7 +347,7 @@ def test_google_is_not_said_to_need_a_whole_property_when_a_day_is_missing(owner
     assert get(owner, site, "performance/brand/google")["branded"] is not None
     SearchPart.objects.filter(kind=Kind.BRAND, day=D2).delete()
     for more in ({}, {"device": "mobile"}):
-        assert "every one of these dates" in get(owner, site, "performance/brand/google", **more)["why"]
+        assert "aren't in for these dates" in get(owner, site, "performance/brand/google", **more)["why"]
 
 
 @pytest.mark.django_db(transaction=True)
@@ -357,3 +357,21 @@ def test_a_filter_google_refuses_is_not_put_down_to_few_searches(owner, site):
     for on, value in (("address", "guide"), ("query", "gutters")):
         only = json.dumps([{"on": on, "operator": "contains", "value": value}])
         assert "these filters" in get(owner, site, "performance/brand/google", filters=only)["why"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_figures_outside_the_site_are_not_blamed_for_quiet_days(owner, fake):  # noqa: F811
+    connect(owner, fake)
+    # Google listed nothing on the day between.
+    fake.add(WWW, {D1: ROWS, D3: ROWS})
+    fake.brands = {"northwind gutters": "BRANDED"}
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, 3)
+    refuse(Kind.BRAND_PAGE)
+    only = json.dumps([{"on": "query", "operator": "contains", "value": "gutters"}])
+    asked = {"range": f"{D2}_{D2}", "compare": "none", "filters": only}
+    assert "aren't in for these dates" in get(owner, site, "performance/brand/google", **asked)["why"]
+    SearchPart.objects.filter(kind=Kind.BRAND_QUERY, day=D3).delete()
+    asked["range"] = f"{D1}_{D3}"
+    assert "every one of these dates" in get(owner, site, "performance/brand/google", **asked)["why"]

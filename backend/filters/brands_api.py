@@ -220,7 +220,7 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
         found = _sides(workspace, site_id, asked, side)
     except query.NotWhole:
         if own := figures.exact(workspace, site_id, of_site(workspace, site_id)):
-            return {**said, "why": SOME_IN if _lacking(workspace, own, asked) else ELSEWHERE}
+            return {**said, "why": _none_whole(workspace, own, asked)}
         return {**said, "why": "Google only tells them apart for a whole property, and this site isn't one."}
     except query.Refused as e:
         if str(e) == query.TOO_LONG:
@@ -241,12 +241,15 @@ def _google(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> di
     return {**said, **found}
 
 
-def _lacking(workspace: Workspace, properties: set[UUID], asked: performance.Asked) -> bool:
-    """Whether any of them has a day without the split, which can still come."""
+def _none_whole(workspace: Workspace, properties: set[UUID], asked: performance.Asked) -> str:
+    """Why none of the properties that are the whole site can answer for these dates."""
     kind = kinds.Kind.BRAND_QUERY if "query" in asked.narrow.needs else kinds.Kind.BRAND
-    asked_of = [p for p in Property.objects.in_workspace(workspace).filter(id__in=properties)]
     periods = [(max(first, kinds.BRAND_SINCE), last) for first, last in asked.periods]
-    return any(figures.coverage(workspace, [p], asked.source, kind, periods).missing for p in asked_of)
+    rows = list(Property.objects.in_workspace(workspace).filter(id__in=properties))
+    covers = [figures.coverage(workspace, [row], asked.source, kind, periods) for row in rows]
+    if not any(cover.held for cover in covers):
+        return NOT_IN
+    return SOME_IN if any(cover.missing for cover in covers) else ELSEWHERE
 
 
 def _asked_for(workspace: Workspace, site_id: UUID, asked: performance.Asked) -> bool:

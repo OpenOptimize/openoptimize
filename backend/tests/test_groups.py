@@ -376,6 +376,21 @@ def test_no_day_at_all_is_not_no_clicks(filled):
     assert row["now"] is None
 
 
+def test_a_property_not_imported_yet_does_not_hide_the_others(filled):
+    client, site = filled
+    make(client, site, "page", "Flights", rules=rule("address", "contains", "flights"))
+    was = get(client, site, "performance")["chart"]["now"]
+    row = SiteScope.objects.filter(site_id=site["id"]).first()
+    assert row is not None and not get(client, site, "performance")["chart"]["absent"]
+    SiteScope.objects.create(workspace=row.workspace, site=row.site, host="shop.example.com", path="/")
+    hold(site, "https://shop.example.com/", {})
+    chart = get(client, site, "performance")["chart"]
+    assert (chart["absent"], chart["now"]["clicks"]) == (False, was["clicks"])
+    assert not get(client, site, "performance/table", by="pages")["absent"]
+    [one] = ask(client, "get", site, "/figures", {"kind": "page"})["rows"]
+    assert one["now"]["clicks"] > 0
+
+
 def test_days_before_do_not_make_the_dates_shown_known(filled):
     client, site = filled
     make(client, site, "page", "Flights", rules=rule("address", "contains", "flights"))

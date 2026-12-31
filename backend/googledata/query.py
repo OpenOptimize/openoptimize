@@ -383,6 +383,8 @@ def _final(workspace, site_id, q: Question) -> dict:
             "last_final": max(listed),
             "still_changing": [],
         },
+        # The days any of the properties has it for, though another can lack them.
+        "known": (cover.held - unknown) | _days_of(found.rows, unknown),
         "whole": {
             "counted": total.counted.value,
             "partial": short,
@@ -446,6 +448,10 @@ def _rows(workspace, site_id, q: Question, needed: set[str], periods) -> tuple[S
             "site does. Name one of its properties to ask for that property's own figures."
         )
     return found, (own if found.counted == Counted.PROPERTY else paged) or Kind.TOTAL
+
+
+def _days_of(rows: QuerySet, days: set[date]) -> set[date]:
+    return set(rows.filter(day__in=days).values_list("day", flat=True).distinct()) if days else set()
 
 
 def _cant(source: Source, needed: set[str], refused: set[Kind], choices: tuple[Kind, ...]) -> Refused:

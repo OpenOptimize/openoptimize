@@ -140,8 +140,9 @@ def test_a_query_can_ask_for_a_group_and_for_brand_words(filled, query):  # noqa
     assert {r["page"]: r["clicks"] for r in said["rows"]} == {FLIGHTS: 6, HOTELS: 3}
     words = {"on": "query_words", "operator": "at_least", "value": 3}
     assert query(id_, where=[words])["matched"]["clicks"] == 2
-    year = {"on": "query", "operator": "contains", "value": 2024}
-    assert query(id_, where=[year])["matched"]["clicks"] == 0
+    for number in (2024, 1234567890123456):
+        year = {"on": "query", "operator": "contains", "value": number}
+        assert query(id_, where=[year])["matched"]["clicks"] == 0
     # With the plain filters too, both must hold.
     also = [{"dimension": "query", "operator": "contains", "values": ["flights"]}]
     assert query(id_, where=[group], filters=also)["matched"]["clicks"] == 0

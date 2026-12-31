@@ -17,13 +17,14 @@ from uuid import UUID
 from django.db.models import QuerySet, Sum
 
 from googledata import performance, query, sitepages
+from googledata.models import SearchQuery
 from sites.models import SitePage
 
 from . import tree
 from .groups import PAGE, QUERY, Places
 from .models import NAME_MAX, BrandWords, SiteGroup
 from .places import ascii_path
-from .sql import Compiler
+from .sql import Compiler, among
 from .words import SMALL, WANTING
 
 MOST = 12
@@ -138,7 +139,9 @@ def of_searches(workspace: Any, site_id: UUID, asked: performance.Asked, named: 
     kept: list[set[str]] = []
     taken = _taken(workspace, site_id, QUERY)
     # What the site's own groups find of these, so that one much like them isn't suggested.
-    top = named.filter(query__in=list(clicks))
+    # Looked up once, as there can be many groups.
+    ids = list(named.filter(query__in=list(clicks)).values_list("id", flat=True))
+    top = SearchQuery.objects.in_workspace(workspace).filter(among("id", ids))
     had = _had(
         _groups(workspace, site_id, QUERY),
         lambda row: set(top.filter(compiler.in_group(row)).values_list("query", flat=True)),

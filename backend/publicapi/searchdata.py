@@ -158,7 +158,7 @@ class ConditionIn(Strict):
         description="Text takes all but the last three, `query_words` only those, and the rest `is`, "
         "`is_not`, `in` and `not_in`."
     )
-    value: str | float | None = None
+    value: str | int | float | None = None
     to: float | None = Field(default=None, description="The higher end of `between`.")
     values: list[str] | None = Field(
         default=None, description="In place of `value`: any one of these, or none of them for a `not`."
@@ -167,8 +167,8 @@ class ConditionIn(Strict):
     @model_validator(mode="after")
     def _as_text(self):
         """A search such as 2024 can come as a number."""
-        if isinstance(self.value, float) and self.on != "query_words":
-            self.value = f"{self.value:.15g}"
+        if isinstance(self.value, int | float) and self.on != "query_words":
+            self.value = str(self.value)
         return self
 
 
