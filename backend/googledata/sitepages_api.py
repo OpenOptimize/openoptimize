@@ -18,12 +18,13 @@ from django.http import HttpRequest, HttpResponse
 from ninja import Field, Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
-from pydantic import TypeAdapter, ValidationError
 
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from filters import tree
+from filters.pages import keep
 from sites import api as sites_api
 from sites import scoring
 from sites.models import KEYWORD_MAX, Page, PageKeyword, SiteMarket, SitePage
@@ -58,34 +59,11 @@ Sort = Literal[
 _RUN = ("=", "+", "-", "@", "\t", "\r")
 
 
-class FilterIn(Schema):
-    on: Literal[
-        "title",
-        "address",
-        "keyword",
-        "keyword_position",
-        "step",
-        "score",
-        "score_state",
-        "clicks",
-        "clicks_change",
-        "impressions",
-        "impressions_change",
-        "ctr",
-        "position",
-        "position_change",
-        "queries",
-    ]
-    operator: Literal["contains", "not_contains", "is", "at_least", "at_most", "between"]
-    value: str
-    to: str = ""
-
-
 class AskedIn(Schema):
     range: Range = "28"
     compare: Compare = "previous"
     q: str = ""
-    # A list of `FilterIn`, as JSON.
+    # As `filters.tree` reads them.
     filters: str = "[]"
     # Left out, by clicks, or by title without figures.
     sort: Sort | None = None
@@ -240,24 +218,27 @@ def _asked(request: HttpRequest, site_id: UUID, span: str, compare: str) -> Aske
 
 def _rows(asked: Asked, site_id: UUID, given: AskedIn) -> tuple[list[sitepages.Row], list[sitepages.Row]]:
     """Those that match, in order, and all of them."""
-    try:
-        filters = TypeAdapter(list[FilterIn]).validate_json(given.filters)
-    except ValidationError:
-        raise HttpError(400, "Those filters can't be read. Clear them and try again.") from None
     everything = sitepages.everything(
         asked.workspace, site_id, asked.periods, asked.stand.last if asked.stand else None
     )
-    # One by a change is kept for when there is a fair one again.
-    if not sitepages.even(asked.periods or []):
-        filters = [f for f in filters if not f.on.endswith("_change")]
-    try:
-        rows = sitepages.narrowed(everything, given.q, [sitepages.Filter(**f.dict()) for f in filters])
-    except sitepages.Refused as e:
-        raise HttpError(400, str(e)) from None
+    rows = narrowed(asked, site_id, everything, given.q, given.filters)
     sort = given.sort or ("clicks" if asked.periods else "title")
     # Best first: the most clicks, the highest position, A to Z.
     down = (given.direction or ("asc" if sort in FIRST_UP else "desc")) == "desc"
     return sitepages.ordered(rows, sitepages.shown_as(sort, given.titles), down), everything
+
+
+def narrowed(
+    asked: Asked, site_id: UUID, rows: list[sitepages.Row], search: str, filters: str
+) -> list[sitepages.Row]:
+    try:
+        group = tree.read(filters, tree.PAGES)
+    except tree.Refused as e:
+        raise HttpError(400, str(e)) from None
+    # One by a change is kept for when there is a fair one again.
+    if not sitepages.even(asked.periods or []):
+        group = tree.without_changes(group)
+    return keep(sitepages.searched(rows, search), group, asked.workspace, site_id, asked.periods)
 
 
 def _row(row: sitepages.Row, paid: set[str]) -> dict:

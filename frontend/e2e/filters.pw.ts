@@ -1,0 +1,85 @@
+import type { Page } from '@playwright/test'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+import { fill } from './search-console-data.ts'
+
+// The filters every screen of a site shares (decision 0160).
+
+test.beforeEach(({ api }) => fill(api))
+
+const open = (page: Page) => page.getByRole('button', { name: /^Filters/ }).click()
+const used = (page: Page) => page.getByRole('list', { name: 'Filters in use' })
+const filtersOf = (asked: Record<string, string> | undefined) => JSON.parse(asked?.filters ?? '[]')
+
+for (const width of [390, 1440]) {
+  test(`any of a group, beside another filter, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/sites/s1/search-console')
+    await open(page)
+    await page.getByRole('button', { name: 'Questions' }).click()
+    await page.getByRole('button', { name: 'Add group' }).click()
+    const group = page.getByRole('group', { name: 'Group 2' })
+    await expect(group.getByLabel('Match in this group')).toHaveValue('any')
+    const first = group.getByRole('group', { name: 'Condition 1' })
+    await first.getByLabel('Filter by').selectOption('Country')
+    await expect(first.getByLabel('Value')).toHaveValue('aus')
+    const second = group.getByRole('group', { name: 'Condition 2' })
+    await second.getByLabel('Condition').selectOption('matches regex')
+    await second.getByRole('textbox', { name: 'Value' }).fill('^gutter')
+    const wanted = [
+      { on: 'query_is', operator: 'is', value: 'question', to: '' },
+      { any: [{ on: 'country', operator: 'is', value: 'aus', to: '' }, { on: 'query', operator: 'matches', value: '^gutter', to: '' }] },
+    ]
+    // The chart and the table are asked the same.
+    await expect.poll(() => filtersOf(api.performanceAsked.at(-1))).toEqual(wanted)
+    await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual(wanted)
+    await expectNoPageOverflow(page)
+    await page.keyboard.press('Escape')
+    await expect(used(page).getByRole('listitem')).toHaveText(['Kind of query: Question', 'Country: Australia or Query matches regex ^gutter'])
+    await expectNoPageOverflow(page)
+    // The link opens the same view.
+    await page.reload()
+    await expect(used(page).getByRole('listitem')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Remove filter: Kind of query: Question' }).click()
+    await expect(used(page).getByRole('listitem')).toHaveCount(1)
+  })
+}
+
+test('a pasted list is one filter, and one too long says so', async ({ page, api }) => {
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  await page.getByRole('button', { name: 'Add filter' }).click()
+  await page.getByRole('group', { name: 'Filter 1' }).getByLabel('Condition').selectOption('is in a list')
+  const list = page.getByLabel('List, one on each line')
+  await list.fill('gutter guard\n\n gutter cleaning \ngutter guard')
+  await expect(page.getByText('2 in the list')).toBeVisible()
+  await expect.poll(() => filtersOf(api.tablesAsked.at(-1))).toEqual([{ on: 'query', operator: 'in', values: ['gutter guard', 'gutter cleaning'] }])
+  await list.fill(Array.from({ length: 900 }, (_, n) => `query ${n}`).join('\n'))
+  await expect(page.getByRole('alert')).toHaveText('That list is too long. Shorten it to use these filters.')
+  await page.getByRole('button', { name: 'Clear all' }).click()
+  await expect.poll(() => api.tablesAsked.at(-1)).not.toHaveProperty('filters')
+})
+
+test('what filters leave out of the totals is said', async ({ page, api }) => {
+  api.performance!.chart!.rare_left_out = true
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  await page.getByRole('button', { name: 'Top 3' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(/^These totals leave out searches Google hides/)).toBeVisible()
+  await expect(page.getByText('Filters on figures change the list, not the chart.')).toBeVisible()
+})
+
+test('filters stay on every list, and a kind of search without queries has none on them', async ({ page, api }) => {
+  await page.goto('/sites/s1/search-console')
+  await open(page)
+  await page.getByRole('button', { name: 'Long searches' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('group', { name: 'List' }).getByRole('button', { name: 'Dates' }).click()
+  await expect.poll(() => api.tablesAsked.at(-1)).toMatchObject({ by: 'dates', filters: JSON.stringify([{ on: 'query_words', operator: 'at_least', value: '5', to: '' }]) })
+  await page.getByRole('button', { name: 'Search type: Web: text-based' }).click()
+  await page.getByRole('button', { name: 'Web: Generative AI' }).click()
+  await expect(used(page)).toHaveCount(0)
+  await open(page)
+  await expect(page.getByRole('button', { name: 'Questions' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Losing clicks' })).toBeVisible()
+})

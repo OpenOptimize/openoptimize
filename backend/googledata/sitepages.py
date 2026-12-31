@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -224,45 +224,6 @@ class Row:
         return self.found[name]
 
 
-@dataclass(frozen=True)
-class Filter:
-    on: str
-    # `contains`, `not_contains` or `is` for words. `at_least`, `at_most` or `between` for figures.
-    operator: str
-    value: str
-    to: str = ""
-
-
-class Refused(Exception):
-    """A filter that can't be used. The message says why."""
-
-
-def _test(f: Filter) -> Callable[[Row], bool]:
-    if f.on in ("step", "score_state"):
-        return lambda row: row.value(f.on) == f.value
-    if f.on in TEXTS:
-        wanted = f.value.strip().casefold()
-        # A title not read yet is unknown, so it is only ever matched by its address.
-        if f.operator == "contains":
-            return lambda row: wanted in row.value(f.on)
-        if f.operator == "not_contains":
-            return lambda row: wanted not in row.value(f.on)
-        raise Refused(f"Filter {f.on} by what it contains.")
-    try:
-        low, high = float(f.value), float(f.to) if f.operator == "between" else 0.0
-    except ValueError:
-        raise Refused(f"Filter {f.on.replace('_', ' ')} by a number.") from None
-    tests: dict[str, Callable[[float], bool]] = {
-        "at_least": lambda v: v >= low,
-        "at_most": lambda v: v <= low,
-        "between": lambda v: low <= v <= high,
-    }
-    if f.operator not in tests:
-        raise Refused(f"Filter {f.on.replace('_', ' ')} by at least, at most or between.")
-    test, scale = tests[f.operator], 100 if f.on == "ctr" else 1
-    return lambda row: (v := row.value(f.on)) is not None and test(v * scale)
-
-
 def everything(workspace, site_id, periods: list[Period] | None, last: date | None = None) -> list[Row]:
     """Every page of the site, with its figures when there are periods to give them for. `last` is
     the newest day held, which keywords are suggested from."""
@@ -351,7 +312,7 @@ def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source
     return found.rows
 
 
-def _of_queries(workspace, site_id, period: Period, source: Source = Source.WEB) -> QuerySet:
+def of_queries(workspace, site_id, period: Period, source: Source = Source.WEB) -> QuerySet:
     found = figures.kind_figures(workspace, site_id, source, None, Kind.QUERY, [period])
     assert found is not None
     return found.rows
@@ -360,7 +321,7 @@ def _of_queries(workspace, site_id, period: Period, source: Source = Source.WEB)
 def _queries(workspace, site_id, period: Period) -> dict[UUID, int]:
     """How many different searches showed each page. Counted by the database, as a search that
     showed two of a page's addresses is one, and a site can have millions."""
-    rows = _of_queries(workspace, site_id, period).order_by().values("address__key", "query_id").distinct()
+    rows = of_queries(workspace, site_id, period).order_by().values("address__key", "query_id").distinct()
     sql, params = rows.query.sql_with_params()
     urls = PageUrl._meta.db_table
     with connection.cursor() as cursor:
@@ -372,15 +333,9 @@ def _queries(workspace, site_id, period: Period) -> dict[UUID, int]:
         return dict(cursor.fetchall())
 
 
-def narrowed(rows: list[Row], search: str, filters: list[Filter]) -> list[Row]:
+def searched(rows: list[Row], search: str) -> list[Row]:
     words = search.casefold().split()
-    tests = [_test(f) for f in filters]
-    return [
-        row
-        for row in rows
-        if all(any(w in row.value(text) for text in TEXTS) for w in words)
-        and all(test(row) for test in tests)
-    ]
+    return [row for row in rows if all(any(w in row.value(text) for text in TEXTS) for w in words)]
 
 
 def shown_as(sort: str, titles: bool) -> str:
@@ -479,7 +434,7 @@ def one(workspace, site_id, page_id, periods: list[Period], source: Source = Sou
     rows = _of_pages(workspace, site_id, periods, source).filter(address__key__in=keys)
     if source in UNNAMED:
         return {"points": points(rows, periods, held), "searches": []}
-    asked = _of_queries(workspace, site_id, periods[0], source).filter(address__key__in=keys)
+    asked = of_queries(workspace, site_id, periods[0], source).filter(address__key__in=keys)
     searches = query.summed(asked, periods[:1], "query__query").order_by(
         "-clicks_0", "-impressions_0", "query__query"
     )

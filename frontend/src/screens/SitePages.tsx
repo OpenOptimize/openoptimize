@@ -4,7 +4,7 @@ import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
 import { Dates } from '@/components/site/Dates'
-import { Chips, Filters, readFilters, ready, type Filter } from '@/components/site/filters'
+import { Chips, Filters, useFilters } from '@/components/site/filters'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { PagePanel } from '@/components/site/PagePanel'
@@ -46,8 +46,7 @@ function Pages({ site }: { site: Site }) {
   const can = useCan()
   const [params, change] = useAddress()
   const [text, setText] = useState(params.get('q') ?? '')
-  // Those half filled in are kept here. Only the ready ones reach the address, and the list.
-  const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
+  const filters = useFilters(params, change)
   const [hidden, setHidden] = useState(readHidden)
   const [titles, flipTitles] = useTitles()
   const [optimizing, setOptimizing] = useState<SitePageRow | null>(null)
@@ -66,12 +65,6 @@ function Pages({ site }: { site: Site }) {
     const timer = window.setTimeout(() => changing.current({ q: text.trim() }), 250)
     return () => window.clearTimeout(timer)
   }, [text, q])
-  const putFilters = (list: Filter[]) => {
-    setFilters(list)
-    const used = list.filter(ready)
-    const next = used.length ? JSON.stringify(used) : ''
-    if (next !== (params.get('filters') ?? '')) change({ filters: next })
-  }
 
   const asked = new URLSearchParams()
   for (const key of ['q', 'filters', 'sort', 'direction', 'range', 'compare']) {
@@ -141,7 +134,7 @@ function Pages({ site }: { site: Site }) {
   }
   const clear = () => {
     setText('')
-    setFilters([])
+    filters.reset()
     change({ q: '', filters: '' })
   }
 
@@ -185,7 +178,7 @@ function Pages({ site }: { site: Site }) {
                   <Search aria-hidden className="size-3.5 flex-none" />
                   <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                 </label>
-                <Filters list={filters} set={putFilters} figures={figures} compared={even} />
+                <Filters group={filters.group} set={filters.set} figures={figures} compared={even} />
                 {!phone && (
                   <Popover>
                     <PopoverTrigger render={<button className="btn" />}><Columns3 aria-hidden className="size-3.5" />Columns</PopoverTrigger>
@@ -209,7 +202,7 @@ function Pages({ site }: { site: Site }) {
                 </span>
               </div>
             )}
-            <Chips list={filters} set={putFilters} compared={even} />
+            <Chips group={filters.group} set={filters.set} compared={even} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>

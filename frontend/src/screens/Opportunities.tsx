@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { BatchDialog } from '@/components/site/Batch'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy } from '@/components/site/bits'
-import { Chips, Filters, readFilters, ready, type Field, type Filter } from '@/components/site/filters'
+import { Chips, Filters, useFilters } from '@/components/site/filters'
 import { Ideas, unready } from '@/components/site/Ideas'
 import { Keyword, KeywordDialog } from '@/components/site/Keyword'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
@@ -25,7 +25,6 @@ type Column = 'why' | 'potential' | 'score' | 'clicks' | 'impressions' | 'positi
 type Sort = 'title' | 'keyword' | Column
 const COLUMNS: [Column, string, number][] = [['why', 'Why', 132], ['potential', 'Potential clicks', 128], ['score', 'Content score', 124], ['clicks', 'Clicks', 80], ['impressions', 'Impressions', 108], ['position', 'Position', 88]]
 const first = (sort: Sort) => (['title', 'keyword', 'why', 'position'].includes(sort) ? 'asc' : 'desc')
-const FIELDS: Field[] = ['address', 'title', 'keyword', 'step', 'score', 'score_state', 'clicks', 'clicks_change', 'impressions', 'ctr', 'position', 'keyword_position']
 
 export function Opportunities() {
   const can = useCan()
@@ -49,7 +48,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   const [params, change] = useAddress()
   const get = (key: string) => params.get(key) ?? ''
   const [text, setText] = useState(get('q'))
-  const [filters, setFilters] = useState<Filter[]>(() => readFilters(params.get('filters')))
+  const filters = useFilters(params, change)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [optimizing, setOptimizing] = useState<Opportunity | null>(null)
   const [choosing, setChoosing] = useState<Opportunity | null>(null)
@@ -68,12 +67,6 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
     const timer = window.setTimeout(() => changing.current({ q: text.trim() }), 250)
     return () => window.clearTimeout(timer)
   }, [text, q])
-  const putFilters = (list: Filter[]) => {
-    setFilters(list)
-    const used = list.filter(ready)
-    const next = used.length ? JSON.stringify(used) : ''
-    if (next !== get('filters')) change({ filters: next })
-  }
 
   const asked = new URLSearchParams()
   for (const key of ['q', 'filters', 'why', 'sort', 'direction', 'dismissed', 'page']) if (get(key)) asked.set(key, get(key))
@@ -131,7 +124,7 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
   }
   const clear = () => {
     setText('')
-    setFilters([])
+    filters.reset()
     change({ q: '', filters: '', why: '' })
   }
   const names = (row: Opportunity) => {
@@ -181,14 +174,14 @@ function Best({ site, tabs }: { site: Site; tabs: ReactNode }) {
                     <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground" />
                   </label>
                   <Pick label="Why" value={get('why')} set={(why) => change({ why })} options={[['', 'All reasons'], ...Object.entries(REASONS)]} />
-                  <Filters list={filters} set={putFilters} figures compared={!!search?.before} offer={FIELDS} />
+                  <Filters group={filters.group} set={filters.set} figures compared={!!search?.before} />
                   {!list && !untitled && <TitlesToggle on={titles} flip={flipTitles} />}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: first(s as Sort) })} options={[...offered.map(([c, label]): [string, string] => [c, label]), ['title', 'Title'], ['keyword', 'Target keyword']]} />}
                   {(away || data.dismissed > 0) && <button className="btn max-sm:h-10" onClick={() => { setTicked(new Set()); change({ dismissed: away ? '' : 'true', open: '' }) }}>{away ? 'Back to list' : `Dismissed ${count(data.dismissed)}`}</button>}
                 </>
               )}
             </div>
-            <Chips list={filters} set={putFilters} />
+            <Chips group={filters.group} set={filters.set} />
           </div>
           <div className="flex min-h-0 flex-1">
             <div className={`relative min-w-0 flex-1 overflow-auto ${fresh ? '' : 'opacity-60'}`} aria-busy={!fresh}>

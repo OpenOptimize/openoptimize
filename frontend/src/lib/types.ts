@@ -588,6 +588,8 @@ export type Performance = {
     counted: string
     /** Google gives this split apart, and it isn't in. */
     absent: boolean
+    /** A filter needs queries by name, and Google names only some. */
+    rare_left_out: boolean
   } | null
 }
 export type PerformanceRow = {
