@@ -246,7 +246,12 @@ function Screen({ site }: { site: Site }) {
   }
 
   // Whose requests are counted, as the filters have it.
-  const given = get('check') === 'failed' ? 'Requests that weren’t from the AI crawler they named were given' : get('crawler') || get('kind') !== 'ai' ? 'The crawlers chosen were given' : get('check') === 'all' ? 'AI crawlers, and others using their names, were given' : 'AI crawlers were given'
+  const whose = get('crawler') || get('kind') !== 'ai' ? 'The crawlers chosen' : 'AI crawlers'
+  const given = {
+    failed: 'Requests that weren’t from the AI crawler they named were given',
+    verified: `${whose}, in requests known to be theirs, were given`,
+    all: `${whose}, and others using their names, were given`,
+  }[get('check')] ?? `${whose} were given`
   const save = <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/${list === 'ai' || list === 'unknown' ? `crawlers/${list}.csv?` : `crawlers.csv?by=${list}&`}${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
   const add = <button className="btn max-sm:h-10" onClick={() => setAdding(true)}><Plus aria-hidden className="size-4" />Add data</button>
   const shown = pages ?? missed ?? ai ?? unknown
