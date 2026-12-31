@@ -99,7 +99,7 @@ def test_a_link_can_add_one_while_it_can_write_and_is_told_no_id(desk):
     assert len(desk.versions) == 1
 
 
-def test_copies_from_links_count_towards_their_room(desk, settings):
+def test_copies_from_links_count_toward_their_room(desk, settings):
     settings.MAX_LINK_HISTORY_BYTES_PER_BRIEF = 4_000
     desk.save(BASE)
     link = desk.link()

@@ -24,12 +24,13 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlsplit
 from uuid import UUID, uuid4
 
+from django.db import transaction
 from django.utils import timezone
 
 from accounts import access
 from accounts.access import Action
-from accounts.models import User, Workspace
-from briefs import jobs, properties, render, uploads
+from accounts.models import User, Workspace, hold_workspace
+from briefs import history, jobs, properties, render, uploads
 from briefs.models import FEATURED_NONE, SOCIAL_CHOSEN, Brief, Draft, Job, Upload
 
 from . import connect, existing, posts, signals, times
@@ -609,6 +610,7 @@ def _prepare(
         raise jobs.Gone
     draft, choices = brief.draft, sending.job.payload["filing"]
     _as_agreed(sending, ends, draft.revision)
+    kept = _keep_draft(sending, draft)
     # A post there keeps its type.
     wanted_type = choices.get("post_type", "post") if last is None else sending.publication.post_type
     kind = _post_type(saved, wanted_type)
@@ -660,6 +662,8 @@ def _prepare(
         "featured_outside": bool(featured and not featured["id"]),
         "revision": draft.revision,
         "score": draft.score,
+        # The version of the draft in its history that this is (decision 0132).
+        "kept": kept,
     }
     if last is not None:
         sent |= {
@@ -667,6 +671,35 @@ def _prepare(
             "slug_kept": all(slug == sent["slug"] for slug in _slugs_asked(sending.publication, last)),
         }
     return sent
+
+
+def _held(sending: Sending) -> Brief | None:
+    """The brief, locked before its versions are written, with its workspace first (decision 0040)."""
+    if not hold_workspace(sending.workspace.id):
+        return None
+    briefs = Brief.objects.in_workspace(sending.workspace).select_for_update()
+    return briefs.filter(id=sending.publication.brief_id).first()
+
+
+def _keep_draft(sending: Sending, draft: Draft) -> str | None:
+    """Keep the draft just as this send read it. In a transaction of its own: the job's row is never
+    held while waiting for a brief."""
+    with transaction.atomic():
+        brief = _held(sending)
+        if brief is None:
+            raise jobs.Gone
+        version = history.keep_sent(brief, draft)
+    return str(version.id) if version else None
+
+
+def _label_kept(sending: Sending) -> None:
+    """Say in the draft's history that this version reached WordPress."""
+    kept = sending.attempt.sent.get("kept")
+    if not kept:
+        return  # sent before there was history
+    with transaction.atomic():
+        if (brief := _held(sending)) is not None:
+            history.mark_sent(brief, kept, history.Saver.person(sending.attempt.user))
 
 
 def slug_for(publication: Publication | None, slug: str, keyword: str) -> str:
@@ -1350,6 +1383,8 @@ def _not_taken(wanted: list[str], cleared: list[str]) -> dict:
 
 def _finish(sending: Sending, client: Client, made: Post) -> None:
     """The post is there. Whatever goes wrong from here is said beside it, not instead of it."""
+    # First, as what follows can stop part way with the post there. Doing it again changes nothing.
+    _label_kept(sending)
     sent = sending.attempt.sent
     seo = sent["seo"]
     left_out: dict = dict(sending.attempt.left_out)
