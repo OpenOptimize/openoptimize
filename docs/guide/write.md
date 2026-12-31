@@ -1,14 +1,20 @@
 ---
 title: Write in the editor
-description: The SEO title and meta description, formatting, headings, links, lists, tables, images, terms marked in the draft, highlighter, find and replace, and the light or dark page.
+description: The SEO title and meta description, formatting, headings, links, lists, tables, images, terms marked in the draft, highlighter, find and replace, the light or dark page, and earlier versions.
 ---
 
 Write in the page on the left. Your draft saves by itself a moment after you
 stop typing, and the top of the page says **Saved**. If it cannot save, it
-says so and tries again.
+says so and tries again. Earlier versions are kept: see
+[Earlier versions](#earlier-versions).
 
 If the same draft is changed somewhere else, your copy turns read only and a
-bar offers **Reload the latest**.
+bar offers **Reload the latest**. What you had typed is kept as an unsaved
+copy in [History](#earlier-versions), and the bar opens it for you. Through a
+share link, or as a guest, it is kept for the team instead.
+
+While the draft can't be saved, this browser keeps what you typed for a week
+and offers it back when you open the brief again. Signing out clears it.
 
 The score on the right updates as you type, so you see each change at once.
 From an empty draft, choose **Import from URL** to
@@ -236,3 +242,24 @@ This browser remembers focus mode for the next draft you open. Other screens
 keep their menu. It works on a shared link too.
 
 Next: [Paste and export](paste-and-export.md).
+
+## Earlier versions
+
+Press **Saved** at the top of the page to open **History**. Earlier versions
+are kept by themselves: every ten minutes as you write, when someone else
+starts writing, and whenever a save would lose about two sentences or an
+image. An import and marking the draft done are kept too, with a label.
+
+- Press a version to read it. Its score is worked out again with today's
+  brief, and it says so when that differs from the score at the time.
+- **Name this version** gives the draft, or the version you have open, a name
+  to find it by.
+- **Key moments** shows only versions with a name or a label.
+- **Restore…** lists what differs from your draft, with a tick for each. Your
+  draft is kept in History first, and a bar then offers **Undo**. If the draft
+  was sent to WordPress, the slug starts unticked, because a new slug can
+  change the page's address.
+- To take back one paragraph, open the version and copy it.
+
+Owners, admins and members see History. Viewers, guests and people with a
+share link don't. Versions are kept until the brief is deleted.

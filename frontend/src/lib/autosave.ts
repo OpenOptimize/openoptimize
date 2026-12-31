@@ -13,12 +13,18 @@ export const SAVE_AFTER = 1200
 export const RETRY_AFTER = 5000
 
 /** The server read the save and said no, so sending it again changes nothing. */
-const refusedOutright = (status: number) => status === 400 || status === 413 || status === 422
+const refusedOutright = (status: number) => status === 400 || status === 413 || status === 422 || notAllowed(status)
+/** This person or link can't write here any more, or what they wrote in has gone. */
+const notAllowed = (status: number) => status === 403 || status === 404
 
 export class Autosave<T = JSONContent> {
   state: SaveState = 'saved'
   /** Why the server refused the last save, while the state is `refused`. */
   reason = ''
+  /** The last save was refused because it is no longer allowed, while the state is `refused`. */
+  shut = false
+  /** Something typed was refused as stale: it is on this screen and not in what the server holds. */
+  unsent = false
   private lastError = ''
   save: Save<T>
   private revision: number
@@ -53,6 +59,11 @@ export class Autosave<T = JSONContent> {
     return this.dirty || this.busy !== null || (this.state === 'conflict' && !this.dropped)
   }
 
+  /** Something typed is not in what the server holds. A stale copy that nobody typed in has nothing to lose. */
+  get losing(): boolean {
+    return this.state === 'conflict' ? this.unsent : this.pending
+  }
+
   changed = (doc: T) => {
     if (this.state === 'conflict' || this.dropped) return
     this.latest = doc
@@ -68,7 +79,7 @@ export class Autosave<T = JSONContent> {
     this.queue(async () => {
       if (!this.dirty || !this.latest || this.dropped || this.state === 'conflict') return
       this.dirty = false
-      const result = await this.send(this.latest)
+      const result = await this.send(this.latest, true)
       if (result.ok) {
         if (this.dirty) void this.flush()
         else this.set('saved')
@@ -82,6 +93,7 @@ export class Autosave<T = JSONContent> {
         this.dirty = true
         if (refusedOutright(result.status)) {
           this.reason = this.lastError
+          this.shut = notAllowed(result.status)
           this.set('refused')
         } else {
           this.set('failed')
@@ -120,6 +132,23 @@ export class Autosave<T = JSONContent> {
     })
   }
 
+  /** Has the server change this document itself, in turn with the saves, and takes on the revision that
+   * gives. Refused while anything is still to be saved, as the change would be saved over by it. */
+  replace = (op: (revision: number) => Promise<{ revision: number }>): Promise<SaveResult & { error?: string }> =>
+    this.queue(async (): Promise<SaveResult & { error?: string }> => {
+      if (this.state === 'conflict') return { ok: false, status: 409 }
+      if (this.dirty || this.dropped) return { ok: false, status: 0 }
+      try {
+        this.revision = (await op(this.revision)).revision
+        this.latest = null
+        return { ok: true }
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0
+        if (status === 409) this.set('conflict')
+        return { ok: false, status, error: e instanceof ApiError ? e.message : undefined }
+      }
+    })
+
   /** Sends what is waiting now, and returns once nothing is on its way. */
   settle = async () => {
     clearTimeout(this.timer)
@@ -141,7 +170,7 @@ export class Autosave<T = JSONContent> {
       if (!this.disposed || this.dropped) return
       if (!this.dirty || !this.latest || this.state === 'conflict') return
       this.dirty = false
-      await this.send(this.latest)
+      await this.send(this.latest, true)
     })
   }
 
@@ -151,16 +180,22 @@ export class Autosave<T = JSONContent> {
     clearTimeout(this.timer)
     this.dropped = true
     this.dirty = false
+    this.unsent = false
   }
 
-  private async send(doc: T): Promise<SaveResult> {
+  /** `typed` when the document holds typing that has not been saved. */
+  private async send(doc: T, typed = false): Promise<SaveResult> {
     this.set('saving')
     try {
       this.revision = (await this.save(doc, this.revision)).revision
       return { ok: true }
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0
-      if (status === 409) this.set('conflict')
+      if (status === 409) {
+        // Before the state, which the screen acts on.
+        this.unsent = typed || this.dirty
+        this.set('conflict')
+      }
       this.lastError = e instanceof ApiError ? e.message : ''
       return { ok: false, status }
     }
