@@ -929,7 +929,12 @@ export class MockApi {
       this.moves = this.moves.map((m) => (m.id === moved[1] ? { ...m, apart: moved[2] === 'apart' } : m))
       return json(this.moves.find((m) => m.id === moved[1]))
     }
-    if (method === 'GET' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) return json({ rows: this.seoTests, total: this.seoTests.length, page: 1, page_size: 20 } satisfies SeoTestList)
+    if (method === 'GET' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {
+      const size = 20
+      const at = this.seoTests.findIndex((t) => t.id === url.searchParams.get('at'))
+      const page = at < 0 ? Number(url.searchParams.get('page') ?? 1) : Math.floor(at / size) + 1
+      return json({ rows: this.seoTests.slice((page - 1) * size, page * size), total: this.seoTests.length, page, page_size: size } satisfies SeoTestList)
+    }
     if (method === 'POST' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {
       const body = request.postDataJSON() as { name: string; weeks: number; changed?: string; pages?: string[]; send?: string }
       this.testsStarted.push(body)

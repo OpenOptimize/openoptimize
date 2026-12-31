@@ -110,7 +110,7 @@ On charts, page changes are off until you turn them on.
 
 An SEO test says what a change did to the clicks of the pages you changed, and how
 sure that is. It compares them with similar pages on the same site that stayed the
-same, so a quiet month or a Google update that hits every page isn't taken for its effect.
+same, so a quiet month, or a Google update that hits every page alike, isn't taken for its effect.
 
 1. In **Changes → SEO tests**, press **Start test**.
 2. Say what changed, and on which day.
@@ -132,18 +132,20 @@ A test says nothing until all its weeks have figures. Then it gives a range:
 | Can't say | Some of the days have no figures |
 
 - **Similar pages** are up to 20 pages nearest to yours in clicks *before* the
-  change. Pages known to have changed in those weeks are left out. The list
+  change. Pages known to have changed in those weeks are left out, and so are ones
+  that had stopped getting clicks or had only just begun. The list
   says how many weren't read on both sides, where a change could be missed.
 - **The range** comes from how far your pages and the similar ones drifted apart in the
   weeks before, when you had done nothing. Pages that jump about give a wide one.
 - You need three weeks of figures before the change for each week you compare,
-  and at least six. A full year is better.
+  and at least six. A full year is better. For a new page, that is counted from the first day it
+  was in Google's results.
 
 About 1 test in 20 of a change that did nothing says it did something. It
 is more often wrong for pages with few clicks, and when you test a page *because*
 it just had a bad month, as such pages tend to recover by themselves. In made-up tests
-of 300 clicks a week and four weeks a side, a change of 40% was always found, one of 20% about three
-times in four, and one of 10% about one time in three. To find small changes, change several
+with a year of figures, 300 clicks a week and four weeks a side, a change of 40% was always found, one of 20% about three
+times in four, and one of 10% about one time in four. With only 16 weeks of figures, or pages that jump about more, it finds fewer. To find small changes, change several
 similar pages together.
 
 Anyone who can edit can start a test. What it found is Search Console data, so owners and

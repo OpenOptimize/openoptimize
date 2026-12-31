@@ -10,6 +10,8 @@ import pytest
 from briefs.models import DraftVersion
 from changes import effect, updates
 from changes.models import GoogleUpdate, PageVersion, SeoTest, SeoTestPage
+from googledata.models import PageDay
+from publishing.models import PublishAttempt
 from sites.models import Page, PageUrl
 
 from .helpers import send
@@ -57,7 +59,7 @@ def judged(seed=1, weeks=4, before=52, **how) -> effect.Effect:
     changed = FIRST + DAY * 7 * before
     days = 7 * before + 1 + 7 * weeks
     tested, others = made_up(seed, changed, days, **how)
-    return effect.judge(tested, others, set(tested), changed, weeks, max(tested))
+    return effect.judge([tested], others, set(tested), changed, weeks, max(tested))
 
 
 def test_the_weeks_compared_are_whole_and_leave_out_the_day():
@@ -90,7 +92,7 @@ def test_one_similar_page_that_jumps_decides_nothing():
     for seed in range(40):
         tested, others = made_up(seed, changed, 393, pages=5)
         others[0] = {day: n * (20 if day > changed else 1) for day, n in others[0].items()}
-        wrong += effect.judge(tested, others, set(tested), changed, 4, max(tested)).state != "none"
+        wrong += effect.judge([tested], others, set(tested), changed, 4, max(tested)).state != "none"
     assert wrong <= 4
 
 
@@ -100,7 +102,7 @@ def test_it_says_when_it_cannot_tell():
     known, last = set(tested), max(tested)
 
     def state(tested=tested, others=others, known=known, last=last):
-        return effect.judge(tested, others, known, changed, 4, last)
+        return effect.judge([tested], others, known, changed, 4, last)
 
     assert state().state == "none"
     assert state(last=last - DAY).state == "early" and state(last=last - DAY).low is None
@@ -111,10 +113,47 @@ def test_it_says_when_it_cannot_tell():
     assert (gap.state, gap.weeks) == ("none", 51)
     assert state(others=others[:4]).state == "alone"
     assert state(tested=dict.fromkeys(tested, 1)).state == "few"
-    assert effect.judge(tested, others, set(), changed, 4, last).state == "missing"
+    assert effect.judge([tested], others, set(), changed, 4, last).state == "missing"
     short = judged(before=11)
     assert (short.state, short.low) == ("short", None) and short.before and short.similar is not None
     assert judged(before=12).state != "short"
+
+
+def test_a_new_page_is_judged_from_when_it_began():
+    """The weeks before it was there aren't weeks of no clicks, which would make its launch ordinary."""
+    changed = FIRST + DAY * 364
+
+    def young(seed, weeks, by=0.0):
+        tested, others = made_up(seed, changed, 393, by=by)
+        began = changed - DAY * 7 * weeks
+        return {day: n for day, n in tested.items() if day >= began}, others, set(tested)
+
+    def state(tested, others, known):
+        return effect.judge([tested], others, known, changed, 4, max(known))
+
+    found = [state(*young(seed, 26, by=0.4)) for seed in range(40)]
+    assert sum(e.state == "up" for e in found) >= 33 and {e.weeks for e in found} == {26}
+    assert sum(state(*young(seed, 26)).state == "none" for seed in range(40)) >= 36
+    # Too new, or new in the very weeks compared.
+    for weeks in (11, 2, 0):
+        tested, others, known = young(1, weeks)
+        said = state(tested, others, known)
+        assert (said.state, said.weeks, said.low) == ("short", weeks, None)
+    # A similar page counts only for the weeks it was there, and too few of those is too few.
+    tested, others, known = young(1, 52)
+    late = [{day: n for day, n in page.items() if day >= changed - DAY * 21} for page in others]
+    assert state(tested, late, known).state == "alone"
+    assert state(tested, [*others[:5], *late[5:]], known) == state(tested, others[:5], known)
+
+
+def test_missing_days_leave_fewer_weeks_to_go_by():
+    """Comparisons that share weeks say the same thing twice, so they don't count as two."""
+    changed = FIRST + DAY * 7 * 16
+    tested, others = made_up(1, changed, 7 * 16 + 29)
+    known = set(tested)
+    assert effect.judge([tested], others, known, changed, 4, max(known)).state != "short"
+    gap = known - {FIRST + DAY * 7 * 8}
+    assert effect.judge([tested], others, gap, changed, 4, max(known)).state == "short"
 
 
 def test_similar_pages_are_the_nearest_in_clicks_before_and_the_same_each_time():
@@ -125,6 +164,9 @@ def test_similar_pages_are_the_nearest_in_clicks_before_and_the_same_each_time()
     assert effect.similar({"a": 100}, others, {"small"}) == ["small", "nearer", "near"]
     # Each tested page has its share.
     assert effect.similar({"a": 100, "b": 1000}, others) == ["nearer", "far", "near", "small"]
+    # Nothing says how a page like it moved if it had stopped before the weeks compared, or began in them.
+    lately = {"a": 10, "far": 90, "near": 0, "nearer": 95, "small": 6}
+    assert effect.similar({"a": 100}, others, lately=lately) == ["small"]
     assert len(effect.similar({"a": 100}, {n: 100 for n in range(50)})) == effect.SIMILAR_MOST
 
 
@@ -225,6 +267,25 @@ def test_pages_that_changed_too_are_not_compared_with(figured):
     assert [(c["day"], c["page"]["id"]) for c in found["changes"]] == [
         ((CHANGED + DAY * 8).isoformat(), str(pages[0].id))
     ]
+    # Another test of the same page says it was changed then too.
+    start(owner, site, name="Again", pages=[str(pages[0].id)], changed=(CHANGED + DAY * 5).isoformat())
+    found = result(owner, site, start(owner, site, pages=[str(pages[0].id)]))
+    assert [c["day"] for c in found["changes"]] == [
+        (CHANGED + DAY * 5).isoformat(),
+        (CHANGED + DAY * 8).isoformat(),
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_pages_that_had_stopped_are_not_compared_with(figured):
+    owner, site, pages = figured
+    gone = PageDay.objects.filter(address__address=pages[1].address, day__gte=CHANGED - DAY * 14)
+    assert gone.delete()[0]
+    # And one that began in the weeks compared.
+    late = PageDay.objects.filter(address__address=pages[2].address, day__lt=CHANGED - DAY * 5)
+    assert late.delete()[0]
+    found = result(owner, site, start(owner, site, pages=[str(pages[0].id)]))
+    assert {s["page"]["id"] for s in found["similar"]} == {str(p.id) for p in pages[3:]}
 
 
 @pytest.mark.django_db(transaction=True)
@@ -309,6 +370,10 @@ def test_an_update_from_here_can_be_tested_once(post):  # noqa: F811
     assert test["brief"] == str(brief.id) and [p["id"] for p in test["pages"]] == [offer["page"]["id"]]
     assert client.get(f"/api/briefs/{brief.id}/seo-test-offer").json() is None
     start(client, site["id"], 409, send=offer["send"], changed=None)
+    # Those who only read see no more of the send than in its brief's history.
+    seen = _login("vic@example.com").get(f"/api/sites/{site['id']}/seo-tests").json()["rows"][0]
+    assert (seen["score"], seen["score_before"], seen["revision"]) == (None, None, None)
+    assert seen["brief"] == str(brief.id)
     # The first time a page is published there is nothing before it to compare with.
     new = make(("create", "publish", at(3), {"post_id": 8}))
     assert client.get(f"/api/briefs/{new.id}/seo-test-offer").json() is None
@@ -332,8 +397,60 @@ def test_the_score_before_is_of_the_page_as_it_was_imported(post):  # noqa: F811
         score=33.0,
         labels=[{"what": DraftVersion.Label.IMPORTED}],
     )
+    # Imported again since: what it says now isn't what was there before.
+    DraftVersion.objects.create(
+        workspace=brief.workspace,
+        brief=brief,
+        revision=2,
+        last_revision=2,
+        created=at(12),
+        size=1,
+        doc={},
+        featured_mode="",
+        social_mode="",
+        score=71.0,
+        labels=[{"what": DraftVersion.Label.IMPORTED}],
+    )
     test = start(client, site["id"], send=offer["send"], changed=None)
     assert test["score_before"] == 33.0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_score_before_is_of_the_last_send_readers_saw(post):  # noqa: F811
+    client, site, make = post
+    brief = make(
+        (
+            "create",
+            "future",
+            at(2),
+            {"sent": {"score": 40.0}, "post_due": at(4), "post_address": "https://example.com/au/flights"},
+        ),
+        ("update", "publish", at(9), {"sent": {"score": 71.5}, "post_was": "publish"}),
+    )
+    offer = client.get(f"/api/briefs/{brief.id}/seo-test-offer").json()
+    assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] == 40.0
+    # One sent without a score replaced it, so it isn't known.
+    blank = make(
+        ("create", "publish", at(1), {"post_id": 8, "sent": {"score": 40.0}}),
+        ("update", "publish", at(3), {"post_id": 8, "sent": {}}),
+        ("update", "publish", at(9), {"post_id": 8, "sent": {"score": 71.5}}),
+    )
+    offer = client.get(f"/api/briefs/{blank.id}/seo-test-offer").json()
+    assert start(client, site["id"], send=offer["send"], changed=None)["score_before"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_only_the_latest_send_of_a_known_page_is_offered(post):  # noqa: F811
+    client, site, make = post
+    # Published as a new post since, which has no before.
+    brief = make(("create", "publish", at(2)), ("update", "publish", at(9)))
+    PublishAttempt.objects.filter(publication__brief=brief, action="update").update(action="create")
+    assert client.get(f"/api/briefs/{brief.id}/seo-test-offer").json() is None
+    known = make(("create", "publish", at(2)), ("update", "publish", at(9)))
+    offer = client.get(f"/api/briefs/{known.id}/seo-test-offer").json()
+    PageUrl.objects.filter(page=by_path("/au/flights")).delete()
+    assert client.get(f"/api/briefs/{known.id}/seo-test-offer").json() is None
+    start(client, site["id"], 400, send=offer["send"], changed=None)
 
 
 @pytest.mark.django_db(transaction=True)

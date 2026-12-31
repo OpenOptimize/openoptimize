@@ -15,22 +15,26 @@ All of it is in `backend/changes/effect.py`, with nothing random in it.
    with five pages that made most answers wrong.
 3. **The effect is how much more or less the tested pages moved than that.** Tested pages are counted together.
 4. **Look at how far the two drifted apart when nothing had been done.** The same comparison is made at every week before the change, as far back as there are figures, none of it touching the change. The usual size of those differences, widened by Student's t for how
-   few separate stretches of weeks they come from, is the range either side of the effect.
+   few separate stretches of weeks those comparisons cover, is the range either side of the effect.
 5. **If the range has nought in it, the answer is "no clear effect".** If not, clicks went up or down by somewhere in the range.
 
 ## Other choices
 
 - **The length is chosen at the start and nothing is said before the end.** 2, 4, 6 or 8 weeks. Looking every week and stopping when it looks good finds effects that aren't there.
-- **Similar pages are the nearest in clicks before the change**, up to 20, from a quarter to four times a tested page's. What they did after is never looked at when choosing. Each tested page takes a turn.
-- **A page that changed in those weeks is left out**: by the page log, by a send from here, or as part of another test. If it changed some time between two reads, any of which is in those weeks, it is out. Pages seen to be the same on both sides are taken first. One that
+- **Similar pages are the nearest in clicks before the change**, up to 20, from a quarter to four times a tested page's. Both the clicks since the tested page began and those in the weeks before the change have to be that near, or a page that had
+  died, or only just begun, would stand for how a live one moves. What they did after is never looked at when choosing. Each tested page takes a turn.
+- **A page's history begins when it was first in results.** The weeks before aren't weeks of no clicks: counted as such, its own launch would look like ordinary drift and hide any effect. Several pages tested together go by the newest. A similar page counts
+  only for the weeks it was there, and a week with fewer than five of them isn't used.
+- **Days without figures cost the comparisons they touch**, and those left are counted as separate only when they share no weeks. Counting the weeks alone tripled false answers on a short history.
+- **A page that changed in those weeks is left out**: by the page log, by a send from here, or as part of another test, on this site or one that shares the page. If it changed some time between two reads, any of which is in those weeks, it is out. Pages seen to be the same on both sides are taken first. One that
   wasn't read on both sides can still be used, and the screen counts them, as unread doesn't mean unchanged.
 - **It says why it can't tell**: too early, days without figures, under 100 clicks, under three weeks of history for each week of the test (and never under six), or fewer than five similar pages.
 - **What else happened is named, not corrected for**: Google updates in those weeks, and other changes to the tested pages.
 - **A test keeps addresses, not pages** (as notes do), so it follows a page that moves.
 - **The result isn't kept.** It is worked out each time from the figures there are, by the same rules.
-- **A test started from a send** has its page, day, draft revision and content score. The score before is that of the send before it, or of the page as it was imported. It is never worked out again, and "not known" when neither is there. Only a page that was live already can be
-  tested: a new one has no before.
-- **Everyone who sees the site's changes sees that there is a test.** What it found is Search Console figures, so it is for owners and admins.
+- **A test started from a send** has its page, day, draft revision and content score. The score before is that of the last send readers saw before it, and "not known" if that one had none. With no send before it, it is the page's as it was imported before this one. It is never worked out again. Only a page that was live already can be
+  tested: a new one has no before. The page has to be in the site's list, or there is nothing to follow.
+- **Everyone who sees the site's changes sees that there is a test.** What it found is Search Console figures, so it is for owners and admins. People who only read don't see the send's score or revision, as in 0170.
 
 ## How often it is right
 
@@ -58,6 +62,20 @@ On 300 made-up sites a row: 20 similar pages sharing a season, each wandering a 
 | −10% | 52 / 4 | 300 | 0% | 32% | 96% |
 | −20% | 52 / 4 | 300 | 0% | 82% | 91% |
 | −40% | 52 / 4 | 300 | 0% | 100% | 94% |
+
+Those are pages of one size, all there from the start. The next are 300 made-up sites of 200 pages of very different sizes, choosing the similar ones too, 52 weeks before and four each side.
+
+| The site | What was done | Says up | Says down | In range |
+| --- | --- | --- | --- | --- |
+| All pages there throughout | Nothing | 3% | 1% | 96% |
+| All pages there throughout | +20% | 48% | 0% | 95% |
+| All pages there throughout | +40% | 95% | 0% | 98% |
+| Half had died, a fifth were new | Nothing | 2% | 2% | 96% |
+| Half had died, a fifth were new | +40% | 90% | 0% | 93% |
+| The tested page was 16 weeks old | Nothing | 1% | 2% | 98% |
+| The tested page was 16 weeks old | +40% | 76% | 0% | 99% |
+| The tested page was 26 weeks old | Nothing | 2% | 3% | 95% |
+| The tested page was 26 weeks old | +40% | 91% | 0% | 99% |
 
 ## Consequences
 

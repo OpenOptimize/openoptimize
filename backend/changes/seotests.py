@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from accounts.models import User, Workspace
 from briefs.models import DraftVersion
 from googledata import figures, query, sitepages
 from googledata.models import Kind, Source
 from publishing.models import PublishAttempt
-from publishing.send import LIVE
+from publishing.send import LIVE, SCHEDULED
 from sites.models import Page, PageUrl, Site, SitePage
 
 from . import effect, moves, updates
@@ -73,21 +73,26 @@ def score_before(workspace: Workspace, send: Mark) -> float | None:
     imported to be worked on."""
     own = PublishAttempt.objects.in_workspace(workspace)
     this = own.get(id=send.id)
+    # One left scheduled was read once its time came.
+    live = Q(post_status=LIVE) | Q(post_status=SCHEDULED, post_due__lte=this.finished)
     sent = (
         own.filter(
+            live,
             publication_id=this.publication_id,
             post_id=this.post_id,
-            post_status=LIVE,
             error="",
             finished__lt=this.finished,
         )
         .order_by("-finished")
-        .values_list("sent__score", flat=True)
+        .values_list("id", "sent__score")
         .first()
     )
     if sent is not None:
-        return sent
-    kept = DraftVersion.objects.in_workspace(workspace).filter(brief_id=send.brief, unsaved=False)
+        # None when it wasn't known then. What was imported before it was replaced by it.
+        return sent[1]
+    kept = DraftVersion.objects.in_workspace(workspace).filter(
+        brief_id=send.brief, unsaved=False, created__lt=this.finished
+    )
     imported = kept.filter(labels__contains=[{"what": DraftVersion.Label.IMPORTED}])
     return imported.order_by("-created").values_list("score", flat=True).first()
 
@@ -165,7 +170,10 @@ def results(workspace: Workspace, test: SeoTest) -> Found:
     span = (min(plan.before[0], plan.history[0][0]) if plan.history else plan.before[0], plan.after[1])
     known = _known(workspace, test.site_id, max(span[0], first), span[1])
     both = [plan.after, plan.before]
-    past = [(span[0], plan.before[1])]
+    by_day = _by_day(workspace, test.site_id, span, tested)
+    # Back to when the newest tested page was first in results. Before that it wasn't there to be compared.
+    began = max((min(by_day[p], default=plan.after[1]) for p in tested), default=span[0])
+    past = [(min(max(span[0], began), plan.before[0]), plan.before[1])]
     sums = sitepages.figures_by_page(workspace, test.site_id, both)
     none = query.answers(defaultdict(lambda: None), both)
     clicks = {
@@ -176,13 +184,17 @@ def results(workspace: Workspace, test: SeoTest) -> Found:
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=test.site_id)
     listed = set(listed.filter(page__excluded=False).values_list("page_id", flat=True))
     others = {p: n for p, n in clicks.items() if p in listed and p not in tested and p not in out}
-    chosen = effect.similar({p: clicks.get(p, 0) for p in tested}, others, seen)
-    by_day = _by_day(workspace, test.site_id, span, tested | set(chosen))
-    together: dict[date, int] = defaultdict(int)
-    for page_id in tested:
-        for day, n in by_day[page_id].items():
-            together[day] += n
-    found = effect.judge(together, [by_day[p] for p in chosen], known, test.changed, test.weeks, last)
+    lately = {p: said["previous"]["clicks"] for p, said in sums.items() if said["previous"]}
+    chosen = effect.similar({p: clicks.get(p, 0) for p in tested}, others, seen, lately)
+    beside = _by_day(workspace, test.site_id, span, chosen)
+    found = effect.judge(
+        [by_day[p] for p in tested],
+        [beside[p] for p in chosen],
+        known,
+        test.changed,
+        test.weeks,
+        last,
+    )
     if found.state == "missing":
         return Found(found, plan, ready(test))
     names |= {page.id: page for page in _named(workspace, chosen)}
@@ -273,16 +285,21 @@ def _changed_or_seen(
         for key in mark.pages or ()
     }
     # Another test's page was changed on purpose.
-    near = SeoTest.objects.in_workspace(workspace).filter(site_id=test.site_id).exclude(id=test.id)
-    beside = near.filter(changed__range=(first, last)).values("id")
-    keys |= set(
-        SeoTestPage.objects.in_workspace(workspace).filter(test_id__in=beside).values_list("key", flat=True)
-    )
+    keys |= {key for key, _ in _other_tests(workspace, test, plan)}
     out |= set(PageUrl.objects.in_workspace(workspace).filter(key__in=keys).values_list("page_id", flat=True))
     start = datetime.combine(first + effect.DAY, time.min, UTC)
     end = datetime.combine(last, time.min, UTC) - READ_EVERY
     seen = set(own.filter(found__lte=start, seen__gte=end).values_list("page_id", flat=True))
     return out, seen - out
+
+
+def _other_tests(workspace: Workspace, test: SeoTest, plan: effect.Plan) -> list[tuple[str, date]]:
+    """Each address another test says was changed in the weeks compared, and when. Of any site, as sites
+    can share a page."""
+    near = SeoTest.objects.in_workspace(workspace).exclude(id=test.id)
+    near = near.filter(changed__range=(plan.before[0], plan.after[1]))
+    pages = SeoTestPage.objects.in_workspace(workspace).filter(test_id__in=near.values("id"))
+    return list(pages.values_list("key", "test__changed"))
 
 
 def _other_changes(
@@ -310,4 +327,7 @@ def _other_changes(
         for key in mark.pages or ():
             if key in page_of and mark.start != test.changed:
                 found.add((mark.start, page_of[key]))
+    for key, day in _other_tests(workspace, test, plan):
+        if key in page_of and day != test.changed:
+            found.add((day, page_of[key]))
     return [(day, names[page_id]) for day, page_id in sorted(found, key=lambda f: (f[0], str(f[1])))]

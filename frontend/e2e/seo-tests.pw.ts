@@ -73,6 +73,27 @@ test('one is started, and deleted', async ({ page, api }) => {
   await expect(page.getByText('No tests yet')).toBeVisible()
 })
 
+test('a link to an older test opens its page, and the others can still be reached', async ({ page, api }) => {
+  api.seoTests = Array.from({ length: 25 }, (_, i) => seoTest(`n${i}`, `Test number ${i + 1}`))
+  api.testResults = Object.fromEntries(['n22', 't26'].map((id) => [id, result({ state: 'early', ...unsaid })]))
+  await page.goto('/sites/s1/changes?kind=test&open=n22')
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await expect(page.getByText('Too early to say')).toBeVisible()
+  await page.getByRole('button', { name: 'Previous page' }).click()
+  await expect(page.getByText('Page 1 of 2')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Test number 1\b/ })).toBeVisible()
+  // One started from the second page is shown where it is.
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Start test' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('What changed').fill('New intro')
+  await dialog.getByRole('button', { name: /Cheap flights/ }).click()
+  await dialog.getByRole('button', { name: 'Start test' }).click()
+  await expect(page.getByRole('button', { name: /New intro/ })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText('Page 1 of 2')).toBeVisible()
+})
+
 test('someone without the figures sees that there is a test, not what it found', async ({ page, api }) => {
   api.role = 'member'
   await page.goto('/sites/s1/changes?kind=test&open=t1')

@@ -27,6 +27,7 @@ from sites.models import Page, Site
 from . import effect, marks, notes, seotests, seotests_gone
 from .api import PAGE_GONE, Day, PageOut, _site, _writing
 from .models import TEST_NAME_MAX, SeoTest
+from .sends import UPDATED
 
 router = Router(auth=django_auth)
 
@@ -34,6 +35,7 @@ PAGE_SIZE = 20
 PAGES_MOST = 200
 TEST_GONE = "That test is no longer there. Someone may have deleted it."
 SEND_GONE = "That page wasn't updated from here, or the send is no longer kept."
+PAGE_UNREAD = "That page isn’t in the site’s list of pages yet. Read the site’s pages, then start the test."
 ONE_ALREADY = "There is already a test of that update."
 
 
@@ -125,7 +127,9 @@ def _page(page: Page) -> dict:
     return {"id": page.id, "title": marks.name_of(page), "address": page.address}
 
 
-def _shown(workspace, rows: list[SeoTest]) -> list[dict]:
+def _shown(workspace, rows: list[SeoTest], *, sends_whole: bool = True) -> list[dict]:
+    """Without `sends_whole`, no more of a send than its brief's history says to people who only read."""
+    of_send = ("brief", "revision", "score", "score_before")
     if not rows:
         return []
     asked = marks.Asked(workspace, rows[0].site)
@@ -134,7 +138,7 @@ def _shown(workspace, rows: list[SeoTest]) -> list[dict]:
     return [
         {
             **{name: getattr(row, name) for name in ("id", "name", "changed", "weeks")},
-            **{name: getattr(row, name) for name in ("brief", "revision", "score", "score_before")},
+            **{name: getattr(row, name) if sends_whole or name == "brief" else None for name in of_send},
             "ready": seotests.ready(row),
             "over": last is not None and last >= seotests.ready(row),
             "pages": about[str(row.id)]["pages"],
@@ -147,7 +151,8 @@ def _shown(workspace, rows: list[SeoTest]) -> list[dict]:
 @router.get("/sites/{site_id}/seo-tests", response=TestsOut)
 def list_tests(request: HttpRequest, site_id: UUID, page: int = 1, at: UUID | None = None):
     """The latest change first, without what each found. `at` asks for the page one test is on."""
-    workspace = allowed(request, Action.SEE_ALL).workspace
+    place = allowed(request, Action.SEE_ALL)
+    workspace = place.workspace
     rows = SeoTest.objects.in_workspace(workspace).filter(site=_site(workspace, site_id))
     total = rows.count()
     if at is not None:
@@ -156,7 +161,11 @@ def list_tests(request: HttpRequest, site_id: UUID, page: int = 1, at: UUID | No
     page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
     rows = rows.select_related("site").order_by("-changed", "-created", "id")
     return {
-        "rows": _shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
+        "rows": _shown(
+            workspace,
+            list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]),
+            sends_whole=place.allows(Action.CHANGE),
+        ),
         "total": total,
         "page": page,
         "page_size": PAGE_SIZE,
@@ -179,6 +188,8 @@ def start_test(request: HttpRequest, site_id: UUID, payload: TestIn):
             send = next(iter(seotests.updated(workspace, site, send=payload.send)), None)
             if send is None:
                 raise HttpError(404, SEND_GONE)
+            if _page_of(workspace, send) is None:
+                raise HttpError(400, PAGE_UNREAD)
         try:
             with transaction.atomic():
                 test = seotests.start(
@@ -246,16 +257,30 @@ def delete_test(request: HttpRequest, site_id: UUID, test_id: UUID):
 
 @router.get("/briefs/{brief_id}/seo-test-offer", response=OfferOut | None)
 def offer_test(request: HttpRequest, brief_id: UUID):
-    """The brief's latest update of a page that was live already, unless it has a test."""
+    """The brief's latest send, if it updated a page that was live already, unless it has a test."""
     workspace = allowed(request, Action.CHANGE).workspace
     if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
         raise HttpError(404, "Brief not found")
     # The site it was sent to, which the brief needn't name.
     to = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id).values("connection__site_id")
     sites = Site.objects.in_workspace(workspace).filter(id__in=to)
-    found = [(sent, site) for site in sites for sent in seotests.updated(workspace, site, brief=brief_id)]
+    found = [
+        (sent, site)
+        for site in sites
+        for sent in marks.find(marks.Asked(workspace, site), ["send"])
+        if sent.brief == brief_id
+    ]
     sent, site = max(found, key=lambda f: f[0].at, default=(None, None))
-    if sent is None or SeoTest.objects.in_workspace(workspace).filter(send=sent.id).exists():
+    if sent is None or sent.title != UPDATED:
         return None
+    page = _page_of(workspace, sent)
+    if page is None or SeoTest.objects.in_workspace(workspace).filter(send=sent.id).exists():
+        return None
+    return {"site": site.id, "send": sent.id, "day": sent.start, "page": page}
+
+
+def _page_of(workspace, sent: marks.Mark) -> dict | None:
+    """The page it was sent to. None until the site's pages are known to have it."""
     [said] = marks.shown(workspace, [sent])
-    return {"site": site.id, "send": sent.id, "day": sent.start, "page": said["pages"][0]}
+    page = next(iter(said["pages"]), None)
+    return page if page and page["id"] else None
