@@ -329,7 +329,7 @@ export type SiteLinks = {
 export type ReportSection = { kind: string; heading: string; rows: number; text: string }
 export type ReportSetup = { title: string; about: About; sections: ReportSection[]; fixed: boolean }
 /** `about` is null when another version kept it in a way this one can't read. */
-export type SiteReport = Omit<ReportSetup, 'about'> & { id: string; about: About | null; kept_at: string | null; made_by: string; updated: string; links: number }
+export type SiteReport = Omit<ReportSetup, 'about'> & { id: string; site_id: string; about: About | null; kept_at: string | null; made_by: string; updated: string; links: number }
 export type SiteReports = {
   reports: SiteReport[]
   /** What a report can be built from. */

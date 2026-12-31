@@ -16,14 +16,16 @@ from typing import Any
 from django.utils.html import strip_tags
 from ninja import Field, Schema
 
-from googledata import performance, sitepages
+from accounts.models import Workspace
+from googledata import performance
 from googledata.importing import GOOGLE_ZONE
 from googledata.models import Source
 from publishing.models import PublishAttempt
 from sites.addresses import page_key
+from sites.finding import Rules
 from sites.models import SiteScope
 
-from .screens import SCREENS, AskedIn, Numbers, TableOut, rows_of, split
+from .screens import SCREENS, AskedIn, Numbers, TableOut, never_in, rows_of, split
 from .shows import View, spellings
 
 ROWS_MOST = 50
@@ -79,6 +81,8 @@ class Kind:
     listed: bool = False
     # Whether it says what rose or fell.
     change: bool = False
+    # What of an answer kept earlier may still be said.
+    still: Callable[[Workspace, dict], dict] | None = None
 
 
 def _totals(view: View, section: Section) -> dict:
@@ -109,7 +113,7 @@ def _moved(by: str, show: str) -> Callable[[View, Section], dict]:
             return _nothing(section, UNEVEN)
         listed = performance.Listed(by=by, show=show)
         found = performance.table(view.workspace, view.site_id, asked, listed, section.rows, 0)
-        if sitepages.days_in(asked.periods[1:]) <= set(found["missing"]):
+        if never_in(view, 1, found["missing"]):
             return _nothing(section, UNKNOWN)
         return rows_of(view, by, found, 1, section.rows)
 
@@ -123,23 +127,29 @@ def _nothing(section: Section, why: str) -> dict:
 def _published(view: View, section: Section) -> dict:
     """Pages of this site sent from here that are public. Nothing of the brief behind one."""
     start, end = view.asked.periods[0]
+    sent = PublishAttempt.objects.in_workspace(view.workspace).filter(error="", finished__isnull=False)
+    # Those that began here. The rest were on the site before this was used for them.
+    ours = set(sent.filter(action=PublishAttempt.Action.CREATE).values_list("publication_id", flat=True))
     tries = (
-        PublishAttempt.objects.in_workspace(view.workspace)
-        .filter(error="", finished__isnull=False, post_status="publish", publication__post_status="publish")
+        sent.filter(post_status="publish", publication__post_status="publish")
         .exclude(post_link="")
         .order_by("finished")
-        .values_list("publication_id", "finished", "action", "post_link", "sent__title")
+        .values_list("publication_id", "finished", "post_link", "sent__title")
     )
-    scopes = list(SiteScope.objects.in_workspace(view.workspace).filter(site_id=view.site_id))
+    scopes = SiteScope.objects.in_workspace(view.workspace).filter(site_id=view.site_id)
+    rules = Rules(list(scopes), [], [], {})
     found: dict[Any, dict] = {}
-    for publication, finished, action, link, title in tries.iterator(chunk_size=500):
+    public: set = set()
+    for publication, finished, link, title in tries.iterator(chunk_size=500):
+        # A draft sent first and made public later is new on the day it was made public.
+        new = publication in ours and publication not in public
+        public.add(publication)
         day = finished.astimezone(GOOGLE_ZONE).date()
-        if not start <= day <= end or not _inside(link, scopes) or not _kept(link, view):
+        if not start <= day <= end or not _inside(link, rules) or not _kept(link, view):
             continue
-        made = action == PublishAttempt.Action.CREATE
         was = found.get(publication)
         # Made and then changed within the dates is still new.
-        updated = not made and (was is None or was["updated"])
+        updated = not new and (was is None or was["updated"])
         first = was["day"] if was and not was["updated"] else day
         found[publication] = {
             "title": unescape(strip_tags(title or "")),
@@ -149,21 +159,31 @@ def _published(view: View, section: Section) -> dict:
         }
     rows = sorted(found.values(), key=lambda row: (row["day"], row["address"]), reverse=True)
     # Someone reading a report should know how far it goes.
-    notes = ["Only what was sent to WordPress with OpenOptimize."]
+    notes = ["Only what OpenOptimize sent to WordPress and was public straight away."]
     return {"rows": rows[:PUBLISHED_MOST], "total": len(rows), "notes": notes}
 
 
-def _inside(address: str, scopes: list[SiteScope]) -> bool:
+def _still_public(workspace: Workspace, answer: dict) -> dict:
+    """Without the pages that have since been taken down: a report that keeps its figures must not go
+    on naming them."""
+    links = {row["address"] for row in answer["rows"]}
+    sent = PublishAttempt.objects.in_workspace(workspace).filter(post_link__in=links)
+    now = {"publish": set(), "not": set()}
+    for link, status in sent.values_list("post_link", "publication__post_status").distinct():
+        now["publish" if status == "publish" else "not"].add(link)
+    gone = now["not"] - now["publish"]
+    rows = [row for row in answer["rows"] if row["address"] not in gone]
+    return {**answer, "rows": rows, "total": answer["total"] - (len(answer["rows"]) - len(rows))}
+
+
+def _inside(address: str, rules: Rules) -> bool:
     if not address.startswith(("https://", "http://")):
         return False
-    _key, host, path = page_key(address)
-
-    def within(scope: SiteScope) -> bool:
-        folder = scope.path.rstrip("/")
-        return host == scope.host and (path == folder or path.startswith(folder + "/"))
-
-    kinds = {scope.kind for scope in scopes if within(scope)}
-    return SiteScope.Kind.INCLUDE in kinds and SiteScope.Kind.EXCLUDE not in kinds
+    try:
+        _key, host, path = page_key(address)
+    except ValueError:
+        return False
+    return rules.in_scope(host, path)
 
 
 def _kept(address: str, view: View) -> bool:
@@ -196,7 +216,7 @@ SECTIONS: dict[str, Kind] = {
     ),
     "countries": Kind("Top countries", "table", TableOut, _top("countries"), split("countries"), True),
     "devices": Kind("Devices", "table", TableOut, _top("devices"), split("devices")),
-    "published": Kind("What was published", "published", PublishedOut, _published),
+    "published": Kind("What was published", "published", PublishedOut, _published, still=_still_public),
     "notes": Kind("Notes", "notes"),
 }
 # What the rows of each list are.

@@ -6,18 +6,24 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from django.utils import timezone
 from ninja import Field, Schema
 from ninja.errors import HttpError
 from pydantic import ValidationError
 
 from accounts.models import Workspace
+from googledata import exports
 from googledata.countries import two_letters
 
 from .models import SiteReport
 from .sections import LISTS, NO_CHANGE, SECTIONS, SECTIONS_MOST, Section
-from .shows import About, OnlyOut, Shows, View, told, view
+from .shows import About, Measure, OnlyOut, Shows, View, told, view
 
 NONE_YET = "There are no figures for these dates."
+DATES_GONE = (
+    "Some of the figures for this report’s dates are no longer here, so nothing can be added to it. "
+    "Build another report."
+)
 
 
 class ReportIn(Schema):
@@ -92,40 +98,86 @@ def seen_by(workspace: Workspace, site_id, about: About) -> View:
     return view(workspace, site_id, shows(about))
 
 
-def answers(seen: View, sections: list[Section], have: dict[str, dict] | None = None) -> dict[str, dict]:
-    """The answer to each, in its own shape. `have` are those there already, which stay."""
+def answers(seen: View, sections: list[Section]) -> dict[str, dict]:
+    """The answer to each, in its own shape."""
     found: dict[str, dict] = {}
     for section in sections:
         kind = SECTIONS.get(section.kind)
         if kind is None or kind.answer is None or kind.out is None:
             continue
         name = key(section)
-        if have and name in have:
-            found[name] = have[name]
-        elif name not in found:
+        if name not in found:
             found[name] = kind.out(**kind.answer(seen, section)).model_dump(mode="json")
     return found
 
 
-def keep(workspace: Workspace, site_id, given: ReportIn, was: SiteReport | None = None) -> dict:
-    """The figures of a report that keeps them. Those it has stay, unless what it is about has changed:
-    a new note, or another order, must not change a number."""
-    about, have = given.about, {}
-    setup = stored(was) if was is not None and was.fixed and was.kept else None
-    if was is not None and setup is not None and setup[0].model_copy(update={"mark": about.mark}) == about:
-        have = was.kept["answers"]
-        if all(key(s) in have or SECTIONS[s.kind].answer is None for s in given.sections):
-            nothing_new = View(workspace, site_id, shows(about), [])
-            return {**was.kept, "answers": answers(nothing_new, given.sections, have)}
+class Kept(Schema):
+    """What is stored of a report with fixed figures."""
+
+    measures: list[Measure]
+    device: str
+    country: str
+    periods: list[SpanOut] = Field(min_length=1, max_length=2)
+    answers: dict[str, dict]
+
+
+def kept(report: SiteReport) -> Kept | None:
+    """None when another version kept it in a way this one can't read."""
+    try:
+        return Kept.model_validate(report.kept)
+    except ValidationError:
+        return None
+
+
+def _from_kept(have: dict[str, dict], sections: list[Section]) -> dict[str, dict]:
+    """Those of the kept answers that can be read, and a longer list cut to a shorter one."""
+    found: dict[str, dict] = {}
+    for section in sections:
+        kind = SECTIONS.get(section.kind)
+        if kind is None or kind.out is None:
+            continue
+        name = key(section)
+        near = [name] + [other for other in have if kind.listed and other.split(":")[0] == section.kind]
+        for other in near:
+            try:
+                answer = kind.out.model_validate(have[other]).model_dump(mode="json")
+            except (KeyError, ValidationError):
+                continue
+            if other != name:
+                rows = answer["rows"]
+                if len(rows) < min(section.rows, answer["total"]):
+                    continue
+                answer = {**answer, "rows": rows[: section.rows], "page_size": section.rows}
+            found[name] = answer
+            break
+    return found
+
+
+def keep(workspace: Workspace, site_id, given: ReportIn, was: SiteReport | None = None) -> tuple[dict, bool]:
+    """The figures of a report that keeps them, and whether they are all from now. Those it has stay,
+    unless what it is about has changed: a new note, or another order, must not change a number."""
+    about = given.about
+    setup = stored(was) if was is not None and was.fixed else None
+    before = kept(was) if was is not None and setup is not None else None
+    if before is None or setup is None or setup[0].model_copy(update={"mark": about.mark}) != about:
+        seen = seen_by(workspace, site_id, about)
+        if seen.asked is None:
+            raise HttpError(400, NONE_YET)
+        return {**_about(seen), "answers": answers(seen, given.sections)}, True
+    have = _from_kept(before.answers, given.sections)
+    new = [s for s in given.sections if SECTIONS[s.kind].answer is not None and key(s) not in have]
+    if new:
         # What is new to it is for the dates the rest is for.
-        spans = [f"{span['start']}_{span['end']}" for span in was.kept["periods"]]
-        about = about.model_copy(
-            update={"range": spans[0], "compare": spans[1] if len(spans) > 1 else "none"}
-        )
-    seen = seen_by(workspace, site_id, about)
-    if seen.asked is None:
-        raise HttpError(400, NONE_YET)
-    return {**_about(seen), "answers": answers(seen, given.sections, have)}
+        spans = [f"{span.start}_{span.end}" for span in before.periods]
+        dates = {"range": spans[0], "compare": spans[1] if len(spans) > 1 else "none"}
+        seen = seen_by(workspace, site_id, about.model_copy(update=dates))
+        periods = seen.asked.periods if seen.asked else []
+        if periods != [(span.start, span.end) for span in before.periods]:
+            raise HttpError(400, DATES_GONE)
+        later = f"Worked out on {exports.day(timezone.localdate())}, later than the rest of this report."
+        for name, answer in answers(seen, new).items():
+            have[name] = {**answer, "notes": [later, *answer["notes"]]}
+    return {**before.model_dump(mode="json"), "answers": have}, False
 
 
 def _about(seen: View) -> dict[str, Any]:
@@ -156,9 +208,10 @@ def said(report: SiteReport) -> dict | None:
     # One since taken out of the app is passed over.
     sections = [section for section in sections if section.kind in SECTIONS]
     if report.fixed:
-        have = report.kept
-        if "answers" not in have:
+        read = kept(report)
+        if read is None:
             return None
+        have = read.model_dump(mode="json")
     else:
         seen = seen_by(report.workspace, report.site_id, about)
         have = {**_about(seen), "answers": answers(seen, sections) if seen.asked else {}}
@@ -175,6 +228,8 @@ def said(report: SiteReport) -> dict | None:
                 answer = kind.out.model_validate(answer).model_dump(mode="json")
             except ValidationError:
                 return None
+            if report.fixed and kind.still:
+                answer = kind.still(report.workspace, answer)
         parts.append(
             {
                 "kind": section.kind,

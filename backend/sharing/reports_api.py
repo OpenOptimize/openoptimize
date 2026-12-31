@@ -4,7 +4,7 @@ Like links, they are only for those who may see the figures."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.db import transaction
@@ -30,9 +30,17 @@ from .shows import About
 
 router = Router(auth=django_auth)
 
+CHANGED = "Someone else changed this report since you opened it. Open it again to see how it is now."
+
+
+class ChangeIn(reports.ReportIn):
+    # When it was last changed, as the one who changes it now saw it.
+    updated: datetime | None = None
+
 
 class ReportOut(Schema):
     id: UUID
+    site_id: UUID
     title: str
     # None when another version kept it in a way this one can't read. It can be deleted.
     about: About | None
@@ -49,6 +57,8 @@ class ReportSeenOut(Schema):
     report: ReportOut
     # What it says now. None when it can't be read.
     seen: reports.SeenOut | None
+    # Why it says nothing now, if that may pass or can be changed.
+    problem: str
 
 
 class SectionKindOut(Schema):
@@ -77,6 +87,7 @@ def _out(report: SiteReport, links: int) -> dict:
     about, sections = reports.stored(report) or (None, [])
     return {
         "id": report.id,
+        "site_id": report.site_id,
         "title": report.title,
         "about": about,
         "sections": sections,
@@ -146,9 +157,15 @@ def get_report(request: HttpRequest, site_report_id: UUID):
     """The report as whoever has a link to it sees it, and how it is set up."""
     workspace = allowed(request, Action.MANAGE).workspace
     report = _one(workspace, site_report_id)
-    with telling():
-        seen = reports.said(report)
-    return {"report": _out(report, _links(workspace, [report.id])[report.id]), "seen": seen}
+    problem = ""
+    try:
+        with telling():
+            seen = reports.said(report)
+    except HttpError as e:
+        # It can still be changed or deleted.
+        seen, problem = None, str(e)
+    links = _links(workspace, [report.id])[report.id]
+    return {"report": _out(report, links), "seen": seen, "problem": problem}
 
 
 def _given(payload: reports.ReportIn) -> dict:
@@ -167,10 +184,9 @@ def _kept(workspace: Workspace, site_id, payload: reports.ReportIn, was: SiteRep
     if not payload.fixed:
         return {"kept": {}, "kept_at": None}
     with telling():
-        kept = reports.keep(workspace, site_id, payload, was)
-    # A note changed is no newer figure.
-    same = was is not None and was.fixed and kept == was.kept
-    return {"kept": kept, "kept_at": was.kept_at if was is not None and same else timezone.now()}
+        kept, now = reports.keep(workspace, site_id, payload, was)
+    # A note changed is no newer figure, and a figure added says its own day.
+    return {"kept": kept, "kept_at": timezone.now() if now or was is None else was.kept_at}
 
 
 @router.post("/sites/{site_id}/site-reports", response={201: ReportOut})
@@ -192,10 +208,13 @@ def create_report(request: HttpRequest, site_id: UUID, payload: reports.ReportIn
 
 
 @router.put("/site-reports/{site_report_id}", response=ReportOut)
-def change_report(request: HttpRequest, site_report_id: UUID, payload: reports.ReportIn):
+def change_report(request: HttpRequest, site_report_id: UUID, payload: ChangeIn):
     """Links to it stay, so whoever has one sees the change."""
     workspace = allowed(request, Action.MANAGE).workspace
     was = _one(workspace, site_report_id)
+    # To the millisecond, as it was sent.
+    if payload.updated and abs(payload.updated - was.updated) >= timedelta(milliseconds=1):
+        raise HttpError(409, CHANGED)
     given = _given(payload) | _kept(workspace, was.site_id, payload, was)
     with transaction.atomic():
         held(request, workspace)
@@ -204,7 +223,7 @@ def change_report(request: HttpRequest, site_report_id: UUID, payload: reports.R
             raise HttpError(404, NO_REPORT)
         # The figures kept were worked out from it as it was.
         if report.updated != was.updated:
-            raise HttpError(409, "Someone else just changed this report. Open it again.")
+            raise HttpError(409, CHANGED)
         for name, value in given.items():
             setattr(report, name, value)
         report.save(update_fields=[*given, "updated"])
@@ -217,9 +236,16 @@ def delete_report(request: HttpRequest, site_report_id: UUID):
     workspace = allowed(request, Action.MANAGE).workspace
     with transaction.atomic():
         held(request, workspace)
+        # The site first: deleting it takes these too, and a link to the report holds it as well.
+        try:
+            sites_api.hold(workspace.id, _one(workspace, site_report_id).site_id)
+        except HttpError:
+            raise HttpError(404, NO_REPORT) from None
+        links = SiteLink.objects.in_workspace(workspace).filter(report_id=site_report_id)
+        list(links.select_for_update().order_by("id").values_list("id", flat=True))
         report = _reports(workspace).select_for_update(of=("self",)).filter(id=site_report_id).first()
         if report is None:
             raise HttpError(404, NO_REPORT)
-        SiteLink.objects.in_workspace(workspace).filter(report=report).delete()
+        links.delete()
         SiteReport.objects.in_workspace(workspace).filter(id=report.id).delete()
     return Status(204, None)

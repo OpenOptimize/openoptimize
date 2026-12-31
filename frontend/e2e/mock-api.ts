@@ -420,6 +420,8 @@ export class MockApi {
   stopped: string[] = []
   /** What a report says, here and through a link. */
   reportSeen: ReportSeen | null = null
+  /** Why a report says nothing now. */
+  reportProblem = ''
   siteReportsSent: [string, string, unknown][] = []
   siteLinksSent: [string, string, unknown][] = []
   /** What a visitor with a link sees, and the password it takes. */
@@ -806,12 +808,12 @@ export class MockApi {
     if (/^\/(sites\/[^/]+\/site-reports|site-reports\/[^/]+)$/.test(path)) {
       const id = path.split('/')[2]!
       const was = this.siteReports.reports.find((r) => r.id === id)
-      if (method === 'GET') return was ? json({ report: was, seen: this.reportSeen }) : json({ detail: 'That report is no longer here.' }, 404)
+      if (method === 'GET') return was ? json({ report: was, seen: this.reportSeen, problem: this.reportProblem }) : json({ detail: 'That report is no longer here.' }, 404)
       const sent = method === 'DELETE' ? null : (route.request().postDataJSON() as ReportSetup)
       this.siteReportsSent.push([method, path, sent])
       this.siteReports.reports = this.siteReports.reports.filter((r) => r !== was)
       if (!sent) return route.fulfill({ status: 204 })
-      const made: SiteReport = { id: was?.id ?? 'r-new', kept_at: sent.fixed ? WHEN : null, made_by: 'Sam', updated: WHEN, links: was?.links ?? 0, ...sent }
+      const made: SiteReport = { id: was?.id ?? 'r-new', site_id: 's1', kept_at: sent.fixed ? WHEN : null, made_by: 'Sam', updated: WHEN, links: was?.links ?? 0, ...sent }
       this.siteReports.reports = [made, ...this.siteReports.reports]
       return json(made, was ? 200 : 201)
     }

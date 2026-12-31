@@ -1,7 +1,7 @@
 // Reports put together for one site: the list, one as it is read, and the builder (decision 0233).
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Printer, Share2, Trash2, X } from 'lucide-react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import { Notice } from '@/components/Head'
 import { Report } from '@/components/report/Report'
 import { AboutFields, kindOf, lacks, startOf, Tick, tidy } from '@/components/site/AboutFields'
@@ -57,7 +57,7 @@ function Reports({ site }: { site: Site }) {
   )
 }
 
-type Read = { report: SiteReport; seen: ReportSeen | null }
+type Read = { report: SiteReport; seen: ReportSeen | null; problem: string }
 
 export const ReadSiteReport = () => {
   const { report } = useParams()
@@ -68,18 +68,19 @@ function Reading({ site, id }: { site: Site; id: string }) {
   const { data, error, reload } = useLoad(() => api.get<Read>(`/site-reports/${id}`), [id])
   const [open, setOpen] = useState<'' | 'share' | 'delete'>('')
   if (!data) return <Frame site={site} title="Report"><Failed error={error} reload={reload} /></Frame>
-  const { report, seen } = data
+  const { report, seen, problem } = data
+  if (report.site_id !== site.id) return <Navigate to={`/sites/${report.site_id}/site-reports/${id}`} replace />
   return (
     <Frame site={site} title="Report" side={(
       <>
         {seen && <button type="button" className="btn max-sm:h-10" onClick={() => window.print()}><Printer aria-hidden className="size-3.5" />Print</button>}
-        {seen && <Link to={`${home(site)}/${id}/edit`} className="btn max-sm:h-10"><Pencil aria-hidden className="size-3.5" />Edit</Link>}
+        {report.about && <Link to={`${home(site)}/${id}/edit`} className="btn max-sm:h-10"><Pencil aria-hidden className="size-3.5" />Edit</Link>}
         <button type="button" aria-label="Delete this report" title="Delete" className="btn max-sm:h-10" onClick={() => setOpen('delete')}><Trash2 aria-hidden className="size-3.5" /></button>
         {seen && <button type="button" className={`${primary} max-sm:h-10`} onClick={() => setOpen('share')}><Share2 aria-hidden className="size-3.5" />Share</button>}
       </>
     )}>
       {seen ? <div className="mx-auto max-w-[812px] @container"><Report said={seen} /></div>
-        : <Notice tone="over">This report was kept in a way this version can’t read. You can delete it and build another.</Notice>}
+        : <Notice tone="over">{problem || (report.about ? 'This report’s figures were kept in a way this version can’t read. Edit and save it to work them out again.' : 'This report was kept in a way this version can’t read. You can delete it and build another.')}</Notice>}
       <Dialog open={open === 'share'} onOpenChange={(o) => setOpen(o ? 'share' : '')}>
         {open === 'share' && <LinkDialog site={site} report={report} saved={() => void reload()} />}
       </Dialog>
@@ -140,7 +141,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
   const start = (useLocation().state ?? {}) as Start
   const [title, setTitle] = useState(was?.title ?? '')
   const [about, setAbout] = useState(() => startOf(offered, start, was?.about))
-  const [sections, setSections] = useState<Draft[]>(() => was ? was.sections.map((s, key) => ({ ...s, key })) : FIRST.map(blank))
+  const [sections, setSections] = useState<Draft[]>(() => was ? was.sections.map((s, key) => ({ ...s, key })) : FIRST.filter((id) => offered.sections.some((s) => s.id === id && s.types.includes(about.type))).map(blank))
   const [next, setNext] = useState(sections.length)
   const [fixed, setFixed] = useState(was?.fixed ?? false)
   const [busy, setBusy] = useState(false)
@@ -153,9 +154,35 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
     const of = known[s.kind]
     return !of ? 'This is no longer in OpenOptimize, so it isn’t shown.' : !of.types.includes(kind.id) ? 'Google doesn’t give this for this search type.' : of.change && !changes ? 'This needs clicks, and dates to compare with.' : ''
   }
+  // Pressing a button that then goes, or can't be pressed any more, must not lose the keyboard's place.
+  const list = useRef<HTMLDivElement>(null)
+  const focus = useRef<[number | null, string] | null>(null)
+  useEffect(() => {
+    if (!focus.current) return
+    const [key, did] = focus.current
+    focus.current = null
+    const row = list.current?.querySelector(`[data-section="${key}"]`)
+    const to = row?.querySelector<HTMLElement>(`[data-does="${did}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>('[data-does]:not(:disabled)') ?? list.current?.querySelector<HTMLElement>('[data-add] button')
+    to?.focus()
+  }, [sections])
+  const takeOut = (n: number) => {
+    focus.current = [(sections[n + 1] ?? sections[n - 1])?.key ?? null, 'out']
+    setSections(sections.filter((_, at) => at !== n))
+  }
+  const now = JSON.stringify([title, about, sections, fixed])
+  const [first] = useState(now)
+  const kept = useRef(false)
+  const unsaved = () => !kept.current && now !== first
+  useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && unsaved() && !window.confirm('This report isn’t saved. Leave anyway?'))
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (!kept.current && now !== first) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [now, first])
   const put = (key: number, more: Partial<Draft>) => setSections(sections.map((s) => (s.key === key ? { ...s, ...more } : s)))
   const move = (n: number, by: number) => {
     const all = [...sections]
+    focus.current = [sections[n]!.key, by < 0 ? 'up' : 'down']
     ;[all[n], all[n + by]] = [all[n + by]!, all[n]!]
     setSections(all)
   }
@@ -170,7 +197,8 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
     setError('')
     const body: ReportSetup = { title: title.trim(), about: sent, sections: sections.map(({ key: _, ...s }) => s), fixed }
     try {
-      const made = was ? await api.put<SiteReport>(`/site-reports/${was.id}`, body) : await api.post<SiteReport>(`/sites/${site.id}/site-reports`, body)
+      const made = was ? await api.put<SiteReport>(`/site-reports/${was.id}`, { ...body, updated: was.updated }) : await api.post<SiteReport>(`/sites/${site.id}/site-reports`, body)
+      kept.current = true
       navigate(`${home(site)}/${made.id}`, { replace: true })
     } catch (e) {
       setError(said(e))
@@ -185,19 +213,19 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
           <span className="font-medium">Title</span>
           <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="November in search" className="h-9 max-sm:h-10" />
         </label>
-        <div className="grid gap-2">
+        <div ref={list} className="grid gap-2">
           <h2 className="font-medium">Sections</h2>
           <ol className="grid gap-2">
             {sections.map((s, n) => {
               const name = known[s.kind]?.name ?? s.kind
               const problem = why(s)
               return (
-                <li key={s.key} aria-label={name} className="grid gap-2 rounded-[12px] border p-3">
+                <li key={s.key} data-section={s.key} aria-label={name} className="grid gap-2 rounded-[12px] border p-3">
                   <div className="flex items-center gap-1">
                     <span className="mr-auto min-w-0 truncate font-medium">{name}</span>
-                    <button type="button" className="tool tool-touch" aria-label={`Move ${name} up`} disabled={n === 0} onClick={() => move(n, -1)}><ArrowUp aria-hidden className="size-4" /></button>
-                    <button type="button" className="tool tool-touch" aria-label={`Move ${name} down`} disabled={n === sections.length - 1} onClick={() => move(n, 1)}><ArrowDown aria-hidden className="size-4" /></button>
-                    <button type="button" className="tool tool-touch" aria-label={`Take out ${name}`} onClick={() => setSections(sections.filter((x) => x.key !== s.key))}><X aria-hidden className="size-4" /></button>
+                    <button type="button" className="tool tool-touch" data-does="up" aria-label={`Move ${name} up`} disabled={n === 0} onClick={() => move(n, -1)}><ArrowUp aria-hidden className="size-4" /></button>
+                    <button type="button" className="tool tool-touch" data-does="down" aria-label={`Move ${name} down`} disabled={n === sections.length - 1} onClick={() => move(n, 1)}><ArrowDown aria-hidden className="size-4" /></button>
+                    <button type="button" className="tool tool-touch" data-does="out" aria-label={`Take out ${name}`} onClick={() => takeOut(n)}><X aria-hidden className="size-4" /></button>
                   </div>
                   <div className="flex gap-2">
                     <Input aria-label={`Heading for ${name}`} value={s.heading} maxLength={120} placeholder={`Heading: ${name}`} onChange={(e) => put(s.key, { heading: e.target.value })} className="h-8 min-w-0 flex-1 max-sm:h-10" />
@@ -210,7 +238,7 @@ function Builder({ site, offered, was }: { site: Site; offered: Listed; was?: Si
             })}
           </ol>
           {sections.length < 20 && (
-            <div role="group" aria-label="Add a section" className="flex flex-wrap gap-1.5">
+            <div data-add role="group" aria-label="Add a section" className="flex flex-wrap gap-1.5">
               {usable.filter((s) => !s.change || changes).map((s) => <button key={s.id} type="button" className="btn max-sm:h-10" onClick={() => { setSections([...sections, blank(s.id, next)]); setNext(next + 1) }}><Plus aria-hidden className="size-3.5" />{s.name}</button>)}
             </div>
           )}

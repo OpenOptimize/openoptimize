@@ -224,6 +224,7 @@ html[data-focus] [data-frame-main] { padding: 8px; }
   * { print-color-adjust: exact; }
   [data-part='chart'], [data-part='totals'], [data-part] :is(tr, li) { break-inside: avoid; }
   [data-part] h2 { break-after: avoid; }
+  [data-part] .truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   [data-part] svg[role='img'] { width: 100%; height: auto; }
   [data-part] div:has(> svg[role='img']) { min-height: 0 !important; }
 }
