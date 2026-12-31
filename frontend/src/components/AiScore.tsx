@@ -1,6 +1,6 @@
 // The AI search score in the brief panel (decision 0074): what AI answers say and the draft does not,
 // whether it answers up front, and how easy it is to read and quote. The scorer gives every number and
-// every line of advice; this shows them, and carries the writer's own ticks.
+// every line of advice; this shows them, and carries the writer's own marks.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { aiAverage, type AiChoice, type AiPointResult, type AiScore, type AiWeights, type Brief, type Readiness } from '@openoptimize/scorer'
 import { ChevronDown } from 'lucide-react'
@@ -24,13 +24,13 @@ const withChoice = (now: Choices, facts: string[], choice: AiChoice | null): Cho
   return choice ? { ...rest, ...Object.fromEntries(facts.map((f) => [f, choice])) } : rest
 }
 
-/** The writer's ticks and unticks. */
+/** The facts the writer marks and unmarks. */
 export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, read: (ticked: string[], missing: string[]) => Choices) {
   const save = useMemo(() => send && (async (facts: string[], choice: AiChoice | null) => {
     const saved = await send(facts, choice)
     return read(saved.facts_ticked, saved.facts_missing)
   }), [send, read])
-  const { said, say, error, saver, reset } = useSaid(initial, save, withChoice, 'That tick was not saved. Try again.')
+  const { said, say, error, saver, reset } = useSaid(initial, save, withChoice, 'That change was not saved. Try again.')
   return { choices: said, choose: say, error, saver, reset }
 }
 
@@ -96,14 +96,14 @@ export type AiControl = {
   /** The ranking pages' parts, once checked. */
   pages: AiPage[] | null
   weights: AiWeights
-  /** The ticks are from an earlier version of the draft or the brief. */
+  /** The marks are from an earlier version of the draft or the brief. */
   stale: boolean
   /** What a running check is doing, or null. */
   progress: string | null
   error: string
   /** Absent where this person cannot start a check. */
   run?: () => void
-  /** Absent where the ticks can only be seen. */
+  /** Absent where the marks can only be seen. */
   choose?: (facts: string[], choice: AiChoice | null) => void
   choiceError: string
   /** The facts set aside as not for this draft. They still count as not covered. */
@@ -123,17 +123,17 @@ const PARTS = [
 ] as const
 
 /**
- * What a tick or an untick means for a point: the writer's word only where it differs from the check's.
- * Ticking back what the writer had unticked returns it to the check, so the next one can change it.
+ * What marking or unmarking means for a point: the writer's word only where it differs from the check's.
+ * Marking again what the writer had unmarked returns it to the check, so the next one can change it.
  */
 export function choiceFor(p: AiPointResult, on: boolean, check: AiCheck | null, choices: Choices = {}, pasted = false): AiChoice | null {
   const found = p.facts.some((f) => check?.ticks[f]?.label === 'covered')
   if (!on) return found ? 'missing' : null
-  // With pasted facts in the draft the check's own label may no longer count, so the tick is the writer's.
+  // With pasted facts in the draft the check's own label may no longer count, so the mark is the writer's.
   return found && !pasted && p.facts.some((f) => choices[f] === 'missing') ? null : 'covered'
 }
 
-/** Whether a point shows as ticked: what was just pressed, before the score has caught up. */
+/** Whether a point shows as marked: what was just pressed, before the score has caught up. */
 function ticked(p: AiPointResult, choices: Choices): boolean {
   if (p.facts.some((f) => choices[f] === 'covered')) return true
   if (p.facts.some((f) => choices[f] === 'missing')) return false
@@ -150,7 +150,7 @@ function Point({ brief, p, control, onPress, aside }: { brief: Brief; p: AiPoint
   const id = useId()
   const from = useMemo(() => saidBy(brief, p.facts), [brief, p.facts])
   const count = `${p.answers} ${p.answers === 1 ? 'answer' : 'answers'}`
-  const said = p.by === null ? 'Not checked' : `${STATE[p.state]}${p.by === 'writer' ? ' (your tick)' : ''}`
+  const said = p.by === null ? 'Not checked' : `${STATE[p.state]}${p.by === 'writer' ? ' (marked by you)' : ''}`
   return (
     <li>
       <label className="flex items-start gap-2.5">
@@ -196,8 +196,8 @@ const NOTHING = (control: AiControl) => (control.canRebuild ? 'Choose Rebuild br
 
 function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
   const { collected, answered } = factsOf(brief)
-  if (ai.why === 'language') return 'The score reads English only for now. You can still tick what your draft covers.'
-  if (ai.why === 'few_facts') return 'AI answers agreed on too little for a fair score. You can still tick what your draft covers.'
+  if (ai.why === 'language') return 'The score reads English only for now. You can still mark what your draft covers.'
+  if (ai.why === 'few_facts') return 'AI answers agreed on too little for a fair score. You can still mark what your draft covers.'
   if (ai.why === 'no_facts') {
     if (!collected) return `This brief was built before AI answers were collected, so it has no facts. ${NOTHING(control)}`
     return answered ? 'No two AI answers said the same thing for this keyword, so there is nothing to score.' : 'No AI answers came back for this keyword, so there is nothing to score.'
@@ -208,7 +208,7 @@ function noScore(ai: AiScore, brief: Brief, control: AiControl): string {
 
 export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; control: AiControl; tips: Readiness | null }) {
   const ai = control.score
-  // A tick, or setting a fact aside, moves it to another list, which would leave the keyboard at the top of the page.
+  // A mark, or setting a fact aside, moves it to another list, which would leave the keyboard at the top of the page.
   const box = useRef<HTMLDivElement>(null)
   const pressed = useRef<Pressed | null>(null)
   const onPress = (now: Pressed) => { pressed.current = now }
@@ -245,7 +245,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
           <span className="min-w-0 flex-1 text-[12.5px] text-muted-foreground" role="status">
             {[
               control.progress ?? (control.stale || !control.check ? '' : `Checked ${shortDate(control.check.at)}.`),
-              control.stale && 'The ticks are from an earlier version of this draft.',
+              control.stale && 'These marks are from an earlier version of this draft.',
               // Also after a rebuild, which can leave the ranking pages to be checked again.
               control.run && control.progress === null && (control.pages ? !control.check && 'A check costs about 1 US cent.' : 'The next check also reads the ranking pages, so it costs about 4 US cents. Later ones cost about 1.'),
             ].filter(Boolean).join(' ')}
@@ -289,7 +289,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
         <>
           <h3 className="mt-5 font-medium">What AI answers say</h3>
           <p className="ev-part-note">
-            {control.choose ? 'Change a tick if the check got it wrong. Skip a fact that doesn’t suit this draft.' : 'You can see the ticks but not change them here.'}
+            {control.choose ? 'Change a mark if the check got it wrong. Skip a fact that doesn’t suit this draft.' : 'You can see the marks but not change them here.'}
           </p>
           <HowFound brief={brief} />
           {open.length > 0 && <ul className="ev-parts" aria-label="Facts to cover">{open.map((p) => <Point key={p.lead} brief={brief} p={p} control={control} onPress={onPress} aside="ignore" />)}</ul>}
@@ -352,7 +352,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
       <p className="ev-note">
         The score says how much of what AI answers say is in your draft, not whether it is right, and it does not promise a ranking or a citation.
         {control.run && ' A check sends lines of your draft to Google’s Gemini through your DataForSEO account, only when you press the button.'}
-        {control.check && ' A small model ticks the facts; the points are worked out by fixed rules.'} Scorer {ai.scorer}.
+        {control.check && ' A small model marks the facts your draft covers; the points are worked out by fixed rules.'} Scorer {ai.scorer}.
       </p>
     </div>
   )

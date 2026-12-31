@@ -253,7 +253,7 @@ def test_an_added_page_counts_and_is_marked(monkeypatch):
     mine, other = brief["competitors"][-2:]
     assert (mine["added"], mine["rank"], mine["domain"]) == (True, 0, "mine.example")
     assert mine["title"] and isinstance(mine["score"], int) and mine["words"] > 0
-    # Unticked, it stays in the list to be ticked again.
+    # Cleared, it stays in the list to be selected again.
     assert (other["url"], other["added"], other["excluded"]) == (OTHER, True, "Not chosen")
     assert not any("added" in c for c in brief["competitors"][:-2])
     assert strict == {**dict.fromkeys(chosen, False), OWN: True}
@@ -334,7 +334,7 @@ def _pages_only(monkeypatch) -> None:
 def test_added_pages_are_built_from_and_survive_a_rebuild(owner, choosing):
     path = f"/api/briefs/{choosing}/pages"
     listed = [url(KEYWORD, 1), url(KEYWORD, 2)]
-    # One is new. The other is a listed page written another way: ticked there, not added.
+    # One is new. The other is a listed page written another way: selected there, not added.
     again = "http://www.sourdough-starter3.example"
     sent = send(owner, "post", path, {"urls": listed, "added": [f"{OWN}#top", OWN, again]})
     assert sent.status_code == 200, sent.content
@@ -350,7 +350,7 @@ def test_added_pages_are_built_from_and_survive_a_rebuild(owner, choosing):
     brief.refresh_from_db()
     assert brief.data["competitors"][-1]["added"] and brief.data["competitors"][-1]["excluded"] is None
 
-    # On the built brief, another is added and the first unticked. It stays listed.
+    # On the built brief, another is added and the first cleared. It stays listed.
     sent = send(owner, "post", path, {"urls": [*listed, url(KEYWORD, 3)], "added": [OTHER]})
     assert sent.status_code == 200, sent.content
     call_command("runworker", "--once")
@@ -459,7 +459,7 @@ def test_added_pages_are_kept_through_an_extra_search(owner, choosing):
 
 
 @pytest.mark.parametrize("ticked", [True, False])
-def test_an_added_page_listed_another_way_keeps_its_tick(ticked):
+def test_an_added_page_listed_another_way_keeps_its_selection(ticked):
     row = {"suggested": True, "choosable": True}
     before = [{**row, "url": "http://www.a.example/x/", "ticked": ticked, "added": True}]
     kept = jobs._with_results(before, [{**row, "url": "https://a.example/x"}])
@@ -492,7 +492,7 @@ def test_a_first_build_that_reads_too_few_goes_back_to_choosing(owner, choosing,
     brief = owner.get(f"/api/briefs/{choosing}").json()
     assert brief["status"] == "choosing" and OWN in brief["error"] and brief["pages"] == []
     assert webhooks.event_for(Brief.objects.get(id=choosing)) == "brief.failed"
-    # What was ticked still is, with why it could not be read, and the rest is still there.
+    # What was selected still is, with why it could not be read, and the rest is still there.
     assert {f["url"] for f in brief["found"] if f["ticked"]} == {*listed, OWN}
     notes = {f["url"]: f["note"] for f in brief["found"]}
     assert "HTTP 404" in notes[OWN] and notes[listed[0]] is None and OTHER in notes

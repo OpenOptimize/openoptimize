@@ -11,7 +11,7 @@ const NO_WEIGHT = "A guide only: structure carries no weight in this brief's spl
 // Shown or folded to one line, remembered per browser.
 export const SEO_FIELDS_KEY = 'openoptimize.seo-fields'
 
-/** How long it is against the length to aim for. Coloured like a term when the brief scores it. */
+/** How long it is against the length to aim for. Colored like a term when the brief scores it. */
 function Length({ text, guide, scored, unweighted, id, className = 'ml-auto' }: { text: string; guide: Guide; scored: boolean; unweighted: boolean; id?: string; className?: string }) {
   const have = chars(text)
   const aim = guide.min === guide.max ? `${guide.min}` : `${guide.min} to ${guide.max}`

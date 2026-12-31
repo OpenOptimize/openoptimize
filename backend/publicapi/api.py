@@ -203,7 +203,7 @@ class FactOut(Schema):
     sources: list[str] = Field(description="The engines whose answers said it.")
     answers: int = Field(description="How many answers said it.")
     ticked: bool = Field(
-        description="Whether the writer ticked it as covered in the draft. "
+        description="Whether the writer marked it as covered in the draft. "
         "It counts in the AI search score, not in the content score."
     )
     ignored: bool = Field(
@@ -264,7 +264,7 @@ class BriefOut(BriefSummary):
         )
     )
     facts: list[FactOut] = Field(
-        description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
+        description="Facts that at least two AI answers repeat for the keyword, with the writer's marks."
     )
     unanswered_engines: list[str] = Field(
         description=(
@@ -774,7 +774,7 @@ class AiScoreOut(Schema):
     weights: AiWeights
     parts: AiParts = Field(description="Each part's share, 0 to 1.")
     checked_at: datetime | None = Field(description="When the facts were last checked.")
-    model: str | None = Field(description="The small model that labelled the facts.")
+    model: str | None = Field(description="The small model that labeled the facts.")
     out_of_date: bool = Field(
         description="The draft was saved again, or the brief gained a fact, after the last check."
     )
@@ -1054,16 +1054,51 @@ class PublicationSettingsIn(Schema):
     tags: list[TermIn] | None = Field(default=None, max_length=100)
 
 
+class FoundPostOut(Schema):
+    id: int
+    type: str
+    title: str
+    status: str
+    slug: str
+    by: Literal["source", "near", "slug"] = Field(
+        description="How it was found: `source` is the page the draft was brought in from, `near` is one "
+        "at that address but for what follows the `?`, which can be another page, `slug` is a "
+        "post or page with the slug the draft would ask for."
+    )
+
+
+class WasNowOut(Schema):
+    was: str
+    now: str = Field(description="What it would be.")
+
+
 class ConflictOut(Schema):
-    why: Literal["changed", "unsure", "trashed", "deleted", "live"]
+    why: Literal["changed", "unsure", "trashed", "deleted", "live", "exists", "unchecked"] = Field(
+        description="`exists`: a first send found a post there this draft may be meant for. `unchecked`: "
+        "the site couldn't be looked through for one."
+    )
     detail: str
     link: str
     keeps_versions: bool = Field(
         description="Whether WordPress has an old version of the post to go back to."
     )
+    found: FoundPostOut | None = Field(
+        default=None, description="The post that is there already. Given only when `why` is `exists`."
+    )
     choices: list[dict] = Field(
         description="What can be done: send again with one of these as the body. Empty if a token "
-        "may do none."
+        "may do none. After `unchecked`, the one without `as_new` tries the same again."
+    )
+    moves: WasNowOut | None = Field(
+        default=None,
+        description="From where to where the address of a published or private post would change if you "
+        "update it. If the draft's slug has changed again by then, you are asked again.",
+    )
+    status_change: WasNowOut | None = Field(
+        default=None, description="The post's status, and the one updating it would give it."
+    )
+    replaces: list[str] = Field(
+        default=[], description="What updating it writes over: the fields this draft has filled in."
     )
 
 
@@ -1132,13 +1167,14 @@ class SendIn(Schema):
     overwrite: str = Field(
         default="",
         max_length=64,
-        description="Write over a post changed in WordPress: the value the conflict gave. It covers the "
-        "version found then, and not a later one.",
+        description="Write over a post changed in WordPress, or one that was there already: the value the "
+        "conflict gave. It covers the version found then, and not a later one.",
     )
     as_new: bool = Field(
         default=False,
-        description="After a conflict, make a new post and leave the old one. It starts as a draft if it "
-        "would have gone live, or if the old one is still there.",
+        description="Make a new post and leave the old one, after a conflict or on a first send. It "
+        "starts as a draft if it would have gone live, or if the old one is still there. On a first "
+        "send it is always a draft, and no post already there is looked for.",
     )
 
 
@@ -1219,7 +1255,8 @@ def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, 
     """It is sent in the background: read the publication, or have a webhook tell you, until the
     attempt's `status` is `sent`, `failed` or `conflict`.
 
-    A `conflict` means the post isn't as the last send left it, and nothing was written. The
+    A `conflict` means the post isn't as the last send left it, or that a first send found one there
+    this draft may be meant for (`exists`), or couldn't tell (`unchecked`). Nothing was written. The
     publication's `conflict` says why, and lists what you can do: send again with one of its
     `choices` as the body.
 

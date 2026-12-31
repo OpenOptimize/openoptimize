@@ -171,7 +171,7 @@ function GroupList({ kind, items, onChange }: { kind: Kind; items: Group[]; onCh
 }
 
 /** Make, rename and delete the workspace's folders and tags. */
-export function OrganiseDialog({ open, onOpenChange, folders, tags, onChange }: {
+export function OrganizeDialog({ open, onOpenChange, folders, tags, onChange }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   folders: Group[]

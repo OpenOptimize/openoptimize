@@ -21,7 +21,7 @@ as "not found", and do not flag contradictions. See [Real pages](#real-pages).
    passage. A line break also ends a sentence, so a real page's headings and
    list items stand alone; the hand-written drafts have no line breaks.
 2. Embed passages and facts with `Xenova/bge-small-en-v1.5` (CLS pooling,
-   normalised; the facts carry the bge query prefix). Take the 3 passages
+   normalized; the facts carry the bge query prefix). Take the 3 passages
    closest to each fact.
 3. Run `Xenova/nli-deberta-v3-base` on each (passage, fact) pair, premise the
    passage and hypothesis the fact.
@@ -31,7 +31,7 @@ as "not found", and do not flag contradictions. See [Real pages](#real-pages).
 Both models run in full precision (fp32) on CPU with transformers.js 4.3.2 in
 Node. The number-range check is not part of this spike.
 
-Licences: bge-small is MIT, nli-deberta-v3-base is Apache-2.0, transformers.js is
+Licenses: bge-small is MIT, nli-deberta-v3-base is Apache-2.0, transformers.js is
 Apache-2.0. The spike's own install also pulls in `sharp` (Apache-2.0) with
 LGPL-3.0-or-later libvips binaries, which the spike never uses. The spike is not a
 workspace of the root package, so none of this reaches the root install, CI or a
@@ -115,7 +115,7 @@ distinct. It tests cost, not accuracy.
 
 ## Accuracy
 
-Test set: 10 keywords, 10 facts each, 2 drafts each, 200 labelled fact ×
+Test set: 10 keywords, 10 facts each, 2 drafts each, 200 labeled fact ×
 draft cases. Per keyword, the `page` draft is a page-style write-up of 142 to 179
 words that covers 6 to 8 of the 10 facts and leaves the rest out. The `planted`
 draft is the same text with three or four sentences changed to contradict facts
@@ -152,7 +152,7 @@ printed is the one that drove the call):
 - **Contradicted is the weak label, as in the early test
   on four hand-written keywords, where about one contradiction flag in three
   was wrong.** Of 39 contradicted
-  calls, 12 were wrong. Eight were facts labelled missing (six distinct facts,
+  calls, 12 were wrong. Eight were facts labeled missing (six distinct facts,
   two of them in both drafts). In seven of the eight, no passage states the fact,
   yet the model scores one as a contradiction (0.92 or more, entailment 0) rather
   than neutral. Some are on the same topic ("frozen for about a month" against a
@@ -230,7 +230,7 @@ in the same command, so the two are side by side.
   opposite advice), and leaves the rest out. They are committed.
 - **Labels:** every fact against every draft, 354 cases: 162 covered, 56
   contradicted, 136 missing. Three fresh agents (Claude, one per group of
-  keywords) labelled them from the page text, the planted drafts and the facts
+  keywords) labeled them from the page text, the planted drafts and the facts
   only, with the sentence numbers that cover or contradict each fact. They
   never saw the matcher's output, and the labels were frozen before the
   matcher was first run on the set. The author of this spike then read every
@@ -301,13 +301,13 @@ at some cost in precision, and does not change the picture:
 
 - **Missed facts are both retrieval and the entailment model.** Of the 63
   covered facts on published pages that the matcher did not call covered, 22
-  had every sentence the labeller cited among the three passages it was shown,
+  had every sentence the labeler cited among the three passages it was shown,
   and the entailment score was still low, often near 0, for a plain
   restatement with a different frame or a little more or less detail (a page
   saying adults need seven or more hours a night against "Adults aged 18–60
   should get at least 7 hours.", entailment 0.006). In the other 41 at least
   one cited sentence was not among the three closest passages; often the
-  labeller cited several sentences that each say part of the fact, and the
+  labeler cited several sentences that each say part of the fact, and the
   matcher saw only some of them. On the planted drafts it is mostly the
   entailment model (10 against 2). The hand-written drafts were written to
   match their facts closely, which hid both.
@@ -322,7 +322,7 @@ at some cost in precision, and does not change the picture:
 - **The facts disagree with each other.** Sampled facts for one keyword
   include "Touch Dry: 1–2 hours." and "Touch Dry: 6–8 hours." (different paints,
   with the paint lost), and "Let it sit for at least an hour." beside "30–60
-  minutes". No page can cover both, and a person labelling them calls one a
+  minutes". No page can cover both, and a person labeling them calls one a
   contradiction. This is a fact-extraction problem for #204 and #206, whatever
   the matcher.
 
@@ -338,10 +338,10 @@ at some cost in precision, and does not change the picture:
 - Worth testing before the AI score (#208) rests on this, in rough order:
   cleaning the facts (drop titles, strip "Label:" prefixes, keep the subject a
   fragment lost, and never keep two facts that contradict each other);
-  passages with their heading and neighbouring sentences; a larger entailment
+  passages with their heading and neighboring sentences; a larger entailment
   model. A language model judging each fact would likely do better, but the
   score must stay deterministic with no LLM in the scorer (`AGENTS.md`), so
-  where such a judgement would sit is a decision for the maintainer.
+  where such a judgment would sit is a decision for the maintainer.
 
 ### Spend
 
@@ -370,13 +370,13 @@ the first and fourth; its own limits are in [Real pages](#real-pages).
   drafts; separately, the wine-stain planted draft was edited to stop it
   contradicting itself. Some are
   still arguable. Compound-interest planted: "money roughly doubles in ten
-  years" is labelled missing although the rule of 72 in the draft implies it with
+  years" is labeled missing although the rule of 72 in the draft implies it with
   one division, which an NLI model does not do; the draft also keeps the formula
   with a compounding frequency while another sentence says frequency makes no
   difference. Boil-egg planted: "about eight minutes gives a jammy centre" is
-  labelled covered, but the changed sentence saying six minutes is already hard
+  labeled covered, but the changed sentence saying six minutes is already hard
   sits awkwardly with it. Rest-steak planted: "pour the resting juices back" is
-  labelled missing, but the planted sentence saying resting makes no difference
+  labeled missing, but the planted sentence saying resting makes no difference
   to the juices arguably contradicts it.
 - **The 200 cases are not 200 independent samples.** Each planted draft is its
   page draft with four or five sentences changed, so most cases share text and
@@ -387,7 +387,7 @@ the first and fourth; its own limits are in [Real pages](#real-pages).
   No search or AI service was called and no AI answer was consulted, so real
   fact phrasing, length and noise are untested.
 - **One machine, under load.** Timings are not a server benchmark.
-- **Node only.** The browser (WebGPU) path, 8-bit quantised models and fp16
+- **Node only.** The browser (WebGPU) path, 8-bit quantized models and fp16
   were not run. The fp32 numbers here are the reference for those.
 - **Number-range check, similarity floor and other thresholds** were not
   tried. Only the 0.5 rule from the issue was.

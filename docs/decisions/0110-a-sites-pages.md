@@ -26,7 +26,7 @@ Someone deciding which page to work on next had to go back to Search Console.
   better, so a position going from 12 to 9 points up.
 - **A missing day is a gap in a chart**, never a nought, and the days are named above the table.
 - **A long period is drawn by the week**, counted back from the newest day so the last is whole.
-- **The next step is Optimise or Continue.** Continue opens the brief for the page. Optimise says the
+- **The next step is Optimize or Continue.** Continue opens the brief for the page. Optimize says the
   most it can cost, makes one, and brings the live page in when the brief first opens. A draft
   someone has already typed in is never replaced.
 - **A site shows its own icon**, fetched as decision 0098 describes, or its initial without one.

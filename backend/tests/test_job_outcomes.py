@@ -200,7 +200,7 @@ def test_a_failed_read_before_the_send_is_retried_like_any_send_error(owner, mon
 
     def fails(execute, sql, params, many, context):
         if '"publicapi_webhook"' in sql and "revoked" in sql:
-            # A statement that really fails, aborting what it runs in, as a cancelled query would.
+            # A statement that really fails, aborting what it runs in, as a canceled query would.
             return execute("SELECT 1/0", None, many, context)
         return execute(sql, params, many, context)
 

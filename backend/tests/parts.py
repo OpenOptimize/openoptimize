@@ -19,7 +19,7 @@ def pytest_addoption(parser) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items: list[pytest.Item]) -> None:
-    """Deal the tests out by name, one each in turn. Neighbours take about as long as each
+    """Deal the tests out by name, one each in turn. Neighbors take about as long as each
     other, so the parts come out even with no record of timings to keep up to date. By name
     and not by place, so every part deals the same way whatever order it collected them in."""
     chosen = config.getoption("part")

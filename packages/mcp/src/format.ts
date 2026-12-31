@@ -66,7 +66,7 @@ export type BriefDigest = {
   targets: Targets | null
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
-  // What AI answers repeat for the keyword, and the writer's own ticks. They count in the AI search score, never in the content score.
+  // What AI answers repeat for the keyword, and the writer's own marks. They count in the AI search score, never in the content score.
   facts: { text: string; engines: string[]; answers: number; ticked: boolean; ignored: boolean }[]
   // Engines that gave no usable answer when the brief was built, so no facts are theirs.
   unanswered_engines: string[]
@@ -150,7 +150,7 @@ export function formatBrief(d: BriefDigest): string {
 
   if (d.facts.length) {
     const ticked = d.facts.filter((f) => f.ticked).length
-    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; not part of the content score):`)
+    out.push('', `What AI answers say (${ticked} of ${d.facts.length} marked as covered by the writer; not part of the content score):`)
     for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'}${f.ignored && !f.ticked ? '; skipped: not for this draft' : ''})`)
   } else if (d.status === 'ready') {
     // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
@@ -282,6 +282,12 @@ function toCheck(what: Record<string, unknown>): string[] {
   ]
 }
 
+const FOUND_BY = {
+  source: 'The draft was brought in from',
+  near: 'It has the same address as the page the draft was brought in from, except for the part after "?", and may be another page',
+  slug: 'It has the slug this draft would ask for',
+}
+
 export function formatSend(p: Publication, attempt: SendAttempt): string {
   if (attempt.status === 'sent') {
     const when = p.post?.date ? `, scheduled for ${p.post.date} by the site's clock` : ''
@@ -292,11 +298,18 @@ export function formatSend(p: Publication, attempt: SendAttempt): string {
     return [`${said} ${attempt.post_status}${when}: ${attempt.link}`, ...toCheck(attempt.left_out)].join('\n')
   }
   if (attempt.status === 'conflict' && p.conflict) {
+    const there = p.conflict.found
     const kept = p.conflict.keeps_versions ? 'WordPress keeps what an overwrite replaces.' : 'Overwriting loses what is there now.'
-    const choices = p.conflict.choices.map((c) => `- ${JSON.stringify(c)}`)
+    const choices = p.conflict.choices.map((c) => `- ${Object.keys(c).length ? JSON.stringify(c) : 'nothing'}${p.conflict!.why === 'unchecked' && !c.as_new ? ', to try the same again' : ''}`)
+    const { moves, status_change: turns, replaces = [] } = p.conflict
     return [
       p.conflict.detail,
+      ...(there ? [`${FOUND_BY[there.by]}: "${there.title}" (${there.type}, ${there.status}) ${p.conflict.link}`] : []),
+      ...(p.conflict.why === 'unchecked' && p.conflict.link ? [p.conflict.link] : []),
       ...(p.conflict.choices.some((c) => c.overwrite) ? [kept] : []),
+      ...(replaces.length ? [`Updating it replaces: ${replaces.join(', ')}.`] : []),
+      ...(moves ? [`Updating it changes its address from ${moves.was} to ${moves.now}.`] : []),
+      ...(turns ? [`Updating it changes its status from ${turns.was} to ${turns.now}.`] : []),
       ...(choices.length ? ['Ask the person which they want. Then call send_to_wordpress again with one of these added:', ...choices] : ['API tokens can\'t change what is live on this site, so someone has to do it on screen.']),
     ].join('\n')
   }

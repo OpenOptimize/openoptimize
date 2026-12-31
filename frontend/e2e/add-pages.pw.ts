@@ -55,11 +55,11 @@ for (const width of [375, 1280]) {
     await section.getByRole('textbox', { name: 'Page addresses' }).fill('new.example/guide spare.example')
     await section.getByRole('button', { name: 'Add', exact: true }).press('Enter')
     await expect(section.getByRole('status')).toHaveText('2 added.')
-    // Added, then unticked: it is still sent, so it stays in the list.
+    // Added, then cleared: it is still sent, so it stays in the list.
     await section.getByRole('checkbox', { name: /spare\.example/ }).uncheck()
     await expectControlsUnclipped(section)
     await expectNoPageOverflow(page)
-    // The presets are for results: what is added keeps its tick.
+    // The presets are for results: what is added keeps its selection.
     await page.getByRole('button', { name: 'Top 10' }).click()
     await page.getByRole('button', { name: 'Rebuild brief' }).press('Enter')
     await expect.poll(() => api.choices).toEqual([{ to: 'pages', body: {

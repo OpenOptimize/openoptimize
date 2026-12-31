@@ -69,7 +69,7 @@ ONLY_MANAGER = "Only an owner or admin can do that"
 NOT_YOUR_ROLE = "Your role in this workspace can't do that"
 CHOOSE_ROLE = "Choose owner, admin, member, viewer or guest"
 ELSEWHERE = (
-    "This person also uses their login in another organisation, so only they can change its "
+    "This person also uses their login in another organization, so only they can change its "
     "password. If they're locked out, whoever runs the server can make a reset link with the "
     "reset_link command."
 )
@@ -271,30 +271,30 @@ def held(request: HttpRequest, action: Action) -> Workspace:
     return place.workspace
 
 
-def _organisation_workspaces(organisation_id) -> list[UUID]:
-    """The organisation's workspaces, in the id order they are held in."""
+def _organization_workspaces(organisation_id) -> list[UUID]:
+    """The organization's workspaces, in the id order they are held in."""
     return list(
         Workspace.objects.filter(organisation_id=organisation_id).order_by("id").values_list("id", flat=True)
     )
 
 
 def _lock_members(workspace: Workspace, siblings: bool = True) -> list[Membership]:
-    """Hold every membership of the workspace's organisation until the transaction ends,
+    """Hold every membership of the workspace's organization until the transaction ends,
     so two owners demoting each other at once cannot leave nobody in charge. Every
-    workspace of the organisation is held first, in id order, as a delete takes a
+    workspace of the organization is held first, in id order, as a delete takes a
     workspace before memberships: removing someone goes on to their webhooks in each.
 
     A workspace delete passes `siblings=False`: it already holds its own workspace for
     update and touches no other, and holding the others after it would deadlock two
     deletes of sibling workspaces, each holding its own and waiting for the other's."""
     if siblings:
-        found = _organisation_workspaces(workspace.organisation_id)
+        found = _organization_workspaces(workspace.organisation_id)
         held_ids = {workspace_id for workspace_id in found if hold_workspace(workspace_id)}
         # Deleted while this waited: there is nothing left here to change.
         if workspace.id not in held_ids:
             raise HttpError(404, DELETED)
     # Only the memberships: their logins are read, not locked. A caller that needs a login
-    # locks it afterwards, in id order (decision 0040, rule 1).
+    # locks it afterward, in id order (decision 0040, rule 1).
     return list(
         Membership.objects.select_for_update(of=("self",))
         .filter(organisation_id=workspace.organisation_id)
@@ -392,7 +392,7 @@ def _inviter_still_may(invite: Invite) -> bool:
 
 
 def only_here(user_id, organisation_id) -> bool:
-    """Whether the login belongs to this organisation and no other, counting suspended
+    """Whether the login belongs to this organization and no other, counting suspended
     memberships: one could be restored, and its password is the same login's."""
     orgs = set(Membership.objects.filter(user_id=user_id).values_list("organisation_id", flat=True))
     return orgs == {organisation_id}
@@ -406,7 +406,7 @@ def _live_reset(token: str, lock: bool = False) -> ResetLink:
         token_hash=hash_link_token(token), used__isnull=True, expires__gt=timezone.now()
     ).first()
     # A person removed since the link was made must not get back in through it, and one
-    # who has since joined another organisation is no longer this one's to reset. Whoever
+    # who has since joined another organization is no longer this one's to reset. Whoever
     # made it must still be allowed to: a maker removed or demoted since, or a person made
     # an owner since, ends it.
     if (
@@ -464,18 +464,18 @@ class NotAllowed(Exception):
 
 
 class Elsewhere(NotAllowed):
-    """The login also belongs to another organisation."""
+    """The login also belongs to another organization."""
 
 
 def make_reset_link(
     user: User, workspace: Workspace, created_by: User | None
 ) -> tuple[str, ResetLink] | None:
-    """A new reset link for this person. This organisation's older unused ones stop
+    """A new reset link for this person. This organization's older unused ones stop
     working. None when the workspace, the login or their access to it has gone meanwhile.
 
     With `created_by` (an owner or admin in the app), raises `NotAllowed` unless they
-    still manage the organisation and, for an owner's login, are an owner; and `Elsewhere`
-    when the login also belongs to another organisation. The server command passes None:
+    still manage the organization and, for an owner's login, are an owner; and `Elsewhere`
+    when the login also belongs to another organization. The server command passes None:
     whoever runs it already holds the database.
     """
     token, token_hash = new_link_token()
@@ -538,8 +538,8 @@ def make_reset_link(
 
 
 def suspend(membership: Membership, user: User, now: datetime) -> bool:
-    """Suspend this membership: the person loses every workspace of the organisation and
-    keeps their name on their work. Call with the organisation's workspaces and
+    """Suspend this membership: the person loses every workspace of the organization and
+    keeps their name on their work. Call with the organization's workspaces and
     memberships held, then the login. Returns whether the login was switched off, which
     it is when no other live membership is left; their sessions then end."""
     membership.suspended = now
@@ -727,12 +727,12 @@ def email_invite(request: HttpRequest, invite_id: UUID, payload: EmailLinkIn):
         expires__gt=timezone.now(),
     ).first()
     if invite is None:
-        raise HttpError(404, "This invite link has been replaced, used or cancelled")
+        raise HttpError(404, "This invite link has been replaced, used or canceled")
     return _send_link(request, mail.invite_message, invite.email, f"/invite/{payload.token}", "invite")
 
 
 def _promote(target: Membership, role: str) -> None:
-    """Make the membership owner or admin. Call with every workspace of the organisation
+    """Make the membership owner or admin. Call with every workspace of the organization
     held, then the membership: its rows in each go, since an owner or admin reaches every
     workspace without them, and rows left would come back with a later demotion."""
     everywhere = {"workspace__organisation_id": target.organisation_id, "membership": target}
@@ -760,7 +760,7 @@ def _end_invites_beyond(target: Membership, role: str) -> None:
 
 
 def _set_role(workspace: Workspace, target: Membership, role: str) -> None:
-    """Give the membership this role in this workspace. Owner and admin are organisation
+    """Give the membership this role in this workspace. Owner and admin are organization
     roles; member, viewer and guest are this workspace's."""
     # What a role in one workspace was never chosen to be in another: an owner or admin
     # reaches every workspace without rows, and someone made member, viewer or guest here
@@ -803,7 +803,7 @@ def change_role(request: HttpRequest, user_id: UUID, payload: RoleIn):
             raise HttpError(403, ONLY_OWNER)
         if payload.role != OWNER and _owners(members) == [target]:
             raise HttpError(
-                409, "An organisation needs at least one owner. Make someone else an owner first."
+                409, "An organization needs at least one owner. Make someone else an owner first."
             )
         _set_role(workspace, target, payload.role)
     return {
@@ -817,7 +817,7 @@ def change_role(request: HttpRequest, user_id: UUID, payload: RoleIn):
 
 @people.delete("/people/{user_id}", response={204: None})
 def remove_person(request: HttpRequest, user_id: UUID):
-    """Take someone out of the organisation. Their membership is suspended, so their name
+    """Take someone out of the organization. Their membership is suspended, so their name
     stays on their work and they can be restored; they lose access at once."""
     place = allowed(request, Action.MANAGE)
     if user_id == request.user.id:
@@ -831,7 +831,7 @@ def remove_person(request: HttpRequest, user_id: UUID):
         if target.role == OWNER and mine.role != OWNER:
             raise HttpError(403, ONLY_OWNER)
         if _owners(members) == [target]:
-            raise HttpError(409, "An organisation needs at least one owner")
+            raise HttpError(409, "An organization needs at least one owner")
         # The login before anything else of theirs is changed (decision 0040, rule 1).
         user = User.objects.select_for_update().get(id=target.user_id)
         suspend(target, user, timezone.now())
@@ -867,7 +867,7 @@ def restore_person(request: HttpRequest, user_id: UUID):
 
 @people.post("/leave", response={204: None})
 def leave(request: HttpRequest):
-    """Leave the organisation this workspace belongs to. A sole owner can't while anyone
+    """Leave the organization this workspace belongs to. A sole owner can't while anyone
     else is in it."""
     place = place_of(request)
     with transaction.atomic():
@@ -1168,7 +1168,7 @@ def session_out(request: HttpRequest, user: User | None = None) -> dict:
 
 
 SWITCHED_OFF = (
-    "This email's login was removed from its organisation. Ask whoever removed it to restore it, "
+    "This email's login was removed from its organization. Ask whoever removed it to restore it, "
     "then sign in and open this link again."
 )
 
@@ -1201,7 +1201,7 @@ def preview_invite(request: HttpRequest, token: str):
 
 
 def _join(invite: Invite, user: User) -> None:
-    """Give the login what the invite says, in the invite's organisation and workspace.
+    """Give the login what the invite says, in the invite's organization and workspace.
     Call with the workspace, the login's membership there (if any) and the login held."""
     # Already held: the caller locked it, by email, before the login.
     membership = Membership.objects.filter(
@@ -1215,13 +1215,13 @@ def _join(invite: Invite, user: User) -> None:
         )
     elif membership.suspended is not None:
         # Removed after this invite was made. Only a restore brings them back.
-        raise HttpError(409, "You were removed from this organisation. Ask an owner or admin to restore you.")
+        raise HttpError(409, "You were removed from this organization. Ask an owner or admin to restore you.")
     elif access.role_of(membership, invite.workspace) is not None:
         # In it already, perhaps through another invite: a role is changed on People, not
         # by a second link.
         raise HttpError(409, "You're already in this workspace. Ask an owner or admin to change your role.")
     if invite.role in (OWNER, ADMIN):
-        # Never lowers an organisation role someone already has. Made the way People makes
+        # Never lowers an organization role someone already has. Made the way People makes
         # it, so their rows in other workspaces don't come back with a later demotion.
         if membership.role == MEMBER or (membership.role == ADMIN and invite.role == OWNER):
             _promote(membership, invite.role)
@@ -1261,9 +1261,9 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         # first, so an invite accepted while its workspace is being deleted waits, then
         # finds it gone.
         # An owner or admin invite can clear the person's rows in every workspace of the
-        # organisation, so it holds them all, in id order, as People does.
+        # organization, so it holds them all, in id order, as People does.
         held = (
-            [w for w in _organisation_workspaces(invite.workspace.organisation_id) if hold_workspace(w)]
+            [w for w in _organization_workspaces(invite.workspace.organisation_id) if hold_workspace(w)]
             if invite.role in (OWNER, ADMIN)
             else [invite.workspace_id]
             if hold_workspace(invite.workspace_id)

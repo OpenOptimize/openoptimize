@@ -14,7 +14,7 @@ Issue #179 asked for tests that run in a real browser.
 
 - **Playwright Test** (`@playwright/test`, Apache-2.0) drives headless
   Chromium. Its browser download is Chromium's headless shell, under
-  Chromium's own BSD-style licence. Playwright also downloads its own build
+  Chromium's own BSD-style license. Playwright also downloads its own build
   of FFmpeg (LGPL-2.1), which it uses only to record test videos; it is
   installed unmodified as its own program, as record 0026 allows. Neither is
   shipped with the app.

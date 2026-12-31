@@ -44,7 +44,7 @@ export async function loadModels() {
 }
 
 // A line break also ends a sentence: real pages put headings and list items on
-// their own lines with no full stop. The hand-written drafts have none.
+// their own lines with no period. The hand-written drafts have none.
 export function splitSentences(text) {
   return text
     .split(/(?<=[.!?])\s+|\s*\n\s*/)

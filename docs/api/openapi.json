@@ -218,7 +218,7 @@
                 "type": "null"
               }
             ],
-            "description": "The small model that labelled the facts.",
+            "description": "The small model that labeled the facts.",
             "title": "Model"
           },
           "out_of_date": {
@@ -648,7 +648,7 @@
             "type": "string"
           },
           "facts": {
-            "description": "Facts that at least two AI answers repeat for the keyword, with the writer's ticks.",
+            "description": "Facts that at least two AI answers repeat for the keyword, with the writer's marks.",
             "items": {
               "$ref": "#/components/schemas/FactOut"
             },
@@ -1142,7 +1142,7 @@
       "ConflictOut": {
         "properties": {
           "choices": {
-            "description": "What can be done: send again with one of these as the body. Empty if a token may do none.",
+            "description": "What can be done: send again with one of these as the body. Empty if a token may do none. After `unchecked`, the one without `as_new` tries the same again.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -1154,6 +1154,17 @@
             "title": "Detail",
             "type": "string"
           },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundPostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post that is there already. Given only when `why` is `exists`."
+          },
           "keeps_versions": {
             "description": "Whether WordPress has an old version of the post to go back to.",
             "title": "Keeps Versions",
@@ -1163,13 +1174,47 @@
             "title": "Link",
             "type": "string"
           },
+          "moves": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WasNowOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From where to where the address of a published or private post would change if you update it. If the draft's slug has changed again by then, you are asked again."
+          },
+          "replaces": {
+            "default": [],
+            "description": "What updating it writes over: the fields this draft has filled in.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Replaces",
+            "type": "array"
+          },
+          "status_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WasNowOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post's status, and the one updating it would give it."
+          },
           "why": {
+            "description": "`exists`: a first send found a post there this draft may be meant for. `unchecked`: the site couldn't be looked through for one.",
             "enum": [
               "changed",
               "unsure",
               "trashed",
               "deleted",
-              "live"
+              "live",
+              "exists",
+              "unchecked"
             ],
             "title": "Why",
             "type": "string"
@@ -1732,7 +1777,7 @@
             "type": "string"
           },
           "ticked": {
-            "description": "Whether the writer ticked it as covered in the draft. It counts in the AI search score, not in the content score.",
+            "description": "Whether the writer marked it as covered in the draft. It counts in the AI search score, not in the content score.",
             "title": "Ticked",
             "type": "boolean"
           }
@@ -1933,6 +1978,50 @@
           "values"
         ],
         "title": "FilterIn",
+        "type": "object"
+      },
+      "FoundPostOut": {
+        "properties": {
+          "by": {
+            "description": "How it was found: `source` is the page the draft was brought in from, `near` is one at that address but for what follows the `?`, which can be another page, `slug` is a post or page with the slug the draft would ask for.",
+            "enum": [
+              "source",
+              "near",
+              "slug"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "status",
+          "slug",
+          "by"
+        ],
+        "title": "FoundPostOut",
         "type": "object"
       },
       "GroupOut": {
@@ -3711,7 +3800,7 @@
         "properties": {
           "as_new": {
             "default": false,
-            "description": "After a conflict, make a new post and leave the old one. It starts as a draft if it would have gone live, or if the old one is still there.",
+            "description": "Make a new post and leave the old one, after a conflict or on a first send. It starts as a draft if it would have gone live, or if the old one is still there. On a first send it is always a draft, and no post already there is looked for.",
             "title": "As New",
             "type": "boolean"
           },
@@ -3723,7 +3812,7 @@
           },
           "overwrite": {
             "default": "",
-            "description": "Write over a post changed in WordPress: the value the conflict gave. It covers the version found then, and not a later one.",
+            "description": "Write over a post changed in WordPress, or one that was there already: the value the conflict gave. It covers the version found then, and not a later one.",
             "maxLength": 64,
             "title": "Overwrite",
             "type": "string"
@@ -4275,6 +4364,25 @@
           "prefix"
         ],
         "title": "TokenRef",
+        "type": "object"
+      },
+      "WasNowOut": {
+        "properties": {
+          "now": {
+            "description": "What it would be.",
+            "title": "Now",
+            "type": "string"
+          },
+          "was": {
+            "title": "Was",
+            "type": "string"
+          }
+        },
+        "required": [
+          "was",
+          "now"
+        ],
+        "title": "WasNowOut",
         "type": "object"
       },
       "WeightsOut": {
@@ -5128,7 +5236,7 @@
     },
     "/api/v1/briefs/{brief_id}/publications/{connection_id}/send": {
       "post": {
-        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, and nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
+        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, or that a first send found one there\nthis draft may be meant for (`exists`), or couldn't tell (`unchecked`). Nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
         "operationId": "publicapi_api_send_publication",
         "parameters": [
           {

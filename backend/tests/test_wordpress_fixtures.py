@@ -93,7 +93,7 @@ def test_discovery_link_header_and_plain_permalinks():
     assert wrong["status"] == 200 and wrong["headers"]["content-type"].startswith("text/html")
 
 
-def test_rest_root_advertises_the_authorise_screen():
+def test_rest_root_advertises_the_authorize_screen():
     root = load("connect", "rest-root")["response"]["json"]
     assert root["authentication"]["application-passwords"]["endpoints"]["authorization"] == (
         f"{SITE}/wp-admin/authorize-application.php"
@@ -131,7 +131,7 @@ def test_a_wrong_password_and_a_stripped_header_look_the_same():
     assert load("faults", "header-stripped-rest-root")["response"]["status"] == 200
 
 
-def test_authorise_screen_redirect_keeps_state_and_hands_over_the_password():
+def test_authorize_screen_redirect_keeps_state_and_hands_over_the_password():
     location = load("authorize", "approve-redirect")["response"]["headers"]["location"]
     assert load("authorize", "approve-redirect")["response"]["status"] == 302
     query = httpx.URL(location).params

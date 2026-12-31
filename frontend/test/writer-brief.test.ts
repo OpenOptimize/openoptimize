@@ -233,7 +233,7 @@ describe('moveBriefTable', () => {
     expect(result).toEqual({ ok: true })
     expect(during.replaced).toBe(false)
     expect(during.writer).not.toContain('example.com')
-    // What is on screen afterwards is what was saved, and the commands work again.
+    // What is on screen afterward is what was saved, and the commands work again.
     expect(JSON.stringify(sent)).toContain('Home bakers')
     expect(writer.getText()).toContain('Home bakers')
     expect(JSON.stringify(writer.getJSON())).not.toContain('example.com')

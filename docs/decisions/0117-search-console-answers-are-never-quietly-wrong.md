@@ -8,7 +8,7 @@
 
 A full import of real figures, and questions asked of it, showed four things:
 
-- A misspelt field was left out without a word, so `filter` for `filters` gave the total of everything.
+- A misspelled field was left out without a word, so `filter` for `filters` gave the total of everything.
 - More than half of an import's requests were for splits of days that Google had already listed with no clicks
   and no impressions.
 - A period from before the first day held came back as 0, or too low, and not `partial`.

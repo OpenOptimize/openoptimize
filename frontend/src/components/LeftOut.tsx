@@ -46,7 +46,7 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
   const all = leftOutOf(brief)
   const words = search.toLowerCase().replace(/\s+/g, ' ').trim()
   const rows = all.filter((r) => r.term.toLowerCase().includes(words) || outReason(r.out)[0].toLowerCase().includes(words))
-  // Ticks stay while a search hides them, and go once the word is no longer left out.
+  // Selections stay while a search hides them, and go once the word is no longer left out.
   const picked = (brief.dropped ?? []).filter((r) => ticked.has(r.term) && !tooLong(r.term)).map((r) => r.term)
   const reasons = [...new Set(all.map((r) => r.out))]
 
@@ -67,7 +67,7 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
     <>
       <div className="flex flex-none flex-wrap items-center gap-2">
         <Input ref={box} type="search" aria-label="Search words left out" placeholder="Search words or reasons" value={search} onChange={(e) => onSearch(e.target.value)} className="h-8 min-w-0 flex-1 max-sm:basis-full sm:max-w-72" />
-        <span className="text-[12.5px] tabular-nums text-muted-foreground" role="status">{words ? `${rows.length} of ${all.length} words` : `${all.length} ${all.length === 1 ? 'word' : 'words'}`}{picked.length > 0 && `, ${picked.length} ticked`}</span>
+        <span className="text-[12.5px] tabular-nums text-muted-foreground" role="status">{words ? `${rows.length} of ${all.length} words` : `${all.length} ${all.length === 1 ? 'word' : 'words'}`}{picked.length > 0 && `, ${picked.length} selected`}</span>
         {control && brief.dropped && (
           <button type="button" className="btn ml-auto" disabled={control.busy || picked.length === 0} aria-describedby="left-out-note" onClick={() => void add()}>
             {picked.length > 1 ? `Add ${picked.length} terms` : 'Add term'}
@@ -77,7 +77,7 @@ export function LeftOut({ brief, search, onSearch, ticked, onTick, control }: Pr
       {control && failed && control.error && <p className="flex-none text-[12.5px] text-over" role="alert">{control.error}</p>}
       {control && brief.dropped && (
         <p id="left-out-note" className="flex-none text-[12.5px] text-muted-foreground">
-          {`Tick the words you want. Adding them rebuilds the brief once, from the same pages. No new search.${control.note ? ` ${control.note}` : ''}`}
+          {`Select the words you want. Adding them rebuilds the brief once, from the same pages. No new search.${control.note ? ` ${control.note}` : ''}`}
         </p>
       )}
       {!brief.dropped && <p className="flex-none text-muted-foreground">This brief was built before the words it left out were kept.{control && ' Rebuild it to see them.'}</p>}

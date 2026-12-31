@@ -6,7 +6,7 @@ is superseded by [decision 0041](0041-image-links-end-with-the-brief.md).
 ## Context
 
 An image could only be added by typing its address, and nothing about it could
-be changed afterwards. Writers need to upload images and manage them. That
+be changed afterward. Writers need to upload images and manage them. That
 makes files a new thing the server takes in, stores and hands out, and each of
 those needed a choice.
 

@@ -25,7 +25,7 @@ for (const width of [390, 768, 1100, 1440]) {
     await expect(panel(page, 'Clicks')).toContainText('20')
     for (const name of ['Clicks', 'Impressions', 'CTR', 'Position']) await expect(panel(page, name).getByRole('img')).toBeVisible()
     await expect(page.getByText(/3 (to 30 )?Nov/).first()).toBeVisible()
-    await expect(panel(page, 'Pages to work on').getByRole('button', { name: /^Optimise/ }).first()).toBeVisible()
+    await expect(panel(page, 'Pages to work on').getByRole('button', { name: /^Optimize/ }).first()).toBeVisible()
     await expect(panel(page, 'Top queries').getByRole('row')).toHaveCount(4)
     await expectNoPageOverflow(page)
   })
@@ -50,9 +50,9 @@ test('without a comparison nothing is said to gain or lose', async ({ page, api 
   await expect(panel(page, 'Gaining clicks')).toHaveCount(0)
 })
 
-test('optimising starts from here, with the cost first', async ({ page }) => {
+test('optimizing starts from here, with the cost first', async ({ page }) => {
   await page.goto('/sites/s1/overview')
-  await panel(page, 'Pages to work on').getByRole('button', { name: /^Optimise/ }).first().click()
+  await panel(page, 'Pages to work on').getByRole('button', { name: /^Optimize/ }).first().click()
   await expect(page.getByRole('dialog')).toContainText('$0.03')
 })
 

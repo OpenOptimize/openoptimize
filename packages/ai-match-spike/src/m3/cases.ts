@@ -12,7 +12,7 @@ export const setDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '.
 export interface Settled {
   label: Label
   at: number[]
-  /** What each labeller said, blind. */
+  /** What each labeler said, blind. */
   codex: Label
   claude: Label
   /** Which part of the rule settled a difference. */

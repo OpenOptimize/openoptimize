@@ -94,12 +94,12 @@ export function GoogleNlp({ entity, domains, pages }: { entity: Entity; domains:
           </dd>
         </div>
         <div>
-          <dt><Explained label="Entity type">What kind of thing the word is, as labelled by Google's Natural Language API. It can be wrong. It does not come from Google Search.</Explained></dt>
+          <dt><Explained label="Entity type">What kind of thing the word is, as labeled by Google's Natural Language API. It can be wrong. It does not come from Google Search.</Explained></dt>
           <dd>{typeName(entity.type)}</dd>
         </div>
         {pages && (
           <div>
-            <dt><Explained label="Pages">Ranking pages where Google's Natural Language API recognised this word.</Explained></dt>
+            <dt><Explained label="Pages">Ranking pages where Google's Natural Language API recognized this word.</Explained></dt>
             <dd>{pagesWith(entity)} of {domains.length}</dd>
           </div>
         )}
@@ -198,8 +198,8 @@ export function TermBody({ brief, term, entity, checks }: { brief: Brief; term: 
   )
 }
 
-/** "NLP" beside a term Google also recognises. */
-export const NlpBadge = () => <span className="badge" title="Google NLP also recognises this term">NLP</span>
+/** "NLP" beside a term Google also recognizes. */
+export const NlpBadge = () => <span className="badge" title="Google NLP also recognizes this term">NLP</span>
 
 export function TermEvidence({ brief, term, entity }: { brief: Brief; term: ScoredTerm; entity?: Entity }) {
   const others = term.variants.filter((v) => v !== term.term)

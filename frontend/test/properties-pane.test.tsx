@@ -146,7 +146,7 @@ describe('the Publishing pane', () => {
     expect(onChange).toHaveBeenCalledWith({ ...NO_PROPERTIES, alt: 'Wet leaves' })
   })
 
-  it('counts the excerpt in plain characters, with no range and no colour', () => {
+  it('counts the excerpt in plain characters, with no range and no color', () => {
     const { host, onChange } = show({ value: { ...NO_PROPERTIES, excerpt: 'Hello ✓' } })
     const count = [...host.querySelectorAll('span')].find((s) => /characters$/.test(s.textContent ?? ''))!
     expect(count.textContent).toBe('7 characters')

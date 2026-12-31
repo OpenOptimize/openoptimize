@@ -59,7 +59,7 @@ class Site(WorkspaceOwned):
     found_at = models.DateTimeField(null=True, blank=True)
 
     # Reading its pages and profiling them (issue #259). `index_started` marks the run: a
-    # page read since then is not read again when a stopped run carries on.
+    # page read since then is not read again when a stopped run continues.
     index_status = models.CharField(max_length=10, choices=FindStatus.choices, default=FindStatus.IDLE)
     index_error = models.CharField(max_length=500, blank=True, default="")
     index_started = models.DateTimeField(null=True, blank=True)

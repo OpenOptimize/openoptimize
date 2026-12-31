@@ -69,7 +69,7 @@ _ICO = b"\x00\x00\x01\x00"
 
 
 class Unsure(Exception):
-    """Google gave no answer either way, so nothing is learnt about the site."""
+    """Google gave no answer either way, so nothing is learned about the site."""
 
 
 def host_of(address: object) -> str | None:

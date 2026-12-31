@@ -100,7 +100,7 @@ def _jpeg(data: bytes) -> bytes:
             break
         payload = data[offset + 2 : end]
         if marker == 0xE0 and size >= 16 and payload.startswith(b"JFIF\0"):
-            # Retain the colour/density header but discard any embedded thumbnail.
+            # Retain the color/density header but discard any embedded thumbnail.
             result.write(b"\xff\xe0\0\x10" + payload[:12] + b"\0\0")
         elif marker == 0xE1 and payload.startswith(b"Exif\0\0"):
             if exif := _orientation(payload):
@@ -131,12 +131,12 @@ def _gif_subblocks(data: bytes, offset: int) -> int:
     raise ValueError("Incomplete GIF block")
 
 
-def _gif_colour_table(flags: int) -> int:
+def _gif_color_table(flags: int) -> int:
     return 3 * (2 << (flags & 7)) if flags & 0x80 else 0
 
 
 def _gif(data: bytes) -> bytes:
-    offset = 13 + _gif_colour_table(data[10])
+    offset = 13 + _gif_color_table(data[10])
     result = BytesIO()
     result.write(data[:offset])
     while offset < len(data):
@@ -146,8 +146,8 @@ def _gif(data: bytes) -> bytes:
             result.write(b";")
             return result.getvalue()
         if marker == 0x2C:
-            # Nine descriptor bytes followed by the local colour table and LZW code size.
-            offset += 11 + _gif_colour_table(data[offset + 9])
+            # Nine descriptor bytes followed by the local color table and LZW code size.
+            offset += 11 + _gif_color_table(data[offset + 9])
             offset = _gif_subblocks(data, offset)
             result.write(data[start:offset])
         elif marker == 0x21:

@@ -57,7 +57,7 @@ for (const d of drafts) {
   results.forEach((r, i) => {
     const { label, at } = d.labels[d.facts[i].id];
     // The real set says which sentences cover a fact, so a miss can be put down to retrieval
-    // (some labelled sentence was not among the passages the model was shown) or to the
+    // (some labeled sentence was not among the passages the model was shown) or to the
     // entailment score (all of them were).
     const seen = new Set(r.pairs.flatMap((p) => p.at));
     const shown = at.length ? at.every((j) => seen.has(j)) : null;
@@ -119,7 +119,7 @@ for (const t of [0.1, 0.3, 0.5, 0.7]) {
 }
 
 console.log(`\n## Real set: why covered facts were missed (no floor)`);
-console.log(`| draft | covered facts | called covered | not called: every labelled sentence was among the passages | not called: some were not |\n|---|---|---|---|---|`);
+console.log(`| draft | covered facts | called covered | not called: every labeled sentence was among the passages | not called: some were not |\n|---|---|---|---|---|`);
 for (const kind of ["page", "planted"]) {
   const cov = rp.filter((c) => c.kind === kind && c.truth === "covered");
   const hit = cov.filter((c) => decideWithFloor(c.pairs) === "covered").length;
@@ -130,7 +130,7 @@ for (const kind of ["page", "planted"]) {
 const pagesRun = drafts.filter((d) => d.set === "real" && d.kind === "page").length;
 const pagesListed = real.reduce((s, fx) => s + fx.pages.length, 0);
 console.log(`\nReal pages run: ${pagesRun} of ${pagesListed}.`);
-if (changed.length) console.log(`Pages left out because their text is not what was labelled:\n${changed.map((c) => `- ${c}`).join("\n")}`);
+if (changed.length) console.log(`Pages left out because their text is not what was labeled:\n${changed.map((c) => `- ${c}`).join("\n")}`);
 
 // A published page's own words are never printed, only the sentence numbers the labels use,
 // so this output can be pasted into an issue.
@@ -143,8 +143,8 @@ for (const c of rp) {
   const k = best(c.pairs, "contradiction");
   const counted = c.pairs.filter((p) => p.contradiction >= THRESHOLD && p.sim >= FLOOR);
   const shown = got === "covered" ? e : got === "contradicted" ? best(counted, "contradiction") : e;
-  // For a page, also give the sentences the labeller cited, to compare by hand.
-  const where = c.kind === "page" ? `sentences ${shown.at.join("–")} (labelled at ${c.at.join(", ") || "none"})` : `"${shown.passage}"`;
+  // For a page, also give the sentences the labeler cited, to compare by hand.
+  const where = c.kind === "page" ? `sentences ${shown.at.join("–")} (labeled at ${c.at.join(", ") || "none"})` : `"${shown.passage}"`;
   console.log(
     `- [${c.keyword} / ${c.kind}] label ${c.truth}, got ${got} (E ${e.entailment.toFixed(2)}, C ${k.contradiction.toFixed(2)} at sim ${k.sim.toFixed(2)}): "${c.fact}" ← ${where}`,
   );

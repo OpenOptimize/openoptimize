@@ -40,8 +40,8 @@ function progress(p: SearchProperty): string {
   if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
   const what = p.stage === 'rest' ? 'everything else' : 'web search'
   if (p.status === 'importing') return p.days_total > 0 ? `Importing ${what}… ${done}` : 'Asking Google which days it has…'
-  if (p.status === 'waiting') return `Waiting for Google. It carries on by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
-  if (p.status === 'stopped') return p.automatic ? 'Stopped. Import again to carry on now, or the next automatic import will.' : 'Stopped. Import again to carry on from here.'
+  if (p.status === 'waiting') return `Waiting for Google. It continues by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
+  if (p.status === 'stopped') return p.automatic ? 'Stopped. Import again to continue now, or the next automatic import will.' : 'Stopped. Import again to continue from here.'
   return ''
 }
 
@@ -192,7 +192,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
 }) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
   const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
-  // As it stood when this opened, which is what the ticks started from.
+  // As it stood when this opened, which is what the selections started from.
   const [seen] = useState(chosen)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -228,7 +228,7 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   return (
     <>
       <p className="text-muted-foreground">
-        Tick every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
+        Select every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
       </p>
       {error && <Notice tone="over">{error.message}</Notice>}
       {data && Object.values(data.problems).map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
@@ -381,7 +381,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             </div>
             {properties.length > 0 && data.connected && (
               <p className="text-[12.5px] text-muted-foreground">
-                Only days not imported yet are fetched. You can close this: it carries on. After the first import, new days come in by themselves.
+                Only days not imported yet are fetched. You can close this: it continues. After the first import, new days come in by themselves.
               </p>
             )}
           </>

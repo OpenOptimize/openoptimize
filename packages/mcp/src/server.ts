@@ -81,7 +81,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Get a brief',
       description:
-        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer ticked or set aside. While it is choosing, it lists the pages found.',
+        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer marked as covered or set aside. While it is choosing, it lists the pages found.',
       inputSchema: { id: z.string().min(1).describe('The brief ID') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -97,7 +97,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       title: 'Create a brief',
       description:
         'Start building a brief for a keyword. This searches and fetches the ranking pages, which costs credits, and takes a minute or two. ' +
-        'Call wait_for_brief afterwards. With choose_pages, it stops after the search so you can pick the pages with choose_pages.',
+        'Call wait_for_brief afterward. With choose_pages, it stops after the search so you can pick the pages with choose_pages.',
       inputSchema: {
         keyword: z.string().min(1).describe('The keyword to rank for'),
         country: z.string().optional().describe('Two-letter market code, for example AU (the default), US or GB'),
@@ -138,7 +138,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Cover related searches',
       description:
-        'While a brief is choosing its pages, also cover some of the related searches it lists. Each one is one more paid search. The brief then goes back to choosing with their results added. Call wait_for_brief afterwards, then choose_pages.',
+        'While a brief is choosing its pages, also cover some of the related searches it lists. Each one is one more paid search. The brief then goes back to choosing with their results added. Call wait_for_brief afterward, then choose_pages.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         also: z.array(z.string()).min(1).describe('Searches to cover, exactly as the brief lists them under related'),
@@ -368,7 +368,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'Send a brief\'s saved draft to WordPress and wait until it is there. The first send makes a post and later ones update it. ' +
         'It is filed as it was last time, or as a draft, unless you give a status. ' +
         'Publishing, scheduling, or changing a post that is already live needs live set to true, and only works where the connection allows it: ask the person first. ' +
-        'If someone changed the post in WordPress, nothing is written and you get the choices. Ask the person, and never overwrite unasked.',
+        'If someone changed the post in WordPress, or a first send finds a post there that this draft may be meant for, or the site cannot be checked for one, nothing is written and you get the choices. Ask the person, and never overwrite unasked.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         connection_id: z.string().min(1).describe('The site, from list_wordpress_connections'),
@@ -378,7 +378,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         live: z.boolean().optional().describe('True to go ahead with anything that is or becomes live. Only when the person asked for it'),
         revision: z.number().int().min(0).optional().describe('The draft revision the person agreed to, from get_draft or save_draft. Always give it with live: it refuses to send if someone changed the draft since'),
         overwrite: z.string().optional().describe('After a conflict: the value it gave, to write over what is in WordPress'),
-        as_new: z.boolean().optional().describe('After a conflict: true to make a new post and leave the old one'),
+        as_new: z.boolean().optional().describe('After a conflict: true to make a new post and leave the old one. On a first send: true to make a new draft whatever is there'),
         timeout_seconds: z.number().int().min(1).max(3600).optional().describe('How long to wait at most (default 300)'),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -421,14 +421,14 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
             publication = await api.getPublication(started.publication_id)
           } catch (e) {
             if (signal?.aborted) throw e
-            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It carries on without you: do not send it again now. Look at publication ${started.publication_id} later.`)
+            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It continues without you: do not send it again now. Look at publication ${started.publication_id} later.`)
           }
           const attempt = publication.attempts.find((a) => a.id === started.id) ?? started
           if (attempt.status !== 'sending' || waited >= limitMs) {
             const { attempts: _, ...rest } = publication
             const structured = { publication: rest, attempt }
             if (attempt.status === 'sending') {
-              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It carries on without you: do not send it again now.`, structured)
+              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It continues without you: do not send it again now.`, structured)
             }
             const said = formatSend(publication, attempt)
             return attempt.status === 'sent' ? ok(said, structured) : { ...fail(said), structuredContent: structured }

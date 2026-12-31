@@ -114,7 +114,7 @@ for (const width of [390, 1366]) {
       await expectNoPageOverflow(page)
     })
 
-    test('WordPress approves it, and the address is clean afterwards', async ({ page }) => {
+    test('WordPress approves it, and the address is clean afterward', async ({ page }) => {
       await page.goto('/settings/integrations')
       await page.getByRole('button', { name: 'Connect a site' }).click()
       await page.getByLabel('WordPress address').fill('example.com')

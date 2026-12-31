@@ -54,7 +54,7 @@ skipped, with the reason kept and shown, when it is:
 
 The search asks for the first 20 results. For some keywords those are mostly
 one site's pages, videos and social posts. When fewer than eight of them are
-readable, one more search asks for the first 50 and reading carries on down
+readable, one more search asks for the first 50 and reading continues down
 the list, up to 24 page fetches in all. A brief still needs at least three
 readable pages.
 
@@ -62,7 +62,7 @@ readable pages.
 Each gets its own search (the first 20 results), run side by side with the
 main one. After the main keyword's ten pages are read, each extra keyword
 adds up to five readable pages of its own, by the same skip rules. A page
-already read for an earlier keyword counts towards the five and is not read
+already read for an earlier keyword counts toward the five and is not read
 or listed twice, so closely related keywords add few pages and distinct ones
 add five each. A site is still read only once across the whole brief. The
 cost is one search per keyword; there is no limit on how many.
@@ -76,9 +76,9 @@ keyword only.
 
 **Choosing the pages yourself.** With "Choose pages" switched on, the build
 stops after the searches and lists each keyword's results, with the ones
-above already ticked. The brief then reads exactly the ticked pages: at least
+above already selected. The brief then reads exactly the selected pages: at least
 three, with no upper limit. The skip rules become notes beside each result
-rather than rules: a second page from one site or a video can be ticked on
+rather than rules: a second page from one site or a video can be selected on
 purpose. No deeper search is made, and the pages left out are recorded as
 "Not chosen". The build uses the same cached searches, so choosing costs no
 further request. The main keyword's related searches are listed there too.
@@ -89,16 +89,16 @@ been given at the start.
 **Adding your own pages.** Addresses can be added to the list, for a page the
 search did not give (builder `0.21.0`, decision
 [0104](../decisions/0104-pages-added-by-address.md)). An added page that is
-ticked counts like any other: its words join the term choice, the ranges, the
+selected counts like any other: its words join the term choice, the ranges, the
 word range and the structure checks, as a page for the main keyword. It has no
 place in the results, so its rank is 0, and it is marked as added. The goals
 for the length of the SEO title and meta description leave it out, since they
 come from what the search results show. For the added page's own score, its
 `<title>` and meta description stand in for what a search would have shown.
 
-**Changing the pages afterwards.** A built brief lists every result under
-"Pages", with the ones it read ticked, each with its word count and its own
-score. Ticking a different set and rebuilding works the brief out again from
+**Changing the pages afterward.** A built brief lists every result under
+"Pages", with the ones it read selected, each with its word count and its own
+score. Selecting a different set and rebuilding works the brief out again from
 exactly those pages, by the same rules as choosing them up front. It makes no
 new search. The draft is kept and scored against the new brief. If the
 rebuild cannot finish, the brief stays as it was and says why.
@@ -146,7 +146,7 @@ else changes. The case behind this rule was a computer repair page with about
 reviews widget, which the extractor is right to leave out; most of the rest
 was a list of suburbs. So the extractor is not changed: the mark tells the
 writer that the page's terms and counts may be missing much of what it says,
-and they can untick it (builder `0.7.0`).
+and they can clear it (builder `0.7.0`).
 
 ### 3. Collect candidate terms
 
@@ -164,7 +164,7 @@ Phrases never cross punctuation. Hyphenated compounds stay whole
 ("all-purpose flour"). Inflections are grouped by lemma, so "feed", "feeding"
 and "fed" are one term with three variants. Because the tagger makes mistakes
 on short text such as headings, each word takes the part of speech it has most
-often across all the pages. It also reads a capitalised plural in a heading
+often across all the pages. It also reads a capitalized plural in a heading
 ("Repairs") as a name and leaves it plural, so a plural is folded into its
 singular when both are candidates.
 
@@ -173,11 +173,11 @@ describe a thing, so how the pages use each word settles it (builder `0.7.0`).
 A word needs three uses for this:
 
 - An "-ing" word that follows a singular noun, with no object after it ("the",
-  "a", a pronoun or a number), on at least 40 per cent of its uses ends a
+  "a", a pronoun or a number), on at least 40 percent of its uses ends a
   name there: "floor sanding", "pipe relining". A plural noun in front is
   doing the verb ("wasps flying") and does not count.
 - An "-ing" or "-ed" word that sits right before a noun or adjective on at
-  least 60 per cent of its uses describes the noun there: "existing pipe",
+  least 60 percent of its uses describes the noun there: "existing pipe",
   "damaged pipes", and past other describing words, "damaged old pipes". On
   its own it is not a term.
 - Words that work as prepositions ("including", "depending", "following" and
@@ -191,8 +191,8 @@ folded into "exist".
 A candidate must appear on at least **three pages** (two when fewer than six
 pages were readable). This is the strongest single filter. Importance by
 agreement across documents is the common pattern across commercial tools and
-has direct support in summarisation research, where a phrase's document
-frequency predicts whether human summarisers include it, with the same
+has direct support in summarization research, where a phrase's document
+frequency predicts whether human summarizers include it, with the same
 threshold of three ([Gillick and Favre 2009](literature.md#5-document-frequency-consensus-and-coverage)).
 
 Then noise is removed:
@@ -211,14 +211,14 @@ Then noise is removed:
   0.65, must not be an everyday word, and is never kept just for being a word
   of the keyword ("rid" in "how to get rid of a wasp nest"). A single word
   that is nearly always part of one phrase ("water" inside "hot water
-  system", less than 30 per cent of its uses elsewhere) is left to the phrase.
+  system", less than 30 percent of its uses elsewhere) is left to the phrase.
 - **Place names on their own** are left out. Pages for local services each
   name the area they serve, so "sydney" or "queensland" shows up on many
   pages without being part of the topic. The list is
   `backend/engine/data/places.txt`. A place inside a longer phrase ("pipe
   relining sydney") is kept, and so is a place that is part of the keyword.
 - **Pieces of longer names.** A phrase that usually sits next to another noun
-  is a piece of something longer when it is mostly the *same* neighbour:
+  is a piece of something longer when it is mostly the *same* neighbor:
   "water system" nearly always follows "hot", so it is dropped. "Pest
   control" is followed by company, service, expert and so on, which makes it
   a term in its own right, so it stays. Since builder `0.7.0` a piece is kept
@@ -237,7 +237,7 @@ Then noise is removed:
 - **Competitor names.** A term that spells out part of a competitor's domain
   is dropped unless most pages use it.
 
-Why not measure rarity within the ten pages? Because it is backwards for this
+Why not measure rarity within the ten pages? Because it is backward for this
 job: it marks down exactly the terms every page uses. Step 5 uses TF-IDF with
 rarity measured in general English instead.
 
@@ -251,7 +251,7 @@ Each kept term is weighed by TF-IDF (builder `0.15.0`, decision
     weight = 0.5 + 2.5 × √(TF × IDF ÷ the highest TF × IDF in the brief)
 
 - **TF** uses the scorer's counts, the ones the brief shows. A page that never
-  uses the term counts as nought, which favours terms the pages share. There is
+  uses the term counts as nought, which favors terms the pages share. There is
   no cap per page, so one page that repeats a term many times can still lift it.
 - **IDF** uses the same general English list as step 4. A word not on the list
   is taken to be half as common as the rarest word on it. The list has no
@@ -259,7 +259,7 @@ Each kept term is weighed by TF-IDF (builder `0.15.0`, decision
   rate of use in outside text, not by number of documents, which is the
   textbook definition.
 - **The highest value** is taken from the keyword and the terms that passed
-  step 4. A term someone typed in counts towards it only if the pages share it
+  step 4. A term someone typed in counts toward it only if the pages share it
   anyway, and no weight goes above 3.0, so adding a term does not move the
   other weights. It can move a term near the edge into the next group.
 - **The square root** spreads the terms out. TF × IDF falls away quickly after
@@ -267,7 +267,7 @@ Each kept term is weighed by TF-IDF (builder `0.15.0`, decision
 
 Weights are between 0.5 and 3.0. The top terms by TF × IDF are kept (60 by
 default). The first quarter are **essential**,
-the next 40 per cent **important**, the rest **nice to have**.
+the next 40 percent **important**, the rest **nice to have**.
 
 **Google's language data.** See step 5a. It adds terms after this limit and
 changes no other term's weight.
@@ -332,7 +332,7 @@ pages' own scores are worked out again at the next rebuild.
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.
 
-### 5a. Add words Google recognises
+### 5a. Add words Google recognizes
 
 Optional (builder `0.17.0`, decision
 [0078](../decisions/0078-google-language-data.md)). It runs only when the
@@ -340,7 +340,7 @@ install has a Google key and the brief is in English. Without a key a brief is
 the same as one built before, apart from its version.
 
 The main text of each page read is sent to version 1 of Google's Natural
-Language service, which lists the things it recognises, what type each is, how
+Language service, which lists the things it recognizes, what type each is, how
 central each is to the page (*salience*, 0 to 1) and each mention. The draft is
 never sent. Each reply is cached by the exact text sent, so a rebuild from the
 same pages reads the same words and makes no new call.
@@ -355,8 +355,8 @@ A word becomes a term when all of these hold:
   a place too;
 - it is not a number, price, date, phone number or address.
 
-One rule is looser. In step 4 a single word needs 30 per cent of its uses
-outside longer phrases. A word Google recognises needs only to appear outside
+One rule is looser. In step 4 a single word needs 30 percent of its uses
+outside longer phrases. A word Google recognizes needs only to appear outside
 its longer terms on enough pages. "Yeast" in sourdough pages is nearly always
 "wild yeast", and is still worth a term.
 
@@ -366,7 +366,7 @@ TF × IDF, so no other term is lost or weighed differently. The list is longer,
 so a term near the edge of a tier can change tier, and the target for terms in
 subheadings can rise. The scorer must also find an added word on three pages.
 
-Every term Google recognises is marked, including those found without it. The
+Every term Google recognizes is marked, including those found without it. The
 brief also keeps the words that did not become terms, with the reason. Words
 found on one page are counted but not listed.
 
@@ -398,11 +398,11 @@ Each has one reason, the first it was dropped for:
 | `place` | It is a place that is not in the keyword. |
 | `keyword` | A describing or doing word that the keyword already has. |
 | `common` | An everyday word or phrase. |
-| `phrase` | A phrase Google recognised that is longer than a term can be, or has no shape of a name. |
+| `phrase` | A phrase Google recognized that is longer than a term can be, or has no shape of a name. |
 | `shape` | Not a noun or a phrase ending in one, so never a candidate. |
 
 A phrase that never had the shape of a term (step 3) is not listed: every pair
-of neighbouring words would be one. Google's words keep the reason from step 5a.
+of neighboring words would be one. Google's words keep the reason from step 5a.
 
 Words below the limit come first, then the rest, then everyday words and words
 that are not nouns. Within each, they are in order of TF × IDF, as terms are.
@@ -413,7 +413,7 @@ All counting is done by the scorer (below), not by Python, so a range and a
 draft's count can never disagree about what a "use" is.
 
 For each term, each page's count is scaled to the typical page length (the
-median word count), with partial length normalisation: `count × (median /
+median word count), with partial length normalization: `count × (median /
 words)^0.75`. Among pages that use the term:
 
 - the **bottom of the range** is the first quartile;
@@ -687,7 +687,7 @@ inRange = 1    if min <= count <= max
 
 `credit` is a saturating curve of the BM25 family, rescaled so that reaching
 the bottom of the range earns full credit. The first uses count most: with a
-range starting at 7, one use earns 43 per cent, three earn 77 per cent.
+range starting at 7, one use earns 43 percent, three earn 77 percent.
 
 ```
 coverage  = Σ weight × credit  / Σ weight
@@ -801,7 +801,7 @@ never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-s
 - **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
 - **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
-  facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
+  facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still mark one that was not pasted.
 - **The ranking pages' average** is the mean of each part over up to five pages, checked as a draft is, then weighted by the
   workspace's split. Fewer than three pages give no average.
 - **No score** is given for a language other than English, for fewer than 8 points, or before the first check. Nor is it given when too few
@@ -835,7 +835,7 @@ as competing with the draft. A page that was not read is still left out.
   gives "clean your gutters"), and a longer phrase than six words is not used;
 - "in", "on" or "at" at the start stays ("in ground pools"), as does "in" or "on" at the end ("online check in"), and so does the end of a question ("Are gutter guards worth it?" gives
   "gutter guards worth it");
-- nothing when that part ends at a full stop inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
+- nothing when that part ends at a period inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
   comma or slash: what comes before is half a name. The page's address usually has the rest;
 - a question that needs its first word is kept whole ("How much do gutter guards cost?"). One with more after it, such as "Which is better:
   veneers or crowns?", needs a word of the brief's terms.
@@ -872,12 +872,12 @@ as competing with the draft. A page that was not read is still left out.
 Its link goes at the first free place the phrase is used, leaving a place that would split another listed page's name ("plumber in Newcastle" in
 "emergency plumber in Newcastle") until no other is free.
 
-Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 litre tank" in
-"2,500 litre tank") or an address typed as text, never either side of a dash, never part of a longer phrase that is another
+Words are never part of a hyphenated word ("ground pools" in "in-ground pools"), a number ("500 liter tank" in
+"2,500 liter tank") or an address typed as text, never either side of a dash, never part of a longer phrase that is another
 listed page's name ("cast iron" in "cast iron skillet"), and never taken from the title, a subheading (unless asked for), code, an existing link or words already given
 to another page. The same words never lead to two pages, wherever they appear (a contents list in the draft doesn't count), and are never offered as wording for
 two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
-a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
+a period or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
 Nor does "&" match "and": "Heating & Cooling" is not found in "heating and cooling".
 
 Every other place the page's own words are free is listed too, in reading order. A phrase two pages share is listed for both
@@ -925,7 +925,7 @@ Each page is then one of:
 |---|---|---|
 | Corpus | The top 10 to 30 results | Same: the first ten readable results |
 | Term importance | Agreement across pages, or TF-IDF among them | Agreement decides what is kept; TF-IDF against general English sets the weight |
-| Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
+| Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalized: robust to one outlier |
 | Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
 | Readability | Often scored, by a reading-grade formula | Reading grade and sentence length beside the pages' range, never scored |
@@ -935,7 +935,7 @@ Each page is then one of:
 | Determinism | Not stated; some use model calls | Guaranteed |
 | Competitor selection | Often auto-picks the best-scoring pages | Reads in rank order; picking by score is circular |
 | Brand names | Mostly left to the user to mute | Filtered against competitor domains |
-| Topic-level judgement | Newer tools score topics with models | Not in the score. Planned as a separate, labelled layer |
+| Topic-level judgment | Newer tools score topics with models | Not in the score. Planned as a separate, labeled layer |
 
 Known weaknesses we share with the field: a score built from terms can be
 raised by listing terms; the ranking pages may be wrong or thin; ten pages are
@@ -956,7 +956,7 @@ research or the first real briefs disagreed with it, the method changed:
    did you say it about as much as the pages do.
 3. **Ranges.** The note used the interquartile range. The top of the range is
    now the second-highest page, for the reason given above, and counts are
-   length-normalised, which the note did not cover.
+   length-normalized, which the note did not cover.
 4. **Term weighting.** The note warned that IDF on ten pages rewards junk and
    that plain document frequency rewards boilerplate, and proposed combining
    them. Confirmed: agreement across pages decides which terms are kept, and

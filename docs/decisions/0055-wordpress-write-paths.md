@@ -17,9 +17,9 @@ requests and responses kept as fixtures.
 pinned in the fixtures' `compose.yaml`), Yoast SEO 29.1, Rank Math 1.0.285,
 All in One SEO 5.0.7, SEOPress 10.5.2 and The SEO Framework 5.2.3, all free
 versions (each `summary.json` records the version). None needed a paid
-licence for what's tested here. Authenticated requests used an application
+license for what's tested here. Authenticated requests used an application
 password made on the throwaway install; discovery was anonymous, and the
-Authorise screen was driven with a logged-in browser session.
+Authorize screen was driven with a logged-in browser session.
 
 The fixtures are in `backend/tests/fixtures/wordpress/captured/`, one file per
 exchange, with passwords, cookies, nonces and the site address replaced by
@@ -37,8 +37,8 @@ Each finding is what this setup showed. Where a case wasn't tried, it says so.
 | What | Confirmed |
 |---|---|
 | Finding the REST root | The home page's `Link` header names it: `<…/wp-json/>; rel="https://api.w.org/"`. With plain permalinks it's `<…/index.php?rest_route=/>`, and `/wp-json/` returns the home page as HTML with a 200, so check for JSON. `?rest_route=/` works either way. Ask for the root with `_fields` (name, url, timezone_string, namespaces, authentication): the full root lists every route and is large. |
-| Authorise application screen | Advertised in the root under `authentication.application-passwords.endpoints.authorization`. Approving sends a 302 to the return address with `site_url`, `user_login` and `password` added to its query string. A `state` value already there survives. Rejecting with no `reject_url` given sends the person to the return address with `success=false` and no password. Logged out, the screen sends the person to log in first. An `app_id` that isn't a UUID is refused. |
-| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). On a `local` install the http addresses tried were all accepted. WordPress treats a site as production unless it's set otherwise, so on a typical live site a self-hosted OpenOptimize on plain http can use the Authorise screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
+| Authorize application screen | Advertised in the root under `authentication.application-passwords.endpoints.authorization`. Approving sends a 302 to the return address with `site_url`, `user_login` and `password` added to its query string. A `state` value already there survives. Rejecting with no `reject_url` given sends the person to the return address with `success=false` and no password. Logged out, the screen sends the person to log in first. An `app_id` that isn't a UUID is refused. |
+| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). On a `local` install the http addresses tried were all accepted. WordPress treats a site as production unless it's set otherwise, so on a typical live site a self-hosted OpenOptimize on plain http can use the Authorize screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
 | Logging in | `Authorization: Basic` with the user name and application password. Over plain http on a production-type install, WordPress ignores application passwords altogether. |
 | `users/me?context=edit` | Gives `roles` and a `capabilities` map. The ones that matter: `publish_posts`, `edit_others_posts`, `upload_files`, `manage_categories`, `edit_pages`, `publish_pages`. Administrator and Editor have all of them; Author has `publish_posts` and `upload_files`; Contributor has neither. |
 | Post types | `/wp/v2/types?context=edit` lists the types with their `rest_base`. |
@@ -183,8 +183,8 @@ Things that matter for the build:
 
 | Fault | What WordPress says | How to tell |
 |---|---|---|
-| The host strips the `Authorization` header (CGI/FastCGI). Simulated by unsetting the auth values PHP receives | `users/me`: 401 `rest_not_logged_in`. Creating a post: 401 `rest_cannot_create`. The root still answers 200 | Looks exactly like a wrong password: WordPress 7.2 answers both with `rest_not_logged_in`. A password fresh from the Authorise screen rules out a typo, so a 401 then points at the host, but doesn't prove it. |
-| Application passwords switched off | Root's `authentication` is `[]`; the Authorise screen answers 501 "Application passwords are not available."; requests get 401 `rest_not_logged_in` | The empty `authentication` block, at connect time. Switched off for some roles only: the root still advertises it, and only the 401 shows. |
+| The host strips the `Authorization` header (CGI/FastCGI). Simulated by unsetting the auth values PHP receives | `users/me`: 401 `rest_not_logged_in`. Creating a post: 401 `rest_cannot_create`. The root still answers 200 | Looks exactly like a wrong password: WordPress 7.2 answers both with `rest_not_logged_in`. A password fresh from the Authorize screen rules out a typo, so a 401 then points at the host, but doesn't prove it. |
+| Application passwords switched off | Root's `authentication` is `[]`; the Authorize screen answers 501 "Application passwords are not available."; requests get 401 `rest_not_logged_in` | The empty `authentication` block, at connect time. Switched off for some roles only: the root still advertises it, and only the 401 shows. |
 | REST blocked for logged-out visitors | Root answers 401 to a logged-out request, 200 with the password | Retry discovery with the password. With it, reading the user and creating a post both worked. |
 | REST switched off for everyone | 403 (the code depends on the plugin) | None: nothing can be done over REST. |
 | `Link` header removed | No `Link` on the home page | Try `/wp-json/`, then `/?rest_route=/`. |
@@ -210,8 +210,8 @@ short, so no WordPress stylesheet or script is committed.
   list items and table cells that hold more than one line.
 - #262 (connect) can tell "switched off" and "http only" apart from a bad
   password at connect time, but can't prove a stripped header: a 401 right
-  after the Authorise screen is the best hint. Against a production-type site,
-  self-hosted installs on plain http can use the Authorise redirect only when
+  after the Authorize screen is the best hint. Against a production-type site,
+  self-hosted installs on plain http can use the Authorize redirect only when
   reached at `127.0.0.1` or `[::1]`; otherwise they paste.
 - #263 (send) writes SEO fields in the create or update request for Yoast
   (shown on 29.1, expected from 27.7), All in One SEO and SEOPress, and with one extra request for Rank
@@ -220,5 +220,5 @@ short, so no WordPress stylesheet or script is committed.
   store the slug and `modified_gmt` WordPress returns.
 - #264 (updates) can compare `modified_gmt`, but must check for the trash
   status itself, because an update to a trashed post succeeds.
-- Plugin behaviour moves between releases, as Yoast 27.7 shows. Re-run the
+- Plugin behavior moves between releases, as Yoast 27.7 shows. Re-run the
   spike (one script) before relying on it for new versions.

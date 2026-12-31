@@ -69,7 +69,7 @@ def test_the_related_searches_are_offered_without_what_is_covered(owner, choosin
 
 
 def test_a_picked_search_adds_its_results_and_keeps_the_ticks(owner, choosing, searches):
-    # Two unticked, and fewer than a build needs: more pages are on their way.
+    # Two cleared, and fewer than a build needs: more pages are on their way.
     mine = [url(KEYWORD, 2), url(KEYWORD, 4)]
     asked = send(owner, "post", f"/api/briefs/{choosing}/also", {"also": ["rye starter"], "urls": mine})
     assert asked.status_code == 200, asked.content
@@ -158,7 +158,7 @@ def test_only_the_new_keyword_is_searched_whatever_the_cache_holds(owner, choosi
     # The AI Overview is the main keyword's alone.
     assert bought == [("rye starter", False)]
     after = owner.get(f"/api/briefs/{choosing}").json()["found"]
-    # Every page that was listed still is, the unticked ones too.
+    # Every page that was listed still is, the cleared ones too.
     assert [f["url"] for f in after[: len(before)]] == [f["url"] for f in before]
     assert ticked({"found": after}) == {*mine, "https://new.example/"}
     assert after[-1]["note"] == f'Already listed under "{KEYWORD}"' and not after[-1]["choosable"]

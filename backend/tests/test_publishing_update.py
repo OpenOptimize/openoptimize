@@ -87,7 +87,7 @@ def test_only_what_changed_here_is_emptied_there(owner, wp, connected, brief):
 
 def test_a_slug_wordpress_changed_is_not_asked_for_again(owner, wp, connected, brief):
     wp.add_post("Another", "best-gutter-guards")
-    sent(owner, brief, connected)
+    again(owner, brief, connected, as_new=True)
     again(owner, brief, connected)
     assert "slug" not in wp.posts[1]["body"] and wp.posts[1]["slug"] == "best-gutter-guards-2"
     Draft.objects.update(slug="guards")
@@ -124,7 +124,9 @@ def test_another_connection_gets_its_own_post(owner, wp, workspace, connected, b
     from .test_publishing_section import another
 
     staging = another(connected)
-    send(owner, "post", f"/api/publishing/briefs/{brief.id}/send", {"connection": str(staging.id)})
+    # Both are the one site in this test, so the first post is found there.
+    body = {"connection": str(staging.id), "as_new": True}
+    send(owner, "post", f"/api/publishing/briefs/{brief.id}/send", body)
     work()
     assert len(wp.posts) == 2 and Publication.objects.count() == 2
     assert "New words." not in post["content"]["raw"]
@@ -419,10 +421,10 @@ def test_leaving_rank_math_for_a_copy_of_what_was_sent(owner, wp, connected, bri
     assert (attempt.asked, attempt.error) == (asked, "")
 
 
-# --- binned, deleted, live --------------------------------------------------------------------------
+# --- in the Trash, deleted, live --------------------------------------------------------------------------
 
 
-def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
+def test_a_post_in_the_trash_leads_to_a_new_one(owner, wp, connected, brief, post):
     keep(owner, brief, connected, status="pending")
     wp.edit(post, status="trash")
     again(owner, brief, connected)
@@ -433,7 +435,7 @@ def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     assert post["status"] == "trash"
 
 
-def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
+def test_a_slug_in_the_trash_is_not_offered(owner, wp, connected, brief, post):
     slug = post["slug"]
     # WordPress renames what it bins.
     wp.edit(post, status="trash", slug=f"{slug}__trashed")
@@ -447,7 +449,8 @@ def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
 def test_a_deleted_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     wp.posts.clear()
     again(owner, brief, connected)
-    assert asks(owner, brief) == {"why": "deleted", "version": "", "link": "", "keeps_versions": False}
+    nothing = {"version": "", "link": "", "keeps_versions": False, "found": None, "seen": None}
+    assert asks(owner, brief) == {"why": "deleted", **nothing}
     publication, _ = again(owner, brief, connected, as_new=True)
     assert publication.post_id == wp.posts[0]["id"] and publication.asks == {}
 
@@ -686,7 +689,7 @@ def test_words_written_in_the_library_stay(owner, wp, connected, brief):
 def test_what_a_lost_update_filled_in_can_be_emptied(owner, wp, connected, brief, post):
     write(brief, paragraph("Words."), excerpt="Short", slug="short", revision=5)
     wp.fails("POST", WRITES, LOST, after=True)
-    signing_in = "GET", "wp/v2/users/me", web_page(503), False
+    signing_in = "GET", "wp/v2/users/me", web_page(503), False, ""
     update = wp._update
 
     def then_down(post_id, body):
@@ -703,7 +706,7 @@ def test_what_a_lost_update_filled_in_can_be_emptied(owner, wp, connected, brief
     assert (post["excerpt"]["raw"], post["slug"]) == ("", "best-gutter-guards")
 
 
-def test_rank_maths_fields_are_emptied_until_it_works(owner, wp, connected, brief):
+def test_rank_math_fields_are_emptied_until_it_works(owner, wp, connected, brief):
     wp.seo = "rank_math"
     PublishConnection.objects.update(seo_plugin="rank_math")
     sent(owner, brief, connected)
@@ -768,7 +771,7 @@ def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, bri
     assert attempt.left_out == {} and post["meta"]["_yoast_wpseo_title"] == ""
 
 
-def test_rank_maths_fields_are_not_written_after_a_break(owner, wp, connected, brief, monkeypatch):
+def test_rank_math_fields_are_not_written_after_a_break(owner, wp, connected, brief, monkeypatch):
     """The worker dies between the post and its SEO fields, and someone writes their own."""
     wp.seo = "rank_math"
     PublishConnection.objects.update(seo_plugin="rank_math")
