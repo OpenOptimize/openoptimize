@@ -228,7 +228,14 @@ def take_batch(log: CrawlerLog, read: Callable[[int], bytes]) -> Counts:
     return sieve.counts
 
 
-def _let_it_catch_up(log: CrawlerLog) -> None:
+def _counting_goes_on() -> bool:
+    """Whether the worker is at it for any site, in any workspace: this one's turn is then to come."""
+    since = timezone.now() - timedelta(seconds=STUCK_SECONDS)
+    busy = Job.objects.filter(kind__in=(COUNT_JOB, REMOVE_JOB), status=Job.Status.RUNNING)
+    return busy.filter(locked__gte=since).exists()
+
+
+def _let_it_catch_up(log: CrawlerLog, upload: LogUpload) -> None:
     """Read no faster than the worker counts: what waits is the only copy of it on the disk."""
     # Those that failed wait for their next try, however well the worker is doing.
     fresh = LogBatch.objects.in_workspace(log.workspace_id).filter(log_id=log.id, tries=0)
@@ -237,7 +244,7 @@ def _let_it_catch_up(log: CrawlerLog) -> None:
         now = _waiting(log), fresh.count()
         if now[0] < WAITING_MAX and now[1] < FILE_WAITING_MAX:
             return
-        if left is None or now[0] < left[0] or now[1] < left[1]:
+        if left is None or now[0] < left[0] or now[1] < left[1] or _counting_goes_on():
             since = time.monotonic()
         elif time.monotonic() - since > STUCK_SECONDS:
             raise Unreadable(
@@ -245,6 +252,8 @@ def _let_it_catch_up(log: CrawlerLog) -> None:
                 "then add the file again: nothing is counted twice."
             )
         left = now
+        # Still being read, and so not to be taken for one whose reader died.
+        LogUpload.objects.in_workspace(log.workspace_id).filter(id=upload.id).update(touched=timezone.now())
         time.sleep(1)
 
 
@@ -296,7 +305,7 @@ def take_file(workspace: Workspace, user_id, site_id, name: str, read: Callable[
             if len(held) >= ROWS or (n % 500 == 0 and time.monotonic() - said > SAID_EVERY):
                 now, held, said = held, [], time.monotonic()
                 keep(now)
-                _let_it_catch_up(log)
+                _let_it_catch_up(log, upload)
     except Unreadable as e:
         error = str(e)
     except OSError:

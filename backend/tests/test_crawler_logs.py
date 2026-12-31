@@ -597,6 +597,47 @@ def test_failed_batches_dont_stop_a_file_being_read(owner, site, log, failing, m
     assert (said["counts"]["kept"], said["error"]) == (10, "")
 
 
+def test_a_file_waits_while_the_worker_is_busy_with_others(owner, site, log, monkeypatch):
+    monkeypatch.setattr(logs, "ROWS", 1)
+    monkeypatch.setattr(logs, "FILE_WAITING_MAX", 2)
+    monkeypatch.setattr(logs, "STUCK_SECONDS", 1)
+    workspace = Site.objects.get(id=site["id"]).workspace
+    other = Job.objects.create(
+        workspace=workspace, kind=logs.REMOVE_JOB, payload={}, status="running", locked=timezone.now()
+    )
+    clock, naps, seen = [0.0], [], []
+
+    def nap(_seconds):
+        """Five seconds go by. This site's turn comes after every sixth."""
+        naps.append(1)
+        clock[0] += 5
+        seen.append(LogUpload.objects.get().touched)
+        LogUpload.objects.update(touched=timezone.now() - timedelta(minutes=14))
+        Job.objects.filter(id=other.id).update(locked=timezone.now())
+        if len(naps) % 6 == 0:
+            Job.objects.filter(kind=logs.COUNT_JOB, status="queued").update(run_after=timezone.now())
+            jobs.run_next((logs.COUNT_JOB,))
+
+    monkeypatch.setattr(logs, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=nap))
+    said = add_file(owner, site, text(*[asked(at=NOW + timedelta(seconds=n)) for n in range(6)]))
+    assert (said["counts"]["kept"], said["error"]) == (6, "")
+    assert len(naps) >= 6
+    assert min(seen) > timezone.now() - timedelta(minutes=10)
+
+
+def test_clearing_out_takes_turns_as_well(owner, site, log, monkeypatch):
+    post(log, asked().encode())
+    count()
+    assert send(owner, "delete", f"/api/sites/{site['id']}").status_code == 204
+    monkeypatch.setattr(counting, "TURN_SECONDS", -1)
+    jobs.run_next((logs.REMOVE_JOB,))
+    assert CrawlerLog.objects.exists()
+    assert Job.objects.filter(kind=logs.REMOVE_JOB, status="queued").count() == 1
+    while jobs.run_next((logs.REMOVE_JOB,)):
+        pass
+    assert not CrawlerLog.objects.exists()
+
+
 def test_one_cut_short_isnt_taken_to_be_whole(owner, site, log):
     """The server gives what came and then nothing, as at the end of any other."""
     body = text(asked(), asked(agent=GPTBOT))
