@@ -22,6 +22,8 @@ class SiteCount(WorkspaceOwned):
     # The first and last day with figures, or none.
     first = models.DateField(null=True, blank=True)
     last = models.DateField(null=True, blank=True)
+    # The last day all of is known of: with figures, or asked for once final and found quiet.
+    reach = models.DateField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["site"], name="portfolio_sitecount_unique")]
@@ -30,7 +32,7 @@ class SiteCount(WorkspaceOwned):
 class CountedDay(WorkspaceOwned):
     """A site's web search on one day, worked out ahead by the rules of `googledata.figures`: by
     page, and beside it as each property that could stand for the whole site counts it. There is
-    a row for every day from the site's first to its last."""
+    a row for every day from the site's first to the last anything is known of."""
 
     id = models.BigAutoField(primary_key=True)
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+", db_index=False)
@@ -42,7 +44,8 @@ class CountedDay(WorkspaceOwned):
     # The impressions that came with a position, and the sum of each position times its impressions.
     placed = models.BigIntegerField(default=0)
     weighted = models.FloatField(default=0)
-    # Whether the property has the day, and whether it says all there is to say of the site then.
+    # Whether it, or any of the site's properties when by page, has figures for the day, and
+    # whether they say all there is to say of the site then.
     held = models.BooleanField(default=True)
     fits = models.BooleanField(default=True)
     # False when some or all of the day never came in, so zero here says nothing.

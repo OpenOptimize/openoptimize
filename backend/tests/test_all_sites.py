@@ -9,7 +9,8 @@ from django.utils import timezone
 from accounts.models import Workspace
 from briefs import jobs
 from googledata import query, sitepages
-from googledata.models import Property, SearchDay, SearchPart, SiteProperty
+from googledata.models import PageDay, Property, SearchDay, SearchPart, SiteProperty
+from googledata.properties import google_today
 from portfolio import counting, reading
 from portfolio.models import CountedDay, SiteChoice, SiteCount
 from sites.models import SiteScope
@@ -22,6 +23,7 @@ from .test_search_console import (  # noqa: F401 - `fake` is a fixture
     D3,
     WWW,
     erase,
+    error,
     fake,
     fetch,
     site_for,
@@ -129,7 +131,7 @@ def test_new_days_and_changes_to_a_site_are_counted_again_and_nothing_else_is(ow
     fetch(owner, site)
     said = counted(owner)
     assert (of(said, site)["state"], of(said, site)["now"]["clicks"]) == ("ready", 3)
-    before = set(CountedDay.objects.values_list("id", flat=True))
+    before = set(CountedDay.objects.filter(day=D1).values_list("id", flat=True))
     google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)], D2: [row(f"{WWW}a", 4, 40, 2.0)]})
     fetch(owner, site)
     assert of(counted(owner), site)["now"]["clicks"] == 7
@@ -137,6 +139,7 @@ def test_new_days_and_changes_to_a_site_are_counted_again_and_nothing_else_is(ow
     # Once what came in is older than the time an import can take to commit, there is nothing to do.
     long_ago = timezone.now() - timedelta(hours=1)
     SearchDay.objects.update(imported=long_ago)
+    SearchPart.objects.update(imported=long_ago)
     Property.objects.update(imported_at=long_ago)
     assert counting.waiting(Workspace.objects.get()) == []
     # What it covers is what is counted, so the old figures are of another site.
@@ -211,7 +214,9 @@ def test_a_quiet_day_is_zero_once_google_was_asked_and_unknown_until_then(owner,
     said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"], said["unfair"]) == ([5, 0, 0], False, "")
     Property.objects.filter(site_url=OTHER).update(imported_at=timezone.now() - timedelta(days=5))
-    said = of(get(owner, range=days, compare="none"), two)
+    # An import never goes back in time, so it is told to count again.
+    SiteCount.objects.update(shape="")
+    said = of(counted(owner, range=days, compare="none"), two)
     assert (said["clicks"], said["partial"]) == ([5, None, None], True)
     said = of(get(owner, range=f"{D3}_{D3}", compare=f"{D1}_{D1}"), two)
     assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
@@ -240,11 +245,119 @@ def test_days_that_never_came_in_are_not_zero(owner, google):
     fetch(owner, site, 2)
     counted(owner)
     lost = [D3 - DAY * n for n in (8, 9, 10)]
-    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, known=False)
+    CountedDay.objects.filter(day__in=lost).update(clicks=0, impressions=0, held=False, known=False)
     said = of(get(owner, range=f"{lost[-1]}_{lost[0]}", compare="none"), site)
     assert (said["now"], said["unfair"], said["clicks"]) == (None, "none", [])
     said = of(get(owner, range=f"{lost[-1] - DAY}_{lost[0]}", compare="none"), site)
     assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (2, True, [2, None, None, None])
+
+
+def two_hosts(owner) -> str:
+    site = site_for(owner)
+    workspace = Workspace.objects.get()
+    SiteScope.objects.create(
+        workspace=workspace, site_id=site, kind="include", host="other.example", path="/"
+    )
+    return site
+
+
+def test_a_property_google_is_later_with_is_no_fall(owner, google):
+    last = google_today() - DAY * 2
+    google.add(WWW, {last - DAY * n: [row(f"{WWW}a", 10, 100, 2.0)] for n in range(3)})
+    google.add(OTHER, {last - DAY * n: [row(f"{OTHER}a", 90, 900, 2.0)] for n in (1, 2)})
+    site = two_hosts(owner)
+    use(owner, site, WWW, OTHER)
+    fetch(owner, site, 1)
+    # Left to itself, the screen ends on the day all of it is in.
+    assert counted(owner, range="7")["dates"]["last"] == str(last - DAY)
+    whole = site_for(owner, name="Whole")
+    use(owner, whole, WWW)
+    said = of(counted(owner, range=f"{last}_{last}", compare=f"{last - DAY}_{last - DAY}"), site)
+    assert (said["now"]["clicks"], said["before"], said["unfair"]) == (10, None, "gaps")
+    assert said["partial"]
+
+
+def test_what_one_property_has_is_shown_while_another_has_nothing_yet(owner, google):
+    google.add(WWW, {day: [row(f"{WWW}a", 50, 500, 2.0)] for day in (D1, D2, D3)})
+    google.add(OTHER, {})
+    site = two_hosts(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    use(owner, site, WWW, OTHER)
+    said = of(counted(owner, range=f"{D1}_{D3}", compare="none"), site)
+    assert (said["now"]["clicks"], said["partial"], said["clicks"]) == (150, True, [50, 50, 50])
+
+
+def test_days_whose_pages_are_still_to_come_are_counted(owner, google):
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    old = timezone.now() - timedelta(hours=3)
+    for model in (SearchDay, SearchPart):
+        model.objects.update(imported=old)
+    Property.objects.update(imported_at=old)
+    counted(owner)
+    assert counting.waiting(Workspace.objects.get()) == []
+    google.rows[WWW][D2] = [row(f"{WWW}a", 40, 400, 2.0)]
+    google.on_query = lambda asked: error("quotaExceeded") if "page" in asked["dimensions"] else None
+    fetch(owner, site)
+    said = of(counted(owner, range=f"{D1}_{D2}", compare="none"), site)
+    assert (said["now"]["clicks"], said["clicks"]) == (43, [3, 40])
+
+
+def test_days_an_import_skipped_after_the_last_figures_are_unknown(owner, google):
+    today = google_today()
+    google.add(WWW, {today - DAY * n: [row(f"{WWW}a", 10, 100, 2.0)] for n in (6, 95)})
+    google.add(OTHER, {today - DAY * n: [row(f"{OTHER}a", 10, 100, 2.0)] for n in (90, 91)})
+    one, two = site_for(owner), site_for(owner, OTHER, name="Other")
+    use(owner, one, WWW)
+    use(owner, two, OTHER)
+    fetch(owner, one, 6)
+    fetch(owner, two, 6)
+    stopped, held = timezone.now() - DAY * 85, Property.objects.filter(site_url=OTHER)
+    held.update(imported_at=stopped)
+    for model in (SearchDay, SearchPart):
+        model.objects.filter(property__in=held).update(imported=stopped)
+    fetch(owner, two, 1)
+    asked = {
+        "range": f"{today - DAY * 70}_{today - DAY * 69}",
+        "compare": f"{today - DAY * 91}_{today - DAY * 90}",
+    }
+    said = of(counted(owner, **asked), two)
+    assert (said["now"], said["before"], said["unfair"]) == (None, None, "none")
+
+
+def test_figures_saved_behind_newer_ones_of_the_same_day_are_counted(owner, google):
+    google.add(WWW, {D1: [row(f"{WWW}a", 3, 30, 2.0)]})
+    google.add(DOMAIN, {D1: [row(f"{WWW}b", 4, 40, 2.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW, DOMAIN)
+    fetch(owner, site)
+    counted(owner)
+    # Stamped before the newest of that day, and only saved once it had been counted.
+    PageDay.objects.filter(property__site_url=WWW).update(clicks=1000)
+    SiteCount.objects.update(counted=timezone.now() - timedelta(hours=1))
+    count()
+    counting.nudge(Workspace.objects.get())
+    count()
+    assert CountedDay.objects.get(property=None, day=D1).clicks == 1000
+
+
+def test_a_week_cut_short_in_the_dates_compared_with_is_not_drawn(owner, google):
+    last = google_today() - DAY * 5
+    google.add(WWW, {last - DAY * n: [row(f"{WWW}a", 10, 100, 2.0)] for n in (0, 190)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site, 12)
+    counted(owner)
+    CountedDay.objects.update(clicks=10, impressions=100, known=True)
+    now, before = f"{last - DAY * 109}_{last}", f"{last - DAY * 190}_{last - DAY * 161}"
+    said = of(get(owner, range=now, compare=before), site)
+    assert set(said["clicks"][1:]) == {70}
+    # Counted from the start, whose first week is short too; the one the thirty days end in is left out.
+    drawn = [n for n in said["clicks_before"] if n is not None]
+    assert drawn == [50, 70, 70, 70]
 
 
 def test_the_screen_keeps_asking_until_the_newest_days_are_counted(owner, google):
