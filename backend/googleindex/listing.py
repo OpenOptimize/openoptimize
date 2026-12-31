@@ -8,11 +8,12 @@ does (docs/decisions/0110). A page nobody has an answer for is unknown, and neve
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal, get_args
 from uuid import UUID
 
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from accounts.models import Workspace
@@ -54,6 +55,8 @@ class Row:
     dropped: datetime | None = None
     # Found after the site's first pages were, so it may be new and not only new to us.
     joined: bool = False
+    # What about the page wants looking at.
+    needs: list[Need] = field(default_factory=list)
 
     @property
     def status(self) -> Status:
@@ -74,8 +77,7 @@ class Row:
         """The address the page itself names as the main one. Empty when it is this one, or none."""
         return other(self.known.user_canonical, self.address) if self.known else ""
 
-    def needs(self, now: datetime) -> list[Need]:
-        """What about the page wants looking at."""
+    def wants(self, now: datetime) -> list[Need]:
         out = self.status == "not-indexed"
         age = now - self.first_seen
         known = self.known
@@ -83,11 +85,16 @@ class Row:
             "dropped": out and self.dropped is not None,
             "new-out": out and self.joined and self.dropped is None and NEW_GIVEN <= age < NEW_UNTIL,
             "sitemap-out": out and self.in_sitemap is True,
-            # A page that names the address Google shows meant that.
+            # A page that names the address Google shows meant that, and so did one that redirects.
             "other-address": bool(self.google_address)
+            and not reasons.redirects(self.reason)
             and bool(other(known.google_canonical, known.user_canonical or self.address)),
             "clicks-no-sitemap": bool(self.clicks) and self.in_sitemap is False,
-            "stale": known is not None and known.crawled is not None and now - known.crawled > STALE,
+            # As of when Google was asked: it may have been back since.
+            "stale": known is not None
+            and known.crawled is not None
+            and known.checked is not None
+            and known.checked - known.crawled > STALE,
         }
         return [need for need in NEEDS if found[need]]
 
@@ -127,42 +134,66 @@ def everything(workspace: Workspace, site_id: UUID) -> list[Row]:
         if known.page_id in rows and known.address == rows[known.page_id].address:
             rows[known.page_id].known = known
     listed = SitePage.objects.in_workspace(workspace).filter(site_id=site_id)
-    for page_id, mapped in listed.values_list("page_id", "in_sitemap"):
+    since: dict[UUID, datetime | None] = {}
+    for page_id, mapped, when in listed.values_list("page_id", "in_sitemap", "listed"):
         if page_id in rows:
             rows[page_id].in_sitemap = mapped
-    for page_id, seen in _dropped(workspace, [r.id for r in rows.values() if r.status == "not-indexed"]):
+            since[page_id] = when
+    for page_id, seen in _dropped(workspace, own, rows):
         rows[page_id].dropped = seen
-    began = min((row.first_seen for row in rows.values()), default=None)
-    for row in rows.values():
-        row.joined = row.first_seen - began > timedelta(days=1)
+    # Empty for a page listed before this was kept: then all that have a date came later.
+    earlier = None in since.values()
+    began = min((when for when in since.values() if when), default=None)
+    for page_id, when in since.items():
+        rows[page_id].joined = when is not None and (earlier or when - began > timedelta(days=1))
     if search_pages._last_day(workspace, site_id) is not None:
         clicks = checking.clicks_of(workspace, site_id)
         for row in rows.values():
             row.clicks = clicks.get(row.id, 0)
+    now = timezone.now()
+    for row in rows.values():
+        row.needs = row.wants(now)
     return list(rows.values())
 
 
-def _dropped(workspace: Workspace, page_ids: list[UUID]) -> list[tuple[UUID, datetime]]:
-    """Those of these pages that were in the index before, and when they were first seen out of it."""
-    changes = IndexChange.objects.in_workspace(workspace).filter(page_id__in=page_ids)
+def _dropped(workspace: Workspace, own: QuerySet, rows: dict[UUID, Row]) -> list[tuple[UUID, datetime]]:
+    """The pages not in the index that were before, and when they were first seen out of it. Only
+    at the address they have now: Google dropped nothing when a page moved."""
+    out = PageIndex.objects.in_workspace(workspace).filter(page_id__in=own, indexed=False)
+    changes = IndexChange.objects.in_workspace(workspace).filter(page_id__in=out.values("page_id"))
     found: dict[UUID, datetime | None] = {}
     was: set[UUID] = set()
-    for page_id, indexed, seen in changes.order_by("seen", "id").values_list("page_id", "indexed", "seen"):
+    changes = changes.order_by("seen", "id").values_list("page_id", "address", "indexed", "seen")
+    for page_id, address, indexed, seen in changes:
+        if page_id not in rows or rows[page_id].address != address:
+            continue
         if indexed:
             was.add(page_id)
             found[page_id] = None
         elif indexed is False and page_id in was and found.get(page_id) is None:
             found[page_id] = seen
-    return [(page, seen) for page, seen in found.items() if seen is not None]
+    return [(page, seen) for page, seen in found.items() if seen and rows[page].status == "not-indexed"]
 
 
-def needing(rows: list[Row], now: datetime) -> list[dict]:
-    """How many pages want looking at, by what for. None for what can't be said of this site."""
-    counts = Counter(need for row in rows for need in row.needs(now))
-    mapped = any(row.in_sitemap is not None for row in rows)
-    figures = any(row.clicks is not None for row in rows)
-    unknown = {"sitemap-out": not mapped, "clicks-no-sitemap": not mapped or not figures}
-    return [{"need": n, "pages": None if unknown.get(n) else counts[n]} for n in NEEDS]
+def needing(rows: list[Row]) -> list[dict]:
+    """How many pages want looking at, by what for. None when none is known to and some can't be
+    told, and `least` when there may be more than are counted."""
+    counts = Counter(need for row in rows for need in row.needs)
+    unmapped = [row for row in rows if row.in_sitemap is None]
+    figures = {"clicks-no-sitemap": bool(rows) and all(row.clicks is None for row in rows)}
+    unknown = {
+        "sitemap-out": any(row.status == "not-indexed" for row in unmapped),
+        "clicks-no-sitemap": figures["clicks-no-sitemap"] or any(row.clicks for row in unmapped),
+    }
+    return [
+        {
+            "need": n,
+            "pages": counts[n] or (None if unknown.get(n) else 0),
+            "least": bool(counts[n] and unknown.get(n)),
+            "figures": figures.get(n, False),
+        }
+        for n in NEEDS
+    ]
 
 
 def by_reason(rows: list[Row]) -> list[dict]:
@@ -175,9 +206,7 @@ def by_reason(rows: list[Row]) -> list[dict]:
     return sorted(found, key=lambda r: (r["indexed"], -r["pages"], r["reason"]))
 
 
-def narrowed(
-    rows: list[Row], search: str, status: str, reason: str, need: str = "", now: datetime | None = None
-) -> list[Row]:
+def narrowed(rows: list[Row], search: str, status: str, reason: str, need: str = "") -> list[Row]:
     words = search.casefold().split()
     return [
         row
@@ -185,7 +214,7 @@ def narrowed(
         if all(any(w in row.value(text) for text in WORDS) for w in words)
         and (not status or row.status == status)
         and (not reason or row.reason == reason)
-        and (not need or need in row.needs(now or timezone.now()))
+        and (not need or need in row.needs)
     ]
 
 
@@ -273,6 +302,7 @@ def one(workspace: Workspace, site_id: UUID, page_id: UUID) -> dict | None:
 def _change(c: IndexChange, page: Page) -> dict:
     return {
         "seen": c.seen,
+        "address": other(c.address, page.address),
         "status": "unknown" if c.indexed is None else "indexed" if c.indexed else "not-indexed",
         "reason": c.coverage,
         "google_address": other(c.google_canonical, page.address),

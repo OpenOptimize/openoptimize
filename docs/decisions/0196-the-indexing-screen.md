@@ -13,7 +13,7 @@
   ([0059](0059-site-index.md)).
 - **Clicks are the last 28 days with figures,** as the order of checking uses. With no figures there is no column.
 - **Check now is a job of its own, and goes first.** Checks made by themselves stop after the page they are on and go to the back of the queue. It may use all 2,000 of the day, so
-  the 200 kept back are for this. More pages than are left is refused before it starts, not half done.
+  the 200 kept back are for this. More pages than are left is refused before it starts, counting what is still waiting. One property that fails doesn't stop another's pages.
 - **It has the person's authority, not the workspace's:** it stops if they lose their role. How far it got is read from when each page was last asked about, so it goes on from
   there after a restart. One at a time for each site.
 - **"Ask to index" is a link to Search Console,** offered where nothing on the page itself stands in the way. Google's Indexing API takes only
@@ -24,5 +24,5 @@
 ## Consequences
 
 - All of a site's pages are read each time the list is, as in Pages.
-- With one worker thread, someone's check can still wait behind another person's.
+- With one worker thread, someone's check can wait up to five minutes behind another person's, which then stands aside.
 - What Google's own link opens, and whether it lands on the page for every account, needs a real account to prove.

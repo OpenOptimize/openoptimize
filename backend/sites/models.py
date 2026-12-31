@@ -13,6 +13,7 @@ import uuid
 
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from briefs.models import WorkspaceOwned
 
@@ -245,6 +246,8 @@ class SitePage(WorkspaceOwned):
     # Whether one of the site's sitemaps has it (docs/decisions/0197). Empty when that isn't known:
     # its sitemaps have not been read since this was kept, or it has none.
     in_sitemap = models.BooleanField(null=True)
+    # When the site came to list the page. Empty for those listed before this was kept.
+    listed = models.DateTimeField(null=True, default=timezone.now)
 
     class Meta:
         constraints = [

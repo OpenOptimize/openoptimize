@@ -657,6 +657,8 @@ export type IndexChecking = {
   indexed: number
   /** Pages in none of the site's properties. */
   outside: number
+  /** Pages in a property that Google hasn’t answered for yet. */
+  waiting: number
   round_days: number | null
   has_figures: boolean
   properties: IndexThrough[]
@@ -681,6 +683,8 @@ export type IndexRow = {
   rich_types: string[]
   dropped: string | null
   needs: IndexNeed[]
+  /** The property whose allowance it uses. Empty when it can't be checked. */
+  site_url: string
 }
 export type IndexList = {
   rows: IndexRow[]
@@ -690,11 +694,13 @@ export type IndexList = {
   counts: { indexed: number; not_indexed: number; unknown: number }
   reasons: IndexReason[]
   /** No number where it can't be said. */
-  needs: { need: IndexNeed; pages: number | null }[]
+  /** `pages` is null when it can't be said, and `least` when there may be more. `figures`: what is missing is Search Console's figures. */
+  needs: { need: IndexNeed; pages: number | null; least: boolean; figures: boolean }[]
   days: { day: string; pages: number; checked: number; indexed: number }[]
 }
-export type IndexChange = { seen: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
+export type IndexChange = { seen: string; address: string; status: IndexStatus; reason: string; google_address: string; own_address: string; robots: string; indexing: string; fetch: string; rich: string }
 export type IndexDetail = {
+  row: IndexRow
   meaning: string
   robots: string
   indexing: string

@@ -32,9 +32,9 @@ happened.
 - **In the sitemap, not indexed:** your sitemap lists it, but Google doesn't have it.
 - **Google picked another address:** Google shows a different address from the one the page names as its main one.
 - **Clicks, but not in the sitemap:** people reach it from search, but your sitemap leaves it out.
-- **Not crawled for 90 days:** Google hasn't read it since, so it hasn't seen any changes.
+- **Not crawled for 90 days:** when we last asked, Google hadn't read it for that long, so it hadn't seen any changes.
 
-A dash means it can't be counted yet. Use **Find pages** in **Pages** to read the sitemap again. A line with no pages isn't shown.
+A dash means it can't be counted yet. A **+** means there may be more. To read the sitemap again, open **Pages**, then **More**, then **Find new pages**. A line with no pages isn't shown.
 
 ## Check a page now
 

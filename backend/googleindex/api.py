@@ -8,7 +8,6 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from django.http import HttpRequest
-from django.utils import timezone
 from ninja import Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -37,6 +36,7 @@ class ThroughOut(Schema):
     # How many of these pages can be checked by themselves in a day, as the property's allowance
     # is shared with every other site here that uses it.
     share: int
+    # Asked about by themselves today, whether or not Google answered.
     checked_today: int
     # What Google allows for the property in a day, and what this install has used of it today.
     limit: int
@@ -65,6 +65,8 @@ class CheckingOut(Schema):
     indexed: int
     # Pages in none of the site's properties, which Google can't be asked about.
     outside: int
+    # Pages in one of them that Google hasn't answered for yet.
+    waiting: int
     # Days until every page has been checked once more. None when none can be.
     round_days: int | None
     has_figures: bool
@@ -104,6 +106,8 @@ class RowOut(Schema):
     # When it was first seen out of the index after being in it, and what wants looking at.
     dropped: datetime | None
     needs: list[listing.Need]
+    # The property it is asked about through, whose allowance it uses. Empty when none has it.
+    site_url: str
 
 
 class ReasonOut(Schema):
@@ -118,6 +122,10 @@ class NeedOut(Schema):
     need: listing.Need
     # None when it can't be said: the site's sitemaps have not been read, say.
     pages: int | None
+    # There may be more than that.
+    least: bool
+    # What is missing is Search Console's figures.
+    figures: bool
 
 
 class DayOut(Schema):
@@ -158,6 +166,8 @@ class RichOut(Schema):
 
 class ChangeOut(Schema):
     seen: datetime
+    # The address it was about, when the page has moved since.
+    address: str
     status: Stands
     reason: str
     google_address: str
@@ -169,6 +179,7 @@ class ChangeOut(Schema):
 
 
 class PageOut(Schema):
+    row: RowOut
     meaning: str
     robots: str
     indexing: str
@@ -252,32 +263,32 @@ def list_pages(
     """The site's pages by what Google last said of each, with how the site stood over time."""
     workspace = allowed(request, Action.MANAGE).workspace
     _site(workspace, site_id)
-    now = timezone.now()
     everything = listing.everything(workspace, site_id)
     has_figures = any(row.clicks is not None for row in everything)
     sort = sort or ("clicks" if has_figures else "title")
     descending = direction == "desc" if direction else sort not in listing.FIRST_UP
-    rows = listing.ordered(listing.narrowed(everything, q, status, reason, need, now), sort, descending)
+    rows = listing.ordered(listing.narrowed(everything, q, status, reason, need), sort, descending)
     # The last page when the one asked for has gone, as rows leave a filtered list.
     page = min(page, max(1, -(-len(rows) // PAGE_SIZE)))
     shown = rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
     answers = listing.answers(workspace, [row.id for row in shown])
+    through = properties.of_site(workspace, site_id)
     counts = {"indexed": 0, "not_indexed": 0, "unknown": 0}
     for row in everything:
         counts[row.status.replace("-", "_")] += 1
     return {
-        "rows": [_row(row, answers.get(row.id) or {}, now) for row in shown],
+        "rows": [_row(row, answers.get(row.id) or {}, through) for row in shown],
         "total": len(rows),
         "page": page,
         "page_size": PAGE_SIZE,
         "counts": counts,
         "reasons": listing.by_reason(everything),
-        "needs": listing.needing(everything, now),
+        "needs": listing.needing(everything),
         "days": listing.over_time(workspace, site_id),
     }
 
 
-def _row(row: listing.Row, answer: dict, now: datetime) -> dict:
+def _row(row: listing.Row, answer: dict, through: list) -> dict:
     known = row.known
     return {
         "id": row.id,
@@ -294,7 +305,8 @@ def _row(row: listing.Row, answer: dict, now: datetime) -> dict:
         "rich": known.rich if known else "",
         "rich_types": [r["type"] for r in listing.rich_of(answer)],
         "dropped": row.dropped,
-        "needs": row.needs(now),
+        "needs": row.needs,
+        "site_url": next((p.site_url for p in through if checking.holds(p.site_url, row.address)), ""),
     }
 
 
@@ -306,4 +318,8 @@ def get_page(request: HttpRequest, site_id: UUID, page_id: UUID):
     found = listing.one(workspace, site_id, page_id)
     if found is None:
         raise HttpError(404, PAGE_GONE)
-    return found
+    row = next((r for r in listing.everything(workspace, site_id) if r.id == page_id), None)
+    if row is None:
+        raise HttpError(404, PAGE_GONE)
+    answer = listing.answers(workspace, [page_id]).get(page_id) or {}
+    return {**found, "row": _row(row, answer, properties.of_site(workspace, site_id))}

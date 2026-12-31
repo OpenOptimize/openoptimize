@@ -8,6 +8,8 @@ page was last asked about, so one that stops part way goes on from there.
 
 from __future__ import annotations
 
+import time
+from collections import defaultdict
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -20,7 +22,7 @@ from accounts.models import Workspace
 from briefs import jobs
 from briefs.models import Job
 from googledata import console, google, importing, properties
-from googledata.models import Property
+from googledata.models import Property, SiteProperty
 from googledata.properties import google_today, of_site
 from sites.models import Site
 
@@ -34,6 +36,9 @@ TOLD_FOR = {Job.Status.FAILED: timedelta(days=1), Job.Status.DONE: timedelta(hou
 
 NO_ACCESS = "The person who asked for this no longer has access."
 USED_UP = "Google's checks for today are used up. Choose the rest tomorrow."
+CHANGED = "The site's Search Console connection changed. Try again."
+# How many pages Google may refuse before it has answered for one, for that to be about the property.
+REFUSED_IN_A_ROW = 20
 Problem = SiteShare.Problem
 WHY = {
     Problem.CONNECT: "Google isn't connected.",
@@ -68,16 +73,44 @@ def start(workspace: Workspace, user_id, site_id: UUID, page_ids: list[UUID]) ->
         pages = [page for some in found.values() for page in some]
         if not pages:
             raise Refused("None of these pages is in the site's Search Console property.")
+        inside = {p.id for p in pages}
+        outside = checking.listed(workspace, site_id).filter(id__in=set(page_ids) - inside).count()
+        if outside:
+            few = "1 of these pages is" if outside == 1 else f"{outside:,} of these pages are"
+            raise Refused(f"{few} in none of the site's Search Console properties. Choose others.")
         used = allowance.used([p.site_url for p in found])
+        promised = _promised()
+        through = {}
         for prop, some in found.items():
-            left = max(0, allowance.A_DAY - used[prop.site_url])
+            key = allowance.key_of(prop.site_url)
+            left = max(0, allowance.A_DAY - used[prop.site_url] - promised[key])
             if len(some) > left:
-                raise Refused(f"Google allows {left:,} more checks today. Choose fewer pages.")
+                more = f"only {left:,} more" if left else "no more"
+                checks = "check" if left == 1 else "checks"
+                when = "Choose fewer pages." if left else "Choose them tomorrow."
+                raise Refused(f"Google allows {more} {checks} today for {prop.site_url}. {when}")
+            through[key] = len(some)
         jobs.enqueue(
             workspace,
             JOB,
-            {"subject": str(site_id), "requested_by": str(user_id), "pages": [str(p.id) for p in pages]},
+            {
+                "subject": str(site_id),
+                "requested_by": str(user_id),
+                "pages": [str(p.id) for p in pages],
+                "through": through,
+            },
         )
+
+
+def _promised() -> dict[str, int]:
+    """How many of each property's checks go to what others chose and is still waiting. Like the
+    allowance it is counted across workspaces, and says only how many."""
+    found: dict[str, int] = defaultdict(int)
+    waits = Job.objects.filter(kind=JOB, status=Job.Status.QUEUED)
+    for through in waits.values_list("payload__through", flat=True):
+        for key, pages in (through or {}).items():
+            found[key] += pages
+    return found
 
 
 def standing(workspace: Workspace, site_id: UUID) -> dict | None:
@@ -121,9 +154,14 @@ def _through(workspace, site_id: UUID, wanted: set[UUID]) -> dict[Property, list
     return checking.by_property(of_site(workspace, site_id), pages)
 
 
+class _Trouble(Exception):
+    """These pages can't be asked about through their property, for this reason."""
+
+
 def run(job: Job) -> None:
     site_id = UUID(job.payload["subject"])
     workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
+    started = time.monotonic()
 
     def alive() -> None:
         jobs.heartbeat(job)
@@ -134,31 +172,64 @@ def run(job: Job) -> None:
 
     alive()
     done = set(_asked(job).values_list("page_id", flat=True))
-    day = google_today()
-    kept = False
-    found = _through(workspace, site_id, {UUID(p) for p in job.payload["pages"]} - done)
+    left = {UUID(p) for p in job.payload["pages"]} - done
+    day, kept = google_today(), bool(done)
+    found = _through(workspace, site_id, left)
+    trouble: list[str] = []
+    if (
+        sum(len(pages) for pages in found.values())
+        < checking.listed(workspace, site_id).filter(id__in=left).count()
+    ):
+        trouble.append(CHANGED)
     try:
         for prop, pages in found.items():
-            for page, asked, answer in _answers(workspace, prop, pages, alive):
-                _keep(job, site_id, page, asked, answer)
-                kept = kept or isinstance(answer, dict)
+            try:
+                for page, asked, answer in _answers(workspace, site_id, prop, pages, alive):
+                    if google_today() != day:
+                        if kept:
+                            checking.keep_day(job, site_id, day)
+                        day, kept = google_today(), False
+                    _keep(job, site_id, page, asked, answer, allowance.key_of(prop.site_url))
+                    kept = kept or isinstance(answer, dict)
+                    if time.monotonic() - started > checking.SLICE_SECONDS and waiting():
+                        _stand_aside(job)
+                        return
+            except _Trouble as e:
+                # Another property's pages have nothing to do with it.
+                trouble.append(str(e))
     finally:
-        if kept or done:
+        if kept:
             checking.keep_day(job, site_id, day)
+    if trouble:
+        raise jobs.JobFailed(trouble[0])
 
 
-def _answers(workspace: Workspace, prop: Property, pages: list[checking.Candidate], alive):
+def _stand_aside(job: Job) -> None:
+    """Let someone else's check go first. This one goes on from where it is, a moment later."""
+    with jobs.leased(job):
+        later = timezone.now() + timedelta(seconds=5)
+        rows = Job.objects.in_workspace(job.workspace_id).filter(id=job.id)
+        rows.update(status=Job.Status.QUEUED, run_after=later, locked=None, attempts=0)
+
+
+def _answers(workspace: Workspace, site_id: UUID, prop: Property, pages: list[checking.Candidate], alive):
     """Google's answer for each page, and when it was asked. For one it won't answer about, why."""
     answered, failed, last = False, 0, None
+
+    links = SiteProperty.objects.in_workspace(workspace)
+
+    def ready() -> None:
+        alive()
+        if not links.filter(site_id=site_id, property_id=prop.id).exists():
+            raise importing._Stopped
+        checking.wait_for(prop.site_url, allowance.A_DAY, alive)
+
     try:
         source = importing._Google(workspace, prop.id)
+        source.check()
         for page in pages:
 
-            def ready() -> None:
-                alive()
-                checking.wait_for(prop.site_url, allowance.A_DAY, alive)
-
-            def ask(token: str, page=page, ready=ready) -> dict:
+            def ask(token: str, page=page) -> dict:
                 ready()
                 return inspection.inspect(token, prop.site_url, page.address, ready)
 
@@ -172,9 +243,11 @@ def _answers(workspace: Workspace, prop: Property, pages: list[checking.Candidat
                 yield page, asked, checking.NO_ANSWER
                 failed, last = failed + 1, e
                 # Google refuses a page outside the property as it does a property that can't be
-                # read, so once it has answered for one, the others were refused for themselves.
-                own = answered and isinstance(e, console.NoAccess)
-                if failed >= checking.IN_A_ROW and not own:
+                # read. Once it has answered for one, the others were refused for themselves, and
+                # until then the next page may be the one that tells.
+                refused = isinstance(e, console.NoAccess)
+                most = REFUSED_IN_A_ROW if refused else checking.IN_A_ROW
+                if failed >= most and not (refused and answered):
                     raise
                 continue
             answered, failed = True, 0
@@ -182,23 +255,25 @@ def _answers(workspace: Workspace, prop: Property, pages: list[checking.Candidat
         if last is not None and not answered:
             raise last
     except allowance.Paused:
-        raise jobs.JobFailed(WHY[Problem.QUOTA]) from None
+        raise _Trouble(WHY[Problem.QUOTA]) from None
     except allowance.UsedUp:
-        raise jobs.JobFailed(USED_UP) from None
+        raise _Trouble(USED_UP) from None
     except (importing._Reconnected, importing._Stopped):
-        raise jobs.JobFailed("The site's Search Console connection changed. Try again.") from None
+        raise _Trouble(CHANGED) from None
     except google.GoogleError as e:
         if isinstance(e, console.QuotaUsed):
             allowance.pause(prop.site_url, timezone.now() + checking.PAUSE)
-        raise jobs.JobFailed(WHY[checking.problem_of(e)]) from None
+        raise _Trouble(WHY[checking.problem_of(e)]) from None
 
 
-def _keep(job: Job, site_id: UUID, page: checking.Candidate, asked: datetime, answer: dict | str) -> None:
+def _keep(
+    job: Job, site_id: UUID, page: checking.Candidate, asked: datetime, answer: dict | str, through: str
+) -> None:
     with jobs.leased(job):
         sites = Site.objects.in_workspace(job.workspace_id).select_for_update(no_key=True)
         if sites.filter(id=site_id).first() is None:
             raise jobs.Gone
         if isinstance(answer, str):
-            checking.refused(job.workspace_id, page.id, page.address, asked, answer)
+            checking.refused(job.workspace_id, page.id, page.address, asked, answer, through)
         else:
             checking.keep_answer(job.workspace_id, page.id, page.address, asked, answer)

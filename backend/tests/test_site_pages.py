@@ -602,6 +602,10 @@ def test_which_pages_the_sitemaps_have_is_kept(place, site_web, monkeypatch):  #
     replies["/b.xml"] = httpx.Response(503)
     find(place["owner"], site)
     assert in_sitemap() == {"a": True, "b": True, "pasted": True}
+    for tail in "ab":
+        replies[f"/{tail}.xml"] = httpx.Response(503)
+    find(place["owner"], site)
+    assert in_sitemap() == {"a": True, "b": True, "pasted": True}
     replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/c"))
     replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
     find(place["owner"], site)
