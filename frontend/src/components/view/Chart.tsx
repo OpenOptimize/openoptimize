@@ -17,7 +17,7 @@ export function Chart({ view, id, from, dates }: Part) {
 }
 
 /** The chart itself, for a link's screen and for a report. */
-export function Drawn({ view, data, title = 'Google Search performance', old = false, phone }: { view: Pick<SharedView, 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before'>; data: SharedChart; title?: string; old?: boolean; phone: boolean }) {
+export function Drawn({ view, data, title = 'Google Search performance', hidden, old = false, phone }: { view: Pick<SharedView, 'site' | 'home' | 'measures' | 'type' | 'country' | 'device' | 'only' | 'period' | 'before'>; data: SharedChart; title?: string; hidden?: string; old?: boolean; phone: boolean }) {
   if (data.absent || !data.now) return <Notice>{data.notes.join(' ')}</Notice>
   return (
     <div className={`space-y-2 ${old ? 'opacity-60' : ''}`} aria-busy={old}>

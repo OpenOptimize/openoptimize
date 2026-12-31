@@ -7,7 +7,7 @@ never sent, and figures go only through `view.numbers`."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from html import unescape
@@ -17,7 +17,7 @@ from django.utils.html import strip_tags
 from ninja import Field, Schema
 
 from accounts.models import Workspace
-from googledata import performance
+from googledata import performance, sitepages
 from googledata.importing import GOOGLE_ZONE
 from googledata.models import Source
 from publishing.models import PublishAttempt
@@ -35,6 +35,9 @@ UNEVEN = "The two sets of dates aren’t the same length, so nothing can be said
 UNKNOWN = (
     "There are no figures for the dates it is compared with, so nothing can be said to have risen or fallen."
 )
+TOO_FEW = "Too many of these days are missing to say what rose or fell."
+# Of either set of dates.
+MISSING_MOST = 0.1
 NO_CHANGE = "This needs clicks, and dates to compare with."
 
 
@@ -115,9 +118,18 @@ def _moved(by: str, show: str) -> Callable[[View, Section], dict]:
         found = performance.table(view.workspace, view.site_id, asked, listed, section.rows, 0)
         if never_in(view, 1, found["missing"]):
             return _nothing(section, UNKNOWN)
+        if _lopsided(asked.periods, found["missing"]):
+            return _nothing(section, TOO_FEW)
         return rows_of(view, by, found, 1, section.rows)
 
     return answer
+
+
+def _lopsided(periods: list[tuple[date, date]], missing: Iterable[date]) -> bool:
+    """Whether so many days of either side are missing that everything would seem to have moved."""
+    gone = set(missing)
+    sides = [sitepages.days_in([period]) for period in periods]
+    return any(len(days & gone) > len(days) * MISSING_MOST for days in sides)
 
 
 def _nothing(section: Section, why: str) -> dict:
@@ -129,7 +141,9 @@ def _published(view: View, section: Section) -> dict:
     start, end = view.asked.periods[0]
     sent = PublishAttempt.objects.in_workspace(view.workspace).filter(error="", finished__isnull=False)
     # Those that began here. The rest were on the site before this was used for them.
-    ours = set(sent.filter(action=PublishAttempt.Action.CREATE).values_list("publication_id", flat=True))
+    # One that stopped to ask has made nothing: the post it found can then be linked and updated.
+    made = sent.filter(action=PublishAttempt.Action.CREATE, asked="")
+    ours = set(made.values_list("publication_id", flat=True))
     tries = (
         sent.filter(post_status="publish", publication__post_status="publish")
         .exclude(post_link="")
@@ -164,15 +178,14 @@ def _published(view: View, section: Section) -> dict:
 
 
 def _still_public(workspace: Workspace, answer: dict) -> dict:
-    """Without the pages that have since been taken down: a report that keeps its figures must not go
-    on naming them."""
+    """Without the pages not known to be public now: a report that keeps its figures must not go on
+    naming one taken down. Nor one whose brief was deleted, as nothing here then says which it is."""
     links = {row["address"] for row in answer["rows"]}
-    sent = PublishAttempt.objects.in_workspace(workspace).filter(post_link__in=links)
-    now = {"publish": set(), "not": set()}
-    for link, status in sent.values_list("post_link", "publication__post_status").distinct():
-        now["publish" if status == "publish" else "not"].add(link)
-    gone = now["not"] - now["publish"]
-    rows = [row for row in answer["rows"] if row["address"] not in gone]
+    sent = PublishAttempt.objects.in_workspace(workspace).filter(
+        post_link__in=links, publication__post_status="publish"
+    )
+    public = set(sent.values_list("post_link", flat=True))
+    rows = [row for row in answer["rows"] if row["address"] in public]
     return {**answer, "rows": rows, "total": answer["total"] - (len(answer["rows"]) - len(rows))}
 
 
