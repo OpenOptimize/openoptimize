@@ -205,6 +205,10 @@ BODIES = {
         "last": "2026-01-01",
         "parts": 1,
     },
+    ("POST", "/api/bing/keys"): {"name": "", "key": "a-made-up-bing-key"},
+    ("PUT", "/api/sites/{site_id}/bing"): {"url": ""},
+    ("POST", "/api/sites/{site_id}/bing/automatic"): {"on": True},
+    ("POST", "/api/bing/kept/{bing_site_id}/delete"): {"name": "https://a.example/"},
     ("POST", "/api/search-console/about"): {"level": "workspace", "site_url": "sc-domain:a.example"},
     ("POST", "/api/new-sites"): {"sites": [{"name": "A site", "home": "a.example", "country": "AU"}]},
     ("POST", "/api/sites"): {

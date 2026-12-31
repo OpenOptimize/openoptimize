@@ -68,7 +68,7 @@ class FoundOut(Schema):
 class FoundList(Schema):
     sites: list[FoundOut]
     # What is wrong with a key that couldn't be asked: `refused` or `unreachable`, by its id.
-    problems: dict[UUID, str]
+    problems: dict[str, str]
 
 
 class TotalsOut(Schema):
@@ -226,7 +226,7 @@ def _found(workspace: Workspace, scopes: list | None = None) -> dict:
         score = {row["url"]: linking.match(row["url"], scopes) for row in rows}
         rows.sort(key=lambda row: (-score[row["url"]], row["url"]))
         rows = [{**row, "matches": score[row["url"]] > 0} for row in rows]
-    return {"sites": rows, "problems": problems}
+    return {"sites": rows, "problems": {str(key_id): why for key_id, why in problems.items()}}
 
 
 @router.get("/bing/sites", response=FoundList)
