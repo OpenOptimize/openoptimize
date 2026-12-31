@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Blank, Change, Figure, Foot, Pick, primary, SiteHead, SortBy, Uneven } from '@/components/site/bits'
 import { evenly } from '@/lib/days'
+import { Branded } from '@/components/site/Branded'
 import { Dates } from '@/components/site/Dates'
 import { Chips, ClearFilters, Filters, useFilters } from '@/components/site/filters'
 import { KeywordDialog } from '@/components/site/Keyword'
@@ -15,7 +16,7 @@ import { SearchStatus } from '@/components/site/SearchStatus'
 import { SearchTypePick } from '@/components/site/SearchType'
 import { WithSite } from '@/components/site/WithSite'
 import { api } from '@/lib/api'
-import { byFigures, every, used, type Choice, type Field } from '@/lib/filters'
+import { byFigures, every, isGroup, make, used, type Choice, type Field } from '@/lib/filters'
 import { countryName } from '@/lib/keywords'
 import { useAddress, useNarrow } from '@/lib/page'
 import { useCan } from '@/lib/session'
@@ -30,7 +31,7 @@ const LISTS: Record<PerformanceList, { many: string; one: string }> = {
 const BANDS: ['3' | '10' | '20' | 'more', string][] = [['3', 'Top 3'], ['10', '4 to 10'], ['20', '11 to 20'], ['more', '21 and lower']]
 const WIDTHS: Record<Measure, number> = { clicks: 88, impressions: 116, ctr: 84, position: 96 }
 const DEVICES: [string, string][] = [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']]
-const QUERIES: Field[] = ['query', 'query_is', 'query_words']
+const QUERIES: Field[] = ['query', 'query_is', 'query_words', 'branded']
 const FIGURES: Field[] = ['clicks', 'clicks_change', 'impressions', 'impressions_change', 'ctr']
 const PLACES: Field[] = ['position', 'position_change']
 const country = (short: string) => (short ? countryName(short) : 'Unknown')
@@ -73,7 +74,8 @@ function Console({ site }: { site: Site }) {
   const by = lists.find((l) => l === get('by')) ?? lists[0] ?? 'queries'
   const measures: Measure[] = data?.position === false ? ['clicks', 'impressions', 'ctr'] : ['clicks', 'impressions', 'ctr', 'position']
   const named = lists.includes('queries')
-  const words = by === 'queries' || by === 'pages'
+  const branded = named && get('by') === 'branded'
+  const words = !branded && (by === 'queries' || by === 'pages')
   const even = evenly(data?.search)
   const table = new URLSearchParams(top)
   table.set('type', type)
@@ -86,7 +88,7 @@ function Console({ site }: { site: Site }) {
   for (const key of ['sort', 'direction']) if (get(key)) table.set(key, get(key))
   const listed = table.toString()
   if (get('page')) table.set('page', get('page'))
-  const rows = useLoad(() => (chart ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${table}`) : Promise.resolve(null)), [table.toString(), !!chart, data?.search.days_done])
+  const rows = useLoad(() => (chart && !branded ? api.get<PerformanceTable>(`/sites/${site.id}/performance/table?${table}`) : Promise.resolve(null)), [table.toString(), !!chart, branded, data?.search.days_done])
 
   const list = useNarrow(1000)
   const over = useNarrow(1280)
@@ -113,9 +115,17 @@ function Console({ site }: { site: Site }) {
     setText('')
     filters.reset()
   }
-  const split = (next: PerformanceList, more: Record<string, string> = {}) => {
+  const split = (next: PerformanceList | 'branded', more: Record<string, string> = {}) => {
     setText('')
     change({ ...own, by: next, sort: '', direction: '', open: '', ...more })
+  }
+  // A group inside a group is as deep as filters go.
+  const canNarrow = filters.group.join === 'all' || !filters.group.items.some(isGroup)
+  const onlyBranded = (value: 'yes' | 'no') => {
+    const { group } = filters
+    const rest = group.join === 'all' ? group.items.filter((x) => isGroup(x) || x.on !== 'branded') : [group]
+    filters.set({ join: 'all', items: [...rest, make('branded', 'is', value)] })
+    split('queries')
   }
   const titled = (row: PerformanceRow): string => {
     if (by === 'countries') return country(row.short)
@@ -159,7 +169,7 @@ function Console({ site }: { site: Site }) {
   // Whether the list is of all the chart counts, so that what it comes to less by is what Google leaves out.
   const whole = !q && !get('band') && !(even && get('show')) && !ofQueries && !byFigures({ join: 'all', items: filtered })
   const hidden = chart && found && fresh && rows.fresh && whole && (by === 'queries' || filtered.length > 0) && found.counted === chart.counted ? chart.now.clicks - found.clicks : 0
-  const note = found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
+  const note = branded || found?.absent || !chart ? '' : hidden > 0 ? `Google ${by === 'queries' ? 'hides the queries behind' : 'leaves out of this list'} ${count(hidden)} of ${plural(chart.now.clicks, 'click')}.`
     : cut && by === 'pages' && found?.partial ? 'With a country or device chosen, Google leaves some figures out of this list.' : ''
   const about = !chart || chart.absent ? [] : [
     chart.rare_left_out && (ofQueries ? 'These totals leave out searches Google hides. A filter on queries can only find the ones it names.' : 'These totals leave out searches Google hides when it splits figures this way.'),
@@ -197,9 +207,9 @@ function Console({ site }: { site: Site }) {
                     : <PerformanceChart measures={measures} now={chart.now} before={chart.before} points={chart.points} changing={chart.changing} period={data.search.period!} compared={data.search.before} height={phone ? 180 : 230} />}
                 </div>
                 <div className="max-w-full overflow-x-auto">
-                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}</span>
+                  <span role="group" aria-label="List" className="seg">{lists.map((l) => <button key={l} aria-pressed={!branded && by === l} className="max-sm:h-9!" onClick={() => split(l)}>{LISTS[l].many}</button>)}{named && <button aria-pressed={branded} className="max-sm:h-9!" onClick={() => split('branded')}>Branded</button>}</span>
                 </div>
-                <div className="flex min-h-8 flex-wrap items-center gap-2">
+                {!branded && <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {words && (
                     <>
                       <label className="search flex h-8 min-w-[150px] flex-1 items-center gap-2 rounded-lg border px-2.5 text-muted-foreground sm:max-w-[260px] max-sm:h-10 max-sm:basis-full">
@@ -212,11 +222,11 @@ function Console({ site }: { site: Site }) {
                   )}
                   {list && <SortBy value={sort} set={(s) => change({ sort: s, direction: s ? first(s as Sort) : '' })} options={[...(sort ? [] : [['', 'Change in clicks'] as [string, string]]), ...measures.map((m): [string, string] => [m, MEASURES[m]]), ['name', LISTS[by].one]]} />}
                   <a className="btn ml-auto max-sm:ml-0 max-sm:h-10" href={`/api/sites/${site.id}/performance.csv?${listed}`} download><Download aria-hidden className="size-3.5" />Export</a>
-                </div>
+                </div>}
                 {rows.error && found && <Notice tone="over">{rows.error.message}</Notice>}
                 {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
               </div>
-              <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
+              {branded ? <Branded site={site} asked={shared} compared={even} filter={canNarrow ? onlyBranded : undefined} changed={() => void reload()} /> : <div className={rows.fresh ? '' : 'opacity-60'} aria-busy={!rows.fresh}>
                 {!found ? (
                   rows.error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{rows.error.message}</p><button className="btn" onClick={() => void rows.reload()}>Try again</button></Blank>
                     : <p className="px-6 pb-6 text-muted-foreground max-sm:px-4">Loading…</p>
@@ -258,9 +268,9 @@ function Console({ site }: { site: Site }) {
                         </table>
                       </div>
                     )}
-              </div>
+              </div>}
             </div>
-            {found && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
+            {found && !branded && <Foot total={found.total} page={found.page} size={found.page_size} set={(page) => change({ page: page > 1 ? String(page) : '' })} />}
           </div>
           {open && by === 'queries' && <QueryPanel site={site} query={open.name} asked={shared} search={data.search} measures={measures} over={over} onOptimize={setOptimizing} close={close} />}
           {open?.page && by === 'pages' && <PagePanel site={site} row={open.page} search={data.search} type={type} named={named} over={over} close={close} onOptimize={() => setOptimizing(open.page)} onKeyword={() => setChoosing(open.page)} />}

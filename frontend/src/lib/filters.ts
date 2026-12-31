@@ -1,6 +1,6 @@
 // Conditions joined by and or or, the same on every screen of a site (docs/decisions/0160). The server
 // judges them. Here they are only written, read and named.
-export type Field = 'query' | 'query_is' | 'query_words' | 'address' | 'title' | 'keyword' | 'country' | 'device' | 'step' | 'score' | 'score_state'
+export type Field = 'query' | 'query_is' | 'query_words' | 'branded' | 'address' | 'title' | 'keyword' | 'country' | 'device' | 'step' | 'score' | 'score_state'
   | 'clicks' | 'clicks_change' | 'impressions' | 'impressions_change' | 'ctr' | 'position' | 'position_change' | 'keyword_position' | 'queries'
 export type Operator = 'contains' | 'not_contains' | 'starts_with' | 'not_starts_with' | 'ends_with' | 'not_ends_with' | 'is' | 'is_not' | 'in' | 'not_in' | 'matches' | 'not_matches'
   | 'at_least' | 'at_most' | 'between'
@@ -11,7 +11,7 @@ export type Choice = [value: string, label: string]
 
 /** What each is called, and whether it needs Search Console. */
 export const FIELDS: [Field, string, boolean][] = [
-  ['query', 'Query', true], ['query_is', 'Kind of query', true], ['query_words', 'Words in the query', true],
+  ['query', 'Query', true], ['query_is', 'Kind of query', true], ['query_words', 'Words in the query', true], ['branded', 'Branded', true],
   ['address', 'URL', false], ['title', 'Title', false], ['keyword', 'Target keyword', false], ['country', 'Country', true], ['device', 'Device', true],
   ['step', 'Next step', false], ['score', 'Content score', false], ['score_state', 'Scoring', false],
   ['clicks', 'Clicks', true], ['clicks_change', 'Change in clicks', true], ['impressions', 'Impressions', true], ['impressions_change', 'Change in impressions', true],
@@ -27,6 +27,7 @@ const EITHER: [Operator, string][] = [['is', 'is'], ['is_not', 'isn’t']]
 /** Those with a few set answers. The countries are the site's own, so a screen gives them. */
 const CHOICES: Partial<Record<Field, Choice[]>> = {
   query_is: [['question', 'Question'], ['buying', 'Buying words'], ['comparison', 'Comparison'], ['near_me', 'Near me']],
+  branded: [['yes', 'Yes'], ['no', 'No']],
   device: [['desktop', 'Desktop'], ['mobile', 'Mobile'], ['tablet', 'Tablet']],
   step: [['optimise', 'Optimize'], ['continue', 'Continue']],
   score_state: [['none', 'Not scored'], ['old', 'Old keyword'], ['current', 'Up to date']],
@@ -139,6 +140,8 @@ export const QUICK: { label: string; needs: boolean; filter: Filter; title?: str
   { label: 'Buying words', needs: true, filter: make('query_is', 'is', 'buying'), title: LISTED },
   { label: 'Comparisons', needs: true, filter: make('query_is', 'is', 'comparison'), title: LISTED },
   { label: 'Near me', needs: true, filter: make('query_is', 'is', 'near_me'), title: LISTED },
+  { label: 'Branded', needs: true, filter: make('branded', 'is', 'yes'), title: 'With one of this site’s brand words' },
+  { label: 'Not branded', needs: true, filter: make('branded', 'is', 'no'), title: 'With none of this site’s brand words' },
   { label: 'Losing clicks', needs: true, filter: make('clicks_change', 'at_most', '-1') },
   { label: 'Gaining clicks', needs: true, filter: make('clicks_change', 'at_least', '1') },
   { label: 'Top 3', needs: true, filter: make('position', 'at_most', '3') },
