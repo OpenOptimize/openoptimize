@@ -22,7 +22,7 @@ export function Updates({ site, open, set }: { site: Site; open: string; set: (i
   const read = data.read && new Date(data.read).toLocaleDateString('en-CA')
   return (
     <>
-      {!data.on && <p className="mb-2 text-muted-foreground">Reading Google’s list is turned off on this install, so newer updates may be missing.</p>}
+      {!data.on && <p className="mb-2 text-muted-foreground">Reading Google’s list is turned off on this install, so newer updates, and when the last one finished, may be missing.</p>}
       {data.on && data.failed && <p className="mb-2 text-muted-foreground">Google’s list couldn’t be read just now, so the newest may be missing.{read && ` Last read ${daysName(read, read)}.`}</p>}
       {data.updates.length === 0 ? <Blank title="No updates since your figures begin" /> : (
         <ul className="divide-y">
@@ -74,7 +74,7 @@ function Report({ site, update }: { site: Site; update: SearchUpdate }) {
         <dd className="tabular-nums">{daysName(before.start, before.end)} with {daysName(after.start, after.end)}</dd>
         {update.ordinary && <>
           <dt>Ordinary</dt>
-          <dd>{between(update.ordinary)} <span className="text-muted-foreground">from the same comparison at {count(update.ordinary.count)} other times, and a little more</span></dd>
+          <dd>{between(update.ordinary)} <span className="text-muted-foreground">from the same comparison at {count(update.ordinary.count)} other times, and half as much again</span></dd>
         </>}
         {update.also.length > 0 && <><dt>Same weeks</dt><dd>{update.also.join(', ')}. Their effects can’t be told apart.</dd></>}
       </dl>

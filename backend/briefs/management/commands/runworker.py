@@ -32,7 +32,7 @@ def work(kinds: tuple[str, ...] | None, once: bool, skip: tuple[str, ...] = ()) 
                 try:
                     task()
                 except OperationalError:
-                    raise  # No database, so nothing else would work either.
+                    raise  # Most likely no database, so nothing else would work either.
                 except Exception:
                     # A chore that fails can't be let stop the work people are waiting for.
                     log.exception("Housekeeping failed at %s", getattr(task, "__qualname__", task))

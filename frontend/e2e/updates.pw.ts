@@ -33,7 +33,7 @@ for (const width of [1440, 390]) {
     for (const said of ['Announced 1 Dec 2026', 'Still rolling out', 'Needs figures up to 5 Dec 2026', 'Clicks down 18%', 'Not enough history', 'No clear change']) await expect(page.getByText(said)).toBeVisible()
     await page.getByRole('button', { name: /October core update/ }).click()
     await expect(page.getByText('1,467 clicks before, 1,204 after (−18%)')).toBeVisible()
-    await expect(page.getByText('−12% to +14%')).toBeVisible()
+    await expect(page.getByText('−12% to +14% from the same comparison at 41 other times')).toBeVisible()
     await expect(page.getByText('October spam update. Their effects can’t be told apart.')).toBeVisible()
     const pages = page.getByRole('region', { name: 'Pages' })
     await expect(pages.getByRole('listitem').first()).toBeVisible()

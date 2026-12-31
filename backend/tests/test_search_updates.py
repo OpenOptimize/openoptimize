@@ -78,6 +78,8 @@ def test_one_only_announced_has_not_begun():
         "2026-03-10T18:00:00+00:00", "Preannounced the update. It is scheduled to be released in May."
     )
     assert parsed(incident("a", "2026-03-10T17:00:00+00:00", None, early)) == [("a", None, None)]
+    alone = notice("2026-03-10T18:00:00+00:00", "The update will be released on March 18, 2026.")
+    assert parsed(incident("a", "2026-03-10T17:00:00+00:00", None, alone)) == [("a", None, None)]
 
 
 def test_one_announced_first_begins_when_it_was_released():
@@ -264,6 +266,11 @@ def test_a_growing_site_that_grows_less_is_below_what_is_ordinary():
     clicks = {FIRST + DAY * n: round(200 * 1.03 ** (n / 7) * (0.9 if n >= 200 else 1)) for n in range(400)}
     found = judged(clicks)
     assert found.state == "down" and found.change is not None and found.change > 0
+
+
+def test_a_big_rise_once_does_not_make_a_big_fall_ordinary():
+    clicks = {day: round(n * (2.5 if day >= FIRST + DAY * 90 else 1)) for day, n in made_up(-0.3).items()}
+    assert judged(clicks).state == "down"
 
 
 def test_an_ordinary_change_never_holds_the_one_being_judged():

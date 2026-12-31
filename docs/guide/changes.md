@@ -53,7 +53,7 @@ OpenOptimize reads that list every six hours. Choose **Google updates** in
 | --- | --- |
 | Clicks up, Clicks down | The change was bigger than any your clicks ordinarily make |
 | Better than usual, Worse than usual | The same, for a site that is growing or shrinking fast. Clicks can still be up when it is worse than usual |
-| No clear change | Your clicks have moved about this much before. It doesn't mean the update did nothing |
+| No clear change | The change was within what is ordinary for your clicks. It doesn't mean the update did nothing |
 | Too early to say | There aren't four full weeks of final figures after it ended |
 | Can't say | Some of the days either side have no figures |
 | Too little data | There are too few clicks, or too few months of figures, to know what is ordinary |
@@ -71,10 +71,10 @@ You need 10 to 12 months of figures before it can say what is ordinary, so
 [import as many as Google has](search-console.md).
 
 An update and a change in the same weeks may have nothing to do with each other.
-A holiday or a redesign can look the same, and about one time in fifteen a steady
-site's clicks move this much with no cause at all. With under a year of figures, or
-over the holidays, it is wrong more often. After one very big rise or fall, smaller
-ones look ordinary until it is 16 months old.
+A holiday or a redesign can look the same, and now and then a site's clicks move
+this much with no cause at all. That is more likely with under a year of figures,
+and around the holidays. After one very big fall, others like it look ordinary for as
+long as it is in your figures.
 
 To stop reading Google's list, set `OPENOPTIMIZE_SEARCH_UPDATES=0` in `.env` and
 restart. Updates already known stay.

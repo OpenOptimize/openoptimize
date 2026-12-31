@@ -31,7 +31,7 @@ Everything is in `changes/compare.py`, and uses only sums and sorting.
 2. **Work out the change in clicks.** A day with no figures makes it unknown. It is never counted as 0.
 3. **Make the same comparison at every other time there are figures for**, a week apart, leaving out any that would have this update between or inside its two sides. That is what this site's clicks
    ordinarily do between such weeks.
-4. **Widen that range by a quarter.** It is a change only if it falls outside.
+4. **Widen each side of that range by half**, measured from the middle comparison. Each side is on its own, so a big rise once doesn't make a big fall ordinary. It is a change only if it falls outside.
 
 It says so when it can't tell: **too early** before all four weeks after the end are final, **too little data** with fewer than 100 clicks in all or fewer than 30 ordinary comparisons, and
 **no clear change** inside the range. For 30 comparisons a two-week update needs 10 to 12 months of figures, the most when it is in the middle of them. With fewer, the clicks are shown with no verdict.
@@ -41,13 +41,13 @@ effect was known and which ended four weeks before the last day. "Drifting" site
 
 | Site and days of figures | Nothing happened, called a change | 10% fewer, found | 20% fewer, found | 30% fewer, found |
 | --- | --- | --- | --- | --- |
-| Steady, 317 | 7% | 82% | 100% | 100% |
-| Steady, 487 | 4% | 78% | 100% | 100% |
-| Drifting, 317 | 9% | 20% | 57% | 84% |
-| Drifting, 387 | 14% | 20% | 42% | 77% |
-| Drifting, 487 | 5% | 10% | 34% | 70% |
+| Steady, 317 | 2% | 73% | 100% | 100% |
+| Steady, 487 | 0% | 62% | 100% | 100% |
+| Drifting, 317 | 6% | 15% | 44% | 76% |
+| Drifting, 387 | 9% | 16% | 32% | 60% |
+| Drifting, 487 | 2% | 5% | 24% | 54% |
 
-Without the extra quarter, and with 20 comparisons, nothing at all was called a change up to 31% of the time.
+Without the extra half, and with 20 comparisons, nothing at all was called a change up to 31% of the time.
 
 ### Showing it
 
@@ -59,12 +59,13 @@ Without the extra quarter, and with 20 comparisons, nothing at all was called a 
 
 ## Consequences
 
-- With about ten updates a year, expect one false "up" or "down" every year or two on a steady site, and more on one that drifts.
+- With about ten updates a year, expect a false "up" or "down" once in several years on a steady site, and up to once a year on one that drifts.
 - It can't tell an update from something else that began in the same weeks: a holiday, a redesign. The marks on the chart are there for that, and the report says so.
-- A season that turns quickly looks like a change until there has been one before to compare with. On made-up sites with a yearly swing of 30% nothing was called a change 26% of the time with ten months of
-  figures, and almost never with sixteen. A holiday dip of 40% after a December update was called a change every time with eleven months, and 2% of the time with sixteen.
-- One big rise or fall, from an earlier update or a holiday, widens what is ordinary for as long as it is in the figures. A made-up site that had really lost 30% before was told "no clear change" of a real loss of
-  20%. So those words come with "this site has moved about this much before", never "nothing happened".
+- A season that turns quickly looks like a change until there has been one before to compare with. With a yearly swing of 30%, nothing at all was called a change 11% of the time with ten months of figures, and
+  never with sixteen. A holiday dip of 40% after the update was called a change every time with ten months, and never with sixteen.
+- One big fall, from an earlier update or a holiday, makes falls of that size ordinary while it is in the figures. A made-up site that had really lost 30% before was told "no clear change" of another real loss of
+  30%. So those words come with the ordinary range, and never say nothing happened.
+- The range is worked out from all the figures there are, so what an update did can be told differently later, when something bigger has happened since.
 - "Up" and "down" are measured from what is ordinary, not from nought. When a growing site grows less than usual it says "worse than usual" and gives the rise.
 - A small effect on a small site is not found, and "no clear change" doesn't mean there was none.
 - What Google writes is read by its words ("released", "Preannounced"). If it words one another way, `begin` is used, or the day of the notice for one that was announced first. A date in the words that can't be
