@@ -150,7 +150,6 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
         if n and time.monotonic() - started > SLICE_SECONDS and _another_waits():
             _note(job, site.id, Problem.NONE)
             stand_aside(job)
-            return
         asked = timezone.now()
         try:
             found = crux.ask(target.asks(), target.form, before)
