@@ -90,7 +90,7 @@ export function BingCrawlView({ site }: { site: Site }) {
                         {[...row.issues, row.http_code ? `status ${row.http_code}` : '', row.in_links === null ? '' : plural(row.in_links, 'link'), `first seen ${day(row.first_seen)}`].filter(Boolean).join(', ')}
                       </span>
                     </span>
-                    {row.page_id && <Link className={action} to={pageLink(site, row.address, row.page_id)}>Open page</Link>}
+                    {row.page_id && <Link className={action} to={pageLink(site, row.page_address ?? row.address, row.page_id)}>Open page</Link>}
                   </li>
                 ))}
               </ul>
@@ -138,7 +138,7 @@ export function BingLinksView({ site }: { site: Site }) {
                       <span className={small}>{plural(row.count, 'link')}</span>
                     </span>
                   </button>
-                  {row.page_id && <Link className={action} to={pageLink(site, row.address, row.page_id)}>Open page</Link>}
+                  {row.page_id && <Link className={action} to={pageLink(site, row.page_address ?? row.address, row.page_id)}>Open page</Link>}
                 </div>
                 {open === row.address && <Sources site={site} address={row.address} />}
               </li>

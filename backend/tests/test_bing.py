@@ -558,3 +558,13 @@ def test_a_page_outside_the_site_says_nothing_of_bing(owner, fake):
     work()
     found = owner.get(f"/api/sites/{site}/bing/pages/00000000-0000-0000-0000-000000000000")
     assert found.json() == {"bing": None}
+
+
+def test_a_searchs_old_days_dont_hide_what_the_dates_shown_hold(owner, fake):
+    site = connected(owner)
+    work()
+    old = date.today() - timedelta(days=200)
+    QueryTrafficDay.objects.update(day=old)
+    one = screen(owner, site, "/one", by="queries", name="sourdough starter").json()
+    assert one["points"], "the list's own figures"
+    assert all(p["start"] > old.isoformat() for p in one["points"])
