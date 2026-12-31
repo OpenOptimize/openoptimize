@@ -17,6 +17,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
   site reads every page in full once. Reports built on this come next (decision 0205).
+- **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
+  the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
+  how it was worked out. For owners and admins (decision 0150).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
   what you typed and offers it back when you open the brief again (decision 0130).
 - **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
