@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from accounts.models import User, Workspace
 from config.redact import redact
-from googledata.models import Property, SearchPart
+from googledata.models import Property, SearchAddress, SearchPart
 from sharing.models import SiteLink
 from sharing.screens import SCREENS
 from sharing.shows import Only, filters
@@ -409,17 +409,37 @@ def test_what_is_left_out_is_not_named(owner, site):  # noqa: F811
     assert owner.get("/api/site-links").json()[0]["shows"]["only"] == only
 
 
-def test_what_is_left_out_is_found_however_it_is_written():
-    def said(on, value):
-        (one,) = filters([Only(on=on, operator="not_contains", value=value)])
-        return {v.lower() for v in one.values}
+@pytest.mark.parametrize(
+    ("typed", "address"),
+    [
+        ("/café/", "caf%C3%A9/a"),
+        ("/caf%C3%A9/", "café/a"),
+        ("caf%C3%A9", "cafe%CC%81"),
+        ("École", "%C3%A9cole"),
+        ("École", "%E9cole"),
+        ("secret project", "secret%20project"),
+        ("red shoes", "s?q=red+shoes"),
+        ("acme, inc", "s?q=acme%2C%20inc"),
+        ("acme's", "acme%27s"),
+        ("(acme)", "%28acme%29"),
+        ("secret project", "s?q=secret%2520project"),
+        ("Secret", "a/SECRET-b"),
+    ],
+)
+def test_what_is_left_out_is_found_however_it_is_written(owner, site, typed, address):  # noqa: F811
+    guide = SearchAddress.objects.get(address=GUIDE)
+    SearchAddress.objects.filter(id=guide.id).update(address=f"{WWW}{address}")
+    for operator, listed in (("not_contains", [SHOP]), ("contains", [f"{WWW}{address}"])):
+        link = make(owner, site, shows={"only": [{"on": "page", "operator": operator, "value": typed}]})
+        assert [row["name"] for row in screen(link, "pages")["rows"]] == listed, operator
 
-    assert "/caf%c3%a9/" in said("page", "/café/") and "/café/" in said("page", "/caf%C3%A9/")
-    assert "cafe\u0301" in said("query", "caf\u00e9") and "caf\u00e9" in said("query", "cafe\u0301")
-    assert said("page", "/a?b=1&c=%20") >= {"/a?b=1&c=%20"}
-    assert "secret%20project" in said("page", "secret project")
-    assert "/a%7cb%22c" in said("page", '/a|b"c')
-    assert said("query", "50% off") == {"50% off"}
+
+def test_a_query_left_out_is_found_with_its_accent_either_way():
+    for typed, other in (("caf\u00e9", "cafe\u0301"), ("cafe\u0301", "caf\u00e9")):
+        (one,) = filters(None, None, [Only(on="query", operator="not_contains", value=typed)])
+        assert other in one.values
+    (one,) = filters(None, None, [Only(on="query", operator="not_contains", value="50% off")])
+    assert one.values == ["50% off"]
 
 
 def test_those_without_the_password_cannot_keep_out_those_with_it(owner, site, settings):  # noqa: F811

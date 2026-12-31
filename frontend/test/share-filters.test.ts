@@ -24,4 +24,8 @@ describe('the filters a link takes from the screen', () => {
     const many = Array.from({ length: 11 }, (_, n) => make('query', 'not_contains', `word ${n}`))
     expect(carried(all(...many))).toMatchObject({ left: 'Query doesn’t contain word 10' })
   })
+  it('says what else narrows the list', () => {
+    expect(carried(all(make('query', 'contains', 'gutter')), [], ['The search for “acme”'])).toMatchObject({ left: 'The search for “acme”' })
+    expect(carried(all(make('device', 'is', 'mobile')), [], ['Position: Top 3']).left).toBe('Device: Mobile; Position: Top 3')
+  })
 })

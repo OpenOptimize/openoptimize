@@ -29,6 +29,8 @@ router = Router(auth=django_auth)
 WIDEST, TALLEST = 640, 160
 MAX_SIDE = 4000
 HEAVY = 60_000
+# Less of a color than this, of 255, can't be seen.
+FAINT = 6
 MAX_BYTES = 1024 * 1024
 FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 AS_PNG = "data:image/png;base64,"
@@ -106,7 +108,7 @@ def drawn(address: str) -> tuple[str, bool]:
         logo = logo.crop(edges)
         logo.thumbnail((WIDEST, TALLEST))
         # What was rubbed out can still have its color under it.
-        there = logo.getchannel("A").point(lambda alpha: 255 if alpha else 0)
+        there = logo.getchannel("A").point(lambda alpha: 255 if alpha >= FAINT else 0)
         logo = Image.composite(logo, Image.new("RGBA", logo.size), there)
         out = io.BytesIO()
         logo.save(out, "PNG", optimize=True)
@@ -125,14 +127,15 @@ def _plain(image: Image.Image) -> Image.Image:
     """In the colors every screen has, without the profile that said how to read them: it can hold
     anything, and would go with the picture."""
     profile = image.info.get("icc_profile")
-    # A palette or gray has its colors as they are.
-    if profile and image.mode in ("RGB", "RGBA"):
+    # First, as a file can name one color that is see-through, which would be lost with it.
+    plain = image.convert("RGBA")
+    if profile:
         try:
             source = ImageCms.ImageCmsProfile(io.BytesIO(profile))
-            image = ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB")) or image
+            plain = ImageCms.profileToProfile(plain, source, ImageCms.createProfile("sRGB")) or plain
         except (ImageCms.PyCMSError, OSError, ValueError):
-            log.info("Unreadable color profile in a logo")
-    plain = image.convert("RGBA")
+            # Broken, or for print or gray. Its colors are close as they are.
+            log.info("Unused color profile in a logo")
     plain.info.clear()
     return plain
 

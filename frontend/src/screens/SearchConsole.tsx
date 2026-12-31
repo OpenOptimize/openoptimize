@@ -170,11 +170,17 @@ function Console({ site }: { site: Site }) {
   const waiting = (what: string) => (importing ? `${what} still importing` : `Google hasn’t given ${what.replace(/^./, (c) => c.toLowerCase()).replace(/ are$/, '')}`)
   const what = filtered.length ? 'Figures for these filters are' : `${LISTS[by].many}${cut ? ` by ${[get('country') && 'country', get('device') && 'device'].filter(Boolean).join(' and ')}` : ''} are`
 
+  // What narrows the list and isn't one of the filters, as a link can't keep to it.
+  const besides = [
+    q ? `The search for “${q}”` : '',
+    BANDS.filter(([b]) => by === 'queries' && b === get('band')).map(([, label]) => `Position: ${label}`)[0] ?? '',
+    even && by !== 'dates' && get('show') ? `Only what is ${get('show')}` : '',
+  ].filter(Boolean)
   // The days Google may still change come after the period, on the same chart.
   const marked = data?.search.period ? { start: data.search.period.start, end: chart?.changing?.at(-1)?.day ?? data.search.period.end } : null
   return (
     <Uneven value={!!data?.search.before && !even}><Marked site={site} days={marked}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], ...carried(used(filters.group, even), countries) }} />}</>}</SiteHead>
+      <SiteHead site={site} title="Search Console">{data && <><Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />{chart && <ShareSite site={site} start={{ type, range: data.search.range || '28', compare: data.search.compare || 'previous', country: get('country'), device: get('device') as LinkShows['device'], ...carried(used(filters.group, even), countries, besides) }} />}</>}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button><ClearFilters filters={filters} change={change} /></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>

@@ -123,6 +123,17 @@ def test_a_logo_leaves_its_color_profile_and_what_was_rubbed_out_behind(client, 
         assert all(abs(a - b) < 3 for a, b in zip(shown.getpixel((20, 50)), (10, 60, 200, 255), strict=True))
 
 
+def test_a_color_that_was_see_through_stays_so(client, site):  # noqa: F811
+    image, out = Image.new("RGB", (100, 40), (255, 0, 255)), io.BytesIO()
+    image.paste((10, 60, 200), (0, 0, 40, 40))
+    image.paste((10, 60, 200), (90, 0, 100, 40))
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    image.save(out, "PNG", transparency=(255, 0, 255), icc_profile=profile)
+    said = put(client, logo=data(out.getvalue())).json()["logo"]
+    kept = Image.open(io.BytesIO(base64.b64decode(said.partition(",")[2]))).convert("RGBA")
+    assert kept.getpixel((60, 20)) == (0, 0, 0, 0) and kept.getpixel((10, 20))[3] == 255
+
+
 def data(raw: bytes, said="image/png") -> str:
     return f"data:{said};base64,{base64.b64encode(raw).decode()}"
 

@@ -491,7 +491,8 @@ has to be made by an owner or admin.
   nothing for some of the days, `notes` names it: its pages can look as if they gained or lost clicks.
 - `notes` says all of this in words.
 - `matched` adds up every row that matches, not only those given. It is empty by `appearance`, because one
-  result can have several.
+  result can have several, and when nothing came in for the dates: that is unknown, not 0. `previous` is empty when
+  nothing came in for the dates compared with.
 
 Google doesn't give every combination: hours go with pages and nothing else, for example. A question
 with no answer gets a 400 that lists the splits there are. So does one for a split Google refused

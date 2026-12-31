@@ -92,7 +92,8 @@ function Figures({ site }: { site: Site }) {
         {error && <Notice tone="over">{error.message}</Notice>}
         <SearchStatus search={data.search} />
         {!chart && <Pages site={site} />}
-        {chart && data.search.period && (
+        {chart?.absent && <Notice>The figures for these dates aren’t in yet.</Notice>}
+        {chart && !chart.absent && data.search.period && (
           <Marked site={site} days={data.search.period}>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><Legend period={data.search.period} before={data.search.before} /><MarksBar className="ml-auto max-sm:-ml-2" /></div>
             <div className="grid gap-4 md:grid-cols-2">

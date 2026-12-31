@@ -3348,7 +3348,7 @@
                 "type": "null"
               }
             ],
-            "description": "Every row that matches added up, not only those given. Null by appearance."
+            "description": "Every row that matches added up, not only those given. Null by appearance, and when none of the dates came in."
           },
           "notes": {
             "description": "What to know before using these figures, in words.",

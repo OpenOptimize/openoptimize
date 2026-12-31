@@ -22,8 +22,8 @@ export type Start = Partial<Omit<About, 'measures'>> & { left?: string }
 
 const ONLY_MOST = 10
 /** The filters a link or report can keep to, which is by plain words in a query or URL, all of which have to hold. The rest are said, never
- * dropped in silence: they could be there to keep something out of sight. */
-export function carried(group: Group, countries: Choice[] = []): Pick<Start, 'only' | 'left'> {
+ * dropped in silence: they could be there to keep something out of sight. `more` is what else narrows the list, in words. */
+export function carried(group: Group, countries: Choice[] = [], more: string[] = []): Pick<Start, 'only' | 'left'> {
   const only: LinkShows['only'] = []
   const left: Item[] = []
   for (const item of group.items) {
@@ -31,8 +31,9 @@ export function carried(group: Group, countries: Choice[] = []): Pick<Start, 'on
     if (plain && only.length < ONLY_MOST) only.push({ on: item.on === 'query' ? 'query' : 'page', operator: item.operator as 'contains' | 'not_contains', value: item.value.trim() })
     else left.push(item)
   }
-  if (group.join === 'any' && group.items.length > 1) return { only: [], left: describe(group, countries) }
-  return { only, left: left.length ? describe({ join: 'all', items: left }, countries) : undefined }
+  const any = group.join === 'any' && group.items.length > 1
+  const said = any ? describe(group, countries) : left.length ? describe({ join: 'all', items: left }, countries) : ''
+  return { only: any ? [] : only, left: [said, ...more].filter(Boolean).join('; ') || undefined }
 }
 
 /** The end of that day here, as the link should still open on it. */

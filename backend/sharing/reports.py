@@ -110,7 +110,7 @@ def answers(seen: View, sections: list[Section]) -> dict[str, dict]:
             continue
         name = key(section)
         if name not in found:
-            found[name] = kind.out(**kind.answer(seen, section)).model_dump(mode="json")
+            found[name] = (kind.kept or kind.out)(**kind.answer(seen, section)).model_dump(mode="json")
     return found
 
 
@@ -143,7 +143,7 @@ def _from_kept(have: dict[str, dict], sections: list[Section]) -> dict[str, dict
         near = [name] + [other for other in have if kind.listed and other.split(":")[0] == section.kind]
         for other in near:
             try:
-                answer = kind.out.model_validate(have[other]).model_dump(mode="json")
+                answer = (kind.kept or kind.out).model_validate(have[other]).model_dump(mode="json")
             except (KeyError, ValidationError):
                 continue
             if other != name:
@@ -228,11 +228,13 @@ def said(report: SiteReport) -> dict | None:
                 continue
             # Again on the way out: what was kept by another version is held to this one's shape.
             try:
-                answer = kind.out.model_validate(answer).model_dump(mode="json")
+                answer = (kind.kept or kind.out).model_validate(answer).model_dump(mode="json")
             except ValidationError:
                 return None
             if report.fixed and kind.still:
                 answer = kind.still(report, about.only, answer)
+            # Without what is only for here.
+            answer = kind.out.model_validate(answer).model_dump(mode="json")
         parts.append(
             {
                 "kind": section.kind,

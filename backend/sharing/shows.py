@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
-from urllib.parse import quote, unquote
+from urllib.parse import unquote_to_bytes
 from uuid import UUID
 
 from ninja import Field, Schema
@@ -15,12 +14,12 @@ from pydantic import ValidationError
 
 from accounts.models import Workspace
 from googledata import performance, query, sitepages
-from googledata.models import Source
+from googledata.models import SearchAddress, Source
+from googledata.properties import of_site
 from googledata.sitepages_api import Compare, Range
 
 Measure = Literal["clicks", "impressions", "ctr", "position"]
 ONLY_MOST = 10
-IN_ADDRESS = "%!#$&'()*+,-./:;=?@[]_~"
 
 
 class Only(Schema):
@@ -98,30 +97,55 @@ def view(workspace: Workspace, site_id, shows: Shows, range_: str = "", compare:
     asked = performance.Asked(
         source,
         periods,
-        shows.country,
-        device,
+        country=shows.country,
+        device=device,
         # The days after the last final one follow a range that moves on, never two days someone chose.
-        given is None and periods[0][1] == dates.last,
-        tuple(filters(shows.only)),
+        to_the_last=given is None and periods[0][1] == dates.last,
+        only=tuple(filters(workspace, site_id, shows.only)),
     )
     empty = performance.empty_days(workspace, site_id, source, first, stand.last)
     return View(workspace, site_id, shows, measures, dates, asked, empty)
 
 
-def filters(only: Iterable[Only]) -> Iterable[query.Filter]:
-    return (query.Filter(part.on, part.operator, spellings(part)) for part in only)
+def filters(workspace: Workspace, site_id, only: list[Only]) -> list[query.Filter]:
+    """What is left out must not get through because it was typed another way than Google gives it."""
+    coded: list[tuple[int, str]] = []
+    if any(part.on == "page" for part in only):
+        held = SearchAddress.objects.in_workspace(workspace)
+        held = held.filter(property__in=of_site(workspace, site_id), address__regex=CODED)
+        coded = [(id_, reads(address)) for id_, address in held.values_list("id", "address").iterator()]
+    found = []
+    for part in only:
+        text = part.value.strip()
+        if part.on == "page":
+            # An address with nothing in code reads as it is written, so the database finds those.
+            text = reads(text)
+            also = frozenset(id_ for id_, address in coded if text in address)
+            found.append(query.Filter(part.on, part.operator, [text], also))
+        else:
+            # An accent can be part of its letter or follow it.
+            forms = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
+            found.append(query.Filter(part.on, part.operator, list(dict.fromkeys(forms))))
+    return found
 
 
-def spellings(part: Only) -> list[str]:
-    """Each way the text can be written in what Google gives. One left out must not get through
-    because it was typed as the app shows it: addresses come with their accents encoded, and an
-    accent can be part of its letter or follow it."""
-    text = part.value.strip()
-    said = [text, *(unicodedata.normalize(form, text) for form in ("NFC", "NFD"))]
-    if part.on == "page":
-        # What an address can hold is left as it was typed, an encoded letter with it. A space can't be.
-        said += [quote(one, safe=IN_ADDRESS) for one in said] + [unquote(text)]
-    return list(dict.fromkeys(said))
+# Anything but plain letters and signs, and what stands for one: `%C3%A9`, or `+` for a space.
+CODED = r"[%+]|[^ -~]"
+
+
+def reads(text: str) -> str:
+    """An address, or a part of one, as a person reads it, so that every way to write it is one."""
+    for _again in range(3):
+        raw = unquote_to_bytes(text)
+        try:
+            plain = raw.decode()
+        except UnicodeDecodeError:
+            # From before addresses were all in UTF-8.
+            plain = raw.decode("latin-1")
+        if plain == text:
+            break
+        text = plain
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text.replace("+", " ")).casefold())
 
 
 class OnlyOut(Schema):

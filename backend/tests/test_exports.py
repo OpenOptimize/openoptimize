@@ -13,9 +13,10 @@ import pytest
 from accounts.models import Workspace
 from filters import tree
 from googledata import exports, ideas, query
-from googledata.models import Property, SearchDay, SearchPart, SiteProperty
+from googledata.models import PageDay, Property, SearchAddress, SearchDay, SearchPart, SiteProperty
 from sharing import tables
 from sharing.tables import Column, Sheet
+from sites.addresses import page_key
 from sites.models import DismissedIdea, SiteScope
 
 from .test_performance_screen import BEFORE, D2, DAY, GUIDE, asked_never, fake, get, own_page, site  # noqa: F401 - fixtures
@@ -222,9 +223,9 @@ def test_a_list_says_what_it_lacks_itself(owner, site):  # noqa: F811
     """Not what the site's totals lack, which can have days the list doesn't."""
     pages = ",".join(lines(owner, site, "performance.csv", by="pages", country="aus"))
     assert exports.SOME in pages
-    lose("web", D2, "own-query-split", "query-split")
+    lose("web", BEFORE, "own-query-split", "query-split")
     asked = {"by": "queries", "country": "aus", "device": "mobile"}
-    assert f"{tables.day(D2)} is missing" in ",".join(lines(owner, site, "performance.csv", **asked))
+    assert f"{tables.day(BEFORE)} is missing" in ",".join(lines(owner, site, "performance.csv", **asked))
     assert "is missing" not in ",".join(lines(owner, site, "performance.csv", by="countries"))
 
 
@@ -350,6 +351,51 @@ def test_one_property_without_figures_does_not_hide_those_of_another(owner, site
     get(owner, site, "/query", text="gutter guard", **asked)
     [row] = owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]
     assert row["now"]["clicks"] and row["before"]["clicks"] and row["queries"]
+    # But a page only the new one could have is not known, and that is not 0.
+    own_page(site, "https://shop.example.com/hats")
+    few = json.dumps([{"on": "clicks", "operator": "at_most", "value": "0"}])
+    assert owner.get(f"/api/sites/{site}/pages", {**asked, "filters": few}).json()["rows"] == []
+    rows = {r["address"]: r for r in owner.get(f"/api/sites/{site}/pages", asked).json()["rows"]}
+    hats = rows["https://shop.example.com/hats"]
+    assert (hats["now"], hats["before"], hats["queries"]) == (None, None, None)
+    # Once it has the day, and not the one compared with, its page hasn't risen from 0.
+    www = Property.objects.exclude(id=shop.id).get()
+    for model in (SearchDay, SearchPart):
+        for held in model.objects.filter(property=www, day=D2):
+            held.pk, held.property, held._state.adding = None, shop, True
+            held.save()
+    address = SearchAddress.objects.create(
+        workspace=own["workspace"],
+        property=shop,
+        digest="hats",
+        address=hats["address"],
+        host="shop.example.com",
+        path="/hats",
+        key=page_key(hats["address"])[0],
+    )
+    day = {"workspace": own["workspace"], "property": shop, "address": address, "day": D2}
+    PageDay.objects.create(**day, clicks=40, impressions=90, position=2)
+    said = get(owner, site, "/table", by="pages", **asked)
+    assert {r["name"]: bool(r["before"]) for r in said["rows"]}[hats["address"]] is False
+    grew = [r["name"] for r in get(owner, site, "/table", by="pages", show="growing", **asked)["rows"]]
+    assert GUIDE in grew and hats["address"] not in grew
+    [row] = [r for r in owner.get(f"/api/sites/{site}/pages", asked).json()["rows"] if r["id"] == hats["id"]]
+    assert row["now"]["clicks"] == 40 and row["before"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dates_that_are_not_known_are_not_a_fall(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    workspace = Workspace.objects.get()
+    # Before a day of it came in, and then with only quiet days beside the one that didn't.
+    after = query.Question(start=D2 + DAY, end=D2 + DAY, compare="previous", by=["page"])
+    lost = query.Question(start=D2 - DAY * 5, end=D2, compare=(BEFORE - DAY * 5, BEFORE), by=["page"])
+    said = [query.ask(workspace, site, after)]
+    SearchDay.objects.filter(day=D2).delete()
+    said.append(query.ask(workspace, site, lost))
+    for one in said:
+        assert (one["matched"], one["rows"], one["total_rows"]) == (None, [], 0)
+        assert "unknown, not 0" in one["notes"][0]
 
 
 @pytest.mark.django_db(transaction=True)

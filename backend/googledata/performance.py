@@ -8,7 +8,7 @@ turns what is on the screen into questions.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -34,7 +34,21 @@ PAGES_SHOWN = 10
 EVERY = 10**9
 # A split Google refuses reads as one that isn't there, and never as nought.
 NOT_GIVEN = {"partial": True, "absent": True}
-NO_ROWS = {"rows": [], "total": 0, "clicks": 0, "counted": "", "missing": [], "fair": True, **NOT_GIVEN}
+NO_ROWS = {
+    "rows": [],
+    "total": 0,
+    "clicks": 0,
+    "counted": "",
+    "missing": [],
+    "reach": query.Reach([False]),
+    "gaps": [],
+    **NOT_GIVEN,
+}
+NO_CHART = {
+    **{"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None},
+    **{"counted": "", "points": [], "changing": [], "missing": [], "rare_left_out": False},
+    **NOT_GIVEN,
+}
 
 
 @dataclass(frozen=True)
@@ -43,6 +57,8 @@ class Asked:
 
     source: Source
     periods: list[Period]
+    # The rest by name: one taken for another could show what a link leaves out.
+    _: KW_ONLY
     country: str = ""
     device: str = ""
     # Which of Google's rows count, in the chart and every list (docs/decisions/0160).
@@ -152,16 +168,9 @@ def chart(workspace, site_id, asked: Asked) -> dict:
     try:
         said = query.ask(workspace, site_id, asked.question())
     except query.NotGiven:
-        nothing = {"clicks": 0, "impressions": 0, "ctr": None, "position": None, "previous": None}
-        return {
-            **nothing,
-            "counted": "",
-            "points": [],
-            "changing": [],
-            "missing": [],
-            "rare_left_out": False,
-            **NOT_GIVEN,
-        }
+        return NO_CHART
+    if _absent(said):
+        return {**NO_CHART, "missing": sorted(_missing(said))}
     held = _held(workspace, site_id, asked, said)
     rows = query.rows_of(workspace, site_id, asked.question())
     # A filter can need a split that rare searches are left out of, which is no fault of the days.
@@ -174,8 +183,7 @@ def chart(workspace, site_id, asked: Asked) -> dict:
         "missing": sorted(_missing(said)),
         "partial": of["partial"] or bool(said["days"]["cut_short"]),
         "rare_left_out": bool(asked.narrow.needs) and said["partial"] and not of["partial"],
-        # None of it is in yet: Google gives this split apart from the rest.
-        "absent": _absent(said),
+        "absent": False,
     }
 
 
@@ -186,7 +194,7 @@ def _missing(said: dict) -> set[date]:
 
 def _absent(said: dict) -> bool:
     """Whether there is nothing to say of the dates themselves, whatever came in for those compared."""
-    return not said["days"]["known"][0] or (not said["days"]["held"] and bool(_missing(said)))
+    return not said["days"]["reach"].known[0] or (not said["days"]["held"] and bool(_missing(said)))
 
 
 def _held(workspace, site_id, asked: Asked, said: dict) -> set[date]:
@@ -271,16 +279,19 @@ def table(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset: 
         said = query.ask(workspace, site_id, question)
     except query.NotGiven:
         return NO_ROWS
+    if _absent(said):
+        return {**NO_ROWS, "missing": sorted(_missing(said))}
     by = LISTS[listed.by]
     return {
         "rows": [{"name": row[by], **_beside(row)} for row in said["rows"]],
         "total": said["total_rows"],
         "clicks": said["matched"]["clicks"],
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": False,
         "partial": said["partial"],
         "missing": sorted(_missing(said)),
-        "fair": all(said["days"]["known"][1:]),
+        "reach": said["days"]["reach"],
+        "gaps": said["days"]["gaps"],
     }
 
 
@@ -293,6 +304,8 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         said = query.ask(workspace, site_id, asked.question())
     except query.NotGiven:
         return NO_ROWS
+    if _absent(said):
+        return {**NO_ROWS, "missing": sorted(_missing(said))}
     rows = query.rows_of(workspace, site_id, asked.question())
     held = _held(workspace, site_id, asked, said)
     days = [p for p in sitepages.points(rows, asked.periods, held, daily=True) if p.now is not None]
@@ -312,18 +325,19 @@ def _dates(workspace, site_id, asked: Asked, listed: Listed, limit: int, offset:
         "total": len(have),
         "clicks": sum(p.now["clicks"] for p in have),
         "counted": said["counted"],
-        "absent": _absent(said),
+        "absent": False,
         "partial": said["partial"],
         "missing": sorted(_missing(said)),
-        "fair": all(said["days"]["known"][1:]),
+        "reach": said["days"]["reach"],
+        "gaps": said["days"]["gaps"],
     }
 
 
-def bands(workspace, site_id, asked: Asked, listed: Listed, fair: bool) -> dict[str, int]:
-    """How many of the queries in the table came how far down, whichever of them are shown. `fair` is
-    as the table gives it: whether the dates compared with are known."""
+def bands(workspace, site_id, asked: Asked, listed: Listed, reach: query.Reach) -> dict[str, int]:
+    """How many of the queries in the table came how far down, whichever of them are shown. `reach` is
+    as the table gives it."""
     question = _question(asked, listed, banded=False)
-    found = query.spread(workspace, site_id, question, "position", list(BANDS.values()), fair)
+    found = query.spread(workspace, site_id, question, "position", list(BANDS.values()), reach)
     return dict(zip(BANDS, found, strict=True))
 
 

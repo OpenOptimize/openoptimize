@@ -204,8 +204,8 @@ def _asked(
     asked = performance.Asked(
         source,
         dates.periods,
-        given.country.lower(),
-        device,
+        country=given.country.lower(),
+        device=device,
         to_the_last=dates.periods[0][1] == dates.last,
     )
     return replace(asked, narrow=Compiler(workspace, site_id).counted(_filters(given, asked, by).rows))
@@ -321,7 +321,7 @@ def get_table(request: HttpRequest, site_id: UUID, given: Query[TableIn], page: 
             found = performance.table(workspace, site_id, asked, listed, PAGE_SIZE, (page - 1) * PAGE_SIZE)
         bands = None
         if given.by == "queries" and not found["absent"]:
-            bands = performance.bands(workspace, site_id, asked, listed, found["fair"])
+            bands = performance.bands(workspace, site_id, asked, listed, found["reach"])
         rows = found["rows"]
         if given.by == "queries":
             best = performance.page_for(workspace, site_id, asked, [row["name"] for row in rows])

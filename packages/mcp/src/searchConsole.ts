@@ -59,6 +59,8 @@ export function formatAnswer(a: SearchAnswer, offset = 0): string {
     if (last < a.total_rows) lines.push(`More: ask again with offset ${last}.`)
   } else if (a.total_rows > 0) {
     lines.push(`No rows from ${count(offset + 1)}: there are ${count(a.total_rows)}.`)
+  } else if (a.final && !a.matched && !a.whole) {
+    lines.push('Nothing is known of these dates: see the notes. That isn’t 0.')
   } else if (!a.matched || a.matched.impressions === 0) {
     lines.push('Nothing matches.')
   }

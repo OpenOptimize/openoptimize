@@ -217,7 +217,8 @@ class QueryOut(Schema):
     days: DaysOut
     whole: WholeOut | None = Field(description="The total for the same days, with no split or filter.")
     matched: ComparedOut | None = Field(
-        description="Every row that matches added up, not only those given. Null by appearance."
+        description="Every row that matches added up, not only those given. Null by appearance, "
+        "and when none of the dates came in."
     )
     total_rows: int
     rows: list[RowOut]

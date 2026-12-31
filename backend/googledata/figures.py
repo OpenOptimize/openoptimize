@@ -513,17 +513,7 @@ def never_asked(
     } - held
     if not wanted:
         return set()
-    gaps = SearchGap.objects.in_workspace(workspace).filter(property__in=properties, source=source, kind="")
-    refused = set(gaps.values_list("property_id", flat=True))
-    asked: dict[UUID, set[date]] = {}
-    for prop in properties:
-        own = days[prop.id]
-        first, last = (min(own), max(own)) if own else (date.max, date.min)
-        known = wanted - _skipped(workspace, prop, wanted)
-        asked[prop.id] = {day for day in known if first < day < last}
-        if prop.id not in refused:
-            since = kinds.SOURCES[source].since
-            asked[prop.id] |= {day for day in known if day >= since and _looked(prop, day) is not None}
+    asked = _asked(workspace, properties, source, days, wanted)
     scopes = [
         s
         for s in SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)
@@ -540,6 +530,85 @@ def never_asked(
         if not judged[by]:
             found.add(day)
     return found
+
+
+def _asked(
+    workspace, properties: list[Property], source: Source, days: dict[UUID, set[date]], wanted: set[date]
+) -> dict[UUID, set[date]]:
+    """Which of the wanted days Google was asked about, for each property."""
+    gaps = SearchGap.objects.in_workspace(workspace).filter(property__in=properties, source=source, kind="")
+    refused = set(gaps.values_list("property_id", flat=True))
+    asked: dict[UUID, set[date]] = {}
+    for prop in properties:
+        own = days[prop.id]
+        first, last = (min(own), max(own)) if own else (date.max, date.min)
+        known = wanted - _skipped(workspace, prop, wanted)
+        asked[prop.id] = {day for day in known if first < day < last}
+        if prop.id not in refused:
+            since = kinds.SOURCES[source].since
+            asked[prop.id] |= {day for day in known if day >= since and _looked(prop, day) is not None}
+    return asked
+
+
+def unfinished(days: dict[UUID, set[date]], periods: list[Period]) -> set[date]:
+    """The days after the last that came in which Google may not have finished: nobody can say yet."""
+    newest = max(set().union(*days.values()), default=date.min)
+    after = max(newest, google_today() - timedelta(days=SETTLED))
+    return {
+        after + timedelta(days=n)
+        for _first, last in periods
+        for n in range(1, (last - after).days + 1)
+        if after + timedelta(days=n) >= _first
+    }
+
+
+def knows(held: set[date], blank: set[date], period: Period) -> bool:
+    """Whether there is anything to say of a period: a day of it came in, or all of it was asked about
+    and was quiet. One quiet day says nothing of the others."""
+    first, last = period
+
+    def within(days: set[date]) -> bool:
+        return any(first <= day <= last for day in days)
+
+    return within(held) or not within(blank)
+
+
+def known_by(
+    workspace,
+    properties: list[Property],
+    source: Source,
+    kind: Kind,
+    days: dict[UUID, set[date]],
+    periods: list[Period],
+) -> list[set[UUID]]:
+    """For each of the periods, the properties there is anything to say of. What only another has says
+    nothing of their pages."""
+    listed, held = _listed_and_held(workspace, properties, source, kind, periods)
+    every = {first + timedelta(days=n) for first, last in periods for n in range((last - first).days + 1)}
+    asked = _asked(workspace, properties, source, days, every)
+    late = unfinished(days, periods)
+    found: list[set[UUID]] = [set() for _period in periods]
+    for prop in properties:
+        own = {day for id_, day in held if id_ == prop.id}
+        lacks = {day for id_, day in listed - held if id_ == prop.id}
+        blank = lacks | (every - days[prop.id] - asked[prop.id]) | (late - own)
+        for known, period in zip(found, periods, strict=True):
+            if knows(own, blank, period):
+                known.add(prop.id)
+    for known in found:
+        # A broader one fills in the days a narrower one hasn't.
+        broad = [p for p in properties if p.id in known]
+        known |= {p.id for p in properties if any(_overlap(p.site_url, b.site_url) for b in broad)}
+    return found
+
+
+def holds(site_url: str, host: str, path: str) -> bool:
+    """Whether Google counts the address in this property. Its scheme is passed over."""
+    domain = domain_of(site_url)
+    if domain is not None:
+        return host == domain or host.endswith("." + domain)
+    parts = urlsplit(site_url)
+    return parts.hostname == host and path.startswith(parts.path)
 
 
 def _skipped(workspace, prop: Property, days: set[date]) -> set[date]:
@@ -698,28 +767,40 @@ class Coverage:
     cut: set[date]
 
 
+def _listed_and_held(
+    workspace, properties: list[Property], source: Source, kind: Kind, periods: list[Period]
+) -> tuple[set[tuple[UUID, date]], set[tuple[UUID, date]]]:
+    """The days each property has figures for, and those it has this kind of them for."""
+    within = _in(periods)
+    parts = SearchPart.objects.in_workspace(workspace).filter(within, property__in=properties, source=source)
+    listed = set(parts.filter(kind=Kind.TOTAL).values_list("property_id", "day"))
+    rows: QuerySet = parts.filter(kind=kind)
+    if source == Source.WEB:
+        days = SearchDay.objects.in_workspace(workspace).filter(within, property__in=properties)
+        listed |= set(days.values_list("property_id", "day"))
+        if kind in _WEB:
+            rows = days
+    return listed, set(rows.values_list("property_id", "day"))
+
+
 def coverage(
     workspace, properties: list[Property], source: Source, kind: Kind, periods: list[Period]
 ) -> Coverage:
     """How whole the figures of a kind are in those periods."""
+    listed, held = _listed_and_held(workspace, properties, source, kind, periods)
     within = _in(periods)
-    parts = SearchPart.objects.in_workspace(workspace).filter(within, property__in=properties, source=source)
-    listed = set(parts.filter(kind=Kind.TOTAL).values_list("property_id", "day"))
-    if source == Source.WEB:
-        days = SearchDay.objects.in_workspace(workspace).filter(within, property__in=properties)
-        listed |= set(days.values_list("property_id", "day"))
     if source == Source.WEB and kind in _WEB:
-        rows = days
+        rows: QuerySet = SearchDay.objects.in_workspace(workspace)
         less = Q(capped=True)
         if kind == Kind.PAGE_TOTAL:
             less |= Q(by_page=False) | Q(short__gt=0)
     else:
-        rows, less = parts.filter(kind=kind), Q(capped=True) | Q(short=True)
-    held = set(rows.values_list("property_id", "day"))
+        rows = SearchPart.objects.in_workspace(workspace).filter(source=source, kind=kind)
+        less = Q(capped=True) | Q(short=True)
     return Coverage(
         {day for _p, day in held},
         {day for _p, day in listed - held},
-        set(rows.filter(less).values_list("day", flat=True)),
+        set(rows.filter(within, less, property__in=properties).values_list("day", flat=True)),
     )
 
 

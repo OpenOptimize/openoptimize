@@ -7,7 +7,7 @@ never sent, and figures go only through `view.numbers`."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from html import unescape
@@ -19,7 +19,7 @@ from django.utils.html import strip_tags
 from ninja import Field, Schema
 
 from accounts.models import Workspace
-from googledata import performance, sitepages
+from googledata import performance
 from googledata.importing import GOOGLE_ZONE
 from googledata.models import Source
 from publishing.models import PublishAttempt
@@ -29,7 +29,7 @@ from sites.models import SiteScope
 
 from .models import SiteReport
 from .screens import SCREENS, AskedIn, Numbers, TableOut, rows_of, split
-from .shows import Only, View, spellings
+from .shows import Only, View, reads
 
 ROWS_MOST = 50
 SECTIONS_MOST = 20
@@ -75,6 +75,16 @@ class PublishedOut(Schema):
     notes: list[str]
 
 
+class KeptRow(PublishedRow):
+    # Which it is, to look up what it is called now. Never sent.
+    publication: UUID
+    post: int
+
+
+class PublishedKept(PublishedOut):
+    rows: list[KeptRow]
+
+
 @dataclass(frozen=True)
 class Kind:
     name: str
@@ -87,6 +97,8 @@ class Kind:
     listed: bool = False
     # Whether it says what rose or fell.
     change: bool = False
+    # Its shape here, when that has more than is sent.
+    kept: type[Schema] | None = None
     # What of an answer kept earlier may still be said.
     still: Callable[[SiteReport, list[Only], dict], dict] | None = None
 
@@ -119,20 +131,14 @@ def _moved(by: str, show: str) -> Callable[[View, Section], dict]:
             return _nothing(section, UNEVEN)
         listed = performance.Listed(by=by, show=show)
         found = performance.table(view.workspace, view.site_id, asked, listed, section.rows, 0)
-        if not found["fair"]:
+        if not found["reach"].fair:
             return _nothing(section, UNKNOWN)
-        if _lopsided(asked.periods, found["missing"]):
+        # With so many days of either side missing, everything would seem to have moved.
+        if any(gap > MISSING_MOST for gap in found["gaps"]):
             return _nothing(section, TOO_FEW)
         return rows_of(view, by, found, 1, section.rows)
 
     return answer
-
-
-def _lopsided(periods: list[tuple[date, date]], missing: Iterable[date]) -> bool:
-    """Whether so many days of either side are missing that everything would seem to have moved."""
-    gone = set(missing)
-    sides = [sitepages.days_in([period]) for period in periods]
-    return any(len(days & gone) > len(days) * MISSING_MOST for days in sides)
 
 
 def _nothing(section: Section, why: str) -> dict:
@@ -150,13 +156,15 @@ def _published(view: View, section: Section) -> dict:
     tries = (
         _public(sent)
         .order_by("finished")
-        .values_list("publication_id", "finished", "publication__post_link", "post_link", "sent__title")
+        .values_list(
+            "publication_id", "post_id", "finished", "publication__post_link", "post_link", "sent__title"
+        )
     )
     rules = _rules(view.workspace, view.site_id)
     found: dict[Any, dict] = {}
     public: set = set()
     named: dict[Any, dict] = {}
-    for publication, finished, now, link, title in tries.iterator(chunk_size=500):
+    for publication, post, finished, now, link, title in tries.iterator(chunk_size=500):
         # A draft sent first and made public later is new on the day it was made public.
         new = publication in ours and publication not in public
         public.add(publication)
@@ -169,7 +177,7 @@ def _published(view: View, section: Section) -> dict:
         # Made and then changed within the dates is still new.
         updated = not new and (was is None or was["updated"])
         first = was["day"] if was and not was["updated"] else day
-        found[publication] = {"day": first, "updated": updated}
+        found[publication] = {"publication": publication, "post": post, "day": first, "updated": updated}
     listed = [{**row, **named[publication]} for publication, row in found.items()]
     listed = [row for row in listed if _shown(row["address"], rules, view.shows.only)]
     rows = sorted(listed, key=lambda row: (row["day"], row["address"]), reverse=True)
@@ -181,18 +189,17 @@ def _published(view: View, section: Section) -> dict:
 def _still_public(report: SiteReport, only: list[Only], answer: dict) -> dict:
     """Without the pages not known to be public now: a report that keeps its figures must not go on
     naming one taken down. Nor one whose brief was deleted, as nothing here then says which it is."""
-    links = {row["address"] for row in answer["rows"]}
     sent = _public(PublishAttempt.objects.in_workspace(report.workspace))
-    of = dict(sent.filter(post_link__in=links).values_list("post_link", "publication_id"))
-    last = sent.filter(publication__in=of.values()).order_by("finished")
+    last = sent.filter(publication__in=[row["publication"] for row in answer["rows"]]).order_by("finished")
     named = {
-        publication: _named(now or link, title)
-        for publication, now, link, title in last.values_list(
-            "publication_id", "publication__post_link", "post_link", "sent__title"
+        (str(publication), post): _named(now or link, title)
+        for publication, post, now, link, title in last.values_list(
+            "publication_id", "post_id", "publication__post_link", "post_link", "sent__title"
         )
     }
     rules = _rules(report.workspace, report.site_id)
-    rows = [{**row, **named[of[row["address"]]]} for row in answer["rows"] if row["address"] in of]
+    kept = [(row, named.get((row["publication"], row["post"]))) for row in answer["rows"]]
+    rows = [{**row, **now} for row, now in kept if now]
     rows = [row for row in rows if _shown(row["address"], rules, only)]
     return {**answer, "rows": rows, "total": answer["total"] - (len(answer["rows"]) - len(rows))}
 
@@ -231,7 +238,7 @@ def _kept(address: str, only: list[Only]) -> bool:
     """Whether the report's own filters by URL let the page through."""
     for part in only:
         if part.on == "page":
-            has = any(text.casefold() in address.casefold() for text in spellings(part))
+            has = reads(part.value.strip()) in reads(address)
             if has != (part.operator == "contains"):
                 return False
     return True
@@ -257,7 +264,9 @@ SECTIONS: dict[str, Kind] = {
     ),
     "countries": Kind("Top countries", "table", TableOut, _top("countries"), split("countries"), True),
     "devices": Kind("Devices", "table", TableOut, _top("devices"), split("devices")),
-    "published": Kind("What was published", "published", PublishedOut, _published, still=_still_public),
+    "published": Kind(
+        "What was published", "published", PublishedOut, _published, kept=PublishedKept, still=_still_public
+    ),
     "notes": Kind("Notes", "notes"),
 }
 # What the rows of each list are.

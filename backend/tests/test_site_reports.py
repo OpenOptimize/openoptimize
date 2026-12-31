@@ -3,7 +3,7 @@ a link to one never shows. Every address, query and number is made up."""
 
 import json
 import threading
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from django.db import connection
@@ -16,7 +16,7 @@ from googledata import query
 from googledata.models import OwnQueryDay, PropertyDay, SearchDay, SearchPart
 from publishing import holds as publish_holds
 from publishing.models import Publication, PublishAttempt, PublishConnection
-from sharing import reports, sections
+from sharing import reports
 from sharing.models import SiteLink, SiteReport
 from sharing.sections import SECTIONS
 from sites.models import Site, SiteScope
@@ -432,6 +432,19 @@ def test_a_post_replaced_by_another_is_not_named(owner, site, fixed):  # noqa: F
     assert (said["rows"], said["total"]) == ([], 0)
 
 
+@pytest.mark.parametrize("fixed", [True, False])
+def test_a_page_moved_since_is_still_the_same_page(owner, site, fixed):  # noqa: F811
+    first = published(site, f"{WWW}news", title="First")
+    link = share(owner, site, write(owner, site, fixed=fixed, sections=[{"kind": "published"}]))
+    # Moved in WordPress, which only a later look there told us, and another put in its place.
+    Publication.objects.filter(id=first.id).update(post_link=f"{WWW}old-news")
+    published(site, f"{WWW}news", title="Second")
+    said = part(seen(link, "/report"), "published")
+    assert "publication" not in json.dumps(said)
+    addresses = {(row["title"], row["address"]) for row in said["rows"]}
+    assert addresses == {("First", f"{WWW}old-news")} | (set() if fixed else {("Second", f"{WWW}news")})
+
+
 def test_a_post_found_there_and_linked_is_updated_and_not_new(owner, site):  # noqa: F811
     row = published(site, f"{WWW}years-old", action="update")
     first = PublishAttempt.objects.get()
@@ -449,12 +462,15 @@ def test_a_post_found_there_and_linked_is_updated_and_not_new(owner, site):  # n
     assert [found["updated"] for found in said["rows"]] == [True]
 
 
-def test_nothing_is_said_to_have_moved_when_most_days_are_missing():
-    day, start = timedelta(days=1), date(2026, 11, 1)
-    now, before = (start + day * 28, start + day * 55), (start, start + day * 27)
-    assert not sections._lopsided([now, before], [start, start + day])
-    assert sections._lopsided([now, before], [start + day * n for n in range(27)])
-    assert sections._lopsided([now, before], [now[0] + day * n for n in range(3)])
+def test_nothing_is_said_to_have_moved_when_most_days_are_missing(owner, site):  # noqa: F811
+    sections = [{"kind": "queries_up"}]
+    report = write(owner, site, sections=sections)
+    assert part(read(owner, report), "queries_up")["rows"]
+    # The one day the dates compared with had anything on. The quiet ones around it say nothing.
+    SearchDay.objects.filter(day=BEFORE).delete()
+    SearchPart.objects.filter(day=BEFORE).exclude(kind="total").delete()
+    said = part(read(owner, report), "queries_up")
+    assert said["absent"] and said["rows"] == []
 
 
 def test_a_report_with_nothing_to_say_can_still_be_opened(owner, site, monkeypatch):  # noqa: F811

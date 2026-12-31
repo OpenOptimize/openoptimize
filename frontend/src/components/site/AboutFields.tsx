@@ -61,6 +61,7 @@ export function AboutFields({ about, set, offered, kind, queries, left, children
           <Pick label="Country" value={place} set={(c) => set({ country: c })} options={[['', 'All countries'], ...(!place || offered.countries.some(([c]) => c === place) ? [] : [[place, 'Unknown'] as [string, string]]), ...offered.countries.map(([code, short]): [string, string] => [code, country(short)])]} />
           {kind.devices && <Pick label="Device" value={device} set={(d) => set({ device: d as About['device'] })} options={[['', 'All devices'], ...DEVICES]} />}
         </div>
+        {keeps.length < about.only.length && <Notice tone="over">Google gives no queries for this kind of search, so your filters on queries can’t be kept.</Notice>}
         {left && <Notice tone="over">Not every filter on your screen can be kept here, so this shows more than you saw. Left out: {left}.</Notice>}
         {keeps.map((o, n) => {
           const put = (next: Partial<typeof o>) => setOnly(keeps.map((x, i) => (i === n ? { ...x, ...next } : x)))

@@ -158,8 +158,7 @@ def left_out(workspace, site_id, periods: list[Period], source: Source = Source.
     return {
         "partial": said["partial"] or bool(days["cut_short"]),
         "missing": sorted({*days["missing"], *days["never_imported"]}),
-        # Whether anything came in for the dates, and for those they are compared with.
-        "known": days["known"],
+        "reach": days["reach"],
     }
 
 
@@ -314,12 +313,31 @@ def _give(
     workspace, site_id, rows: dict[UUID, Row], found: dict[UUID, dict], periods: list[Period], source: Source
 ) -> None:
     """Each its figures, and 0 where the dates came in without it."""
-    now, *then = left_out(workspace, site_id, periods, source)["known"]
+    now, *then = _known(workspace, site_id, rows, periods, source)
     none = query.answers(defaultdict(lambda: None), periods)
     for row in rows.values():
         said = found.get(row.id, none)
-        row.before = said["previous"] if then == [True] else None
-        row.found = {**said, "change": said["change"] if row.before else None} if now else None
+        row.before = said["previous"] if then and row.id in then[0] else None
+        row.found = {**said, "change": said["change"] if row.before else None} if row.id in now else None
+
+
+def _known(
+    workspace, site_id, pages: Collection[UUID], periods: list[Period], source: Source
+) -> list[set[UUID]]:
+    """For each of the periods, the pages there is anything to say of. When one of the site's
+    properties lacks one, that is so of the pages it alone could have."""
+    reach = left_out(workspace, site_id, periods, source)["reach"]
+    found = [set(pages) if known else set() for known in reach.known]
+    if reach.known_by is None:
+        return found
+    properties = of_site(workspace, site_id)
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    for page_id, host, path in urls.values_list("page_id", "host", "path").iterator():
+        could = {p.id for p in properties if figures.holds(p.site_url, host, path)}
+        for known, ids in zip(found, reach.known_by, strict=True):
+            if could and not could & ids:
+                known.discard(page_id)
+    return found
 
 
 def _of_pages(workspace, site_id, periods: list[Period], source: Source = Source.WEB) -> QuerySet:
