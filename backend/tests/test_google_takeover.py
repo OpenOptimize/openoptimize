@@ -294,3 +294,30 @@ def test_nothing_is_said_about_an_account_of_another_workspace(owner, fake, site
     second = Workspace.objects.create(organisation=Workspace.objects.get().organisation, name="Second")
     send(owner, "post", "/api/session/workspace", {"workspace": str(second.id)})
     assert owner.get(f"/api/google/accounts/{theirs}/after").status_code == 404
+
+
+@pytest.mark.parametrize("what", ["API off", "no answer"])
+def test_trouble_that_is_the_same_for_every_account_moves_nothing(owner, fake, site, what):
+    fake.on_query = lambda b: error("accessNotConfigured") if what == "API off" else httpx.Response(503)
+    next_look()
+    assert Property.objects.get().account == of(SAM).id and set(fake.read_by) == {"1001"}
+
+
+def test_a_withdrawn_account_still_answers_for_what_nobody_else_can_read(owner, fake, site):
+    fake.can[ADA["sub"]] = set()
+    fake.end(SAM)
+    send(owner, "post", "/api/google/check", {})
+    assert about(owner, SAM)["properties"] == [{"name": WWW, "taken_by": None, "sure": True}]
+    assert about(owner, ADA)["properties"] == []
+
+
+def test_losing_the_last_account_part_way_never_says_google_is_not_connected(owner, fake, site):
+    fake.can[SAM["sub"]] = set()
+
+    def answer(body):
+        if fake.read_by[-1] == ADA["sub"]:
+            WorkspaceConnection.objects.filter(subject=ADA["sub"]).delete()
+
+    fake.on_query = answer
+    next_look()
+    assert Property.objects.get().error == importing.NO_ACCESS

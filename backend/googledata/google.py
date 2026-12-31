@@ -80,7 +80,7 @@ def authorise_url(product: str, state: str, verifier: str, redirect_uri: str) ->
         "response_type": "code",
         "scope": f"{IDENTITY} {SCOPES[product]}",
         "access_type": "offline",
-        "prompt": "consent",
+        "prompt": "select_account consent",
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",

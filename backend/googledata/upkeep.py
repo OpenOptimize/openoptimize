@@ -46,7 +46,7 @@ KEYS = (
     "Whoever runs it has to check them against the Search Console guide."
 )
 RECONNECT = (
-    "Google no longer accepts the connection, so no new figures come in. "
+    "Google no longer accepts the account this is read with, so no new figures come in. "
     "Press Reconnect in Settings → Integrations."
 )
 STUCK = "No import has finished for {days} days. Open Search Console and press Import."

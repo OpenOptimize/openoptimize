@@ -1,6 +1,7 @@
 # 0086: Search Console history is only deleted on purpose
 
-**Status:** accepted (2026-12-26). Refs #407. Changes
+**Status:** accepted (2026-12-26). Refs #407. Which account carries on was changed by
+[0140](0140-several-google-accounts.md). Changes
 [0071](0071-search-console-figures.md), which deleted a property's figures once no site used
 it. Builds on [0070](0070-google-connection.md) and
 [0082](0082-work-that-comes-round-again.md).

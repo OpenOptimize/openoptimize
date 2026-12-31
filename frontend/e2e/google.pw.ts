@@ -123,6 +123,7 @@ test('a withdrawn account offers Reconnect, and removing it says when Google was
 test('disconnecting says first who takes over each property', async ({ page, api }) => {
   api.google.configured = true
   api.google.accounts = [jo(), account()]
+  api.googleEnded = 'shared'
   api.googleAfter = {
     stays: true,
     properties: [
@@ -139,12 +140,39 @@ test('disconnecting says first who takes over each property', async ({ page, api
   await expect(dialog.getByText('sam@agency.example may take over example.org, but Google couldn’t be asked just now.')).toBeVisible()
   await expect(dialog.getByText('No other account can see example.net, so new figures stop. History is kept.')).toBeVisible()
   await expect(dialog.getByText('Other workspaces in Test organization lose this account too.')).toBeVisible()
-  await expect(dialog.getByText('That stays connected.')).toBeVisible()
+  await expect(dialog.getByText('so its access at Google stays.')).toBeVisible()
   const sent = page.waitForRequest('**/api/google/disconnect')
   await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
   expect((await sent).postDataJSON()).toEqual({ account: 'g2', revision: 'r2' })
-  await expect(page.getByText('jo@client.example is disconnected.')).toBeVisible()
+  await expect(page.getByText('jo@client.example is disconnected. OpenOptimize still has access at Google')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open your Google account' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Disconnect sam@agency.example' })).toBeVisible()
+})
+
+test('a working account from before addresses were asked for can be reconnected to show its own', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account({ email: '' }), jo({ email: '', level: 'organisation' })]
+  await page.goto('/settings/integrations')
+  await expect(page.getByText('Reconnect it to show its address.')).toHaveCount(2)
+  // Two with no address are told apart by who can use them.
+  await expect(page.getByRole('button', { name: 'Disconnect Google account, Every workspace in Test organization, connected 20 Dec 2026' })).toBeVisible()
+  await page.getByRole('button', { name: /^Reconnect Google account, This workspace only/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Reconnect Google account' })).toBeVisible()
+})
+
+test('a slow or failed check never holds up a disconnect, and no list from before it stays', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.accounts = [account(), jo()]
+  api.workspaceProperties.properties = [{ site_url: 'sc-domain:example.com', readable: true, sites: [] }]
+  await page.route('**/api/google/accounts/*/after', () => {})
+  await page.goto('/settings/integrations')
+  await expect(page.getByRole('row', { name: /example\.com/ })).toBeVisible()
+  await page.route('**/api/search-console/properties', (route) => route.fulfill({ status: 503, json: { detail: 'Try again soon.' } }))
+  await page.getByRole('button', { name: 'Disconnect sam@agency.example' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+  await expect(page.getByText('sam@agency.example is disconnected.')).toBeVisible()
+  await expect(page.getByText('Try again soon.')).toBeVisible()
+  await expect(page.getByRole('row', { name: /example\.com/ })).toHaveCount(0)
 })
 
 test('when an account stops working it says whether the others cover it', async ({ page, api }) => {
@@ -157,7 +185,7 @@ test('when an account stops working it says whether the others cover it', async 
   }
   await page.goto('/settings/integrations')
   const section = page.getByRole('region', { name: 'Google Search Console' })
-  await expect(section.getByText('Your other accounts can read every property in use.')).toBeVisible()
+  await expect(section.getByText('Your other accounts can read every property this workspace uses.')).toBeVisible()
   await expect(section.getByText('Not updating')).toHaveCount(0)
   await expect(section.getByRole('alert')).toHaveCount(0)
   api.workspaceProperties.properties[0].readable = false

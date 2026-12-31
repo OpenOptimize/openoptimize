@@ -152,12 +152,12 @@ function DisconnectDialog({ account, status, onClose, onDone }: { account: Googl
           {after.data && after.data.properties.length === 0 && <p>No site in this workspace needs this account. History is kept.</p>}
           {after.data && afterwards(after.data.properties).map((text) => <p key={text}>{text}</p>)}
           {account.level === 'organisation' && <p>Other workspaces in {status.organisation_name} lose this account too.</p>}
-          {after.data?.stays && <p>This Google account may be connected elsewhere here too. That stays connected.</p>}
+          {after.data?.stays && <p>Something else here may use this Google account, so its access at Google stays.</p>}
         </div>
         {error && <Notice tone="over">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className={danger} disabled={busy || (!after.data && !after.error)} onClick={() => void go()}>
+          <button type="button" className={danger} disabled={busy} onClick={() => void go()}>
             <Unlink className="size-3.5" /> {busy ? 'One moment…' : verb}
           </button>
         </div>
@@ -166,29 +166,31 @@ function DisconnectDialog({ account, status, onClose, onDone }: { account: Googl
   )
 }
 
-function Row({ account, status, covered, onReconnect, onDisconnect }: {
+function Row({ account, label, status, covered, onReconnect, onDisconnect }: {
   account: GoogleAccount
+  /** Its name, with who can use it when that is needed to tell two apart. */
+  label: string
   status: GoogleStatus
-  /** Whether every property in use is still read by another account. */
+  /** Whether another account can read every property this workspace uses. */
   covered: boolean
   onReconnect: () => void
   onDisconnect: () => void
 }) {
-  const label = accountName(account)
   const lost = account.problem === 'reconnect'
   return (
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
-        <div className="font-medium wrap-anywhere">{label}</div>
+        <div className="font-medium wrap-anywhere">{accountName(account)}</div>
         <p className="text-[12.5px] text-muted-foreground wrap-anywhere">
           {levelName(account.level, status)} · Connected{account.connected_by ? ` by ${account.connected_by}` : ''} on {day(account.connected)}
         </p>
         {lost && (
           <p className="text-[12.5px] text-(--over-fg)">
-            Google no longer accepts this account. {covered ? 'Your other accounts can read every property in use.' : 'Reconnect it to get new figures.'}{' '}
+            Google no longer accepts this account. {covered ? 'Your other accounts can read every property this workspace uses.' : 'Reconnect it to get new figures.'}{' '}
             <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">Why this happens</a>
           </p>
         )}
+        {!lost && !account.email && status.configured && <p className="text-[12.5px] text-muted-foreground">Reconnect it to show its address.</p>}
         {account.problem === 'keys' && (
           <p className="text-[12.5px] text-(--over-fg)">
             Google refused this install’s keys. <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">Check them against the guide</a>
@@ -196,8 +198,8 @@ function Row({ account, status, covered, onReconnect, onDisconnect }: {
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {lost && status.configured && (
-          <button type="button" className={primary} onClick={onReconnect} aria-label={`Reconnect ${label}`}>
+        {(lost || !account.email) && status.configured && (
+          <button type="button" className={lost ? primary : 'btn flex items-center gap-1.5'} onClick={onReconnect} aria-label={`Reconnect ${label}`}>
             <Link2 className="size-3.5" /> Reconnect
           </button>
         )}
@@ -217,6 +219,7 @@ const PROBLEMS: Record<string, string> = {
 
 /** Each property the connected accounts can read, and the sites that take their figures from it. */
 function Properties({ accounts, data, error, loading, reload }: { accounts: GoogleAccount[] } & Pick<ReturnType<typeof useLoad<WorkspaceProperties | null>>, 'data' | 'error' | 'loading' | 'reload'>) {
+  // Never a list from before the accounts changed.
   if (!data) {
     if (loading) return <p className="mt-4 text-muted-foreground">Asking Google for its properties…</p>
     return error && <div className="mt-4"><Notice tone="over">{error.message}</Notice></div>
@@ -308,8 +311,10 @@ export function GoogleConnection() {
   // Asked again when what is connected changes.
   const which = connected ? accounts.map((a) => a.revision).join() : ''
   const properties = useLoad(() => (which ? api.get<WorkspaceProperties>('/search-console/properties') : Promise.resolve(null)), [which])
-  const used = properties.data?.properties.filter((p) => p.sites.length > 0) ?? []
-  const covered = accounts.some((a) => a.problem !== 'reconnect') && properties.data !== null && used.every((p) => p.readable)
+  const listing = { ...properties, data: properties.fresh ? properties.data : null }
+  const used = listing.data?.properties.filter((p) => p.sites.length > 0) ?? []
+  const covered = accounts.some((a) => a.problem !== 'reconnect') && used.length > 0 && used.every((p) => p.readable)
+  const twice = (a: GoogleAccount) => accounts.filter((b) => accountName(b) === accountName(a)).length > 1
 
   return (
     <section aria-labelledby={heading}>
@@ -353,11 +358,11 @@ export function GoogleConnection() {
       {data && accounts.length > 0 && (
         <div className="box mt-4 divide-y">
           {accounts.map((a) => (
-            <Row key={a.id} account={a} status={data} covered={covered} onReconnect={() => setConnecting({ again: a })} onDisconnect={() => setDisconnecting(a)} />
+            <Row key={a.id} account={a} label={twice(a) && data ? `${accountName(a)}, ${levelName(a.level, data)}, connected ${day(a.connected)}` : accountName(a)} status={data} covered={covered} onReconnect={() => setConnecting({ again: a })} onDisconnect={() => setDisconnecting(a)} />
           ))}
         </div>
       )}
-      {connected && <Properties accounts={accounts} {...properties} />}
+      {connected && <Properties accounts={accounts} {...listing} />}
       {data && connecting && <ConnectDialog status={data} again={connecting.again} onClose={() => setConnecting(null)} />}
       {data && disconnecting && (
         <DisconnectDialog
@@ -371,7 +376,9 @@ export function GoogleConnection() {
             set(now)
             setSaid(ended === 'untold'
               ? { tone: 'over', text: `${gone} here, but Google couldn’t be told. Remove OpenOptimize there too.`, remove: true }
-              : { tone: 'low', text: `${gone}.` })
+              : ended === 'shared'
+                ? { tone: 'low', text: `${gone}. OpenOptimize still has access at Google, as something else here may use the account. To end that too, remove it there.`, remove: true }
+                : { tone: 'low', text: `${gone}.` })
           }}
         />
       )}

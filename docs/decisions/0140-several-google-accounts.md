@@ -1,6 +1,6 @@
 # 0140: Several Google accounts, and one taking over from another
 
-**Status:** accepted (2026-12-31). Changes [0070](0070-google-connection.md): how many connections there are, what Google is asked for, and what a disconnect tells Google. The rest of it stands.
+**Status:** accepted (2026-12-31). Changes [0070](0070-google-connection.md): how many connections there are, what Google is asked for, and what a disconnect tells Google. Changes [0086](0086-search-console-history-is-only-deleted-on-purpose.md): nobody has to pick a property again when its account can't read it any more. The rest of both stands.
 
 ## Context
 

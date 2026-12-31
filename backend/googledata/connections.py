@@ -1,8 +1,9 @@
 """Making, using and ending a Google connection. See docs/decisions/0070 and 0140.
 
 Locks follow docs/decisions/0040: the workspace, the person's membership, then the
-connection. One advisory lock for the install makes changes take turns, since the same Google
-account may be behind any two connections. No request to Google is made inside a transaction.
+connection, and last the properties a merge moves, by id. One advisory lock for the install
+makes changes take turns, since the same Google account may be behind any two connections. No
+request to Google is made inside a transaction.
 """
 
 from __future__ import annotations
@@ -192,7 +193,12 @@ def save(
         row.save()
         if old is not None and as_asked and old.id != row.id:
             # It was an account that is listed by name too.
-            Property.objects.in_workspace(workspace).filter(account=old.id).update(account=row.id)
+            theirs = Property.objects.in_workspace(workspace)
+            if level == ORGANISATION:
+                # Any of its workspaces may be reading through it.
+                theirs = Property.objects.filter(workspace__organisation_id=workspace.organisation_id)
+            held = theirs.filter(account=old.id).select_for_update(of=("self",)).order_by("id")
+            Property.objects.filter(id__in=[p.id for p in held]).update(account=row.id)
             _rows(product, level, workspace).filter(id=old.id).delete()
     # A grant ended at Google between its being given and being saved says so at once.
     with contextlib.suppress(google.GoogleError):

@@ -109,11 +109,13 @@ REMOVE_AGAIN = timedelta(hours=1)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google is not connected any more. Connect it again, then import."
-WITHDRAWN = "Google no longer accepts the connection. Reconnect it, then import again."
+WITHDRAWN = (
+    "Google no longer accepts the account this property is read with. Reconnect it, then import again."
+)
 KEYS = "Google refused this install's keys. Check them against the guide."
 API_OFF = "The Search Console API is not turned on in the install's Google project. The guide says how."
 NO_ACCESS = (
-    "The connected Google account can't read this property. Give it access in Search Console, or "
+    "No connected Google account can read this property. Give one access in Search Console, or "
     "connect an account that has it."
 )
 REFUSED = "Google didn't accept the request for this property's figures."
@@ -305,7 +307,8 @@ def _check_connected(
 ) -> connections.Connection:
     row = _reader(found, tried, workspace)
     if row is None:
-        raise jobs.JobFailed(NOT_CONNECTED)
+        # One that was tried and may still be connected can't read it, which is what to say.
+        raise jobs.JobFailed(NO_ACCESS if tried and _reader(found) else NOT_CONNECTED)
     return row
 
 

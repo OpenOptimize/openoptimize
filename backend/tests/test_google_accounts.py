@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 from django.db import connection as database
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from accounts.models import Organisation, User, Workspace
@@ -228,3 +229,47 @@ def test_an_account_gone_since_the_page_was_opened(owner, fake):  # noqa: F811
     gone = {**seen, "id": str(uuid.uuid4())}
     assert disconnect(owner, account=gone).status_code == 409
     assert accounts(owner) == [seen]
+
+
+def test_naming_an_old_account_moves_the_properties_of_every_workspace_that_uses_it(owner, fake):
+    as_(fake, SAM)
+    connect(owner, fake, "organisation")
+    old = OrganisationConnection.objects.get()
+    forget_who(old)
+    connect(owner, fake, "organisation")
+    [new] = OrganisationConnection.objects.exclude(id=old.id)
+    first = Workspace.objects.get()
+    second = Workspace.objects.create(organisation=first.organisation, name="Second")
+    for ws in (first, second):
+        url = "https://www.example.com/"
+        Property.objects.create(workspace=ws, site_url=url, level="organisation", account=old.id)
+    shown = next(a for a in accounts(owner) if a["id"] == str(old.id))
+    assert outcome(owner.get(fake.allow(start(owner, account=shown)))) == "connected"
+    assert OrganisationConnection.objects.get().id == new.id
+    assert set(Property.objects.values_list("account", flat=True)) == {new.id}
+
+
+def test_the_migration_keeps_what_an_install_had(owner, fake):
+    def migrate(to=None):
+        executor = MigrationExecutor(database)
+        executor.loader.build_graph()
+        executor.migrate(to or executor.loader.graph.leaf_nodes())
+        return executor.loader.project_state(to or executor.loader.graph.leaf_nodes()).apps
+
+    connect(owner, fake)
+    kept = WorkspaceConnection.objects.get()
+    ws = Workspace.objects.get()
+    try:
+        old = migrate([("googledata", "0010_unbroken_since")])
+        old.get_model("googledata", "Property").objects.create(
+            workspace_id=ws.id, site_url="https://www.example.com/", level="workspace"
+        )
+    finally:
+        migrate()
+    row = WorkspaceConnection.objects.get()
+    assert (row.id, row.token_sealed) == (kept.id, kept.token_sealed)
+    assert (row.product, row.subject, row.email) == ("search_console", "", "")
+    prop = Property.objects.get()
+    assert prop.account is None
+    assert connections.pick(connections.accounts("search_console", ws), prop.level, prop.account) == row
+    assert connections.access_token(row, ws) == "ya29.sentinel"

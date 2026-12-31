@@ -359,11 +359,15 @@ def after(workspace: Workspace, user_id, row: Connection) -> list[dict]:
     """What becomes of each property read with this account once it is gone: the account that
     takes it over, or none, and whether Google said just now that it can. Asks Google."""
     rows = connections.accounts(row.product, workspace)
-    mine = [
-        p
-        for p in in_use(workspace)
-        if row.product == google.SEARCH_CONSOLE and connections.pick(rows, p.level, p.account) == row
-    ]
+
+    def reads(p: Property) -> UUID | None:
+        """The account it was last read with, working or not, or the one that comes next."""
+        if any(r.id == p.account for r in rows):
+            return p.account
+        first = connections.pick(rows, p.level, p.account)
+        return first.id if first else None
+
+    mine = [p for p in in_use(workspace) if row.product == google.SEARCH_CONSOLE and reads(p) == row.id]
     others = [r for r in rows if r.id != row.id and r.problem != connections.Problem.RECONNECT]
     lists, _problems = _lists(workspace, others) if mine else ({}, [])
     still_allowed(workspace, user_id)

@@ -172,7 +172,7 @@ def test_it_asks_for_read_only_search_console_and_an_email_address_with_pkce(own
     query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
     assert query["scope"] == "openid email https://www.googleapis.com/auth/webmasters.readonly"
-    assert (query["access_type"], query["prompt"]) == ("offline", "consent")
+    assert (query["access_type"], query["prompt"]) == ("offline", "select_account consent")
     assert query["code_challenge_method"] == "S256" and len(query["code_challenge"]) == 43
     assert "include_granted_scopes" not in query
     attempt = ConnectAttempt.objects.get()
