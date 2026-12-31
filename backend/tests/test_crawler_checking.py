@@ -65,8 +65,9 @@ def web(monkeypatch):
 
     monkeypatch.setattr(checking, "read_site_file", read)
     monkeypatch.setattr(checking, "is_public", lambda ip: not ip.startswith("10."))
-    monkeypatch.setattr(checking.socket, "gethostbyaddr", reverse)
-    monkeypatch.setattr(checking.socket, "getaddrinfo", forward)
+    # Its own copy, as the database's address is looked up through the real one.
+    names = SimpleNamespace(**{**vars(socket), "gethostbyaddr": reverse, "getaddrinfo": forward})
+    monkeypatch.setattr(checking, "socket", names)
     checking._answers.clear()
     yield web
     checking._answers.clear()
