@@ -1,5 +1,6 @@
 // What an alert is about, day by day, with the days it held on.
 import { useState } from 'react'
+import { MarkLayer, MarkLines, useMarks } from '@/components/site/Marks'
 import { dateLabels, roundUp, stretches, Tip, useWidth } from '@/components/site/LineChart'
 import { figure } from '@/lib/alerts'
 import { dayName } from '@/lib/sites'
@@ -33,6 +34,9 @@ export function AlertChart({ series, began = null, spans = [], line = null, said
   const end = points.length - 1
   const step = end > 0 ? (width - left - 8) / end : 0
   const x = (n: number) => left + step * n
+  const under = (across: number) => Math.min(end, Math.max(0, Math.round((across - left) / (step || 1))))
+  const days = points.map((p) => ({ start: p.day, end: p.day }))
+  const marks = useMarks(days, step)
   const y = (value: number) => HEAD + (height - HEAD) * (down ? (value - low) / (high - low) : 1 - (value - low) / (high - low))
   const { thin, labeled } = dateLabels(points.length, width - left - 8)
   const start = began ? points.findIndex((p) => p.day === began) : -1
@@ -44,15 +48,21 @@ export function AlertChart({ series, began = null, spans = [], line = null, said
       {width > 0 && (
         <svg
           width={width} height={height + 20} tabIndex={0} role="img" className="block rounded-md"
-          aria-label={`${heading ?? `${series.name} each day`}, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}${start >= 0 ? `. It began on ${dayName(began!, true)}` : ''}. Use the arrow keys to read each day.`}
+          aria-label={`${heading ?? `${series.name} each day`}, ${dayName(points[0]!.day, true)} to ${dayName(points[end]!.day, true)}${start >= 0 ? `. It began on ${dayName(began!, true)}` : ''}. Use the arrow keys to read each day.${marks.hint}`}
           onBlur={() => setAt(null)}
           onKeyDown={(e) => {
+            if (e.key === 'Enter' && marks.press) {
+              // Or the same press puts a new line in the note that opens.
+              e.preventDefault()
+              marks.press(at)
+            }
             if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
             e.preventDefault()
             const by = e.key === 'ArrowRight' ? 1 : -1
             setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
           }}
-          onPointerMove={(e) => setAt(Math.min(end, Math.max(0, Math.round((e.nativeEvent.offsetX - left) / (step || 1)))))}
+          onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse') marks.press?.(under(e.nativeEvent.offsetX)) }}
+          onPointerMove={(e) => setAt(under(e.nativeEvent.offsetX))}
         >
           {/* A single day is a sliver, but still one to be seen. */}
           {held.map(([a, b]) => <rect key={a} x={x(a) - (a === b ? 2 : 0)} y={HEAD} width={Math.max(4, x(b) - x(a))} height={height - HEAD} fill="var(--accent)" />)}
@@ -70,10 +80,11 @@ export function AlertChart({ series, began = null, spans = [], line = null, said
           ))}
           {at !== null && values[at] !== null && <circle cx={x(at)} cy={y(values[at]!)} r="4.5" fill="var(--brand)" stroke="var(--panel)" strokeWidth="2" />}
           {points.map((p, n) => labeled(n) && <text key={p.day} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'} fontSize="11" fill="var(--muted-foreground)">{dayName(p.day)}</text>)}
+          <MarkLayer placed={marks.placed} x={x} step={step} foot={height} />
         </svg>
       )}
-      {at !== null && <Tip x={x(at)} width={width}>{said(at)}</Tip>}
-      <span className="sr-only" aria-live="polite">{at !== null && said(at)}</span>
+      {at !== null && <Tip x={x(at)} width={width}>{said(at)}<MarkLines marks={marks.at(at)} point={days[at]!} /></Tip>}
+      <span className="sr-only" aria-live="polite">{at !== null && `${said(at)}${marks.say(at)}`}</span>
     </div>
   )
 }

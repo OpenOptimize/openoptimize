@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { CircleHelp, X } from 'lucide-react'
 import { Notice } from '@/components/Head'
+import { Marked, MarksBar } from '@/components/site/Marks'
 import { NextStep, OptimizeDialog, titleOf } from '@/components/site/Optimize'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
@@ -52,7 +53,14 @@ export function AlertPanel({ id, sites, one, changed, over, busy, problem, mark,
                   {alert.figures.filter((f) => f.before !== null).map((f) => <div key={f.name}><dt className="text-[12.5px] text-muted-foreground">{f.name}</dt><dd className="text-[15px] font-semibold text-muted-foreground"><Moved of={f} /></dd></div>)}
                 </dl>
               )}
-              {alert.series && <section aria-label={alert.series.name}><h3 className="mb-2 text-[12.5px] text-muted-foreground">{alert.series.name} each day</h3><AlertChart series={alert.series} began={beganOn(alert)} /></section>}
+              {alert.series && site && (
+                <Marked site={site} days={alert.series.points.length ? { start: alert.series.points[0]!.day, end: alert.series.points.at(-1)!.day } : null}>
+                  <section aria-label={alert.series.name}>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"><h3 className="text-[12.5px] text-muted-foreground">{alert.series.name} each day</h3><MarksBar className="-mr-2 max-sm:-ml-2" /></div>
+                    <AlertChart series={alert.series} began={beganOn(alert)} />
+                  </section>
+                </Marked>
+              )}
               {alert.items.length > 0 && <Behind key={alert.id} alert={alert} site={site} />}
               <p className="text-[12.5px] text-muted-foreground">
                 {alert.day && !alert.over && <>Last found in the figures for {dayName(alert.day, true)}. </>}

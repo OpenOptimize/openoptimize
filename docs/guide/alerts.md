@@ -22,7 +22,7 @@ figures are never counted as a fall.
 
 ## Read an alert
 
-Open one to see what changed, a chart, and the pages or searches behind it. When the day it began is known, the chart is shaded from there. A gap is a day
+Open one to see what changed, a chart, and the pages or searches behind it. When the day it began is known, the chart is shaded from there. Your notes and the pages you published are [marked on it](changes.md), so you can see what changed around that day. A gap is a day
 without figures. The question mark says how it was worked out.
 
 - **Optimize** builds a brief for a page, and **Continue** opens the one it has, as in [Pages](site-pages.md#start-work-on-a-page).

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
-import { fill } from './alerts-data.ts'
+import { day, fill } from './alerts-data.ts'
 
 // Alerts for one site and for all of them (decision 0212). Every figure is made up.
 
@@ -224,4 +224,24 @@ test('a filter that did not load can be tried again', async ({ page }) => {
   await page.getByLabel('Status').selectOption('dismissed')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(row(page, '1 page losing clicks')).toBeVisible()
+})
+
+test('the chart of an alert shows what else changed, and takes a note', async ({ page, api }) => {
+  api.marks = [{ kind: 'send', id: 'm1', start: day(9), end: day(9), title: 'Updated', whole_site: true, pages: [], at: null, by: 'Sam', brief: null, revision: null, score: null }]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await row(page, 'Clicks fell 34%').click()
+  const chart = panel(page).getByRole('img', { name: /^Clicks each day/ })
+  await expect(panel(page).locator('[data-mark="send"]')).toHaveCount(1)
+  expect(api.marksAsked.at(-1)).toEqual({ start: day(90), end: day(0) })
+  await chart.focus()
+  for (let n = 0; n < 10; n++) await page.keyboard.press('ArrowLeft')
+  await expect(panel(page).locator('[aria-live]')).toContainText('Sent')
+  await page.keyboard.press('Enter')
+  const note = page.getByRole('dialog')
+  await expect(note).toBeVisible()
+  // Leaving the note leaves the alert open.
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
+  await expect(chart).toBeVisible()
 })
