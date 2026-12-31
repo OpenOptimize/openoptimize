@@ -140,6 +140,7 @@ INSTALLED_APPS = [
     "usage",
     "sites",
     "googledata",
+    "sharing",
 ]
 
 MIDDLEWARE = [
@@ -253,11 +254,18 @@ SHARED_LIMITS = {
     # A brief that is open asks for the list of site icons again while any are being looked up,
     # up to 16 times a minute.
     "icons": _limit("OPENOPTIMIZE_SHARED_ICONS_PER_LINK", 600),
+    # A link to a site's figures works them out each time. Opening one takes about three.
+    "figures": _limit("OPENOPTIMIZE_SHARED_FIGURES_PER_LINK", 90),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a
 # shared address cannot stop everyone else there.
 SHARED_MISSES_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_MISSES_PER_ADDRESS", 60)
+# Tries at a link's password in 15 minutes: from one address, and from everyone together. See
+# docs/decisions/0232.
+SHARED_PASSWORD_WINDOW_SECONDS = 900
+SHARED_PASSWORDS_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_PASSWORDS_PER_ADDRESS", 10)
+SHARED_PASSWORDS_PER_LINK = _limit("OPENOPTIMIZE_SHARED_PASSWORDS_PER_LINK", 100)
 
 LANGUAGE_CODE = "en-au"
 TIME_ZONE = "UTC"

@@ -24,6 +24,8 @@ MESSAGES = {
     "upload": "Too many images sent through this link.",
     "image": "Too many images loaded through this link.",
     "icons": "Too many requests for icons through this link.",
+    "figures": "Too many requests for this link.",
+    "password": "Too many tries at the password.",
     "miss": "Too many tries with links that do not work.",
 }
 
@@ -31,8 +33,10 @@ MESSAGES = {
 class TooManyRequests(Exception):
     def __init__(self, kind: str, seconds: float) -> None:
         self.retry_after = max(1, math.ceil(seconds))
-        unit = "second" if self.retry_after == 1 else "seconds"
-        self.message = f"{MESSAGES[kind]} Try again in {self.retry_after} {unit}."
+        count, unit = self.retry_after, "second"
+        if count > 120:
+            count, unit = math.ceil(count / 60), "minute"
+        self.message = f"{MESSAGES[kind]} Try again in {count} {unit}{'' if count == 1 else 's'}."
         super().__init__(self.message)
 
 
@@ -50,7 +54,8 @@ def _count(key: str, started: datetime) -> int:
         (count,) = cursor.fetchone()
     if count == 1:
         # A new window has begun for this key: clear windows that have ended.
-        SharedRequestCount.objects.filter(started__lt=started - timedelta(seconds=_window())).delete()
+        longest = max(_window(), settings.SHARED_PASSWORD_WINDOW_SECONDS)
+        SharedRequestCount.objects.filter(started__lt=started - timedelta(seconds=longest)).delete()
     return count
 
 
@@ -58,11 +63,11 @@ def _window() -> int:
     return settings.SHARED_LIMIT_WINDOW_SECONDS
 
 
-def _take(kind: str, key: str, limit: int) -> None:
+def _take(kind: str, key: str, limit: int, window: int = 0) -> None:
     if limit <= 0:
         return
     now = timezone.now()
-    window = _window()
+    window = window or _window()
     started = datetime.fromtimestamp(now.timestamp() // window * window, tz=now.tzinfo)
     if _count(f"{kind}:{key}", started) > limit:
         raise TooManyRequests(kind, (started + timedelta(seconds=window) - now).total_seconds())
@@ -81,3 +86,13 @@ def miss(request: HttpRequest) -> None:
     stop everyone else there.
     """
     _take("miss", "address:" + client_address(request), settings.SHARED_MISSES_PER_ADDRESS)
+
+
+def password(request: HttpRequest, link_id: object) -> None:
+    """Count a try at a link's password before it is checked, so a burst sent at once gets no more
+    tries. One address runs out long before the link does, so guessing doesn't soon keep out those
+    the link is for. See docs/decisions/0232."""
+    window = settings.SHARED_PASSWORD_WINDOW_SECONDS
+    address = f"link:{link_id}:{client_address(request)}"
+    _take("password", address, settings.SHARED_PASSWORDS_PER_ADDRESS, window)
+    _take("password", f"link:{link_id}", settings.SHARED_PASSWORDS_PER_LINK, window)

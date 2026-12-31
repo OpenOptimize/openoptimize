@@ -1,0 +1,337 @@
+"""Links to a site's figures (docs/decisions/0232): what they show, and above all what they don't.
+Every address, query and number is made up."""
+
+import json
+from datetime import timedelta
+from io import StringIO
+
+import pytest
+from django.core.management import call_command
+from django.test import Client
+from django.utils import timezone
+
+from accounts.models import User, Workspace
+from config.redact import redact
+from googledata.models import Source
+from sharing.models import SiteLink
+from sharing.screens import SCREENS
+from sites.models import Site
+from workspaces.redact import Redactor
+
+from .helpers import send
+from .test_performance_screen import (  # noqa: F401 - fixtures
+    D2,
+    DAY,
+    GUIDE,
+    SHOP,
+    fake,
+    get,
+    own_page,
+    site,
+)
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+ALL = {"screens": list(SCREENS), "measures": ["clicks", "impressions", "ctr", "position"]}
+
+
+def make(client, site_id, status=201, shows=None, **given) -> dict:
+    said = send(client, "post", f"/api/sites/{site_id}/links", {"shows": {**ALL, **(shows or {})}, **given})
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def seen(link: dict, tail="", status=200, visitor=None, **asked):
+    said = (visitor or Client()).get(f"/api/view/{link['token']}{tail}", asked)
+    assert said.status_code == status, said.content
+    return said.json()
+
+
+def screen(link: dict, name: str, status=200, **asked):
+    return seen(link, f"/screens/{name}", status, **asked)
+
+
+def names(said: dict) -> list[str]:
+    return [row["name"] for row in said["rows"]]
+
+
+def test_a_link_says_what_the_screen_does(owner, site):  # noqa: F811
+    own_page(site, GUIDE)
+    link = make(owner, site)
+    opened = seen(link)
+    assert [s["id"] for s in opened["screens"]] == list(SCREENS)
+    inside = get(owner, site)["chart"]
+    chart = screen(link, "chart")
+    assert chart["now"] == inside["now"] and chart["before"] == inside["before"]
+    assert [p["now"] for p in chart["points"]] == [p["now"] for p in inside["points"]]
+    for by in ("queries", "pages", "countries", "devices", "dates"):
+        ours, theirs = screen(link, by), get(owner, site, "/table", by=by)
+        assert [(r["name"], r["now"], r["before"]) for r in ours["rows"]] == [
+            (r["name"], r["now"], r["before"]) for r in theirs["rows"]
+        ], by
+    assert screen(link, "pages")["rows"][0]["title"] == "A guide to gutters"
+    assert names(screen(link, "queries", q="leaf")) == ["leaf blower"]
+
+
+def test_figures_not_chosen_never_leave_the_server(owner, site):  # noqa: F811
+    """Not as numbers, and not by the order of the rows either."""
+    link = make(owner, site, shows={"measures": ["position"]})
+    plain = names(screen(link, "queries"))
+    for by, drawn in SCREENS.items():
+        said = screen(link, by)
+        assert set(drawn.out(**said).model_dump()) == set(said)
+        for numbers in _numbers(said):
+            assert set(numbers) == {"position"}, by
+    assert names(screen(link, "queries", sort="clicks")) == plain
+    assert names(screen(link, "queries", sort="clicks", direction="asc")) == plain
+    assert names(screen(link, "queries", sort="position", direction="desc")) == plain[::-1]
+
+
+def _numbers(said):
+    if isinstance(said, dict):
+        for key, value in said.items():
+            if key in ("now", "before") and value is not None:
+                yield value
+            else:
+                yield from _numbers(value)
+    elif isinstance(said, list):
+        for value in said:
+            yield from _numbers(value)
+
+
+def test_nothing_else_of_the_workspace_is_in_any_answer(owner, site, fake):  # noqa: F811
+    """Every screen there is, now and later, is walked for what must never be there."""
+    page = own_page(site, GUIDE)
+    workspace = Workspace.objects.get()
+    person = User.objects.get()
+    User.objects.filter(id=person.id).update(name="Mallory Private")
+    other = Site.objects.create(workspace=workspace, name="Hidden Site", home="https://hidden.example/")
+    link = make(owner, site, name="For the client", shows={"choose_dates": True})
+    told = json.dumps(
+        [seen(link), *(screen(link, name) for name in SCREENS), seen(link, "/site-icons")], default=str
+    )
+    row = SiteLink.objects.get()
+    for secret in (
+        "Mallory",
+        person.email,
+        str(person.id),
+        "Hidden",
+        "hidden.example",
+        str(other.id),
+        site,
+        str(page.id),
+        str(workspace.id),
+        workspace.name,
+        "For the client",
+        str(row.id),
+        row.token,
+        "cost",
+        "brief",
+    ):
+        assert secret not in told, secret
+
+
+def test_only_the_screens_chosen_can_be_asked_for(owner, site):  # noqa: F811
+    link = make(owner, site, shows={"screens": ["queries"]})
+    assert [s["id"] for s in seen(link)["screens"]] == ["queries"]
+    for name in SCREENS:
+        screen(link, name, 200 if name == "queries" else 404)
+    screen(link, "nothing", 404)
+    # Whose page a query led to is part of another list.
+    assert GUIDE not in json.dumps(screen(link, "queries"))
+
+
+def test_dates_filters_and_kind_are_the_links_own(owner, site):  # noqa: F811
+    link = make(owner, site, shows={"range": "7", "compare": "none", "country": "aus"})
+    whole = screen(link, "chart")
+    assert len(whole["points"]) == 7 and whole["before"] is None
+    for asked in (
+        {"range": "all"},
+        {"compare": "previous"},
+        {"country": ""},
+        {"country": "nzl"},
+        {"type": "image"},
+        {"filters": "[]"},
+        {"only": "[]"},
+        {"measures": "clicks"},
+    ):
+        assert screen(link, "chart", **asked) == whole, asked
+        assert seen(link, **asked) == seen(link), asked
+    assert seen(link)["dates"] is None
+    assert names(screen(link, "countries")) == ["aus"]
+    free = make(owner, site, shows={"range": "7", "choose_dates": True})
+    assert seen(free)["dates"]["first"] and len(screen(free, "chart", range="28")["points"]) == 28
+
+
+def test_dates_with_no_figures_are_not_swapped_for_others(owner, site):  # noqa: F811
+    old = make(owner, site, shows={"range": "2020-01-01_2020-01-31"})
+    assert seen(old)["period"] is None
+    screen(old, "chart", 400)
+    long = make(owner, site, shows={"range": "487"})
+    assert seen(long)["period"] is None
+    # Nor is a comparison nobody chose made.
+    year = make(owner, site, shows={"range": "7", "compare": "last_year"})
+    assert seen(year)["before"] is None and screen(year, "chart")["before"] is None
+    everything = make(owner, site, shows={"range": "all", "compare": "none"})
+    assert seen(everything)["period"]["end"] == str(D2)
+
+
+def test_a_part_of_the_site_is_all_there_is(owner, site):  # noqa: F811
+    shop = make(owner, site, shows={"only": [{"on": "page", "operator": "contains", "value": "/shop"}]})
+    assert names(screen(shop, "pages")) == [SHOP]
+    assert names(screen(shop, "queries")) == ["gutter guard"]
+    chart = screen(shop, "chart")
+    # The newest days aren't kept apart by page, so there are none rather than everyone's.
+    assert (chart["now"]["clicks"], chart["now"]["impressions"], chart["changing"]) == (5, 150, [])
+    countries = screen(shop, "countries")
+    # One of the queries behind them is one Google won't name, which it leaves out of this list.
+    assert (
+        sum(r["now"]["clicks"] for r in countries["rows"]) == 1
+        and "Google leaves some" in countries["notes"][0]
+    )
+    assert sum(r["now"]["clicks"] for r in screen(shop, "dates")["rows"]) == 5
+    quiet = make(
+        owner, site, shows={"only": [{"on": "query", "operator": "not_contains", "value": "GUTTER"}]}
+    )
+    assert names(screen(quiet, "queries")) == ["leaf blower"]
+    assert screen(quiet, "chart")["now"]["clicks"] == 2
+    assert any("rare searches" in note for note in screen(quiet, "chart")["notes"])
+    # A visitor's own search can't undo it.
+    assert names(screen(quiet, "queries", q="gutter")) == []
+
+
+def test_a_password_is_asked_for_before_anything_is_said(owner, site):  # noqa: F811
+    link = make(owner, site, password="correct horse")
+    assert link["has_password"] and "correct" not in json.dumps(link)
+    assert "correct" not in SiteLink.objects.get().password
+    visitor = Client()
+    locked = seen(link, visitor=visitor)
+    assert locked.pop("locked") is True and not any(v for k, v in locked.items() if k != "mark")
+    for tail in ("/screens/chart", "/site-icons"):
+        seen(link, tail, 403, visitor)
+    assert SiteLink.objects.get().last_used is None
+
+    def unlock(said: str, status: int):
+        at = f"/api/view/{link['token']}/unlock"
+        answer = visitor.post(at, {"password": said}, content_type="application/json")
+        assert answer.status_code == status, answer.content
+        return answer
+
+    unlock("wrong horse", 403)
+    cookie = unlock("correct horse", 204).cookies["oo_view"]
+    assert cookie["httponly"] and cookie["samesite"] == "Strict"
+    assert cookie["path"] == f"/api/view/{link['token']}"
+    assert not seen(link, visitor=visitor)["locked"]
+    seen(link, "/screens/chart", visitor=visitor)
+    assert SiteLink.objects.get().last_used
+
+    # It opens no other link, not even to the same site with the same password.
+    twin = make(owner, site, password="correct horse")
+    visitor.cookies["oo_view"]["path"] = "/"
+    assert seen(twin, visitor=visitor)["locked"]
+    # Nor this one once the password is another.
+    body = {"shows": ALL, "password": "new password"}
+    assert send(owner, "put", f"/api/site-links/{link['id']}", body).status_code == 200
+    assert seen(link, visitor=visitor)["locked"]
+
+
+def test_guessing_a_password_soon_stops(owner, site, settings):  # noqa: F811
+    settings.SHARED_PASSWORDS_PER_ADDRESS = 3
+    link = make(owner, site, password="correct horse")
+    at = f"/api/view/{link['token']}/unlock"
+    said = [
+        Client().post(at, {"password": "a guess"}, content_type="application/json").status_code
+        for _ in range(4)
+    ]
+    assert said == [403, 403, 403, 429]
+    # The right one too, or guessing would go on. Someone elsewhere still gets in.
+    right = {"password": "correct horse"}
+    late = Client().post(at, right, content_type="application/json")
+    assert (
+        late.status_code == 429
+        and int(late.headers["Retry-After"]) > 60
+        and "minutes" in late.content.decode()
+    )
+    away = Client(REMOTE_ADDR="198.51.100.7")
+    assert away.post(at, right, content_type="application/json").status_code == 204
+
+
+def test_a_link_ends_when_it_is_ended_or_runs_out(owner, site):  # noqa: F811
+    link = make(owner, site, ends=(timezone.now() + DAY).isoformat())
+    seen(link)
+    row = SiteLink.objects.filter(id=link["id"])
+    row.update(ends=timezone.now() - timedelta(seconds=1))
+    gone = [seen(link, status=404), screen(link, "chart", 404), seen({"token": "x" * 32}, status=404)]
+    assert len({said["detail"] for said in gone}) == 1
+    # A new date brings it back, at the same address.
+    later = {"shows": ALL, "ends": (timezone.now() + DAY).isoformat()}
+    assert send(owner, "put", f"/api/site-links/{link['id']}", later).json()["token"] == link["token"]
+    seen(link)
+    assert send(owner, "delete", f"/api/site-links/{link['id']}").status_code == 204
+    for tail in ("", "/screens/chart", "/site-icons"):
+        seen(link, tail, 404)
+    assert send(owner, "put", f"/api/site-links/{link['id']}", later).status_code == 404
+    assert send(owner, "delete", f"/api/site-links/{link['id']}").status_code == 404
+    (listed,) = owner.get("/api/site-links").json()
+    assert listed["token"] is None and listed["revoked"] and listed["last_used"] and listed["made_by"]
+    make(owner, site, 400, ends=(timezone.now() - DAY).isoformat())
+
+
+def test_what_cannot_be_shown_is_refused_when_it_is_made(owner, site):  # noqa: F811
+    query = {"on": "query", "operator": "contains", "value": "gutter"}
+    make(owner, site, 400, shows={"screens": ["queries"], "type": "discover"})
+    make(owner, site, 400, shows={"screens": ["chart"], "type": "discover", "only": [query]})
+    make(owner, site, 400, shows={"screens": ["chart"], "type": "discover", "measures": ["position"]})
+    make(owner, site, 400, shows={"screens": ["settings"]})
+    make(owner, site, 422, shows={"screens": []})
+    make(owner, site, 422, shows={"measures": []})
+    make(owner, site, 422, shows={"measures": ["cost"]})
+    make(owner, site, 422, shows={"only": [{**query, "value": "  "}]})
+    make(owner, site, 422, shows={"only": [{**query, "operator": "matches"}]})
+    make(owner, site, 400, password="short")
+
+
+def test_a_link_never_leads_to_another_site_or_workspace(owner, site):  # noqa: F811
+    link = make(owner, site)
+    away = Workspace.objects.create(organisation=Workspace.objects.get().organisation, name="Away")
+    theirs = Site.objects.create(workspace=away, name="Theirs", home="https://theirs.example/")
+    make(owner, str(theirs.id), 404)
+    assert owner.get(f"/api/sites/{theirs.id}/links").status_code == 404
+    # A row no code makes: this workspace's link, at another's site.
+    SiteLink.objects.filter(id=link["id"]).update(site=theirs)
+    seen(link, status=404)
+    assert owner.get("/api/site-links").json() == []
+
+
+def test_requests_are_limited_and_kept_out_of_caches_and_logs(owner, site, settings):  # noqa: F811
+    link = make(owner, site)
+    said = Client().get(f"/api/view/{link['token']}", HTTP_ORIGIN="https://elsewhere.example")
+    assert said.headers["Cache-Control"] == "private, no-store"
+    assert "Access-Control-Allow-Origin" not in said.headers
+    for at in (f"/api/view/{link['token']}/screens/chart?x=1", f"/view/{link['token']}"):
+        assert link["token"] not in redact(at)
+        assert link["token"] not in Redactor().text(f"see https://example.com{at}") or at.startswith("/api")
+    # Another website's page isn't taken for one.
+    page = "https://example.com/view/how-to-clean-a-gutter"
+    assert Redactor().text(page) == page
+    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "figures": 3}
+    for _ in range(3):
+        last = Client().get(f"/api/view/{link['token']}/screens/chart").status_code
+    assert last == 429
+
+
+def test_links_go_with_the_site_and_end_with_the_rest(owner, site):  # noqa: F811
+    link = make(owner, site)
+    out = StringIO()
+    call_command("end_links", stdout=out)
+    assert "Ended 1 share link." in out.getvalue()
+    seen(link, status=404)
+    make(owner, site)
+    assert send(owner, "delete", f"/api/sites/{site}").status_code == 204
+    assert not SiteLink.objects.exists()
+
+
+def test_every_kind_of_search_says_what_can_be_shown(owner, site):  # noqa: F811
+    said = owner.get(f"/api/sites/{site}/links").json()
+    assert set(said["screens"]) == set(Source.values)
+    assert "queries" not in {s["id"] for s in said["screens"]["discover"]}

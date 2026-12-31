@@ -44,6 +44,7 @@ from googledata import api as google_api
 from googledata import sites_api as search_console_api
 from publishing import api as publishing_api
 from publishing import holds as publish_holds
+from sharing import api as sharing_api
 from sites import api as sites_api
 from sites import icons as site_icons
 from sites import scoring
@@ -590,6 +591,8 @@ class LinkOut(Schema):
     created: datetime
     revoked: datetime | None
     last_used: datetime | None
+    # Empty once their account is gone.
+    made_by: str
     brief_id: UUID
     keyword: str
 
@@ -675,6 +678,7 @@ def _link_out(link: ShareLink) -> dict:
         "created": link.created,
         "revoked": link.revoked,
         "last_used": link.last_used,
+        "made_by": link.created_by.name if link.created_by else "",
         "brief_id": link.brief_id,
         "keyword": link.brief.keyword,
     }
@@ -2241,7 +2245,11 @@ def list_links(request: HttpRequest, brief_id: UUID):
     # A link opens the brief for writing to whoever holds it, so only those who may
     # change the brief see them.
     brief = _brief(request, brief_id, Action.CHANGE)
-    links = ShareLink.objects.in_workspace(brief.workspace).filter(brief=brief).select_related("brief")
+    links = (
+        ShareLink.objects.in_workspace(brief.workspace)
+        .filter(brief=brief)
+        .select_related("brief", "created_by")
+    )
     return [_link_out(link) for link in links]
 
 
@@ -2281,7 +2289,7 @@ def list_all_links(request: HttpRequest):
     links = (
         ShareLink.objects.in_workspace(workspace)
         .filter(brief__workspace=workspace)
-        .select_related("brief")
+        .select_related("brief", "created_by")
         .defer("brief__data")
     )
     return [_link_out(link) for link in links]
@@ -2633,4 +2641,6 @@ api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
+api.add_router("", sharing_api.router)
+api.add_router("/view", sharing_api.visitors)
 api.add_router("/publishing", publishing_api.router)

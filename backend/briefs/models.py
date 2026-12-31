@@ -409,31 +409,18 @@ class Upload(WorkspaceOwned):
             return super().delete(*args, **kwargs)
 
 
-class ShareLink(WorkspaceOwned):
-    """A link that opens one brief without an account, until it is revoked.
+class TokenLink(WorkspaceOwned):
+    """A row whose secret address opens something without an account.
 
     The token is never stored readable: its hash finds the link, and a copy sealed with
     the link key lets the owner copy the link again (docs/decisions/0042).
     """
 
-    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="links")
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
     token_sealed = models.CharField(max_length=255, editable=False)
-    label = models.CharField(max_length=120, blank=True)
-    can_edit = models.BooleanField(default=True)
-    # Lets the writer change the writer's brief as well as the draft. Only with `can_edit`.
-    can_edit_brief = models.BooleanField(default=False)
-    # The draft's revision when the link was made: what was taken out before then is not its to read.
-    history_from = models.PositiveIntegerField(default=0)
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
-    )
-    created = models.DateTimeField(auto_now_add=True)
-    revoked = models.DateTimeField(null=True, blank=True)
-    last_used = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ["-created"]
+        abstract = True
 
     @property
     def token(self) -> str | None:
@@ -457,6 +444,27 @@ class ShareLink(WorkspaceOwned):
             self.token_sealed = linktokens.seal(token)
             self.__dict__["_token"] = token
         super().save(*args, **kwargs)
+
+
+class ShareLink(TokenLink):
+    """A link that opens one brief without an account, until it is revoked."""
+
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="links")
+    label = models.CharField(max_length=120, blank=True)
+    can_edit = models.BooleanField(default=True)
+    # Lets the writer change the writer's brief as well as the draft. Only with `can_edit`.
+    can_edit_brief = models.BooleanField(default=False)
+    # The draft's revision when the link was made: what was taken out before then is not its to read.
+    history_from = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    revoked = models.DateTimeField(null=True, blank=True)
+    last_used = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]
 
 
 class Job(WorkspaceOwned):

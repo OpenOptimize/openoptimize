@@ -81,6 +81,7 @@ from googledata.models import (
 )
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from sharing.models import SiteLink
 from sites.models import (
     DismissedIdea,
     DismissedPage,
@@ -160,6 +161,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     DismissedPage: "dismissed-pages.json",
     DismissedIdea: "dismissed-ideas.json",
     PageScore: "page-scores.json",
+    SiteLink: "site-links.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
     PublishConnection: "publish-connections.json",
@@ -262,12 +264,13 @@ def share_token_hashes(workspace: Workspace) -> list[str]:
     unsealed is looked for by its stored hash, as written.
     """
     found = []
-    for link in ShareLink.objects.in_workspace(workspace).iterator(chunk_size=500):
-        token = link.token
-        if token:
-            found.append(hash_share_token(token.lower()))
-        elif stored := getattr(link, "token_hash", ""):
-            found.append(stored)
+    for model in (ShareLink, SiteLink):
+        for link in model.objects.in_workspace(workspace).iterator(chunk_size=500):
+            token = link.token
+            if token:
+                found.append(hash_share_token(token.lower()))
+            elif stored := getattr(link, "token_hash", ""):
+                found.append(stored)
     return found
 
 
@@ -676,6 +679,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             links.add(_row(link), _named(ShareLink))
             counts["share_links"] = counts.get("share_links", 0) + 1
         links.close()
+
+        shared = _JsonList(archive, path("site-links.json"), redactor)
+        for row in (
+            SiteLink.objects.in_workspace(workspace).filter(site__workspace=workspace).order_by("created")
+        ):
+            shared.add(_row(row), _named(SiteLink))
+        shared.close()
 
         # What was paid for, call by call (decision 0050). The keywords and addresses in
         # `what` are text people chose, so they are checked like any other.

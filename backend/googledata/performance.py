@@ -46,6 +46,8 @@ class Asked:
     device: str = ""
     # They end on the newest final day, so the days after it can follow on.
     to_the_last: bool = True
+    # Queries or pages everything is kept to, for a link that shows only part of a site.
+    only: tuple[query.Filter, ...] = ()
 
     @property
     def even(self) -> bool:
@@ -62,7 +64,7 @@ class Asked:
             start=self.periods[0][0],
             end=self.periods[0][1],
             compare=self.periods[1] if len(self.periods) > 1 else None,
-            filters=[*filters, *more.pop("filters", [])],
+            filters=[*filters, *self.only, *more.pop("filters", [])],
             **more,
         )
 
@@ -183,6 +185,7 @@ def changing(workspace, site_id, asked: Asked, counted: str) -> list[dict]:
         not asked.to_the_last
         or asked.country
         or asked.device
+        or asked.only
         or (last - first).days + 1 > sitepages.POINTS_MAX
     ):
         return []

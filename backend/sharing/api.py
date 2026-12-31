@@ -1,0 +1,315 @@
+"""Links that show some of a site's figures without an account. See docs/decisions/0232.
+
+`router` is for the people here, and only for those who may see the figures: a link hands them on.
+`visitors` is for whoever holds a link, and never looks at who is signed in."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, datetime
+from uuid import UUID
+
+from django.db import transaction
+from django.http import HttpRequest, HttpResponse
+from django.utils import timezone
+from ninja import Field, Query, Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+
+from accounts import access
+from accounts.access import Action
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
+from googledata import performance, query
+from googledata.countries import two_letters
+from googledata.models import Source
+from sites import api as sites_api
+from sites import icons
+from sites.models import Site
+
+from . import gate
+from .models import SiteLink
+from .screens import SCREENS, AskedIn, shown
+from .shows import Only, Shows, view
+
+router = Router(auth=django_auth)
+visitors = Router()
+
+NO_SITE = "That site is no longer here."
+NO_LINK = "That link has ended, or is no longer here."
+NOT_NOW = "These figures can’t be shown right now. Try again later."
+
+
+# --- the people here ----------------------------------------------------------------------
+
+
+class SiteLinkIn(Schema):
+    name: str = Field("", max_length=120)
+    shows: Shows
+    # Left out, it stays as it is. Empty takes it away.
+    password: str | None = Field(None, max_length=128)
+    ends: datetime | None = None
+
+
+class SiteLinkOut(Schema):
+    id: UUID
+    # None when the link has ended, or was sealed with a link key this server no longer has.
+    token: str | None
+    name: str
+    site_id: UUID
+    site: str
+    shows: Shows
+    has_password: bool
+    ends: datetime | None
+    made_by: str
+    created: datetime
+    revoked: datetime | None
+    last_used: datetime | None
+
+
+class ChoiceOut(Schema):
+    id: str
+    name: str
+
+
+class SiteLinksOut(Schema):
+    links: list[SiteLinkOut]
+    # What a new one can show, by kind of search.
+    screens: dict[str, list[ChoiceOut]]
+
+
+def _out(link: SiteLink) -> dict:
+    return {
+        "id": link.id,
+        "token": None if link.revoked else link.token,
+        "name": link.name,
+        "site_id": link.site_id,
+        "site": link.site.name,
+        "shows": link.shows,
+        "has_password": bool(link.password),
+        "ends": link.ends,
+        "made_by": link.created_by.name if link.created_by else "",
+        "created": link.created,
+        "revoked": link.revoked,
+        "last_used": link.last_used,
+    }
+
+
+def _links(workspace: Workspace):
+    # The site too: a row that names another workspace's must not show its name.
+    own = SiteLink.objects.in_workspace(workspace).filter(site__workspace=workspace)
+    return own.select_related("site", "created_by")
+
+
+@router.get("/site-links", response=list[SiteLinkOut])
+def list_every_link(request: HttpRequest):
+    """Every site's, ended ones too."""
+    return [_out(link) for link in _links(allowed(request, Action.MANAGE).workspace)]
+
+
+@router.get("/sites/{site_id}/links", response=SiteLinksOut)
+def list_links(request: HttpRequest, site_id: UUID):
+    workspace = allowed(request, Action.MANAGE).workspace
+    if not Site.objects.in_workspace(workspace).filter(id=site_id).exists():
+        raise HttpError(404, NO_SITE)
+    offered = {
+        source: [{"id": id_, "name": s.name} for id_, s in SCREENS.items() if s.has(source)]
+        for source in Source
+    }
+    return {
+        "links": [_out(link) for link in _links(workspace).filter(site_id=site_id)],
+        "screens": offered,
+    }
+
+
+def _held(request: HttpRequest, workspace: Workspace) -> None:
+    """The workspace first, as every write (decision 0040), then whether they still may."""
+    if not hold_workspace(workspace.id):
+        raise HttpError(404, "Workspace not found")
+    if not access.held_can(request.user.pk, Action.MANAGE, workspace):
+        raise HttpError(403, refusal(Action.MANAGE))
+
+
+def _checked(payload: SiteLinkIn) -> dict:
+    shows = payload.shows
+    screens = shown(shows)
+    if not screens or set(shows.screens) != set(screens):
+        raise HttpError(400, "Choose what the link shows.")
+    if shows.measures == ["position"] and not performance.places(shows.type):
+        raise HttpError(400, "Google gives no position for this kind of search. Choose another figure.")
+    if any(part.on == "query" for part in shows.only) and "queries" not in performance.lists(shows.type):
+        raise HttpError(400, "Google gives no queries for this kind of search, so they can’t be filtered.")
+    if payload.ends and payload.ends <= timezone.now():
+        raise HttpError(400, "Choose an end date that is still to come.")
+    if payload.password and len(payload.password) < 8:
+        raise HttpError(400, "Use a password of at least 8 characters.")
+    return {"name": payload.name.strip(), "shows": shows.dict() | {"screens": screens}, "ends": payload.ends}
+
+
+@router.post("/sites/{site_id}/links", response={201: SiteLinkOut})
+def create_link(request: HttpRequest, site_id: UUID, payload: SiteLinkIn):
+    workspace = allowed(request, Action.MANAGE).workspace
+    given = _checked(payload)
+    with transaction.atomic():
+        _held(request, workspace)
+        try:
+            sites_api.hold(workspace.id, site_id)
+        except HttpError:
+            raise HttpError(404, NO_SITE) from None
+        link = SiteLink(workspace=workspace, site_id=site_id, created_by=request.user, **given)
+        link.lock_with(payload.password or "")
+        link.save()
+        return Status(201, _out(link))
+
+
+@router.put("/site-links/{link_id}", response=SiteLinkOut)
+def change_link(request: HttpRequest, link_id: UUID, payload: SiteLinkIn):
+    """Its address stays, so whoever has it sees the change."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    given = _checked(payload)
+    with transaction.atomic():
+        _held(request, workspace)
+        link = _links(workspace).select_for_update(of=("self",)).filter(id=link_id).first()
+        if link is None or link.revoked:
+            raise HttpError(404, NO_LINK)
+        for name, value in given.items():
+            setattr(link, name, value)
+        if payload.password is not None:
+            link.lock_with(payload.password)
+        link.save(update_fields=[*given, "password"])
+        return _out(link)
+
+
+@router.delete("/site-links/{link_id}", response={204: None})
+def end_link(request: HttpRequest, link_id: UUID):
+    workspace = allowed(request, Action.MANAGE).workspace
+    with transaction.atomic():
+        _held(request, workspace)
+        own = SiteLink.objects.in_workspace(workspace).filter(id=link_id, revoked__isnull=True)
+        if not own.update(revoked=timezone.now()):
+            raise HttpError(404, NO_LINK)
+    return Status(204, None)
+
+
+# --- whoever holds a link -----------------------------------------------------------------
+
+
+class PeriodOut(Schema):
+    start: date
+    end: date
+
+
+class DatesOut(Schema):
+    """Every date there is, for a link that lets a visitor choose."""
+
+    range: str
+    compare: str
+    spans: dict[str, PeriodOut]
+    first: date
+    last: date
+
+
+class ScreenOut(Schema):
+    id: str
+    name: str
+    kind: str
+
+
+class ViewOut(Schema):
+    # All there is to say before the password is given.
+    locked: bool
+    site: str = ""
+    home: str = ""
+    screens: list[ScreenOut] = []
+    measures: list[str] = []
+    type: str = ""
+    country: str = ""
+    device: str = ""
+    only: list[Only] = []
+    period: PeriodOut | None = None
+    before: PeriodOut | None = None
+    dates: DatesOut | None = None
+    mark: bool = True
+
+
+class PasswordIn(Schema):
+    password: str = Field(max_length=128)
+
+
+@contextmanager
+def _answering() -> Iterator[None]:
+    """Why Google's figures can't be had is for the people here, not for a visitor."""
+    try:
+        with query.answering():
+            yield
+    except query.Refused:
+        raise HttpError(400, NOT_NOW) from None
+
+
+def _view(link: SiteLink, asked: AskedIn):
+    return view(link.workspace, link.site_id, Shows(**link.shows), asked.range, asked.compare)
+
+
+@visitors.get("/{token}", response=ViewOut)
+def open_link(request: HttpRequest, token: str, asked: Query[AskedIn]):
+    """What the link shows and for which dates. The figures are asked for screen by screen."""
+    if not gate.is_open(request, gate.link_for(request, token, "read")):
+        return {"locked": True}
+    link = gate.opened(request, token)
+    with _answering():
+        seen = _view(link, asked)
+    shows, dates = seen.shows, seen.dates
+    periods = seen.asked.periods if seen.asked else []
+    spans = [{"start": start, "end": end} for start, end in periods]
+    return {
+        "locked": False,
+        "site": link.site.name,
+        "home": link.site.home,
+        "screens": [
+            {"id": id_, "name": SCREENS[id_].name, "kind": SCREENS[id_].kind} for id_ in shown(shows)
+        ],
+        "measures": seen.measures,
+        "type": shows.type,
+        "country": two_letters(shows.country),
+        "device": seen.asked.device if seen.asked else shows.device,
+        "only": shows.only,
+        "period": spans[0] if spans else None,
+        "before": spans[1] if len(spans) > 1 else None,
+        "dates": {
+            "range": dates.range,
+            "compare": dates.compare,
+            "spans": {name: {"start": s, "end": e} for name, (s, e) in dates.spans.items()},
+            "first": dates.first,
+            "last": dates.last,
+        }
+        if dates and shows.choose_dates
+        else None,
+        "mark": shows.mark,
+    }
+
+
+@visitors.post("/{token}/unlock", response={204: None})
+def unlock_link(request: HttpRequest, response: HttpResponse, token: str, payload: PasswordIn):
+    gate.unlock(request, response, token, payload.password)
+    return Status(204, None)
+
+
+@visitors.get("/{token}/site-icons", response=sites_api.IconsOut)
+def link_icons(request: HttpRequest, token: str):
+    link = gate.opened(request, token, "icons")
+    return icons.wanted(link.workspace, filter(None, [icons.host_of(link.site.home)]))
+
+
+@visitors.get("/{token}/screens/{screen}", response=dict)
+def open_screen(request: HttpRequest, token: str, screen: str, asked: Query[AskedIn]):
+    link = gate.opened(request, token)
+    shows = Shows(**link.shows)
+    if screen not in shown(shows):
+        raise HttpError(404, "This link doesn’t show that.")
+    with _answering():
+        seen = _view(link, asked)
+        if seen.asked is None:
+            raise HttpError(400, "There are no figures for these dates.")
+        said = SCREENS[screen].answer(seen, asked)
+    return SCREENS[screen].out(**said).model_dump(mode="json")
