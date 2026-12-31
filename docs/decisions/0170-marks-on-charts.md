@@ -1,6 +1,6 @@
 # 0170: What changed is marked on every chart of a site
 
-**Status:** accepted (2026-12-31, issue #437). Follows [0113](0113-search-console-screen.md), [0116](0116-overview.md) and [0040](0040-one-lock-order-for-workspace-rows.md).
+**Status:** accepted (2026-12-31, issue #437). Follows [0113](0113-the-search-console-screen.md), [0116](0116-overview.md) and [0040](0040-export-and-delete-a-workspace.md).
 
 ## Context
 
