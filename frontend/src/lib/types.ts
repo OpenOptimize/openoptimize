@@ -632,7 +632,7 @@ export type PerformanceTable = {
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
 /** What kind of change is marked on a chart (decision 0170). */
-export type MarkKind = 'note' | 'send' | 'update' | 'page'
+export type MarkKind = 'note' | 'send' | 'update' | 'page' | 'test'
 export type NamedPage = { id: string | null; title: string; address: string }
 export type Mark = {
   kind: MarkKind
@@ -650,6 +650,42 @@ export type Mark = {
   score: number | null
 }
 export type MarkList = { marks: Mark[] }
+/** A change to some pages whose effect on clicks is measured (decision 0173). */
+export type SeoTest = {
+  id: string
+  name: string
+  changed: string
+  weeks: number
+  /** The last day of figures it waits for, and whether there are any for it. */
+  ready: string
+  over: boolean
+  pages: NamedPage[]
+  by: string
+  brief: string | null
+  revision: number | null
+  score: number | null
+  score_before: number | null
+}
+export type SeoTestList = { rows: SeoTest[]; total: number; page: number; page_size: number }
+export type SeoTestPages = { page: NamedPage; now: Numbers; before: Numbers }[]
+export type SeoTestResult = {
+  state: 'early' | 'missing' | 'gone' | 'few' | 'short' | 'alone' | 'up' | 'down' | 'none'
+  before: DayRange
+  after: DayRange
+  /** Parts of what clicks would have been: 0.1 is a tenth more. */
+  low: number | null
+  high: number | null
+  similar_change: number | null
+  weeks: number
+  now: Numbers | null
+  was: Numbers | null
+  pages: SeoTestPages
+  similar: SeoTestPages
+  unread: number
+  updates: string[]
+  changes: { day: string; page: NamedPage }[]
+}
+export type SeoTestOffer = { site: string; send: string; day: string; page: NamedPage }
 export type PageChangePart = 'blocked' | 'status' | 'redirect' | 'address' | 'title' | 'description' | 'headings' | 'text' | 'links' | 'canonical' | 'robots'
 /** One time a page was different from the read before (decision 0172). */
 export type PageChange = {

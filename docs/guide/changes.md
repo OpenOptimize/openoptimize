@@ -13,6 +13,7 @@ of the site's Search Console figures.
 | Triangle | A page published or updated [from OpenOptimize](publish-to-wordpress.md) |
 | Diamond | An update to how Google ranks pages, with its days shaded |
 | Square | Pages that were different when they were read |
+| Upside-down triangle | The day of a change you are [testing](#test-a-change) |
 
 A change that took several days has a line from its first day to its last. Point
 at a day on a chart to read what happened. With the keyboard, focus the chart and
@@ -103,6 +104,49 @@ counted, as it is on every page. Text that a page's scripts add in the browser i
 seen.
 
 On charts, page changes are off until you turn them on.
+
+## Test a change
+
+An SEO test says what a change did to the clicks of the pages you changed, and how
+sure that is. It compares them with similar pages on the same site that stayed the
+same, so a quiet month or a Google update that hits every page isn't taken for its effect.
+
+1. In **Changes → SEO tests**, press **Start test**.
+2. Say what changed, and on which day.
+3. Choose how many weeks to compare: 2, 4, 6 or 8 on each side.
+4. Find the pages and choose them.
+
+When you update a live page [from OpenOptimize](publish-to-wordpress.md), press **Start
+SEO test** after it is sent. The page, the day and the content score before and
+after are filled in.
+
+A test says nothing until all its weeks have figures. Then it gives a range:
+
+| It says | What it means |
+| --- | --- |
+| +8% to +31% clicks | Clicks are that much higher than they would likely have been |
+| No clear effect | The range has 0% in it, so there may have been no effect |
+| Too early to say | It is waiting for the last day it needs |
+| Too little data | There are too few clicks, weeks of figures, or similar pages that stayed the same |
+| Can't say | Some of the days have no figures |
+
+- **Similar pages** are up to 20 pages nearest to yours in clicks *before* the
+  change. Pages known to have changed in those weeks are left out. The list
+  says how many weren't read on both sides, where a change could be missed.
+- **The range** comes from how far your pages and the similar ones drifted apart in the
+  weeks before, when you had done nothing. Pages that jump about give a wide one.
+- You need three weeks of figures before the change for each week you compare,
+  and at least six. A full year is better.
+
+About 1 test in 20 of a change that did nothing says it did something. It
+is more often wrong for pages with few clicks, and when you test a page *because*
+it just had a bad month, as such pages tend to recover by themselves. In made-up tests
+of 300 clicks a week and four weeks a side, a change of 40% was always found, one of 20% about three
+times in four, and one of 10% about one time in three. To find small changes, change several
+similar pages together.
+
+Anyone who can edit can start a test. What it found is Search Console data, so owners and
+admins see it.
 
 ## Choose what shows
 

@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **Test what a change does.** Pick the pages you changed and the day, and **Changes → SEO tests** compares their clicks before and after with similar pages on your site that didn't change. It gives a range, not one
+  figure, and says when it is too early or there is too little data. After updating a live page from OpenOptimize you can start one in a click, with its content score before and after (decision 0173).
 - **See how your pages change.** Each read of a site is compared with the last: titles, descriptions, headings, text, links, canonicals, robots rules, status and redirects. **Changes → Page changes** shows what was
   there and what is there now. Sites are read again every week from the next time you read their pages, for free and at their own reading speed, until you turn it off (decision 0172).
 - **See what Google's search updates did to your site.** Each is marked on every chart, and **Changes → Google updates** says whether clicks changed by more than they ordinarily do, with the pages and

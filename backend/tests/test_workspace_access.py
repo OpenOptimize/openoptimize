@@ -314,6 +314,12 @@ OWN_BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "changed", "start": "2026-12-01"},
     ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/seo-tests"): {
+        "name": "x",
+        "weeks": 4,
+        "changed": "2026-11-10",
+        "pages": ["00000000-0000-4000-8000-000000000000"],
+    },
     ("POST", "/api/tags"): {"name": "A tag"},
     ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }

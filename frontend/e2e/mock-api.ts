@@ -6,7 +6,7 @@ import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { LinksData } from '../src/lib/links.ts'
 import type { UnsavedKept, VersionFull, VersionRow, Restored, PropertiesBody, AiCheck, AiPage, FoundPost, FoundWordPress, ListedPost, SeenPost, SendAhead, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, Group, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses, SearchWarning, KeptHistory, AboutProperty, WorkspaceProperties, SitePageDetail, SitePageList, OpportunityList, SiteSummary, IdeaList, OptimizeCost, Performance, PerformanceList, PerformanceTable, QueryDetail } from '../src/lib/types.ts'
-import type { ChangeList, Mark, MarkKind, MarkList, SearchUpdates, PageChangeDetail, PageChangeList, Rereading, NamedPage } from '../src/lib/types.ts'
+import type { ChangeList, Mark, MarkKind, MarkList, SeoTest, SeoTestList, SeoTestOffer, SeoTestResult, SearchUpdates, PageChangeDetail, PageChangeList, Rereading, NamedPage } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -405,6 +405,11 @@ export class MockApi {
   /** What is marked on the charts and listed under Changes. */
   marks: Mark[] = []
   marksFail = false
+  seoTests: SeoTest[] = []
+  testResults: Record<string, SeoTestResult> = {}
+  testsStarted: Record<string, unknown>[] = []
+  /** The update that could be tested, or null when there is none. */
+  testOffer: SeoTestOffer | null = null
   pageChanges: PageChangeDetail[] = []
   pagesRecorded = 0
   rereading: Rereading = { on: false, pages: 0, paid: 0, ready: false, reading: false, last: null, next: null }
@@ -882,7 +887,7 @@ export class MockApi {
       const kind = url.searchParams.get('kind')
       const rows = this.marks.filter((m) => !kind || m.kind === kind)
       const of = (k: MarkKind) => this.marks.filter((m) => m.kind === k).length
-      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page') }, page: 1, page_size: 50 } satisfies ChangeList)
+      return json({ rows, total: rows.length, kinds: { note: of('note'), send: of('send'), update: of('update'), page: of('page'), test: of('test') }, page: 1, page_size: 50 } satisfies ChangeList)
     }
     if (method === 'GET' && /^\/sites\/[^/]+\/page-changes$/.test(path)) {
       const [what, of] = [url.searchParams.get('what'), url.searchParams.get('page_id')]
@@ -902,6 +907,21 @@ export class MockApi {
       const q = (url.searchParams.get('q') ?? '').toLowerCase()
       return json(this.pageNames.filter((p) => `${p.title} ${p.address}`.toLowerCase().includes(q)))
     }
+    if (method === 'GET' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) return json({ rows: this.seoTests, total: this.seoTests.length, page: 1, page_size: 20 } satisfies SeoTestList)
+    if (method === 'POST' && /^\/sites\/[^/]+\/seo-tests$/.test(path)) {
+      const body = request.postDataJSON() as { name: string; weeks: number; changed?: string; pages?: string[]; send?: string }
+      this.testsStarted.push(body)
+      const test: SeoTest = { id: `t${this.seoTests.length + 1}`, name: body.name, changed: body.changed ?? this.testOffer!.day, weeks: body.weeks, ready: '2027-01-05', over: false, pages: body.send ? [this.testOffer!.page] : this.pageNames.filter((p) => body.pages?.includes(p.id)), by: 'Sam', brief: null, revision: null, score: null, score_before: null }
+      this.seoTests = [test, ...this.seoTests]
+      return json(test, 201)
+    }
+    const tested = /^\/sites\/[^/]+\/seo-tests\/([^/]+)$/.exec(path)?.[1]
+    if (tested && method === 'DELETE') {
+      this.seoTests = this.seoTests.filter((t) => t.id !== tested)
+      return route.fulfill({ status: 204 })
+    }
+    if (tested) return this.testResults[tested] ? json(this.testResults[tested]) : json({ detail: 'That test is no longer there. Someone may have deleted it.' }, 404)
+    if (method === 'GET' && /^\/briefs\/[^/]+\/seo-test-offer$/.test(path)) return json(this.testOffer)
     const noted = /^\/sites\/[^/]+\/notes(?:\/([^/]+))?$/.exec(path)
     if (noted) {
       const rest = this.marks.filter((m) => m.id !== noted[1])

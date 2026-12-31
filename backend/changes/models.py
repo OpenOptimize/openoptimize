@@ -9,6 +9,7 @@ from briefs.models import WorkspaceOwned
 from sites.models import ADDRESS_MAX, Page, Site
 
 NOTE_MAX = 500
+TEST_NAME_MAX = 120
 
 
 class Note(WorkspaceOwned):
@@ -115,3 +116,45 @@ class PageVersion(WorkspaceOwned):
             models.Index(fields=["page", "-found"], name="changes_pageversion_page"),
             models.Index(fields=["workspace", "-found"], name="changes_pageversion_found"),
         ]
+
+
+class SeoTest(WorkspaceOwned):
+    """A change to some pages whose effect on clicks is measured (docs/decisions/0173). What it found
+    isn't kept: it is worked out from the figures each time, the same way."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    name = models.CharField(max_length=TEST_NAME_MAX)
+    # As Google counts days.
+    changed = models.DateField()
+    # How long it waits. Fixed when it starts.
+    weeks = models.PositiveSmallIntegerField()
+    # The send from this app that made the change, and the draft's revision and content score then. Plain
+    # values: a test outlives its brief.
+    send = models.UUIDField(null=True)
+    brief = models.UUIDField(null=True)
+    revision = models.PositiveIntegerField(null=True)
+    score = models.FloatField(null=True)
+    # The score of what was there before, when it is known.
+    score_before = models.FloatField(null=True)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["site", "-changed"], name="changes_seotest_changed")]
+        constraints = [
+            # Two people can press the button at once.
+            models.UniqueConstraint(fields=["workspace", "send"], name="changes_one_test_per_send")
+        ]
+
+
+class SeoTestPage(WorkspaceOwned):
+    """An address a test is of. Not a page, for the reason `NotePage` isn't."""
+
+    test = models.ForeignKey(SeoTest, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=ADDRESS_MAX)
+    address = models.CharField(max_length=ADDRESS_MAX)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["test", "key"], name="changes_testpage_unique")]

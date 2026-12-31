@@ -63,7 +63,7 @@ def write(
     if note is not None:
         own = NotePage.objects.in_workspace(workspace).filter(note=note)
         kept = dict(own.values_list("key", "address"))
-    chosen = _addresses(workspace, site_id, pages, kept) if pages is not None else {}
+    chosen = addresses_of(workspace, site_id, pages, kept) if pages is not None else {}
     fields = {
         "about": Note.About.SITE if pages is None else Note.About.PAGES,
         "start": start,
@@ -85,7 +85,7 @@ def write(
     return note
 
 
-def _addresses(
+def addresses_of(
     workspace: Workspace, site_id: UUID, pages: list[UUID], kept: dict[str, str]
 ) -> dict[str, str]:
     """Each chosen page's address, by key. A page the note has already keeps the addresses it was

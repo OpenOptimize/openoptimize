@@ -1,0 +1,261 @@
+"""SEO tests: starting one, and what it found. See docs/decisions/0173.
+
+Whoever can change a brief can start or delete one, as with a note. That there is one is for everyone
+who sees the site's changes. What it found is Search Console figures, so for owners and admins."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+from django.http import HttpRequest
+from ninja import Field, Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+
+from accounts.access import Action
+from accounts.api import allowed
+from briefs.models import Brief
+from googledata import query, sitepages
+from googledata.sitepages_api import NumbersOut
+from publishing.models import Publication
+from sites import addresses
+from sites.models import Page, Site
+
+from . import effect, marks, notes, seotests, seotests_gone
+from .api import PAGE_GONE, Day, PageOut, _site, _writing
+from .models import TEST_NAME_MAX, SeoTest
+
+router = Router(auth=django_auth)
+
+PAGE_SIZE = 20
+PAGES_MOST = 200
+TEST_GONE = "That test is no longer there. Someone may have deleted it."
+SEND_GONE = "That page wasn't updated from here, or the send is no longer kept."
+ONE_ALREADY = "There is already a test of that update."
+
+
+class TestOut(Schema):
+    id: UUID
+    name: str
+    changed: date
+    weeks: int
+    # The last day of figures it waits for.
+    ready: date
+    # Whether the figures reach that day.
+    over: bool
+    pages: list[PageOut]
+    by: str
+    # For one of a page sent from here: the brief, the draft's revision, and its content score before
+    # and after. None when it isn't known.
+    brief: UUID | None
+    revision: int | None
+    score: float | None
+    score_before: float | None
+
+
+class TestsOut(Schema):
+    rows: list[TestOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class BesideOut(Schema):
+    page: PageOut
+    now: NumbersOut
+    before: NumbersOut
+
+
+class WeeksOut(Schema):
+    start: date
+    end: date
+
+
+class ChangeOut(Schema):
+    day: date
+    page: PageOut
+
+
+class ResultOut(Schema):
+    # `effect.Effect`, or `gone` when no page has the test's addresses.
+    state: str
+    before: WeeksOut
+    after: WeeksOut
+    # The likely effect on clicks is somewhere from `low` to `high`: 0.1 is a tenth more than there would
+    # have been.
+    low: float | None
+    high: float | None
+    # How similar pages' clicks moved over the same weeks.
+    similar_change: float | None
+    # Weeks before the change that ordinary ups and downs were read from.
+    weeks: int
+    now: NumbersOut | None
+    was: NumbersOut | None
+    pages: list[BesideOut]
+    similar: list[BesideOut]
+    # Of the similar pages, how many weren't read on both sides, so a change may have been missed.
+    unread: int
+    # What else happened in these weeks.
+    updates: list[str]
+    changes: list[ChangeOut]
+
+
+class TestIn(Schema):
+    name: Annotated[str, Field(max_length=TEST_NAME_MAX)]
+    weeks: int
+    # The day of the change and the pages, or an update sent from here, which says both.
+    changed: Day | None = None
+    pages: Annotated[list[UUID], Field(max_length=PAGES_MOST)] = []
+    send: UUID | None = None
+
+
+class OfferOut(Schema):
+    """An update sent from here that could be tested."""
+
+    site: UUID
+    send: UUID
+    day: date
+    page: PageOut
+
+
+def _page(page: Page) -> dict:
+    return {"id": page.id, "title": marks.name_of(page), "address": page.address}
+
+
+def _shown(workspace, rows: list[SeoTest]) -> list[dict]:
+    if not rows:
+        return []
+    asked = marks.Asked(workspace, rows[0].site)
+    about = {said["id"]: said for said in marks.shown(workspace, marks.find(asked, ["test"]))}
+    last = sitepages.standing(workspace, rows[0].site_id).last
+    return [
+        {
+            **{name: getattr(row, name) for name in ("id", "name", "changed", "weeks")},
+            **{name: getattr(row, name) for name in ("brief", "revision", "score", "score_before")},
+            "ready": seotests.ready(row),
+            "over": last is not None and last >= seotests.ready(row),
+            "pages": about[str(row.id)]["pages"],
+            "by": about[str(row.id)]["by"],
+        }
+        for row in rows
+    ]
+
+
+@router.get("/sites/{site_id}/seo-tests", response=TestsOut)
+def list_tests(request: HttpRequest, site_id: UUID, page: int = 1, at: UUID | None = None):
+    """The latest change first, without what each found. `at` asks for the page one test is on."""
+    workspace = allowed(request, Action.SEE_ALL).workspace
+    rows = SeoTest.objects.in_workspace(workspace).filter(site=_site(workspace, site_id))
+    total = rows.count()
+    if at is not None:
+        order = list(rows.order_by("-changed", "-created", "id").values_list("id", flat=True))
+        page = order.index(at) // PAGE_SIZE + 1 if at in order else 1
+    page = min(max(page, 1), max(1, -(-total // PAGE_SIZE)))
+    rows = rows.select_related("site").order_by("-changed", "-created", "id")
+    return {
+        "rows": _shown(workspace, list(rows[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])),
+        "total": total,
+        "page": page,
+        "page_size": PAGE_SIZE,
+    }
+
+
+@router.post("/sites/{site_id}/seo-tests", response={201: TestOut})
+def start_test(request: HttpRequest, site_id: UUID, payload: TestIn):
+    name = " ".join(payload.name.split())
+    if not name or addresses.has_control(name):
+        raise HttpError(400, "Give the test a name")
+    if payload.weeks not in effect.LENGTHS:
+        raise HttpError(400, "A test can run for 2, 4, 6 or 8 weeks")
+    if payload.send is None and (payload.changed is None or not payload.pages):
+        raise HttpError(400, "Choose the pages and the day they changed")
+    with _writing(request, site_id) as workspace:
+        site = _site(workspace, site_id)
+        send = None
+        if payload.send is not None:
+            send = next(iter(seotests.updated(workspace, site, send=payload.send)), None)
+            if send is None:
+                raise HttpError(404, SEND_GONE)
+        try:
+            with transaction.atomic():
+                test = seotests.start(
+                    workspace,
+                    site,
+                    name=name,
+                    changed=payload.changed or date.min,
+                    weeks=payload.weeks,
+                    pages=payload.pages,
+                    send=send,
+                    author=request.user,
+                )
+        except notes.NoPage:
+            raise HttpError(400, PAGE_GONE) from None
+        except IntegrityError:
+            raise HttpError(409, ONE_ALREADY) from None
+        return Status(201, _shown(workspace, [test])[0])
+
+
+@router.get("/sites/{site_id}/seo-tests/{test_id}", response=ResultOut)
+def test_result(request: HttpRequest, site_id: UUID, test_id: UUID):
+    """What it found, worked out from the figures there are now."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    own = SeoTest.objects.in_workspace(workspace).filter(site_id=site_id, id=test_id)
+    test = own.select_related("site").first()
+    if test is None:
+        raise HttpError(404, TEST_GONE)
+    try:
+        with query.answering():
+            found = seotests.results(workspace, test)
+    except query.Refused as e:
+        raise HttpError(400, str(e)) from None
+    said = found.effect
+    beside = [
+        [{"page": _page(page), "now": n, "before": n["previous"]} for page, n in rows]
+        for rows in (found.pages, found.similar)
+    ]
+    return {
+        "state": said.state,
+        "before": {"start": found.plan.before[0], "end": found.plan.before[1]},
+        "after": {"start": found.plan.after[0], "end": found.plan.after[1]},
+        "low": said.low,
+        "high": said.high,
+        "similar_change": said.similar,
+        "weeks": said.weeks,
+        "now": found.whole,
+        "was": found.whole and found.whole["previous"],
+        "pages": beside[0],
+        "similar": beside[1],
+        "unread": found.unread,
+        "updates": found.updates,
+        "changes": [{"day": day, "page": _page(page)} for day, page in found.changes],
+    }
+
+
+@router.delete("/sites/{site_id}/seo-tests/{test_id}", response={204: None})
+def delete_test(request: HttpRequest, site_id: UUID, test_id: UUID):
+    with _writing(request, site_id) as workspace:
+        own = SeoTest.objects.in_workspace(workspace).filter(site_id=site_id, id=test_id)
+        if not own.exists():
+            raise HttpError(404, TEST_GONE)
+        seotests_gone.remove(workspace, [test_id])
+    return Status(204, None)
+
+
+@router.get("/briefs/{brief_id}/seo-test-offer", response=OfferOut | None)
+def offer_test(request: HttpRequest, brief_id: UUID):
+    """The brief's latest update of a page that was live already, unless it has a test."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
+        raise HttpError(404, "Brief not found")
+    # The site it was sent to, which the brief needn't name.
+    to = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id).values("connection__site_id")
+    sites = Site.objects.in_workspace(workspace).filter(id__in=to)
+    found = [(sent, site) for site in sites for sent in seotests.updated(workspace, site, brief=brief_id)]
+    sent, site = max(found, key=lambda f: f[0].at, default=(None, None))
+    if sent is None or SeoTest.objects.in_workspace(workspace).filter(send=sent.id).exists():
+        return None
+    [said] = marks.shown(workspace, [sent])
+    return {"site": site.id, "send": sent.id, "day": sent.start, "page": said["pages"][0]}

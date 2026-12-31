@@ -9,10 +9,10 @@ import type { DayRange, Mark, NamedPage, Site } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { primary } from './bits'
 
-const field = 'h-9 w-full min-w-0 rounded-lg border bg-background px-3 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring max-sm:h-10'
+export const field = 'h-9 w-full min-w-0 rounded-lg border bg-background px-3 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring max-sm:h-10'
 /** The most the server gives at once. */
 const NAMES_SHOWN = 20
-type Known = NamedPage & { id: string }
+export type Known = NamedPage & { id: string }
 const known = (pages: NamedPage[]) => pages.filter((p): p is Known => p.id !== null)
 
 type Props = { site: Site; note?: Mark; days: DayRange; pages?: Known[]; saved: () => void; close: () => void }

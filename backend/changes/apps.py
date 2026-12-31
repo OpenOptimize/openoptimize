@@ -8,12 +8,13 @@ class ChangesConfig(AppConfig):
         from briefs import jobs, schedules
         from sites import indexing
 
-        from . import marks, notes, pagelog, rereading, sends, updates
+        from . import marks, notes, pagelog, rereading, sends, seotests, updates
 
         marks.SOURCES["note"] = notes.marks
         marks.SOURCES["send"] = sends.marks
         marks.SOURCES["update"] = updates.marks
         marks.SOURCES["page"] = pagelog.marks
+        marks.SOURCES["test"] = seotests.marks
         for told, hook in (
             (indexing.RECORDERS, pagelog.keep),
             (indexing.UNREAD, pagelog.unread),

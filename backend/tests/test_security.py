@@ -159,6 +159,12 @@ BODIES = {
     ("POST", "/api/sites/{site_id}/notes"): {"text": "mine", "start": "2026-11-10"},
     ("PUT", "/api/sites/{site_id}/notes/{note_id}"): {"text": "mine", "start": "2026-11-10"},
     ("PUT", "/api/sites/{site_id}/rereading"): {"on": False},
+    ("POST", "/api/sites/{site_id}/seo-tests"): {
+        "name": "x",
+        "weeks": 4,
+        "changed": "2026-11-10",
+        "pages": ["00000000-0000-4000-8000-000000000000"],
+    },
     ("PUT", "/api/shared/{token}/draft/links-skipped"): {"address": "https://example.com/", "skipped": True},
     ("PUT", "/api/shared/{token}/done"): {"done": True},
     ("PUT", "/api/v1/briefs/{brief_id}/done"): {"done": True},
