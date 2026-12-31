@@ -61,6 +61,21 @@ test('hiding the site takes its name and the query out of the picture', async ({
   await expect(dialog.getByRole('img')).toHaveAttribute('aria-label', /^Our best query\./)
 })
 
+test('a picture names the filters its figures follow, and none that could name a hidden site', async ({ page }) => {
+  const filters = JSON.stringify([{ on: 'address', operator: 'contains', value: 'example-page' }, { on: 'clicks', operator: 'at_least', value: '1' }])
+  await page.goto(`/sites/s1/search-console?country=aus&open=gutter%20cleaning&filters=${encodeURIComponent(filters)}`)
+  for (const [name, from] of [['gutter cleaning', 'gutter cleaning'], ['Google Search performance', 'Google Search performance']] as const) {
+    await page.getByRole('button', { name: `Make a picture of ${name}` }).click()
+    const picture = page.getByRole('dialog').getByRole('img')
+    await expect(picture).toHaveAttribute('aria-label', new RegExp(`^Example\\. ${from}\\. Australia\\. URL contains example-page\\. 3 Nov`))
+    await page.getByRole('switch', { name: 'Hide the site' }).click()
+    await expect(picture).toHaveAttribute('aria-label', /Australia\. Filtered\. 3 Nov/)
+    await expect(picture).not.toHaveAttribute('aria-label', /example/i)
+    await page.getByRole('switch', { name: 'Hide the site' }).click()
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('the mark is on until it is turned off, and the choice is kept', async ({ page }) => {
   const dialog = await open(page, 'Google Search performance')
   const mark = dialog.getByRole('switch', { name: 'Made with OpenOptimize' })

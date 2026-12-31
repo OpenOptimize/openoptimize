@@ -762,6 +762,7 @@ pages.json         The pages found on the sites, as last read, with their profil
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
+link-checks.json   What each address those links name answered.
 notes.json         Notes about a day or a span on a site's charts.
 note-pages.json    The page addresses each note is about.
 search-*.json      What was imported from Search Console. Figures name their address and

@@ -39,8 +39,11 @@ suite('filters in words', () => {
   it('knows which a chart can’t follow', () => {
     expect([byFigures({ join: 'all', items: [guard] }), byFigures({ join: 'all', items: [guard, { join: 'any', items: [busy] }] })]).toEqual([false, true])
   })
-  it('leaves those by figures out of what a chart is said to follow', () => {
-    expect(ofChart({ join: 'any', items: [busy, guard, { join: 'all', items: [busy] }, { join: 'all', items: [busy, list] }] }))
-      .toEqual({ join: 'any', items: [guard, { join: 'all', items: [list] }] })
+  it('says a chart follows only what the server lets it', () => {
+    const either: Group = { join: 'any', items: [busy, guard] }
+    expect(ofChart({ join: 'all', items: [busy, guard, either, { join: 'any', items: [guard, list] }] }))
+      .toEqual({ join: 'all', items: [guard, { join: 'any', items: [guard, list] }] })
+    expect(ofChart(either).items).toEqual([])
+    expect(ofChart({ join: 'any', items: [guard, list] }).items).toHaveLength(2)
   })
 })
