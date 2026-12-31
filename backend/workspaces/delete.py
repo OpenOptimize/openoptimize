@@ -55,6 +55,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -90,6 +91,7 @@ LOCK_ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    LinkCheck,
     PublishConnection,
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
@@ -153,6 +155,7 @@ ORDER = (
     PageScore,
     KeywordBrief,
     PageLink,
+    LinkCheck,
     PageUrl,
     Page,
     SiteSource,

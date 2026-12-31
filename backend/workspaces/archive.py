@@ -85,6 +85,7 @@ from sites.models import (
     DismissedIdea,
     DismissedPage,
     KeywordBrief,
+    LinkCheck,
     Page,
     PageKeyword,
     PageLink,
@@ -162,6 +163,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageScore: "page-scores.json",
     KeywordBrief: "keyword-briefs.json",
     PageLink: "page-links.json",
+    LinkCheck: "link-checks.json",
     PublishConnection: "publish-connections.json",
     Publication: "publications.json",
     PublishAttempt: "publish-attempts.json",
@@ -602,6 +604,11 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
+        # What the addresses those links name answered (decision 0205).
+        link_checks = _JsonList(archive, path("link-checks.json"), redactor)
+        for row in LinkCheck.objects.in_workspace(workspace).order_by("address").iterator(chunk_size=500):
+            link_checks.add(_row(row), _named(LinkCheck))
+        link_checks.close()
         # What Search Console said (decision 0071): figures name their address and query by
         # number, as they are stored. Only rows tied to this workspace's own.
         for model, ties, fixed in (

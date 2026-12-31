@@ -15,6 +15,9 @@ A brief keeps the builder version it was built with until you rebuild it.
 ## Unreleased
 
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
+- **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
+  and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
+  site reads every page in full once. Reports built on this come next (decision 0205).
 - **See what changed between versions.** Open one in History to see what it added and removed, or what has changed in the draft since. When someone else saves
   first, the bar shows what differs between your copy and theirs (decision 0131).
 - **What you type is no longer lost when someone else saves first.** It is kept in History as your unsaved copy. While a draft can't be saved, the browser keeps
