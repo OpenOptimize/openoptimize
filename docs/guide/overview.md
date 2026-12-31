@@ -79,15 +79,18 @@ CTR is all the clicks over all the impressions. In the position, a site counts b
 If a site moved to a new address, open the menu at the end of its row on All sites and choose **This site moved**. Say which site took over and the day
 it moved. Both have to be sites here, with their own Search Console figures. For owners and admins.
 
-You then see both sites and their total on one chart, and their clicks since the move beside the same weekdays just before it. Below is each old page that
+You then see both sites and their total on one chart, and their clicks since the move beside the same weekdays just before it. Both end on the last day known for both sites. Below is each old page that
 Google was showing before the move, and its new one:
 
 - **Across:** Google shows the new page.
 - **Not shown by Google yet:** there is a new page, and Google hasn't shown it on these days.
 - **Sent to the new home page:** an inner page that now leads only to the front page. Google often treats that as a page that is gone.
+- **Leads to another site:** its redirect goes to neither of the two.
+- **Its new page doesn’t open:** the redirect leads to a page that was missing when it was last read.
 - **No new page found:** no redirect, and nothing at the same address on the new site.
 
 New pages are found by the redirect from the old page, or by having the same address on the new site. Redirects are seen when
-[the old site's pages are read](read-your-site.md), so read them again after the move.
+[the old site's pages are read](read-your-site.md), so read them again after the move. A search for
+the old site's pages after the move can drop them from its list, and then they aren't read.
 
 Next: [Find what to work on next](opportunities.md).

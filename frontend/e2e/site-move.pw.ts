@@ -71,3 +71,31 @@ test('a move that is gone leads back to all sites', async ({ page, api }) => {
   await page.getByRole('link', { name: 'See all sites' }).click()
   await expect(page).toHaveURL('/sites')
 })
+
+test('what isn\'t known is not said to be nothing, or across', async ({ page, api }) => {
+  fill(api)
+  fillMove(api)
+  const move = api.move!
+  // The new site has no figures yet.
+  api.move = { ...move, clicks_new: null, waiting: ['s1'], counts: { waiting: 1 }, clicks: { waiting: 48 }, total: 1, pages: [{ ...move.pages[2]!, state: 'waiting', now_new: null }] }
+  await page.goto('/moves/m1')
+  const clicks = page.getByRole('region', { name: 'Clicks', exact: true })
+  await expect(clicks).toContainText('2,016')
+  await expect(clicks).not.toContainText('fewer')
+  await expect(page.getByText('1 old page has a new page, of 1.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'All', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(page.getByRole('table').getByRole('row').nth(1)).toContainText('New page found')
+  // No figures of the old one from before it moved.
+  api.move = { ...move, clicks_before: null, counts: {}, clicks: {}, total: 0, pages: [], also: ['s2'] }
+  await page.goto('/moves/m1')
+  await expect(page.getByText('No figures from before the move')).toBeVisible()
+  await expect(page.getByText('Every old page is across.')).toHaveCount(0)
+  await expect(clicks).toContainText('moved to Harbor Gutters too, so its clicks include theirs.')
+  // Sent to a third site, which isn't a page here to open.
+  api.move = { ...move, total: 1, pages: [{ ...move.pages[2]!, state: 'elsewhere', by: 'redirect', to: 'https://third.example/catering', now_new: null }] }
+  await page.reload()
+  const row = page.getByRole('table').getByRole('row').nth(1)
+  await expect(row).toContainText('Leads to another site')
+  await expect(row.locator('td').last().getByRole('link')).toHaveCount(0)
+})

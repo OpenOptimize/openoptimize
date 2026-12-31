@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from accounts.models import hold_workspace
 from googledata import figures, query
+from googledata.figures import SETTLED
 from googledata.models import Kind, Source
 from googledata.sitepages import Period
 from sites import addresses
@@ -31,7 +32,10 @@ LEAD = timedelta(weeks=12)
 # Fewer clicks than this last year say nothing about the season, as in `attention`.
 ENOUGH = attention.SEASON_CLICKS
 
-State = Literal["missing", "home", "unseen", "across", "waiting"]
+State = Literal["missing", "home", "elsewhere", "broken", "unseen", "across", "waiting"]
+By = Literal["redirect", "address", ""]
+# Reads that say nothing of the page, so what the one before them said still stands.
+UNSAID = (Page.Mark.FAILED, Page.Mark.REFUSED)
 
 
 class Gone(Exception):
@@ -48,7 +52,7 @@ class Moved:
 
     old: list[str]
     to: str | None
-    by: Literal["redirect", "address", ""]
+    by: By
     state: State
     # Clicks on all of them before the move, and since on the old ones and on the new one.
     before: int
@@ -87,6 +91,10 @@ class Found:
     # Sites that have no figures to show yet, and whether the two have come to share pages.
     waiting: list[UUID] = field(default_factory=list)
     shared: bool = False
+    # Whether figures of those waiting are in, and only being added up.
+    counting: bool = False
+    # Other sites that moved to the same new one, whose clicks are in its figures too.
+    also: list[UUID] = field(default_factory=list)
 
 
 # --- keeping them -------------------------------------------------------------------------
@@ -177,44 +185,59 @@ def look(workspace, move: SiteMove) -> Found:
         for site_id in (move.old_id, move.new_id)
         if site_id not in rows or rows[site_id].state != "ready"
     ]
+    found.counting = any(site_id in rows and rows[site_id].state == "counting" for site_id in found.waiting)
     found.shared = _share(workspace, move.old_id, move.new_id)
+    others = listed(workspace).filter(new_id=move.new_id).exclude(id=move.id)
+    found.also = list(others.values_list("old_id", flat=True))
     if move.old_id in found.waiting or found.shared:
         return found
     old, new = rows[move.old_id], rows.get(move.new_id)
     ready = [row for row in (old, new) if row is not None and row.id not in found.waiting]
-    last = max(row.reach for row in ready if row.reach)
+    last = _last([row.reach for row in ready if row.reach])
     found.now, found.before = periods(move.moved_on, last)
-    found.points = _points(workspace, move, ready, last)
-    _sum(workspace, found, ready)
+    first = max(min(row.first for row in ready if row.first), move.moved_on - LEAD)
+    chart = (min(first, last), last)
+    year = [
+        (start - query.YEAR, end - query.YEAR) for start, end in (found.before, found.now or found.before)
+    ]
+    # The two ways of counting give different numbers, so one is used for everything compared here.
+    by = reading.ways(workspace, ready, [chart, found.before, *([found.now] if found.now else []), *year])
+    if first <= last:
+        found.points = _points(workspace, move, ready, chart, by)
+    _sum(workspace, found, ready, by, year)
     found.pages = _pages(workspace, found)
     return found
+
+
+def _last(reach: list[date]) -> date:
+    """The last day known for both. Google is often some days later with one than with the other, and
+    that would look like clicks lost. One further behind has stopped, and is left unknown."""
+    newest = max(reach)
+    return min(day for day in reach if newest - day <= timedelta(days=SETTLED))
 
 
 def _clicks(row: reading.Row | None) -> int | None:
     return row.now["clicks"] if row is not None and row.now else None
 
 
-def _sum(workspace, found: Found, ready: list[reading.Row]) -> None:
+def _sum(workspace, found: Found, ready: list[reading.Row], by: reading.Ways, year: list[Period]) -> None:
     assert found.before
     move = found.move
 
     def of(period: Period) -> dict[UUID, reading.Row]:
-        return reading.over(workspace, ready, [period])
-
-    def both(said: dict[UUID, reading.Row]) -> int | None:
-        have = [clicks for row in said.values() if (clicks := _clicks(row)) is not None]
-        return sum(have) if have else None
+        return reading.over(workspace, ready, [period], by)
 
     before = of(found.before)
-    found.clicks_before = both(before)
+    was = _clicks(before[move.old_id])
     # The new site often has nothing before the move, and that is no gap.
+    found.clicks_before = None if was is None else was + (_clicks(before.get(move.new_id)) or 0)
     found.partial = before[move.old_id].partial
     if found.now is None:
         return
     now = of(found.now)
     found.clicks_old, found.clicks_new = _clicks(now[move.old_id]), _clicks(now.get(move.new_id))
     found.partial |= len(now) < 2 or any(row.partial or row.now is None for row in now.values())
-    then, since = (of((start - query.YEAR, end - query.YEAR)) for start, end in (found.before, found.now))
+    then, since = (of(period) for period in year)
     # Only from the site there was, with every day of both.
     a, b = then[move.old_id], since[move.old_id]
     # More than a year on, the same dates last year are after the move too, and say nothing.
@@ -223,11 +246,12 @@ def _sum(workspace, found: Found, ready: list[reading.Row]) -> None:
         found.last_year = round((b.now["clicks"] / a.now["clicks"] - 1) * 100)
 
 
-def _points(workspace, move: SiteMove, ready: list[reading.Row], last: date) -> list[Point]:
-    first = max(min(row.first for row in ready if row.first), move.moved_on - LEAD)
-    if first > last:
-        return []
-    drawn, step = reading.drawn(workspace, ready, (first, last))
+def _points(
+    workspace, move: SiteMove, ready: list[reading.Row], dates: Period, by: reading.Ways
+) -> list[Point]:
+    first, last = dates
+    drawn, step = reading.drawn(workspace, ready, dates, by)
+    began = next((row.first for row in ready if row.id == move.new_id), None)
     none = reading.Point(None, None)
     count = ((last - first).days + step) // step
     points = []
@@ -239,10 +263,12 @@ def _points(workspace, move: SiteMove, ready: list[reading.Row], last: date) -> 
         )
         # A quiet day has no sums, and is not an unknown one.
         a, b = (None if at.now is None else at.now.get("clicks_0") or 0 for at in (old, new))
-        have = [v for v in (a, b) if v is not None]
-        # Before the move the old site alone says it all. After it, both have to.
+        # Before the move, and until the new site has figures, the old one alone says it all. After
+        # that a total needs both, or it would drop on a day only one of them has.
+        alone = end < move.moved_on or (began is not None and end < began)
+        total = None if a is None or (b is None and not alone) else a + (b or 0)
         short = old.days < step or (end >= move.moved_on and new.days < step)
-        points.append(Point(start, end, a, b, sum(have) if have else None, bool(have) and short))
+        points.append(Point(start, end, a, b, total, total is not None and short))
     return points
 
 
@@ -286,67 +312,102 @@ def _split(key: str) -> tuple[str, str]:
 
 
 class _Matcher:
-    """Where each old address leads on the new site."""
+    """Where each old address leads."""
 
     def __init__(self, workspace, move: SiteMove, old: dict[str, _At], new: dict[str, _At]) -> None:
         sites = Site.objects.in_workspace(workspace).in_bulk([move.old_id, move.new_id])
-        self.scopes = totals.scopes_of(workspace, [move.new_id])[move.new_id]
+        scopes = totals.scopes_of(workspace, [move.old_id, move.new_id])
+        self.old_scopes, self.scopes = scopes[move.old_id], scopes[move.new_id]
         self.old_home, self.new_home = (
-            addresses.page_key(sites[site_id].home)[0] for site_id in (move.old_id, move.new_id)
+            addresses.page_key(sites[site_id].home)[0].rstrip("/") for site_id in (move.old_id, move.new_id)
         )
         urls = PageUrl.objects.in_workspace(workspace)
         page_of = dict(urls.filter(key__in=list(old)).values_list("key", "page_id"))
         pages = Page.objects.in_workspace(workspace).filter(id__in=set(page_of.values()))
+        # A read that failed keeps where the last one led.
+        leads = {Page.Mark.REDIRECTED, *UNSAID}
         told = {
-            id_: (address, final if mark == Page.Mark.REDIRECTED else "")
+            id_: (address, final if mark in leads else "")
             for id_, address, mark, final in pages.values_list("id", "address", "mark", "final_address")
         }
-        since = pages.filter(read_at__date__gte=move.moved_on).values_list("id", flat=True)
-        read = set(since)
+        since = pages.filter(read_at__date__gte=move.moved_on).exclude(mark__in=UNSAID)
+        read = set(since.values_list("id", flat=True))
         self.read = {key for key, page_id in page_of.items() if page_id in read}
+        # The new site's pages by every address they have had. One it shows now is itself.
+        listed = SitePage.objects.in_workspace(workspace).filter(site_id=move.new_id).values("page_id")
+        held = urls.filter(page_id__in=listed)
+        broken = (Page.Mark.NOT_OK, Page.Mark.REDIRECTED)
+        self.known = dict(held.exclude(page__mark__in=broken).values_list("key", "page__address"))
+        self.known |= {key: at.address for key, at in new.items() if at.seen_now or key not in self.known}
+        gone = held.filter(page__mark=Page.Mark.NOT_OK).values_list("key", flat=True)
+        self.broken = {key for key in gone if key not in new or not new[key].seen_now}
+        for key in self.broken:
+            self.known.pop(key, None)
         self.redirect: dict[str, str] = {}
         for key, page_id in page_of.items():
             address, final = told[page_id]
-            # Taken over by a page of the new site, or marked with where it leads.
-            for to in (final, address):
-                if to and (at := self._inside(to)) and at != key:
-                    self.redirect[key] = to
-                    break
-        listed = SitePage.objects.in_workspace(workspace).filter(site_id=move.new_id).values("page_id")
-        held = urls.filter(page_id__in=listed, kind=PageUrl.Kind.CURRENT)
-        self.known = dict(held.values_list("key", "page__address")) | {k: at.address for k, at in new.items()}
+            # Marked with where it leads, or taken over by the page there.
+            to = next((to for to in (final, address) if to and self._leaves(to)), None)
+            if to:
+                self.redirect[key] = to
 
-    def _inside(self, address: str) -> str | None:
+    def _place(self, address: str) -> tuple[str, str, str] | None:
         try:
-            key, host, path = addresses.page_key(addresses.page_address(address))
+            return addresses.page_key(addresses.page_address(address))
         except addresses.Refused:
             return None
-        return key if overlap.holds(self.scopes, host, path) else None
+
+    def _leaves(self, address: str) -> bool:
+        """Whether it is outside the old site."""
+        at = self._place(address)
+        return at is not None and not overlap.holds(self.old_scopes, at[1], at[2])
+
+    def _known(self, key: str) -> str | None:
+        """The key as the new site has it, with or without a slash at the end."""
+        other = key.rstrip("/") if key.endswith("/") else f"{key}/"
+        return next((k for k in (key, other) if k in self.known), None)
 
     def _same(self, key: str) -> str | None:
-        """The same place under the new home, with or without a slash at the end."""
-        old_home, new_home = self.old_home.rstrip("/"), self.new_home.rstrip("/")
-        if key.rstrip("/") == old_home:
-            rest = ""
-        elif key.startswith(f"{old_home}/"):
-            rest = key[len(old_home) :]
+        """The same place under the new home, or the same path on its host."""
+        host = self.new_home.partition("/")[0]
+        path = host + _split(key)[1]
+        if key.rstrip("/") == self.old_home or key.startswith(f"{self.old_home}/"):
+            places = [self.new_home + key[len(self.old_home) :], path]
         else:
-            # Another host of the old site: the same path.
-            rest = _split(key)[1]
-        at = new_home + rest
-        other = at.rstrip("/") if at.endswith("/") else f"{at}/"
-        return next((k for k in (at, other) if k in self.known), None)
+            # Another host of the old site, or outside the folder its home page is in.
+            places = [path, self.new_home + _split(key)[1]]
+        return next((k for place in places if (k := self._known(place))), None)
 
-    def of(self, key: str) -> tuple[str | None, str, Literal["redirect", "address", ""]]:
-        """The new key, its address, and how it was found."""
+    def _at(self, key: str) -> tuple[str, str]:
+        """The page's own key and address, when the one found is an old address of it."""
+        address = self.known[key]
+        own = self._place(address)
+        return (own[0], address) if own else (key, address)
+
+    def of(self, key: str) -> tuple[str | None, str, By, Literal["", "elsewhere", "broken"]]:
+        """The new key, its address, how it was found, and what is wrong with it."""
         if to := self.redirect.get(key):
-            return self._inside(to), to, "redirect"
-        same = self._same(key)
-        return (same, self.known[same], "address") if same else (None, "", "")
+            at = self._place(to)
+            assert at
+            if not overlap.holds(self.scopes, at[1], at[2]):
+                return at[0], to, "redirect", "elsewhere"
+            if at[0] in self.broken:
+                return at[0], to, "redirect", "broken"
+            known = self._known(at[0])
+            return (*(self._at(known) if known else (at[0], to)), "redirect", "")
+        if same := self._same(key):
+            return (*self._at(same), "address", "")
+        return None, "", "", ""
+
+    def front(self, key: str) -> bool:
+        """The old home page: at its own address or the root of any of the site's hosts, whatever
+        comes after a `?`."""
+        bare = key.partition("?")[0].rstrip("/")
+        return bare == self.old_home or "/" not in bare
 
     def only_home(self, key: str, to: str) -> bool:
         """An inner page sent to the front page, where nothing of it is left."""
-        return to.rstrip("/") == self.new_home.rstrip("/") and key.rstrip("/") != self.old_home.rstrip("/")
+        return to.partition("?")[0].rstrip("/") == self.new_home and not self.front(key)
 
 
 def _pages(workspace, found: Found) -> list[Moved]:
@@ -356,9 +417,10 @@ def _pages(workspace, found: Found) -> list[Moved]:
     match = _Matcher(workspace, move, old, new)
     together: dict[str, list[str]] = defaultdict(list)
     pages: list[Moved] = []
-    has = found.now is not None
+    # Unknown is never 0: without the site's own figures for these days, no page has any either.
+    old_now, new_now = found.clicks_old is not None, found.clicks_new is not None
 
-    def add(keys: list[str], to: str | None, by, state: State, at: _At | None = None) -> None:
+    def add(keys: list[str], to: str | None, by: By, state: State, at: _At | None = None) -> None:
         keys.sort(key=lambda k: (-old[k].before, k))
         pages.append(
             Moved(
@@ -367,31 +429,29 @@ def _pages(workspace, found: Found) -> list[Moved]:
                 by,
                 state,
                 sum(old[k].before for k in keys) + (at.before if at else 0),
-                sum(old[k].now for k in keys) if has else None,
-                (at.now if at else 0) if has and to else None,
+                sum(old[k].now for k in keys) if old_now else None,
+                (at.now if at else 0) if new_now and state in ("across", "unseen") else None,
             )
         )
 
-    how: dict[str, tuple[str, Literal["redirect", "address", ""]]] = {}
-    home: list[str] = []
+    how: dict[str, tuple[str, By]] = {}
     for key in old:
-        to, address, by = match.of(key)
+        to, address, by, wrong = match.of(key)
         if to is None:
             add([key], None, "", "missing")
             found.unread += key not in match.read
         elif match.only_home(key, to):
-            home.append(key)
+            # Each by itself, without the clicks of the home page, which are for the old home page.
+            add([key], address, by, "home")
+        elif wrong:
+            add([key], address, by, wrong)
         else:
             together[to].append(key)
             if by == "redirect" or to not in how:
                 how[to] = (address, by)
-    for key in home:
-        # Each by itself, without the clicks of the home page, which are for the old home page.
-        add([key], match.of(key)[1], "redirect", "home")
-        pages[-1].now_new = None
     for to, keys in together.items():
         at = new.get(to)
-        state: State = "waiting" if not has else "across" if at and at.seen_now else "unseen"
+        state: State = "waiting" if not new_now else "across" if at and at.seen_now else "unseen"
         add(keys, *how[to], state, at)
     pages.sort(key=lambda p: (-(p.before - (p.now_old or 0) - (p.now_new or 0)), -p.before, p.old[0]))
     return pages

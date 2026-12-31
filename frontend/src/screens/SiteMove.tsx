@@ -8,7 +8,7 @@ import { MoveChart } from '@/components/site/MoveChart'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api } from '@/lib/api'
-import { changed, clicksNow, progress, stateOf } from '@/lib/moves'
+import { changed, clicksNow, pageNow, progress, stateOf } from '@/lib/moves'
 import { useAddress, useTitle } from '@/lib/page'
 import { useCan } from '@/lib/session'
 import { count, dayName, daysName, plural, shortAddress, useSites } from '@/lib/sites'
@@ -47,8 +47,9 @@ function Report({ id }: { id: string }) {
         <p className="-mt-2 flex items-center gap-1 text-muted-foreground">Moved {dayName(data.move.moved_on, true)}<Options id={id} movedOn={data.move.moved_on} saved={() => void reload()} /></p>
         {error && <Notice tone="over">{error.message}</Notice>}
         {data.shared && <Notice tone="over">These sites now share pages, so clicks would be counted twice. <Link to="/settings/sites" className="font-medium underline underline-offset-2">Change what one of them covers</Link></Notice>}
-        {waiting.length > 0 && <Notice>No figures yet for {waiting.map((s) => s.name).join(' and ')}. <Link to={`/sites/${waiting[0]!.id}/search-console`} className="font-medium underline underline-offset-2">Open Search Console</Link></Notice>}
-        {data.before && <Clicks data={data} old={old} next={next} />}
+        {waiting.length > 0 && data.counting && <Notice>Figures are still being added up. <button type="button" className="font-medium underline underline-offset-2" onClick={() => void reload()}>Look again</button></Notice>}
+        {waiting.length > 0 && !data.counting && <Notice>No figures yet for {waiting.map((s) => s.name).join(' and ')}. <Link to={`/sites/${waiting[0]!.id}/search-console`} className="font-medium underline underline-offset-2">Open Search Console</Link></Notice>}
+        {data.before && <Clicks data={data} old={old} next={next} also={data.also.flatMap((s) => site(s)?.name ?? [])} />}
         {data.points.length > 0 && <MoveChart points={data.points} movedOn={data.move.moved_on} names={{ old: old.name, new: next.name }} />}
         {data.before && (
           <section aria-labelledby="pages" className="min-w-0">
@@ -63,7 +64,7 @@ function Report({ id }: { id: string }) {
                 {plural(data.unread, 'page without a new one hasn’t', 'pages without a new one haven’t')} been read since the move, so a redirect may be missed here. <Link to={`/sites/${old.id}/pages`} className="underline underline-offset-2 hover:text-foreground">Read the old site’s pages</Link>
               </p>
             )}
-            {data.pages.length ? <Pages rows={data.pages} old={old} next={next} has={!!data.now} /> : <p className="border-t py-4 text-muted-foreground">{show === 'left' && data.now ? 'Every old page is across.' : 'None'}</p>}
+            {data.pages.length ? <Pages rows={data.pages} old={old} next={next} has={data.clicks_old !== null || data.clicks_new !== null} /> : <p className="border-t py-4 text-muted-foreground">{show === 'left' && data.clicks_new !== null && data.clicks_before !== null && Object.keys(data.counts).length > 0 ? 'Every old page is across.' : 'None'}</p>}
           </section>
         )}
       </div>
@@ -72,7 +73,7 @@ function Report({ id }: { id: string }) {
   )
 }
 
-function Clicks({ data, old, next }: { data: MoveReport; old: Site; next: Site }) {
+function Clicks({ data, old, next, also }: { data: MoveReport; old: Site; next: Site; also: string[] }) {
   const now = clicksNow(data)
   const by = changed(data.clicks_before, now)
   const box = (label: ReactNode, value: number | null, note?: ReactNode) => (
@@ -82,14 +83,15 @@ function Clicks({ data, old, next }: { data: MoveReport; old: Site; next: Site }
     <section aria-label="Clicks" className="rounded-[12px] border p-4">
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {box('Clicks before', data.clicks_before, daysName(data.before!.start, data.before!.end))}
-        {box('Both now', now, data.now ? <>{daysName(data.now.start, data.now.end)}{by && <span className="block font-medium text-foreground">{by}</span>}</> : 'No days since the move yet')}
+        {box('Both now', now, data.now ? <>{daysName(data.now.start, data.now.end)}{by && <span className="block font-medium text-foreground">{by}</span>}</> : 'No full days since the move yet')}
         {box(next.name, data.clicks_new)}
         {box(old.name, data.clicks_old)}
       </dl>
-      {(data.last_year !== null || data.partial) && (
+      {(data.last_year !== null || data.partial || also.length > 0) && (
         <p className="mt-3 text-[12.5px] text-muted-foreground">
           {data.last_year !== null && (data.last_year === 0 ? 'Clicks were the same between these dates a year before. ' : `Between the same dates a year before, clicks ${data.last_year < 0 ? 'fell' : 'rose'} ${count(Math.abs(data.last_year))}%. `)}
-          {data.partial && 'There could be more: some days are missing or cut short.'}
+          {data.partial && 'There could be more: some days are missing or cut short. '}
+          {also.length > 0 && `${also.join(' and ')} moved to ${next.name} too, so its clicks include theirs.`}
         </p>
       )}
     </section>
@@ -115,10 +117,11 @@ function Pages({ rows, old, next, has }: { rows: MovedPage[]; old: Site; next: S
           const where = (
             <>
               <span className={row.state === 'across' || row.state === 'waiting' ? '' : 'font-medium text-over'}>{stateOf(row)}</span>
-              {row.to && row.state !== 'home' && <Link to={open(next, row.to)} title={`${row.to}, found by ${row.by === 'redirect' ? 'its redirect' : 'having the same address'}`} className="block wrap-anywhere text-muted-foreground hover:underline">{shortAddress(row.to, next.home)}</Link>}
+              {row.to && row.state === 'elsewhere' && <span title={row.to} className="block wrap-anywhere text-muted-foreground">{row.to.replace(/^https?:\/\//, '')}</span>}
+              {row.to && row.state !== 'home' && row.state !== 'elsewhere' && <Link to={open(next, row.to)} title={`${row.to}, found by ${row.by === 'redirect' ? 'its redirect' : 'having the same address'}`} className="block wrap-anywhere text-muted-foreground hover:underline">{shortAddress(row.to, next.home)}</Link>}
             </>
           )
-          const now = row.now_old === null ? null : row.now_old + (row.now_new ?? 0)
+          const now = pageNow(row)
           return (
             <tr key={row.old[0]} className="align-top">
               <td className={cell}>

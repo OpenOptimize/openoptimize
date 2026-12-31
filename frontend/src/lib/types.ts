@@ -585,7 +585,7 @@ export type SiteGroup = { id: string; name: string; shared: boolean; can_change:
 export type LeftSite = { site_id: string; why: 'inside' | 'overlaps' | 'waiting' | 'stopped' | 'started' | 'gaps' | 'none'; by: string[] }
 /** One site that took over from another (decision 0224). */
 export type SiteMove = { id: string; old: string; new: string; moved_on: string }
-export type MovedState = 'missing' | 'home' | 'unseen' | 'across' | 'waiting'
+export type MovedState = 'elsewhere' | 'broken' | 'missing' | 'home' | 'unseen' | 'across' | 'waiting'
 export type MovedPage = {
   /** Its old addresses, most clicks first, and how many more there are. */
   old: string[]
@@ -618,6 +618,10 @@ export type MoveReport = {
   unread: number
   waiting: string[]
   shared: boolean
+  /** Whether figures of those waiting are only being added up. */
+  counting: boolean
+  /** Other sites that moved to the same new one, so its clicks include theirs. */
+  also: string[]
 }
 export type AllSites = {
   dates: (Omit<DateSearch, 'empty'> & { step: number }) | null

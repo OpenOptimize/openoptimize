@@ -79,7 +79,7 @@ export function fillMove(api: MockApi) {
       page('', '', { by: 'address', before: 640, now_old: 20, now_new: 580 }),
       page('visit', 'visit-us', { old: [`${home('s5')}visit`, `${home('s5')}visit?from=map`, `${home('s5')}find-us`], more: 2, before: 320, now_old: 0, now_new: 344 }),
     ],
-    page: 1, size: 50, total: 5, unread: 2, waiting: [], shared: false,
+    page: 1, size: 50, total: 5, unread: 2, waiting: [], shared: false, counting: false, also: [],
   }
 }
 const plus = (n: number) => new Date(Date.UTC(2026, 7, 10 + n)).toISOString().slice(0, 10)

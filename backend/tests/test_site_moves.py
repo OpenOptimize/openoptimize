@@ -1,19 +1,28 @@
 """A site that moved, and which of its pages came across: docs/decisions/0224. Every address and
 number is made up."""
 
+import hashlib
 from datetime import date, timedelta
 
+import httpx
 import pytest
 from django.utils import timezone
 
 from accounts.models import Workspace
-from portfolio.models import SiteMove
+from googledata.models import PageDay, Property, SearchAddress, SearchDay, SiteProperty
+from portfolio import counting
+from portfolio.models import CountedDay, SiteMove
 from portfolio.moves import periods
+from sites import addresses
 from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
-from .test_all_sites import DAY, OTHER, counted, get, google, row  # noqa: F401 - `google` is a fixture
+from .test_all_sites import DAY, OTHER, count, counted, get, google, row  # noqa: F401 - `google` is a fixture
 from .test_search_console import D3, WWW, fake, fetch, site_for, use  # noqa: F401 - `fake` is a fixture
+from .test_site_index import HTML, by_path, fixture_site, read  # noqa: F401 - `fixture_site` is a fixture
+from .test_site_pages import make_site, site_web  # noqa: F401 - a fixture
+from .test_url_import import web  # noqa: F401 - a fixture
+from .test_workspace_access import _login, place  # noqa: F401 - a fixture
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -157,3 +166,211 @@ def test_before_there_are_figures_from_the_new_site(owner, google):  # noqa: F81
     said = look(owner, move(owner, old, new, D3 + DAY), show="all")
     assert (said["waiting"], said["now"], said["clicks_before"], said["clicks_new"]) == ([new], None, 6, None)
     assert [(p["state"], p["now_old"]) for p in said["pages"]] == [("missing", None)]
+
+
+THIRD = "https://third.example/"
+
+
+def feed(site: str, home: str, days: dict, asked: bool = True) -> Property:
+    """A site's page figures, as {day: {address: clicks}}, written as an import would leave them.
+    Without `asked` the days it has none for are unknown, not quiet."""
+    workspace, now = Workspace.objects.earliest("created"), timezone.now() - timedelta(hours=1)
+    far = D3 - DAY * 480 if asked else None
+    given = Property.objects.create(
+        workspace=workspace, site_url=home, level="workspace", status="done", stage="rest",
+        since=D3 - DAY * 480, looked_since=far, unbroken_since=far, final_until=D3,
+        imported_at=now if asked else None,
+    )  # fmt: skip
+    SiteProperty.objects.create(workspace=workspace, site_id=site, property=given)
+    ids = {}
+    for address in sorted({address for own in days.values() for address in own}):
+        key, host, path = addresses.page_key(addresses.page_address(address))
+        digest = hashlib.sha256(address.encode()).hexdigest()
+        ids[address] = SearchAddress.objects.create(
+            workspace=workspace, property=given, digest=digest, address=address, key=key, host=host, path=path
+        ).id
+    SearchDay.objects.bulk_create(
+        SearchDay(workspace=workspace, property=given, day=day, imported=now, by_page=True) for day in days
+    )
+    PageDay.objects.bulk_create(
+        PageDay(
+            workspace=workspace, property=given, address_id=ids[address], day=day, country="",
+            clicks=clicks, impressions=clicks * 10, position=2.0,
+        )
+        for day, own in days.items()
+        for address, clicks in own.items()
+    )  # fmt: skip
+    return given
+
+
+def tally() -> None:
+    counting.nudge(Workspace.objects.earliest("created"))
+    count()
+
+
+def span(days: int, last: date, own: dict) -> dict:
+    return {last - DAY * n: own for n in range(days)}
+
+
+def two(owner) -> tuple[str, str]:
+    return site_for(owner, name="Old"), site_for(owner, OTHER, name="New")
+
+
+def states(said: dict) -> dict:
+    return {p["old"][0]: (p["to"], p["by"], p["state"]) for p in said["pages"]}
+
+
+def test_a_redirect_to_another_domain_is_known_from_reading_the_old_page(fixture_site):  # noqa: F811
+    client, site, requests, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "https://new.example/car-rental"})
+    read(client, site)
+    cars = by_path("/au/cars")
+    assert (cars.mark, cars.final_address) == ("redirected", "https://new.example/car-rental")
+    assert not any("new.example" in str(asked) for asked in requests)
+    new = make_site(client, home="https://new.example/", name="New")
+    old_page, new_page = "https://example.com/au/cars", "https://new.example/car-rental"
+    feed(site["id"], "https://example.com/", span(10, MOVED - DAY, {old_page: 5}))
+    feed(new["id"], "https://new.example/", span(3, D3, {new_page: 4}))
+    tally()
+    said = look(client, move(client, site["id"], new["id"]), show="all")
+    assert (states(said), said["unread"]) == ({old_page: (new_page, "redirect", "across")}, 0)
+
+
+def test_unknown_clicks_are_never_zero(owner):
+    old, new = two(owner)
+    feed(old, WWW, {**span(10, MOVED - DAY, {f"{WWW}a": 5}), **span(3, D3, {f"{WWW}a": 1})})
+    page(new, f"{OTHER}a")
+    tally()
+    made = move(owner, old, new)
+    said = look(owner, made, show="all")
+    # The new site has no figures, so nothing is said of its pages.
+    assert (said["clicks_old"], said["clicks_new"], said["waiting"]) == (3, None, [new])
+    assert [(p["state"], p["now_old"], p["now_new"]) for p in said["pages"]] == [("waiting", 3, None)]
+    assert [p["total"] for p in said["points"][-4:]] == [5, None, None, None]
+
+
+def test_an_old_site_never_asked_about_the_days_since_is_unknown(owner):
+    old, new = two(owner)
+    feed(old, WWW, span(10, MOVED - DAY * 7, {f"{WWW}a": 5}), asked=False)
+    feed(new, OTHER, span(3, D3, {f"{OTHER}a": 4}))
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert (said["clicks_old"], said["clicks_new"], said["partial"]) == (None, 12, True)
+    assert [(p["state"], p["now_old"], p["now_new"]) for p in said["pages"]] == [("across", None, 12)]
+    assert said["points"][-1]["total"] is None
+
+
+def test_days_only_one_site_has_yet_are_not_clicks_lost(owner):
+    old, new = two(owner)
+    feed(old, WWW, {**span(20, D3 - DAY * 10, {f"{WWW}a": 100}), **span(10, D3, {f"{WWW}a": 10})})
+    feed(new, OTHER, span(8, D3 - DAY * 2, {f"{OTHER}a": 90}), asked=False)
+    tally()
+    said = look(owner, move(owner, old, new, D3 - DAY * 9))
+    assert said["now"] == {"start": str(D3 - DAY * 9), "end": str(D3 - DAY * 2)}
+    now = said["clicks_old"] + said["clicks_new"]
+    assert (said["clicks_before"], now, said["partial"]) == (800, 800, False)
+    assert {p["total"] for p in said["points"]} == {100}
+
+
+def test_no_figures_from_before_the_move(owner):
+    old, new = two(owner)
+    feed(old, WWW, span(2, D3, {f"{WWW}a": 5}))
+    feed(new, OTHER, span(3, D3, {f"{OTHER}a": 5}))
+    tally()
+    said = look(owner, move(owner, old, new), show="all", page=9)
+    assert (said["clicks_before"], said["total"], said["page"]) == (None, 0, 1)
+
+
+def test_the_old_home_page_by_any_of_its_addresses(owner):
+    old, new = two(owner)
+    was = {WWW: 9, f"{WWW}?from=map": 5, f"{WWW}inner": 4}
+    feed(old, WWW, span(10, MOVED - DAY, was))
+    feed(new, OTHER, span(3, D3, {OTHER: 9}))
+    for address in (f"{WWW}?from=map", f"{WWW}inner"):
+        page(old, address, OTHER)
+    tally()
+    made = move(owner, old, new)
+    said = look(owner, made, show="all")
+    assert states(said) == {WWW: (OTHER, "redirect", "across"), f"{WWW}inner": (OTHER, "redirect", "home")}
+    # A page past the end is the last one, and not an empty list.
+    assert look(owner, made, show="all", page=9)["page"] == 1
+
+
+def test_the_same_path_when_the_home_page_is_in_a_folder(owner):
+    def whole(name: str, home: str) -> str:
+        host = home.split("/")[2]
+        body = {
+            "name": name,
+            "home": f"{home}en/",
+            "markets": [{"country": "US", "language": "en"}],
+            "scopes": [{"kind": "include", "host": host, "path": "/"}],
+        }
+        return send(owner, "post", "/api/sites", body).json()["id"]
+
+    old, new = whole("Old", WWW), whole("New", OTHER)
+    paths = ["en/", "en/x", "fr/x", "", "en/slash"]
+    feed(old, WWW, span(10, MOVED - DAY, {WWW + path: 3 for path in paths}))
+    feed(new, OTHER, span(3, D3, {OTHER + path: 3 for path in [*paths[:4], "en/slash/"]}))
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        **{WWW + path: (OTHER + path, "address", "across") for path in paths[:4]},
+        f"{WWW}en/slash": (f"{OTHER}en/slash/", "address", "across"),
+    }
+
+
+def test_redirects_elsewhere_broken_pages_and_failed_reads(owner):
+    old, new = two(owner)
+    names = ["split", "dead", "led", "alias", "failed", "plain"]
+    feed(old, WWW, span(10, MOVED - DAY, {WWW + name: 5 for name in names}))
+    feed(new, OTHER, span(3, D3, {f"{OTHER}other": 5}))
+    page(old, f"{WWW}split", f"{THIRD}split")
+    page(old, f"{WWW}led", f"{OTHER}gone")
+    for name in ("dead", "gone"):
+        Page.objects.filter(id=page(new, OTHER + name).id).update(mark="not_ok", status_code=404)
+    to = page(new, f"{OTHER}now-here")
+    host = OTHER.split("/")[2]
+    PageUrl.objects.create(
+        workspace=to.workspace, page=to, key=f"{host}/alias", host=host, path="/alias", kind="redirect"
+    )
+    # Where it led before the read that failed still stands, and the page counts as unread.
+    Page.objects.filter(id=page(old, f"{WWW}failed", f"{OTHER}kept").id).update(mark="failed")
+    Page.objects.filter(id=page(old, f"{WWW}plain").id).update(mark="failed", read_at=timezone.now())
+    tally()
+    said = look(owner, move(owner, old, new), show="all")
+    assert states(said) == {
+        f"{WWW}split": (f"{THIRD}split", "redirect", "elsewhere"),
+        f"{WWW}dead": (None, "", "missing"),
+        f"{WWW}led": (f"{OTHER}gone", "redirect", "broken"),
+        f"{WWW}alias": (f"{OTHER}now-here", "address", "unseen"),
+        f"{WWW}failed": (f"{OTHER}kept", "redirect", "unseen"),
+        f"{WWW}plain": (None, "", "missing"),
+    }
+    assert said["unread"] == 2
+
+
+def test_both_dates_are_counted_the_same_way(owner):
+    """A property gives other numbers than its pages do, so a steady site would seem to change."""
+    old, new = two(owner)
+    given = feed(old, WWW, span(20, D3, {f"{WWW}a": 120}))
+    feed(new, OTHER, span(3, D3, {f"{OTHER}a": 1}))
+    tally()
+    CountedDay.objects.filter(site_id=old, property=given).delete()
+    CountedDay.objects.bulk_create(
+        CountedDay(
+            workspace=given.workspace, site_id=old, property=given, day=D3 - DAY * n,
+            clicks=100, impressions=1000, fits=n != 0,
+        )
+        for n in range(20)
+    )  # fmt: skip
+    said = look(owner, move(owner, old, new))
+    assert (said["clicks_before"], said["clicks_old"]) == (360, 360)
+    assert {p["old"] for p in said["points"]} == {120}
+
+
+def test_another_site_that_moved_to_the_same_one_is_named(owner):
+    old, new = two(owner)
+    third = site_for(owner, THIRD, name="Third")
+    made = move(owner, old, new)
+    move(owner, third, new)
+    assert look(owner, made)["also"] == [third]
