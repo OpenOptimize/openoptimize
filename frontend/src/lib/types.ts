@@ -769,6 +769,34 @@ export type PageVisits = {
   sources: VisitRow[]
   events: VisitRow[]
 }
+/** An address people landed on that the site has no page at (decision 0146). */
+export type NotFoundRow = {
+  name: string
+  address: string
+  title: string
+  views: number
+  before: number | null
+  /** A host and a path. Empty when Google doesn't know. */
+  came: { source: string; views: number }[]
+  more: number
+  /** The AI tools that led people there. */
+  ai: { source: string; views: number }[]
+  made_up: boolean
+  was_page: boolean
+  nearest: { id: string; address: string; title: string } | null
+}
+export type NotFoundTitles = { titles: string[]; usual: boolean }
+export type NotFoundList = NotFoundTitles & {
+  search: SiteSearch
+  rows: NotFoundRow[]
+  total: number
+  views: number
+  page: number
+  page_size: number
+  absent: boolean
+  refused: boolean
+  missing: number
+}
 /** The same on the very dates of a Search Console chart, for the site or one page (decision 0144). */
 export type VisitsBeside = Omit<PageVisits, 'period' | 'before_period' | 'now'> & {
   connected: boolean

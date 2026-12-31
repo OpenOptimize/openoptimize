@@ -134,7 +134,7 @@ function Screen({ site }: { site: Site }) {
 
   return (
     <Uneven value={!!data?.search.before && !even}><div className="card flex h-full flex-col overflow-hidden">
-      <SiteHead site={site} title="Analytics">{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
+      <SiteHead site={site} title="Analytics">{chart && <Link to={`/sites/${site.id}/analytics/not-found`} className="btn max-sm:h-10">Pages not found</Link>}{data && <Dates search={data.search} asked={params} change={(next) => change({ ...next, open: '' })} />}</SiteHead>
       {!data ? (
         error ? <Blank title="This didn’t load"><p className="text-muted-foreground">{error.message}</p><button className="btn" onClick={() => void reload()}>Try again</button></Blank>
           : <p className="px-6 text-muted-foreground max-sm:px-4">Loading…</p>

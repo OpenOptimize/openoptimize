@@ -17,6 +17,7 @@ from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
@@ -41,8 +42,16 @@ from googledata.importing import (
 )
 from sites import addresses
 
-from . import kinds, reports
-from .models import AnalyticsGap, AnalyticsPart, AnalyticsPlace, AnalyticsProperty, AnalyticsSource, Kind
+from . import kinds, notfound, reports
+from .models import (
+    AnalyticsGap,
+    AnalyticsPart,
+    AnalyticsPlace,
+    AnalyticsProperty,
+    AnalyticsSource,
+    Kind,
+    NotFoundDay,
+)
 from .properties import BUSY, IMPORT_JOB, Status
 
 log = logging.getLogger(__name__)
@@ -386,6 +395,7 @@ def _import(job: Job) -> None:
     _update(job, **said)
     for name, value in said.items():
         setattr(found, name, value)
+    _retitle(share)
     zone = zone_of(found)
     today = timezone.now().astimezone(zone).date()
     listed = _days(share, today)
@@ -397,6 +407,20 @@ def _import(job: Job) -> None:
     with _holding(job):
         _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
         jobs.finish(job)
+
+
+def _retitle(share: _Run) -> None:
+    """Ask again for the pages not found once a site looks for words Google wasn't asked for."""
+    wanted = notfound.titles_for(share.found)
+    if set(wanted) <= set(share.found.not_found_titles):
+        return
+    with _holding(share.job) as found:
+        own = {"property": found, "kind": Kind.NOT_FOUND}
+        _delete(NotFoundDay, share.workspace.id, property_id=found.id)
+        AnalyticsPart.objects.in_workspace(share.workspace).filter(**own).delete()
+        AnalyticsGap.objects.in_workspace(share.workspace).filter(**own).delete()
+        _mine(share.job).update(not_found_titles=wanted)
+    share.found.not_found_titles = wanted
 
 
 def _days(share: _Run, today: date) -> set[date]:
@@ -505,7 +529,15 @@ def _ask_kind(share: _Run, kind: Kind, day: date) -> reports.Answer | None:
     try:
         return share.ask(
             lambda token: reports.report(
-                token, number, day, day, spec.dimensions, tuple(spec.figures), share.alive, spec.some
+                token,
+                number,
+                day,
+                day,
+                spec.dimensions,
+                tuple(spec.figures),
+                share.alive,
+                spec.some,
+                share.found.not_found_titles if spec.titled else None,
             )
         )
     except console.BadRequest:
@@ -643,6 +675,11 @@ def _names(spec: kinds.Spec, answer: reports.Answer, own: dict) -> list[dict]:
             AnalyticsSource, own, {names[2:4] for names in said}, lambda s: {"source": s[0], "medium": s[1]}
         )
         return [{**row, "source_id": sources[names[2:4]]} for row, names in zip(found, said, strict=True)]
+    if spec.titled:
+        return [
+            {**row, "title": names[2][:300], "came": _came(names[3])}
+            for row, names in zip(found, said, strict=True)
+        ]
     if spec.names:
         [column] = spec.names
         longest = spec.model._meta.get_field(column).max_length
@@ -658,6 +695,19 @@ def _host(said: str) -> str:
     except addresses.Refused:
         # Some letters are longer in lower case.
         return said.lower()[:253]
+
+
+def _came(said: str) -> str:
+    """The page before, without what follows its path, or empty when Google doesn't know."""
+    try:
+        parts = urlsplit(said)
+        host = parts.hostname or ""
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not host:
+        # An app says its own name: `android-app://com.example/`.
+        return host[:500]
+    return f"{_host(host)}{parts.path.rstrip('/')}"[:500]
 
 
 def _country(said: str) -> str:

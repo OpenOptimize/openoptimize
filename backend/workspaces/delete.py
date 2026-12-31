@@ -27,6 +27,7 @@ from analytics.models import (
     AnalyticsPlace,
     AnalyticsProperty,
     AnalyticsSource,
+    NotFoundTitles,
     SiteAnalytics,
 )
 from briefs.models import (
@@ -109,6 +110,7 @@ LOCK_ORDER = (
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    NotFoundTitles,
     SiteAnalytics,
     AnalyticsProperty,
     Schedule,
@@ -170,6 +172,7 @@ ORDER = (
     AnalyticsGap,
     AnalyticsPlace,
     AnalyticsSource,
+    NotFoundTitles,
     SiteAnalytics,
     AnalyticsProperty,
     NotePage,

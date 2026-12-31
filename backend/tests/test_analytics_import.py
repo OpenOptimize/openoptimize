@@ -62,6 +62,8 @@ def visit(path: str = "/", host: str = "www.example.com", **more) -> dict:
         "countryId": "AU",
         "deviceCategory": "mobile",
         "eventName": "sign_up",
+        "pageTitle": "A page",
+        "pageReferrer": "",
         "sessions": 1,
         "keyEvents": 0,
         "totalRevenue": 0,
@@ -148,11 +150,17 @@ class FakeAnalytics(FakeGoogle):
             return error(400, "INVALID_ARGUMENT")
         assert dims == ["date"] or span["startDate"] == span["endDate"]
         assert body["returnPropertyQuota"] is True
+        titled = body.get("dimensionFilter")
+        words = (
+            [e["filter"]["stringFilter"]["value"] for e in titled["orGroup"]["expressions"]] if titled else []
+        )
         totals: dict[tuple, dict] = {}
         for day, visits in self.days[number].items():
             if not span["startDate"] <= day.isoformat() <= span["endDate"]:
                 continue
             for v in visits:
+                if titled and not any(w.casefold() in v["pageTitle"].casefold() for w in words):
+                    continue
                 key = tuple(day.strftime("%Y%m%d") if d == "date" else v[d] for d in dims)
                 row = totals.setdefault(key, dict.fromkeys(names, 0))
                 for name in names:

@@ -392,6 +392,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/sites/{site_id}/visits/page"): 400,
     ("GET", "/api/sites/{site_id}/visits.csv"): 400,
     ("GET", "/api/sites/{site_id}/visits/beside"): 400,
+    ("GET", "/api/sites/{site_id}/not-found.csv"): 400,
     ("POST", "/api/google/connect"): 409,  # the install has no Google keys
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/sites/{site_id}/search-console/automatic"): 409,  # the site has no properties

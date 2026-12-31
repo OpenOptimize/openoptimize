@@ -5,6 +5,7 @@ import { Setup, SignIn } from './screens/Auth'
 import { Briefs } from './screens/Briefs'
 import { MyBriefs } from './screens/MyBriefs'
 import { NewBrief } from './screens/NewBrief'
+import { NotFound } from './screens/NotFound'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
@@ -58,6 +59,7 @@ const router = createBrowserRouter([
       { path: 'sites/:id/changes', element: <Changes /> },
       { path: 'sites/:id/search-console', element: <SearchConsole /> },
       { path: 'sites/:id/analytics', element: <Analytics /> },
+      { path: 'sites/:id/analytics/not-found', element: <NotFound /> },
       { path: 'settings/publishing', element: <Moved to="/settings/integrations" /> },
       { path: 'settings/:section?', element: <Settings /> },
       { path: 'scoring', element: <Moved to="/how-scores-work" /> },
