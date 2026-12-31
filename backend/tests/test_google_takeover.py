@@ -361,7 +361,8 @@ def test_one_that_could_be_needed_is_told_when_the_last_reader_cannot_be_asked(
 ):
     join(owner, fake, BO, WWW)
     unanswered(monkeypatch, SAM)
-    assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": "bo@agency.example", "sure": True}]
+    # Sam's is still tried before Bo's, which is why it isn't said that Bo's will.
+    assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": "sam@agency.example", "sure": False}]
     # Ada's is known to read it and comes first, so nothing waits for Bo's.
     assert about(owner, BO)["properties"] == []
 
