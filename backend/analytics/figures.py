@@ -7,10 +7,11 @@ never add up people, over days, pages or hosts: the same person can be in the ne
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, timedelta
 from uuid import UUID
 
-from django.db.models import Count, Exists, F, Max, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, F, Max, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce
 
 from googledata.figures import in_scopes
@@ -19,7 +20,6 @@ from sites.models import SiteScope
 from . import kinds
 from .models import (
     AnalyticsPart,
-    AnalyticsPlace,
     AnalyticsProperty,
     HostDay,
     KeyEventDay,
@@ -31,6 +31,8 @@ from .models import (
 from .properties import of_site
 
 Placed = type[LandingFigures] | type[PageViewDay] | type[KeyEventDay]
+# The first and last day, both included.
+Span = tuple[date, date]
 SUMMARY_DAYS = 28
 
 
@@ -38,66 +40,63 @@ def scopes_of(workspace, site_id) -> list[SiteScope]:
     return list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
 
 
-def _hosts(workspace, found: list[AnalyticsProperty]) -> dict[UUID, set[str]]:
-    places = AnalyticsPlace.objects.in_workspace(workspace).filter(property__in=found).exclude(host="")
-    hosts: dict[UUID, set[str]] = {p.id: set() for p in found}
-    for property_id, host in places.values_list("property_id", "host").distinct():
-        hosts[property_id].add(host)
-    return hosts
-
-
-def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsProperty]) -> QuerySet:
+def _once(rows: QuerySet, model: Placed, workspace, found: list[AnalyticsProperty], span: Span) -> QuerySet:
     """Two properties can count the same website. A host's day is then taken from the one that
     counted the most visits on it, so a site that moved from one to the other has both. One whose
     figures of this kind aren't in for the day never hides another's."""
-    on = _hosts(workspace, found) if len(found) > 1 else {}
-    both = {(a, b): on[a] & on[b] for a in on for b in on if a < b and on[a] & on[b]}
-    if not both:
+    if len(found) < 2:
         return rows
     kind = next(kind for kind, spec in kinds.SPECS.items() if spec.model is model)
-    came = AnalyticsPart.objects.in_workspace(workspace).filter(kind=kind, day=OuterRef("day"))
-    hosts = HostDay.objects.in_workspace(workspace).filter(
-        Exists(came.filter(property=OuterRef("property"))),
-        property__in=found,
-        host=OuterRef("place__host"),
-        day=OuterRef("day"),
-    )
-    # Google can refuse visits by host, or hold them back. The first of the two that has anything
-    # for the day is then the one to count.
-    for (first, second), shared in both.items():
-        rows = rows.exclude(
-            Exists(came.filter(property=first, adds_up__gt=0)),
-            ~Exists(hosts),
-            property=second,
-            place__host__in=shared,
-        )
-    mine = hosts.filter(property=OuterRef("property"))
-    rows = rows.annotate(_visits=Coalesce(Subquery(mine.values("sessions")[:1]), 0))
-    more = hosts.exclude(property=OuterRef("property")).filter(
-        Q(sessions__gt=OuterRef("_visits"))
-        | Q(sessions=OuterRef("_visits"), property__lt=OuterRef("property"))
-    )
-    return rows.filter(~Exists(more))
+    first, last = span
+    within = {"property__in": found, "day__gte": first, "day__lte": last}
+    parts = AnalyticsPart.objects.in_workspace(workspace).filter(**within)
+    came = set(parts.filter(kind=kind).values_list("property_id", "day"))
+    visits: dict[tuple[str, date], dict[UUID, int]] = defaultdict(dict)
+    by_host = HostDay.objects.in_workspace(workspace).filter(**within)
+    for property_id, host, day, sessions in by_host.values_list("property_id", "host", "day", "sessions"):
+        if (property_id, day) in came:
+            visits[host, day][property_id] = sessions
+    # Google can refuse visits by host, or hold some back. Its pages then say which hosts it counted.
+    whole = set(parts.filter(kind=Kind.HOST, held_back=False).values_list("property_id", "day"))
+    unsure = {day for _property_id, day in came - whole}
+    if unsure:
+        pages = model.objects.in_workspace(workspace).filter(property__in=found, day__in=unsure)
+        for property_id, host, day in pages.values_list("property_id", "place__host", "day").distinct():
+            visits[host, day].setdefault(property_id, 0)
+    lost: dict[tuple[UUID, str], list[date]] = defaultdict(list)
+    for (host, day), counted in visits.items():
+        best = min(counted, key=lambda p: (-counted[p], p))
+        for property_id in counted.keys() - {best}:
+            lost[property_id, host].append(day)
+    # Hosts that lose the same days are left out together.
+    alike: dict[tuple[UUID, tuple[date, ...]], list[str]] = defaultdict(list)
+    for (property_id, host), days in lost.items():
+        alike[property_id, tuple(sorted(days))].append(host)
+    for (property_id, days), hosts in alike.items():
+        rows = rows.exclude(property=property_id, place__host__in=hosts, day__in=days)
+    return rows
 
 
-def of(model: Placed, workspace, found: list[AnalyticsProperty], where: Q) -> QuerySet:
+def of(model: Placed, workspace, found: list[AnalyticsProperty], where: Q, span: Span) -> QuerySet:
     """The properties' figures of one kind on the pages `where` picks, each counted once."""
     # The foreign key doesn't hold a figure's page to its workspace: this does.
-    rows = model.objects.in_workspace(workspace).filter(where, property__in=found, place__workspace=workspace)
-    return _once(rows, model, workspace, found)
+    rows = model.objects.in_workspace(workspace).filter(
+        where, property__in=found, place__workspace=workspace, day__gte=span[0], day__lte=span[1]
+    )
+    return _once(rows, model, workspace, found, span)
 
 
-def site_days(model: Placed, workspace, site_id) -> QuerySet:
+def site_days(model: Placed, workspace, site_id, span: Span) -> QuerySet:
     """The site's figures of one kind: those on pages inside its scopes."""
     where = in_scopes(scopes_of(workspace, site_id), at="place__")
-    return of(model, workspace, of_site(workspace, site_id), where)
+    return of(model, workspace, of_site(workspace, site_id), where, span)
 
 
-def nowhere(model: Placed, workspace, site_id) -> QuerySet:
+def nowhere(model: Placed, workspace, site_id, span: Span) -> QuerySet:
     """Figures on the site's hosts for which Google names no page, so no site can count them."""
     hosts = {s.host for s in scopes_of(workspace, site_id) if s.kind == SiteScope.Kind.INCLUDE}
     where = Q(place__host__in=hosts, place__path="")
-    return of(model, workspace, of_site(workspace, site_id), where)
+    return of(model, workspace, of_site(workspace, site_id), where, span)
 
 
 def add_up(rows: QuerySet) -> dict:
@@ -128,8 +127,8 @@ def summary(workspace, site_id) -> dict | None:
     if last is None:
         return None
     first: date = last - timedelta(days=SUMMARY_DAYS - 1)
-    within = {"day__gte": first, "day__lte": last}
-    said = add_up(site_days(LandingDay, workspace, site_id).filter(**within))
-    lost = nowhere(LandingDay, workspace, site_id).filter(**within)
+    span = (first, last)
+    said = add_up(site_days(LandingDay, workspace, site_id, span))
+    lost = nowhere(LandingDay, workspace, site_id, span)
     lost = lost.aggregate(n=Coalesce(Sum("sessions"), 0))["n"]
     return {"first": first, "last": last, **said, "nowhere": lost}
