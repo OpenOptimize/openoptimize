@@ -21,7 +21,7 @@ from sites import api as sites_api
 from sites.models import PageUrl, SitePage
 
 from . import following
-from .api import NO_FIGURES, _begin, _site
+from .api import _begin, _site
 from .models import SEARCH_MAX
 
 router = Router(auth=django_auth)
@@ -105,13 +105,13 @@ def follow(request: HttpRequest, site_id: UUID, payload: FollowIn):
 @router.get("/sites/{site_id}/followed/days", response=list[PointOut])
 def get_days(request: HttpRequest, site_id: UUID, given: Query[OneIn]):
     """One search's figures on each day of the dates asked for. A day with none is one it wasn't seen on, and
-    a day of None hasn't come in."""
+    a day of None hasn't come in. Nothing at all without any figures."""
     place = _place(request, site_id)
     try:
         with query.answering():
             asked = _asked(request, site_id, given.range, "none")
             if not asked.periods or asked.stand is None or asked.stand.first is None:
-                raise HttpError(400, NO_FIGURES)
+                return []
             over = (asked.stand.first, asked.stand.last)
             wanted = Tracked(tracked.asked(given.search), given.page)
             rows, held = tracked.one(place.workspace, site_id, over, wanted)
