@@ -149,7 +149,8 @@ def warnings(workspace: Workspace, found: list[Property]) -> dict[UUID, str]:
                     said[p.id] = STILL_GOING.format(days=quiet.days)
             elif quiet > QUIET:
                 said[p.id] = STUCK.format(days=quiet.days)
-            elif p.status == Status.DONE and _behind(workspace, p):
+            elif (p.status == Status.DONE or (p.status in BUSY and p.imported_at)) and _behind(workspace, p):
+                # The next one being under way changes nothing: the last found no new day.
                 said[p.id] = BEHIND.format(day=f"{p.final_until.day} {p.final_until:%B}")
     return said
 

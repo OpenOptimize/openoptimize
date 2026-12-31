@@ -31,7 +31,7 @@ from accounts.models import (
     WorkspaceAccess,
     new_link_token,
 )
-from alerts.models import Alert, SiteCheck
+from alerts.models import Alert, Destination, OwnAlert, SiteCheck, Told
 from briefs import jobs
 from briefs.models import (
     Brief,
@@ -207,6 +207,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     LinkCheck.objects.create(workspace=workspace, address="https://example.com/b", checked_at=timezone.now())
     SiteCheck.objects.create(workspace=workspace, site=site, check_name="search.fell", on=True)
+    OwnAlert.objects.create(workspace=workspace, site=site, name=f"{tag} own", rule={"metric": "clicks"})
     Alert.objects.create(
         workspace=workspace,
         site=site,
@@ -386,6 +387,12 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         brief_id=brief.id,
         payload={"id": str(brief.id)},
     )
+    slack = Destination(workspace=workspace, site=site, kind="slack", name=f"{tag} channel", by=author)
+    slack.seal(f"https://hooks.slack.com/services/T0/B0/{tag}secret")
+    slack.save()
+    Destination.objects.create(workspace=workspace, kind="webhook", webhook=webhook, by=author)
+    for alert in Alert.objects.filter(workspace=workspace):
+        Told.objects.create(workspace=workspace, destination=slack, alert=alert, news="new")
     old = WorkspaceExport.objects.create(
         workspace=workspace, requested_by=author, status=WorkspaceExport.Status.FAILED
     )
@@ -620,12 +627,14 @@ def test_the_fixture_builds_every_tenant_model(two_workspaces):
 
 
 def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(owner, two_workspaces):
-    files, _ = _export(owner)
     a, b = two_workspaces["a"], two_workspaces["b"]
+    # As it was when asked: the worker goes on to other jobs after the export, and those write too.
+    there = {model: list(_rows(model, a)) for model in IN_ARCHIVE}
+    files, _ = _export(owner)
 
     for model, file in IN_ARCHIVE.items():
         text = files[file].decode()
-        for row in _rows(model, a):
+        for row in there[model]:
             wanted = str(row.user_id) if model is Membership else str(row.pk)
             if model is Organisation:
                 wanted = row.name

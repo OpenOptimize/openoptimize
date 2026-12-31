@@ -84,6 +84,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `get_sitemaps` | The sitemaps Search Console knows of for a site, with errors, and how many of the pages in each are indexed. |
 | `get_core_web_vitals` | LCP, INP, CLS and whether they pass, on phones and desktops, for a whole site or one page (`address`). For the site, also the pages and clicks that go to pages that pass. |
 | `list_core_web_vitals` | A site's pages with theirs on one `device`. Optional `state` (`passes`, `fails`, `unsure`, `none`, `unknown`), `q`, `sort`, `direction`, `limit` and `offset`. |
+| `list_alerts` | What changed on a site (`site_id`), or on every site, as the app's checks and your own alerts found it, with open ones most serious first. Optional `status` (default `open`), `severity` (`look`, `watch` or `good`), `check`, `limit` (default 25, up to 200) and `offset`. Starts with the checks that are off or can't answer yet. |
+| `get_alert` | One alert (`id`): the pages or searches behind it with their figures, its figure by day, how the check decides and what the figures leave out. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.

@@ -41,7 +41,7 @@ def clicks_fell(look: Look) -> list[Found]:
 - **`subject` tells problems of one check apart,** such as a page's id. The same problem must have the same
   one each time, so never put a figure or a date in it. A check that finds one thing at most leaves it empty.
 - **One alert for many pages or searches.** A check that can find hundreds uses `groups.grouped`, which puts those that began in the
-  same week in one alert and keeps each there until it is over. Give each `Found` its keys as `members`.
+  same week in one alert and keeps each there until it is over. Give each `Found` its keys as `members`. See `googledata/checks.py`.
 - **Say when you can't say.** Unknown is never 0. Raise `CannotSay("why")` when the days needed are missing: nothing
   is opened or resolved, and you are asked again. If that is so for one problem only, add its
   subject to `look.unsure`: its alert stays as it is, and you are asked again.
@@ -52,6 +52,7 @@ def clicks_fell(look: Look) -> list[Found]:
 - **Use the counting rules there are** (`googledata/figures.py` and `query.py` for Search Console). No AI and no randomness.
 - `began` is the first day it shows in the data. `series` is for the chart (`series_name` says of what), oldest first, with `None` for a day nothing is known
   about. `items` are the pages or searches behind it: give a page its `page` id so it can be optimized. At most 200 are kept.
+- A check that can take many minutes calls `look.alive()` between its parts, or the run is taken for one that stopped.
 - Every setting needs a default and a `title`. They become the check's form in the site's settings.
 - Never put a figure, an address or a search in a log.
 

@@ -22,14 +22,22 @@ A brief keeps the builder version it was built with until you rebuild it.
   or go through a redirect (decision 0207).
 - **Reports now has Internal links:** pages nothing links to in its text, pages with few links that Google shows, broken links and links through a
   redirect, pages far from the home page, and the words used to link to each page (decision 0206).
+- **Alerts for each site.** Each time new Search Console figures come in, eight checks look for clicks or impressions that fell, pages losing clicks or no longer shown, pages
+  rising, searches that left or reached the top 10, and figures that stopped coming in. **Alerts** in the site's menu shows what changed, day by day, with the pages or
+  searches behind it and what to do next. Resolve, snooze or dismiss each one, and choose the checks and their limits for each site. For owners and admins. A worker thread is
+  kept for the checks, which `WORKER_ALERT_THREADS` changes (decisions 0210 to 0212).
+- **Set up your own alerts.** Pick clicks, impressions, CTR or position, some pages, searches, countries or devices, and a change or a limit. Before you save, it shows how
+  often it would have told you in the last 90 days (decision 0213).
+- **Get alerts by email, Slack or webhook**, for one site or all of them: right away, daily or weekly. What is new comes in one message that says how to stop it. Slack addresses
+  are kept encrypted (decision 0214).
+- **A weekly summary** of one site or all of them, in the same places: clicks against the week before, what rose and fell, open alerts and what you published (decision 0215).
+- **Read alerts from the API and an AI agent.** `GET /api/v1/alerts` and the MCP tools `list_alerts` and `get_alert` give what changed, what is behind it and what a list leaves out (decision 0216).
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
   site reads every page in full once. See decision 0205.
 - **Reports**: a new screen for each site, with a card for each report. The first is **Close to the top**: searches at positions 4 to 20, and
   the clicks each could add, worked out from how often people click on your own site. Change a report's settings, save it under a name, and see
   how it was worked out. For owners and admins (decision 0150).
-- **Groundwork for alerts.** Checks look at a site's figures, links and pages for problems and good news, and keep an alert for as long as each
-  lasts. A worker thread is kept for them, which `WORKER_ALERT_THREADS` changes (decision 0210).
 - **History marks the version you sent to WordPress**, exactly as it was sent (decision 0132).
 - **Copy or download any chart as a picture.** Four shapes, three styles, light or dark, with the dates, the comparison and the site's icon. The site can be hidden.
   A small "Made with OpenOptimize" mark is on by default and has its own switch. Pictures are made in your browser and nothing is sent anywhere. See

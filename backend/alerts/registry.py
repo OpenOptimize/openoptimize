@@ -132,6 +132,9 @@ class Look:
     ended: Mapping[str, Going] = field(default_factory=dict)
     # Add a subject here when nothing can be said about it today: its alert stays as it is.
     unsure: set[str] = field(default_factory=set)
+    # Call it now and then in a check that can take many minutes, outside any transaction, so the run
+    # isn't taken for one that stopped.
+    alive: Callable[[], None] = lambda: None
 
     def was(self, subject: str) -> Going | None:
         """The alert it has for this one now, if there is one."""
@@ -158,6 +161,8 @@ class Check:
     about: str
     on: bool
     every_look: bool
+    # Whether it is among the checks to turn on and off. One with settings of its own elsewhere isn't.
+    listed: bool
 
 
 def subject_of(subject: str) -> str:
@@ -186,6 +191,7 @@ def register(
     about: str = "",
     on: bool = True,
     every_look: bool = False,
+    listed: bool = True,
 ) -> None:
     """Add a check. It runs once for each new day of its source's data. With `every_look` it runs each
     time the source is looked at, new day or not, for problems with the source itself.
@@ -198,4 +204,4 @@ def register(
     if (had := CHECKS.get(name)) is not None and had.run is not run:
         raise ValueError(f"There are two checks named {name}")
     settings()
-    CHECKS[name] = Check(name, title, settings, run, source, about, on, every_look)
+    CHECKS[name] = Check(name, title, settings, run, source, about, on, every_look, listed)

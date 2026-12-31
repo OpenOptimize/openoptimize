@@ -8,7 +8,7 @@ that to the site's pages, then searches, filters, sorts and pages the whole list
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -271,6 +271,30 @@ def figures_by_page(
 ) -> dict[UUID, dict]:
     """By page. One known by several addresses has the figures of all of them. `without` leaves
     days out."""
+    sums = _sums_by_page(workspace, site_id, periods, source, only, without)
+    return {page_id: query.answers(have, periods) for page_id, have in sums.items()}
+
+
+def each_period(
+    workspace, site_id, periods: list[Period], without: Collection[date] = ()
+) -> Iterator[tuple[UUID, list[dict]]]:
+    """The same for any number of periods: each page's clicks and impressions in every one, in their order.
+    A page at a time, as many periods of many pages are too much to hold twice."""
+    sums = _sums_by_page(workspace, site_id, periods, Source.WEB, None, without, positions=False)
+    while sums:
+        page_id, have = sums.popitem()
+        yield page_id, query.each(have, periods)
+
+
+def _sums_by_page(
+    workspace,
+    site_id,
+    periods: list[Period],
+    source: Source,
+    only: Collection[UUID] | None,
+    without: Collection[date],
+    positions: bool = True,
+) -> dict[UUID, dict]:
     urls = PageUrl.objects.in_workspace(workspace)
     found = _of_pages(workspace, site_id, periods, source)
     if without:
@@ -281,17 +305,24 @@ def figures_by_page(
     if only is not None:
         found = found.filter(address__key__in=list(page_of))
     sums: dict[UUID, dict] = {}
-    for row in query.summed(found, periods, "address__key").iterator():
+    for row in query.summed(found, periods, "address__key", positions=positions).iterator():
         page_id = page_of.get(row.pop("address__key"))
         if page_id is None:
             continue
-        have = sums.setdefault(page_id, {})
+        have = sums.setdefault(page_id, defaultdict(lambda: None))
         for name, value in row.items():
             if value is not None:
-                have[name] = have.get(name, 0) + value
-    return {
-        page_id: query.answers(defaultdict(lambda: None, have), periods) for page_id, have in sums.items()
-    }
+                have[name] = (have[name] or 0) + value
+    return sums
+
+
+def daily(workspace, site_id, pages: Collection[UUID], period: Period) -> dict[date, dict]:
+    """What the pages had together on each day they had anything."""
+    urls = PageUrl.objects.in_workspace(workspace).filter(page_id__in=pages)
+    rows = _of_pages(workspace, site_id, [period]).filter(
+        address__key__in=list(urls.values_list("key", flat=True))
+    )
+    return {row["day"]: query.answers(row, [period]) for row in query.summed(rows, [period], "day")}
 
 
 def some(

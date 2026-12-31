@@ -74,6 +74,7 @@ from usage import budget
 from usage.api import CostOut, brief_cost
 
 from . import webhooks
+from .alertsdata import router as alerts_router
 from .indexing import router as indexing_router
 from .links import router as links_router
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
@@ -120,6 +121,7 @@ v1 = NinjaAPI(
 v1.add_router("", search_router)
 v1.add_router("", links_router)
 v1.add_router("", indexing_router)
+v1.add_router("", alerts_router)
 automation = NinjaAPI(
     title="OpenOptimize automation settings",
     auth=django_auth,
@@ -1464,8 +1466,7 @@ def make_webhook(request: HttpRequest, payload: WebhookIn):
         except webhooks.Refused as e:
             raise HttpError(400, str(e)) from e
         events = list(dict.fromkeys(payload.events))
-        if not events:
-            raise HttpError(400, "Choose at least one event")
+        # None at all is fine: Alerts can send to one of its own accord (decision 0214).
         if any(e not in EVENTS for e in events):
             raise HttpError(400, "Unknown event")
         secret = Webhook.new_secret()

@@ -32,6 +32,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
+from alerts import api as alerts_api
 from changes import api as changes_api
 from config.middleware import addon_origin_allowed
 from engine import BUILDER_VERSION, ai_check, draftdoc, nlp, scorer
@@ -2672,5 +2673,6 @@ api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)
 api.add_router("", overview_api.router)
 api.add_router("", reports_api.router)
+api.add_router("", alerts_api.router)
 api.add_router("", changes_api.router)
 api.add_router("/publishing", publishing_api.router)

@@ -330,7 +330,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 ## Get told when a brief is ready
 
 1. Under **Webhooks**, choose **Add webhook**.
-2. Enter the https address that should receive it, and pick the events:
+2. Enter the https address that should receive it, and pick the events. For alerts only, pick none:
    - **brief.ready**: the brief is built and can be scored against.
    - **brief.failed**: the build or an extra search failed. A brief that was
      being rebuilt keeps what it had and says why in `error`. One whose pages
@@ -379,6 +379,56 @@ post's as it now stands there, and are empty if there is none:
   "...": "..."
 }
 ```
+
+#### Alerts
+
+To send a site's [alerts](alerts.md) to a webhook, choose it under **Where alerts go** in the
+site's Alerts, under **Settings**. It gets `alerts.changed` whatever events are picked here, so
+one used only for alerts can have none. There is no `brief`:
+
+```json
+{
+  "event": "alerts.changed",
+  "alerts": [
+    {
+      "id": "...", "news": "new", "severity": "look", "check": "search.clicks-fell",
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "title": "Clicks fell 40%", "what": "...", "figures": ["..."],
+      "began": "2026-12-08", "found": "2026-12-10", "day": "2026-12-14", "url": "..."
+    }
+  ],
+  "...": "..."
+}
+```
+
+`news` is `new`, or `over` for one that has ended. `severity` is `look` (Needs a look), `watch` or
+`good` (Good news). `began` is `null` unless it is known to have begun before the day it was `found`. A test from that screen has `"test": true` and no alerts.
+
+With **Weekly summary** ticked there, it also gets `summary.ready` once a week:
+
+```json
+{
+  "event": "summary.ready",
+  "sites": [
+    {
+      "site": {"id": "...", "name": "Example", "address": "https://example.com/"},
+      "week": {
+        "start": "2026-12-08", "end": "2026-12-14",
+        "clicks": {"now": 245, "before": 210}, "impressions": {"now": 9100, "before": 8800},
+        "days_missing": {"now": 0, "before": 0},
+        "pages": {"rose": [{"name": "...", "clicks": {"now": 210, "before": 70}}], "fell": []},
+        "searches": {"rose": [], "fell": []}
+      },
+      "note": "", "open_alerts": 1, "alerts": [{"...": "..."}],
+      "posts": [{"what": "Published", "title": "...", "link": "..."}], "posts_total": 1
+    }
+  ],
+  "...": "..."
+}
+```
+
+A figure is `null` when a day of its week is missing, and so are `pages` and `searches`: that isn't 0. With
+no week at all, `week` is `null` and `note` says why. Each list has up to five, and `posts_total` counts every post.
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
 response without reading its body. The address lookup and the HTTP request
@@ -544,13 +594,38 @@ admin.
   stuck, and how long a change can take to show.
 - Dates in a page's `history` are when a change was noticed, which can be later than it happened.
 
+## Read a site's alerts
+
+`GET /api/v1/alerts` lists what has changed on your sites, for a token made by an owner or an admin:
+
+```bash
+curl -H "Authorization: Bearer oo_..." \
+  "https://openoptimize.example.com/api/v1/alerts?site=SITE_ID&severity=look"
+```
+
+| Field | What it takes |
+| --- | --- |
+| `site` | One site's ID. Left out, every site's |
+| `status` | `open` (the default), `resolved`, `dismissed` or `snoozed` |
+| `severity` | `look` (Needs a look), `watch` (Watch) or `good` (Good news) |
+| `check` | One check's, by the `check` name in an alert |
+| `limit`, `offset` | Up to 200 at a time. Left out, 50 |
+
+`GET /api/v1/alerts/{id}` adds the pages or searches behind one, its figure by day and how the check decides.
+
+**Read `notes` before you take an empty list for good news.** It names the checks that are off, and those that can't answer yet and why. A figure of
+`null` isn't known, which isn't 0. For a position, it can also mean it wasn't shown. A field that isn't in the table gets a 422 that names it.
+
+Alerts can only be read here. Resolve them, and choose checks and where they go, [in the app](alerts.md). To be told of new ones, use a
+[webhook](#alerts).
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, internal links,
+WordPress site, read alerts, and answer questions from your Search Console figures, internal links,
 indexing and Core Web Vitals, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
@@ -576,6 +651,7 @@ The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing. Ask it to "link this draft to our other pages where it helps
 the reader" and it reads the suggestions, picks the ones that make sense and adds them. With a site's Search Console imported, ask it things like:
 
+- "What needs a look on our sites this week, and why?"
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
