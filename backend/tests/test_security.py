@@ -736,6 +736,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/sites"),
         ("GET", "/api/v1/sites/{site_id}/search-console"),
         ("POST", "/api/v1/sites/{site_id}/search-console/query"),
+        ("GET", "/api/v1/sites/{site_id}/bing"),
         ("GET", "/api/automation/"),
         ("POST", "/api/automation/tokens"),
         ("DELETE", "/api/automation/tokens/{token_id}"),
