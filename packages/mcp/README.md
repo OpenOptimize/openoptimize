@@ -76,10 +76,16 @@ editing. Use the full path to `node` if the client cannot find it.
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
+| `get_indexing` | How a site's pages (`site_id`) stand in Google's index: how many are indexed, not indexed and not known, Google's reasons, what needs attention, and each day's count. |
+| `list_indexing_pages` | A site's pages with what Google last said of each. Optional `status` (`indexed`, `not-indexed`, `unknown`), `reason`, `need` (`dropped`, `new`, `stale`, `sitemap-out`, `sitemap-missing`, `address`), `sitemap`, `q`, `sort`, `direction`, `limit` (default 50, up to 5,000) and `offset`. |
+| `get_page_indexing` | Google's last answer for one page (`address`): why it is or isn't indexed, its canonical address, rich results and every change with its date. |
+| `get_sitemaps` | The sitemaps Search Console knows of for a site, with errors, and how many of the pages in each are indexed. |
+| `get_core_web_vitals` | LCP, INP, CLS and whether they pass, on phones and desktops, for a whole site or one page (`address`). For the site, also the pages and clicks that go to pages that pass. |
+| `list_core_web_vitals` | A site's pages with theirs on one `device`. Optional `state` (`passes`, `fails`, `unsure`, `none`, `unknown`), `q`, `sort`, `direction`, `limit` and `offset`. |
 
 Each tool answers with readable text and the same facts as structured JSON.
 API errors come back as tool errors with the server's own message.
-The Search Console tools refuse a field they don't know, and name it.
+The Search Console, indexing and Core Web Vitals tools refuse a field they don't know, and name it.
 
 A long `wait_for_brief` can outlast a client's time limit for one tool call. If
 yours gives up early, pass a shorter `timeout_seconds` and call it again.

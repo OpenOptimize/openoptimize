@@ -35,6 +35,9 @@ The download is a zip file. It holds:
 - the Search Console figures imported for its sites (the files that start with
   `search-`). Each figure gives its page's address and its search by number, and
   `search-addresses.json` and `search-queries.json` say what each number is;
+- what Google said of each page's indexing, with every change, each day's count
+  and the sitemaps (the files that start with `index-`), and Core Web Vitals
+  (`web-vitals-sites.json`, `web-vitals-pages.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

@@ -298,7 +298,7 @@ def _vitals_notes(standing: dict, *devices: str) -> list[str]:
         on = f"on {'phones' if device == 'phone' else 'desktops'}"
         if counts["none"]:
             notes.append(
-                f"Google has no figures {on} for {counts['none']:,} of {standing['pages']:,} pages, as too "
+                f"Google has no figures {on} for {counts['none']:,} of {standing['pages']:,} pages, usually as too "
                 "few people visit them. They may be fast or slow."
             )
         if counts["unknown"]:
@@ -510,7 +510,7 @@ def web_vitals_page(request: HttpRequest, site_id: UUID, address: Address):
     if found is None:
         raise HttpError(404, "The site has no page at that address")
     says = {
-        "none": "Google has no figures for this page on {}, as too few people visit it. It may be fast "
+        "none": "Google has no figures for this page on {}, usually as too few people visit it. It may be fast "
         "or slow.",
         "unsure": "Google has too few figures on {} to say whether this page passes.",
         "unknown": "Google hasn't answered for this page on {} yet.",

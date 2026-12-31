@@ -76,6 +76,13 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | List the sites | `GET /api/v1/sites` |
 | See what Search Console data a site has | `GET /api/v1/sites/{id}/search-console` |
 | Query it | `POST /api/v1/sites/{id}/search-console/query`, as [below](#query-search-console) |
+| See how many pages Google has indexed | `GET /api/v1/sites/{id}/indexing` |
+| List the pages by how they stand | `GET /api/v1/sites/{id}/indexing/pages?status=not-indexed&need=dropped` |
+| Read what Google says of one page | `GET /api/v1/sites/{id}/indexing/page?address=https://example.com/page` |
+| List the site's sitemaps | `GET /api/v1/sites/{id}/indexing/sitemaps` |
+| Read the site's Core Web Vitals | `GET /api/v1/sites/{id}/web-vitals` |
+| List the pages by theirs | `GET /api/v1/sites/{id}/web-vitals/pages?device=phone&state=fails` |
+| Read one page's | `GET /api/v1/sites/{id}/web-vitals/page?address=https://example.com/page` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -495,13 +502,40 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Read indexing and Core Web Vitals
+
+These give what the [Indexing](indexing.md) and [Core Web Vitals](web-vitals.md) screens show. They
+read what Google last said and ask it nothing, so they use none of the day's checks. Someone starts
+the checking, and checks chosen pages at once, in the app. The token has to be made by an owner or
+admin.
+
+| Field | What it takes |
+| --- | --- |
+| `status` | `indexed`, `not-indexed` or `unknown` |
+| `reason` | One of Google's reasons, as given in `reasons` |
+| `need` | `dropped`, `new`, `stale`, `sitemap-out`, `sitemap-missing` or `address`, as counted in `needs` |
+| `sitemap` | A sitemap's id, for the pages in it |
+| `device` | `phone` (the default) or `desktop` |
+| `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (not asked yet) |
+| `q` | Text in the page's address or title |
+| `sort`, `direction` | `clicks` first, unless you choose. Pages with nothing to sort by come last |
+| `limit`, `offset` | 100 rows at a time unless you choose, and up to 5,000 |
+
+- A page is found by its full address. One that isn't among the site's pages gets a 404.
+- **`null` is not known, never 0.** A page Google hasn't answered for is `unknown`: it isn't counted
+  as not indexed, and one without Core Web Vitals isn't slow.
+- `notes` says in words what the figures leave out: pages not checked, checking that is off or
+  stuck, and how long a change can take to show.
+- Dates in a page's `history` are when a change was noticed, which can be later than it happened.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
 excerpt, featured image and social sharing fields, link a draft to your other pages,
 mark a draft done, send one to a connected
-WordPress site, and answer questions from your Search Console figures, with a token. It is in
+WordPress site, and answer questions from your Search Console figures, indexing and Core
+Web Vitals, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
@@ -529,6 +563,8 @@ the reader" and it reads the suggestions, picks the ones that make sense and add
 - "Which pages lost the most clicks compared with last year?"
 - "What do people in New Zealand search for on mobile before landing on /pricing?"
 - "Which searches are we just off the first page for?"
+- "Which pages dropped out of Google this month, and why?"
+- "Which of our most visited pages are slow on phones?"
 
 It is told what the figures leave out, so that it can pass that on.
 

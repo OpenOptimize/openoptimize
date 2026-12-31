@@ -23,6 +23,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 - **Google can be asked whether each page of a site is in its index**, in turn, within what Google allows each Search Console property. Pages with clicks and new pages
   go first. Every change is kept with its date, and so is Google's last answer in full. It is off until someone starts it for a site. New worker thread: `WORKER_INSPECT_THREADS` (decision 0195).
+- **Indexing, sitemaps and Core Web Vitals can be read through the API and by AI agents**, with what each answer leaves out in words. Only an owner's or admin's
+  token can, and nothing is asked of Google (decision 0200).
 - **Core Web Vitals**, a new screen under a site: how fast people using Chrome found the site and each page, on phones and on computers, over time, and the share of
   clicks that go to pages that pass. A page Google has no figures for says so. It is off until someone starts it, and needs a free Google key,
   `GOOGLE_CRUX_API_KEY`. New worker thread: `WORKER_VITALS_THREADS` (decision 0199).
