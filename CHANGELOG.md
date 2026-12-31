@@ -26,6 +26,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   sites link to, on the Bing screen.
 - Bing beside Google: a page's panel shows both, and a short report lists the queries one of
   them has on its first page and the other doesn't.
+- The public API and MCP server read a site's Bing figures, and the guide says how to get a
+  key.
 - **Bring in Bing Webmaster Tools.** Add an API key under Settings, then Integrations, and choose each site's Bing site under Sites. Clicks,
   impressions, searches, pages, crawling and links are imported, kept for good and brought up to date every day. It has not yet been run
   against a real Bing account (decision 0180).

@@ -8,8 +8,10 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
+from django.test import Client
 from django.utils import timezone
 
+from accounts.models import Membership, Workspace
 from bing import client as bing_client
 from bing import importing
 from bing.models import (
@@ -30,6 +32,7 @@ from bing.models import (
 )
 from briefs import jobs, schedules
 from briefs.models import Job, Schedule
+from publicapi.models import ApiToken
 from workspaces import delete
 
 from .helpers import send
@@ -558,3 +561,19 @@ def test_a_page_outside_the_site_says_nothing_of_bing(owner, fake):
     work()
     found = owner.get(f"/api/sites/{site}/bing/pages/00000000-0000-0000-0000-000000000000")
     assert found.json() == {"bing": None}
+
+
+def test_the_public_api_reads_bing_and_says_what_it_leaves_out(owner, fake):
+    site = connected(owner)
+    work()
+    workspace = Workspace.objects.get()
+    maker = Membership.objects.get(organisation=workspace.organisation).user
+    head = {"Authorization": f"Bearer {ApiToken.issue(workspace, 'agent', maker)[1]}"}
+
+    def read(path):
+        return Client().get(path, headers=head)
+
+    found = read(f"/api/v1/sites/{site}/bing?what=queries").json()
+    assert found["rows"][0]["name"] == "sourdough starter"
+    assert any("don't add up" in note for note in found["notes"])
+    assert read(f"/api/v1/sites/{site}/bing?what=links").json()["rows"][0]["links"] == 1
