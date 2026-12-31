@@ -37,7 +37,12 @@ export function gaps({ empty, period, before, compare, first, last, newest }: Cr
   const now = holes(period), then = before ? holes(before) + early : 0
   if (now) said.push(`Nothing came in on ${plural(now, 'day')} of these dates${then ? `, or on ${plural(then, 'day')} of the ones before` : ''}.`)
   else if (then) said.push(`Nothing came in on ${plural(then, 'day')} of the dates before.`)
-  if (!before && compare !== 'none') said.push('Nothing came in on the dates before, so there is nothing to compare with.')
+  // Why nothing is compared, unless these dates have nothing or the log's start says it already.
+  const days = Math.round((Date.parse(period.end) - Date.parse(period.start)) / DAY) + 1
+  if (!before && !begins && now < days) {
+    if (!compare) said.push('The log doesn’t go back far enough to compare.')
+    else if (compare !== 'none') said.push('Nothing came in on the dates before, so there is nothing to compare with.')
+  }
   // One day can be a log that is sent in the morning.
   if (Date.parse(last) - Date.parse(newest) > DAY) said.push(`The last to come in was for ${dayName(newest, true)}.`)
   return said.join(' ')

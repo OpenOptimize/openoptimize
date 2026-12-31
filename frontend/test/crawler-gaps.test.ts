@@ -11,9 +11,18 @@ it('says nothing when every day has something', () => {
   expect(gaps(DATES)).toBe('')
 })
 
-it('says when a new log starts, and that there is nothing to compare with', () => {
-  expect(gaps({ ...DATES, first: '2026-11-26', before: null })).toBe('The log starts on 26 Nov 2026. Nothing came in on the dates before, so there is nothing to compare with.')
-  expect(gaps({ ...DATES, first: '2026-11-26', before: null, compare: 'none' })).toBe('The log starts on 26 Nov 2026.')
+it('says when a new log starts', () => {
+  for (const compare of ['', 'previous', 'none']) expect(gaps({ ...DATES, first: '2026-11-26', before: null, compare })).toBe('The log starts on 26 Nov 2026.')
+})
+
+it('says why nothing is compared, and only what is true', () => {
+  // It began part way through the dates before, so something did come in on them.
+  expect(gaps({ ...DATES, first: '2026-10-20', before: null, compare: '' })).toBe('The log doesn’t go back far enough to compare.')
+  expect(gaps({ ...DATES, before: null })).toBe('Nothing came in on the dates before, so there is nothing to compare with.')
+  expect(gaps({ ...DATES, before: null, compare: 'none' })).toBe('')
+  // These dates have nothing, so the ones before aren't the reason.
+  const period = { start: '2026-11-28', end: '2026-11-30' }
+  expect(gaps({ ...DATES, period, before: null, empty: ['2026-11-28', '2026-11-29', '2026-11-30'], newest: '2026-11-27' })).toBe('Nothing came in on 3 days of these dates. The last to come in was for 27 Nov 2026.')
 })
 
 it('counts the days before a log starts as missing from the dates compared with', () => {

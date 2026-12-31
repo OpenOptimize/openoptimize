@@ -23,6 +23,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 TODAY = timezone.now().astimezone(UTC).date()
 FAKE = "203.0.113.66"
+BINGBOT = "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)"
 KINDS = ("search", "ai-answers", "ai-training", "seo", "preview", "other")
 
 
@@ -34,12 +35,13 @@ def ago(days: int, minute: int = 0) -> datetime:
 
 @pytest.fixture(autouse=True)
 def checked(monkeypatch):
-    """One address stands for someone passing themselves off as a crawler. Google's checks out, and
+    """One address stands for someone passing themselves off as a crawler. Google's and Bing's check out, and
     the rest can't be checked."""
 
     def check(requests):
         return [
-            "failed" if r.ip == FAKE else "verified" if r.crawler == "googlebot" else "none" for r in requests
+            "failed" if r.ip == FAKE else "verified" if r.crawler in ("googlebot", "bingbot") else "none"
+            for r in requests
         ]
 
     monkeypatch.setattr(counting, "check", check)
@@ -365,7 +367,7 @@ def test_a_log_that_stopped_has_no_figures_in_any_export(owner, site):  # noqa: 
 
 def test_a_log_is_doubted_by_all_of_it_and_not_by_what_is_chosen(owner, site):  # noqa: F811
     fakes = [asked("/au/a", at=ago(2, n), ip=FAKE) for n in range(30)]
-    real = [asked("/au/a", at=ago(3, n)) for n in range(10)]
+    real = [asked("/au/a", BINGBOT, ago(3, n)) for n in range(10)]
     add_file(owner, site, text(*fakes, *real))
     count()
     at = f"/api/sites/{site['id']}/crawlers"
