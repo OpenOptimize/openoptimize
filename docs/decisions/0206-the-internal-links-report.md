@@ -25,3 +25,9 @@
 
 - The graph is worked out on each opening, from all the site's links.
 - Words used to link are those of links in the text, not menu labels.
+
+## In the public API and MCP server
+
+Read only, for owners and admins: this report, one page's links, and the pages that should link to it,
+by the same code as the screens. A page is named by its address. Two MCP tools. Not there: a draft's own
+list, and saved report settings.

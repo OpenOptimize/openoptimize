@@ -1,3 +1,4 @@
+import type { LinkSource } from '@openoptimize/scorer'
 import type { AiPageParts, AiTick, AiWeights, Brief, Weights } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 
@@ -630,7 +631,13 @@ export type PerformanceTable = {
   cost_paid: number
 }
 export type QueryDetail = { now: Numbers; before: Numbers | null; points: ChartPoint[]; pages: PerformanceRow[] }
+export type PageLinkIn = { page: string; address: string; title: string; words: string[]; in_text: boolean }
+export type PageLinkOut = { page: string | null; address: string; title: string; words: string[]; in_text: boolean; status: number | null; broken: boolean; redirected: boolean; final: string }
+export type PageLinks = { into: PageLinkIn[]; out: PageLinkOut[] | null; read: number; listed: number }
 export type SitePageDetail = { points: ChartPoint[]; searches: (Numbers & { query: string })[] }
+export type Linker = { page: string; address: string; title: string; phrase: string; source: LinkSource; words: string; sentence: string; impressions: number | null }
+export type Linkers = { state: 'no_site' | 'no_words' | 'not_listed' | 'ready'; matches: Linker[]; read: number; listed: number }
+
 // --- reports (decision 0150) -------------------------------------------------------------------
 
 /** Every value a report's setting can have. */

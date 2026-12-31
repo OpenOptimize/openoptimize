@@ -156,3 +156,13 @@ def add_link(targets: list[dict], doc: dict, skipped: list[str], address: str, p
     """The document with a link to a page put in it, or `refused` and why."""
     asked = {"op": "add_link", "targets": targets, "doc": doc, "address": address, "place": place}
     return call({**asked, "options": {"dismissed": skipped}})
+
+
+def inbound_target(page: dict, site: list[dict]) -> dict | None:
+    """The page with the words it could be linked by, or None when it has none."""
+    return call({"op": "inbound_target", "page": page, "site": site})
+
+
+def inbound_links(target: dict, pages: list[dict]) -> list[dict]:
+    """Those of the pages that write one of the target's phrases, each with the sentence."""
+    return call({"op": "inbound_links", "target": target, "pages": pages})

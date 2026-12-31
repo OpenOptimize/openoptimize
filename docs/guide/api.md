@@ -495,6 +495,19 @@ with no answer gets a 400 that lists the splits there are. So does one for a spl
 when it was imported, such as generative AI by query. A field that isn't in the table gets a 422
 that names it.
 
+## Read internal links
+
+These need a token made by an owner or admin. They are read only.
+
+- `GET /sites/{site_id}/internal-links?show=none&page=1`: what to fix, as the
+  [report](internal-links.md) says it. `show` is `none`, `few`, `broken`,
+  `redirected`, `deep`, `words` or `most`.
+- `GET /sites/{site_id}/page-links?address=…`: what links to a page and what it
+  links to.
+- `GET /sites/{site_id}/page-linkers?address=…`: pages that should link to it.
+
+A value that is null is not known. It never means 0.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,

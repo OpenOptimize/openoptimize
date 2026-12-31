@@ -33,7 +33,7 @@ from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from config.middleware import addon_origin_allowed
-from engine import BUILDER_VERSION, ai_check, nlp, scorer
+from engine import BUILDER_VERSION, ai_check, draftdoc, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, added_address, page_key, web_url
 from engine.serp import LOCATIONS
@@ -47,8 +47,8 @@ from publishing import holds as publish_holds
 from reports import api as reports_api
 from sites import api as sites_api
 from sites import icons as site_icons
-from sites import scoring
-from sites.models import SitePage
+from sites import inbound, links_api, scoring
+from sites.models import Site, SitePage
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -995,6 +995,25 @@ def _ignore_facts(
         draft.facts_ignored = facts.ticked_of(brief.data, kept + wanted if ignored else kept)
         draft.save(update_fields=["facts_ignored", "updated"])
         return {"facts_ignored": draft.facts_ignored}
+
+
+def _linkers(brief: Brief, *, figures: bool) -> dict:
+    workspace = brief.workspace
+    site = Site.objects.in_workspace(workspace).filter(id=brief.site_id).first() if brief.site_id else None
+    if site is None:
+        return {"state": "no_site", "matches": [], "read": 0, "listed": 0}
+    listed = SitePage.objects.in_workspace(workspace).filter(site_id=site.id, page_id=brief.page_id)
+    found = None
+    if brief.page_id and listed.exists():
+        found = inbound.find(workspace, site, brief.page_id)
+    # A page not yet linkable (unread or noindex) is looked for by what the draft calls itself.
+    if found is None or found.state == "not_listed":
+        draft = brief.draft
+        heading = draftdoc.title_of(draft.doc)
+        said = {"title": draft.seo_title or heading or brief.keyword, "h1": heading, "keyword": brief.keyword}
+        own = tuple(links._own(brief)) + ((brief.imported_from,) if brief.imported_from else ())
+        found = inbound.find(workspace, site, None, said, own)
+    return links_api.linkers(workspace, found, site.id, figures=figures)
 
 
 def _links(brief: Brief, *, figures: bool, known: bool) -> dict:
@@ -2054,6 +2073,17 @@ def get_link_targets(request: HttpRequest, brief_id: UUID):
     return _links(brief, figures=place.allows(Action.MANAGE), known=place.allows(Action.SEE_ALL))
 
 
+@private.get("/briefs/{brief_id}/linkers", response=links_api.LinkersOut)
+def get_linkers(request: HttpRequest, brief_id: UUID):
+    """The site's pages that could link to this draft. For those who can see the whole workspace,
+    as the links are added on the website, not here."""
+    brief = _brief(request, brief_id)
+    place = people_api.place_of(request)
+    if not place.allows(Action.SEE_ALL):
+        raise HttpError(404, links_api.NO_PAGE)
+    return _linkers(brief, figures=place.allows(Action.MANAGE))
+
+
 @private.get("/briefs/{brief_id}/link-pages", response=LinkPagesOut)
 def find_link_pages(
     request: HttpRequest, brief_id: UUID, q: str = Query("", max_length=1000), any_word: bool = False
@@ -2631,6 +2661,7 @@ api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
 api.add_router("", adding_api.router)
 api.add_router("", sitepages_api.router)
+api.add_router("", links_api.router)
 api.add_router("", performance_api.router)
 api.add_router("", opportunities_api.router)
 api.add_router("", ideas_api.router)

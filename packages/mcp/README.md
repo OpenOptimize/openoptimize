@@ -74,6 +74,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `list_sites` | Lists the workspace's sites: id, name, home page, and whether each has a Search Console property. |
 | `get_search_console_data` | What is stored for a site (`site_id`): its properties, and for each kind of search the first and last day and every split that can be queried. |
 | `query_search_console` | Clicks, impressions, CTR and average position for a site (`site_id`). Optional `dimensions` (`day`, `week`, `month`, `hour`, `page`, `query`, `country`, `device`, `appearance`, `brand`), `source` (default `web`), `start` and `end` (default the newest 28 final days), `compare` (`previous`, `last_year` or two dates), `filters`, `limits` on figures, `sort`, `descending`, `limit` (default 50, up to 5,000), `offset`, `property_id` (one property whole) and `newest` (days Google is still counting). Reads stored figures only, and starts with what they leave out. |
+| `get_internal_links_report` | What to fix in a site's internal links (`site_id`). Optional `show` (`none`, `few`, `broken`, `redirected`, `deep`, `words`, `most`) and `page`. |
+| `get_page_links` | One page's links (`site_id`, `address`): what links to it, what it links to, and the pages that should link to it, with the sentence. |
 | `find_declining_pages` | Pages that lost clicks between two periods, worst first. Optional `min_clicks_lost`, `compare`, dates, `source`, `filters` and `limit`. |
 | `find_search_opportunities` | Searches with an average position from 4 to 20 and at least 50 impressions, and the page shown for each. Optional `best_position`, `worst_position`, `min_impressions`, dates, `source`, `filters` and `limit`. |
 
