@@ -9,8 +9,8 @@ from googledata import connections, console, google, importing, properties, upke
 from googledata.models import PageDay, Property, WorkspaceConnection
 
 from .helpers import send
-from .test_google_accounts import ADA, SAM, as_
-from .test_google_connection import accounts, connect, disconnect
+from .test_google_accounts import ADA, SAM, as_, forget_who
+from .test_google_connection import accounts, connect, disconnect, outcome, start
 from .test_search_console import AU, D1, D2, D3, WWW, FakeConsole, error, fetch, site_for, use
 from .test_search_console_automatic import next_look
 
@@ -321,3 +321,70 @@ def test_losing_the_last_account_part_way_never_says_google_is_not_connected(own
     fake.on_query = answer
     next_look()
     assert Property.objects.get().error == importing.NO_ACCESS
+
+
+@pytest.mark.parametrize("checked", [True, False])
+@pytest.mark.parametrize("lose", [withdrawn, shut_out])
+def test_the_only_account_left_that_works_is_said_to_be_needed(owner, fake, site, lose, checked):
+    """Before an import has moved the property to it."""
+    lose(owner, fake)
+    if checked:
+        send(owner, "post", "/api/google/check", {})
+    assert Property.objects.get().account == of(SAM).id
+    assert about(owner, ADA)["properties"] == [{"name": WWW, "taken_by": None, "sure": True}]
+
+
+def test_a_dead_account_tried_last_does_not_hide_that_access_was_lost(owner, fake, site):
+    fake.end(ADA)
+    send(owner, "post", "/api/google/check", {})
+    shut_out(owner, fake)
+    next_look()
+    assert Property.objects.get().error == importing.NO_ACCESS
+
+
+def reconnect(owner, fake, row, who: dict) -> str:
+    shown = next(a for a in accounts(owner) if a["id"] == str(row.id))
+    as_(fake, who)
+    return outcome(owner.get(fake.allow(start(owner, account=shown))))
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_an_unnamed_account_is_never_replaced_by_one_that_reads_less(owner, fake, listed):
+    join(owner, fake, SAM, WWW, AU)
+    if listed:
+        join(owner, fake, ADA, AU)
+    fake.can[ADA["sub"]] = {AU}
+    fake.add(WWW, {})
+    fake.add(AU, {})
+    sam = of(SAM)
+    forget_who(sam)
+    assert reconnect(owner, fake, sam, ADA) == "another"
+    kept = WorkspaceConnection.objects.get(id=sam.id)
+    assert (kept.subject, kept.token_sealed) == ("", sam.token_sealed)
+    assert WorkspaceConnection.objects.count() == 2
+    # The one it is fills it in all the same.
+    assert reconnect(owner, fake, sam, SAM) == "connected"
+    assert of(SAM).id == sam.id
+
+
+def test_an_unnamed_account_that_no_longer_works_is_replaced(owner, fake):
+    join(owner, fake, SAM, WWW)
+    sam = of(SAM)
+    forget_who(sam)
+    fake.end(SAM)
+    fake.can[ADA["sub"]] = set()
+    assert reconnect(owner, fake, sam, ADA) == "connected"
+    assert of(ADA).id == sam.id and WorkspaceConnection.objects.count() == 1
+
+
+def test_an_unnamed_account_that_cannot_be_asked_is_left_as_it_was(owner, fake, monkeypatch):
+    join(owner, fake, SAM, WWW)
+    sam = of(SAM)
+    forget_who(sam)
+
+    def away(token):
+        raise google.Unreachable
+
+    monkeypatch.setattr(console, "properties", away)
+    assert reconnect(owner, fake, sam, SAM) == "another"
+    assert WorkspaceConnection.objects.filter(id=sam.id, subject="").exists()

@@ -21,7 +21,7 @@ from accounts.models import Membership, Organisation, User, Workspace
 from briefs import linktokens
 from config.redact import redact
 from googledata import api as google_api
-from googledata import connections, google
+from googledata import connections, console, google
 from googledata.models import ConnectAttempt, Ending, OrganisationConnection, WorkspaceConnection
 from publicapi.models import read_secret
 from workspaces.delete import delete_workspace, lock
@@ -79,6 +79,8 @@ class FakeGoogle:
             if data["token"] not in self.live:
                 return httpx.Response(400, json={"error": "invalid_token"})
             self.live.clear()  # Google ends every grant the account gave this client.
+            return httpx.Response(200, json={})
+        if str(request.url) == console.BASE:
             return httpx.Response(200, json={})
         assert str(request.url) == google.TOKEN_URL
         assert data["client_secret"] == CLIENT_SECRET
