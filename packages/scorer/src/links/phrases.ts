@@ -58,7 +58,7 @@ export function wordsOf(text: string): string[] {
   return tokens.flatMap((t, i) => (t === BREAK ? [] : [at ? text.slice(at[2 * i]!, at[2 * i + 1]!) : t]))
 }
 
-/** The separators titles use that the tokeniser does not already end a phrase at. */
+/** The separators titles use that the tokenizer does not already end a phrase at. */
 const SEPARATOR = /\s(?:-|·|•|»|::)\s|-{2,}/
 
 const NAMES = new Set(['it', 'us'])
@@ -134,7 +134,7 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   // "Sign-on" and "in-ground" are one word each.
   const joined = (i: number) => at !== null && ((i > from && cutsWord(piece, at[2 * i]!)) || (i + 1 < to && cutsWord(piece, at[2 * i + 1]!)))
   const edge = (i: number) => EDGE.has(tokens[i]!) && !joined(i) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
-  // Half a number the tokeniser breaks is no name: "500 litre tank" from "2,500 litre tank", "WCAG 2" from "WCAG 2.2".
+  // Half a number the tokenizer breaks is no name: "500 liter tank" from "2,500 liter tank", "WCAG 2" from "WCAG 2.2".
   if (at && cutsNumber(piece, at[2 * to - 1]!)) {
     // "Emergency plumber 24/7" ends in a number of its own, which goes.
     const last = tokens.length === to + 2 && /^\d+$/.test(tokens[to + 1]!) && /^\d+$/.test(tokens[to - 1]!)

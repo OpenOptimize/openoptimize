@@ -18,7 +18,7 @@ from accounts.access import Action
 from accounts.api import refusal
 from accounts.models import hold_workspace
 from sites import api as sites_api
-from sites import optimising, scoring
+from sites import optimizing, scoring
 from sites.models import DismissedIdea, Site
 from usage import budget
 
@@ -190,8 +190,8 @@ def cost_of_ideas(request: HttpRequest, site_id: UUID, payload: IdeasIn):
     """What a brief for each of these could cost at most. Spends nothing."""
     workspace = _here(request, site_id)
     asked = {keywords.spelled(text) for text in payload.ideas} - {""}
-    wanted = optimising.without_brief(workspace, site_id, sorted(asked))
-    most = optimising.cost_of_new(workspace, wanted, *market(workspace, site_id))
+    wanted = optimizing.without_brief(workspace, site_id, sorted(asked))
+    most = optimizing.cost_of_new(workspace, wanted, *market(workspace, site_id))
     return {"to_build": len(wanted), "have_brief": len(asked) - len(wanted), "cost": most}
 
 
@@ -201,7 +201,7 @@ def build_ideas(request: HttpRequest, site_id: UUID, payload: StartIn, over_budg
     workspace = _here(request, site_id)
     texts = [text for text in map(keywords.spelled, payload.ideas) if text]
     try:
-        built = optimising.start_new(
+        built = optimizing.start_new(
             workspace,
             request.user,
             site_id,

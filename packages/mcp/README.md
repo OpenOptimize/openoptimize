@@ -56,7 +56,7 @@ editing. Use the full path to `node` if the client cannot find it.
 | Tool | What it does |
 | --- | --- |
 | `list_briefs` | Lists briefs, newest first. Optional `q` (text in the keyword), `state` (`building`, `choosing`, `ready`, `failed`, `done`), `page`, `page_size` (up to 200). |
-| `get_brief` | One brief by `id`: status, error, the terms with how many times to use each (by tier), the questions people ask, the word count to aim for, the draft's score with the `weights` it was made with (written out as plain numbers when not 65/10/25), and the facts AI answers repeat, each with the engines behind it and whether the writer ticked it as covered or set it aside as not for this draft (not part of the content score), with any engine that gave no usable answer. While the brief is choosing it lists the pages found. The raw brief data is left out. |
+| `get_brief` | One brief by `id`: status, error, the terms with how many times to use each (by tier), the questions people ask, the word count to aim for, the draft's score with the `weights` it was made with (written out as plain numbers when not 65/10/25), and the facts AI answers repeat, each with the engines behind it and whether the writer marked it as covered or set it aside as not for this draft (not part of the content score), with any engine that gave no usable answer. While the brief is choosing it lists the pages found. The raw brief data is left out. |
 | `create_brief` | Starts a brief for a `keyword`. Optional `country` (default `AU`), `language` (`en`), `device` (`desktop` or `mobile`), `also` (other keywords to cover) and `choose_pages` (stop after the search to pick the pages). This searches and fetches pages, which costs credits. |
 | `choose_pages` | Picks the pages (`urls`, and `added` for addresses of your own) a brief is built from, for a brief that is choosing or to rebuild a ready one. |
 | `cover_related_searches` | While a brief is choosing its pages, also covers some of its `related` searches (`also`), and keeps the pages picked so far (`urls`, optional). Each one is one more paid search. |
@@ -90,7 +90,7 @@ yours gives up early, pass a shorter `timeout_seconds` and call it again.
 `src/markdown.ts`). It only decides what each line is; it never counts terms.
 
 - `#`, `##`, `###` headings are H1, H2 and H3 (deeper headings count as H3).
-- `- `, `* `, `+ `, `1. ` and `1) ` lines are list items; indented lines carry on the item.
+- `- `, `* `, `+ `, `1. ` and `1) ` lines are list items; indented lines continue the item.
 - `> ` lines are a quote.
 - `![alt](src)` is an image, alone on a line or inside a paragraph.
 - Fenced code and table cells are read as other text, not paragraphs.

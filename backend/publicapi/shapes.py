@@ -86,7 +86,7 @@ def full(brief: Brief, host: str = "") -> dict:
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),
         "targets": targets_out(brief.data),
-        # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
+        # The facts AI answers repeat, and which the writer marked on the draft. A checklist, not a score.
         "facts": facts.facts_out(
             brief.data,
             [] if draft is None else draft.facts_ticked,
@@ -106,7 +106,7 @@ def full(brief: Brief, host: str = "") -> dict:
 CONFLICTS = {
     Why.CHANGED: "The post was changed in WordPress after it was last sent. Nothing was sent.",
     Why.UNSURE: "The post in WordPress may have been changed after it was last sent. Nothing was sent.",
-    Why.TRASHED: "The post is in the bin in WordPress. Nothing was sent.",
+    Why.TRASHED: "The post is in the Trash in WordPress. Nothing was sent.",
     Why.DELETED: "The post is no longer in WordPress. Nothing was sent.",
     Why.LIVE: "The post is live in WordPress, so updating it changes the page at once. Nothing was sent.",
 }

@@ -41,7 +41,7 @@ export type TermOut = {
   max: number
 }
 
-// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Counts in the AI search score only.
+// A fact at least two AI answers repeat, and whether the writer marked it as covered. Counts in the AI search score only.
 // `ignored` was set aside as not for this draft; a server older than 1.7.0 does not send it.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean; ignored?: boolean }
 
@@ -335,7 +335,7 @@ export function readConfig(env: Record<string, string | undefined>): Config | { 
 }
 
 /** People paste the address with a trailing slash or with /api on the end; both mean the same site. */
-export function normaliseBaseUrl(url: string): string {
+export function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '')
 }
 
@@ -348,7 +348,7 @@ function checkedBaseUrl(value: string): string {
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
     throw new Error('OPENOPTIMIZE_URL must use HTTPS, except on localhost.')
   }
-  return normaliseBaseUrl(url.href)
+  return normalizeBaseUrl(url.href)
 }
 
 /** The server's own message. One about the request's fields comes as a list, each with where it is. */

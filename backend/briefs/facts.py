@@ -1,7 +1,7 @@
-"""The facts AI answers repeat for a brief's keyword, and which of them a writer ticked.
+"""The facts AI answers repeat for a brief's keyword, and which of them a writer marked.
 
-A tick is the writer's own say that the draft covers a fact (decision 0049). Nothing here
-matches a fact against the draft. A tick counts in the AI search score and never in the content score.
+A mark is the writer's own say that the draft covers a fact (decision 0049). Nothing here
+matches a fact against the draft. A mark counts in the AI search score and never in the content score.
 """
 
 from __future__ import annotations
@@ -40,17 +40,17 @@ def unanswered_of(data: dict | None) -> list[str]:
 
 
 def ticked_of(data: dict | None, ticked) -> list[str]:
-    """The ticks that name a fact the brief has now, once each, in the brief's order.
+    """The marks that name a fact the brief has now, once each, in the brief's order.
 
-    Ticks are kept by the fact's text, not its id: a rebuild numbers facts afresh, and a fact
-    it keeps word for word keeps its tick. One it drops is no longer shown or counted.
+    Marks are kept by the fact's text, not its id: a rebuild numbers facts afresh, and a fact
+    it keeps word for word keeps its mark. One it drops is no longer shown or counted.
     """
     held = {t for t in ticked if isinstance(t, str)} if isinstance(ticked, list) else set()
     return list(dict.fromkeys(f["text"] for f in facts_of(data) if f["text"] in held))
 
 
 def facts_out(data: dict | None, ticked, ignored=()) -> list[dict]:
-    """Each fact as the public API shows it: who backed it, and whether it was ticked or set aside."""
+    """Each fact as the public API shows it: who backed it, and whether it was marked or set aside."""
     marked = set(ticked_of(data, ticked))
     aside = set(ticked_of(data, list(ignored)))
     out = []

@@ -1,7 +1,7 @@
 import type { Brief, Term } from '@openoptimize/scorer'
 
 /**
- * A word Google's Natural Language service recognised on the ranking pages, as the brief saved it.
+ * A word Google's Natural Language service recognized on the ranking pages, as the brief saved it.
  * `salience` is 0 to 1 for each page read, in the order of the term's own `uses`, and 0 where
  * Google did not find the word.
  */
@@ -42,18 +42,18 @@ export function entitiesOf(brief: Brief): Entity[] {
 /** Words Google found on too few pages to list. */
 export const unlistedOf = (brief: Brief): number => savedOf(brief)?.unlisted ?? 0
 
-/** The entity behind a term Google also recognises. */
+/** The entity behind a term Google also recognizes. */
 export const entityOf = (entities: Entity[], term: Pick<Term, 'id'>): Entity | undefined => entities.find((e) => e.term === term.id)
 
 export const pagesWith = (e: Entity) => e.salience.filter((s) => s > 0).length
 
-/** 0.034 as "3%". Anything under one per cent reads "<1%", and a page without the word "–". */
+/** 0.034 as "3%". Anything under one percent reads "<1%", and a page without the word "–". */
 export const saliencePct = (s: number) => (s <= 0 ? '–' : s < 0.01 ? '<1%' : `${Math.round(s * 100)}%`)
 
 const TYPES: Record<string, string> = {
   PERSON: 'Person',
   LOCATION: 'Place',
-  ORGANIZATION: 'Organisation',
+  ORGANIZATION: 'Organization',
   EVENT: 'Event',
   WORK_OF_ART: 'Creative work',
   CONSUMER_GOOD: 'Product',

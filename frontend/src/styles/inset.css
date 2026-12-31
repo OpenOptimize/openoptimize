@@ -1,7 +1,7 @@
 /* Inset: a dark frame, floating rounded panels, a white writing page.
    The values are the brand's: ink on white, one flat highlighter pink, three highlighter pens for the score chips.
-   Pink is never a score colour and never takes a gradient, glow or shadow.
-   Every colour, font and radius in the app comes from here. Add a token before adding a value. */
+   Pink is never a score color and never takes a gradient, glow or shadow.
+   Every color, font and radius in the app comes from here. Add a token before adding a value. */
 :root,
 :root[data-theme='light'][data-page='dark'] .page {
   /* Native checkboxes, menus and scrollbars follow the theme too. */
@@ -23,7 +23,7 @@
   --border: #282828;
   --input: #282828;
   --ring: #ff5aa9;
-  /* Google's own link colour, for the search result preview and nothing else (decision 0119). */
+  /* Google's own link color, for the search result preview and nothing else (decision 0119). */
   --result-link: #99c3ff;
   --primary: #f2f2f2;
   --primary-foreground: #0a0a0a;

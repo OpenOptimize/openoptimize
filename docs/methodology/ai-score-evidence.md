@@ -11,7 +11,7 @@ Three limits apply throughout:
 
 - **No source proves that these checks get a page cited.** Microsoft says its advice improves "eligibility" and that "there's no secret sauce that guarantees selection in AI answers".
 - **A patent shows a method Google designed.** It doesn't show that Google uses it today.
-- **The 70/20/10 split is our judgement.** The sources support what to check, not how many points each check is worth.
+- **The 70/20/10 split is our judgment.** The sources support what to check, not how many points each check is worth.
 
 ## How AI search uses a page
 

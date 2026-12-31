@@ -1,4 +1,4 @@
-"""The Google accounts an organisation or a workspace reads Search Console with. See
+"""The Google accounts an organization or a workspace reads Search Console with. See
 docs/decisions/0070.
 
 A connection is Google's refresh token and nothing else that is secret. The token is kept
@@ -43,7 +43,7 @@ class Connection(models.Model):
 
 
 class OrganisationConnection(Connection):
-    """One every workspace of the organisation can use."""
+    """One every workspace of the organization can use."""
 
     level = ORGANISATION
 

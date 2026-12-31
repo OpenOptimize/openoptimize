@@ -1,4 +1,4 @@
-# 0025: Keyboard, screen reader and narrow-window behaviour
+# 0025: Keyboard, screen reader and narrow-window behavior
 
 **Status:** accepted (2026-12-16)
 
@@ -50,8 +50,8 @@ contributor would otherwise have to guess at.
 
 ## Consequences
 
-- No new colours, fonts or radii: the audit measured every text and state
-  colour at 4.5:1 or better in both themes, so the tokens are unchanged.
+- No new colors, fonts or radii: the audit measured every text and state
+  color at 4.5:1 or better in both themes, so the tokens are unchanged.
 - Phone widths are usable but were not the target. The toolbar scrolls
   sideways and the word count gives way to the save state below 640 px.
 - Each brief link names the brief and includes its status, writer, word count,

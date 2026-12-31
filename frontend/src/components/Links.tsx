@@ -240,7 +240,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
   }
   const onOwn = async (row: LinkRow) => {
     if (!choice || saving) return
-    const to = neighbour(row.address)
+    const to = neighbor(row.address)
     const pressed = document.activeElement
     l.show(null)
     if ((await say(choice.forPage(row.address))) && (await again())) {
@@ -316,7 +316,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     to?.focus({ preventScroll: Boolean(row) })
   })
   /** The row after this one on screen, or the one before the last. */
-  const neighbour = (address: string): string | null => {
+  const neighbor = (address: string): string | null => {
     const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].map((r) => r.dataset.row!)
     const at = rows.indexOf(address)
     return rows[at + 1] ?? rows[at - 1] ?? null
@@ -350,7 +350,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
     setSaid(l.undo(row) ? `Link to ${row.title || row.address} taken out.` : 'That link has changed, so nothing was taken out.')
   }
   const onSkip = (row: LinkRow) => {
-    next.current = { address: neighbour(row.address), does: 'title' }
+    next.current = { address: neighbor(row.address), does: 'title' }
     l.show(null)
     l.skip(row.address, true)
     setSaid(`Skipped ${row.title || row.address}.`)
@@ -503,7 +503,7 @@ export function LinksView({ l, onShow }: { l: LinksControl; onShow?: () => void 
           {skipped.map((r) => (
             <li key={r.address} data-row={r.address} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1 break-words font-medium">{r.title || shortAddress(r.address, home)}</span>
-              {l.canEdit && <button type="button" className={`${SMALL} flex-none`} aria-label={`Bring back: ${r.title || shortAddress(r.address, home)}`} onClick={() => { next.current = { address: neighbour(r.address), does: '' }; l.skip(r.address, false); setSaid(`Brought back ${r.title || r.address}.`) }}>Bring back</button>}
+              {l.canEdit && <button type="button" className={`${SMALL} flex-none`} aria-label={`Bring back: ${r.title || shortAddress(r.address, home)}`} onClick={() => { next.current = { address: neighbor(r.address), does: '' }; l.skip(r.address, false); setSaid(`Brought back ${r.title || r.address}.`) }}>Bring back</button>}
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-"""The words Google's Natural Language service recognises in the ranking pages (decision 0078).
+"""The words Google's Natural Language service recognizes in the ranking pages (decision 0078).
 
 Optional: it needs a Google key of the person's own, and without one nothing here runs.
 Only the ranking pages' text is sent, never the draft. Each reply is cached by the exact
@@ -55,7 +55,7 @@ class LanguageError(RuntimeError):
 
 @dataclass
 class Word:
-    """One word or name Google recognised, over every page it was found on."""
+    """One word or name Google recognized, over every page it was found on."""
 
     name: str
     keys: set[str]  # how the scorer matches it
@@ -101,7 +101,7 @@ def _text(mention: dict) -> str:
 
 
 def words(replies: list[dict]) -> list[Word]:
-    """Every word Google recognised, one for each way the scorer matches it, most widely found first."""
+    """Every word Google recognized, one for each way the scorer matches it, most widely found first."""
     seen: list[tuple[int, str, dict, list[str]]] = []
     for page, reply in enumerate(replies):
         for entity in reply.get("entities", []):
@@ -159,7 +159,7 @@ def ready(language: str = "en") -> bool:
 
 
 def ask(pages: list[Page], before_paying: Callable[[], None] = lambda: None) -> Asked:
-    """The words Google recognises in the pages, cached or fresh.
+    """The words Google recognizes in the pages, cached or fresh.
 
     All the pages or none: a brief built from some of them would change on its next
     rebuild, when the rest arrive. The replies that did come are cached, so trying again
@@ -321,7 +321,7 @@ LISTED_PAGES = 2
 def summary(words: list[Word], terms: list[dict], pages: int) -> dict:
     """What the brief keeps: each word, where Google found it, and the term it is or why it is not one.
 
-    Also marks each term Google recognises, in place, with the id of its word.
+    Also marks each term Google recognizes, in place, with the id of its word.
     """
     spelled = list(dict.fromkeys(v for t in terms for v in t["variants"]))
     match = dict(zip(spelled, scorer.keys(spelled), strict=True)) if spelled else {}

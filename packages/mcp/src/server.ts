@@ -81,7 +81,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Get a brief',
       description:
-        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer ticked or set aside. While it is choosing, it lists the pages found.',
+        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer marked as covered or set aside. While it is choosing, it lists the pages found.',
       inputSchema: { id: z.string().min(1).describe('The brief ID') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -97,7 +97,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       title: 'Create a brief',
       description:
         'Start building a brief for a keyword. This searches and fetches the ranking pages, which costs credits, and takes a minute or two. ' +
-        'Call wait_for_brief afterwards. With choose_pages, it stops after the search so you can pick the pages with choose_pages.',
+        'Call wait_for_brief afterward. With choose_pages, it stops after the search so you can pick the pages with choose_pages.',
       inputSchema: {
         keyword: z.string().min(1).describe('The keyword to rank for'),
         country: z.string().optional().describe('Two-letter market code, for example AU (the default), US or GB'),
@@ -138,7 +138,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Cover related searches',
       description:
-        'While a brief is choosing its pages, also cover some of the related searches it lists. Each one is one more paid search. The brief then goes back to choosing with their results added. Call wait_for_brief afterwards, then choose_pages.',
+        'While a brief is choosing its pages, also cover some of the related searches it lists. Each one is one more paid search. The brief then goes back to choosing with their results added. Call wait_for_brief afterward, then choose_pages.',
       inputSchema: {
         id: z.string().min(1).describe('The brief ID'),
         also: z.array(z.string()).min(1).describe('Searches to cover, exactly as the brief lists them under related'),
@@ -421,14 +421,14 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
             publication = await api.getPublication(started.publication_id)
           } catch (e) {
             if (signal?.aborted) throw e
-            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It carries on without you: do not send it again now. Look at publication ${started.publication_id} later.`)
+            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It continues without you: do not send it again now. Look at publication ${started.publication_id} later.`)
           }
           const attempt = publication.attempts.find((a) => a.id === started.id) ?? started
           if (attempt.status !== 'sending' || waited >= limitMs) {
             const { attempts: _, ...rest } = publication
             const structured = { publication: rest, attempt }
             if (attempt.status === 'sending') {
-              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It carries on without you: do not send it again now.`, structured)
+              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It continues without you: do not send it again now.`, structured)
             }
             const said = formatSend(publication, attempt)
             return attempt.status === 'sent' ? ok(said, structured) : { ...fail(said), structuredContent: structured }

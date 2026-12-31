@@ -203,7 +203,7 @@ class FactOut(Schema):
     sources: list[str] = Field(description="The engines whose answers said it.")
     answers: int = Field(description="How many answers said it.")
     ticked: bool = Field(
-        description="Whether the writer ticked it as covered in the draft. "
+        description="Whether the writer marked it as covered in the draft. "
         "It counts in the AI search score, not in the content score."
     )
     ignored: bool = Field(
@@ -264,7 +264,7 @@ class BriefOut(BriefSummary):
         )
     )
     facts: list[FactOut] = Field(
-        description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
+        description="Facts that at least two AI answers repeat for the keyword, with the writer's marks."
     )
     unanswered_engines: list[str] = Field(
         description=(
@@ -773,7 +773,7 @@ class AiScoreOut(Schema):
     weights: AiWeights
     parts: AiParts = Field(description="Each part's share, 0 to 1.")
     checked_at: datetime | None = Field(description="When the facts were last checked.")
-    model: str | None = Field(description="The small model that labelled the facts.")
+    model: str | None = Field(description="The small model that labeled the facts.")
     out_of_date: bool = Field(
         description="The draft was saved again, or the brief gained a fact, after the last check."
     )

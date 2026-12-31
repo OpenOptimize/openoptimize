@@ -26,7 +26,7 @@ report, so this screen follows it: one chart over one table, with Google's names
   are left out with a country or device chosen, as Google doesn't split them, when the line is by the week, and when they
   would be counted another way than the rest.
 - **How far down a query came is by its average position, to the nearest whole place**, so 3.4 is in the top 3.
-- **Growing and declining go by clicks gained or lost**, not per cent, which puts a page going from 1 click to 3 first.
+- **Growing and declining go by clicks gained or lost**, not percent, which puts a page going from 1 click to 3 first.
 - **A query leads to the page that got the most from it**, so it has the same next step as that page.
 - **16 months is 487 days**, which is as long as Google keeps. "All dates" is offered when more or less than that is held.
 - **Countries are exported as two-letter codes.** The browser names them on the screen, and the server has no list of names.

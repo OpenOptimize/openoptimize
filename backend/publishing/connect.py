@@ -146,7 +146,7 @@ def _origin(request: HttpRequest) -> str:
 
 
 def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> str | None:
-    """WordPress's Authorise application screen for this attempt, or None if it can't be used.
+    """WordPress's Authorize application screen for this attempt, or None if it can't be used.
 
     A live WordPress refuses to send a password to a plain http address other than the
     computer's own. One that is itself on http is a development copy, which allows it."""

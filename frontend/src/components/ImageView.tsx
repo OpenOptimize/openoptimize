@@ -7,7 +7,7 @@ import { holdInPlace } from '@/lib/hold'
 import { IMAGE_TYPES, MIN_WIDTH, limitText, type Align, type ImageAttrs, type Uploads } from '@/lib/image'
 
 const SIZES: [string, number][] = [['Small', 33], ['Medium', 50], ['Large', 75], ['Full', 100]]
-const ALIGNS = [['left', 'Align left', AlignLeft], ['center', 'Centre', AlignCenter], ['right', 'Align right', AlignRight]] as const
+const ALIGNS = [['left', 'Align left', AlignLeft], ['center', 'Center', AlignCenter], ['right', 'Align right', AlignRight]] as const
 
 /** A text field that keeps its own value while typing, so the cursor stays put as each change reaches the draft. */
 function Field({ label, value, placeholder, onChange }: { label: string; value: string; placeholder: string; onChange: (value: string) => void }) {

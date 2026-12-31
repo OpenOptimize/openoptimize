@@ -11,10 +11,10 @@ could include the photo's location, capture time or camera details.
 
 Keep the encoded image data in its original format and copy only the
 container records that the format needs to display it. This preserves the
-colour and transparency controls and animation frames. If JPEG, PNG or WebP
+color and transparency controls and animation frames. If JPEG, PNG or WebP
 EXIF supplies a display rotation or flip, write a fresh orientation tag with
 that value. Drop other EXIF, descriptive text, comments, XMP, and data after
-the image ends. Keep embedded ICC colour profiles so colours display as
+the image ends. Keep embedded ICC color profiles so colors display as
 intended. These profiles can still carry device manufacturer and model details.
 
 Use Pillow (MIT-CMU) to decode the cleaned image, including each frame, before

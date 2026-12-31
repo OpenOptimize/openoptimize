@@ -736,7 +736,7 @@ def _body(sent: dict, post: Post | None = None, clock: datetime | None = None) -
         if sent["slug_kept"]:
             del body["slug"]
         # Said again, it could take a post someone is publishing at this moment back to a draft, or
-        # out of the bin.
+        # out of the Trash.
         if post.status == sent["status"] and "date_gmt" not in body:
             del body["status"]
         elif sent["status"] == LIVE and post.date and post.date > (now := clock or timezone.now()):
@@ -879,7 +879,7 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     with jobs.leased(sending.job):
         _ready_for(sending, ends)
         # Again, as the images can take minutes. WordPress has no way to say "only if unchanged",
-        # so an edit in the moment left is looked for afterwards, among the post's old versions.
+        # so an edit in the moment left is looked for afterward, among the post's old versions.
         now = _as_left(sending, client, saved, rest_base)
         if posts.version(now) != posts.version(before) or now.status != before.status:
             raise Ask(Why.CHANGED, now)

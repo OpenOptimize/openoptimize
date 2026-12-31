@@ -284,7 +284,7 @@ def _row(row: sitepages.Row, paid: set[str]) -> dict:
 
 
 def market(workspace: Workspace, site_id: UUID) -> tuple[str, str]:
-    """The country and language the site's pages are scored in: its main market, as Optimise uses."""
+    """The country and language the site's pages are scored in: its main market, as Optimize uses."""
     found = SiteMarket.objects.in_workspace(workspace).filter(site_id=site_id)
     for place in found.order_by("-is_primary", "position").values_list("country", "language"):
         return place

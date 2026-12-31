@@ -6,14 +6,14 @@ import type { ChartPoint, DayRange, Numbers } from '@/lib/types'
 import { Change } from './bits'
 import { dateLabels, named, scaleOf, stretches, Tip, useWidth } from './LineChart'
 
-const COLOUR: Record<Measure, string> = { clicks: 'var(--brand)', impressions: 'var(--foreground)', ctr: 'var(--good)', position: 'var(--over)' }
+const COLORS: Record<Measure, string> = { clicks: 'var(--brand)', impressions: 'var(--foreground)', ctr: 'var(--good)', position: 'var(--over)' }
 const TOTAL: Record<Measure, string> = { clicks: 'Total clicks', impressions: 'Total impressions', ctr: 'Average CTR', position: 'Average position' }
 const DASH = '5 4'
 /** One Google may still change is drawn dotted, and has nothing beside it. */
 type Drawn = ChartPoint & { changing?: boolean }
 
-function Mark({ colour, dashed }: { colour: string; dashed?: boolean }) {
-  return <svg aria-hidden width="16" height="4" className="flex-none"><line x1="0" x2="16" y1="2" y2="2" stroke={colour} strokeWidth={dashed ? 1.5 : 2.5} strokeDasharray={dashed ? DASH : undefined} /></svg>
+function Mark({ color, dashed }: { color: string; dashed?: boolean }) {
+  return <svg aria-hidden width="16" height="4" className="flex-none"><line x1="0" x2="16" y1="2" y2="2" stroke={color} strokeWidth={dashed ? 1.5 : 2.5} strokeDasharray={dashed ? DASH : undefined} /></svg>
 }
 
 type Props = {
@@ -48,9 +48,9 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
         {measures.map((m) => {
           const yes = drawn.includes(m)
           return (
-            <button key={m} aria-pressed={yes} onClick={() => flip(m)} className={`min-w-0 px-4 py-3 text-left ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${COLOUR[m]}` : undefined }}>
+            <button key={m} aria-pressed={yes} onClick={() => flip(m)} className={`min-w-0 px-4 py-3 text-left ${yes ? 'bg-panel' : 'bg-muted text-muted-foreground hover:text-foreground'}`} style={{ boxShadow: yes ? `inset 0 3px 0 ${COLORS[m]}` : undefined }}>
               <span className="flex items-center gap-2 text-[12.5px] font-medium">
-                <span aria-hidden className={`grid size-4 flex-none place-items-center rounded-[4px] ${yes ? '' : 'border border-muted-foreground'}`} style={yes ? { background: COLOUR[m], color: 'var(--panel)' } : undefined}>{yes && <Check className="size-3" strokeWidth={3} />}</span>
+                <span aria-hidden className={`grid size-4 flex-none place-items-center rounded-[4px] ${yes ? '' : 'border border-muted-foreground'}`} style={yes ? { background: COLORS[m], color: 'var(--panel)' } : undefined}>{yes && <Check className="size-3" strokeWidth={3} />}</span>
                 <span className="truncate">{small ? MEASURES[m] : TOTAL[m]}</span>
               </span>
               <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -65,8 +65,8 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
         <Plot measures={drawn} points={all} height={height} />
         {(compared || changing.length > 0) && (
           <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
-            <span className="flex items-center gap-2"><Mark colour="currentColor" />{named(period)}</span>
-            {compared && <span className="flex items-center gap-2"><Mark colour="currentColor" dashed />{named(compared)}</span>}
+            <span className="flex items-center gap-2"><Mark color="currentColor" />{named(period)}</span>
+            {compared && <span className="flex items-center gap-2"><Mark color="currentColor" dashed />{named(compared)}</span>}
             {changing.length > 0 && <span className="flex items-center gap-2"><svg aria-hidden width="16" height="4" className="flex-none"><line x1="1" x2="16" y1="2" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>May still change</span>}
           </div>
         )}
@@ -75,7 +75,7 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
   )
 }
 
-/** Each line keeps to its own scale. One or two are labelled at the sides, and with more the pointer reads them. */
+/** Each line keeps to its own scale. One or two are labeled at the sides, and with more the pointer reads them. */
 function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn[]; height: number }) {
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
@@ -94,7 +94,7 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
   const step = end > 0 ? (width - left - right) / end : 0
   const x = (n: number) => left + step * n
   const y = (part: number) => head + (height - head) * part
-  const { thin, labelled } = dateLabels(points.length, width - left - right)
+  const { thin, labeled } = dateLabels(points.length, width - left - right)
   const tip = at === null ? undefined : points[at]
   const move = (by: number) => setAt((n) => Math.min(end, Math.max(0, (n ?? (by > 0 ? -1 : points.length)) + by)))
   const was = (p: Drawn) => (p.before_start && p.before_end ? named({ start: p.before_start, end: p.before_end }) : '')
@@ -122,14 +122,14 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
                 {ticks.map((t, n) => <text key={n} x={side ? width : left - 8} y={y(n / 2) + 4} textAnchor="end">{tick(t, m)}</text>)}
               </g>
             ))}
-            {points.map((p, n) => labelled(n) && <text key={p.start} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'}>{named({ start: p.start, end: p.start }).replace(/ \d{4}$/, '')}</text>)}
+            {points.map((p, n) => labeled(n) && <text key={p.start} x={x(n)} y={height + 16} textAnchor={n === 0 ? 'start' : thin ? 'end' : 'middle'}>{named({ start: p.start, end: p.start }).replace(/ \d{4}$/, '')}</text>)}
           </g>
           {at !== null && <line x1={x(at)} x2={x(at)} y1={head} y2={height} stroke="var(--muted-foreground)" />}
           {[...lines].reverse().map(({ m, now, before, part }) => {
             const place = ([n, v]: [number, number]) => `${x(n)},${y(part(v))}`
             const run = (r: [number, number][], old: boolean) => (r.length > 1
-              ? <polyline key={`${old}${r[0]![0]}`} points={r.map(place).join(' ')} fill="none" stroke={COLOUR[m]} strokeWidth={old ? 1.25 : 2} strokeDasharray={old ? DASH : undefined} opacity={old ? 0.65 : 1} strokeLinejoin="round" />
-              : <circle key={`${old}${r[0]![0]}`} cx={x(r[0]![0])} cy={y(part(r[0]![1]))} r="2.5" fill={COLOUR[m]} opacity={old ? 0.65 : 1} />)
+              ? <polyline key={`${old}${r[0]![0]}`} points={r.map(place).join(' ')} fill="none" stroke={COLORS[m]} strokeWidth={old ? 1.25 : 2} strokeDasharray={old ? DASH : undefined} opacity={old ? 0.65 : 1} strokeLinejoin="round" />
+              : <circle key={`${old}${r[0]![0]}`} cx={x(r[0]![0])} cy={y(part(r[0]![1]))} r="2.5" fill={COLORS[m]} opacity={old ? 0.65 : 1} />)
             const value = at === null ? null : now[at]
             return (
               <g key={m} data-line={m}>
@@ -137,9 +137,9 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
                 {stretches(now.map((v, n) => (points[n]!.changing ? null : v))).map((r) => run(r, false))}
                 {points.map((p, n) => {
                   const [a, b] = [now[n - 1], now[n]]
-                  return p.changing && a != null && b != null && <polyline key={p.start} data-changing points={`${place([n - 1, a])} ${place([n, b])}`} fill="none" stroke={COLOUR[m]} strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" />
+                  return p.changing && a != null && b != null && <polyline key={p.start} data-changing points={`${place([n - 1, a])} ${place([n, b])}`} fill="none" stroke={COLORS[m]} strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" />
                 })}
-                {at !== null && value != null && <circle cx={x(at)} cy={y(part(value))} r="4.5" fill={COLOUR[m]} stroke="var(--panel)" strokeWidth="2" />}
+                {at !== null && value != null && <circle cx={x(at)} cy={y(part(value))} r="4.5" fill={COLORS[m]} stroke="var(--panel)" strokeWidth="2" />}
               </g>
             )
           })}
@@ -152,7 +152,7 @@ function Plot({ measures, points, height }: { measures: Measure[]; points: Drawn
             <tbody>
               {lines.map((l) => (
                 <tr key={l.m}>
-                  <td><span className="flex items-center gap-2"><Mark colour={COLOUR[l.m]} />{MEASURES[l.m]}</span></td>
+                  <td><span className="flex items-center gap-2"><Mark color={COLORS[l.m]} />{MEASURES[l.m]}</span></td>
                   <td className="pl-4 text-right font-semibold">{tip.now ? shown(l.now[at]!, l.m) : 'Missing'}</td>
                   {was(tip) && <td className="pl-4 text-right text-muted-foreground">{shown(l.before[at] ?? null, l.m)}</td>}
                 </tr>

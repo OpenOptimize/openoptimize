@@ -8,7 +8,7 @@ roles amended by [0051](0051-access-per-workspace.md) (2026-12-20)
 > resetting an owner. Removing someone suspends their membership for 90 days
 > instead of deleting it, anyone can leave, and an invite can go to an email
 > that already has a login, who signs in to accept. Reset links work only for
-> a login in no other organisation.
+> a login in no other organization.
 
 ## Context
 
@@ -26,7 +26,7 @@ sending, no audit log, no per-brief permissions.
   Everyone can see who is in the workspace; only owners see pending invites.
   There is no per-brief access.
 - **There is always an owner.** The last owner cannot be made a member or be
-  removed. The check runs with every membership in the organisation locked,
+  removed. The check runs with every membership in the organization locked,
   so two owners demoting each other at once cannot both succeed. An owner
   cannot remove themselves; another owner does it.
 - **Email is optional.** An invite or reset produces a link that the owner
@@ -50,7 +50,7 @@ sending, no audit log, no per-brief permissions.
 - **Sending needs the token, which only the owner's browser has**, because
   only the hash is stored. The browser sends it back and the server checks it
   against the live invite or reset link before mailing it, so a replaced, used
-  or cancelled link cannot be sent.
+  or canceled link cannot be sent.
 - **A send is tried once.** A failure is shown to the owner in plain words and
   never retried behind their back; they can copy the link or choose to send
   again. The log records only that a send failed and the error's type: never
@@ -71,7 +71,7 @@ sending, no audit log, no per-brief permissions.
   alone. The person holding the link learns that the email has an account;
   the owner who made the invite learns nothing.
 - **Removing someone ends their sessions.** Their membership is deleted. If
-  they belong to no other organisation their account is deactivated and its
+  they belong to no other organization their account is deactivated and its
   password made unusable; Django drops a session whose account is inactive, so
   every browser they were signed in on is out at once. The row stays so their
   briefs keep an author. Inviting the same email again brings the account

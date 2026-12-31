@@ -165,7 +165,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   edit?: TermsControl
   /** Instructions for the writer, shown beside the draft. Never scored, never part of a draft export. */
   writerBrief?: WriterBriefControl
-  /** Saves the writer's tick on what AI answers say. Left out where the ticks can only be seen. */
+  /** Saves the writer's mark on what AI answers say. Left out where the marks can only be seen. */
   chooseFacts?: ChooseFacts
   ignoreFacts?: IgnoreFacts
   /** Where the pages of the site this draft could link to come from. */
@@ -574,7 +574,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
     setKept(null)
   }
 
-  // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
+  // The draft's marks need the brief, each term's state for its color, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
   const statesKey = states.join()
   useEffect(() => {

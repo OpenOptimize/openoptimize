@@ -91,13 +91,13 @@ if (mode === 'tune') {
     const ms = groups(g)
     console.log(`| ${family} | ${ms.map(cell).join(' | ')} | ${ms.every(passes) ? 'yes' : 'no'} |`)
   }
-  // The same again on only the cases both labellers called alike from the start (#206: close calls set aside).
+  // The same again on only the cases both labelers called alike from the start (#206: close calls set aside).
   const alike = (half: Half) => {
     const labels: Labels = JSON.parse(fs.readFileSync(path.join(setDir, `labels-${half}.json`), 'utf8'))
     return loadSet(half).flatMap((d) => d.facts.map((f) => labels[d.id][f.id].codex === labels[d.id][f.id].claude))
   }
   const mask = { tune: alike('tune'), 'held-out': alike('held-out') }
-  console.log('\nCovered, only where both labellers agreed.\n\n| method | tuning, all | tuning, pages | held-out, all | held-out, pages |\n|---|---|---|---|---|')
+  console.log('\nCovered, only where both labelers agreed.\n\n| method | tuning, all | tuning, pages | held-out, all | held-out, pages |\n|---|---|---|---|---|')
   for (const [family, g] of [...got].sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
     if (family === 'Contradiction flags') continue
     const ms = groups({ tune: g.tune!.filter((_, i) => mask.tune[i]), 'held-out': g['held-out']!.filter((_, i) => mask['held-out'][i]) })

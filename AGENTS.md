@@ -1,5 +1,8 @@
 # OpenOptimize: conventions for coding agents
 
+**Use American English everywhere, for a US audience:** the app, docs, comments,
+commits, issues and pull requests. Stored and public names keep their spelling.
+
 OpenOptimize is an open-source (MIT core) SEO content editor: keyword in,
 brief built from the ranking pages, draft scored live out of 100, every number
 explainable. Read `README.md`, `CONTRIBUTING.md` and `docs/decisions/` before
@@ -30,7 +33,7 @@ To run the app, see "Getting set up" in `CONTRIBUTING.md`.
 
 ## Picking up an issue
 
-- Take issues labelled `agent-ready`. They say what done looks like, what is
+- Take issues labeled `agent-ready`. They say what done looks like, what is
   out of scope and how to check the result. If one of those is missing or
   unclear, ask in the issue and stop.
 - Do what the issue asks and no more. Something else you notice goes in a new
@@ -41,13 +44,14 @@ To run the app, see "Getting set up" in `CONTRIBUTING.md`.
 
 ## Fixed decisions (do not reopen without the maintainer)
 
-- Name is **OpenOptimize**, with a z, everywhere. Prose is Australian English
-  (optimisation, licence as a noun), but the product name and code identifiers
-  keep the z.
+- Name is **OpenOptimize**, with a z, everywhere. Use American English
+  everywhere, for a US audience (optimization, license, organization). Stored
+  and public names keep their spelling, such as the `organisation` model and
+  field.
 - MIT for everything outside `ee/`. Core never imports from `ee/`.
 - Every dependency, font and icon set must be MIT-compatible. No GPL or AGPL
   material. LGPL and MPL-2.0 libraries are allowed only when used unmodified
-  as their own installed packages (`docs/decisions/0026`). Check the licence
+  as their own installed packages (`docs/decisions/0026`). Check the license
   before adding anything.
 - Backend is Django. Frontend is React, Vite, Tailwind, shadcn components and
   Tiptap.
@@ -91,7 +95,7 @@ when that fails. Do not add code paths that bypass the cache.
 
 The look is "Inset": a dark frame, floating rounded panels, a white writing
 page. Tokens live in `frontend/src/styles/`. Build new screens from the
-existing tokens and components; do not introduce new colours, fonts or radii.
+existing tokens and components; do not introduce new colors, fonts or radii.
 Later-phase tools (Search Console, rank tracking and so on) stay out of the
 menu until they exist.
 
@@ -100,4 +104,4 @@ menu until they exist.
 - Python: ruff for lint and format, type hints on public functions, pytest.
 - TypeScript: strict mode, no `any`, vitest.
 - Comments say why, not what. No commented-out code.
-- User-facing text is plain and short, in Australian English.
+- User-facing text is plain and short, in American English for a US audience.

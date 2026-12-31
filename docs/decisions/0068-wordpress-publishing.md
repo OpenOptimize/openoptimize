@@ -24,7 +24,7 @@ edit, and never leaving them with two posts or a lost edit.
   create or update, read back. There is no general CMS layer until a second CMS is
   being built, since one example is not enough to know its shape.
 - **Application passwords only, and no plugin on the WordPress side.** The
-  Authorise application screen comes first, pasting a password is the fallback.
+  Authorize application screen comes first, pasting a password is the fallback.
   Sites hosted on WordPress.com sign in differently and come later.
 
 ### Who can do what

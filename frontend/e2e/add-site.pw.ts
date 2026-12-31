@@ -55,7 +55,7 @@ for (const width of [390, 1440]) {
       await expect(dialog.getByRole('alert')).toHaveText('There is already a site called Example AU')
     })
 
-    test('with every folder unticked it is one site again', async ({ page, api }) => {
+    test('with every folder cleared it is one site again', async ({ page, api }) => {
       connect(api)
       api.aboutProperty = { ...api.aboutProperty, folders: FOLDERS }
       await page.goto(`/settings/sites?add=${encodeURIComponent(DOMAIN)}`)

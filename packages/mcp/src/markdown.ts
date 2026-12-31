@@ -7,7 +7,7 @@
 //
 // What it understands:
 //   # / ## / ### headings              -> h1 / h2 / h3 (#### and deeper -> h3, as the editor does)
-//   "- ", "* ", "+ ", "1. ", "1) " items -> li (indented lines carry on the item)
+//   "- ", "* ", "+ ", "1. ", "1) " items -> li (indented lines continue the item)
 //   "> " lines                          -> quote (a blank "> " line starts a new quote block)
 //   ![alt](src)                         -> image (alone on a line or inside a paragraph)
 //   ``` or ~~~ fenced code              -> other
@@ -146,8 +146,8 @@ export function markdownToBlocks(markdown: string): Block[] {
       continue
     }
 
-    // An indented line under a list item carries on the item; anything else
-    // carries on the open paragraph or quote, or starts a paragraph.
+    // An indented line under a list item continues the item; anything else
+    // continues the open paragraph or quote, or starts a paragraph.
     if (open && (open.type === 'p' || open.type === 'quote' || /^\s/.test(line))) open.lines.push(line.trim())
     else add('p', line.trim())
   }

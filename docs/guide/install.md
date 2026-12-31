@@ -39,7 +39,7 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | --- | --- | --- |
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
-| `GOOGLE_LANGUAGE_API_KEY` | No | Adding words Google recognises on the ranking pages to a brief's terms. See [Google language data](#google-language-data). |
+| `GOOGLE_LANGUAGE_API_KEY` | No | Adding words Google recognizes on the ranking pages to a brief's terms. See [Google language data](#google-language-data). |
 | `OPENOPTIMIZE_CACHE_BACKEND` | No | Where searches, answers and pages are cached so nothing is paid for twice. `disk` (the default) keeps them with the app's data. `s3` keeps them in S3-compatible storage that several servers can share; set `OPENOPTIMIZE_CACHE_S3_BUCKET` too, and the other `OPENOPTIMIZE_CACHE_S3_*` settings in `.env.example` as your storage needs. |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
@@ -49,7 +49,7 @@ Keep `.env` private and never commit it. Without the DataForSEO keys the
 
 This is optional. With a Google key, OpenOptimize sends the main text of each
 ranking page to Google's Natural Language service when it builds an English
-brief. Useful words Google recognises are added to the brief's terms. Your
+brief. Useful words Google recognizes are added to the brief's terms. Your
 draft is never sent to this service.
 
 1. In [Google Cloud](https://console.cloud.google.com/), choose or make a
@@ -95,7 +95,7 @@ The first visit asks you to set up the install:
 
 That account owns the install. You are signed in at once.
 
-Create it straight away. Whoever reaches a new install first becomes its
+Create it right away. Whoever reaches a new install first becomes its
 owner. To add colleagues, see [People and accounts](people.md).
 
 ### Create the owner from the server instead
@@ -466,13 +466,13 @@ for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
 under **Settings → API and webhooks**, so receivers stop trusting the old secrets. This
 matters most when the backup was made before webhook secrets were encrypted,
-or when the link key got out with it.
+or when the link key leaked with it.
 
 End every share link too if any of these is true:
 
 - the backup was made before share links were encrypted;
-- the link key may have got out with it, such as a copy of `.env` or the data
-  volume beside the database. Changing the key afterwards does not help: anyone
+- the link key may have leaked with it, such as a copy of `.env` or the data
+  volume beside the database. Changing the key afterward does not help: anyone
   who already read the links keeps them;
 - someone may have used a session from it, since a session can copy links
   from the **Shared links** screen.
@@ -487,12 +487,12 @@ send them again.
 A session from the backup may have been used before you ended it. If it was an
 owner's, it could have left a way back in that outlasts the session. Check:
 
-- **Settings → API and webhooks**: revoke any access token you don't recognise, and any
+- **Settings → API and webhooks**: revoke any access token you don't recognize, and any
   webhook you didn't add.
 - **Settings → Integrations**: disconnect any website you didn't connect. If the link key
-  got out with the backup, also revoke each website's OpenOptimize password in
+  leaked with the backup, also revoke each website's OpenOptimize password in
   WordPress, under **Users → Profile → Application Passwords**, then reconnect it.
-- **Settings → People**: remove anyone you don't recognise, and cancel any invite you
+- **Settings → People**: remove anyone you don't recognize, and cancel any invite you
   didn't send.
 - Anyone who says their password changed without them doing it: make them a
   new reset link. An owner can make a reset link for anyone, so a stolen owner

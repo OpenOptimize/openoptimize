@@ -9,9 +9,9 @@ and later site audits all need to know which website a brief is written for,
 and which pages belong to it. Each tool names a website its own way: a Search
 Console property can be a whole domain or one folder such as `/us/`, an
 analytics stream usually covers the whole domain, a WordPress install serves
-some paths, and a help centre or CRM serves others. If any one of them defined
+some paths, and a help center or CRM serves others. If any one of them defined
 "the site", the others would not fit. Agencies also run one client's `/au/`,
-`/us/` and help centre as separate things while they share one domain.
+`/us/` and help center as separate things while they share one domain.
 
 ## Decision
 

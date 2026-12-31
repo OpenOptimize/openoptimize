@@ -103,7 +103,7 @@ export const TYPES: Record<SearchType, { name: string; short: string }> = {
 export const count = (n: number) => n.toLocaleString('en-AU')
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`
 
-/** A figure as it is drawn: CTR in per cent. */
+/** A figure as it is drawn: CTR in percent. */
 export const valueOf = (n: Numbers, m: Measure): number | null => (m === 'ctr' ? (n.ctr === null ? null : n.ctr * 100) : n[m])
 
 export function shown(value: number | null, m: Measure): string {

@@ -22,7 +22,7 @@ inside it.
   the pages, so a miss falls on both. It is for English only, where the formula was
   fitted.
 - **General goals stand in where a brief has no range**: grade 9, 20 words a sentence and
-  25% long. They are judgement calls based on common plain-language advice, and the panel
+  25% long. They are judgment calls based on common plain-language advice, and the panel
   says they are general.
 - **It is still never scored.**
 - **"Writer's brief" is called "Instructions" on screen.** The code, the API and the

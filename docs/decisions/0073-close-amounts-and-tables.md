@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-12-23). Issue #366. Amends [0043](0043-ai-answer-facts.md) (how two claims are matched)
 and [0067](0067-facts-that-stand-alone.md) (a table was not read). What is asked of the engines, and that
-a fact needs two answers, stay as they were. How often they are asked changed afterwards, from the figures below.
+a fact needs two answers, stay as they were. How often they are asked changed afterward, from the figures below.
 
 ## Context
 
@@ -22,14 +22,14 @@ a number kept two claims apart. The clearest amounts were in tables and headings
   - a number with no unit, which is a place on a scale ("661 to 734 is good"), and a choice ("2 or 4 weeks");
   - two claims that each name a case and not the same one: inside and outside, single and double storey, small and
     large, soft and hard, and so on, from a fixed list;
-  - amounts for each of different things ("per room" and "per square metre"), or in different countries' dollars;
-  - amounts for different things. Two labelled amounts must each name what the other is about: "Timber deck" is not
+  - amounts for each of different things ("per room" and "per square meter"), or in different countries' dollars;
+  - amounts for different things. Two labeled amounts must each name what the other is about: "Timber deck" is not
     "Timber fence", and "Kitchen" is not "Kitchen cabinets". What brackets after the label or the amount say must not differ on both sides
-    either: "Tiling (labour)" is not "Tiling (materials)". In sentences, the two words before the amount, and the
+    either: "Tiling (labor)" is not "Tiling (materials)". In sentences, the two words before the amount, and the
     two after "for", "to", "on" or "of", must not differ on both sides. Words that only lead to an amount, such as "costs" or "usually",
     are not counted;
   - two amounts from one answer, which means two things by them.
-- **Only the other words count** towards two claims with different amounts matching. The numbers and their units do not.
+- **Only the other words count** toward two claims with different amounts matching. The numbers and their units do not.
 - **The fact shows an amount an answer gave**, never one worked out from several. One number backs a range it fits, and
   a range does not back one number, so "30 to 60 minutes" is shown over "1 hour". The claim with the most backing is
   shown, then the one whose exact amounts most answers give.

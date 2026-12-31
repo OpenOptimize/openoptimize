@@ -13,7 +13,7 @@ describe('readAddresses', () => {
     expect(readAddresses('http://a.example/x https://new.example/ new.example', listed)).toEqual({
       added: ['https://new.example/'], repeats: ['https://www.a.example/x/'], wrong: [], long: []
     })
-    // The same listed page twice is one repeat: one row is ticked.
+    // The same listed page twice is one repeat: one row is selected.
     expect(readAddresses('https://b.example https://b.example/#top', listed).repeats).toEqual(['https://b.example/'])
     expect(pageKey('https://a.example/x?p=1')).not.toBe(pageKey('https://a.example/x'))
   })

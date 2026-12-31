@@ -72,7 +72,7 @@ account.
 
 Google isn't told that a connection was deleted. To end the access there too,
 [disconnect](search-console.md#disconnect) first. A connection the whole
-organisation shares stays until its last workspace is deleted.
+organization shares stays until its last workspace is deleted.
 
 Search results and pages that OpenOptimize has fetched are kept in a shared
 cache on the server (`.cache/`), not in the workspace, so they stay. On an
