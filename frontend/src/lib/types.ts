@@ -578,7 +578,9 @@ export type ChartPoint = DayRange & {
   before: Numbers | null
   before_start: string | null
   before_end: string | null
+  /** Some of its days are missing, and of the one it is beside. */
   part: boolean
+  part_before?: boolean
 }
 /** A kind of Google search, as Google keeps them apart (decision 0113). `-ai` is a part of the one it is named for. */
 export type SearchType = 'web' | 'web-ai' | 'multimodal' | 'multimodal-ai' | 'image' | 'video' | 'news' | 'discover' | 'discover-ai' | 'google-news'

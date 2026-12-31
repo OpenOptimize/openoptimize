@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import { MEASURES, shown, valueOf, type Measure } from '@/lib/sites'
 import type { ChartPoint, DayRange, Numbers } from '@/lib/types'
 import { Change } from './bits'
+import { SearchPicture, type Subject } from './ChartPicture'
 import { dateLabels, named, scaleOf, stretches, Tip, useWidth } from './LineChart'
 
 const COLORS: Record<Measure, string> = { clicks: 'var(--brand)', impressions: 'var(--foreground)', ctr: 'var(--good)', position: 'var(--over)' }
@@ -26,9 +27,11 @@ type Props = {
   compared: DayRange | null
   height: number
   small?: boolean
+  /** What a picture of this chart says it is of. */
+  subject: Subject
 }
 
-export function PerformanceChart({ measures, now, before, points, changing = [], period, compared, height, small = false }: Props) {
+export function PerformanceChart({ measures, now, before, points, changing = [], period, compared, height, small = false, subject }: Props) {
   const [on, setOn] = useState<Measure[]>(['clicks', 'impressions'])
   const live = measures.filter((m) => on.includes(m))
   // A kind of search without a position can leave nothing on.
@@ -63,13 +66,14 @@ export function PerformanceChart({ measures, now, before, points, changing = [],
       </div>
       <div className="px-4 pb-3 pt-3">
         <Plot measures={drawn} points={all} height={height} />
-        {(compared || changing.length > 0) && (
-          <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
-            <span className="flex items-center gap-2"><Mark color="currentColor" />{named(period)}</span>
+        <div className="mt-1 flex items-start gap-2">
+          <div className="flex min-h-[30px] min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
+            {(compared || changing.length > 0) && <span className="flex items-center gap-2"><Mark color="currentColor" />{named(period)}</span>}
             {compared && <span className="flex items-center gap-2"><Mark color="currentColor" dashed />{named(compared)}</span>}
             {changing.length > 0 && <span className="flex items-center gap-2"><svg aria-hidden width="16" height="4" className="flex-none"><line x1="1" x2="16" y1="2" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" /></svg>May still change</span>}
           </div>
-        )}
+          <SearchPicture subject={subject} measures={drawn} now={now} before={before} points={all} changing={changing.length} period={period} compared={compared} />
+        </div>
       </div>
     </section>
   )
