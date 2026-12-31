@@ -182,7 +182,7 @@ function Screen({ site }: { site: Site }) {
                 <div className="flex min-h-8 flex-wrap items-center gap-2">
                   {ticked.size > 0 ? (
                     <>
-                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected{elsewhere > 0 && `, ${count(elsewhere)} on other pages`}</b>
+                      <b className="mr-1 font-semibold" role="status">{count(ticked.size)} selected{elsewhere > 0 && `, ${count(elsewhere)} not on this page`}</b>
                       <button className={primary} disabled={busy || going(state.now) || !fits} onClick={() => void checkNow([...ticked.keys()])}>Check now</button>
                       <span className="tabular-nums text-muted-foreground">{plural(left, 'check')} left today</span>
                       <button aria-label="Clear selection" className="tool tool-touch" onClick={() => setTicked(new Map())}><X className="size-4" /></button>
