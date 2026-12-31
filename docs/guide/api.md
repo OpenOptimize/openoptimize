@@ -513,7 +513,7 @@ admin.
 | --- | --- |
 | `status` | `indexed`, `not-indexed` or `unknown` |
 | `reason` | One of Google's reasons, as given in `reasons` |
-| `need` | `dropped`, `new`, `stale`, `sitemap-out`, `sitemap-missing` or `address`, as counted in `needs` |
+| `need` | `dropped`, `new-out`, `stale`, `sitemap-out`, `clicks-no-sitemap` or `other-address`, as counted in `needs` |
 | `sitemap` | A sitemap's id, for the pages in it |
 | `device` | `phone` (the default) or `desktop` |
 | `state` | `passes`, `fails`, `unsure`, `none` (Google has no figures) or `unknown` (not asked yet) |
