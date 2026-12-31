@@ -139,9 +139,11 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
     failed, answered = 0, False
     # Google often has no answer for one odd page, which says nothing of the rest.
     unheard: set[str] = set()
+    # Google has answered for this week, perhaps before this made way for another site.
+    heard = _heard(workspace, site.id, released(timezone.now()))
 
     def silent() -> bool:
-        return not answered and (origin_of(site) in unheard or len(unheard) > 1)
+        return not answered and not heard and (origin_of(site) in unheard or len(unheard) > 1)
 
     def answer() -> None:
         """Google answers again, so what was in the way isn't said for the rest of the round."""
@@ -204,6 +206,14 @@ def _read(job: Job, workspace: Workspace, site: Site) -> None:
             # Set apart: the field fills itself in when a row is made.
             waiting.update(run_after=later)
             jobs.finish(job)
+
+
+def _heard(workspace: Workspace, site_id: UUID, since: datetime) -> bool:
+    listed = google_index.listed(workspace, site_id).values("id")
+    return (
+        SiteVitals.objects.in_workspace(workspace).filter(site_id=site_id, checked__gte=since).exists()
+        or PageVitals.objects.in_workspace(workspace).filter(page_id__in=listed, checked__gte=since).exists()
+    )
 
 
 def _another_waits() -> bool:

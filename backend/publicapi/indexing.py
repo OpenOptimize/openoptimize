@@ -253,6 +253,8 @@ STUCK = {
     "unreachable": "Google isn't answering",
 }
 OFF = "Checking is off, so {} can be out of date. It is turned on in the site's {} screen."
+# What is kept is a sentence for the app.
+ERRORS = {checking.BAD_ADDRESS: "bad-address", checking.NO_ANSWER: "no-answer"}
 NO_CLICKS = "There are no Search Console figures for the site, so clicks are null."
 
 
@@ -393,7 +395,7 @@ def _indexed(row: listing.Row) -> dict:
         "crawled": known.crawled if known else None,
         "checked": known.checked if known else None,
         "tried": known.tried if known else None,
-        "error": known.error if known else "",
+        "error": ERRORS.get(known.error, "") if known else "",
         "changed": known.changed if known else None,
         "google_address": row.google_address,
         "own_address": row.own_address,

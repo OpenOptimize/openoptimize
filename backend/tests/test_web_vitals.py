@@ -387,6 +387,16 @@ def test_one_odd_page_is_no_outage(owner, fake, site):
     assert len(fake.asked) == 6 and shown(owner, url(site))["problem"] == ""
 
 
+def test_two_odd_pages_are_no_outage_when_the_site_was_answered(owner, fake, site):
+    add_pages(site, "a", "b")
+    fake.held = {HOME + "a": refusal(503), HOME + "b": refusal(503)}
+    switch(owner, site)
+    work()
+    PageVitals.objects.update(tried=timezone.now() - timedelta(days=1))
+    turn(site)
+    assert shown(owner, url(site))["problem"] == ""
+
+
 def test_an_outage_is_said_though_another_site_waits(owner, fake, site, monkeypatch):
     add_pages(site, "a", "b")
     fake.held = dict.fromkeys([ORIGIN, HOME + "a", HOME + "b"], refusal(503))
