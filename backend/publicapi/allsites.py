@@ -266,7 +266,7 @@ def _about(asked: Asked, answer: reading.Answer) -> list[str]:
     notes = []
     if answer.counting:
         notes.append(
-            "Some sites' figures are still being added up, so they are missing or out of date. Ask again soon."
+            "Some sites' figures are still being added up, so they are missing or old. Ask again soon."
         )
     if answer.dates is None:
         return [*notes, "No site has figures yet."]
