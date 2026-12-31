@@ -102,13 +102,13 @@ test('new days can be turned off, and what is wrong shows on the site', async ({
   api.google.accounts = [account()]
   api.analytics.s1 = [property({ shared: 1 })]
   api.analyticsWarnings = [
-    { site_id: 's1', name: 'Example shop', message: 'No import has finished for 4 days.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: null },
+    { site_id: 's1', number: '9', name: 'Example shop', message: 'No import has finished for 4 days.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: null },
     { site_id: 's1', number: '10', name: 'Example blog', message: 'Revenue isn’t known.', stops: false, imported_at: null, under_way: false, next_due: null },
   ]
   await page.goto('/settings/sites')
   await expect(page.getByRole('alert')).toHaveCount(1)
-  await expect(page.getByRole('alert')).toContainText('Google Analytics, Example shop: No import has finished for 4 days.')
-  await expect(page.getByText('Google Analytics, Example blog: Revenue isn’t known.')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Google Analytics, Example shop (9): No import has finished for 4 days.')
+  await expect(page.getByText('Google Analytics, Example blog (10): Revenue isn’t known.')).toBeVisible()
   await page.getByRole('button', { name: /^Google Analytics for/ }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Another site uses this property, so this changes it there too.')).toBeVisible()
@@ -169,7 +169,7 @@ for (const width of [1440, 390]) {
       api.analytics.s1 = [property({ name, shared: 1 })]
       api.analyticsWarnings = [
         { site_id: 's1', number: '9', name, message: 'Google no longer accepts the account this is read with, so no new figures come in. Press Reconnect in Settings → Integrations.', stops: true, imported_at: '2026-12-21T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
-        { site_id: 's1', name: 'Example blog', message: 'Revenue isn’t known: no connected account is allowed to see it. Everything else comes in. To fill it in, connect an account that can see revenue.', stops: false, imported_at: null, under_way: false, next_due: null },
+        { site_id: 's1', number: '10', name: 'Example blog', message: 'Revenue isn’t known: no connected account is allowed to see it. Everything else comes in. To fill it in, connect an account that can see revenue.', stops: false, imported_at: null, under_way: false, next_due: null },
       ]
       api.analyticsKept = [{ id: 'a9', number: '9', name, deleting: false, days: 400, first: '2025-11-16', last: '2026-12-20', parts: 3600 }]
       await page.goto('/settings/sites')
