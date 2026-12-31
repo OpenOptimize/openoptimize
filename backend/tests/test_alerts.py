@@ -565,17 +565,23 @@ def test_checks_answer_again_when_the_site_covers_something_else(owner, made, si
     assert len(made.looks) == 2
 
 
-def test_nothing_is_said_while_an_import_is_reading_new_days(site):
+def test_days_of_an_import_that_has_not_finished_do_not_count(site):
+    now = timezone.now()
     prop = Property.objects.create(
-        workspace=site.workspace, site_url=WWW, level="workspace", imported_at=timezone.now()
+        workspace=site.workspace, site_url=WWW, level="workspace", imported_at=now, status="done"
     )
     SiteProperty.objects.create(workspace=site.workspace, site=site, property=prop)
     # It has no figures at all, which is no reason to wait.
     assert upkeep.newest_day(site.workspace, site.id) is None
-    Property.objects.update(status="waiting", stage="web")
-    with pytest.raises(CannotSay, match="under way"):
-        upkeep.newest_day(site.workspace, site.id)
-    Property.objects.update(status="importing", stage="rest", imported_at=None)
+    for day, imported in ((MONDAY, now - DAY), (MONDAY + 3 * DAY, now + DAY)):
+        SearchDay.objects.create(workspace=site.workspace, property=prop, day=day, imported=imported)
+    for status in ("importing", "waiting", "stopped", "failed"):
+        Property.objects.update(status=status, stage="web")
+        assert upkeep.newest_day(site.workspace, site.id) == MONDAY
+    Property.objects.update(stage="rest")
+    assert upkeep.newest_day(site.workspace, site.id) == MONDAY + 3 * DAY
+    SearchDay.objects.all().delete()
+    Property.objects.update(imported_at=None)
     with pytest.raises(CannotSay, match="first import"):
         upkeep.newest_day(site.workspace, site.id)
 
