@@ -120,6 +120,23 @@ export class Autosave<T = JSONContent> {
     })
   }
 
+  /** Has the server change this document itself, in turn with the saves, and takes on the revision that
+   * gives. Refused while anything is still to be saved, as the change would be saved over by it. */
+  replace = (op: (revision: number) => Promise<{ revision: number }>): Promise<SaveResult & { error?: string }> =>
+    this.queue(async (): Promise<SaveResult & { error?: string }> => {
+      if (this.state === 'conflict') return { ok: false, status: 409 }
+      if (this.dirty || this.dropped) return { ok: false, status: 0 }
+      try {
+        this.revision = (await op(this.revision)).revision
+        this.latest = null
+        return { ok: true }
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0
+        if (status === 409) this.set('conflict')
+        return { ok: false, status, error: e instanceof ApiError ? e.message : undefined }
+      }
+    })
+
   /** Sends what is waiting now, and returns once nothing is on its way. */
   settle = async () => {
     clearTimeout(this.timer)

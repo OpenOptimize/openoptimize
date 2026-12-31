@@ -17,8 +17,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Reading a site now notes where on each page its links are, and checks where they lead.** Links in the text are told from menus, footers
   and sidebars, and linked addresses that nothing else read are asked for, free, to find redirects and missing pages. The next read of each
   site reads every page in full once. Reports built on this come next (decision 0205).
+- **History**: press **Saved** in the editor to read earlier versions of a draft, name one, and put one back. You tick what comes back, your current draft is
+  kept first, and the restore can be undone. For owners, admins and members (decision 0129).
 - **Earlier versions of each draft are now kept**, so no save can lose more than about two sentences of saved writing. They are in the workspace's
-  export. A screen to read and restore them comes next. Text written through share links can fill at most 250 MB of history for each brief,
+  export. Text written through share links can fill at most 250 MB of history for each brief,
   which `OPENOPTIMIZE_MAX_LINK_HISTORY_MB_PER_BRIEF` changes (decision 0128).
 
 ## 1.9.0

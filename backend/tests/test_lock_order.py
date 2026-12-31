@@ -1408,6 +1408,16 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert filed_copy.status_code == 201 and filed_copy.json()["folder"]["id"] == folder["id"]
     assert send(owner, "patch", f"/api/briefs/{brief_id}", {"tags": [tags[0]["id"]]}).status_code == 200
 
+    # Earlier versions: the draft named, the version renamed, then put back.
+    at = f"/api/briefs/{brief_id}/versions"
+    held = Draft.objects.get(brief_id=brief_id)
+    named = send(owner, "post", at, {"name": "Ready", "revision": held.revision})
+    assert named.status_code == 201, named.content
+    one = f"{at}/{named.json()['id']}"
+    assert send(owner, "put", f"{one}/name", {"name": "Set"}).status_code == 200
+    back = {"parts": ["text", "facts"], "revision": held.revision}
+    assert send(owner, "post", f"{one}/restore", back).status_code == 200
+
     # Sites: two made, one edited and made the default, a brief given one, a copy that keeps it.
     site_body = {
         "name": "Acme AU",

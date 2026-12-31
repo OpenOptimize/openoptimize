@@ -3,7 +3,7 @@ import type { AiWeights, Brief, PageMeta } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { useBlocker } from 'react-router'
-import { Download, FileText, Maximize2, Minimize2, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
+import { Download, FileText, History as HistoryIcon, Maximize2, Minimize2, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
@@ -12,7 +12,7 @@ import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode 
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
-import type { AiPage, DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
+import type { AiPage, DraftBody, DraftState, Restored, RestorePart, Saved, VersionFull, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
 import { WORKSPACE_MOVED } from '@/lib/api'
@@ -33,10 +33,12 @@ import { useAiCheck, useFactChoices, useIgnoredFacts, type ChooseFacts, type Ign
 import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { FindBar } from './FindBar'
+import { HistoryPanel, RestoreDialog, VersionPage, heldOf, useHistory, type HistorySource } from './History'
 import { MetaFields, SEO_FIELDS_KEY } from './MetaFields'
 import { PropertiesPane } from './PropertiesPane'
 import { anySet, propertiesBody, propertiesOf, type Properties } from '@/lib/properties'
 import type { PropertiesBody } from '@/lib/types'
+import { whenOf, type Held } from '@/lib/history'
 import { useRememberedOpen } from '@/lib/remember'
 import { savedSlug, unusable } from '@/lib/slug'
 import { BringIn } from './BringIn'
@@ -89,8 +91,11 @@ export function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, reason: saver.reason, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
+  return { state, reason: saver.reason, changed: saver.changed, saveNow: saver.saveNow, replace: saver.replace, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
+
+const ALL_PARTS: RestorePart[] = ['text', 'seo_title', 'description', 'slug', 'excerpt', 'featured', 'social', 'facts']
+const cannotRestoreStale = 'This draft was changed somewhere else, so nothing was put back. Reload to get the latest.'
 
 const frozen = new PluginKey('frozen')
 const importing = new PluginKey('importing')
@@ -138,7 +143,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, siteChoice, linkPages, ai, done, wordpress, keepAs }: {
+export function Workbench({ brief, keyword, host, siteName, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, bringIn, chooseFacts, ignoreFacts, siteChoice, linkPages, ai, done, wordpress, keepAs, history }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -177,6 +182,8 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   done?: DoneControl
   /** The brief's WordPress section: set for people who may see it. `manages` is whether they can connect a site. */
   wordpress?: { briefId: string; manages: boolean }
+  /** Earlier versions of the draft. Left out where this person may not see them. */
+  history?: HistorySource
   /** The brief's id, under which writing this tab could not save is kept in the browser. */
   keepAs?: string
 }) {
@@ -320,6 +327,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   settle.current = async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null }
+  const past = useHistory(history, () => settle.current())
   const [confirming, setConfirming] = useState<'' | 'new' | 'asked'>('')
   const doneNow = useRef(doneState)
   doneNow.current = doneState
@@ -494,6 +502,97 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
   // Once only: after that the panel opens where it always does.
   useEffect(() => { if (shown) setBackToLinks(false) }, [shown])
   const showLink = () => { setBackToLinks(true); closeDrawer() }
+  // Earlier versions. The list takes the side panel's place, and a version the draft's: the draft's own editor stays
+  // where it is behind it, with what is typed in it still being saved.
+  const historyOpener = useRef<HTMLButtonElement>(null)
+  const openHistory = () => { setDrawer(false); void past.start() }
+  const closeHistory = () => {
+    past.close()
+    requestAnimationFrame(() => historyOpener.current?.focus())
+  }
+  const historyBack = () => (past.picked ? past.leave() : closeHistory())
+  const [restoring, setRestoring] = useState<{ version: VersionFull; then: Held; now: Held } | null>(null)
+  const [restoreError, setRestoreError] = useState('')
+  // What stopped a restore is about the version that was open then.
+  const pickedNow = useRef<string | undefined>(undefined)
+  pickedNow.current = past.picked?.id
+  useEffect(() => { setRestoreError(''); setRestoring(null) }, [past.picked?.id])
+  // An image being uploaded in Publishing is chosen when it arrives, even with Publishing out of sight.
+  const choosing = useRef(0)
+  const choosesImages = useMemo(() => uploads && {
+    ...uploads,
+    send: async (file: File) => {
+      choosing.current++
+      // Let go of only once the image has been put in place.
+      try { return await uploads.send(file) } finally { window.setTimeout(() => { choosing.current-- }, 0) }
+    },
+  }, [uploads])
+  const [putBackNote, setPutBackNote] = useState<{ kept: string; text: string } | null>(null)
+  const cannotRestore = conflict ? 'This draft was changed somewhere else. Reload to get the latest, then restore.' : ''
+  const unsavedYet = 'Your latest changes are not saved yet, so nothing was put back. Try again once they are.'
+  // Everything a restore could write over is saved first, the ticks on facts among it.
+  const readyToRestore = async (): Promise<string | null> => {
+    if (!editor) return unsavedYet
+    if (uploadsPending(editor) || choosing.current) return 'An image is still uploading. Restore once it is in place.'
+    await factChoices.saver.settle()
+    return (await settle.current()) === null || factChoices.saver.sending() ? unsavedYet : null
+  }
+  const askRestore = async (version: VersionFull, reader: Editor) => {
+    setRestoreError('')
+    const wrong = await readyToRestore()
+    // Another version was opened, or this one closed, while that saved.
+    if (pickedNow.current !== version.id) return
+    if (wrong || !editor) return setRestoreError(wrong ?? unsavedYet)
+    const now = current.current
+    const choice = (wanted: 'covered' | 'missing') => Object.entries(factChoices.choices).filter(([, c]) => c === wanted).map(([fact]) => fact)
+    setRestoring({
+      version,
+      then: heldOf(version, reader.getJSON()),
+      now: { doc: editor.getJSON(), words: result?.words ?? draft.words, title: now.meta.title, description: now.meta.description, slug: keptSlug.current, props: now.props, ticked: choice('covered'), missing: choice('missing') },
+    })
+  }
+  const restore = async (id: string, parts: RestorePart[], note: (back: Restored) => { kept: string; text: string } | null): Promise<string | null> => {
+    if (!history || !editor) return unsavedYet
+    // As for an import: nothing at all may change the draft until the server has answered.
+    setImportSaving(true)
+    editor.setEditable(false, false)
+    editor.registerPlugin(new Plugin({ key: importing, filterTransaction: (tr) => !tr.docChanged }))
+    let stale = false
+    try {
+      const wrong = await readyToRestore()
+      if (wrong) return wrong
+      let back: Restored | null = null
+      const done = await autosave.replace(async (revision) => (back = await history.restore(id, parts, revision)))
+      if (!done.ok || !back) {
+        stale = done.ok === false && done.status === 409
+        return stale ? cannotRestoreStale : (done.ok === false && done.error) || 'That could not be put back. Nothing was changed. Try again.'
+      }
+      const got: Restored = back
+      const next = { doc: got.doc, meta: { title: got.seo_title, description: got.description }, slug: got.slug ?? '', props: propertiesOf(got.properties) }
+      doneNow.current.edited()
+      current.current = next
+      keptSlug.current = savedSlug(next.slug)
+      setDoc(next.doc)
+      setMeta(next.meta)
+      setSlug(next.slug)
+      setProps(next.props)
+      setSlugNote(null)
+      factChoices.reset(choicesOf(got.facts_ticked, got.facts_missing))
+      editor.unregisterPlugin(importing)
+      editor.commands.setContent(next.doc, { emitUpdate: false })
+      setPutBackNote(note(got))
+      return null
+    } finally {
+      editor.unregisterPlugin(importing)
+      setImportSaving(false)
+      if (!stale) editor.setEditable(canEdit, false)
+    }
+  }
+  const undoRestore = async () => {
+    if (!putBackNote) return
+    const wrong = await restore(putBackNote.kept, ALL_PARTS, () => null)
+    if (wrong) setPutBackNote({ ...putBackNote, text: wrong })
+  }
   const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved', autosave.reason)
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
@@ -597,6 +696,12 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
       if (!e.repeat) toggleFocus()
       return
     }
+    if (e.key === 'Escape' && past.open) {
+      e.preventDefault()
+      e.stopPropagation()
+      historyBack()
+      return
+    }
     if (e.key !== 'Escape' || !focus) return
     const target = e.target instanceof Element ? e.target : null
     // The drawer lies over the page, so with it open Escape is the drawer's, wherever focus is: a view
@@ -633,7 +738,18 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
 
   return (
     <div className="flex h-full gap-2">
-      <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
+      {past.picked && <VersionPage state={past} brief={brief} keyword={keyword} addresses={addresses} cannot={cannotRestore} wrong={restoreError} takesFocus={narrow} onBack={past.leave} onRestore={(version, reader) => void askRestore(version, reader)} />}
+      {restoring && past.picked && (
+        <RestoreDialog
+          key={restoring.version.id} {...restoring} sent={sendState.info.publications.some((p) => p.post !== null || p.sent_at !== null || p.sending)} onClose={() => setRestoring(null)}
+          onRestore={async (parts) => {
+            const wrong = await restore(restoring.version.id, parts, ({ kept }) => ({ kept, text: `The version from ${whenOf(restoring.version.at).replace(/^(Today|Yesterday)/, (d) => d.toLowerCase())} is back in your draft.` }))
+            if (wrong === null) { setRestoring(null); closeHistory() }
+            return wrong
+          }}
+        />
+      )}
+      <div className={`card page min-w-0 flex-1 flex-col overflow-hidden ${past.picked ? 'hidden' : 'flex'}`}>
         <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1.5 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
           {focus
             ? (
@@ -649,7 +765,9 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"
           >
-            {canEdit ? header.text : 'View only'}
+            {!canEdit ? 'View only' : history
+              ? <button ref={historyOpener} type="button" title="Open history" aria-label={`${header.text}. Open history`} aria-expanded={past.open} className="-mx-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-left align-middle hover:bg-accent hover:text-foreground" onClick={() => (past.open ? closeHistory() : openHistory())}><HistoryIcon className="size-3.5 flex-none" aria-hidden />{header.text}</button>
+              : header.text}
             {/* On a phone there is room for the save state or the count, and the save state matters more.
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
             <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.goal ? `${edit ? 'your' : 'the'} ${brief.words.goal.toLocaleString('en-AU')}-word goal` : `${brief.words.min.toLocaleString('en-AU')}+ words`}</span>
@@ -720,6 +838,15 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             </span>
           </div>
         )}
+        {putBackNote && (
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-muted px-4 py-2.5" role="status">
+            {putBackNote.text}
+            <span className="ml-auto flex flex-none gap-2">
+              <button className="btn bg-(--page-bg)" disabled={importSaving || conflict} onClick={() => void undoRestore()}>Undo</button>
+              <button className="btn bg-(--page-bg)" onClick={() => setPutBackNote(null)}>Dismiss</button>
+            </span>
+          </div>
+        )}
         {imageError && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             {imageError}
@@ -733,8 +860,14 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
         </div>
       </div>
 
-      {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}
-      {shown && (
+      {past.open && !(narrow && past.picked) && (
+        <aside aria-label="History" className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}>
+          <HistoryPanel state={past} now={{ score: result?.score ?? null, words: result?.words ?? draft.words }} narrow={narrow} onClose={closeHistory} />
+        </aside>
+      )}
+      {past.open && narrow && !past.picked && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeHistory} aria-hidden="true" />}
+      {shown && !past.open && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}
+      {shown && !past.open && (
         <aside
           aria-label={side === 'properties' ? 'Publishing' : 'Brief'}
           // With a view open in the brief, Escape anywhere in the drawer goes back one step first; pressed in
@@ -768,7 +901,7 @@ export function Workbench({ brief, keyword, host, siteName, target, draft, canEd
             <BriefExportContext.Provider value={makeBrief}>{actions ?? <BriefMore built={brief.fetchedAt} />}</BriefExportContext.Provider>
           </div>
           {side === 'properties'
-            ? <PropertiesPane brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={(patch) => onProps({ ...current.current.props, ...patch })} upload={uploads ?? undefined} onJump={toSeoFields}>
+            ? <PropertiesPane brief={brief} meta={meta} slug={slug} keyword={keyword} host={host} siteName={siteName} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={(patch) => onProps({ ...current.current.props, ...patch })} upload={choosesImages ?? undefined} onJump={toSeoFields}>
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>
