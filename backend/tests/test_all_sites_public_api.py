@@ -17,10 +17,9 @@ from .test_workspace_access import place  # noqa: F401 - a fixture
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-@pytest.fixture
-def read(client, owner):
-    workspace = Workspace.objects.get()
-    maker = Membership.objects.get(organisation=workspace.organisation).user
+def reader(client, workspace):
+    """Reads as an agent does: with a token its owner made, and no session."""
+    maker = Membership.objects.get(organisation=workspace.organisation, role="owner").user
     _token, secret = ApiToken.issue(workspace, "agent", maker)
 
     def run(at: str, status: int = 200, **asked):
@@ -29,6 +28,11 @@ def read(client, owner):
         return got.json()
 
     return run
+
+
+@pytest.fixture
+def read(client, owner):
+    return reader(client, Workspace.objects.get())
 
 
 def test_sites_are_compared_with_what_each_lacks_in_words(owner, read):
@@ -64,7 +68,8 @@ def test_a_group_has_a_total_that_names_who_is_left_out(owner, read):
     read("all-sites", 404, group=big)
 
 
-def test_someone_elses_private_group_is_not_there(place, read):  # noqa: F811
+def test_someone_elses_private_group_is_not_there(place, client):  # noqa: F811
+    read = reader(client, place["a"])
     group = SiteGroup.objects.create(workspace=place["a"], name="Mel's", owner=place["people"]["member"])
     assert read("site-groups") == []
     read("all-sites", 404, group=str(group.id))
@@ -107,8 +112,8 @@ def test_a_move_is_read_with_where_its_pages_went(owner, read):
     read(f"site-moves/{old}", 404)
 
 
-def test_only_a_token_made_by_someone_who_sees_figures_reads_them(owner, read, client):
+def test_a_token_stops_when_its_maker_no_longer_sees_figures(owner, read):
     Site.objects.create(workspace=Workspace.objects.get(), name="A", home="https://a.example/")
     Membership.objects.update(role="member")
     for at in ("site-groups", "all-sites", "all-sites/attention", "all-sites/across", "site-moves"):
-        read(at, 403)
+        read(at, 401)
