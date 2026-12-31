@@ -39,8 +39,12 @@ export function Plot({ lines: given, points, height }: { lines: Line[]; points: 
   const [box, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
   const lines = given.map((l) => {
-    const high = Math.min(roundUp(Math.max(1, ...[...l.now, ...l.before].filter((v): v is number => v !== null))), l.most ?? Infinity)
-    return { ...l, ticks: [high, high / 2, 0], part: (v: number) => 1 - v / high }
+    const values = [...l.now, ...l.before].filter((v): v is number => v !== null)
+    const high = Math.min(roundUp(Math.max(1, ...values)), l.most ?? Infinity)
+    // More refunds than sales come to less than nothing.
+    const least = Math.min(0, ...values)
+    const low = least < 0 ? -roundUp(-least) : 0
+    return { ...l, ticks: [high, (high + low) / 2, low], part: (v: number) => (high - v) / (high - low) }
   })
   const sides = lines.length < 3 ? lines : []
   const room = (side: (typeof lines)[number] | undefined) => (side ? Math.max(...side.ticks.map((t) => side.tick(t).length)) * 6.8 + 12 : 4)
@@ -93,7 +97,9 @@ export function Plot({ lines: given, points, height }: { lines: Line[]; points: 
                 {stretches(now.map((v, n) => (points[n]!.changing ? null : v))).map((r) => run(r, false))}
                 {points.map((p, n) => {
                   const [a, b] = [now[n - 1], now[n]]
-                  return p.changing && a != null && b != null && <polyline key={p.start} data-changing points={`${place([n - 1, a])} ${place([n, b])}`} fill="none" stroke={color} strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" />
+                  if (!p.changing || b == null) return null
+                  if (a == null) return now[n + 1] == null && <circle key={p.start} data-changing cx={x(n)} cy={y(part(b))} r="2.5" fill={color} />
+                  return <polyline key={p.start} data-changing points={`${place([n - 1, a])} ${place([n, b])}`} fill="none" stroke={color} strokeWidth="2" strokeDasharray="1 5" strokeLinecap="round" />
                 })}
                 {at !== null && value != null && <circle cx={x(at)} cy={y(part(value))} r="4.5" fill={color} stroke="var(--panel)" strokeWidth="2" />}
               </g>

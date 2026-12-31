@@ -39,7 +39,7 @@ new kind can be added later and only that is fetched.
 first asks which days have anything at all. The days between that have nothing
 are stored as nothing, without asking for each, unless Google says it held
 something back. A missing day from the last
-three may only not be counted yet, so it stays unknown.
+two may only not be counted yet, so it stays unknown.
 
 **A day is read again until it is 12 days old**, and then left alone. A day that
 wasn't read after that, because no import ran, is read one last time.

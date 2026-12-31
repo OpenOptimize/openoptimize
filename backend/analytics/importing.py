@@ -60,8 +60,11 @@ log = logging.getLogger(__name__)
 # for some to arrive, and twelve days to say which visit a key event belongs to.
 # https://support.google.com/analytics/answer/11198161
 SETTLES = 12
-# The newest days, which change most. A day this old with nothing at all had nothing.
+# The newest days, which change most.
 RECENT = 3
+# How many of them Google may not have counted yet, as that can take 48 hours from a day's end. An
+# older one with nothing at all had nothing.
+UNCOUNTED = 2
 # How long the older of those that can still change are left alone, so they are read once a day.
 DAILY = timedelta(hours=20)
 # There was no Google Analytics 4 before this, for a property that doesn't say when it was made.
@@ -446,7 +449,7 @@ def _days(share: _Run, today: date) -> set[date]:
     if answer.held_back and days:
         # Google left something out, so a day that isn't there may still have had visits. The newest
         # may only not be counted yet.
-        older = (min(days) + timedelta(days=n) for n in range((today - min(days)).days - RECENT))
+        older = (min(days) + timedelta(days=n) for n in range((today - min(days)).days - UNCOUNTED))
         return days | set(older)
     return days
 
@@ -466,7 +469,7 @@ def _quiet(share: _Run, listed: set[date], today: date) -> None:
     newest may only not be counted yet."""
     found, held = share.found, _held(share.workspace, share.found.id)
     first, now = min(listed), timezone.now()
-    days = (first + timedelta(days=n) for n in range((today - first).days - RECENT))
+    days = (first + timedelta(days=n) for n in range((today - first).days - UNCOUNTED))
     parts = [
         AnalyticsPart(
             workspace=share.workspace,
