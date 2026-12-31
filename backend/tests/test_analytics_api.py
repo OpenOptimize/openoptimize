@@ -101,8 +101,9 @@ def test_nothing_chosen_or_not_an_admin(ask, site):  # noqa: F811
     assert "have been imported" in ask(status=404)["detail"]
     ask(status=404, at="0" * 32)
     Membership.objects.update(role="member")
-    ask(status=403)
-    ask("/not-found", status=403)
+    # A token does no more than its maker still can.
+    ask(status=401)
+    ask("/not-found", status=401)
 
 
 def test_pages_not_found_come_with_the_closest(ask, site):  # noqa: F811

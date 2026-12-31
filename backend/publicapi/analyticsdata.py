@@ -25,7 +25,7 @@ from googledata.sitepages import Period
 from sites import addresses
 from sites.models import Site
 
-from .searchdata import Day, PeriodOut, Strict, _site
+from .searchdata import Day, PeriodOut, _site
 
 router = Router()
 
@@ -37,7 +37,7 @@ NONE_YET = "No Google Analytics figures have been imported for this site yet."
 TOO_LONG = "That took too long. Try fewer days, or try again in a few minutes."
 
 
-class DatesIn(Strict):
+class DatesIn(Schema):
     start: Day | None = Field(None, description="28 days up to `end` when left out.")
     end: Day | None = Field(None, description="The newest finished day when left out.")
     compare: Literal["previous", "last_year"] | None = Field(
@@ -126,6 +126,12 @@ def _answering() -> Iterator[None]:
         raise HttpError(400, str(e)) from None
 
 
+def _all_known(request: HttpRequest, asked: type[DatesIn]) -> None:
+    """Refuse a misspelled name. Left out without a word, the answer would be to another question."""
+    if odd := sorted(set(request.GET) - set(asked.model_fields)):
+        raise HttpError(422, f"There is no {', '.join(f'`{name[:50]}`' for name in odd)} to ask with.")
+
+
 def _days(count: int) -> str:
     return "1 day" if count == 1 else f"{count:,} days"
 
@@ -203,6 +209,7 @@ def analytics(request: HttpRequest, site_id: UUID, given: Query[AnalyticsIn]):
 
     These are visits from everywhere, not only from search. Read `notes` before using the figures."""
     workspace, site = _site(request, site_id)
+    _all_known(request, AnalyticsIn)
     value = query._clean(given.value)
     if given.only and given.only != "ai" and not value:
         raise HttpError(400, "`only` needs a `value`: the name of a row, as its list gives it.")
@@ -261,6 +268,7 @@ def not_found(request: HttpRequest, site_id: UUID, given: Query[DatesIn]):
     """Addresses people opened that the site has no page at, told by the page's title, the most viewed
     first. From what has been imported from Google Analytics."""
     workspace, site = _site(request, site_id)
+    _all_known(request, DatesIn)
     with _answering():
         periods, _stand, notes = _dates(workspace, site, given, Kind.LANDING)
         found = notfound.table(workspace, site.id, periods, query._clean(given.q))

@@ -379,7 +379,6 @@
         "type": "object"
       },
       "AnalyticsIn": {
-        "additionalProperties": false,
         "properties": {
           "compare": {
             "anyOf": [
@@ -1632,7 +1631,6 @@
         "type": "object"
       },
       "DatesIn": {
-        "additionalProperties": false,
         "properties": {
           "compare": {
             "anyOf": [
