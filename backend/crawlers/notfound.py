@@ -11,11 +11,12 @@ import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 from itertools import combinations
 from urllib.parse import unquote
 from uuid import UUID
 
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from sites.models import PageUrl
 
@@ -38,10 +39,15 @@ NUMBER = re.compile(r"\d+")
 COMMON = 100
 
 
-def never_there(log: CrawlerLog, rows: QuerySet) -> QuerySet:
+# Given the page, whole or told it has what it had before.
+GIVEN = Q(status__range=(200, 299)) | Q(status=304)
+
+
+def never_there(log: CrawlerLog, rows: QuerySet, *, worked: Q | None = None) -> QuerySet:
     """Of these totals by address, those for one that was only ever not there: no crawler was given
-    it or sent on from it, at any time and whoever it was, and no page of the site is known by it."""
-    there = CrawlerPageDay.objects.in_workspace(log.workspace_id).filter(log=log, status__lt=400)
+    it or sent on from it, at any time and whoever it was, and no page of the site is known by it. With
+    `worked`, only answers like that show it was there."""
+    there = CrawlerPageDay.objects.in_workspace(log.workspace_id).filter(worked or Q(status__lt=400), log=log)
     known = PageUrl.objects.in_workspace(log.workspace_id).filter(page__in=_own_pages(log).values("id"))
     # Not `NOT IN`: once what is in it outgrows Postgres's memory for it, it is read again for every row.
     rows = rows.filter(
@@ -60,8 +66,10 @@ def _spelled_otherwise(rows: QuerySet, known: QuerySet) -> list[int]:
     if not asked:
         return []
     # All of them at once, as asking for each spelling takes longer than the rest of the list.
-    pages = {unquote(key) for key in known.values_list("key", flat=True).iterator()}
-    return [address_id for address_id, host, path in asked if unquote(f"{host}{path}") in pages]
+    # Bytes that aren't UTF-8 stay apart, as an older site's own addresses can be full of them.
+    plain = partial(unquote, errors="surrogateescape")
+    pages = {plain(key) for key in known.values_list("key", flat=True).iterator()}
+    return [address_id for address_id, host, path in asked if plain(f"{host}{path}") in pages]
 
 
 def _split(said: str) -> list[str]:
@@ -74,11 +82,20 @@ def _split(said: str) -> list[str]:
     return "".join(c if c.isalnum() or k[0] == "M" else " " for c, k in kinds if k != "Cf").split()
 
 
+def _said(part: str) -> list[str]:
+    """Every word of part of an address, but for its ending."""
+    try:
+        plain = unquote(part, errors="strict")
+    except UnicodeDecodeError:
+        # From before addresses were UTF-8. These aren't its letters, but the same ones give the same word.
+        plain = unquote(part, encoding="latin-1")
+    return _split(ENDINGS.sub("", plain.casefold()))
+
+
 def words(part: str) -> frozenset[str]:
     """The words of part of an address, alike whether they are one or many. Years are left out, as
     the same page is often given a new one."""
-    said = _split(ENDINGS.sub("", unquote(part).casefold()))
-    kept = (w for w in said if w not in SMALL and w != "index" and not YEAR.fullmatch(w))
+    kept = (w for w in _said(part) if w not in SMALL and w != "index" and not YEAR.fullmatch(w))
     return frozenset(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in kept)
 
 
@@ -90,8 +107,18 @@ def _numbers(words: frozenset[str]) -> frozenset[str]:
 def _parts(address: str) -> tuple[str, frozenset[str], frozenset[str]]:
     """The host of an address, the words of its last part, and all its words."""
     host, _slash, path = address.partition("/")
-    parts = [part for part in path.split("?", 1)[0].split("/") if words(part)]
-    return host, words(parts[-1]) if parts else frozenset(), words("/".join(parts))
+    parts = [part for part in path.split("?", 1)[0].split("/") if part]
+    every = frozenset().union(*map(words, parts))
+    # What `/gutters/index.php` and `/gutters/2024` name is the folder. One with only small words, as
+    # `/what-is-it`, names something, and nothing can be said of what.
+    while parts and _names_its_folder(parts[-1]):
+        parts.pop()
+    return host, words(parts[-1]) if parts else frozenset(), every
+
+
+def _names_its_folder(part: str) -> bool:
+    said = _said(part)
+    return bool(said) and all(word == "index" or YEAR.fullmatch(word) for word in said)
 
 
 @dataclass(frozen=True)

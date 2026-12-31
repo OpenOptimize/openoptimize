@@ -7,11 +7,12 @@ day nothing at all came in for is unknown, and never a day without crawlers.
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, timedelta
 from uuid import UUID
 
-from django.db import transaction
-from django.db.models import F, Q, QuerySet, Sum
+from django.db import connection, transaction
+from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Sum
 from django.db.models.functions import Concat
 from django.utils import timezone
 from ninja import Field, Schema
@@ -23,7 +24,7 @@ from alerts.registry import LOOK, WATCH, CannotSay, Figure, Found, Item, Look, P
 from . import figures, logs, notfound
 from .figures import Asked
 from .known import Kind, everyone
-from .models import CrawledAddress, CrawlerLog, LogBatch
+from .models import Check, CrawledAddress, CrawlerLog, LogBatch, LogDay
 
 SOURCE = "crawlers"
 DAY = timedelta(days=1)
@@ -39,6 +40,8 @@ AI = (Kind.AI_ANSWERS, Kind.AI_TRAINING)
 # Told to go away, rather than that there is nothing there or that the site broke.
 REFUSED = (401, 402, 403, 429, 451)
 ITEMS = 200
+# Too small a share of requests to say anything of, however many more it is than before.
+SHARE_LEAST = 0.001
 
 
 def newest(workspace: Workspace, site_id: UUID) -> date | None:
@@ -116,10 +119,23 @@ def _series(look: Look, held: set[date], by_day: dict[date, int]) -> list[Point]
     return [Point(d, by_day.get(d, 0) if d in held else None) for d in _span(look.day, CHART_DAYS)]
 
 
+def _longest_gap(came: set[date], days: list[date]) -> int:
+    """The most of these days in a row it didn't come on, between two it did."""
+    longest = gap = 0
+    seen = False
+    for day in days:
+        if day not in came:
+            gap += 1
+            continue
+        longest = max(longest, gap) if seen else longest
+        seen, gap = True, 0
+    return longest
+
+
 def _pages(log: CrawlerLog, rows: QuerySet) -> list[Item]:
     """The addresses behind these totals by address, most asked for first."""
-    summed = rows.exclude(address__host="").order_by().values("address_id")
-    top = list(summed.annotate(n=Sum("requests")).order_by("-n", "address_id")[:ITEMS])
+    rows = rows.exclude(address__host="").order_by()
+    top = list(rows.values("address_id").annotate(n=Sum("requests")).order_by("-n", "address_id")[:ITEMS])
     addresses = CrawledAddress.objects.in_workspace(log.workspace_id).in_bulk([r["address_id"] for r in top])
     own = figures._listed(log, addresses.values())
     found = []
@@ -128,6 +144,10 @@ def _pages(log: CrawlerLog, rows: QuerySet) -> list[Item]:
         at = f"{address.host}{address.path}"
         page, _title = own.get(at, (None, ""))
         found.append(Item(What.PAGE, f"https://{at}", [Figure("Requests", row["n"])], page=page))
+    if len(found) == ITEMS:
+        # No more than those are kept, but how many there were is, and that is read from the length.
+        total = rows.aggregate(n=Count("address_id", distinct=True))["n"]
+        found += [Item(What.PAGE, "")] * (total - ITEMS)
     return found
 
 
@@ -142,39 +162,65 @@ class Stopped(Schema):
 def stopped(look: Look) -> list[Found]:
     """Search and AI crawlers that came on most days, and then didn't."""
     log, held = _log(look)
-    rows = figures._site_rows(log, Asked()).filter(day__lte=look.day, day__gt=look.day - DAY * CHART_DAYS)
+    rows = figures._site_rows(log, Asked(check="all")).filter(day__gt=look.day - DAY * CHART_DAYS)
     by: dict[str, dict[date, int]] = defaultdict(dict)
-    for crawler, day, n in rows.order_by().values_list("crawler", "day").annotate(n=Sum("requests")):
+    fakes: dict[str, dict[date, int]] = defaultdict(lambda: defaultdict(int))
+    summed = (
+        rows.order_by()
+        .values_list("crawler", "day")
+        .annotate(
+            n=Sum("requests", filter=~Q(check_state=Check.FAILED), default=0),
+            no=Sum("requests", filter=Q(check_state=Check.FAILED), default=0),
+        )
+    )
+    for crawler, day, n, no in summed:
         if figures.kind_of(crawler) in (Kind.SEARCH, *AI):
-            by[crawler][day] = n
+            if n:
+                by[crawler][day] = n
+            fakes[crawler][day] += no
     found = []
     for crawler, days in sorted(by.items()):
+        # One that came today is back, though today isn't over.
         last = max(days)
-        since = [day for day in held if last < day <= look.day]
-        before = _span(last, SETTLED)
-        came, had = sum(day in days for day in before), _held(before, held)
+        since = sorted(day for day in held if last < day <= look.day)
+        before = [day for day in _span(last, SETTLED) if day in held]
+        came = sum(day in days for day in before)
         asked = sum(days.get(day, 0) for day in before)
-        # Only days something else came in for show that this one didn't.
-        gone = len(since) >= look.settings.days and (look.day - last).days <= SETTLED
+        # Only days something else came in for show that this one didn't. One that skips days is given
+        # longer, by the most it has skipped.
+        patience = max(look.settings.days, 2 * _longest_gap(set(days), before) + 1)
+        gone = len(since) >= patience and (look.day - last).days <= SETTLED
         # One that only comes now and then hasn't stopped.
-        steady = had >= 2 * WEEK and 2 * came >= had and asked >= look.settings.least
+        steady = len(before) >= 2 * WEEK and 2 * came >= len(before) and asked >= look.settings.least
         if not (gone and steady):
             continue
+        no, no_before = (sum(fakes[crawler].get(d, 0) for d in days_) for days_ in (since, before))
+        if 2 * (no / len(since) - no_before / len(before)) >= asked / len(before):
+            # As many more now fail their check as used to pass it: it may well still come, from an
+            # address its maker hasn't listed or through a proxy.
+            if look.was(crawler):
+                look.unsure.add(crawler)
+            continue
         name, search = _name(crawler), figures.kind_of(crawler) == Kind.SEARCH
+        files = figures._page_rows(log, Asked(crawler=crawler, files=True)).filter(day__in=since)
+        robots = files.filter(address__path="/robots.txt").exists()
         found.append(
             Found(
                 subject=crawler,
                 title=f"{name} stopped coming",
                 severity=LOOK if search else WATCH,
-                what=f"It came on {came} of {_count(had, 'day')} up to {_on(last)}, and not once in the "
-                f"{len(since)} since that other crawlers came on.",
+                what=f"It asked for pages on {came} of {_count(len(before), 'day')} up to {_on(last)}, and "
+                f"on none of the {len(since)} since that other crawlers came on.",
                 figures=[Figure("Requests in the 28 days before", asked)],
                 series=_series(look, held, days),
                 series_name=f"Requests by {name}",
                 notes=[
-                    "Look for a new rule in robots.txt, a firewall or a bot setting, if you didn't mean it."
+                    "It still reads your robots.txt, so look there first for a rule that keeps it out."
+                    if robots
+                    else "Look for a new rule in robots.txt, a firewall or a bot setting, if you didn't "
+                    "mean it."
                 ],
-                began=min(since),
+                began=since[0],
             )
         )
     return found
@@ -189,12 +235,30 @@ class Errors(Schema):
 
 
 ERRORS = {
-    "server": ("Crawlers got more server errors", "Pages answered with 500 or over."),
+    "server": ("Crawlers get server errors more often", "Pages answered with 500 or over."),
     "missing": (
-        "Crawlers found more pages missing",
+        "Crawlers find pages missing more often",
         "Pages that worked before, or are in your sitemaps, answered with 404 or 410.",
     ),
 }
+
+
+@dataclass(frozen=True)
+class _Rise:
+    """A rise in errors that is still going on."""
+
+    # The week from before it, which it stays beside.
+    before: list[date]
+    began: date
+
+
+@dataclass(frozen=True)
+class _Counts:
+    bad: dict[date, int]
+    every: dict[date, int]
+
+    def of(self, days: list[date]) -> tuple[int, int]:
+        return sum(self.bad.get(d, 0) for d in days), sum(self.every.get(d, 0) for d in days)
 
 
 def errors(look: Look) -> list[Found]:
@@ -203,55 +267,93 @@ def errors(look: Look) -> list[Found]:
     now = _span(look.day, WEEK)
     if _held(now, held) < ENOUGH:
         raise CannotSay("Too many of the last 7 days are missing.")
+    with transaction.atomic(), connection.cursor() as cursor:
+        # Side by side, Postgres shares what it reads through memory a container has little of, and
+        # fails when a big log fills it.
+        cursor.execute("SET LOCAL max_parallel_workers_per_gather = 0")
+        return _errors(look, log, held, now)
+
+
+def _errors(look: Look, log: CrawlerLog, held: set[date], now: list[date]) -> list[Found]:
     first = look.day - DAY * (CHART_DAYS - 1)
     pages = figures._page_rows(log, Asked()).filter(day__range=(first, look.day))
     every = _by_day(pages)
-    spelled = pages.annotate(spelled=Concat(F("address__host"), F("address__path")))
-    never = notfound.never_there(log, spelled.filter(status__in=notfound.NOT_THERE)).values("address_id")
+    missing = pages.filter(status__in=notfound.NOT_THERE)
+    spelled = missing.annotate(spelled=Concat(F("address__host"), F("address__path")))
+    never = notfound.never_there(log, spelled, worked=notfound.GIVEN)
     kinds = {
         "server": pages.filter(status__gte=500),
-        "missing": pages.filter(status__in=notfound.NOT_THERE).exclude(address_id__in=never),
+        "missing": missing.filter(~Exists(never.filter(address_id=OuterRef("address_id")))),
     }
     found = []
     for subject, rows in kinds.items():
-        going = look.was(subject)
-        # One already found is beside the week before it began, or it would be over once a week had gone by.
-        began = going.began if going and going.began else now[0]
-        if (look.day - began).days > SETTLED:
+        counts = _Counts(_by_day(rows), every)
+        rise, unsure = _rise(look, held, counts)
+        if unsure:
+            look.unsure.add(subject)
+        if rise is None:
             continue
-        before = _span(began - DAY, WEEK)
-        if _held(before, held) < ENOUGH:
-            # Nothing to put it beside.
-            if going:
-                look.unsure.add(subject)
-            continue
-        by_day = _by_day(rows)
-        bad, was = (sum(by_day.get(d, 0) for d in days) for days in (now, before))
-        asked, asked_was = (sum(every.get(d, 0) for d in days) for days in (now, before))
-        easier = 0.5 if going else 1
-        # As a share, so more crawling isn't taken for more errors. As a number, so one page isn't.
-        expected = was * asked / asked_was if asked_was else 0
-        more = bad - expected
-        if more < look.settings.least * easier or more * 100 < expected * look.settings.percent * easier:
-            continue
+        (bad, asked), (was, asked_was) = counts.of(now), counts.of(rise.before)
         title, what = ERRORS[subject]
         found.append(
             Found(
                 subject=subject,
                 title=title,
                 severity=LOOK,
-                what=f"{what} The last 7 days beside the 7 before it began.",
+                what=f"{what} The last 7 days beside the 7 up to {_on(rise.before[-1])}, before it rose.",
                 figures=[
                     Figure("Requests answered so", bad, was),
                     Figure("Share of requests", _share(bad, asked), _share(was, asked_was), "%"),
                 ],
                 items=_pages(log, rows.filter(day__range=(now[0], now[-1]))),
-                series=_series(look, held, by_day),
+                series=_series(look, held, counts.bad),
                 series_name="Requests answered so",
-                began=began,
+                began=rise.began,
             )
         )
     return found
+
+
+def _rise(look: Look, held: set[date], counts: _Counts) -> tuple[_Rise | None, bool]:
+    """The rise there is on the last day, and whether there is one nothing can be said of. Every day is
+    gone through in turn, as the alert kept from last time can be of an earlier rise."""
+    rise: _Rise | None = None
+    unsure = False
+    for day in _span(look.day, CHART_DAYS)[2 * WEEK - 1 :]:
+        now = _span(day, WEEK)
+        unsure = False
+        if _held(now, held) < ENOUGH:
+            continue
+        if rise and (day - rise.began).days > SETTLED:
+            rise = None
+        before = rise.before if rise else _span(now[0] - DAY, WEEK)
+        (bad, asked), (was, asked_was) = counts.of(now), counts.of(before)
+        if _held(before, held) < ENOUGH or not asked_was:
+            # Nothing to put it beside, which matters only if there are errors.
+            unsure = bad >= look.settings.least
+            continue
+        if not _rose(look.settings, bad, asked, was, asked_was, going=rise is not None):
+            rise = None
+        elif rise is None:
+            # The first day nearer to what it is now than to what it was.
+            middle = (bad / asked + was / asked_was) / 2
+            daily = ((d, *counts.of([d])) for d in now)
+            rise = _Rise(before, next(d for d, no, all_ in daily if all_ and no / all_ >= middle))
+    return rise, unsure
+
+
+def _rose(limits: Errors, bad: int, asked: int, was: int, asked_was: int, *, going: bool) -> bool:
+    easier = 0.5 if going else 1
+    # As a share, so more crawling isn't taken for more errors. As a number, so one page isn't.
+    more = bad - was * asked / asked_was if asked else 0
+    if more <= 0 or more < limits.least * easier or bad < asked * SHARE_LEAST * easier:
+        return False
+    times = 1 + limits.percent * easier / 100
+    # Or as much less went well: a share over half can't double.
+    return (
+        bad * asked_was >= was * asked * times
+        or (asked - bad) * asked_was * times <= (asked_was - was) * asked
+    )
 
 
 def _by_day(rows: QuerySet) -> dict[date, int]:
@@ -259,7 +361,8 @@ def _by_day(rows: QuerySet) -> dict[date, int]:
 
 
 def _share(part: int, whole: int) -> float | None:
-    return round(100 * part / whole, 1) if whole else None
+    share = 100 * part / whole if whole else None
+    return share if share is None else round(share, 1 if share >= 1 else 3)
 
 
 # --- an AI crawler being turned away ------------------------------------------------------
@@ -287,8 +390,9 @@ def blocked(look: Look) -> list[Found]:
         every, no = counts.get(crawler, (0, 0))
         going = look.was(crawler)
         easier = 0.5 if going else 1
-        if going and every < look.settings.least * easier and _came_lately(pages, crawler, look.day):
-            # It hardly came, which doesn't show it would be let in.
+        few = every < look.settings.least * easier
+        if going and few and every == no and _came_lately(pages, crawler, look.day):
+            # It hardly came and wasn't let in, which doesn't show it would be.
             look.unsure.add(crawler)
             continue
         if no < look.settings.least * easier or no * 100 < every * look.settings.percent * easier:
@@ -296,6 +400,9 @@ def blocked(look: Look) -> list[Found]:
         refused = pages.filter(crawler=crawler, status__in=REFUSED)
         by_day = _by_day(refused)
         name = _name(crawler)
+        notes = ["If you mean to block it, dismiss this. If not, look at your firewall and bot settings."]
+        if refused.filter(day__gte=now[0], check_state=Check.NONE).exists():
+            notes.append(f"Some of these couldn't be checked, so they may be from someone posing as {name}.")
         codes = refused.filter(day__gte=now[0]).order_by().values_list("status").annotate(n=Sum("requests"))
         answered = " and ".join(str(code) for code, _n in sorted(codes, key=lambda c: (-c[1], c[0]))[:2])
         found.append(
@@ -312,13 +419,24 @@ def blocked(look: Look) -> list[Found]:
                 items=_pages(log, refused.filter(day__gte=now[0])),
                 series=_series(look, held, by_day),
                 series_name=f"{name} refused",
-                notes=[
-                    "If you mean to block it, dismiss this. If not, look at your firewall and bot settings."
-                ],
-                began=going.began if going and going.began else min(d for d in by_day if d >= now[0]),
+                notes=notes,
+                began=_refused_since(
+                    now[0], by_day, _by_day(pages.filter(crawler=crawler)), look.settings.percent * easier
+                ),
             )
         )
     return found
+
+
+def _refused_since(week: date, no: dict[date, int], every: dict[date, int], percent: float) -> date:
+    """The first of the days it was mostly refused on, up to the last, passing over those it didn't come."""
+    began = None
+    for day in sorted(every, reverse=True):
+        if no.get(day, 0) * 100 >= every[day] * percent:
+            began = day
+        elif began and day < week:
+            break
+    return began or min(d for d in no if d >= week)
 
 
 def _came_lately(pages: QuerySet, crawler: str, day: date) -> bool:
@@ -336,21 +454,23 @@ def silent(look: Look) -> list[Found]:
     """A log that was sent day after day, and then wasn't. Nothing else here would say so, as they all
     wait for a new day."""
     log = logs.of_site(look.workspace, look.site.id)
-    # Files added by hand stop when someone stops adding them.
-    if log is None or not log.token_hash or log.received_at is None or log.kept_at is None:
+    if log is None or not log.token_hash or log.received_at is None:
         return []
-    if LogBatch.objects.in_workspace(look.workspace).filter(log=log).exists():
-        raise CannotSay("Some requests are still waiting to be counted.")
-    held = set(figures.days_held(log))
     today = timezone.now().astimezone(UTC).date()
-    past = [day for day in held if day <= today]
-    if not past:
+    # Files added by hand stop when someone stops adding them.
+    days = LogDay.objects.in_workspace(look.workspace).filter(log=log, sent=True, day__lte=today)
+    sent = set(days.values_list("day", flat=True))
+    if not sent:
         return []
-    last = max(past)
+    last = max(sent)
     quiet = (today - last).days - 1
-    # A site that few crawlers read has days without any.
-    if quiet < look.settings.days or _held(_span(last, WEEK), held) < ENOUGH:
+    # A site that few crawlers read has days without any, so it is given longer by the most it has had.
+    patience = max(look.settings.days, 2 * _longest_gap(sent, _span(last, SETTLED)) + 1)
+    if quiet < patience or _held(_span(last, WEEK), sent) < ENOUGH:
         return []
+    if LogBatch.objects.in_workspace(look.workspace).filter(log=log, upload=None).exists():
+        # Something came, and only counting it shows for which days.
+        raise CannotSay("Some requests are still waiting to be counted.")
     still = timezone.now() - log.received_at < DAY * look.settings.days
     return [
         Found(

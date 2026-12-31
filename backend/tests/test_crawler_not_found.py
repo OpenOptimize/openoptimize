@@ -102,6 +102,11 @@ def test_alike_pages_go_by_the_folder_then_the_shorter(owner, looked_for):
         (["/au/this-house"], "/au/this-product"),
         (["/au/बच्चों-की-कहानी"], "/au/किराने-की-सूची"),
         (["/au/product.php?id=5", "/au/product.php?id=6"], "/au/products"),
+        # Nothing is known of what these name, so not their folder either.
+        (["/au/2019"], "/au/what-is-it"),
+        (["/au/2019"], "/au/!!!"),
+        (["/au/how-to"], "/au"),
+        (["/au/%F1%EB%EE%ED%FB%E9"], "/au/%EF%F0%E8%E2%E5%F2"),
     ],
 )
 def test_one_that_isnt_the_page_meant_is_never_suggested(owner, looked_for, own, asked_for):
@@ -154,6 +159,16 @@ def test_a_page_found_after_it_was_asked_for_is_known_however_it_is_spelled(owne
     assert get(owner, looked_for)["total"] == 5
     pages(looked_for, "/au/café", "/au/%E4%BD%A0", "/au/~us")
     assert get(owner, looked_for)["total"] == 2
+
+
+def test_addresses_from_before_utf8_are_told_apart(owner, looked_for):
+    old = [asked(f"/au/{at}", at=ago(2), status=404) for at in ("%EF%F0%E8%E2%E5%F2", "caf%E8", "caf%e9")]
+    add_file(owner, looked_for, text(*old), name="b.log")
+    count()
+    pages(looked_for, "/au/%F1%EB%EE%ED%FB%E9", "/au/caf%E9")
+    found = {row["at"] for row in get(owner, looked_for)["rows"]}
+    assert {"example.com/au/%EF%F0%E8%E2%E5%F2", "example.com/au/caf%E8"} <= found
+    assert "example.com/au/caf%e9" not in found
 
 
 def test_an_export_that_takes_too_long_is_refused(owner, looked_for, monkeypatch):

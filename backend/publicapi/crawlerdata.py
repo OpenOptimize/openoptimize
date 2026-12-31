@@ -579,7 +579,8 @@ def list_not_found(request: HttpRequest, site_id: UUID, given: Query[SortedIn]):
             out.append(
                 {**_row(row), "closest": {"address": near.address, "title": near.title} if near else None}
             )
-        return {**stand.dated(*_elsewhere(stand)), "total_rows": total, "rows": out}
+        said = "`last` and `status` are of the last request answered with 404 or 410, not of any since."
+        return {**stand.dated(said, *_elsewhere(stand)), "total_rows": total, "rows": out}
 
 
 @router.get(
@@ -684,6 +685,11 @@ def get_page(request: HttpRequest, site_id: UUID, given: Query[CrawledPageIn]):
         if place.cut:
             notes.append(
                 "Values after the `?` aren't kept, so this is every request with the same names there."
+            )
+        elif place.maybe:
+            notes.append(
+                "Requests from before this page was found are kept without the values after the `?`, so some "
+                "of them may have been for it and aren't here."
             )
         found = figures.history(log, ids, stand.periods, stand.held)
         return {

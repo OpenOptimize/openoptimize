@@ -261,12 +261,13 @@ too.
 Once a day, alerts look at what crawlers did, up to the last whole day:
 
 - **A crawler stopped coming**: a search engine or AI tool that came on most days, and
-  then not for 5 days.
+  then asked for no page for 5 days. One that often skips days is given longer.
 - **Crawlers get more errors**: server errors, or pages that have gone missing, at least
   twice as often as the week before.
 - **An AI crawler is turned away**: at least half of what it asked for in 7 days was
   refused.
-- **Requests stopped coming in**: nothing has come from your server for 3 days.
+- **Requests stopped coming in**: your server sent nothing from a crawler for 3 days. Files
+  you add by hand don't count.
 
 You can change each limit. A day nothing came in for counts as unknown, never as a day
 without crawlers. An AI crawler your robots.txt keeps out never asks, so it can't be

@@ -11,7 +11,7 @@ Crawlers, and AI tools most of all, ask for addresses a site never had. Some are
 - **An address is on the list when it was only ever not there.** It was answered with 404 or 410 in the dates chosen, nothing in the whole log shows it answered with less than 400, and no page of the site is known by it. One that once worked is an old page, which is a different thing to fix.
 - **Whoever asked counts when deciding that it once worked,** fakes too, as the answer is the site's own.
 - **The closest page is found by a fixed rule** about the words in the two addresses:
-  - Only the last part of each is compared, as pages in one folder all share the rest. An ending such as `.html`, small words, years and a final "s" are left out.
+  - Only the last part of each is compared, as pages in one folder all share the rest. An ending such as `.html`, small words, years and a final "s" are left out. When the last part is only `index` or a year, the folder it is in is compared.
   - At least half of the words in the two together have to be the same. Twice the number they share is divided by how many both have.
   - A number has to match, so part 3 is never sent to part 2. One inside a word counts too, as in `v2`. A number alone is never enough, so `/page/2` has no closest page.
   - What they share has to tell the page from most others: a word or a number that no more than 100 pages have in their last part, or two that no more than 100 have together. The two are looked for among the three rarest. On a site where every address says "widget", that word alone tells nothing apart. It also keeps an export short.

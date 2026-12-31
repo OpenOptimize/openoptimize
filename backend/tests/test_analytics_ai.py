@@ -8,7 +8,7 @@ import pytest
 from analytics.ai_tools import OTHER, tool_of
 from analytics.models import AnalyticsPart, Kind
 
-from .test_analytics_screen import HOST, Held, get, owner, sessions, site, table  # noqa: F401
+from .test_analytics_screen import HOST, Held, get, sessions, site, table  # noqa: F401
 
 
 @pytest.mark.parametrize(

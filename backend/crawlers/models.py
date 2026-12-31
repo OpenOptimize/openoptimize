@@ -114,6 +114,8 @@ class LogDay(WorkspaceOwned):
     state = models.CharField(max_length=8, choices=State.choices, default=State.OPEN)
     # When something was last added to it.
     added = models.DateTimeField()
+    # Whether any of it was sent to the address, and not only in a file added by hand.
+    sent = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["log", "day"], name="crawlers_logday_unique")]

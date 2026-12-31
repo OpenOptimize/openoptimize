@@ -218,6 +218,11 @@ def test_a_page_is_found_however_its_address_is_typed(ask, owner, site):  # noqa
         assert ask(at, address=f"example.com{typed}")["address"] == "https://example.com/au/caf%C3%A9"
     said = ask(at, address="https://example.com/au/search?q=roofs")
     assert said["requests"] == 1 and any("aren't kept" in note for note in said["notes"])
+    pages(site, "/au/item?p=12")
+    add_file(owner, site, text(asked("/au/item?p=13", GPTBOT, ago(2))), name="b.log")
+    count()
+    said = ask(at, address="example.com/au/item?p=12")
+    assert said["requests"] == 0 and any("may have been for it" in note for note in said["notes"])
     ask(at, 404, address="example.com/au/cafe")
     ask(at, 404, address="/au/roofs")
 

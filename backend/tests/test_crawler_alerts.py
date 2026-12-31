@@ -12,11 +12,11 @@ from alerts.models import Alert, SiteCheck
 from briefs import jobs
 from briefs.models import Job
 from crawlers import alerting
-from crawlers.models import CrawlerLog, LogBatch
+from crawlers.models import CrawlerLog, LogBatch, LogDay
 from sites.models import Site
 
 from .helpers import send
-from .test_crawler_logs import add_file, count, site  # noqa: F401 - fixtures
+from .test_crawler_logs import add_file, count, post, site  # noqa: F401 - fixtures
 from .test_crawler_reading import GPTBOT, asked, text
 from .test_crawlers_screen import BINGBOT, FAKE, TODAY, ago, checked  # noqa: F401 - fixtures
 
@@ -66,7 +66,7 @@ def test_a_crawler_that_came_daily_and_then_not_has_stopped(owner, site):  # noq
     alert = Alert.objects.get()
     assert (alert.check_name, alert.subject, alert.severity) == ("crawlers.stopped", "bingbot", "look")
     assert alert.title == "Bingbot stopped coming" and alert.began == TODAY - 5 * DAY
-    assert "came on 28 of 28 days" in alert.what and "5 since" in alert.what
+    assert "on 28 of 28 days" in alert.what and "5 since" in alert.what
     assert alert.series["points"][-1]["value"] == 0 and alert.series["points"][-6]["value"] == 1
 
 
@@ -97,6 +97,40 @@ def test_it_is_over_when_it_comes_back(owner, site):  # noqa: F811
     assert alert.over is not None and alert.status == "resolved"
 
 
+def test_one_that_is_back_today_hasnt_stopped(owner, site):  # noqa: F811
+    bring(owner, site, *steady(40, 0), *steady(40, 7, BINGBOT), *steady(0, 0, BINGBOT))
+    assert not Alert.objects.exists()
+
+
+def test_one_that_skips_days_is_given_longer(owner, site):  # noqa: F811
+    # Away for 3 days in every 7, and last here 11 days ago.
+    days = [day for day in range(40, 10, -1) if day % 7 not in (1, 2, 3)]
+    came = [asked("/au/a", BINGBOT, ago(day, m)) for day in days for m in range(2)]
+    bring(owner, site, *steady(40, 0), *came)
+    assert alerting.stopped(look(site, of="stopped", back=5)) == []
+    assert names(alerting.stopped(look(site, of="stopped", back=4))) == ["bingbot"]
+
+
+def test_one_whose_checks_began_to_fail_may_still_come(owner, site):  # noqa: F811
+    fakes = [line for line in steady(6, 1, BINGBOT, ip=FAKE)]
+    bring(owner, site, *steady(40, 0), *steady(40, 7, BINGBOT), *fakes)
+    assert not Alert.objects.exists()
+    asked_of = look(site, of="stopped", going={"bingbot": going(TODAY - 6 * DAY)})
+    assert alerting.stopped(asked_of) == [] and asked_of.unsure == {"bingbot"}
+
+
+def test_someone_always_posing_as_it_doesnt_hide_that_it_stopped(owner, site):  # noqa: F811
+    fakes = [asked("/au/a", BINGBOT, ago(day, 50), ip=FAKE) for day in range(40, 0, -1)]
+    bring(owner, site, *steady(40, 0), *steady(40, 7, BINGBOT), *fakes)
+    assert names(alerting.stopped(look(site, of="stopped"))) == ["bingbot"]
+
+
+def test_one_that_still_reads_robots_txt_asked_for_no_page(owner, site):  # noqa: F811
+    bring(owner, site, *steady(40, 0), *steady(40, 7, GPTBOT), *steady(6, 1, GPTBOT, path="/robots.txt"))
+    alert = Alert.objects.get()
+    assert "none of the 6" in alert.what and "still reads your robots.txt" in alert.notes[0]
+
+
 def test_a_log_whose_checks_nearly_all_fail_says_nothing(owner, site):  # noqa: F811
     fakes = [asked("/au/a", at=ago(day, m), ip=FAKE) for day in range(7, 0, -1) for m in range(5)]
     bring(owner, site, *steady(40, 8), *fakes, *steady(0, 0))
@@ -113,8 +147,8 @@ def errors(first: int, last: int, each: int, status=500, path="/au/x") -> list[s
 
 
 def test_more_server_errors_than_the_week_before(owner, site):  # noqa: F811
-    fine = [asked("/au/a", at=ago(day, 30 + m)) for day in range(14, 0, -1) for m in range(5)]
-    bring(owner, site, *fine, *steady(0, 0), *errors(14, 8, 1), *errors(7, 1, 5))
+    fine = [asked("/au/a", at=ago(day, 30 + m)) for day in range(21, 0, -1) for m in range(5)]
+    bring(owner, site, *fine, *steady(0, 0), *errors(21, 8, 1), *errors(7, 1, 5))
     found = alerting.errors(look(site, of="errors"))
     assert names(found) == ["server"]
     assert (found[0].figures[0].now, found[0].figures[0].before) == (35, 7)
@@ -147,10 +181,52 @@ def test_pages_that_went_missing_count_and_made_up_addresses_dont(owner, site): 
 
 def test_errors_stay_beside_the_week_before_they_rose(owner, site):  # noqa: F811
     bring(owner, site, *steady(40, 1), *errors(15, 1, 5))
-    was = {"server": going(TODAY - 15 * DAY)}
+    found = alerting.errors(look(site, of="errors"))
+    assert names(found) == ["server"] and found[0].began == TODAY - 15 * DAY
+
+
+def test_after_28_days_that_is_how_things_are(owner, site):  # noqa: F811
+    bring(owner, site, *steady(60, 1), *errors(40, 1, 5))
     assert alerting.errors(look(site, of="errors")) == []
-    assert names(alerting.errors(look(site, of="errors", going=was))) == ["server"]
-    assert alerting.errors(look(site, of="errors", going={"server": going(TODAY - 40 * DAY)})) == []
+    assert names(alerting.errors(look(site, of="errors", back=15))) == ["server"]
+
+
+def test_a_second_rise_is_told_whatever_is_kept_of_the_first(owner, site):  # noqa: F811
+    bring(owner, site, *steady(70, 1), *errors(50, 15, 5), *errors(14, 1, 30))
+    was = {"server": going(TODAY - 50 * DAY)}
+    for back in (5, 4, 3, 2, 1):
+        found = alerting.errors(look(site, of="errors", back=back, going=was))
+        assert names(found) == ["server"] and found[0].began == TODAY - 14 * DAY
+
+
+def test_it_began_on_the_day_it_rose(owner, site):  # noqa: F811
+    bring(owner, site, *steady(30, 1), *errors(1, 1, 30))
+    assert alerting.errors(look(site, of="errors"))[0].began == TODAY - DAY
+
+
+def test_a_site_already_failing_can_get_worse(owner, site):  # noqa: F811
+    fine = [asked("/au/a", at=ago(day, 30 + m)) for day in range(14, 7, -1) for m in range(4)]
+    bring(owner, site, *fine, *errors(14, 8, 6), *errors(7, 1, 10), *steady(0, 0))
+    assert names(alerting.errors(look(site, of="errors"))) == ["server"]
+
+
+def test_nothing_to_put_errors_beside_is_said(owner, site):  # noqa: F811
+    bring(owner, site, *steady(7, 1), *errors(7, 1, 5))
+    asked_of = look(site, of="errors")
+    assert alerting.errors(asked_of) == [] and asked_of.unsure == {"server"}
+
+
+def test_an_address_that_was_only_ever_sent_on_didnt_work_before(owner, site):  # noqa: F811
+    moved = errors(20, 1, 1, status=301, path="/au/made-up")
+    bring(owner, site, *steady(20, 1), *moved, *errors(7, 1, 9, status=404, path="/au/made-up"))
+    assert alerting.errors(look(site, of="errors")) == []
+
+
+def test_how_many_pages_there_were_is_kept(owner, site, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(alerting, "ITEMS", 2)
+    each = [line for n in range(5) for line in errors(5, 1, 1, path=f"/au/x{n}")]
+    bring(owner, site, *steady(20, 0), *each)
+    assert Alert.objects.get(check_name="crawlers.errors").items_total == 5
 
 
 def test_errors_cant_be_told_with_days_missing(owner, site):  # noqa: F811
@@ -182,6 +258,12 @@ def test_one_mostly_let_in_or_that_found_nothing_isnt(owner, site, no, yes, stat
     assert alerting.blocked(look(site, of="blocked")) == []
 
 
+def test_it_began_when_it_was_first_refused(owner, site):  # noqa: F811
+    refused = [asked("/au/a", GPTBOT, ago(day, m), status=403) for day in range(40, 0, -2) for m in range(4)]
+    bring(owner, site, *steady(60, 0), *steady(60, 41, GPTBOT), *refused)
+    assert Alert.objects.get(check_name="crawlers.ai-blocked").began == TODAY - 40 * DAY
+
+
 def test_a_search_engine_refused_isnt_an_ai_crawler(owner, site):  # noqa: F811
     bring(owner, site, *steady(20, 1, status=403), *errors(7, 1, 5, status=403))
     assert alerting.blocked(look(site, of="blocked")) == []
@@ -191,6 +273,9 @@ def test_one_that_hardly_came_since_may_still_be_turned_away(owner, site):  # no
     bring(owner, site, *steady(40, 1), *steady(9, 9, GPTBOT, status=403))
     asked_of = look(site, of="blocked", going={"gptbot": going(TODAY - 12 * DAY)})
     assert alerting.blocked(asked_of) == [] and asked_of.unsure == {"gptbot"}
+    bring(owner, site, *steady(3, 2, GPTBOT), name="b.log")
+    let_in = look(site, of="blocked", going={"gptbot": going(TODAY - 12 * DAY)})
+    assert alerting.blocked(let_in) == [] and let_in.unsure == set()
     later = look(site, of="blocked", going={"claudebot": going(TODAY - 12 * DAY)})
     assert alerting.blocked(later) == [] and later.unsure == set()
 
@@ -198,8 +283,10 @@ def test_one_that_hardly_came_since_may_still_be_turned_away(owner, site):  # no
 # --- the log itself, and when they run ---------------------------------------------------------
 
 
-def sent(site: dict, **ago_) -> None:  # noqa: F811
+def sent(site: dict, by_hand: bool = False, **ago_) -> None:  # noqa: F811
+    """As if all there is had been sent to the address, unless it was added by hand."""
     at = timezone.now() - timedelta(**ago_)
+    LogDay.objects.update(sent=not by_hand)
     rows = CrawlerLog.objects.filter(site_id=site["id"])
     rows.update(received_at=at, kept_at=at, looked=None)
 
@@ -218,20 +305,43 @@ def test_a_log_that_stops_is_told_and_is_over_when_it_starts_again(owner, site, 
     alert = Alert.objects.get()
     assert (alert.check_name, alert.began) == ("crawlers.silent", TODAY - 3 * DAY)
     assert "Nothing has been sent since" in alert.what
+    # A file added by hand doesn't show the log is sent again.
     bring(owner, site, *steady(3, 0), name="b.log")
+    assert Alert.objects.get().over is None
+    sent(site, days=0)
+    daily(monkeypatch)
     assert Alert.objects.get().over is not None
 
 
 def test_a_log_is_not_silent_too_soon_nor_when_files_are_added_by_hand(owner, site, monkeypatch):  # noqa: F811
     bring(owner, site, *steady(20, 4))
-    sent(site, days=4)
+    send(owner, "post", f"/api/sites/{site['id']}/crawler-log")
+    sent(site, by_hand=True, days=4)
     daily(monkeypatch)
     assert not Alert.objects.exists()
-    send(owner, "post", f"/api/sites/{site['id']}/crawler-log")
     bring(owner, site, *steady(3, 3), name="b.log")
     sent(site, days=3)
     daily(monkeypatch)
     assert not Alert.objects.exists()
+
+
+def test_a_log_with_days_nobody_came_is_given_longer(owner, site, monkeypatch):  # noqa: F811
+    send(owner, "post", f"/api/sites/{site['id']}/crawler-log")
+    # Nobody came for 2 days in a row, twice.
+    days = [day for day in range(30, 4, -1) if day not in (20, 19, 13, 12)]
+    bring(owner, site, *[line for day in days for line in steady(day, day)])
+    sent(site, days=5)
+    daily(monkeypatch)
+    assert not Alert.objects.exists()
+
+
+def test_only_what_is_sent_to_the_address_marks_a_day_as_sent(owner, site):  # noqa: F811
+    bring(owner, site, *steady(2, 2))
+    assert list(LogDay.objects.values_list("sent", flat=True)) == [False]
+    log = send(owner, "post", f"/api/sites/{site['id']}/crawler-log").json()
+    assert post(log, text(*steady(1, 1))).status_code < 300
+    count()
+    assert dict(LogDay.objects.values_list("day", "sent")) == {TODAY - 2 * DAY: False, TODAY - DAY: True}
 
 
 def test_each_site_is_looked_at_once_a_day(owner, site, monkeypatch):  # noqa: F811

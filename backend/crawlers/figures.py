@@ -611,8 +611,10 @@ class Place:
     key: str
     page: UUID | None
     address: CrawledAddress | None
-    # Only the address without what is after its `?` is known, as values there aren't kept.
+    # Only the address without the values after its `?` is known, as those aren't kept.
     cut: bool = False
+    # A page, and there are requests kept without the values that may have been for it.
+    maybe: bool = False
 
 
 def place_at(log: CrawlerLog, typed: str) -> Place | None:
@@ -641,7 +643,8 @@ def place_at(log: CrawlerLog, typed: str) -> Place | None:
         row = next((kept[digests[key]] for key in keys if digests[key] in kept), None)
         if page_key or row:
             key = page_key or f"{row.host}{row.path}"
-            return Place(key, page_of.get(page_key), row, keys is bare)
+            maybe = keys is whole and any(digests[each] in kept for each in bare)
+            return Place(key, page_of.get(page_key), row, keys is bare, maybe)
     return None
 
 

@@ -110,7 +110,13 @@ def _count_next(job: Job, over: bool) -> bool:
         mine = batches.filter(id=batch.id)
         try:
             with transaction.atomic():
-                said = _count(log, [Request(*row) for row in batch.rows], states, batch.received)
+                said = _count(
+                    log,
+                    [Request(*row) for row in batch.rows],
+                    states,
+                    batch.received,
+                    sent=batch.upload_id is None,
+                )
         except Exception:
             log_error.exception("Could not count a batch of crawler requests")
             if batch.tries + 1 < TRIES:
@@ -171,10 +177,16 @@ def _said(batch: LogBatch, said: dict[str, int]) -> None:
 # --- one batch -------------------------------------------------------------------------------
 
 
-def _count(log: CrawlerLog, requests: list[Request], states: list[str], received: datetime) -> dict[str, int]:
+def _count(
+    log: CrawlerLog, requests: list[Request], states: list[str], received: datetime, *, sent: bool
+) -> dict[str, int]:
     """Count these, and say how many came before or were too late. The caller has its turn."""
     own = {"workspace_id": log.workspace_id, "log_id": log.id}
     days = _open_days(own, {_day(r) for r in requests})
+    if sent:
+        LogDay.objects.in_workspace(log.workspace_id).filter(log=log, day__in=days, sent=False).update(
+            sent=True
+        )
     named = [(UUID(r.digest), r, state) for r, state in zip(requests, states, strict=True)]
     before = CrawlerRequest.objects.in_workspace(log.workspace_id).filter(
         log=log, digest__in=[digest for digest, _r, _state in named]
