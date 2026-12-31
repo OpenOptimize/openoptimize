@@ -409,6 +409,10 @@ def whole_until(workspace, site_id) -> date | None:
     Google lists no day it had nothing on, nor is one so far behind that it has stopped."""
     done = [p for p in of_site(workspace, site_id) if p.imported_at is not None]
     rows = SearchDay.objects.in_workspace(workspace).filter(property__in=done)
+    for p in done:
+        if p.status != Property.Status.DONE and p.stage == Property.Stage.WEB:
+            # One under way, stopped or failed read the newest day first, so days before it can be missing.
+            rows = rows.exclude(property=p, imported__gt=p.imported_at)
     held: dict[UUID, set[date]] = {}
     for property_id, day in rows.values_list("property_id", "day"):
         held.setdefault(property_id, set()).add(day)

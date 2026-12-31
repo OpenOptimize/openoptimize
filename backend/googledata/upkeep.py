@@ -96,9 +96,6 @@ def run(job: Job) -> None:
 def newest_day(workspace: Workspace, site_id: UUID) -> date | None:
     """What checks for alerts go by. A property only just chosen has its figures still to come."""
     properties = of_site(workspace, site_id)
-    # It reads the newest day first, so the ones before that can be missing.
-    if any(p.imported_at and p.status in BUSY and p.stage == Property.Stage.WEB for p in properties):
-        raise CannotSay("An import is under way.")
     day = figures.whole_until(workspace, site_id)
     if day is None and any(p.imported_at is None for p in properties):
         raise CannotSay("The first import hasn't finished.")
